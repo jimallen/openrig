@@ -195,6 +195,38 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
     expect(r.body).toMatchObject({ ok: false, status: "launched", freshAllowed: false, observed: { state: "stopped" }, message: "No live terminal" });
   });
 
+  // N1 (verify-screen review of 719c11013): the TUI reads freshAllowed on a refused resume to decide whether to offer a fresh start.
+  describe("a resume the plan cannot do says whether a fresh start would help (freshAllowed)", () => {
+    function withSnapshotNoToken(continuity: "restoring" | null, token: boolean) {
+      const { rig, node, session } = seat();
+      db.prepare("INSERT INTO pods (id, rig_id, namespace, label) VALUES ('pod-1', ?, 'operator', 'Operator')").run(rig.id);
+      db.prepare("UPDATE nodes SET pod_id = 'pod-1' WHERE id = ?").run(node.id);
+      if (session) {
+        setup.sessionRegistry.updateStatus(session.id, "running");
+        if (token) setup.sessionRegistry.updateResumeToken(session.id, "codex_id", "tok-1", "adoption");
+      }
+      setup.snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
+      if (continuity) db.prepare("INSERT INTO continuity_state (pod_id, node_id, status) VALUES ('pod-1', ?, ?)").run(node.id, continuity);
+      return { rig, fresh: setup.rigRepo.getRig(rig.id)!.nodes[0]! };
+    }
+
+    it("a seat with no resumable token needs a fresh start: freshAllowed is true, and nothing is launched", async () => {
+      const { rig, fresh } = withSnapshotNoToken(null, false);
+      const launch = vi.spyOn(RestoreOrchestrator.prototype, "launchSingleNode");
+      const r = await show(await post(rig.id, { action: "resume", revision: startupRevision(db, fresh) }));
+      expect(r.status).toBe(409);
+      expect(r.body).toMatchObject({ ok: false, code: "resume_unavailable", freshAllowed: true });
+      expect(launch).not.toHaveBeenCalled();
+    });
+
+    it("a seat that restore skips needs nothing: freshAllowed is false", async () => {
+      const { rig, fresh } = withSnapshotNoToken("restoring", true);
+      const r = await show(await post(rig.id, { action: "resume", revision: startupRevision(db, fresh) }));
+      expect(r.status).toBe(409);
+      expect(r.body).toMatchObject({ ok: false, code: "resume_unavailable", freshAllowed: false });
+    });
+  });
+
   it("the launch outcome of a resume is mapped: resumed is 200 with the resume message, an error outcome is 409 with its error", async () => {
     const { rig, node } = seat();
     db.prepare("INSERT INTO pods (id, rig_id, namespace, label) VALUES ('pod-1', ?, 'operator', 'Operator')").run(rig.id);
