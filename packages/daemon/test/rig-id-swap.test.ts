@@ -24,15 +24,39 @@ function codesOf(source: string): number[] {
 
 const PRELUDE = `import type { RigRepository } from ${JSON.stringify(REPO)};
 import type { Rig } from ${JSON.stringify(nodePath.join(DAEMON, "src/domain/types.js"))};
+import type { LogicalId } from ${JSON.stringify(nodePath.join(DAEMON, "src/domain/logical-id.js"))};
+import type { QitemId } from ${JSON.stringify(nodePath.join(DAEMON, "src/domain/qitem-id.js"))};
 declare const repo: RigRepository;
 declare const rig: Rig;
 declare const otherKindOfId: string;
+declare const logical: LogicalId;
+declare const qitem: QitemId;
 `;
 const WITH_BRAND = `import type { RigId } from ${JSON.stringify(RIG_ID)};\n` + PRELUDE;
 
 describe("a rig's id is not a bare string", () => {
   it("a bare string (a node id, a session name, a logical id) passed to getRig as the rig id is a type error", () => {
     expect(codesOf(PRELUDE + "repo.getRig(otherKindOfId);\n")).toEqual([2345]);
+  });
+
+  it("a bare string passed to findRigById is a type error: only the text lookup takes a ref of unknown kind", () => {
+    expect(codesOf(PRELUDE + "repo.findRigById(otherKindOfId);\n")).toEqual([2345]);
+  });
+
+  it("a logical id passed where a rig's id belongs is a type error (the swap against another brand)", () => {
+    expect(codesOf(PRELUDE + "repo.getRig(logical);\n")).toEqual([2345]);
+  });
+
+  it("a queue item id passed where a rig's id belongs is a type error (the swap against another brand)", () => {
+    expect(codesOf(PRELUDE + "repo.getRig(qitem);\n")).toEqual([2345]);
+  });
+
+  it("a rig's id passed where a seat's logical id belongs is a type error (the swap, the other way)", () => {
+    expect(codesOf(PRELUDE + "repo.addNode(rig.id, rig.id);\n")).toEqual([2345]);
+  });
+
+  it("control: each id in its own place compiles, and a rig ref of unknown kind goes to the lookup that takes text", () => {
+    expect(codesOf(PRELUDE + "repo.addNode(rig.id, logical);\nrepo.findRigByIdText(otherKindOfId);\n")).toEqual([]);
   });
 
   it("control: the id a rig carries goes straight back into getRig, and widens to a string", () => {

@@ -10,6 +10,7 @@ import { Reconciler } from "../src/domain/reconciler.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { DeliveryGuardError, SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () => {
   let db: ReturnType<typeof createFullTestDb>;
@@ -29,7 +30,7 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
   function watch(rigId: string) {
     const real = sim.seatsForRemoval.bind(sim);
     vi.spyOn(sim, "seatsForRemoval").mockImplementation((id, nodeId) => {
-      order.push(`seats-read:${setup.rigRepo.getRig(rigId) ? "rig-present" : "rig-gone"}`);
+      order.push(`seats-read:${setup.rigRepo.getRig(mintRigId(rigId)) ? "rig-present" : "rig-gone"}`);
       return real(id, nodeId);
     });
     vi.spyOn(sim, "eraseForRemovedSeats").mockImplementation((seats, reason) => {
@@ -39,7 +40,7 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
     const notified: PersistedEvent[] = [];
     setup.eventBus.subscribe((event) => {
       notified.push(event);
-      order.push(`notify:${event.type}:${setup.rigRepo.getRig(rigId) ? "rig-present" : "rig-gone"}`);
+      order.push(`notify:${event.type}:${setup.rigRepo.getRig(mintRigId(rigId)) ? "rig-present" : "rig-gone"}`);
     });
     return notified;
   }
@@ -54,8 +55,8 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
 
   const DELETE_SITES: Array<[string, (rigId: string) => Promise<void>]> = [
     ["DELETE /api/rigs/:id", async (rigId) => { expect((await setup.app.request(`/api/rigs/${rigId}`, { method: "DELETE" })).status).toBe(204); }],
-    ["the teardown orchestrator with delete", async (rigId) => { expect((await setup.teardownOrchestrator.teardown(rigId, { delete: true })).deleted).toBe(true); }],
-    ["the lifecycle service's release with delete", async (rigId) => { expect(await setup.rigLifecycleService.releaseRig(rigId, { delete: true })).toMatchObject({ ok: true, deleted: true }); }],
+    ["the teardown orchestrator with delete", async (rigId) => { expect((await setup.teardownOrchestrator.teardown(mintRigId(rigId), { delete: true })).deleted).toBe(true); }],
+    ["the lifecycle service's release with delete", async (rigId) => { expect(await setup.rigLifecycleService.releaseRig(mintRigId(rigId), { delete: true })).toMatchObject({ ok: true, deleted: true }); }],
   ];
 
   describe.each(DELETE_SITES)("deleting a rig: %s", (_site, run) => {

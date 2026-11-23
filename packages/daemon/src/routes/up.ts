@@ -29,7 +29,7 @@ import { rigAdviceHandle, rigAdviceHandleIn } from "../domain/rig-ref.js";
 import { setOff } from "../domain/running-name-guard.js";
 import { shellWord } from "../domain/active-occupant.js";
 import { LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
-import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
+import { RigId } from "../domain/rig-id.js";
 
 export const upRoutes = new Hono();
 
@@ -278,7 +278,7 @@ upRoutes.post("/", async (c) => {
         : undefined;
       // OF-135: a rig id first (ids are unique, so two rigs sharing a name stay reachable), then a name, as `rig down` and
       // `rig add` resolve (cli/src/rig-handle.ts). An archived rig's id is refused: a restore never wakes an archived rig.
-      const byId = rigRepo.findRigById(mintRigId(sourceRef));
+      const byId = rigRepo.findRigByIdText(sourceRef);
       if (byId?.archived) {
         return c.json({ error: `Rig ${sourceRef} ("${byId.rig.name}") is archived. Bring it back first with ${setOff(`rig unarchive ${shellWord(sourceRef)}`)}, then run ${setOff(`rig up ${shellWord(sourceRef)} --existing`)}.`, code: "rig_archived" }, 409);
       }

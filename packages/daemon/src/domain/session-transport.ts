@@ -55,7 +55,7 @@ import { hashSentText, type CaptureObserverSink, type CaptureSlot, type Observat
 import { registeredPaneSql } from "./binding-pane.js";
 import { setOff, shellWord } from "./active-occupant.js";
 import type { LogicalId } from "./logical-id.js";
-import { RigId, rigId as mintRigId } from "./rig-id.js";
+import { RigId } from "./rig-id.js";
 
 // OPR.0.4.1.10 — send-readiness freshness. The runtime-hook store keeps a 5min freshness for activity
 // DISPLAY, but "safe to send NOW" needs a tight window: a stale "idle" read must not authorize a send
@@ -1541,13 +1541,13 @@ export class SessionTransport {
   /** OF-156: the rigs `--rig <ref>` names: the rig with that id (an id wins, as everywhere a rig ref is read), else the
    *  rigs with that name, as before (names keep working, unchanged). */
   private rigsForRef(ref: string): Array<{ id: RigId; name: string }> {
-    const byId = this.rigRepo.findRigById(mintRigId(ref));
+    const byId = this.rigRepo.findRigByIdText(ref);
     return byId ? [byId.rig] : this.rigRepo.findRigsByName(ref);
   }
 
   /** OF-156: the broadcast header names a rig given by id by its name (the recipients read names, not ids). */
   private rigLabel(ref: string): string {
-    return this.rigRepo.findRigById(mintRigId(ref))?.rig.name ?? ref;
+    return this.rigRepo.findRigByIdText(ref)?.rig.name ?? ref;
   }
 
   private resolveByRig(rigName: string): ResolveResult {

@@ -1117,7 +1117,13 @@ export class RigRepository {
   /** OF-135: the rig whose id is exactly `id`, archived or not, or null. Ids are unique, so a command that takes a rig id or
    *  a name tries this first (the precedence of the CLI's rig-handle.ts). */
   findRigById(id: RigId): { rig: Rig; archived: boolean } | null {
-    const row = this.db.prepare("SELECT * FROM rigs WHERE id = ?").get(id) as (RigRow & { archived_at?: string | null }) | undefined;
+    return this.findRigByIdText(id);
+  }
+
+  /** A rig ref that is an id OR a name (`--rig <ref>`, a restore source): the text is looked up as an id and is never branded itself. The id of a hit
+   *  is the stored row's (a RigId from the persistence boundary); a name finds nothing here and the caller goes on to look it up as a name. */
+  findRigByIdText(ref: string): { rig: Rig; archived: boolean } | null {
+    const row = this.db.prepare("SELECT * FROM rigs WHERE id = ?").get(ref) as (RigRow & { archived_at?: string | null }) | undefined;
     if (!row) return null;
     return { rig: this.rowToRig(row), archived: this.hasRigColumn("archived_at") && row.archived_at != null };
   }

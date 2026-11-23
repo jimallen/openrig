@@ -7,7 +7,7 @@
 /** A rig's id. It names the rig for its whole life, across renames and restarts. */
 export type RigId = string & { readonly __rigId: unique symbol };
 
-/** Mints the brand. Validity of the id's shape is the caller's rule, not this function's: a ULID today, a name a route accepts for lookup elsewhere. */
+/** Mints the brand. Validity of the id's shape is the caller's rule, not this function's: a ULID today. A text that may be a rig NAME is never minted: it goes through the repository's findRigByIdText, which brands only a stored id. */
 export function rigId(id: string): RigId {
   return id as RigId;
 }

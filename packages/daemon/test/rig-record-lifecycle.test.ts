@@ -11,10 +11,11 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
-const archivedEvent: PersistedEvent = { type: "rig.archived", rigId: "r1", seq: 7, createdAt: "2026-11-22 23:00:00" };
-const unarchivedEvent: PersistedEvent = { type: "rig.unarchived", rigId: "r1", seq: 8, createdAt: "t" };
-const deletedEvent: PersistedEvent = { type: "rig.deleted", rigId: "r1", seq: 9, createdAt: "t" };
+const archivedEvent: PersistedEvent = { type: "rig.archived", rigId: mintRigId("r1"), seq: 7, createdAt: "2026-11-22 23:00:00" };
+const unarchivedEvent: PersistedEvent = { type: "rig.unarchived", rigId: mintRigId("r1"), seq: 8, createdAt: "t" };
+const deletedEvent: PersistedEvent = { type: "rig.deleted", rigId: mintRigId("r1"), seq: 9, createdAt: "t" };
 const later = <T,>(value: T): Promise<T> => Promise.resolve(value);
 
 function fakes(opts: { rig?: { name: string } | null; seats?: RigSeatState[]; archive?: Committed; unarchive?: ReturnType<RigRecordTransitions["unarchive"]>; failReconcile?: boolean; failNotify?: boolean; failDelete?: boolean; noReconciler?: boolean } = {}) {
@@ -30,7 +31,7 @@ function fakes(opts: { rig?: { name: string } | null; seats?: RigSeatState[]; ar
   const broadcast: LifecycleBroadcast = { notify: vi.fn((event: PersistedEvent) => { order.push(`notify:${event.type}`); if (opts.failNotify) throw new Error("fanout broke"); }) };
   const reconciler: ArchivedRigReconciler = { reconcile: vi.fn(() => { order.push("reconcile"); return opts.failReconcile ? Promise.reject(new Error("probe exploded")) : later(undefined); }) };
   const simulators: SeatSimulators = {
-    seatsForRemoval: vi.fn(() => { order.push("seats-read"); return [{ nodeId: "n1", rigId: "r1", logicalId: mintLogicalId("dev.one") }]; }),
+    seatsForRemoval: vi.fn(() => { order.push("seats-read"); return [{ nodeId: "n1", rigId: mintRigId("r1"), logicalId: mintLogicalId("dev.one") }]; }),
     eraseForRemovedSeats: vi.fn((seats: RemovedSeat[], reason: "rig_deleted") => { order.push(`erase:${reason}:${seats.length}`); return later(undefined); }),
   };
   return { order, seatsRead, rigs, states, transitions, broadcast, reconciler, simulators, ports: { rigs, states, transitions, broadcast, ...(opts.noReconciler ? {} : { reconciler }) } };
@@ -58,62 +59,62 @@ describe("the archive precondition", () => {
 describe("archiving a rig record", () => {
   it("an unknown rig is not_found and nothing is read or written", async () => {
     const f = fakes({ rig: null });
-    expect(await archiveRigRecord(f.ports, "r1", { force: false })).toEqual({ kind: "not_found" });
+    expect(await archiveRigRecord(f.ports, mintRigId("r1"), { force: false })).toEqual({ kind: "not_found" });
     expect(f.seatsRead).not.toHaveBeenCalled();
     expect(f.order).toEqual([]);
   });
 
   it("a live rig is refused with its name and state, and nothing is committed or notified", async () => {
     const f = fakes({ seats: [seat("running")] });
-    expect(await archiveRigRecord(f.ports, "r1", { force: false })).toEqual({ kind: "live_rig", rigName: "my-rig", lifecycleState: "running" });
+    expect(await archiveRigRecord(f.ports, mintRigId("r1"), { force: false })).toEqual({ kind: "live_rig", rigName: "my-rig", lifecycleState: "running" });
     expect(f.order).toEqual([]);
-    expect((await archiveRigRecord(f.ports, "r1", { force: true })).kind).toBe("archived");
+    expect((await archiveRigRecord(f.ports, mintRigId("r1"), { force: true })).kind).toBe("archived");
   });
 
   it("commits, then reconciles, then notifies, in that order", async () => {
     const f = fakes();
-    expect(await archiveRigRecord(f.ports, "r1", { force: false })).toEqual({ kind: "archived", changed: true });
+    expect(await archiveRigRecord(f.ports, mintRigId("r1"), { force: false })).toEqual({ kind: "archived", changed: true });
     expect(f.order).toEqual(["commit:archive", "reconcile", "notify:rig.archived"]);
   });
 
   it("an archive that changed nothing neither reconciles nor notifies", async () => {
     const f = fakes({ archive: { changed: false, event: null } });
-    expect(await archiveRigRecord(f.ports, "r1", { force: false })).toEqual({ kind: "archived", changed: false });
+    expect(await archiveRigRecord(f.ports, mintRigId("r1"), { force: false })).toEqual({ kind: "archived", changed: false });
     expect(f.order).toEqual(["commit:archive"]);
   });
 
   it("a reconcile that fails does not fail the archive; no reconciler port is fine", async () => {
     const f = fakes({ failReconcile: true });
-    expect(await archiveRigRecord(f.ports, "r1", { force: false })).toEqual({ kind: "archived", changed: true });
+    expect(await archiveRigRecord(f.ports, mintRigId("r1"), { force: false })).toEqual({ kind: "archived", changed: true });
     expect(f.order).toEqual(["commit:archive", "reconcile", "notify:rig.archived"]);
     const g = fakes({ noReconciler: true });
-    expect(await archiveRigRecord(g.ports, "r1", { force: false })).toEqual({ kind: "archived", changed: true });
+    expect(await archiveRigRecord(g.ports, mintRigId("r1"), { force: false })).toEqual({ kind: "archived", changed: true });
     expect(g.order).toEqual(["commit:archive", "notify:rig.archived"]);
   });
 
   it("a notification that throws after the commit is notify_failed", async () => {
     const f = fakes({ failNotify: true });
-    expect(await archiveRigRecord(f.ports, "r1", { force: false })).toEqual({ kind: "notify_failed" });
+    expect(await archiveRigRecord(f.ports, mintRigId("r1"), { force: false })).toEqual({ kind: "notify_failed" });
     expect(f.order).toEqual(["commit:archive", "reconcile", "notify:rig.archived"]);
   });
 });
 
 describe("unarchiving a rig record", () => {
   it("an unknown rig is not_found", () => {
-    expect(unarchiveRigRecord(fakes({ rig: null }).ports, "r1")).toEqual({ kind: "not_found" });
+    expect(unarchiveRigRecord(fakes({ rig: null }).ports, mintRigId("r1"))).toEqual({ kind: "not_found" });
   });
   it("a pda conflict is reported with the rig's name and the conflicts, and nothing is notified", () => {
     const conflicts = [{ seat: "dev.one" }] as Extract<ReturnType<RigRecordTransitions["unarchive"]>, { ok: false }>["conflicts"];
     const f = fakes({ unarchive: { ok: false, conflicts } });
-    expect(unarchiveRigRecord(f.ports, "r1")).toEqual({ kind: "pda_conflict", rigName: "my-rig", conflicts });
+    expect(unarchiveRigRecord(f.ports, mintRigId("r1"))).toEqual({ kind: "pda_conflict", rigName: "my-rig", conflicts });
     expect(f.order).toEqual(["commit:unarchive"]);
   });
   it("notifies only when the commit changed something", () => {
     const f = fakes();
-    expect(unarchiveRigRecord(f.ports, "r1")).toEqual({ kind: "unarchived", changed: true });
+    expect(unarchiveRigRecord(f.ports, mintRigId("r1"))).toEqual({ kind: "unarchived", changed: true });
     expect(f.order).toEqual(["commit:unarchive", "notify:rig.unarchived"]);
     const g = fakes({ unarchive: { ok: true, changed: false, event: null } });
-    expect(unarchiveRigRecord(g.ports, "r1")).toEqual({ kind: "unarchived", changed: false });
+    expect(unarchiveRigRecord(g.ports, mintRigId("r1"))).toEqual({ kind: "unarchived", changed: false });
     expect(g.order).toEqual(["commit:unarchive"]);
   });
 });
@@ -121,17 +122,17 @@ describe("unarchiving a rig record", () => {
 describe("deleting a rig record", () => {
   it("reads the seats, commits, notifies, then erases their simulators", () => {
     const f = fakes();
-    deleteRigRecord({ transitions: f.transitions, broadcast: f.broadcast, simulators: f.simulators }, "r1");
+    deleteRigRecord({ transitions: f.transitions, broadcast: f.broadcast, simulators: f.simulators }, mintRigId("r1"));
     expect(f.order).toEqual(["seats-read", "commit:delete", "notify:rig.deleted", "erase:rig_deleted:1"]);
   });
   it("without simulators it commits and notifies", () => {
     const f = fakes();
-    deleteRigRecord({ transitions: f.transitions, broadcast: f.broadcast }, "r1");
+    deleteRigRecord({ transitions: f.transitions, broadcast: f.broadcast }, mintRigId("r1"));
     expect(f.order).toEqual(["commit:delete", "notify:rig.deleted"]);
   });
   it("a commit that fails notifies nobody and erases nothing, and the error reaches the caller", () => {
     const f = fakes({ failDelete: true });
-    expect(() => deleteRigRecord({ transitions: f.transitions, broadcast: f.broadcast, simulators: f.simulators }, "r1")).toThrow("event table broken");
+    expect(() => deleteRigRecord({ transitions: f.transitions, broadcast: f.broadcast, simulators: f.simulators }, mintRigId("r1"))).toThrow("event table broken");
     expect(f.order).toEqual(["seats-read", "commit:delete"]);
   });
 });

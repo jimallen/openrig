@@ -17,6 +17,7 @@ import { deriveRigLifecycleState } from "./ps-projection.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { RemovedSeat } from "./simulator-lifecycle.js";
 import { identityVerdictConfirmsSessionMissing, type NodeLifecycleState, type PersistedEvent, type RigLifecycleState } from "./types.js";
+import type { RigId } from "./rig-id.js";
 
 // ---- the precondition ---------------------------------------------------------------------------------------------------------------
 
@@ -43,25 +44,25 @@ export function archivePrecondition(lifecycleState: RigLifecycleState, force: bo
 // ---- ports --------------------------------------------------------------------------------------------------------------------------
 
 /** The rig records. */
-export interface RigDirectory { find(rigId: string): { name: string } | null }
+export interface RigDirectory { find(rigId: RigId): { name: string } | null }
 /** What the rig's seats say, read when the archive rule needs it. */
-export interface RigStates { seats(rigId: string): RigSeatState[] }
+export interface RigStates { seats(rigId: RigId): RigSeatState[] }
 
 type PdaConflicts = Extract<ReturnType<RigRepository["unarchiveRigUnlessPdaConflict"]>, { ok: false }>["conflicts"];
 /** The committed change and its event; `event` is null when the commit changed nothing. */
 export interface Committed { changed: boolean; event: PersistedEvent | null }
 /** Each transition's atomic commit: the event and the change to the record, or neither. */
 export interface RigRecordTransitions {
-  archive(rigId: string): Committed;
-  unarchive(rigId: string): { ok: true; changed: boolean; event: PersistedEvent | null } | { ok: false; conflicts: PdaConflicts };
-  delete(rigId: string): PersistedEvent;
+  archive(rigId: RigId): Committed;
+  unarchive(rigId: RigId): { ok: true; changed: boolean; event: PersistedEvent | null } | { ok: false; conflicts: PdaConflicts };
+  delete(rigId: RigId): PersistedEvent;
 }
 export interface LifecycleBroadcast { notify(event: PersistedEvent): void }
 /** The event bus as the lifecycle's broadcast: subscribers are told after the commit. */
 export const broadcastOver = (eventBus: EventBus): LifecycleBroadcast => ({ notify: (event) => { eventBus.notifySubscribers(event); } });
-export interface ArchivedRigReconciler { reconcile(rigId: string): Promise<unknown> }
+export interface ArchivedRigReconciler { reconcile(rigId: RigId): Promise<unknown> }
 export interface SeatSimulators {
-  seatsForRemoval(rigId: string): RemovedSeat[];
+  seatsForRemoval(rigId: RigId): RemovedSeat[];
   eraseForRemovedSeats(seats: RemovedSeat[], reason: "rig_deleted"): unknown;
 }
 
@@ -76,7 +77,7 @@ export type ArchiveOutcome =
 
 export async function archiveRigRecord(
   ports: { rigs: RigDirectory; states: RigStates; transitions: RigRecordTransitions; broadcast: LifecycleBroadcast; reconciler?: ArchivedRigReconciler },
-  rigId: string, request: { force: boolean },
+  rigId: RigId, request: { force: boolean },
 ): Promise<ArchiveOutcome> {
   const rig = ports.rigs.find(rigId);
   if (!rig) return { kind: "not_found" };
@@ -102,7 +103,7 @@ export type UnarchiveOutcome =
 
 export function unarchiveRigRecord(
   ports: { rigs: RigDirectory; transitions: RigRecordTransitions; broadcast: LifecycleBroadcast },
-  rigId: string,
+  rigId: RigId,
 ): UnarchiveOutcome {
   const rig = ports.rigs.find(rigId);
   if (!rig) return { kind: "not_found" };
@@ -113,7 +114,7 @@ export function unarchiveRigRecord(
 }
 
 /** The seats whose simulators go with the rig: read while the rig is still there, BEFORE anything is deleted. */
-export function seatsRemovedWith(simulators: SeatSimulators | undefined, rigId: string): RemovedSeat[] {
+export function seatsRemovedWith(simulators: SeatSimulators | undefined, rigId: RigId): RemovedSeat[] {
   return simulators?.seatsForRemoval(rigId) ?? [];
 }
 
@@ -125,7 +126,7 @@ export function seatsRemovedWith(simulators: SeatSimulators | undefined, rigId: 
  */
 export function deleteRigRecord(
   ports: { transitions: RigRecordTransitions; broadcast: LifecycleBroadcast; simulators?: SeatSimulators },
-  rigId: string,
+  rigId: RigId,
   removedSeats: RemovedSeat[] = seatsRemovedWith(ports.simulators, rigId),
 ): void {
   ports.broadcast.notify(ports.transitions.delete(rigId));
