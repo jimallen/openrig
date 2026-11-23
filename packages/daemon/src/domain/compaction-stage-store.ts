@@ -1,5 +1,3 @@
-import type Database from "better-sqlite3";
-
 /** One seat's compaction sequence as a restart must find it. `preparation` is the attempt without its AbortController. */
 export interface PersistedCompactionSeat {
   sessionName: string;
