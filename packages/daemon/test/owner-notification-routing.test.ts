@@ -24,6 +24,7 @@ import { ThreadSeatMap } from "../src/domain/gateway/slack/thread-seat-map.js";
 import { makeThreadRouteResolver } from "../src/domain/gateway/slack/thread-routing.js";
 import { InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 
 const registry = {
   ok: true as const,
@@ -221,7 +222,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       db,
       eventBus: bus,
       queueRepo: repo,
-      actionLog: new MissionControlActionLog(db),
+      actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)),
     });
     await contract.act({
       verb: "resolve",
@@ -296,7 +297,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
         db,
         eventBus: bus,
         queueRepo: repo,
-        actionLog: new MissionControlActionLog(db),
+        actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)),
       });
       await contract.act({
         verb: "resolve",
@@ -501,7 +502,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
         db,
         eventBus: bus,
         queueRepo: repo,
-        actionLog: new MissionControlActionLog(db),
+        actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)),
       });
       const router = new InboundRouter({
         queue: ports,
@@ -563,7 +564,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       db,
       eventBus: bus,
       queueRepo: directRepo,
-      actionLog: new MissionControlActionLog(db),
+      actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)),
     }));
     const router = new InboundRouter({
       queue: makeQueuePorts(directRepo, { loadHumanRegistry: () => registry }),

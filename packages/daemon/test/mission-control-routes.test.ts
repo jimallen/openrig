@@ -25,6 +25,7 @@ import {
   makeLocalCliCapabilityProbe,
 } from "../src/domain/mission-control/mission-control-fleet-cli-capability.js";
 import { missionControlRoutes } from "../src/routes/mission-control.js";
+import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 
 function buildApp(opts: {
   eventBus: EventBus;
@@ -65,7 +66,7 @@ describe("mission-control routes (PL-005 Phase A)", () => {
     const streamStore = new StreamStore(db, bus);
     const rigRepo = new RigRepository(db);
     const fleetCli = new MissionControlFleetCliCapability({ db, eventBus: bus, rigRepo });
-    const actionLog = new MissionControlActionLog(db);
+    const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     const writeContract = new MissionControlWriteContract({ db, eventBus: bus, queueRepo, actionLog });
     const readLayer = new MissionControlReadLayer({
       db, queueRepo, viewProjector, streamStore, fleetCliCapability: fleetCli,
@@ -281,7 +282,7 @@ describe("mission-control routes (PL-005 Phase A)", () => {
     const capabilityApp = buildApp({
       eventBus: bus, readLayer, fleetCli,
       writeContract: new MissionControlWriteContract({
-        db, eventBus: bus, queueRepo, actionLog: new MissionControlActionLog(db),
+        db, eventBus: bus, queueRepo, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)),
       }),
     });
 

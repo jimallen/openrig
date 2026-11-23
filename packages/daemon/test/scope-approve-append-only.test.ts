@@ -17,6 +17,7 @@ import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { missionControlActionsSchema } from "../src/db/migrations/037_mission_control_actions.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import { ScopeApproveService } from "../src/domain/scope/scope-approve.js";
+import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 
 // The 51-08 drift-instance shape: folded scalar, quoted strings, tab-free
 // deliberate spacing, metacharacter-laden values ($, backrefs, regex chars) —
@@ -75,7 +76,7 @@ describe("P15 — append-only approve stamping (writer-exceeds-its-ownership fix
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, queueItemsSchema, missionControlActionsSchema]);
-    actionLog = new MissionControlActionLog(db);
+    actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     missionsRoot = fs.mkdtempSync(path.join(os.tmpdir(), "p15-"));
     sliceDir = path.join(missionsRoot, "release-0.5.1", "slices", "51-08-token-telemetry-over-time");
     fs.mkdirSync(sliceDir, { recursive: true });

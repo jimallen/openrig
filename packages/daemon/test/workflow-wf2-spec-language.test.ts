@@ -37,6 +37,7 @@ import { parseWorkflowSpec, WorkflowSpecError } from "../src/domain/workflow-spe
 import { WorkflowValidator } from "../src/domain/workflow-validator.js";
 import { resolveNextStep } from "../src/domain/workflow-projector.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 
 // ── spec fixtures ────────────────────────────────────────────────────
 
@@ -703,7 +704,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
         db,
         eventBus: bus,
         queueRepo,
-        actionLog: new MissionControlActionLog(db),
+        actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)),
       });
       await writeContract.act({
         verb: "resolve",

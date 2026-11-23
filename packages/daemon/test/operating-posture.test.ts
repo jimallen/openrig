@@ -26,6 +26,7 @@ import { rigModeRoutes } from "../src/routes/rig-mode.js";
 import { healthRoutes } from "../src/routes/health.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { SqliteRigModeBindingStore } from "../src/adapters/sqlite-rig-mode-binding-store.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => cleanup.splice(0).reverse().forEach(f => f()));
@@ -39,7 +40,7 @@ async function setup() {
   const rigs = new RigRepository(db), rig = rigs.createRig("demo");
   const queue = new QueueRepository(db, new EventBus(db));
   const send = vi.fn(async () => ({ ok: true, verified: true })); queue.attachTransport({ send });
-  const modes = new RigModeStore(db), service = new OperatingPostureService(db, modes, () => home);
+  const modes = new RigModeStore(new SqliteRigModeBindingStore(db)), service = new OperatingPostureService(db, modes, () => home);
   const write = (path: string, bytes: string) => { mkdirSync(join(home, path, ".."), { recursive: true }); writeFileSync(join(home, path), bytes); };
   write("workspace.yaml", "projects: [{id: alpha, root: alpha}, {id: beta, root: beta}]\n");
   for (const project of ["alpha", "beta"]) {
@@ -136,7 +137,7 @@ it("OF-117: a damaged qitem tags column, workflow lifecycle binding or mode reco
 
 it("preserves legacy binding bytes through migration and never infers delegation from an ergonomic mode", async () => {
   const db = createDb(); cleanup.push(() => db.close()); migrate(db, ALL_MIGRATIONS.slice(0, -1));
-  const store = new RigModeStore(db); store.setBinding("global_host", null, "focus", record("focus", "global_host"));
+  const store = new RigModeStore(new SqliteRigModeBindingStore(db)); store.setBinding("global_host", null, "focus", record("focus", "global_host"));
   const before = db.prepare("SELECT * FROM operator_context_mode_bindings").all();
   migrate(db, ALL_MIGRATIONS); expect(db.prepare("SELECT * FROM operator_context_mode_bindings").all()).toEqual(before);
   const rig = new RigRepository(db).createRig("legacy");
@@ -265,7 +266,7 @@ it("reads the project catalog from the configured workspace.catalog_path, not on
   // Only the configured catalog declares gamma; its root is relative to the catalog's folder,
   // and the entry carries the optional rigs key other catalog readers accept.
   writeFileSync(catalog, "projects: [{id: gamma, root: ../workspace/gamma, rigs: [openrig-dev]}]\n");
-  const service = new OperatingPostureService(db, new RigModeStore(db), () => workspace, () => catalog);
+  const service = new OperatingPostureService(db, new RigModeStore(new SqliteRigModeBindingStore(db)), () => workspace, () => catalog);
   expect(service.resolve({ projectId: "gamma" })).toMatchObject({
     posture: "human-led",
     source: "product-default",
@@ -286,7 +287,7 @@ it("keeps the default catalog beside the real workspace when workspace.root is a
   const resolveWith = (workspaceConfig: Record<string, string>, projectId: string) => {
     writeFileSync(configPath, JSON.stringify({ workspace: workspaceConfig }));
     const settings = openSettingsStore(configPath);
-    const service = new OperatingPostureService(db, new RigModeStore(db), () => settings.resolveOne("workspace.root").value as string, configuredCatalogPath(settings));
+    const service = new OperatingPostureService(db, new RigModeStore(new SqliteRigModeBindingStore(db)), () => settings.resolveOne("workspace.root").value as string, configuredCatalogPath(settings));
     return service.resolve({ projectId });
   };
 
@@ -323,7 +324,7 @@ async function inferenceSetup(catalog = "projects: [{id: bundle, root: bundle, r
   };
   const row = (qitemId: string, destinationSession: string, tags: string[]) =>
     queue.create({ qitemId: mintQitemId(qitemId), sourceSession: "author@" + destinationSession.split("@")[1], destinationSession, body: "Scoped work", tags, nudge: false });
-  return { home, db, service: new OperatingPostureService(db, new RigModeStore(db), () => home), seat, row, write };
+  return { home, db, service: new OperatingPostureService(db, new RigModeStore(new SqliteRigModeBindingStore(db)), () => home), seat, row, write };
 }
 
 it("picks the project the bundle's rig claims for a row that names only its mission", async () => {

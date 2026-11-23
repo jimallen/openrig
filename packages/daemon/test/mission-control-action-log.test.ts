@@ -11,6 +11,7 @@ import {
   MISSION_CONTROL_VERBS,
 } from "../src/domain/mission-control/mission-control-action-log.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 
 describe("MissionControlActionLog (PL-005 Phase A; append-only)", () => {
   let db: Database.Database;
@@ -23,7 +24,7 @@ describe("MissionControlActionLog (PL-005 Phase A; append-only)", () => {
       `INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, body)
        VALUES ('q-1', '2026-05-04T01:00:00Z', '2026-05-04T01:00:00Z', 'a@r', 'b@r', 'pending', 'routine', 'x')`,
     ).run();
-    log = new MissionControlActionLog(db);
+    log = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
   });
 
   afterEach(() => db.close());

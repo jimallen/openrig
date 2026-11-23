@@ -21,6 +21,8 @@ import { identityProvenanceSchema } from "../src/db/migrations/065_identity_prov
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import { MissionControlAuditBrowse } from "../src/domain/mission-control/audit-browse.js";
 import { ScopeApproveError, ScopeApproveService } from "../src/domain/scope/scope-approve.js";
+import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
+import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 
 function frontmatterOf(p: string): Record<string, unknown> {
   const content = fs.readFileSync(p, "utf8");
@@ -46,8 +48,8 @@ describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, queueItemsSchema, missionControlActionsSchema, identityProvenanceSchema]);
-    actionLog = new MissionControlActionLog(db);
-    auditBrowse = new MissionControlAuditBrowse(db);
+    actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
+    auditBrowse = new MissionControlAuditBrowse(new SqliteMissionControlAuditSearch(db));
     missionsRoot = fs.mkdtempSync(path.join(os.tmpdir(), "scope-reapprove-"));
     sliceDir = path.join(missionsRoot, "release-x", "slices", "18-amend-me");
     fs.mkdirSync(sliceDir, { recursive: true });

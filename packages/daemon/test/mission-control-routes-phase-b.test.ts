@@ -27,6 +27,8 @@ import type {
   NotificationDeliveryResult,
   NotificationPayload,
 } from "../src/domain/mission-control/notification-adapter-types.js";
+import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
+import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 
 class FakeAdapter implements NotificationAdapter {
   readonly mechanism = "fake";
@@ -49,7 +51,7 @@ function buildApp(opts: {
   const streamStore = new StreamStore(db, opts.bus);
   const rigRepo = new RigRepository(db);
   const fleetCli = new MissionControlFleetCliCapability({ db, eventBus: opts.bus, rigRepo });
-  const actionLog = new MissionControlActionLog(db);
+  const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
   const writeContract = new MissionControlWriteContract({
     db,
     eventBus: opts.bus,
@@ -63,7 +65,7 @@ function buildApp(opts: {
     streamStore,
     fleetCliCapability: fleetCli,
   });
-  const auditBrowse = new MissionControlAuditBrowse(db);
+  const auditBrowse = new MissionControlAuditBrowse(new SqliteMissionControlAuditSearch(db));
   let adapter: FakeAdapter | null = null;
   let dispatcher: MissionControlNotificationDispatcher | null = null;
   if (opts.withDispatcher) {

@@ -27,6 +27,8 @@ import { OutboxUnsettledSource } from "../src/domain/rsi/outbox-source.js";
 import { namedRows, nameRowsThrottled, resetNamedRowThrottle } from "../src/domain/named-rows.js";
 import { cleanupFixtures, fixture, stamp } from "./rsi-a2b-fixture.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
+import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 
 const NOT_JSON = "{not json";
 const A = "a@rig";
@@ -42,8 +44,8 @@ describe("audit browse scope filters", () => {
     migrate(db, ALL_MIGRATIONS);
     const repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
     qitemId = (await repo.create({ sourceSession: A, destinationSession: B, body: "audited", nudge: false })).qitemId;
-    log = new MissionControlActionLog(db);
-    browse = new MissionControlAuditBrowse(db);
+    log = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
+    browse = new MissionControlAuditBrowse(new SqliteMissionControlAuditSearch(db));
   });
   afterEach(() => db.close());
 

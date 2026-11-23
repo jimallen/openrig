@@ -38,6 +38,8 @@ import { captureSkippingUnreadable } from "../src/domain/snapshot-capture.js";
 import { makeWorkflowKeepalivePolicy } from "../src/domain/policies/workflow-keepalive.js";
 import { UnreadableRowError } from "../src/domain/unreadable-row.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
+import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 
 const NOT_JSON = "{not json";
 
@@ -273,12 +275,12 @@ describe("OF-51 stores read for display or audit: a damaged JSON column reads as
 
   it("mission control action log and audit browse: before/after state and audit notes", async () => {
     const q = await queueRepo.create({ sourceSession: "a@r", destinationSession: "b@r", body: "x" });
-    const log = new MissionControlActionLog(db);
+    const log = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     const input = { actionVerb: "approve" as const, qitemId: q.qitemId, actorSession: "alice@r", beforeState: { a: 1 }, afterState: { a: 2 }, auditNotes: { n: 1 } };
     log.record({ ...input, actedAt: "2026-05-04T03:00:00.000Z" });
     const bad = log.record({ ...input, actedAt: "2026-05-04T03:01:00.000Z" });
     db.prepare("UPDATE mission_control_actions SET before_state_json = ?, after_state_json = ?, audit_notes_json = ? WHERE action_id = ?").run(NOT_JSON, NOT_JSON, NOT_JSON, bad.actionId);
-    for (const rows of [log.listRecent(), new MissionControlAuditBrowse(db).query({}).rows]) {
+    for (const rows of [log.listRecent(), new MissionControlAuditBrowse(new SqliteMissionControlAuditSearch(db)).query({}).rows]) {
       expect(rows.map((r) => [r.actedAt.slice(0, 19), r.beforeState, r.afterState, r.auditNotes])).toEqual([
         ["2026-05-04T03:01:00", null, null, null],
         ["2026-05-04T03:00:00", { a: 1 }, { a: 2 }, { n: 1 }],

@@ -19,6 +19,7 @@ import {
   type OperatorContextModeRecord,
   type OperatorContextScope,
 } from "../src/domain/rig-mode/rig-mode-types.js";
+import { SqliteRigModeBindingStore } from "../src/adapters/sqlite-rig-mode-binding-store.js";
 
 function makeRecord(
   overrides?: Partial<OperatorContextModeRecord>,
@@ -44,7 +45,7 @@ describe("RigModeStore — slice 09 persistence + resolution", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    store = new RigModeStore(db);
+    store = new RigModeStore(new SqliteRigModeBindingStore(db));
   });
 
   afterEach(() => {
@@ -214,7 +215,7 @@ describe("RigModeStore — slice 09 persistence + resolution", () => {
     store.setBinding("global_host", null, "sleep", makeRecord({ scope: "global_host" }));
     store.setBinding("qitem", "q-1", "debug", makeRecord({ scope: "qitem" }));
 
-    const fresh = new RigModeStore(db);
+    const fresh = new RigModeStore(new SqliteRigModeBindingStore(db));
     expect(fresh.listBindings().length).toBe(2);
     expect(fresh.getBinding("global_host", null)?.mode).toBe("sleep");
     expect(fresh.getBinding("qitem", "q-1")?.mode).toBe("debug");
@@ -276,10 +277,10 @@ describe("RigModeStore — slice 09 persistence + resolution", () => {
     const path = await import("node:path");
     const url = await import("node:url");
     const here = path.dirname(url.fileURLToPath(import.meta.url));
-    const src = fs.readFileSync(
-      path.join(here, "..", "src", "domain", "rig-mode", "rig-mode-store.ts"),
-      "utf-8",
-    );
+    // the store's domain file AND its SQLite adapter: the SQL moved to the adapter, so the safety grep must read both
+    const src = ["domain/rig-mode/rig-mode-store.ts", "adapters/sqlite-rig-mode-binding-store.ts"]
+      .map((file) => fs.readFileSync(path.join(here, "..", "src", file), "utf-8"))
+      .join("\n");
     for (const forbidden of [
       "permissionAllowlist",
       "permission_allowlist",

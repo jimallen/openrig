@@ -26,7 +26,6 @@
 // future contributor cannot widen permission authority via this
 // service because the surface area is the bindings table only.
 
-import type Database from "better-sqlite3";
 import {
   type EffectiveOperatorContextMode,
   type OperatorContextMode,
@@ -38,35 +37,8 @@ import {
   missionModeQualifier,
 } from "./rig-mode-types.js";
 import { validateModeName, validateRecord } from "./rig-mode-validator.js";
-import { RowColumnReader } from "../unreadable-row.js";
 
-interface BindingRow {
-  id: string;
-  scope: OperatorContextScope;
-  qualifier: string | null;
-  mode: OperatorContextMode;
-  record_json: string;
-  set_at: string;
-  set_by: string;
-}
-
-function rowToBinding(row: BindingRow): OperatorContextModeBinding {
-  // OF-117: a damaged record is a binding nobody can read, not "no binding" (callers read a missing one as `unknown_posture`,
-  // and a mode's authority rides on its record): refuse by name (UnreadableRowError, HTTP 422), never a bare SyntaxError.
-  const columns = new RowColumnReader("operator_context_mode_bindings", row.id);
-  const record = columns.required<OperatorContextModeRecord>("record_json", row.record_json);
-  columns.refuseIfDamaged();
-  return {
-    id: row.id,
-    mode: row.mode,
-    record: record as OperatorContextModeRecord,
-    qualifier: row.qualifier,
-    setAt: row.set_at,
-    setBy: "operator",
-  };
-}
-
-function bindingId(scope: OperatorContextScope, qualifier: string | null): string {
+export function bindingId(scope: OperatorContextScope, qualifier: string | null): string {
   return `${scope}:${qualifier ?? "host"}`;
 }
 
@@ -80,17 +52,31 @@ export interface SetBindingError {
   errors: string[];
 }
 
+/**
+ * What the rig-mode store asks of its persistence (a port, in the domain's words): one binding per id, upserted, read, listed and deleted.
+ * The id is `<scope>:<qualifier or host>` (bindingId). A binding a stored record cannot be read back from is refused by name
+ * (UnreadableRowError), never read as absent: a missing binding reads as `unknown_posture`, and a mode's authority rides on its record.
+ * HG-SAFE: this port reaches ONE table of bindings; it has no way to reach permissions, runtime config, auth, tmux or lifecycle.
+ */
+export interface RigModeBindingStore {
+  /** Insert or replace the binding with this id; set_by is always 'operator'. */
+  upsert(binding: { id: string; scope: OperatorContextScope; qualifier: string | null; mode: OperatorContextMode; record: OperatorContextModeRecord; setAt: string }): void;
+  get(id: string): OperatorContextModeBinding | null;
+  /** Every binding, ordered by scope, then qualifier (host first), then id. */
+  list(): OperatorContextModeBinding[];
+  /** True when a binding was removed. */
+  delete(id: string): boolean;
+}
+
 export interface RigModeStoreOpts {
   /** Override the clock for tests; defaults to new Date(). */
   now?: () => Date;
 }
 
 export class RigModeStore {
-  private readonly db: Database.Database;
   private readonly now: () => Date;
 
-  constructor(db: Database.Database, opts?: RigModeStoreOpts) {
-    this.db = db;
+  constructor(private readonly bindings: RigModeBindingStore, opts?: RigModeStoreOpts) {
     this.now = opts?.now ?? (() => new Date());
   }
 
@@ -141,14 +127,7 @@ export class RigModeStore {
 
     const id = bindingId(scope, qualifier);
     const setAt = this.now().toISOString();
-    this.db.prepare(`
-      INSERT INTO operator_context_mode_bindings (id, scope, qualifier, mode, record_json, set_at, set_by)
-      VALUES (?, ?, ?, ?, ?, ?, 'operator')
-      ON CONFLICT(id) DO UPDATE SET
-        mode = excluded.mode,
-        record_json = excluded.record_json,
-        set_at = excluded.set_at
-    `).run(id, scope, qualifier, modeCheck.mode, JSON.stringify(record), setAt);
+    this.bindings.upsert({ id, scope, qualifier, mode: modeCheck.mode, record, setAt });
 
     return {
       ok: true,
@@ -167,28 +146,15 @@ export class RigModeStore {
     scope: OperatorContextScope,
     qualifier: string | null,
   ): OperatorContextModeBinding | null {
-    const row = this.db.prepare(`
-      SELECT id, scope, qualifier, mode, record_json, set_at, set_by
-      FROM operator_context_mode_bindings
-      WHERE id = ?
-    `).get(bindingId(scope, qualifier)) as BindingRow | undefined;
-    return row ? rowToBinding(row) : null;
+    return this.bindings.get(bindingId(scope, qualifier));
   }
 
   listBindings(): OperatorContextModeBinding[] {
-    const rows = this.db.prepare(`
-      SELECT id, scope, qualifier, mode, record_json, set_at, set_by
-      FROM operator_context_mode_bindings
-      ORDER BY scope, qualifier NULLS FIRST, id
-    `).all() as BindingRow[];
-    return rows.map(rowToBinding);
+    return this.bindings.list();
   }
 
   deleteBinding(scope: OperatorContextScope, qualifier: string | null): boolean {
-    const info = this.db.prepare(`
-      DELETE FROM operator_context_mode_bindings WHERE id = ?
-    `).run(bindingId(scope, qualifier));
-    return info.changes > 0;
+    return this.bindings.delete(bindingId(scope, qualifier));
   }
 
   /**

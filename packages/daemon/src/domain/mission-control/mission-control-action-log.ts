@@ -8,9 +8,7 @@
 // Pattern mirrors PL-004 Phase C's WatchdogHistoryLog and Phase A's
 // QueueTransitionLog and Phase D's WorkflowStepTrailLog.
 
-import type Database from "better-sqlite3";
 import { ulid } from "ulid";
-import { readStoredJsonObject } from "../stored-json.js";
 import type { QitemId } from "../qitem-id.js";
 
 export const MISSION_CONTROL_VERBS = [
@@ -62,22 +60,6 @@ export interface MissionControlActionEntry {
   identityProvenance: string | null;
 }
 
-interface ActionRow {
-  action_id: string;
-  action_verb: string;
-  qitem_id: QitemId | null;
-  actor_session: string;
-  acted_at: string;
-  before_state_json: string | null;
-  after_state_json: string | null;
-  reason: string | null;
-  annotation: string | null;
-  notify_attempted: number;
-  notify_result: string | null;
-  audit_notes_json: string | null;
-  identity_provenance?: string | null;
-}
-
 export class MissionControlActionLogError extends Error {
   constructor(
     public readonly code: string,
@@ -89,28 +71,27 @@ export class MissionControlActionLogError extends Error {
   }
 }
 
-/** Defensive additive-column detect: a harness whose db predates migration 065 lacks
- *  identity_provenance, so the writer degrades (omits it) instead of throwing. */
-function hasIdentityProvenanceColumn(db: Database.Database): boolean {
-  try {
-    return db.prepare("PRAGMA table_info(mission_control_actions)").all()
-      .some((row) => (row as { name?: string }).name === "identity_provenance");
-  } catch {
-    return false;
-  }
+/**
+ * What the action log asks of its persistence (a port, in the domain's words): append one finished entry, and read entries back newest
+ * first. The log's own rules (the verbs, which verb needs which field, the action id) are the domain's; the store only keeps rows.
+ * Append-only by construction: there is no update or remove question.
+ */
+export interface MissionControlActionStore {
+  append(entry: MissionControlActionEntry): void;
+  listRecent(limit: number): MissionControlActionEntry[];
+  listForQitem(qitemId: QitemId, limit: number): MissionControlActionEntry[];
+  listForActor(actorSession: string, limit: number): MissionControlActionEntry[];
+  countAll(): number;
 }
 
 export class MissionControlActionLog {
-  private readonly hasProvenanceCol: boolean;
-  constructor(private readonly db: Database.Database) {
-    this.hasProvenanceCol = hasIdentityProvenanceColumn(db);
-  }
+  constructor(private readonly store: MissionControlActionStore) {}
 
   /**
    * Append an action record. Validates verb-specific required fields
    * (annotate → annotation; hold/drop → reason). Designed to compose
    * inside an outer caller-managed transaction (used by the
-   * write-contract for the atomic 4-step handoff).
+   * write-contract for the atomic 4-step handoff): the store appends on the connection the caller's transaction is on.
    */
   record(input: MissionControlActionRecordInput): MissionControlActionEntry {
     if (!MISSION_CONTROL_VERBS.includes(input.actionVerb)) {
@@ -134,44 +115,8 @@ export class MissionControlActionLog {
         { actionVerb: input.actionVerb },
       );
     }
-    const actionId = ulid();
-    const baseCols = [
-      actionId,
-      input.actionVerb,
-      input.qitemId ?? null,
-      input.actorSession,
-      input.actedAt,
-      input.beforeState ? JSON.stringify(input.beforeState) : null,
-      input.afterState ? JSON.stringify(input.afterState) : null,
-      input.reason ?? null,
-      input.annotation ?? null,
-      input.notifyAttempted ? 1 : 0,
-      input.notifyResult ?? null,
-      input.auditNotes ? JSON.stringify(input.auditNotes) : null,
-    ];
-    if (this.hasProvenanceCol) {
-      this.db
-        .prepare(
-          `INSERT INTO mission_control_actions (
-             action_id, action_verb, qitem_id, actor_session, acted_at,
-             before_state_json, after_state_json, reason, annotation,
-             notify_attempted, notify_result, audit_notes_json, identity_provenance
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(...baseCols, input.identityProvenance ?? null);
-    } else {
-      this.db
-        .prepare(
-          `INSERT INTO mission_control_actions (
-             action_id, action_verb, qitem_id, actor_session, acted_at,
-             before_state_json, after_state_json, reason, annotation,
-             notify_attempted, notify_result, audit_notes_json
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(...baseCols);
-    }
-    return {
-      actionId,
+    const entry: MissionControlActionEntry = {
+      actionId: ulid(),
       actionVerb: input.actionVerb,
       qitemId: input.qitemId ?? null,
       actorSession: input.actorSession,
@@ -185,61 +130,23 @@ export class MissionControlActionLog {
       auditNotes: input.auditNotes ?? null,
       identityProvenance: input.identityProvenance ?? null,
     };
+    this.store.append(entry);
+    return entry;
   }
 
   listRecent(limit = 50): MissionControlActionEntry[] {
-    const rows = this.db
-      .prepare(
-        `SELECT * FROM mission_control_actions
-         ORDER BY acted_at DESC, rowid DESC LIMIT ?`,
-      )
-      .all(limit) as ActionRow[];
-    return rows.map(rowToEntry);
+    return this.store.listRecent(limit);
   }
 
   listForQitem(qitemId: QitemId, limit = 50): MissionControlActionEntry[] {
-    const rows = this.db
-      .prepare(
-        `SELECT * FROM mission_control_actions WHERE qitem_id = ?
-         ORDER BY acted_at DESC, rowid DESC LIMIT ?`,
-      )
-      .all(qitemId, limit) as ActionRow[];
-    return rows.map(rowToEntry);
+    return this.store.listForQitem(qitemId, limit);
   }
 
   listForActor(actorSession: string, limit = 50): MissionControlActionEntry[] {
-    const rows = this.db
-      .prepare(
-        `SELECT * FROM mission_control_actions WHERE actor_session = ?
-         ORDER BY acted_at DESC, rowid DESC LIMIT ?`,
-      )
-      .all(actorSession, limit) as ActionRow[];
-    return rows.map(rowToEntry);
+    return this.store.listForActor(actorSession, limit);
   }
 
   countAll(): number {
-    const row = this.db
-      .prepare(`SELECT COUNT(*) AS n FROM mission_control_actions`)
-      .get() as { n: number };
-    return row.n;
+    return this.store.countAll();
   }
-}
-
-function rowToEntry(row: ActionRow): MissionControlActionEntry {
-  return {
-    actionId: row.action_id,
-    actionVerb: row.action_verb as MissionControlVerb,
-    qitemId: row.qitem_id,
-    actorSession: row.actor_session,
-    actedAt: row.acted_at,
-    // OF-51: a damaged state column reads as no recorded state, never a 500 for the whole audit listing.
-    beforeState: readStoredJsonObject(row.before_state_json),
-    afterState: readStoredJsonObject(row.after_state_json),
-    reason: row.reason,
-    annotation: row.annotation,
-    notifyAttempted: row.notify_attempted !== 0,
-    notifyResult: row.notify_result,
-    auditNotes: readStoredJsonObject(row.audit_notes_json),
-    identityProvenance: row.identity_provenance ?? null,
-  };
 }

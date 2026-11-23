@@ -18,6 +18,8 @@ import { missionControlActionsSchema } from "../src/db/migrations/037_mission_co
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import { MissionControlAuditBrowse } from "../src/domain/mission-control/audit-browse.js";
 import { ScopeApproveError, ScopeApproveService } from "../src/domain/scope/scope-approve.js";
+import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
+import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 
 const SPEC = "---\nid: OPR.X.19\nstatus: building\n---\n\n# The slice\nbody prose stays intact\n";
 const SCOPE_PATH = "release-x/slices/19-signal-layer";
@@ -60,8 +62,8 @@ describe("ScopeApproveService — the caller's missions root (#995)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, queueItemsSchema, missionControlActionsSchema]);
-    actionLog = new MissionControlActionLog(db);
-    auditBrowse = new MissionControlAuditBrowse(db);
+    actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
+    auditBrowse = new MissionControlAuditBrowse(new SqliteMissionControlAuditSearch(db));
     daemonRoot = seedRoot();
     namedRoot = seedRoot();
   });

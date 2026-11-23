@@ -27,6 +27,8 @@ import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summ
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { makeFixtureWorkspace, writeFixtureSlice } from "./review-fixtures.js";
+import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
+import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 
 describe("ScopeApproveService (OPR.0.4.4.19 FR-9)", () => {
   let db: Database.Database;
@@ -46,8 +48,8 @@ describe("ScopeApproveService (OPR.0.4.4.19 FR-9)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, queueItemsSchema, missionControlActionsSchema]);
-    actionLog = new MissionControlActionLog(db);
-    auditBrowse = new MissionControlAuditBrowse(db);
+    actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
+    auditBrowse = new MissionControlAuditBrowse(new SqliteMissionControlAuditSearch(db));
     missionsRoot = fs.mkdtempSync(path.join(os.tmpdir(), "scope-approve-"));
     sliceDir = path.join(missionsRoot, "release-x", "slices", "19-signal-layer");
     fs.mkdirSync(sliceDir, { recursive: true });
@@ -246,7 +248,7 @@ describe("ScopeApproveService (OPR.0.4.4.19 FR-9)", () => {
       });
       const fixtureDir = path.join(ws.root, "release-y", "slices", "20-plan");
       fs.renameSync(path.join(fixtureDir, "README.md"), path.join(fixtureDir, "SPEC.md"));
-      new ScopeApproveService({ missionsRoot: () => ws.root, actionLog: new MissionControlActionLog(gdb) })
+      new ScopeApproveService({ missionsRoot: () => ws.root, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(gdb)) })
         .approve({ scopeTier: "slice", scopePath: "release-y/slices/20-plan", approvalScope: "spec", actorSession: "pm-lead@openrig-pm" });
       const indexer = new SliceIndexer({ slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db: gdb });
       const gatherer = new ReviewGatherer({ db: gdb, indexer, gitRepoPath: null, now: () => "2026-07-23T00:00:00.000Z" });

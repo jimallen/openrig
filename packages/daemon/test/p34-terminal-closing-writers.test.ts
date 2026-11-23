@@ -58,6 +58,7 @@ import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import { MissionControlWriteContract } from "../src/domain/mission-control/mission-control-write-contract.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 
 /** A two-step spec: the entry step hands off, so project(handoff) exercises the
  *  projector's ROUTES branch (:466). */
@@ -146,7 +147,7 @@ function makeHarness(): Harness {
     db,
     eventBus: bus,
     queueRepo: repo,
-    actionLog: new MissionControlActionLog(db),
+    actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)),
   });
   const tmp = mkdtempSync(join(tmpdir(), "p34-"));
   const specPath = join(tmp, "spec.yaml");

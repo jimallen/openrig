@@ -26,6 +26,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigModeStore } from "../src/domain/rig-mode/rig-mode-store.js";
 import { rigModeRoutes } from "../src/routes/rig-mode.js";
 import type { OperatorContextMode, OperatorContextModeRecord } from "../src/domain/rig-mode/rig-mode-types.js";
+import { SqliteRigModeBindingStore } from "../src/adapters/sqlite-rig-mode-binding-store.js";
 
 function makeRecord(overrides?: Partial<OperatorContextModeRecord>): OperatorContextModeRecord {
   return {
@@ -48,7 +49,7 @@ function putBody(mode: OperatorContextMode, recordOverrides?: Partial<OperatorCo
 }
 
 function buildApp(db: Database.Database, bearer: string | null): { app: Hono; store: RigModeStore } {
-  const store = new RigModeStore(db);
+  const store = new RigModeStore(new SqliteRigModeBindingStore(db));
   const app = new Hono();
   app.use("*", async (c, next) => {
     c.set("rigModeStore" as never, store);

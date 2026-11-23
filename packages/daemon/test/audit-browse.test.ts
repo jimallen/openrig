@@ -11,6 +11,8 @@ import {
   MissionControlAuditQueryError,
 } from "../src/domain/mission-control/audit-browse.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
+import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 
 describe("MissionControlAuditBrowse (PL-005 Phase B; read-only)", () => {
   let db: Database.Database;
@@ -28,8 +30,8 @@ describe("MissionControlAuditBrowse (PL-005 Phase B; read-only)", () => {
       `INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, body)
        VALUES ('q-2', '2026-05-04T02:00:00Z', '2026-05-04T02:00:00Z', 'a@r', 'b@r', 'pending', 'routine', 'x')`,
     ).run();
-    log = new MissionControlActionLog(db);
-    audit = new MissionControlAuditBrowse(db);
+    log = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
+    audit = new MissionControlAuditBrowse(new SqliteMissionControlAuditSearch(db));
     // Seed varied actions across q-1 and q-2 with different verbs + actors + times.
     log.record({ actionVerb: "approve", qitemId: mintQitemId("q-1"), actorSession: "alice@r", actedAt: "2026-05-04T03:00:00.000Z" });
     log.record({ actionVerb: "deny", qitemId: mintQitemId("q-1"), actorSession: "alice@r", actedAt: "2026-05-04T03:01:00.000Z" });

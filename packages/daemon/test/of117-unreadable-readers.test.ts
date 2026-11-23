@@ -33,6 +33,8 @@ import { MissionControlActionLog } from "../src/domain/mission-control/mission-c
 import { MissionControlAuditBrowse } from "../src/domain/mission-control/audit-browse.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { jsonBodyErrorHandler } from "../src/middleware/json-body-error.js";
+import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
+import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 
 const NOT_JSON = "{not json";
 const A = "a@rig";
@@ -565,12 +567,12 @@ describe("watchdog history: the status route serves a damaged entry flagged; the
 describe("SQL filters over saved JSON columns skip a damaged row instead of ending the query", () => {
   it("the audit browse's scope filters (json_extract of audit_notes_json) skip a damaged row; the readable match is served", async () => {
     const q = await item("audited");
-    const log = new MissionControlActionLog(db);
+    const log = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     const input = { actionVerb: "approve" as const, qitemId: q.qitemId, actorSession: "alice@r", beforeState: { a: 1 }, afterState: { a: 2 } };
     const good = log.record({ ...input, actedAt: "2026-05-04T03:00:00.000Z", auditNotes: { scope_tier: "mission", scope_id: "m1", scope_path: "p/m1", approval_scope: "all" } });
     const bad = log.record({ ...input, actedAt: "2026-05-04T03:01:00.000Z", auditNotes: { scope_tier: "mission" } });
     db.prepare("UPDATE mission_control_actions SET audit_notes_json = ? WHERE action_id = ?").run(NOT_JSON, bad.actionId);
-    const browse = new MissionControlAuditBrowse(db);
+    const browse = new MissionControlAuditBrowse(new SqliteMissionControlAuditSearch(db));
     for (const filter of [{ scopeTier: "mission" }, { scopeId: "m1" }, { scopePath: "p/m1" }, { approvalScope: "all" }]) {
       expect(browse.query(filter).rows.map((r) => r.actionId), JSON.stringify(filter)).toEqual([good.actionId]);
     }

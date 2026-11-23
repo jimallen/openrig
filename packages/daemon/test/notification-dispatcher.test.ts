@@ -17,6 +17,7 @@ import type {
   NotificationDeliveryResult,
   NotificationPayload,
 } from "../src/domain/mission-control/notification-adapter-types.js";
+import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 
 class FakeAdapter implements NotificationAdapter {
   readonly mechanism = "fake";
@@ -114,7 +115,7 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
     });
     await new Promise((r) => setTimeout(r, 10));
     adapter.calls.length = 0;
-    const actionLog = new MissionControlActionLog(db);
+    const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     const writeContract = new MissionControlWriteContract({ db, eventBus: bus, queueRepo, actionLog });
     await writeContract.act({ verb: "approve", qitemId: created.qitemId, actorSession: "human@rig" });
     await new Promise((r) => setTimeout(r, 10));
@@ -140,7 +141,7 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
     });
     await new Promise((r) => setTimeout(r, 10));
     adapter.calls.length = 0;
-    const actionLog = new MissionControlActionLog(db);
+    const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     const writeContract = new MissionControlWriteContract({ db, eventBus: bus, queueRepo, actionLog });
     await writeContract.act({ verb: "approve", qitemId: created.qitemId, actorSession: "human@rig" });
     await new Promise((r) => setTimeout(r, 10));

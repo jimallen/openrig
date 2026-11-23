@@ -25,6 +25,7 @@ import { RigModeStore } from "../src/domain/rig-mode/rig-mode-store.js";
 import { DEFAULT_STALE_RULE } from "../src/domain/rig-mode/rig-mode-defaults.js";
 import { STALE_RULES, type OperatorContextModeRecord } from "../src/domain/rig-mode/rig-mode-types.js";
 import { validateRecord } from "../src/domain/rig-mode/rig-mode-validator.js";
+import { SqliteRigModeBindingStore } from "../src/adapters/sqlite-rig-mode-binding-store.js";
 
 function makeRecord(overrides?: Partial<OperatorContextModeRecord>): OperatorContextModeRecord {
   return {
@@ -69,7 +70,7 @@ describe("HG-8 — store reads NEVER mutate bindings (no silent switch path)", (
 
   beforeEach(() => {
     db = createFullTestDb();
-    store = new RigModeStore(db);
+    store = new RigModeStore(new SqliteRigModeBindingStore(db));
   });
 
   afterEach(() => {

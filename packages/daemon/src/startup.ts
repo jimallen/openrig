@@ -218,6 +218,9 @@ import nodePath from "node:path";
 // status + error_message columns to workflow_specs so the scanner
 // can record diagnostic rows. SC-29 #10 declared verbatim in commit body.
 import { RigModeStore } from "./domain/rig-mode/rig-mode-store.js";
+import { SqliteRigModeBindingStore } from "./adapters/sqlite-rig-mode-binding-store.js";
+import { SqliteMissionControlActionStore } from "./adapters/sqlite-mission-control-action-store.js";
+import { SqliteMissionControlAuditSearch } from "./adapters/sqlite-mission-control-audit-search.js";
 import { OperatingPostureService, configuredCatalogPath } from "./domain/rig-mode/operating-posture.js";
 import { MissionControlActionLog } from "./domain/mission-control/mission-control-action-log.js";
 import { MissionControlWriteContract } from "./domain/mission-control/mission-control-write-contract.js";
@@ -1363,7 +1366,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   });
   const healthPolicy = new HealthPolicyStore(OPENRIG_HOME, () => healthSettingsStore.resolveContextPressurePolicy());
   const healthCheckpoints = new HealthCheckpointSource(OPENRIG_HOME, queueRepoInstance, healthPolicy, undefined, healthSettingsStore.resolveOne("workspace.root").value as string);
-  const rigModeStore = new RigModeStore(db);
+  const rigModeStore = new RigModeStore(new SqliteRigModeBindingStore(db));
   const operatingPosture = new OperatingPostureService(db, rigModeStore,
     () => healthSettingsStore.resolveOne("workspace.root").value as string,
     configuredCatalogPath(healthSettingsStore));
@@ -2069,7 +2072,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // surfaces are available. Mission Control reads from queue/view/stream
   // surfaces and writes through the atomic 7-verb contract.
   if (deps.queueRepo && deps.viewProjector) {
-    const mcActionLog = new MissionControlActionLog(db);
+    const mcActionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     const mcWriteContract = new MissionControlWriteContract({
       db,
       eventBus,
@@ -2106,7 +2109,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
     // PL-005 Phase B: audit-history browse layer (read-only) +
     // notification dispatcher + bearer-token plumbing.
-    const mcAuditBrowse = new MissionControlAuditBrowse(db);
+    const mcAuditBrowse = new MissionControlAuditBrowse(new SqliteMissionControlAuditSearch(db));
     deps.missionControlAuditBrowse = mcAuditBrowse;
 
     // Bearer token from createDaemon options is propagated to the
