@@ -2,7 +2,7 @@
 // fake of its one outbound port, with no HTTP and no database; and the SQLite adapter of that port against a real database.
 // The route-level behaviour (the 409 text, the stamp) stays pinned by bundle-create-drift-refusal.test.ts and bundle-export-drift-warning.test.ts.
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
@@ -160,9 +160,14 @@ describe("the export rule is not in the route (workspaces-pocg.8 F2)", () => {
     expect(textOf(join("domain", "bundle-export-conformance.ts")).length).toBeGreaterThan(0);
     expect(textOf(join("routes", "bundles.ts")).length).toBeGreaterThan(0);
   });
-  it("the nodes query is one statement in one file: the adapter", () => {
-    const holders = SOURCES.filter((file) => file.text.includes("SELECT logical_id FROM nodes WHERE rig_id = ?")).map((file) => file.path);
-    expect(holders).toEqual([join("adapters", "sqlite-live-rig-topology.ts")]);
+  // The rule is placement, not uniqueness: the nodes statement may live in an adapter (the live-rig topology's, and the seat directory's,
+  // which asks the same question for the destination advisory), never in a route or the domain. The adapters are listed exactly, so a new
+  // holder has to be named here on purpose.
+  const NODES_QUERY = "SELECT logical_id FROM nodes WHERE rig_id = ?";
+  it("no file outside adapters/ holds the nodes query, and the adapters that hold it are exactly the two named", () => {
+    const holders = SOURCES.filter((file) => file.text.includes(NODES_QUERY)).map((file) => file.path).sort();
+    expect(holders.filter((path) => !path.startsWith(`adapters${sep}`)), "a route, the domain or another layer holds the nodes query").toEqual([]);
+    expect(holders).toEqual([join("adapters", "sqlite-live-rig-topology.ts"), join("adapters", "sqlite-local-seat-directory.ts")]);
   });
   it("the route defines none of the rule: it assesses, decides and refuses through the domain", () => {
     const route = textOf(join("routes", "bundles.ts"));
