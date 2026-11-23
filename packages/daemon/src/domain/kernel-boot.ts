@@ -185,6 +185,11 @@ export function selectVariant(probe: RuntimeProbeResult): string {
 }
 
 /** Default auth probe — shells out to the runtime CLIs. */
+/** The Codex home the readiness probe reads: CODEX_HOME when set, else `.codex` under the host's home. */
+export function defaultCodexHome(host: Pick<HostEnvironment, "homeDir">, env: NodeJS.ProcessEnv): string {
+  return env["CODEX_HOME"] || nodePath.join(host.homeDir(), ".codex");
+}
+
 export async function defaultProbeRuntimes(host: Pick<HostEnvironment, "homeDir">): Promise<RuntimeProbeResult> {
   const { exec } = await import("node:child_process");
   const { promisify } = await import("node:util");
@@ -214,7 +219,7 @@ export async function defaultProbeRuntimes(host: Pick<HostEnvironment, "homeDir"
     return classifyClaudeAuthStatus(await runProbe("claude auth status"));
   }
 
-  const codexHome = process.env.CODEX_HOME || nodePath.join(host.homeDir(), ".codex");
+  const codexHome = defaultCodexHome(host, process.env);
   const [claude, codex] = await Promise.all([
     probeClaude(),
     probeCodexReadiness({
