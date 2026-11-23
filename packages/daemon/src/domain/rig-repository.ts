@@ -4,19 +4,7 @@ import { resolve } from "node:path";
 import { ulid } from "ulid";
 import { deriveComposeProjectName } from "./compose-project-name.js";
 import type { ClaudeManagedBlockFile } from "./managed-blocks.js";
-import type {
-  Rig,
-  Node,
-  Edge,
-  Binding,
-  NodeWithBinding,
-  RigWithRelations,
-  RigServicesRecord,
-  RigServicesRecordInput,
-  Snapshot,
-  SnapshotData,
-  SessionSourceSpec,
-} from "./types.js";
+import type { Rig, Node, Edge, Binding, NodeWithBinding, RigWithRelations, RigServicesRecord, Snapshot, SnapshotData, SessionSourceSpec } from "./types.js";
 import { PdaLaunchReservations, type PdaClaimPhase, type PdaLaunchReservation } from "./pda-launch-reservations.js";
 import { PDA_RESUME_TYPE, PDA_RUNTIME, parsePdaResumeToken, parsePdaSpecBlock, type PdaBinding } from "./runner-vocabulary.js";
 import { piEnvPassthroughRefusal, PI_ENV_PASSTHROUGH_MAX, normalizePiModelOverrides, piModelOverridesErrors, type PiModelOverrides } from "./runner-vocabulary.js";
@@ -1457,4 +1445,13 @@ interface RigServicesRow {
   latest_receipt_json: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface RigServicesRecordInput {
+  kind: "compose";
+  specJson: string;
+  rigRoot: string;
+  composeFile: string;
+  projectName?: string;
+  latestReceiptJson?: string | null;
 }

@@ -4,7 +4,10 @@ import type { EventBus } from "./event-bus.js";
 import type { NodeLauncher } from "./node-launcher.js";
 import type { PodRigInstantiator } from "./rigspec-instantiator.js";
 import type { SessionRegistry } from "./session-registry.js";
-import type { ExpansionRequest, ExpansionResult, ExpansionNodeOutcome } from "./types.js";
+import type { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
+import type { SessionName } from "./session-name.js";
+import type { ExpansionPodFragment } from "./types.js";
 import { RigSpecSchema as PodRigSpecSchema } from "./rigspec-schema.js";
 
 interface RigExpansionServiceDeps {
@@ -222,3 +225,26 @@ export class RigExpansionService {
     return syntheticSpec;
   }
 }
+
+export interface ExpansionNodeOutcome {
+  logicalId: LogicalId;
+  nodeId: string; // "" for a member that never got a node: a sentinel, not an id
+  // OPR.0.3.2.CT — `attention_required` is a recoverable parked state
+  // (e.g., workspace-trust prompt awaiting operator action). The
+  // session row's startup_status carries the same signal so `rig ps`
+  // surfaces it. Distinct from `failed` (terminal).
+  status: "launched" | "failed" | "attention_required";
+  error?: string;
+  sessionName?: SessionName;
+}
+
+export interface ExpansionRequest {
+  rigId: RigId;
+  pod: ExpansionPodFragment;
+  crossPodEdges?: Array<{ from: string; to: string; kind: string }>;
+  rigRoot?: string;
+}
+
+export type ExpansionResult =
+  | { ok: true; status: "ok" | "partial" | "failed"; podId: string; podNamespace: string; nodes: ExpansionNodeOutcome[]; warnings: string[]; retryTargets: string[] }
+  | { ok: false; code: string; error: string };

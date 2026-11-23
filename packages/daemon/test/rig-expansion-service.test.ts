@@ -4,7 +4,7 @@ import nodePath from "node:path";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigExpansionService } from "../src/domain/rig-expansion-service.js";
-import type { ExpansionRequest } from "../src/domain/types.js";
+import type { ExpansionRequest } from "../src/domain/rig-expansion-service.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";

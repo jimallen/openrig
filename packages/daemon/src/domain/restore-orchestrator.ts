@@ -28,21 +28,7 @@ import { assessNativeResumeProbe } from "./native-resume-probe.js";
 import { observeClaudeDelivery, observeClaudeResumeLaunch, verifyClaudePaneProcess, watchProcessTable, type ClaudeLaunchedProcess } from "./native-process-lineage.js";
 import { reanchorBuiltinStartupFile, reanchorShippedProjectionEntry } from "./builtin-startup-files.js";
 import { seatGuidance, restoreMissingGuidance, missingGuidanceBlocks } from "./restore-guidance.js";
-import type {
-  RestoreOutcome,
-  RestoreRigResult,
-  RestoreResult,
-  RestoreNodeResult,
-  Snapshot,
-  SnapshotData,
-  NodeWithBinding,
-  Edge,
-  Session,
-  Checkpoint,
-  RestoreSnapshotSelection,
-  NodeStartupSnapshot,
-  RestoreStartupSource,
-} from "./types.js";
+import type { RestoreRigResult, RestoreResult, RestoreNodeResult, Snapshot, SnapshotData, NodeWithBinding, Edge, Session, Checkpoint, RestoreSnapshotSelection, NodeStartupSnapshot, RestoreStartupSource } from "./types.js";
 import { readSeatSkillDrift, skillsDriftEventAfterLaunch } from "./seat-skill-drift.js";
 import { projectRereadSkills, readSnapshotStartupCopy, skillsAfterLaunch, specSourceUntrusted, startupFromSnapshotId, type FreshStartupContext, type SeatStartupSpecReader, type StartupFrom } from "./seat-startup-source.js";
 import { asReplayContext, decideListedFreshSeat, startupToValidateForSeat } from "./fresh-seat-restore-decision.js";
@@ -2546,3 +2532,18 @@ function withLiveSeatSettings(snapshotNode: NodeWithBinding, live: NodeWithBindi
 function withoutPaneTails(result: RestoreResult): RestoreResult {
   return { ...result, nodes: result.nodes.map(({ paneTail: _paneTail, ...node }) => node) };
 }
+
+export type RestoreOutcome =
+  | { ok: true; result: RestoreResult }
+  | { ok: false; code: "snapshot_not_found"; message: string }
+  | { ok: false; code: "snapshot_wrong_rig"; message: string }
+  | { ok: false; code: "snapshot_unusable"; message: string }
+  | { ok: false; code: "no_usable_snapshot"; message: string }
+  | { ok: false; code: "rig_not_found"; message: string }
+  | { ok: false; code: "rig_not_stopped"; message: string }
+  | { ok: false; code: "restore_error"; message: string }
+  /** OF-117: a seat's saved row is damaged, so the pre-restore snapshot cannot be taken. Refused before any change. */
+  | { ok: false; code: "saved_row_damaged"; message: string }
+  | { ok: false; code: "restore_in_progress"; message: string }
+  | { ok: false; code: "service_boot_failed"; message: string }
+  | { ok: false; code: "pre_restore_validation_failed"; message: string; result: RestoreResult };

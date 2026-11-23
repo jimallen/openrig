@@ -14,7 +14,7 @@ import { getNodeInventory, getNodeInventoryForAllRigs, getNodeInventoryForRigs, 
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { projectRigToGraph, type InventoryOverlay } from "../src/domain/graph-projection.js";
 import type { SeatIdentityVerdict, SeatIdentityVerdictKind } from "../src/domain/types.js";
-import { identityVerdictDownranksRunning } from "../src/domain/types.js";
+import { identityVerdictDownranksRunning } from "../src/domain/node-inventory.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
-import type { ExpansionRequest } from "../src/domain/types.js";
+import type { ExpansionRequest } from "../src/domain/rig-expansion-service.js";
 
 // OPR.0.3.3.24 Chunk 3 — POST /api/rigs/:rigId/pods/:podNamespace/members.
 // The HTTP surface of the add_member converge op: status-code mapping mirrors

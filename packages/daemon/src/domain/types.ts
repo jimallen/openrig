@@ -398,7 +398,7 @@ export interface RigWithRelations {
   edges: Edge[];
 }
 
-export interface PersistedProjectionEntry {
+interface PersistedProjectionEntry {
   category: string;
   effectiveId: string;
   sourceSpec: string;
@@ -449,7 +449,7 @@ export type SnapshotOccupantState =
   | { kind: "absent" }
   | { kind: "ambiguous"; candidateIds: string[] };
 
-export interface SnapshotTopologyRoster {
+interface SnapshotTopologyRoster {
   version: 1;
   source: "materialized_topology" | "operator_explicit" | "legacy_current_nodes";
   intendedNodeIds: NodeId[];
@@ -578,21 +578,6 @@ export interface RestoreNodeResult {
   guidanceGaps?: string[];
 }
 
-export type RestoreOutcome =
-  | { ok: true; result: RestoreResult }
-  | { ok: false; code: "snapshot_not_found"; message: string }
-  | { ok: false; code: "snapshot_wrong_rig"; message: string }
-  | { ok: false; code: "snapshot_unusable"; message: string }
-  | { ok: false; code: "no_usable_snapshot"; message: string }
-  | { ok: false; code: "rig_not_found"; message: string }
-  | { ok: false; code: "rig_not_stopped"; message: string }
-  | { ok: false; code: "restore_error"; message: string }
-  /** OF-117: a seat's saved row is damaged, so the pre-restore snapshot cannot be taken. Refused before any change. */
-  | { ok: false; code: "saved_row_damaged"; message: string }
-  | { ok: false; code: "restore_in_progress"; message: string }
-  | { ok: false; code: "service_boot_failed"; message: string }
-  | { ok: false; code: "pre_restore_validation_failed"; message: string; result: RestoreResult };
-
 // -- Node inventory projection (NS-T02) --
 
 // L3 extends with `attention_required` (Claude resume-selection prompt proxy)
@@ -607,11 +592,11 @@ export type NodeRestoreOutcome = "resumed" | "rebuilt" | "fresh" | "fresh-primed
 // yet proven; `rejected` = the latest proof for this challenge was rejected;
 // `n-a` = never challenged (resumed restore / non-agent / skip-harness).
 export type NodeOriented = "verified" | "missing" | "rejected" | "n-a";
-export type OccupantLifecycle = "active" | "retiring" | "retired" | "context_walled" | "compacted" | "crashed" | "unknown";
-export type ContinuityOutcome = "resumed" | "rebuilt" | "forked" | "fresh" | "failed";
-export type HandoverResult = "complete" | "unchanged" | "partial" | "failed" | null;
+type OccupantLifecycle = "active" | "retiring" | "retired" | "context_walled" | "compacted" | "crashed" | "unknown";
+type ContinuityOutcome = "resumed" | "rebuilt" | "forked" | "fresh" | "failed";
+type HandoverResult = "complete" | "unchanged" | "partial" | "failed" | null;
 export type AgentActivityState = "running" | "needs_input" | "idle" | "unknown";
-export type AgentActivityEvidenceSource =
+type AgentActivityEvidenceSource =
   | "runtime_hook"
   | "pane_heuristic"
   /** ACTIVITY D1+D2 — tmux `#{window_activity}` motion (SeatActivityService). A fact about BYTES on
@@ -729,17 +714,6 @@ export interface SeatIdentityVerdict {
  * Callers must first gate the verdict to the current session and binding. */
 export function identityVerdictConfirmsSessionMissing(verdict: SeatIdentityVerdict | null | undefined): boolean {
   return verdict?.reason === "session_missing";
-}
-
-/**
- * OPR.0.4.3.19 — the two verdict kinds that down-rank a `running`/`active`
- * projection to a non-green state. `verified`, `tmux_unavailable`, and an
- * ABSENT verdict all leave the projection unchanged (fail-open on unknown).
- */
-export function identityVerdictDownranksRunning(
-  verdict: SeatIdentityVerdictKind | null | undefined,
-): boolean {
-  return verdict === "mismatch" || verdict === "pane_missing";
 }
 
 // Per-rig lifecycle aggregate folded from per-node states.
@@ -943,54 +917,6 @@ export interface NodeWorkspaceInfo {
   kind: WorkspaceKind | null;
 }
 
-export interface NodeDetailPeer {
-  logicalId: LogicalId;
-  canonicalSessionName: SessionName | null;
-  attachmentType?: BindingAttachmentType | null;
-  runtime: string | null;
-}
-
-export interface NodeDetailEdge {
-  kind: string;
-  to?: { logicalId: LogicalId; sessionName: SessionName | null };
-  from?: { logicalId: LogicalId; sessionName: SessionName | null };
-}
-
-export interface NodeDetailTranscript {
-  enabled: boolean;
-  path: string | null;
-  tailCommand: string | null;
-}
-
-export interface NodeDetailCompactSpec {
-  name: string | null;
-  version: string | null;
-  profile: string | null;
-  skillCount: number;
-  guidanceCount: number;
-}
-
-export interface NodeDetailEntry extends NodeInventoryEntry {
-  /** W3 opt-in single-seat diagnostic; never populated on inventory lists. */
-  permissionDrift?: import("./permission-drift.js").PermissionDriftDiagnostic | null;
-  binding: Binding | null;
-  startupFiles: Array<{ path: string; deliveryHint: string; required: boolean }>;
-  startupActions: Array<{ type: string; value: string }>;
-  /** OF-45: the node row's own damaged columns (see Node.packageRefsUnreadable); null when readable. */
-  packageRefsUnreadable: string | null;
-  sessionSourceUnreadable: string | null;
-  /** OF-45: why the seat's saved startup row cannot be read (not JSON, or not a valid startup setup); null when it can.
-   *  When set, startupFiles, startupActions and the projection-based installedResources are empty, not guessed. */
-  startupUnreadable: string | null;
-  installedResources: Array<{ id: string; category: string; targetPath: string }>;
-  recentEvents: Array<{ type: string; createdAt: string; payload: Record<string, unknown> }>;
-  infrastructureStartupCommand: string | null;
-  peers: NodeDetailPeer[];
-  edges: { outgoing: NodeDetailEdge[]; incoming: NodeDetailEdge[] };
-  transcript: NodeDetailTranscript;
-  compactSpec: NodeDetailCompactSpec;
-}
-
 // -- AgentSpec types (AgentSpec reboot) --
 
 export interface ImportSpec {
@@ -1141,7 +1067,7 @@ export interface LegacyRigSpecEdge {
 
 // -- RigSpec types (pod-aware, AgentSpec reboot) --
 
-export interface ContinuityPolicySpec {
+interface ContinuityPolicySpec {
   enabled: boolean;
   syncTriggers?: string[];
   artifacts?: { sessionLog?: boolean; restoreBrief?: boolean; quiz?: boolean };
@@ -1170,7 +1096,7 @@ export type SessionSourceSpec =
   | SessionSourceRebuildSpec
   | SessionSourceAgentImageSpec;
 
-export interface SessionSourceForkSpec {
+interface SessionSourceForkSpec {
   mode: "fork";
   ref: {
     kind: "native_id" | "artifact_path" | "name" | "last";
@@ -1197,7 +1123,7 @@ export interface SessionSourceRebuildSpec {
  * v0 supports `ref.kind: "image_name"` only; `image_id` and
  * `image_hash` are NAMED v1+ triggers per PRD § v0 Out.
  */
-export interface SessionSourceAgentImageSpec {
+interface SessionSourceAgentImageSpec {
   mode: "agent_image";
   ref: {
     kind: "image_name";
@@ -1325,7 +1251,7 @@ export interface RigSpecPod {
   edges: RigSpecPodEdge[];
 }
 
-export interface RigSpecDoc {
+interface RigSpecDoc {
   path: string;
 }
 
@@ -1389,12 +1315,12 @@ export interface RigServicesWaitTarget {
   tcp?: string;
 }
 
-export interface RigServicesSurfaceUrl {
+interface RigServicesSurfaceUrl {
   name: string;
   url: string;
 }
 
-export interface RigServicesSurfaceCommand {
+interface RigServicesSurfaceCommand {
   name: string;
   command: string;
 }
@@ -1430,21 +1356,6 @@ export interface EnvReceipt {
   capturedAt: string;
 }
 
-export interface EnvCheckpoint {
-  kind: "compose";
-  capturedAt: string;
-  artifactsJson: string;
-}
-
-export interface RigServicesRecordInput {
-  kind: "compose";
-  specJson: string;
-  rigRoot: string;
-  composeFile: string;
-  projectName?: string;
-  latestReceiptJson?: string | null;
-}
-
 export interface RigServicesRecord {
   rigId: RigId;
   kind: "compose";
@@ -1471,76 +1382,11 @@ export interface PreflightResult {
   errors: string[];
 }
 
-export type InstantiateOutcome =
-  | { ok: true; result: InstantiateResult }
-  | { ok: false; code: "validation_failed"; errors: string[] }
-  | { ok: false; code: "preflight_failed"; errors: string[]; warnings: string[] }
-  // workspaces-o9o.3: `paneTails` holds the failed seats' pane tails, TRANSIENT: bootstrap persists `message`
-  // (bootstrap.failed), so the tails never go into it; they reach the caller in the import_rig stage detail.
-  | { ok: false; code: "instantiate_error"; message: string; paneTails?: { logicalId: LogicalId; paneTail: string }[] }
-  | { ok: false; code: "cycle_error"; message: string }
-  | { ok: false; code: "service_boot_failed"; message: string }
-  | { ok: false; code: "compose_project_conflict"; message: string }
-  // S5b (OPR.0.5.4.11) — the running-name guard refusal: a same-name rig is
-  // RUNNING, so instantiation refuses before any create/launch. The message
-  // teaches the running rig's identity and the supported alternatives.
-  // (Additive variant per orch-lead territory ruling on row r054-s5b-build.)
-  | { ok: false; code: "rig_name_running"; message: string; runningRig: { id: RigId; name: string; runningSessionCount: number } }
-  // #141: an unarchived same-name rig exists but could not be confirmed stopped, so the YAML import
-  // neither archives it nor creates another same-name generation beside it.
-  | { ok: false; code: "generation_unconfirmed"; message: string }
-  // OPR.0.3.2.CT (conveyor-trust-minimal-fix):
-  // When every launched node reaches a recoverable attention_required
-  // state (e.g., workspace-trust prompt), do NOT tear the rig down.
-  // The rig + sessions are preserved, listable, and approvable; the
-  // operator's path is "approve trust → resume". `attentionNodes`
-  // carries the actionable per-node detail for the route's 3-part
-  // error response.
-  | {
-      ok: false;
-      code: "attention_required";
-      message: string;
-      rigId: RigId;
-      attentionNodes: AttentionNode[];
-      /** #141: notices that must reach the user even though the import stopped for attention. */
-      warnings?: string[];
-      /** workspaces-o9o.89: the seats' launch pane tails (redacted), TRANSIENT as in instantiate_error: callers show them
-       *  and never store them; never inside `message` or `attentionNodes`. */
-      paneTails?: { logicalId: LogicalId; paneTail: string }[];
-    };
-
 export interface AttentionNode {
   logicalId: LogicalId;
   sessionName: string; // "" for a member that never got a session: a sentinel, not a name
   evidence?: string;
   reason: string;
-}
-
-export interface InstantiateResult {
-  rigId: RigId;
-  specName: string;
-  specVersion: string;
-  // Per-node startup status — `launched` and `failed` are the legacy
-  // terminal states; `attention_required` (OPR.0.3.2.CT) marks a
-  // recoverable parked node awaiting operator action (e.g., trust
-  // approval). The session row's startup_status carries the same
-  // signal so `rig ps` surfaces it.
-  //
-  // `sessionName` + `evidence` carry runtime detail needed by
-  // BootstrapOrchestrator to construct AttentionNode[] for the mixed
-  // launched+attention_required path (the route's 3-part error
-  // response needs sessionName for the tmux-attach hint). Optional
-  // because legacy callers don't supply them on terminal-only paths.
-  nodes: {
-    logicalId: LogicalId;
-    status: "launched" | "failed" | "attention_required";
-    error?: string;
-    sessionName?: SessionName;
-    evidence?: string;
-    /** workspaces-o9o.3: a failed startup's pane tail (redacted), TRANSIENT: responses only, never `error`. */
-    paneTail?: string;
-  }[];
-  warnings?: string[];
 }
 
 // -- Expansion types --
@@ -1607,32 +1453,9 @@ export interface ExpansionPodFragment {
   edges: Array<{ from: string; to: string; kind: string }>;
 }
 
-export interface ExpansionRequest {
-  rigId: RigId;
-  pod: ExpansionPodFragment;
-  crossPodEdges?: Array<{ from: string; to: string; kind: string }>;
-  rigRoot?: string;
-}
-
-export interface ExpansionNodeOutcome {
-  logicalId: LogicalId;
-  nodeId: string; // "" for a member that never got a node: a sentinel, not an id
-  // OPR.0.3.2.CT — `attention_required` is a recoverable parked state
-  // (e.g., workspace-trust prompt awaiting operator action). The
-  // session row's startup_status carries the same signal so `rig ps`
-  // surfaces it. Distinct from `failed` (terminal).
-  status: "launched" | "failed" | "attention_required";
-  error?: string;
-  sessionName?: SessionName;
-}
-
-export type ExpansionResult =
-  | { ok: true; status: "ok" | "partial" | "failed"; podId: string; podNamespace: string; nodes: ExpansionNodeOutcome[]; warnings: string[]; retryTargets: string[] }
-  | { ok: false; code: string; error: string };
-
 // -- Context usage types --
 
-export type ContextAvailability = "known" | "unknown";
+type ContextAvailability = "known" | "unknown";
 
 export type ContextUnknownReason =
   | "unsupported_runtime"

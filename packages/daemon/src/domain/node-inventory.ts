@@ -3,8 +3,8 @@ import type { SeatOpenCallsSource } from "./codex-open-calls.js";
 import type Database from "better-sqlite3";
 import { decodeTime } from "ulid";
 import { resolveActiveOccupantRow } from "./active-occupant.js";
-import type { NodeInventoryEntry, NodeDetailEntry, NodeDetailPeer, NodeDetailEdge, NodeDetailCompactSpec, NodeRestoreOutcome, NodeOriented, NodeLifecycleState, Binding, RestoreResult, NodeRecoveryGuidance, Snapshot, WorkspaceSpec, SeatIdentityVerdict, SeatIdentityVerdictKind, AgentActivity, SeatActivity } from "./types.js";
-import { identityVerdictConfirmsSessionMissing, identityVerdictDownranksRunning } from "./types.js";
+import type { BindingAttachmentType, NodeInventoryEntry, NodeRestoreOutcome, NodeOriented, NodeLifecycleState, Binding, RestoreResult, NodeRecoveryGuidance, Snapshot, WorkspaceSpec, SeatIdentityVerdict, SeatIdentityVerdictKind, AgentActivity, SeatActivity } from "./types.js";
+import { identityVerdictConfirmsSessionMissing } from "./types.js";
 import { SeatIdentityStore } from "./seat-identity-store.js";
 import { buildOrientedMap } from "./startup-proof.js";
 import type { RuntimeAdapter } from "./runtime-adapter.js";
@@ -1657,4 +1657,63 @@ export async function attachAgentActivity(
     const modelErrorLoop = deps.activityStore?.modelErrorLoopFor?.(entry.canonicalSessionName ?? "", runtime, sampledAt) ?? undefined;
     return { ...attached, seatPosture, ...(heldMessages ? { heldMessages } : {}), ...(modelErrorLoop ? { modelErrorLoop } : {}) };
   }));
+}
+
+export interface NodeDetailCompactSpec {
+  name: string | null;
+  version: string | null;
+  profile: string | null;
+  skillCount: number;
+  guidanceCount: number;
+}
+
+export interface NodeDetailEdge {
+  kind: string;
+  to?: { logicalId: LogicalId; sessionName: SessionName | null };
+  from?: { logicalId: LogicalId; sessionName: SessionName | null };
+}
+
+export interface NodeDetailEntry extends NodeInventoryEntry {
+  /** W3 opt-in single-seat diagnostic; never populated on inventory lists. */
+  permissionDrift?: import("./permission-drift.js").PermissionDriftDiagnostic | null;
+  binding: Binding | null;
+  startupFiles: Array<{ path: string; deliveryHint: string; required: boolean }>;
+  startupActions: Array<{ type: string; value: string }>;
+  /** OF-45: the node row's own damaged columns (see Node.packageRefsUnreadable); null when readable. */
+  packageRefsUnreadable: string | null;
+  sessionSourceUnreadable: string | null;
+  /** OF-45: why the seat's saved startup row cannot be read (not JSON, or not a valid startup setup); null when it can.
+   *  When set, startupFiles, startupActions and the projection-based installedResources are empty, not guessed. */
+  startupUnreadable: string | null;
+  installedResources: Array<{ id: string; category: string; targetPath: string }>;
+  recentEvents: Array<{ type: string; createdAt: string; payload: Record<string, unknown> }>;
+  infrastructureStartupCommand: string | null;
+  peers: NodeDetailPeer[];
+  edges: { outgoing: NodeDetailEdge[]; incoming: NodeDetailEdge[] };
+  transcript: NodeDetailTranscript;
+  compactSpec: NodeDetailCompactSpec;
+}
+
+export interface NodeDetailPeer {
+  logicalId: LogicalId;
+  canonicalSessionName: SessionName | null;
+  attachmentType?: BindingAttachmentType | null;
+  runtime: string | null;
+}
+
+export interface NodeDetailTranscript {
+  enabled: boolean;
+  path: string | null;
+  tailCommand: string | null;
+}
+
+/**
+ * OPR.0.4.3.19 — the two verdict kinds that down-rank a `running`/`active`
+ * projection to a non-green state. `verified`, `tmux_unavailable`, and an
+ * ABSENT verdict all leave the projection unchanged (fail-open on unknown).
+ */
+export function identityVerdictDownranksRunning(
+  verdict: SeatIdentityVerdictKind | null | undefined,
+): boolean {
+  return verdict === "mismatch" || verdict === "pane_missing";
 }

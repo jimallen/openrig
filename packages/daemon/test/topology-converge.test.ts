@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
-import type { ExpansionRequest } from "../src/domain/types.js";
+import type { ExpansionRequest } from "../src/domain/rig-expansion-service.js";
 import {
   diffTopology,
   convergeOp,

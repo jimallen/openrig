@@ -6,7 +6,8 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { deriveComposeProjectName } from "../src/domain/compose-project-name.js";
 import { migrate } from "../src/db/migrate.js";
 import { rigServicesSchema } from "../src/db/migrations/020_rig_services.js";
-import type { RigSpec, RigServicesRecordInput } from "../src/domain/types.js";
+import type { RigSpec } from "../src/domain/types.js";
+import type { RigServicesRecordInput } from "../src/domain/rig-repository.js";
 
 const VALID_RIG_WITH_SERVICES = {
   version: "0.2",

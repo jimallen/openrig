@@ -21,7 +21,7 @@ import { deriveCanonicalSessionName, validateSessionComponents, type SessionName
 import type { HostEnvironment } from "./host-environment.js";
 import { LegacyRigSpecSchema as RigSpecSchema } from "./rigspec-schema.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { LegacyRigSpecCodec as RigSpecCodec } from "./rigspec-codec.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
-import type { LegacyRigSpec as RigSpec, LegacyRigSpecEdge as RigSpecEdge, InstantiateOutcome, InstantiateResult } from "./types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
+import type { LegacyRigSpec as RigSpec, LegacyRigSpecEdge as RigSpecEdge } from "./types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { getSeatCwdFault, resolveLaunchCwd, seatCwdFixAdvice } from "./cwd-resolution.js";
 
 // Only these edge kinds constrain launch order
@@ -320,7 +320,7 @@ import { planProjection, claudeConflictTargetPath, projectionConflictWarnings, f
 import { ProjectionManifestStore } from "./projection-manifest-store.js";
 import { StartupOrchestrator } from "./startup-orchestrator.js";
 import { PodRepository } from "./pod-repository.js";
-import type { Node, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember, StartupAction, StartupFile } from "./types.js";
+import type { AttentionNode, Node, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember, StartupAction, StartupFile } from "./types.js";
 import type { RuntimeAdapter, NodeBinding, ResolvedStartupFile } from "./runtime-adapter.js";
 import type { SeatSkillProjection, SeatSkillProjectionResult, SeatStartupRead } from "./seat-startup-source.js";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
@@ -3263,4 +3263,69 @@ function memberClaudeConfigDir(raw: string | undefined): { ok: true; value: stri
 function retainedClaudeConfigDirAgrees(raw: string | undefined, retained: string | undefined): boolean {
   const declared = memberClaudeConfigDir(raw);
   return declared.ok && (declared.value ?? null) === (retained ?? null);
+}
+
+export type InstantiateOutcome =
+  | { ok: true; result: InstantiateResult }
+  | { ok: false; code: "validation_failed"; errors: string[] }
+  | { ok: false; code: "preflight_failed"; errors: string[]; warnings: string[] }
+  // workspaces-o9o.3: `paneTails` holds the failed seats' pane tails, TRANSIENT: bootstrap persists `message`
+  // (bootstrap.failed), so the tails never go into it; they reach the caller in the import_rig stage detail.
+  | { ok: false; code: "instantiate_error"; message: string; paneTails?: { logicalId: LogicalId; paneTail: string }[] }
+  | { ok: false; code: "cycle_error"; message: string }
+  | { ok: false; code: "service_boot_failed"; message: string }
+  | { ok: false; code: "compose_project_conflict"; message: string }
+  // S5b (OPR.0.5.4.11) — the running-name guard refusal: a same-name rig is
+  // RUNNING, so instantiation refuses before any create/launch. The message
+  // teaches the running rig's identity and the supported alternatives.
+  // (Additive variant per orch-lead territory ruling on row r054-s5b-build.)
+  | { ok: false; code: "rig_name_running"; message: string; runningRig: { id: RigId; name: string; runningSessionCount: number } }
+  // #141: an unarchived same-name rig exists but could not be confirmed stopped, so the YAML import
+  // neither archives it nor creates another same-name generation beside it.
+  | { ok: false; code: "generation_unconfirmed"; message: string }
+  // OPR.0.3.2.CT (conveyor-trust-minimal-fix):
+  // When every launched node reaches a recoverable attention_required
+  // state (e.g., workspace-trust prompt), do NOT tear the rig down.
+  // The rig + sessions are preserved, listable, and approvable; the
+  // operator's path is "approve trust → resume". `attentionNodes`
+  // carries the actionable per-node detail for the route's 3-part
+  // error response.
+  | {
+      ok: false;
+      code: "attention_required";
+      message: string;
+      rigId: RigId;
+      attentionNodes: AttentionNode[];
+      /** #141: notices that must reach the user even though the import stopped for attention. */
+      warnings?: string[];
+      /** workspaces-o9o.89: the seats' launch pane tails (redacted), TRANSIENT as in instantiate_error: callers show them
+       *  and never store them; never inside `message` or `attentionNodes`. */
+      paneTails?: { logicalId: LogicalId; paneTail: string }[];
+    };
+
+export interface InstantiateResult {
+  rigId: RigId;
+  specName: string;
+  specVersion: string;
+  // Per-node startup status — `launched` and `failed` are the legacy
+  // terminal states; `attention_required` (OPR.0.3.2.CT) marks a
+  // recoverable parked node awaiting operator action (e.g., trust
+  // approval). The session row's startup_status carries the same
+  // signal so `rig ps` surfaces it.
+  //
+  // `sessionName` + `evidence` carry runtime detail needed by
+  // BootstrapOrchestrator to construct AttentionNode[] for the mixed
+  // launched+attention_required path (the route's 3-part error
+  // response needs sessionName for the tmux-attach hint). Optional
+  // because legacy callers don't supply them on terminal-only paths.
+  nodes: {
+    logicalId: LogicalId;
+    status: "launched" | "failed" | "attention_required";
+    error?: string;
+    sessionName?: SessionName;
+    evidence?: string;
+    /** workspaces-o9o.3: a failed startup's pane tail (redacted), TRANSIENT: responses only, never `error`. */
+    paneTail?: string;
+  }[];
+  warnings?: string[];
 }
