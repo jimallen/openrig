@@ -4,6 +4,11 @@
 // path find the running rig BY NAME, read its live seats, and stay silent in every case where there
 // is genuinely nothing to say? A warning that fires on a brand-new rig being authored would be
 // noise on every first export, and noise is how a real warning gets skipped.
+//
+// workspaces-zhm5: these rows used to call the route's `describeSpecLiveDrift`, a never-throws wrapper that had no production caller since
+// 374e945e7 replaced it in the create route with `assessSpecLiveDrift` + `bundleExportWarning` (the same sentence). They now go through exactly what
+// the create route calls, so the sentence the operator reads is pinned here word for word: the wrapper and its reporting-only contract are gone, and
+// enforcement's own contract (a failed read fails closed) is pinned at the domain and at the route (bundle-create-drift-refusal.test.ts).
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
@@ -11,11 +16,18 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { describeSpecLiveDrift } from "../src/routes/bundles.js";
+import { assessSpecLiveDrift } from "../src/domain/bundle-export-conformance.js";
+import { bundleExportWarning } from "../src/domain/spec-live-conformance.js";
+import { SqliteLiveRigTopology } from "../src/adapters/sqlite-live-rig-topology.js";
 
 const SPEC = {
   name: "drift-rig",
   pods: [{ id: "orch", members: [{ id: "lead" }] }, { id: "dev", members: [{ id: "driver" }] }],
+};
+// two pods, THREE seats: the spec's pod and seat counts differ, so a banner that swapped them could not pass for right
+const SPEC_THREE_SEATS = {
+  name: "drift-rig",
+  pods: [{ id: "orch", members: [{ id: "lead" }] }, { id: "dev", members: [{ id: "driver" }, { id: "qa" }] }],
 };
 
 describe("bundle export — spec-vs-live drift warning", () => {
@@ -38,25 +50,38 @@ describe("bundle export — spec-vs-live drift warning", () => {
     return rigId;
   }
 
-  it("WARNS, naming the pods the bundle would silently drop", () => {
+  /** What the create route says: the structured assessment against the persisted topology, then its one-line banner. */
+  function warningFor(rawParsed: unknown, rigRepo: RigRepository | undefined): string | null {
+    const result = assessSpecLiveDrift(rawParsed, rigRepo ? new SqliteLiveRigTopology(rigRepo) : undefined);
+    return result ? bundleExportWarning(result) : null;
+  }
+
+  it("WARNS, naming the pods the bundle would silently drop, in these exact words", () => {
     seedRig("drift-rig", ["orch.lead", "dev.driver", "dev50.driver", "dev50.qa"]);
-    const w = describeSpecLiveDrift(SPEC, repo);
-    expect(w).toBeTruthy();
-    expect(w).toContain("dev50");
-    expect(w).toContain("2 pods/2 seats");
-    expect(w).toContain("3");   // live pods
-    expect(w).toContain("4");   // live seats
-    expect(w!.toLowerCase()).toContain("spec");
+    expect(warningFor(SPEC, repo)).toBe(
+      "WARNING: this bundle describes the SPEC, not the live rig — spec declares 2 pods/2 seats; live rig has 3/4; "
+      + "pods running but ABSENT FROM THE SPEC: dev50; seats absent from the spec: dev50.driver, dev50.qa. "
+      + "The bundle will instantiate 2 pods/2 seats.",
+    );
+  });
+
+  it("says the spec's own pod and seat counts the right way round (2 pods/3 seats), and names the seat declared but not running", () => {
+    seedRig("drift-rig", ["orch.lead", "dev.driver", "dev50.driver", "dev50.qa"]);
+    expect(warningFor(SPEC_THREE_SEATS, repo)).toBe(
+      "WARNING: this bundle describes the SPEC, not the live rig — spec declares 2 pods/3 seats; live rig has 3/4; "
+      + "pods running but ABSENT FROM THE SPEC: dev50; seats absent from the spec: dev50.driver, dev50.qa; "
+      + "seats declared but not running: dev.qa. The bundle will instantiate 2 pods/3 seats.",
+    );
   });
 
   it("SILENT when the running rig matches the spec", () => {
     seedRig("drift-rig", ["orch.lead", "dev.driver"]);
-    expect(describeSpecLiveDrift(SPEC, repo)).toBeNull();
+    expect(warningFor(SPEC, repo)).toBeNull();
   });
 
   it("SILENT when no rig of that name is running — authoring a NEW rig is not drift", () => {
     seedRig("some-other-rig", ["orch.lead", "dev.driver", "dev50.driver"]);
-    expect(describeSpecLiveDrift(SPEC, repo)).toBeNull();
+    expect(warningFor(SPEC, repo)).toBeNull();
   });
 
   // SUPERSEDED 2026-08-12, and the old expectation is kept named here rather than deleted.
@@ -68,7 +93,7 @@ describe("bundle export — spec-vs-live drift warning", () => {
   // `logical_id`s), and the route refuses a legacy spec that would drop live seats.
   it("WARNS for a legacy non-pod-aware spec — the format never made the drift safe", () => {
     seedRig("drift-rig", ["orch.lead", "dev.driver", "dev50.driver"]);
-    const warning = describeSpecLiveDrift({ name: "drift-rig", nodes: [{ id: "dev" }] }, repo);
+    const warning = warningFor({ name: "drift-rig", nodes: [{ id: "dev" }] }, repo);
     expect(warning).not.toBeNull();
     expect(warning).toContain("dev.driver");
   });
@@ -77,28 +102,17 @@ describe("bundle export — spec-vs-live drift warning", () => {
   // to look up, so there is nothing to compare against and nothing honest to say.
   it("SILENT for a nameless spec", () => {
     seedRig("drift-rig", ["orch.lead", "dev.driver", "dev50.driver"]);
-    expect(describeSpecLiveDrift({ pods: SPEC.pods }, repo)).toBeNull();
+    expect(warningFor({ pods: SPEC.pods }, repo)).toBeNull();
   });
 
-  it("SILENT rather than throwing when there is no repository at all", () => {
-    expect(describeSpecLiveDrift(SPEC, undefined)).toBeNull();
+  it("SILENT when there is no repository at all", () => {
+    expect(warningFor(SPEC, undefined)).toBeNull();
   });
 
-  // The two helpers deliberately DIVERGE on repository failure, and this pins the reporting half.
-  // `describeSpecLiveDrift` swallows it — the worst case for a banner is a missing banner. The
-  // enforcement half (`assessSpecLiveDrift`) propagates instead, so the create route fails closed
-  // rather than exporting on a comparison that never ran; that side is pinned at the route.
-  it("SILENT rather than throwing when the topology query itself fails", () => {
-    seedRig("drift-rig", ["orch.lead", "dev.driver"]);
-    db.prepare("DROP TABLE nodes").run();
-    expect(() => describeSpecLiveDrift(SPEC, repo)).not.toThrow();
-    expect(describeSpecLiveDrift(SPEC, repo)).toBeNull();
-  });
-
-  it("never throws into the export path, even on a hostile spec value", () => {
+  it("says nothing, and does not throw, for a value that is not a rig spec", () => {
     seedRig("drift-rig", ["orch.lead"]);
     for (const bad of [null, undefined, 42, "a string", { name: "drift-rig", pods: "not-an-array" }]) {
-      expect(() => describeSpecLiveDrift(bad, repo)).not.toThrow();
+      expect(warningFor(bad, repo)).toBeNull();
     }
   });
 });
