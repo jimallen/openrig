@@ -100,6 +100,7 @@
     "cli/test/provider-usage-across-hosts.test.ts": 1,
     "cli/test/queue.test.ts": 11,
     "cli/test/restore-check.test.ts": 1,
+    "cli/test/restore-packet-runtime-guard.test.ts": 1,
     "cli/test/restore-packet.test.ts": 6,
     "cli/test/rig-audit-culture-guard.test.ts": 1,
     "cli/test/roster.test.ts": 1,
