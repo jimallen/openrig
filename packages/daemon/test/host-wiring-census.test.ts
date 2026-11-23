@@ -9,25 +9,26 @@ import { join, relative } from "node:path";
 
 const SRC = join(import.meta.dirname, "..", "src");
 
-type Site = { symbol: string; kind: "new" | "call"; minSites: number };
+/** `arg`: which argument carries the host; `how`: `key` = a `host` property at the top level of that object literal, `positional` = that argument is a host expression (not absent, not `undefined`). */
+type Site = { symbol: string; kind: "new" | "call"; minSites: number; arg: number; how: "key" | "positional" };
 const SITES: Site[] = [
-  { symbol: "SessionTransport", kind: "new", minSites: 2 },
-  { symbol: "StartupOrchestrator", kind: "new", minSites: 2 },
-  { symbol: "NodeLauncher", kind: "new", minSites: 1 },
-  { symbol: "RestoreOrchestrator", kind: "new", minSites: 1 },
-  { symbol: "RigLifecycleService", kind: "new", minSites: 1 },
-  { symbol: "RigSpecPreflight", kind: "new", minSites: 1 },
-  { symbol: "SeatHandoverService", kind: "new", minSites: 1 },
-  { symbol: "SuccessorSessionLauncher", kind: "new", minSites: 1 },
-  { symbol: "SeatSwitchClientService", kind: "new", minSites: 1 },
-  { symbol: "SessionReconciler", kind: "new", minSites: 1 },
-  { symbol: "SeatIdentityReconciler", kind: "new", minSites: 1 },
-  { symbol: "TmuxOptionDefaultsApplier", kind: "new", minSites: 1 },
-  { symbol: "attachAgentActivity", kind: "call", minSites: 4 },
-  { symbol: "probeSessionActivity", kind: "call", minSites: 3 },
-  { symbol: "inventoryOfLiveRigsWithActivity", kind: "call", minSites: 1 },
-  { symbol: "classifySessionLiveness", kind: "call", minSites: 2 },
-  { symbol: "probePresence", kind: "call", minSites: 7 },
+  { symbol: "SessionTransport", kind: "new", minSites: 2, arg: 0, how: "key" },
+  { symbol: "StartupOrchestrator", kind: "new", minSites: 2, arg: 0, how: "key" },
+  { symbol: "NodeLauncher", kind: "new", minSites: 1, arg: 0, how: "key" },
+  { symbol: "RestoreOrchestrator", kind: "new", minSites: 1, arg: 0, how: "key" },
+  { symbol: "RigLifecycleService", kind: "new", minSites: 1, arg: 0, how: "key" },
+  { symbol: "RigSpecPreflight", kind: "new", minSites: 1, arg: 0, how: "key" },
+  { symbol: "SeatHandoverService", kind: "new", minSites: 1, arg: 0, how: "key" },
+  { symbol: "SuccessorSessionLauncher", kind: "new", minSites: 1, arg: 2, how: "key" },
+  { symbol: "SeatSwitchClientService", kind: "new", minSites: 1, arg: 0, how: "key" },
+  { symbol: "SessionReconciler", kind: "new", minSites: 1, arg: 0, how: "key" },
+  { symbol: "SeatIdentityReconciler", kind: "new", minSites: 1, arg: 0, how: "key" },
+  { symbol: "TmuxOptionDefaultsApplier", kind: "new", minSites: 1, arg: 0, how: "key" },
+  { symbol: "attachAgentActivity", kind: "call", minSites: 4, arg: 1, how: "key" },
+  { symbol: "probeSessionActivity", kind: "call", minSites: 3, arg: 0, how: "key" },
+  { symbol: "inventoryOfLiveRigsWithActivity", kind: "call", minSites: 1, arg: 1, how: "key" },
+  { symbol: "classifySessionLiveness", kind: "call", minSites: 2, arg: 1, how: "positional" },
+  { symbol: "probePresence", kind: "call", minSites: 7, arg: 1, how: "positional" },
 ];
 
 /** Sites that forward a host they were handed in a bag the census cannot read: file:symbol → why it is not a miss. */
@@ -35,7 +36,56 @@ const FORWARDS: Record<string, string> = {
   "domain/seat-lost-health.ts:attachAgentActivity": "spreads the caller's enrichment, whose type (ActivityEnrichment) carries `host`; its only callers are the inventoryOfLiveRigsWithActivity sites censused here",
 };
 
-const HOSTED = /\bhost\b|hostEnvironment|createNodeHostEnvironment|\bTMUX_HOST\b/;
+/** The text with comments and string literals blanked (same length), so a `host` in prose or a string is never read as code. */
+function code(text: string): string {
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i] as string;
+    if (ch === "/" && text[i + 1] === "/") { const e = text.indexOf("\n", i); const stop = e < 0 ? text.length : e; out += " ".repeat(stop - i); i = stop - 1; continue; }
+    if (ch === "/" && text[i + 1] === "*") { const e = text.indexOf("*/", i + 2); const stop = e < 0 ? text.length : e + 2; out += " ".repeat(stop - i); i = stop - 1; continue; }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      let j = i + 1;
+      while (j < text.length && text[j] !== ch) { if (text[j] === "\\") j++; j++; }
+      out += ch + " ".repeat(Math.max(0, j - i - 1)) + ch; i = j; continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+/** The top-level arguments of a call, split on commas that sit at depth 0 of ( [ {. */
+function splitArguments(args: string): string[] {
+  const src = code(args);
+  const parts: string[] = []; let depth = 0; let start = 0;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (ch === "(" || ch === "[" || ch === "{") depth++;
+    else if (ch === ")" || ch === "]" || ch === "}") depth--;
+    else if (ch === "," && depth === 0) { parts.push(args.slice(start, i)); start = i + 1; }
+  }
+  parts.push(args.slice(start));
+  return parts.map((p) => p.trim()).filter((p) => p.length > 0);
+}
+
+/** Whether an object literal has `host` as a property of its own (host: x, or the shorthand `host`), not inside a nested object, a comment or a string. */
+function hasHostKey(objectText: string): boolean {
+  const src = code(objectText);
+  let flat = ""; let depth = 0;
+  for (const ch of src) {
+    if (ch === "{" || ch === "(" || ch === "[") { depth++; if (depth === 1) { flat += ch; } continue; }
+    if (ch === "}" || ch === ")" || ch === "]") { depth--; if (depth === 0) flat += ch; continue; }
+    if (depth === 1) flat += ch;
+  }
+  return /[{,]\s*host\s*(?::|,|\})/.test(flat);
+}
+
+function carriesHost(site: Site, args: string): boolean {
+  const arg = splitArguments(args)[site.arg];
+  if (arg === undefined) return false;
+  if (site.how === "key") return arg.trimStart().startsWith("{") && hasHostKey(arg);
+  const e = code(arg).trim();
+  return e.length > 0 && e !== "undefined" && e !== "null" && /host/i.test(e);
+}
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -88,7 +138,7 @@ describe("the host reaches every production site that builds or calls a host-awa
       expect(found.length, `positive control: the census found only ${found.length} site(s) of ${site.symbol}`).toBeGreaterThanOrEqual(site.minSites);
       const missing = found
         .filter((f) => !FORWARDS[`${f.file}:${site.symbol}`])
-        .filter((f) => !HOSTED.test(f.args))
+        .filter((f) => !carriesHost(site, f.args))
         .map((f) => `${f.file}:${f.line}`);
       expect(missing, `${site.symbol} is built or called without a host, so an hc host would read as tmux`).toEqual([]);
     });
