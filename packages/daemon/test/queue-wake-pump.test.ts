@@ -272,7 +272,7 @@ describe("a wake on a seat the pump serves", () => {
       db.prepare("UPDATE outbox_entries SET message_state = 'undeliverable', message_closed_reason = 'the first wake ended', ack_evidence = NULL WHERE outbox_id = ?").run(wakeId);
       // The newer row sorts BEFORE the first by outbox id ("aaa-" < "wake-intent-"), so only the write order puts it last.
       db.prepare(`INSERT INTO outbox_entries (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`)
-        .run(...cols.map((c) => (c === "outbox_id" ? `aaa-${wakeId}` : c === "message_state" ? "received" : c === "message_id" ? `aaa-${String(first.message_id ?? wakeId)}` : c === "message_closed_reason" ? null : (first[c] ?? null))));
+        .run(...cols.map((c) => (c === "outbox_id" ? `aaa-${wakeId}` : c === "message_state" ? "received" : c === "message_id" ? `aaa-${typeof first.message_id === "string" ? first.message_id : wakeId}` : c === "message_closed_reason" ? null : (first[c] ?? null))));
       expect((db.prepare("SELECT outbox_id FROM outbox_entries WHERE audit_pointer = ? ORDER BY rowid").all(qitemId) as Array<{ outbox_id: string }>).map((r) => r.outbox_id)).toEqual([wakeId, `aaa-${wakeId}`]);
       expect(repo.pumpedWake(mintQitemId(qitemId))).toEqual({ kind: "received", nudgeResult: "verified" });
     });
