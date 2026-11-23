@@ -38,10 +38,24 @@ describe("toolHelp", () => {
     expect((err as CliProbeTimeoutError).message).toBe("timed out after 200 ms");
   });
 
-  it("with forceKill, a tool that ignores TERM is still ended at the bound", async () => {
-    const exe = tool("stubborn", 'trap "" TERM; exec sleep 5');
-    const err = await createNodeCliProbe().toolHelp({ executable: exe, timeoutMs: 200, forceKill: true }).then(() => null, (e: unknown) => e);
-    expect(err).toBeInstanceOf(CliProbeTimeoutError);
+  it("with forceKill, a tool that ignores TERM is ended at the bound; without it, TERM leaves it running", async () => {
+    const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    const gone = async (pid: number): Promise<boolean> => {
+      for (let i = 0; i < 30 && alive(pid); i++) await new Promise((r) => setTimeout(r, 50));
+      return !alive(pid);
+    };
+    const run = async (forceKill: boolean): Promise<number> => {
+      const pidFile = path.join(scratch, `pid-${forceKill}`);
+      const exe = tool(`stubborn-${forceKill}`, `trap "" TERM; echo $$ > '${pidFile}'; exec sleep 3`);
+      const err = await createNodeCliProbe().toolHelp({ executable: exe, timeoutMs: 300, forceKill }).then(() => null, (e: unknown) => e);
+      expect(err).toBeInstanceOf(CliProbeTimeoutError);
+      return Number(fs.readFileSync(pidFile, "utf8").trim());
+    };
+    const forced = await run(true);
+    expect(await gone(forced)).toBe(true);
+    const polite = await run(false);
+    expect(alive(polite)).toBe(true);                       // TERM is ignored: it is still there when the probe has already answered
+    process.kill(polite, "SIGKILL");                        // do not leave it for the next test
   });
 
   it("rejects when the tool exits non-zero, and when it is not there", async () => {
