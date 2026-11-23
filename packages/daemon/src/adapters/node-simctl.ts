@@ -6,8 +6,9 @@ export const nodeSimctlExec: SimctlExec = (args) => {
   const timeout = args[0] === "erase" ? 120_000 : 20_000;
   return new Promise((resolve, reject) => {
     execFile("xcrun", ["simctl", ...args], { timeout, maxBuffer: 32 * 1024 * 1024 }, (err, stdout) => {
-      if (err) reject(err);
-      else resolve(String(stdout));
+      if (!err) { resolve(String(stdout)); return; }
+      const failure: Error = err;
+      reject(failure);
     });
   });
 };

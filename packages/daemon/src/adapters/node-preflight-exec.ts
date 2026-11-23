@@ -6,7 +6,7 @@ import type { ShellExec } from "../domain/shell-exec.js";
 import { runtimeVersionProbeCwd } from "./preflight-exec.js";
 
 export function createNodePreflightExec(site: string): ShellExec {
-  return async (cmd) => runSyncSite(site, () =>
+  return (cmd) => Promise.resolve().then(() => runSyncSite(site, () =>
     execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"], timeout: 10_000, cwd: runtimeVersionProbeCwd(cmd) })
-  );
+  ));
 }
