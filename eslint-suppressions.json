@@ -400,11 +400,6 @@
       "count": 1
     }
   },
-  "packages/cli/src/commands/skill.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
   "packages/cli/src/commands/slack.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 1

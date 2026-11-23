@@ -4,6 +4,7 @@ import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
+import { isVendor } from "@openrig/daemon/runtime";
 
 // Slice-04 (OPR.0.5.0.4) — the `rig provider` CLI verb surface (packet 3ffa3c22 §3), grammar per
 // the auth.ts precedent (conventions/cli-read-command-grammar). Daemon-backed: reads/precheck go
@@ -349,7 +350,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
     .option("--all-hosts", "Usage windows across every registered host, as each host already holds them (needs provider.usage_windows on)")
     .option("--hosts <ids>", "Like --all-hosts, for these registered hosts (comma-separated); this host is always included, so --hosts b --refresh also reads this daemon")
     .action(async (opts: { json?: boolean; refresh?: boolean; provider?: string; allHosts?: boolean; hosts?: string }) => {
-      if (opts.provider !== undefined && opts.provider !== "codex" && opts.provider !== "claude") {
+      if (opts.provider !== undefined && !isVendor(opts.provider)) {
         console.error(`--provider must be codex or claude (got ${opts.provider})`);
         process.exitCode = 1;
         return;

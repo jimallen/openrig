@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { Vendor } from "@openrig/daemon/runtime";
 
 export interface WakeRunResult {
   stdout: string;
@@ -22,7 +23,7 @@ export interface WakeDeps {
 export interface WakeArgs {
   question: string;
   token: string;
-  runtime: "claude" | "codex";
+  runtime: Vendor;
   timeoutMs?: number;
 }
 
@@ -52,7 +53,7 @@ const NO_PREAMBLE = "Answer directly and concisely, with no preamble. Question: 
  * process goes back to cold with no lingering process (pin 2/3, mini-PRD A).
  * codex uses `codex exec resume` (adapter-honest; session-file size lags the host).
  */
-export function buildWakeCommand(runtime: "claude" | "codex", token: string, question: string): { cmd: string; args: string[] } {
+export function buildWakeCommand(runtime: Vendor, token: string, question: string): { cmd: string; args: string[] } {
   const prompt = `${NO_PREAMBLE}${question}`;
   if (runtime === "codex") {
     return { cmd: "codex", args: ["exec", "resume", token, prompt] };

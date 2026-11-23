@@ -13,6 +13,7 @@ import { resolveDaemonPath } from "../daemon-lifecycle.js";
 import { ConfigStore } from "../config-store.js";
 import { HC_TESTED_VERSION, buildHcHostFailure, probeHcInstall } from "../tmux-health.js";
 import { checkClaudeAuth, checkCodexAuth } from "../provider-auth.js";
+import { VENDORS, isVendor, type NativeRuntime, type Vendor } from "@openrig/daemon/runtime";
 
 export interface SetupStep {
   id: string;
@@ -32,7 +33,7 @@ export interface VerificationCheck {
 
 export interface RuntimeConfigDisclosure {
   scope: "global" | "project";
-  runtime: "claude-code" | "codex";
+  runtime: NativeRuntime;
   path: string;
   purpose: string;
 }
@@ -296,7 +297,7 @@ export function recordPermissionPolicyStep(deps: SetupDeps, choice: string, spec
   };
 }
 
-export type SetupProvider = "claude" | "codex";
+export type SetupProvider = Vendor;
 const PROVIDER_LABELS: Record<SetupProvider, string> = { claude: "Claude Code", codex: "Codex" };
 
 /** `--providers`: the person's choice, comma-separated (`claude`, `codex`, `claude,codex` or `both`). */
@@ -305,7 +306,7 @@ export function parseSetupProviders(value: string): SetupProvider[] | { error: s
   const chosen = new Set<SetupProvider>();
   for (const name of names) {
     if (name === "both") { chosen.add("claude"); chosen.add("codex"); }
-    else if (name === "claude" || name === "codex") chosen.add(name);
+    else if (isVendor(name)) chosen.add(name);
     else return { error: `Unknown provider '${name}' in --providers: use claude, codex, or both.` };
   }
   if (chosen.size === 0) return { error: "--providers needs claude, codex, or both." };
@@ -333,7 +334,7 @@ export async function runSetup(deps: SetupDeps, opts: { dryRun?: boolean; full?:
 
   if (opts.dryRun) {
     for (const id of stepIds) {
-      const provider = (["claude", "codex"] as const).find((p) => id === `${p}_install` || id === `${p}_auth`);
+      const provider = VENDORS.find((p) => id === `${p}_install` || id === `${p}_auth`);
       if (provider && !selected(provider)) {
         steps.push(notSelectedSteps(provider, opts.providers!).find((step) => step.id === id)!);
         continue;

@@ -5,6 +5,8 @@
 // (redaction, omitted-records, packet-writer) consume this shape
 // without caring about the source runtime.
 
+import type { NativeRuntime } from "@openrig/daemon/runtime";
+
 /** A single user-visible message extracted from a transcript. */
 export interface ExtractedMessage {
   /** ISO-8601 timestamp if the source provides one; else null. */
@@ -89,7 +91,7 @@ export interface StructuredTranscript {
 }
 
 /** Source-runtime kind. v0 supports codex + claude-code transcript shapes. */
-export type SourceRuntime = "codex" | "claude-code";
+export type SourceRuntime = NativeRuntime;   // the daemon's definition (workspaces-pocg.12)
 
 export function emptyOmittedCounts(): OmittedCounts {
   return {

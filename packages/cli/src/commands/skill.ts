@@ -11,10 +11,10 @@ import {
   NODE_PROJECTION_FILE_OPS,
   reconcileSkillLoadout,
   resolveSkillLoadout,
-  type NativeRuntime,
 } from "@openrig/daemon/skill-loadout";
 import type { PathJudgeIo } from "@openrig/daemon/skill-loadout";
 import { OPENRIG_HOME } from "../openrig-compat.js";
+import { isNativeRuntime } from "@openrig/daemon/runtime";
 
 interface AuditFinding {
   class: string;
@@ -69,12 +69,12 @@ export function skillCommand(depsOverride?: StatusDeps, options?: { catalogPathJ
       apply?: boolean;
       json?: boolean;
     }) => {
-      if (opts.runtime !== "claude-code" && opts.runtime !== "codex") {
+      if (!isNativeRuntime(opts.runtime)) {
         console.error("invalid_runtime: --runtime must be claude-code or codex");
         process.exitCode = 1;
         return;
       }
-      const runtime = opts.runtime as NativeRuntime;
+      const runtime = opts.runtime;
       const cwd = nodePath.resolve(opts.cwd ?? process.cwd());
       const projectRoot = nodePath.resolve(opts.projectRoot ?? cwd);
       const topologySkills = (opts.topology ?? "")

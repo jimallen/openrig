@@ -18,13 +18,14 @@ import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , statusGuardMessage} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
+import type { NativeRuntime } from "@openrig/daemon/runtime";
 
 interface AgentImageEntryWire {
   id: string;
   kind: "agent-image";
   name: string;
   version: string;
-  runtime: "claude-code" | "codex";
+  runtime: NativeRuntime;
   sourceSeat: string;
   sourceSessionId: string;
   notes: string | null;

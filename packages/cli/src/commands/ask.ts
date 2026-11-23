@@ -5,6 +5,7 @@ import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import { resolveIdentitySource } from "./whoami.js";
 import { runWake, defaultWakeRunner, defaultWakeFileLocator, type WakeRunner } from "../ask-wake.js";
+import type { Vendor } from "@openrig/daemon/runtime";
 
 interface AskRigInfo {
   name: string;
@@ -39,7 +40,7 @@ interface CliKnownTenure {
 }
 
 type WakeResolution =
-  | { resolved: true; token: string; runtime: "claude" | "codex"; sessionId: number }
+  | { resolved: true; token: string; runtime: Vendor; sessionId: number }
   | { resolved: false; reason: string; known: CliKnownTenure[] };
 
 /** Parse a --wake seat target with an optional trailing @<generation>. A seat is
@@ -139,7 +140,7 @@ Exit codes:
       }
 
       let token = target;
-      let runtime: "claude" | "codex" = opts.runtime === "codex" ? "codex" : "claude";
+      let runtime: Vendor = opts.runtime === "codex" ? "codex" : "claude";
 
       if (target.includes("@")) {
         const status = await getDaemonStatus(deps.lifecycleDeps);

@@ -52,12 +52,13 @@ import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , statusGuardMessage} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
+import { VENDORS, type Vendor } from "@openrig/daemon/runtime";
 
 // Filter-value enums per slice-3.3 daemon route validation
 // (packages/daemon/src/routes/plugins.ts L37-58). CLI-side validation
 // gives operators clear errors instead of silent pass-through where the
 // daemon ignores unknown values.
-const VALID_RUNTIMES = ["claude", "codex"] as const;
+const VALID_RUNTIMES = VENDORS;   // the daemon's vendor set (workspaces-pocg.12)
 const VALID_SOURCES = ["vendored", "claude-cache", "codex-cache"] as const;
 
 // ============================================================
@@ -65,7 +66,7 @@ const VALID_SOURCES = ["vendored", "claude-cache", "codex-cache"] as const;
 // (packages/daemon/src/domain/plugin-discovery-service.ts L41-132)
 // ============================================================
 
-type PluginRuntime = "claude" | "codex";
+type PluginRuntime = Vendor;
 type PluginSourceKind = "vendored" | "claude-cache" | "codex-cache" | "rig-cwd";
 
 interface PluginEntryWire {
@@ -408,7 +409,7 @@ function validatePluginTree(pluginPath: string): string[] {
   return errors;
 }
 
-function validateManifest(manifestPath: string, runtime: "claude" | "codex"): string[] {
+function validateManifest(manifestPath: string, runtime: Vendor): string[] {
   const errors: string[] = [];
   let parsed: unknown;
   try {

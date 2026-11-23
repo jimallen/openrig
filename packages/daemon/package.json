@@ -94,6 +94,10 @@
       "types": "./dist/local-reading-surface.d.ts",
       "import": "./dist/local-reading-surface.js"
     },
+    "./runtime": {
+      "types": "./dist/runtime-surface.d.ts",
+      "import": "./dist/runtime-surface.js"
+    },
     "./queue-states": {
       "types": "./dist/queue-states-surface.d.ts",
       "import": "./dist/queue-states-surface.js"

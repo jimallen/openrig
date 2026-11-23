@@ -25,6 +25,7 @@ import {
   type ValidationError,
 } from "../restore-packet/schema-validator.js";
 import type { SourceRuntime, StructuredTranscript } from "../restore-packet/types.js";
+import { isNativeRuntime } from "@openrig/daemon/runtime";
 
 // Per M1 contract § 1: 4 required packet files. Used by validate's
 // packet-shape check and by read for transcript-presence detection.
@@ -134,7 +135,7 @@ function reportFailure(message: string): void {
 }
 
 function isValidRuntime(value: string | undefined): value is SourceRuntime {
-  return value === "codex" || value === "claude-code";
+  return isNativeRuntime(value);   // the daemon's definition (workspaces-pocg.12)
 }
 
 async function fetchSourceTranscriptViaDaemon(
