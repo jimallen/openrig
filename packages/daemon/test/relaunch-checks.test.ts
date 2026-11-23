@@ -34,6 +34,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const SEAT = "dev-impl@checks-rig";
 const PANE_PID = 4242;
@@ -109,8 +110,8 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
     deps = {
       db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux,
       listProcesses: async () => processes,
-      nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
-      startupOrchestrator: new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined }),
+      nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
+      startupOrchestrator: new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined }),
       runtimeAdapters: { "claude-code": adapter, pi: { ...adapter, runtime: "pi" } },
       relaunchChecks,
     };

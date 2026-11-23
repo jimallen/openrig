@@ -40,6 +40,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const TOKEN = "tok-lead";
 
@@ -201,9 +202,9 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
         return { ok: true as const, resumeToken: TOKEN, resumeType: runtime === "codex" ? "codex_id" : "claude_id" };
       }),
     };
-    const restore = new RestoreOrchestrator({
+    const restore = new RestoreOrchestrator({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture, checkpointStore,
-      nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
+      nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
       tmuxAdapter: tmux, claudeResume, codexResume,
       // The pane's process tree shows the same native session resumed (the joined-resume proof).
       listProcesses: async () => [

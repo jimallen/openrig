@@ -30,6 +30,7 @@ import { makeTrustedBase } from "./helpers/trusted-scaffold.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const RIG = `version: "0.2"
 name: team
@@ -91,8 +92,8 @@ describe("o9o.91: a fresh launch from the running install's own spec, under a gi
     };
     const specRoots = () => [path.join(daemonDir, "specs")];
     const trust = specSourceTrustOf(nodeSpecSourceFiles, { specRoots, io: DEFAULT_PATH_JUDGE_IO, ...(runningInstall ? { runningInstall } : {}) });
-    const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-    const startupOrchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
+    const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const startupOrchestrator = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
     const inst = new PodRigInstantiator({
       specSourceTrust: trust,
       db, rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,

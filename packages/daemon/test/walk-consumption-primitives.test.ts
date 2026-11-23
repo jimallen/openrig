@@ -8,6 +8,7 @@
 //      current-generation identity + byte-addressed suffix via the ContextUsageStore sidecar,
 //      refusing LOUD when no record resolves.
 
+import { senderAlias } from "./helpers/sender-alias.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import Database from "better-sqlite3";
 import { Hono } from "hono";
@@ -33,10 +34,13 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 function mockTmux(overrides?: Partial<{
   hasSession: (name: string) => Promise<boolean>;
+  sendMessage: (target: string, text: string) => Promise<TmuxResult>;
   sendText: (target: string, text: string) => Promise<TmuxResult>;
+  sendKeystrokes: (target: string, keys: string[]) => Promise<TmuxResult>;
   sendKeys: (target: string, keys: string[]) => Promise<TmuxResult>;
   capturePaneContent: (paneId: string, lines?: number) => Promise<string | null>;
 }>): TmuxAdapter {
@@ -46,7 +50,9 @@ function mockTmux(overrides?: Partial<{
       (await (overrides?.hasSession ?? (async () => true))(name))
         ? { state: "present" as const }
         : { state: "absent" as const },
+    get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: overrides?.sendText ?? (async () => ({ ok: true as const })),
+    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
     sendKeys: overrides?.sendKeys ?? (async () => ({ ok: true as const })),
     capturePaneContent: overrides?.capturePaneContent ?? (async () => "idle\n❯ "),
     getPaneCommand: async () => null,
@@ -83,7 +89,7 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   afterEach(() => db.close());
 
   const makeTransport = (tmux: TmuxAdapter) =>
-    new SessionTransport({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux, agentActivityStore, eventBus });
+    new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux, agentActivityStore, eventBus });
 
   const STAGED_PIECE = "# World from primitives\n\nThe seat learns the world by composing…";
 

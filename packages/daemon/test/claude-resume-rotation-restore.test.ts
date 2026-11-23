@@ -1,3 +1,4 @@
+import { senderAlias } from "./helpers/sender-alias.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { Hono } from "hono";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
@@ -27,6 +28,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // #1077 through a real down/up: teardown, NodeLauncher, RestoreOrchestrator, the Claude adapter and
 // the HTTP hook and clear-attention routes, with native observations as fixtures. Claude's
@@ -105,8 +107,10 @@ describe("managed Claude full down/up", () => {
         getPanePid: vi.fn(async () => mode === "unobserved-pane-process" ? 999 : 100),
         getPaneCommand: vi.fn(async () => mode === "bare-shell" ? "bash" : "sh"),
         capturePaneContent: vi.fn(async () => autoScreen),
+        get sendMessage() { return senderAlias(this, "sendText"); },
         sendText: vi.fn(async (_session: string, cmd: string) => { launched(cmd); return { ok: true }; }),
         sendShellCommand: vi.fn(async (_session: string, cmd: string) => { launched(cmd); if (timing.endsWith("before-ready")) await hook(); return { ok: true }; }),
+        get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
         sendKeys: vi.fn(async () => ({ ok: true })),
       } as unknown as TmuxAdapter;
       const startedAt = "Thu Oct  1 05:53:16 2026";
@@ -131,15 +135,15 @@ describe("managed Claude full down/up", () => {
         fsOps: {
         exists: () => false, readFile: () => "", writeFile: () => {}, mkdirp: () => {}, copyFile: () => {},
       } });
-      const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-      const restore = new RestoreOrchestrator({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
+      const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+      const restore = new RestoreOrchestrator({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
         checkpointStore, nodeLauncher, tmuxAdapter: tmux, claudeResume: new ClaudeResumeAdapter(tmux),
         codexResume: new CodexResumeAdapter(tmux), listProcesses });
       const up = await restore.restore(down.snapshotId!, { adapters: { "claude-code": adapter } });
       expect(up.ok).toBe(true);
       if (!up.ok) throw new Error(up.message);
       if (timing.endsWith("after-ready")) await hook();
-      await new SeatIdentityReconciler({ db, tmux, listProcesses }).reconcileAll();
+      await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
       const identity = new SeatIdentityStore(db).getForNode(node.id);
       const clear = new SeatAttentionReconciler({ db, sessionRegistry, eventBus, agentActivityStore: activity, tmux, listProcesses,
         reconcileRestoreOutcome: (rigId, nodeId) => restore.reconcileNodeRuntimeTruth(rigId, nodeId),
@@ -153,7 +157,7 @@ describe("managed Claude full down/up", () => {
       const cleared = await admin.request(`/api/sessions/${encodeURIComponent(name)}/clear-attention`, {
         method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer fixture" }, body: "{}" });
       const clearBody = await cleared.json();
-      const transport = new SessionTransport({ db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
+      const transport = new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
       const sent = await transport.send(name, "isolated QA restore message");
       const resumed = timing.startsWith("resume");
       expect(up.result.nodes[0]!.status).toBe(resumed ? "resumed" : "attention_required");

@@ -8,6 +8,7 @@
 // (SessionTransport.send) reads the store's latest hook. These rows record the hook through the real store.
 // pda is not touched: the advisory is limited to the pi and omp runtimes, and pda-held-send-gate.test.ts (unchanged)
 // pins the pda gate.
+import { senderAlias } from "./helpers/sender-alias.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -27,6 +28,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const SEAT = "dev-pi@my-rig";
 const NOW = Date.UTC(2026, 9, 27, 10, 0, 0);
@@ -61,7 +63,7 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
   function setup(over: { store?: AgentActivityStore; extra?: Record<string, RuntimeAdapter> } = {}) {
     const sendText = vi.fn(async () => ({ ok: true as const }));
     const tmux = {
-      hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), sendText, sendKeys: vi.fn(async () => ({ ok: true as const })),
+      hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), sendText, sendMessage: sendText, get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: vi.fn(async () => ({ ok: true as const })),
       capturePaneContent: async () => "idle", createSession: async () => ({ ok: true as const }), killSession: async () => ({ ok: true as const }),
       listSessions: async () => [], listWindows: async () => [], listPanes: async () => [],
       startPipePane: async () => ({ ok: true as const }), stopPipePane: async () => ({ ok: true as const }),
@@ -72,12 +74,12 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
       fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: (p: string) => fs.existsSync(p), writeFile: () => undefined, mkdirp: () => undefined },
     };
     const map: Record<string, RuntimeAdapter> = { "claude-code": { runtime: "claude-code" } as RuntimeAdapter, pi: new PiRuntimeAdapter(deps), omp: new OmpRuntimeAdapter(deps), ...over.extra };
-    const transport = new SessionTransport({
+    const transport = new SessionTransport({ host: fixedHostEnvironment(),
       db, rigRepo: new RigRepository(db), sessionRegistry: new SessionRegistry(db), tmuxAdapter: tmux,
       agentActivityStore: over.store ?? store, eventBus: new EventBus(db), waitForIdlePollMs: 1,
       now: () => new Date(NOW), runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });
-    return { transport, sendText };
+    return { transport, sendText, sendMessage: sendText };
   }
 
   it("runtime_error: the send goes, and the sender is told the seat's last turn hit a model or runtime error", async () => {

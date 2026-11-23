@@ -7,6 +7,7 @@
 // exercises `guidance_merge` and writes the starter content into the
 // per-seat CLAUDE.md managed block.
 
+import { senderAlias } from "./helpers/sender-alias.js";
 import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
 import { nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -33,16 +34,19 @@ import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 function mockTmux(): TmuxAdapter {
   return mockShellCommand({
     createSession: vi.fn(async () => ({ ok: true as const })),
     killSession: vi.fn(async () => ({ ok: true as const })),
+    get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: vi.fn(async () => ({ ok: true as const })),
     hasSession: vi.fn(async () => true),
     listSessions: vi.fn(async () => []),
     listWindows: vi.fn(async () => []),
     listPanes: vi.fn(async () => []),
+    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
     sendKeys: vi.fn(async () => ({ ok: true as const })),
     getPaneCommand: vi.fn(async () => "claude"),
     capturePaneContent: vi.fn(async () => ""),
@@ -110,8 +114,8 @@ describe("Agent Starter v1 vertical — real Claude adapter delivery (M2 R2)", (
       const sessionRegistry = new SessionRegistry(db);
       const eventBus = new EventBus(db);
       const tmux = mockTmux();
-      const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-      const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
+      const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+      const startupOrch = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
 
       // Real ClaudeCodeAdapter. The fs seam is pre-loaded with the
       // registry-entry content (matching the path the resolver will hand

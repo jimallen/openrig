@@ -7,6 +7,7 @@
 // 400; enforcer-unwired → 503. Reuses the shipped SessionTransport + the SAME
 // ClaudeCompactionEnforcer (no second path).
 
+import { senderAlias } from "./helpers/sender-alias.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import { tmpdir } from "node:os";
@@ -27,6 +28,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const POLICY: ClaudeCompactionPolicy = {
   enabled: true,
@@ -46,7 +48,9 @@ function idleTmux(sendText?: (target: string, text: string) => Promise<{ ok: tru
   return {
     hasSession: async () => true,
     probeSession: async () => ({ state: "present" as const }),
+    get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: sendText ?? (async () => ({ ok: true as const })),
+    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
     sendKeys: async () => ({ ok: true as const }),
     capturePaneContent: async () => "idle\n❯ ",
     createSession: async () => ({ ok: true as const }),
@@ -123,6 +127,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
   function buildApp(opts?: { wireEnforcer?: boolean; completeMap?: boolean; bearerToken?: string }): AppParts {
     const sentTexts: string[] = [];
     const transport = new SessionTransport({
+      host: fixedHostEnvironment(),
       db,
       rigRepo,
       sessionRegistry,

@@ -19,6 +19,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // OF-278. A question to the human is named for what it is (question_dialog, not permission_prompt) wherever the seat's state is read,
 // and the messages waiting behind it are counted. All clocks are far from the wall clock.
@@ -205,7 +206,7 @@ describe("the rig ps rows carry the held count beside the activity", () => {
   it("names the waiting messages and their oldest on the seat that waits on a question", async () => {
     const { db, store, put } = build(true);
     put("m1", iso(T0 + 60_000)); put("m2", iso(T0 + 120_000)); put("m3", iso(T0 + 200_000));
-    const rows = await attachAgentActivity(entry, { tmuxAdapter: {} as never, activityStore: store, now: new Date(T0 + 381 * 60_000) });
+    const rows = await attachAgentActivity(entry, { host: fixedHostEnvironment(), tmuxAdapter: {} as never, activityStore: store, now: new Date(T0 + 381 * 60_000) });
     expect(rows[0]!.heldMessages).toEqual({ count: 3, oldestAt: iso(T0 + 60_000), line: "3 held, oldest 6h20m" });
     expect(rows[0]!.seatPosture).toMatchObject({ kind: "needs_input" });
     expect(rows[0]!.seatPosture!.line).toMatch(/^waiting on a question to the human since /);
@@ -213,9 +214,9 @@ describe("the rig ps rows carry the held count beside the activity", () => {
   });
   it("leaves the field off a seat with nothing waiting, and off a daemon built without the reader", async () => {
     const quiet = build(true);
-    expect((await attachAgentActivity(entry, { tmuxAdapter: {} as never, activityStore: quiet.store, now: new Date(T0 + 3_600_000) }))[0]).not.toHaveProperty("heldMessages");
+    expect((await attachAgentActivity(entry, { host: fixedHostEnvironment(), tmuxAdapter: {} as never, activityStore: quiet.store, now: new Date(T0 + 3_600_000) }))[0]).not.toHaveProperty("heldMessages");
     const none = build(false); none.put("m1", iso(T0));
-    expect((await attachAgentActivity(entry, { tmuxAdapter: {} as never, activityStore: none.store, now: new Date(T0 + 3_600_000) }))[0]).not.toHaveProperty("heldMessages");
+    expect((await attachAgentActivity(entry, { host: fixedHostEnvironment(), tmuxAdapter: {} as never, activityStore: none.store, now: new Date(T0 + 3_600_000) }))[0]).not.toHaveProperty("heldMessages");
     quiet.db.close(); none.db.close();
   });
 });

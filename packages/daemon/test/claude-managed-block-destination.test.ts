@@ -1,3 +1,4 @@
+import { senderAlias } from "./helpers/sender-alias.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, vi, afterEach } from "vitest";
@@ -34,6 +35,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // #25 — a rig can send Claude Code's OpenRig-managed blocks to CLAUDE.local.md
 // instead of the (often git-tracked) CLAUDE.md. These drive the real
@@ -58,7 +60,9 @@ function mockTmux(): TmuxAdapter {
   return mockShellCommand({
     createSession: vi.fn(async () => ({ ok: true as const })),
     killSession: vi.fn(async () => ({ ok: true as const })),
+    get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: vi.fn(async () => ({ ok: true as const })),
+    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
     sendKeys: vi.fn(async () => ({ ok: true as const })),
     hasSession: vi.fn(async () => true),
     getPaneCommand: vi.fn(async () => "claude"),
@@ -147,8 +151,8 @@ function wire(db: ReturnType<typeof createDb>, home: string) {
   const sessionRegistry = new SessionRegistry(db);
   const eventBus = new EventBus(db);
   const tmux = mockTmux();
-  const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-  const startupOrchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
+  const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+  const startupOrchestrator = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
   const claude = new ClaudeCodeAdapter({ tmux, fsOps: realFs(home), sleep: async () => {} });
   const resolverFs: AgentResolverFsOps = {
     readFile: (p) => fs.readFileSync(p, "utf-8"),
@@ -339,7 +343,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
     const s2 = wire(db2, f.home);
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
     const checkpointStore2 = new SqliteCheckpointStore(db2);
-    const orch = new RestoreOrchestrator({
+    const orch = new RestoreOrchestrator({ host: fixedHostEnvironment(),
       db: db2, rigRepo: s2.rigRepo, sessionRegistry: s2.sessionRegistry, eventBus: s2.eventBus,
       snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2,
       snapshotCapture: new SnapshotCapture({ db: db2, rigRepo: s2.rigRepo, sessionRegistry: s2.sessionRegistry, eventBus: s2.eventBus, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2 }),

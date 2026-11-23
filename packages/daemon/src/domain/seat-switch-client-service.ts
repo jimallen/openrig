@@ -1,9 +1,11 @@
 import { setOff } from "./active-occupant.js";
 import type { RigRepository } from "./rig-repository.js";
-import type { TmuxAdapter, TmuxWindow, TmuxClient } from "../adapters/tmux.js";
+import type { PaneObservation, SessionControl, SessionLifecycle, TerminalClient, TerminalWindow } from "./seat-terminal.js";
+import type { HostEnvironment } from "./host-environment.js";
 import { SeatStatusService } from "./seat-status-service.js";
 import { hcAttachCommand, tmuxAttachCommand } from "./attach-commands.js";
 import type { LogicalId } from "./logical-id.js";
+import { sessionName as mintSessionName } from "./session-name.js";
 
 /**
  * OPR.0.4.3.26 — seat-recovery switch-client VIEW retarget.
@@ -74,13 +76,18 @@ export type SeatSwitchClientResult =
       matches?: Array<{ rig_name: string; logical_id: LogicalId; current_occupant: string | null }>;
     };
 
+/** What retargeting a human's terminal client asks of the terminal: whether the session lives, its windows, the clients, and the switch. */
+export type SeatSwitchClientTerminal = Pick<SessionLifecycle, "hasSession"> & Pick<PaneObservation, "listWindows"> & Pick<SessionControl, "listClients" | "switchClient">;
+
 export class SeatSwitchClientService {
   private rigRepo: RigRepository;
-  private tmuxAdapter: TmuxAdapter;
+  private tmuxAdapter: SeatSwitchClientTerminal;
+  private host: Pick<HostEnvironment, "hostKind">;
 
-  constructor(deps: { rigRepo: RigRepository; tmuxAdapter: TmuxAdapter }) {
+  constructor(deps: { rigRepo: RigRepository; tmuxAdapter: SeatSwitchClientTerminal; host: Pick<HostEnvironment, "hostKind"> }) {
     this.rigRepo = deps.rigRepo;
     this.tmuxAdapter = deps.tmuxAdapter;
+    this.host = deps.host;
   }
 
   /** Honest probe-failure result. The tmux adapter intentionally RETHROWS
@@ -123,7 +130,7 @@ export class SeatSwitchClientService {
     // hc has no attached clients to retarget: the Herdr app shows a seat by its label, and a viewer is opened, not switched
     // (`HcViewer.listClients` and `switchClient` say so by design). That is a property of the host, so it is answered before
     // anything is probed: not a tmux probe failure, and nothing for `rig reconcile-session` to repair.
-    if (this.tmuxAdapter.hostKind === "hc") {
+    if (this.host.hostKind() === "hc") {
       return {
         ok: false,
         code: "not_supported_on_host",
@@ -153,9 +160,9 @@ export class SeatSwitchClientService {
     //    operator gets actionable guidance, never a raw tmux failure.
     const windowIndex = req.toWindow ?? 0;
     if (req.toWindow != null) {
-      let windows: TmuxWindow[];
+      let windows: TerminalWindow[];
       try {
-        windows = await this.tmuxAdapter.listWindows(`=${session}`);
+        windows = await this.tmuxAdapter.listWindows(mintSessionName(`=${session}`)) // `=` is tmux's exact-match target prefix on a session's name;
       } catch (err) {
         return this.probeFailed(`list-windows for "${session}"`, err);
       }
@@ -171,7 +178,7 @@ export class SeatSwitchClientService {
     }
 
     // 4. Select the attached client to retarget.
-    let clients: TmuxClient[];
+    let clients: TerminalClient[];
     try {
       clients = await this.tmuxAdapter.listClients();
     } catch (err) {

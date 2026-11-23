@@ -8,6 +8,7 @@ import type { RigRepository } from "../domain/rig-repository.js";
 import { describeResumeTokenRefusal, type SessionRegistry } from "../domain/session-registry.js";
 import type { NodeLauncher } from "../domain/node-launcher.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
+import { createNodeHostEnvironment } from "../adapters/node-host-environment.js";
 import type { TranscriptStore } from "../domain/transcript-store.js";
 import type { AgentActivityStore } from "../domain/agent-activity-store.js";
 import type { SeatActivityService } from "../domain/seat-activity-service.js";
@@ -143,6 +144,7 @@ nodesRoutes.get("/", observeInventoryHandler, async (c) => {
   const withActivity = await attachAgentActivity(inventory, {
     ...inventoryCaptureOptions(deps.rigRepo.db, deps.shadowCapture),
     tmuxAdapter: deps.tmuxAdapter,
+    host: createNodeHostEnvironment(() => deps.tmuxAdapter.hostKind),
     activityStore: deps.agentActivityStore,
     structuralActivity: deps.seatStructuralActivityService,
     seatTerminalStatus: deps.seatTerminalStatus,
@@ -192,7 +194,7 @@ nodesRoutes.get("/:logicalId", async (c) => {
   if (!detail) return c.json({ error: `Node "${logicalId}" not found in rig "${rigId}". Check node IDs with: rig ps --nodes` }, 404);
   // Node DETAIL is a single node — the per-node tmux capture is cheap here, so
   // detail always runs the full fallback (freshest needs_input for the one seat).
-  const [detailWithActivity] = await attachAgentActivity([detail], { ...inventoryCaptureOptions(deps.rigRepo.db, deps.shadowCapture), tmuxAdapter: deps.tmuxAdapter, activityStore: deps.agentActivityStore, seatActivity: deps.seatActivityService, backgroundJobActivity: deps.seatStructuralActivityService, seatTerminalStatus: deps.seatTerminalStatus, codexOpenCalls: deps.codexOpenCalls, captureFallback: true });
+  const [detailWithActivity] = await attachAgentActivity([detail], { ...inventoryCaptureOptions(deps.rigRepo.db, deps.shadowCapture), tmuxAdapter: deps.tmuxAdapter, host: createNodeHostEnvironment(() => deps.tmuxAdapter.hostKind), activityStore: deps.agentActivityStore, seatActivity: deps.seatActivityService, backgroundJobActivity: deps.seatStructuralActivityService, seatTerminalStatus: deps.seatTerminalStatus, codexOpenCalls: deps.codexOpenCalls, captureFallback: true });
   const [detailWithTerminalAndWork] = attachTerminalActivityAndWork(detailWithActivity ? [detailWithActivity] : [detail], {
     db: deps.rigRepo.db,
     seatActivity: deps.seatActivityService,

@@ -1,3 +1,5 @@
+import { senderAlias } from "./helpers/sender-alias.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import {afterEach, expect, it, vi} from 'vitest';
 import {Hono} from 'hono';
 import {execFileSync} from 'node:child_process';
@@ -26,10 +28,10 @@ function fixture(manualPrepWaitMs=1000){
  const db={prepare:()=>({get:()=>undefined,all:()=>[]})} as any;
  const writes:string[]=[],keys:string[][]=[];
  const policy={enabled:true,thresholdPercent:80,preCompactInstruction:'Write a restore map.',compactInstruction:'',messageInline:'',messageFilePath:'',postRestoreAuditInstruction:''};
- const tmux={probeSession:vi.fn(async()=>({state:'present'})),sendText:vi.fn(async(_:string,text:string)=>{writes.push(text);return{ok:true};}),sendKeys:vi.fn(async(_:string,k:string[])=>{keys.push(k);return{ok:true};})};
+ const tmux={probeSession:vi.fn(async()=>({state:'present'})),get sendMessage() { return senderAlias(this, "sendText"); },sendText:vi.fn(async(_:string,text:string)=>{writes.push(text);return{ok:true};}),get sendKeystrokes() { return senderAlias(this, "sendKeys"); },sendKeys:vi.fn(async(_:string,k:string[])=>{keys.push(k);return{ok:true};})};
  const guard=new SeatDeliveryGuard(db,()=>({nodeId:mintNodeId('node-one'),session:seat,pane:'%1',occupant:generation}));
  Object.assign(tmux,{deliveryGuard:guard});
- const transport=new SessionTransport({db,rigRepo:{} as any,sessionRegistry:{} as any,tmuxAdapter:tmux as any,sleep:async(ms)=>{clock+=ms;},now:()=>new Date(clock),waitForIdlePollMs:5});
+ const transport=new SessionTransport({ host: fixedHostEnvironment(),db,rigRepo:{} as any,sessionRegistry:{} as any,tmuxAdapter:tmux as any,sleep:async(ms)=>{clock+=ms;},now:()=>new Date(clock),waitForIdlePollMs:5});
  (transport as any).getSessionMeta=()=>({runtime:'claude-code',attachmentType:'tmux',nodeId:'node-one',pane:'%1',occupant:generation,resumeToken:'native-one'});
  (transport as any).claudeDeliveryObservation=async()=>({state:'unknown',detail:'injected process observation'});
  (transport as any).classifySendReadiness=async()=>({state:activity,reason:'fixture',evidenceSource:'fixture'});

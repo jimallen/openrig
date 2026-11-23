@@ -9,6 +9,7 @@
 // c7a73894 does with the same hook (the store mapping reverted), measured by the reviewer's probe and re-measured
 // here as the RED of these rows. Every row has a display control: the SAME hook still reads needs_input from the
 // store, so a green gate is not a missing hook.
+import { senderAlias } from "./helpers/sender-alias.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -24,6 +25,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const SEAT = "dev-pda@my-rig";
 const PANE = ["[pda-runner] pda unreachable; retrying", "> "].join("\n");
@@ -48,7 +50,7 @@ describe("OF-89: a held report is display evidence, not send or wake authority",
     const sendText = vi.fn(async () => ({ ok: true as const }));
     const adapter = {
       hasSession: async () => true, probeSession: async () => ({ state: "present" as const }),
-      sendText, sendKeys: vi.fn(async () => ({ ok: true as const })),
+      sendText, sendMessage: sendText, get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: vi.fn(async () => ({ ok: true as const })),
       capturePaneContent: async () => PANE, createSession: async () => ({ ok: true as const }),
       killSession: async () => ({ ok: true as const }), listSessions: async () => [], listWindows: async () => [],
       listPanes: async () => [], startPipePane: async () => ({ ok: true as const }), stopPipePane: async () => ({ ok: true as const }),
@@ -56,7 +58,7 @@ describe("OF-89: a held report is display evidence, not send or wake authority",
     } as unknown as TmuxAdapter;
     const ask = async () => null; // the runner gives no answer: sidecar not ready, exited, or past its alive window
     const runnerSendReadiness = Object.assign(ask, { runtimes: new Set(["pda"]), ask }) as unknown as RunnerSendReadinessSource;
-    const t = new SessionTransport({ db, rigRepo, sessionRegistry, tmuxAdapter: adapter, agentActivityStore: store, eventBus,
+    const t = new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: adapter, agentActivityStore: store, eventBus,
       waitForIdlePollMs: 1, now: () => NOW, runnerSendReadiness } as never);
     return { t, sendText };
   }

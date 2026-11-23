@@ -24,6 +24,7 @@ import { tmuxStub } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -183,7 +184,7 @@ function codexSeat(runtime = "codex") {
   expect(store.recordHookEvent(body as never).ok).toBe(true);
   const row = async (ms: number, codexOpenCalls?: SeatOpenCallsSource) => (await attachAgentActivity(
     [{ canonicalSessionName: SEAT, runtime, attachmentType: "tmux", logicalId: "cx1", sessionStatus: "running" }] as never,
-    { tmuxAdapter: {} as never, activityStore: store, now: new Date(T0 + ms), ...(codexOpenCalls ? { codexOpenCalls } : {}) },
+    { host: fixedHostEnvironment(), tmuxAdapter: {} as never, activityStore: store, now: new Date(T0 + ms), ...(codexOpenCalls ? { codexOpenCalls } : {}) },
   ))[0]!.seatPosture!;
   return { db, rigRepo, sessionRegistry, eventBus, store, row };
 }
@@ -239,7 +240,7 @@ describe("a Codex seat's running tool in the rig send answer, and on the node ro
       listSessions: async () => [], listWindows: async () => [], listPanes: async () => [], getPanePid: async () => null, getPaneCommand: async () => null,
       sendText: async () => ({ ok: true as const }), sendKeys: async () => ({ ok: true as const }),
     });
-    const transport = new SessionTransport({
+    const transport = new SessionTransport({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, agentActivityStore: store, eventBus, tmuxAdapter, sleep: async () => undefined, now: () => new Date(T0 + 72 * SEC),
       codexOpenCalls: new CodexRolloutOpenCalls((seat) => (seat === SEAT ? path : null)),
     });

@@ -43,6 +43,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 type AdapterClass = new (options: ConstructorParameters<typeof PiRuntimeAdapter>[0]) => PiRuntimeAdapter;
 const T0 = Date.UTC(2026, 9, 27, 10, 0, 0); // far from wall clock, so a wall-clock reading shows
@@ -616,12 +617,12 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
     const { db, rig } = world();
     const activityStore = store(db, { "verify-qa@eztrack": flag({ gaveUpAt: iso(T0 + 101 * MIN) }) });
     const base = getNodeInventory(db, rig.id);
-    const attached = await attachAgentActivity(base, { tmuxAdapter: {} as TmuxAdapter, activityStore, now: NOW });
+    const attached = await attachAgentActivity(base, { host: fixedHostEnvironment(), tmuxAdapter: {} as TmuxAdapter, activityStore, now: NOW });
     const qa = attached.find((e) => e.logicalId === "verify.qa")!;
     expect(qa.modelErrorLoop).toEqual(describeModelErrorLoop(flag({ gaveUpAt: iso(T0 + 101 * MIN) }), NOW.getTime()));
     expect(qa.modelErrorLoop!.line).toBe('looping on model errors: 11 failed requests since 11:00Z (60m), last "terminated" 20m ago; the runtime gave up at 11:41Z');
     expect(attached.find((e) => e.logicalId === "verify.sec")!.modelErrorLoop).toBeUndefined();
-    const plain = await attachAgentActivity(base, { tmuxAdapter: {} as TmuxAdapter, activityStore: store(db, {}), now: NOW });
+    const plain = await attachAgentActivity(base, { host: fixedHostEnvironment(), tmuxAdapter: {} as TmuxAdapter, activityStore: store(db, {}), now: NOW });
     for (const key of ["agentActivity", "lifecycleState", "startupStatus", "sessionStatus", "latestError", "heldReason"] as const) {
       expect(qa[key], key).toEqual(plain.find((e) => e.logicalId === "verify.qa")![key]);
     }

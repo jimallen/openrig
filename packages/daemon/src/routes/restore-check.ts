@@ -18,6 +18,7 @@ import { relayEventNames } from "../domain/claude-activity-hooks.js";
 import { getNodeInventory } from "../domain/node-inventory.js";
 import { resolveLegacyTopologyRigsRoot } from "../domain/user-settings/settings-store.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
+import { createNodeHostEnvironment } from "../adapters/node-host-environment.js";
 import { classifySessionLiveness, SESSION_LIVENESS_DEADLINE_MS } from "../domain/session-liveness.js";
 import type { RigRepository } from "../domain/rig-repository.js";
 import { isUnreadableSnapshot, type SnapshotRepository } from "../domain/snapshot-repository.js";
@@ -203,7 +204,7 @@ export function createRestoreCheckService(
     // as dead, exactly as `rig up --existing` reads it. A probe that throws or
     // outlives the deadline is "unreadable" (liveness unknown), never guessed.
     probeSeatLiveness: tmuxAdapter
-      ? (sessionName: string) => classifySessionLiveness(tmuxAdapter, sessionName, probeTimeoutMs, { runtimeOfSession: (name: string) => new SessionRegistry(rigRepo.db).runtimeOfSessionName(name) })
+      ? (sessionName: string) => classifySessionLiveness(tmuxAdapter, createNodeHostEnvironment(() => tmuxAdapter.hostKind), sessionName, probeTimeoutMs, { runtimeOfSession: (name: string) => new SessionRegistry(rigRepo.db).runtimeOfSessionName(name) })
       : undefined,
     stateDir: OPENRIG_HOME,
     substrateRoot: dirname(resolveLegacyTopologyRigsRoot()),

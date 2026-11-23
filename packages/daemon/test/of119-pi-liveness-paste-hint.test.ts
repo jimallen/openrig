@@ -9,6 +9,7 @@
 // busy:false it reads idle, so a send is reported delivered into a pane that never reads it. (b): a paste whose end
 // marker never arrives swallows Ctrl-C and Enter with nothing on screen saying why.
 // The windows below are literals (60 s tick, 180 s alive window, 2 s hint); nothing here imports them.
+import { senderAlias } from "./helpers/sender-alias.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -31,6 +32,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const SEAT = "dev-pi@my-rig";
 const NOW = Date.UTC(2026, 9, 27, 10, 0, 0); // far from wall clock
@@ -180,7 +182,7 @@ describe("OF-119 adapter and transport: a sidecar that stopped ticking is no ans
   function setup() {
     const sendText = vi.fn(async () => ({ ok: true as const }));
     const tmux = {
-      hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), sendText, sendKeys: vi.fn(async () => ({ ok: true as const })),
+      hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), sendText, sendMessage: sendText, get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: vi.fn(async () => ({ ok: true as const })),
       capturePaneContent: async () => F1_FRAME, createSession: async () => ({ ok: true as const }), killSession: async () => ({ ok: true as const }),
       listSessions: async () => [], listWindows: async () => [], listPanes: async () => [],
       startPipePane: async () => ({ ok: true as const }), stopPipePane: async () => ({ ok: true as const }),
@@ -193,12 +195,12 @@ describe("OF-119 adapter and transport: a sidecar that stopped ticking is no ans
     const pi = new PiRuntimeAdapter(deps);
     const omp = new OmpRuntimeAdapter(deps);
     const map: Record<string, RuntimeAdapter> = { "claude-code": { runtime: "claude-code" } as RuntimeAdapter, pi, omp };
-    const transport = new SessionTransport({
+    const transport = new SessionTransport({ host: fixedHostEnvironment(),
       db, rigRepo: new RigRepository(db), sessionRegistry: new SessionRegistry(db), tmuxAdapter: tmux,
       agentActivityStore: new AgentActivityStore({ db, eventBus: new EventBus(db) }), eventBus: new EventBus(db), waitForIdlePollMs: 1,
       now: () => new Date(NOW), runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });
-    return { pi, omp, transport, sendText };
+    return { pi, omp, transport, sendText, sendMessage: sendText };
   }
   const target = { sessionName: SEAT, nodeId: null };
 

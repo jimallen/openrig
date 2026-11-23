@@ -33,6 +33,7 @@
 import { describe, it, expect } from "vitest";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import type { AgentActivity } from "../src/domain/types.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 function mkTmux(counter: { captures: number }) {
   return {
@@ -95,7 +96,7 @@ function hook(state: AgentActivity["state"], reason: string, extra: Partial<Agen
 const store = (activity: AgentActivity | null) => ({ getLatestForNode: () => activity }) as never;
 
 async function activityOf(deps: Record<string, unknown>, runtime = "claude-code"): Promise<AgentActivity> {
-  const out = (await attachAgentActivity(entries("s@rig", runtime), { now: NOW, ...deps } as never)) as Array<{
+  const out = (await attachAgentActivity(entries("s@rig", runtime), { host: fixedHostEnvironment(), now: NOW, ...deps } as never)) as Array<{
     agentActivity: AgentActivity;
   }>;
   return out[0]!.agentActivity;

@@ -37,6 +37,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const SEAT = "build-ux2@ulss-rig";
 const HOUR = 60 * 60_000;
@@ -119,8 +120,8 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
     service = new SeatLifecycleService({
       db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux,
       listProcesses: () => Promise.resolve([{ pid: 4242, ppid: 1, pgid: 4242, tpgid: 4242, executableName: "claude", command: "claude", startedAt: "Sat Jan  1 12:00:00 2000" }]),
-      nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
-      startupOrchestrator: new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: () => Promise.resolve() }),
+      nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
+      startupOrchestrator: new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: () => Promise.resolve() }),
       runtimeAdapters: { "claude-code": adapter },
       relaunchChecks,
     });

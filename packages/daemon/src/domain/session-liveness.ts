@@ -1,4 +1,5 @@
-import type { SessionProbe, TmuxAdapter } from "../adapters/tmux.js";
+import type { HostEnvironment } from "./host-environment.js";
+import type { PaneObservation, SessionLifecycle, SessionPresence as SessionProbe } from "./seat-terminal.js";
 import { isShellForeground } from "./shell-classifier.js";
 import { listNativeProcesses, type NativeProcessLister } from "./native-process-lineage.js";
 
@@ -14,13 +15,13 @@ export type SessionPresence = "present" | "absent" | "unknown";
  * `transport_unavailable` is "no server / socket gone", where no session can be live, and has always read as `absent` (restore's
  * `rig up --existing` proceeds on it). A probe that throws is not an answer either, and propagates to the caller's own handling.
  */
-export function presenceFromProbe(tmux: Pick<TmuxAdapter, "hostKind">, probe: SessionProbe): SessionPresence {
-  if (probe.state === "transport_unavailable") return tmux.hostKind === "hc" ? "unknown" : "absent";
+export function presenceFromProbe(host: Pick<HostEnvironment, "hostKind">, probe: SessionProbe): SessionPresence {
+  if (probe.state === "transport_unavailable") return host.hostKind() === "hc" ? "unknown" : "absent";
   return probe.state;
 }
 
-export async function probePresence(tmux: Pick<TmuxAdapter, "probeSession" | "hostKind">, sessionName: string): Promise<SessionPresence> {
-  return presenceFromProbe(tmux, await tmux.probeSession(sessionName));
+export async function probePresence(tmux: Pick<SessionLifecycle, "probeSession">, host: Pick<HostEnvironment, "hostKind">, sessionName: string): Promise<SessionPresence> {
+  return presenceFromProbe(host, await tmux.probeSession(sessionName));
 }
 
 /**
@@ -57,7 +58,7 @@ export const AGENT_SEAT_RUNTIMES: ReadonlySet<string> = new Set(["claude-code", 
 export type SeatProgramEvidence = "program" | "empty_shell" | "unobservable";
 
 export async function seatProgramEvidence(
-  tmux: Pick<TmuxAdapter, "getPaneCommand" | "getPanePid">,
+  tmux: Pick<PaneObservation, "getPaneCommand" | "getPanePid">,
   sessionName: string,
   listProcesses: NativeProcessLister = listNativeProcesses,
 ): Promise<SeatProgramEvidence> {
@@ -86,7 +87,7 @@ export async function seatProgramEvidence(
 /** OF-259: a seat of an agent runtime whose terminal is positively an empty shell is not running. Anything else (a terminal-runtime
  *  seat, an unknown runtime, an unreadable terminal) is not judged. */
 export async function isEmptyAgentShell(
-  tmux: Pick<TmuxAdapter, "getPaneCommand" | "getPanePid">,
+  tmux: Pick<PaneObservation, "getPaneCommand" | "getPanePid">,
   sessionName: string,
   runtime: string | null | undefined,
   listProcesses?: NativeProcessLister,
@@ -113,7 +114,8 @@ export interface SeatLivenessContext {
  * the terminal host restores the shell with its seat label, and that is not the seat running.
  */
 export function classifySessionLiveness(
-  tmux: Pick<TmuxAdapter, "probeSession" | "hostKind"> & Partial<Pick<TmuxAdapter, "getPaneCommand" | "getPanePid">>,
+  tmux: Pick<SessionLifecycle, "probeSession"> & Partial<Pick<PaneObservation, "getPaneCommand" | "getPanePid">>,
+  host: Pick<HostEnvironment, "hostKind">,
   sessionName: string,
   deadlineMs: number = SESSION_LIVENESS_DEADLINE_MS,
   context?: SeatLivenessContext,
@@ -122,10 +124,10 @@ export function classifySessionLiveness(
     const timer = setTimeout(() => resolve("unreadable"), deadlineMs);
     // probeSession may throw synchronously (a test double, a bad adapter) as well as reject.
     Promise.resolve().then(async (): Promise<SessionLiveness> => {
-      const presence = await probePresence(tmux, sessionName);
+      const presence = await probePresence(tmux, host, sessionName);
       if (presence !== "present") return presence === "absent" ? "dead" : "unreadable";
       const runtime = context?.runtimeOfSession?.(sessionName);
-      if (tmux.getPaneCommand && tmux.getPanePid && await isEmptyAgentShell(tmux as Pick<TmuxAdapter, "getPaneCommand" | "getPanePid">, sessionName, runtime, context?.listProcesses)) { context?.onEmptyShell?.(sessionName); return "dead"; }
+      if (tmux.getPaneCommand && tmux.getPanePid && await isEmptyAgentShell(tmux as Pick<PaneObservation, "getPaneCommand" | "getPanePid">, sessionName, runtime, context?.listProcesses)) { context?.onEmptyShell?.(sessionName); return "dead"; }
       return "live";
     }).then(
       (liveness) => { clearTimeout(timer); resolve(liveness); },

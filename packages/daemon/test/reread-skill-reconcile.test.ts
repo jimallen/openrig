@@ -4,6 +4,7 @@
 // changed a skill was delivered only in part, with no warning, and a seat whose cwd lost a skill folder was not repaired.
 // A seat that replays its stored context (`--startup-from stored`, a seat not listed with --fresh, an exact resume)
 // keeps the stored behaviour: no reconcile.
+import { senderAlias } from "./helpers/sender-alias.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
@@ -34,6 +35,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const RIG = `version: "0.2"
 name: team
@@ -155,7 +157,9 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
       getPanePid: vi.fn(async () => 4242),
       getPaneCommand: vi.fn(async () => "claude"),
       capturePaneContent: vi.fn(async () => ""),
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn(async () => ({ ok: true as const })),
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: vi.fn(async () => ({ ok: true as const })),
       setSessionOption: vi.fn(async () => ({ ok: true as const })),
     } as unknown as TmuxAdapter;
@@ -168,8 +172,8 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
       checkReady: async () => ({ ready: true }),
     };
     reconciler = vi.fn((input) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }));
-    const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-    const startupOrchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
+    const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const startupOrchestrator = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
     inst = new PodRigInstantiator({
       specSourceTrust: FIXTURE_SPEC_SOURCE_TRUST,
       db, rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,
@@ -187,7 +191,7 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
       listProcesses: async () => [],
       seatStartupSource: inst,
     } as never);
-    restore = new RestoreOrchestrator({
+    restore = new RestoreOrchestrator({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
       claudeResume: { canResume: () => false, resume: vi.fn() } as never,
       codexResume: { canResume: () => false, resume: vi.fn() } as never,

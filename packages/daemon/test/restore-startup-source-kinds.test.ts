@@ -3,6 +3,7 @@
 // `stored / not_in_spec` (a seat listed with --fresh whose member the spec no longer declares keeps its saved setup).
 // These are the reviewer's probes PS1, PS2 and PS3 (rev-of32s3c-probes.test.ts). Test-only; the harness is a copy of
 // restore-fresh-reread.test.ts's so this file does not collide with parallel edits to it.
+import { senderAlias } from "./helpers/sender-alias.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
@@ -31,6 +32,7 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const blockFs = {
   exists: (p: string) => fs.existsSync(p),
@@ -134,7 +136,9 @@ describe("N-C1: restore startup source kinds no_saved_context and not_in_spec", 
       getPanePid: vi.fn(async () => 4242),
       getPaneCommand: vi.fn(async () => "claude"),
       capturePaneContent: vi.fn(async () => ""),
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn(async () => ({ ok: true as const })),
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: vi.fn(async () => ({ ok: true as const })),
       setSessionOption: vi.fn(async () => ({ ok: true as const })),
     } as unknown as TmuxAdapter;
@@ -155,8 +159,8 @@ describe("N-C1: restore startup source kinds no_saved_context and not_in_spec", 
       launchHarness: async () => ({ ok: true, resumeToken: "native-uuid", resumeType: "claude_session_id" }),
       checkReady: async () => ({ ready: true }),
     };
-    const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-    const startupOrchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
+    const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const startupOrchestrator = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
     inst = new PodRigInstantiator({
     catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       specSourceTrust: FIXTURE_SPEC_SOURCE_TRUST,
@@ -172,7 +176,7 @@ describe("N-C1: restore startup source kinds no_saved_context and not_in_spec", 
       listProcesses: async () => [],
       seatStartupSource: inst,
     } as never);
-    restore = new RestoreOrchestrator({
+    restore = new RestoreOrchestrator({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
       claudeResume: { canResume: () => false, resume: vi.fn() } as never,
       codexResume: { canResume: () => false, resume: vi.fn() } as never,

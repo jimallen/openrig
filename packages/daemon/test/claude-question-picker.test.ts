@@ -1,3 +1,4 @@
+import { senderAlias } from "./helpers/sender-alias.js";
 import { readFileSync } from "node:fs";
 import { describe, it, expect, vi } from "vitest";
 import { SessionTransport, classifyPaneActivity } from "../src/domain/session-transport.js";
@@ -11,6 +12,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // Native Claude 2.1.289 at 160x40 and 100x40; only setup/history before the
 // question or dismissed result is omitted. All combinations below are constructed.
@@ -150,9 +152,9 @@ describe("ordinary transport under current and historical questions", () => {
         const capture = vi.fn(async () => content);
         const adapter = { hasSession: async () => true, probeSession: async () => ({ state: "present" as const }),
           getPaneCommand: async () => "claude", getPanePid: async () => null, listPanes: async () => [],
-          hasSessionEnv: async () => false, capturePaneContent: capture, sendText: paste, sendKeys: enter,
+          hasSessionEnv: async () => false, capturePaneContent: capture, get sendMessage() { return senderAlias(this, "sendText"); }, sendText: paste, get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: enter,
         } as unknown as TmuxAdapter;
-        const transport = new SessionTransport({ db, rigRepo: repo, sessionRegistry: registry, tmuxAdapter: adapter,
+        const transport = new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo: repo, sessionRegistry: registry, tmuxAdapter: adapter,
           agentActivityStore: store, now: () => now, sleep: async () => undefined, activityEndpointFile: () => null });
         const result = await transport.send(name, "Ordinary synthetic peer message");
 

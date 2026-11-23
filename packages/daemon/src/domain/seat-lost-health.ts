@@ -24,7 +24,7 @@ export function inventoryOfLiveRigs(db: Database.Database): NodeInventoryEntry[]
 }
 
 /** What the activity enrichment of `rig ps` reads: the activity store, the cached structural and motion observations, the terminal status of a Pi seat. */
-type ActivityEnrichment = Pick<Parameters<typeof attachAgentActivity>[1], "tmuxAdapter" | "activityStore" | "structuralActivity" | "seatActivity" | "seatTerminalStatus" | "codexOpenCalls">;
+type ActivityEnrichment = Pick<Parameters<typeof attachAgentActivity>[1], "tmuxAdapter" | "host" | "activityStore" | "structuralActivity" | "seatActivity" | "seatTerminalStatus" | "codexOpenCalls">;
 
 /**
  * workspaces-ja6y (verify-qa2 F2): the seats of every live rig WITH what each is doing now, through the one enrichment `rig ps` uses

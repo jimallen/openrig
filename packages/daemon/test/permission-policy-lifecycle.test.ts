@@ -1,3 +1,4 @@
+import { senderAlias } from "./helpers/sender-alias.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 // OPR.0.4.8.3 Seam B — Guard-correction lifecycle pins (NOT-CLEAR at 9e94c274), RED-first.
@@ -44,6 +45,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const SEAT_DIR = existingRigRoot("seat");
 
@@ -100,7 +102,9 @@ function mockTmux(): TmuxAdapter {
   return mockShellCommand(stubOf<TmuxAdapter>({
     createSession: vi.fn(async () => ({ ok: true as const })),
     killSession: vi.fn(async () => ({ ok: true as const })),
+    get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: vi.fn(async () => ({ ok: true as const })),
+    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
     sendKeys: vi.fn(async () => ({ ok: true as const })),
     getPaneCommand: vi.fn(async () => "claude"),
     capturePaneContent: vi.fn(async () => ""),
@@ -150,10 +154,10 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
         appliedLaunch: observeClaudePermission("--dangerously-skip-permissions"),
       })),
     });
-    const orch = new RestoreOrchestrator({
+    const orch = new RestoreOrchestrator({ host: fixedHostEnvironment(),
       db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, eventBus: eventBus2,
       snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
-      nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, eventBus: eventBus2, tmuxAdapter: tmux }),
+      nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, eventBus: eventBus2, tmuxAdapter: tmux }),
       tmuxAdapter: tmux,
       claudeResume,
       codexResume: stubOf<CodexResumeAdapter>({ canResume: vi.fn(() => false), resume: vi.fn() }),
@@ -296,10 +300,10 @@ describe("F3 — unreadable custom content at restore uses the PERSISTED posture
       canResume: vi.fn((t: string | null) => t === "claude_id" || t === "claude_name"),
       resume: vi.fn(async (): Promise<ResumeResult> => ({ ok: true })),
     });
-    const orch = new RestoreOrchestrator({
+    const orch = new RestoreOrchestrator({ host: fixedHostEnvironment(),
       db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, eventBus: eventBus2,
       snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
-      nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, eventBus: eventBus2, tmuxAdapter: tmux }),
+      nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, eventBus: eventBus2, tmuxAdapter: tmux }),
       tmuxAdapter: tmux,
       claudeResume,
       codexResume: stubOf<CodexResumeAdapter>({ canResume: vi.fn(() => false), resume: vi.fn() }),
@@ -443,10 +447,10 @@ describe("GF1 — READABLE but malformed/unusable custom content uses the PERSIS
       canResume: vi.fn((t: string | null) => t === "claude_id"),
       resume: vi.fn(async (): Promise<ResumeResult> => ({ ok: true })),
     });
-    const orch = new RestoreOrchestrator({
+    const orch = new RestoreOrchestrator({ host: fixedHostEnvironment(),
       db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, eventBus: eventBus2,
       snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
-      nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, eventBus: eventBus2, tmuxAdapter: tmux }),
+      nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, eventBus: eventBus2, tmuxAdapter: tmux }),
       tmuxAdapter: tmux,
       claudeResume,
       codexResume: stubOf<CodexResumeAdapter>({ canResume: vi.fn(() => false), resume: vi.fn() }),
@@ -527,13 +531,13 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
         const store: Record<string, string> = {};
         return { readFile: (p: string) => { if (p in store) return store[p]!; throw new Error("nf"); }, writeFile: (p: string, c: string) => { store[p] = c; }, exists: (p: string) => p in store, mkdirp: () => {}, copyFile: () => {}, listFiles: () => [] } as ClaudeAdapterFsOps;
       })(), sessionIdFactory: () => "11111111-1111-4111-8111-111111111111" });
-      const orch = new RestoreOrchestrator({
+      const orch = new RestoreOrchestrator({ host: fixedHostEnvironment(),
         db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, eventBus: eventBus2,
         snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
         listProcesses: async () => [
           { pid: 1234, ppid: 1, command: "claude --resume tok-pod" },
         ],
-        nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, eventBus: eventBus2, tmuxAdapter: tmux }),
+        nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, eventBus: eventBus2, tmuxAdapter: tmux }),
         tmuxAdapter: tmux,
         claudeResume: stubOf<ClaudeResumeAdapter>({ canResume: vi.fn(() => false), resume: vi.fn() }),
         codexResume: stubOf<CodexResumeAdapter>({ canResume: vi.fn(() => false), resume: vi.fn() }),
@@ -684,10 +688,10 @@ describe("ABSENCE = locked floor at every lifecycle surface (R2 HIGH at 954d97a0
         canResume: vi.fn((t: string | null) => t === "claude_id"),
         resume: vi.fn(async (): Promise<ResumeResult> => ({ ok: true })),
       });
-      const orch = new RestoreOrchestrator({
+      const orch = new RestoreOrchestrator({ host: fixedHostEnvironment(),
         db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, eventBus: eventBus2,
         snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
-        nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, eventBus: eventBus2, tmuxAdapter: tmux }),
+        nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, eventBus: eventBus2, tmuxAdapter: tmux }),
         tmuxAdapter: tmux,
         claudeResume,
         codexResume: stubOf<CodexResumeAdapter>({ canResume: vi.fn(() => false), resume: vi.fn() }),

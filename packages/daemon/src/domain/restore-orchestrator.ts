@@ -18,7 +18,9 @@ import { UnreadableSnapshotError, type SnapshotRepository } from "./snapshot-rep
 import type { SnapshotCapture } from "./snapshot-capture.js";
 import type { CheckpointStore } from "./checkpoint-store.js";
 import type { NodeLauncher } from "./node-launcher.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
+import type { SeatTerminalSurface } from "./seat-terminal.js";
+import type { HostEnvironment } from "./host-environment.js";
+import type { LaunchLineObservation } from "./launch-line-observation.js";
 import type { ClaudeSeatResume, CodexSeatResume, PdaSeatResume, PiSeatResume } from "./seat-resume-ports.js";
 import { PDA_RESUME_TYPE, parsePdaResumeToken, pdaRestoreBindingWarning } from "./runner-vocabulary.js";
 import type { TranscriptStore } from "./transcript-store.js";
@@ -201,7 +203,11 @@ interface RestoreOrchestratorDeps {
   snapshotCapture: SnapshotCapture;
   checkpointStore: CheckpointStore;
   nodeLauncher: NodeLauncher;
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: SeatTerminalSurface;
+  /** workspaces-sgoa: whether a seat's launch line is still pending in its shell (the host implements it). Absent: never told. */
+  launchLines?: LaunchLineObservation;
+  /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
+  host: Pick<HostEnvironment, "hostKind">;
   claudeResume: ClaudeSeatResume;
   codexResume: CodexSeatResume;
   /** OPR.0.4.6.PI1 FR-6 — optional so older wiring/tests keep working; a Pi
@@ -243,7 +249,9 @@ export class RestoreOrchestrator {
   private snapshotRepo: SnapshotRepository;
   private snapshotCapture: SnapshotCapture;
   private nodeLauncher: NodeLauncher;
-  private tmuxAdapter: TmuxAdapter;
+  private tmuxAdapter: SeatTerminalSurface;
+  private host: Pick<HostEnvironment, "hostKind">;
+  private launchLines: LaunchLineObservation | undefined;
   private claudeResume: ClaudeSeatResume;
   private codexResume: CodexSeatResume;
   private piResume: PiSeatResume | null;
@@ -289,6 +297,8 @@ export class RestoreOrchestrator {
     this.snapshotCapture = deps.snapshotCapture;
     this.nodeLauncher = deps.nodeLauncher;
     this.tmuxAdapter = deps.tmuxAdapter;
+    this.host = deps.host;
+    this.launchLines = deps.launchLines;
     this.claudeResume = deps.claudeResume;
     this.codexResume = deps.codexResume;
     this.piResume = deps.piResume ?? null;
@@ -672,7 +682,7 @@ export class RestoreOrchestrator {
       for (const session of sessions) {
         try {
           // The classified probe: a host that does not answer is `unknown` (held back), never a session that is gone (OF-177).
-          const presence = await probePresence(this.tmuxAdapter, session.sessionName);
+          const presence = await probePresence(this.tmuxAdapter, this.host, session.sessionName);
           if (presence === "unknown") { isUnknown = true; continue; }
           if (presence === "present") {
             // A preserved shell is not a running agent. Reuse the process-lineage
@@ -771,7 +781,7 @@ export class RestoreOrchestrator {
       let unknown = false;
       for (const session of sessions) {
         try {
-          const presence = await probePresence(this.tmuxAdapter, session.sessionName);
+          const presence = await probePresence(this.tmuxAdapter, this.host, session.sessionName);
           if (presence === "present") { running = true; break; }
           if (presence === "unknown") unknown = true;  // the host did not answer: not proven dead, so the row is left as it is (OF-177)
         } catch {
@@ -829,7 +839,7 @@ export class RestoreOrchestrator {
    */
   private classifyRunningSessions(rigId: RigId, emptyShellNames: Set<string>): Promise<RunningSessionClassification> {
     // The probe is shared with restore-check's advice (classifySessionLiveness) so the two cannot drift.
-    return classifyRunningSessions(this.sessionRegistry.getSessionsForRig(rigId), (sessionName) => classifySessionLiveness(this.tmuxAdapter, sessionName, undefined, this.seatLivenessContext(emptyShellNames)));
+    return classifyRunningSessions(this.sessionRegistry.getSessionsForRig(rigId), (sessionName) => classifySessionLiveness(this.tmuxAdapter, this.host, sessionName, undefined, this.seatLivenessContext(emptyShellNames)));
   }
 
   /** OF-259: what makes a present terminal "the seat running" here is the agent under it, so an empty agent shell reads dead. */
@@ -1813,7 +1823,7 @@ export class RestoreOrchestrator {
 
           try {
             const { StartupOrchestrator } = await import("./startup-orchestrator.js");
-            const startupOrch = new StartupOrchestrator({ guardedRead: RESTORE_GUARDED_READ, readinessSettings: this.settings, db: this.db, sessionRegistry: this.sessionRegistry, eventBus: this.eventBus, tmuxAdapter: this.tmuxAdapter, launchLines: this.tmuxAdapter,
+            const startupOrch = new StartupOrchestrator({ guardedRead: RESTORE_GUARDED_READ, readinessSettings: this.settings, db: this.db, sessionRegistry: this.sessionRegistry, eventBus: this.eventBus, tmuxAdapter: this.tmuxAdapter, host: this.host, launchLines: this.launchLines,
               ...(this.listProcesses ? { listProcesses: this.listProcesses } : {}) });
             const replayAsRestore = baseStatus !== "fresh-primed";
             const shouldLaunchHarness = isPodAware;
@@ -2376,7 +2386,7 @@ export class RestoreOrchestrator {
     // Precondition #1: tmux session exists.
     let presence: SessionPresence;
     try {
-      presence = await probePresence(this.tmuxAdapter, sessionName);
+      presence = await probePresence(this.tmuxAdapter, this.host, sessionName);
     } catch {
       // L1 fail-closed: ambiguous probe failure stays as not-alive for the
       // reconciler. Original failure event remains untouched.

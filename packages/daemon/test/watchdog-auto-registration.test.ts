@@ -19,6 +19,7 @@ import { makeIdleGateQitemPolicy } from "../src/domain/policies/idle-gate-qitem.
 import { createFullTestDb, mockTmuxAdapter } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const AUTO_POLICY = "idle-gate-qitem";
 const AUTO_REGISTRAR = "daemon@kernel";
@@ -491,7 +492,7 @@ describe("W2c watchdog auto-registration — mint altitude", () => {
         db: Database.Database,
         observer: typeof observer,
       ) => SessionRegistry)(db, observer);
-      const launcher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES,
+      const launcher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
         db,
         rigRepo,
         sessionRegistry,

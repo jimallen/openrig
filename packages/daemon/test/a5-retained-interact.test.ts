@@ -19,6 +19,7 @@ import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js"
 import { seatDeliveryGuardSchema } from "../src/db/migrations/087_seat_delivery_guard.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const END = "\u001b[201~"; // literal: nothing imported from the module under test
 const TEXT = `before${END}after`;
@@ -37,7 +38,7 @@ function fixture() {
   });
   tmux.deliveryGuard = guard;
   vi.spyOn(tmux, "listPanes").mockImplementation(async () => [{ id: "%1" } as never]);
-  const transport = new SessionTransport({ db, tmuxAdapter: tmux, rigRepo: {} as never, sessionRegistry: {} as never, sleep: async () => {} });
+  const transport = new SessionTransport({ host: fixedHostEnvironment(), db, tmuxAdapter: tmux, rigRepo: {} as never, sessionRegistry: {} as never, sleep: async () => {} });
   return { db, guard, outbox: new OutboxHandler(db), transport, commands, files };
 }
 

@@ -28,6 +28,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const COMPACTING_PANE = "⠋ Compacting conversation\nesc to interrupt";
 
@@ -79,7 +80,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
       sendText: vi.fn(async () => ({ ok: true })), sendKeys: vi.fn(async () => ({ ok: true })),
       listSessions: async () => [], listWindows: async () => [], listPanes: async () => [],
     };
-    const realTransport = new SessionTransport({
+    const realTransport = new SessionTransport({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, tmuxAdapter: tmux, agentActivityStore: activity,
       now: () => new Date(clock), sleep: async (ms: number) => { clock += ms; }, waitForIdlePollMs: 10,
     } as never);

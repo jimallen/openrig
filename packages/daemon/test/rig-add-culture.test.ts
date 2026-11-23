@@ -1,3 +1,4 @@
+import { senderAlias } from "./helpers/sender-alias.js";
 import type { GuardedReadOps } from "../src/domain/credential-file.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -24,6 +25,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // `rig add` builds a synthetic one-pod spec around the existing pod. That spec never carried the rig's
 // culture_file, and the rig record does not store it, so a seat added to a RUNNING rig got the OpenRig
@@ -38,7 +40,9 @@ function mockTmux(): TmuxAdapter {
   return mockShellCommand({
     createSession: vi.fn(async () => ({ ok: true as const })),
     killSession: vi.fn(async () => ({ ok: true as const })),
+    get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: vi.fn(async () => ({ ok: true as const })),
+    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
     sendKeys: vi.fn(async () => ({ ok: true as const })),
     hasSession: vi.fn(async () => true),
     getPaneCommand: vi.fn(async () => "claude"),
@@ -97,8 +101,8 @@ async function runningRig() {
   const sessionRegistry = new SessionRegistry(db);
   const eventBus = new EventBus(db);
   const tmux = mockTmux();
-  const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-  const startupOrchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
+  const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+  const startupOrchestrator = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
   const claude = new ClaudeCodeAdapter({ tmux, fsOps: realFs(home), sleep: async () => {}, sessionIdFactory: () => "sess-add" });
   const resolverFs: AgentResolverFsOps & { guardedRead: GuardedReadOps } = { readFile: (p) => fs.readFileSync(p, "utf-8"), exists: (p) => fs.existsSync(p), guardedRead: nodeGuardedReadOps };
   const inst = new PodRigInstantiator({

@@ -1,3 +1,4 @@
+import { senderAlias } from "./helpers/sender-alias.js";
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
 import { createDb } from "../src/db/connection.js";
@@ -17,6 +18,7 @@ import { observeClaudeDelivery, verifyClaudePaneProcess } from "../src/domain/na
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const original = "00000000-0000-4000-8000-000000000596";
 const rotated = "00000000-0000-4000-8000-000000000597";
@@ -159,11 +161,13 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
       getPaneCommand: async () => "sh",
       listPanes: async () => [{ id: mode === "changed-pane" ? "%2" : "%1" }],
       capturePaneContent: async () => screen,
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: async () => {
         calls.push("text");
         if (mode === "changed-after-paste") registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%2" });
         return { ok: true };
       },
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: async () => { calls.push("enter"); return { ok: true }; },
     } as unknown as TmuxAdapter;
     const listProcesses = async () => {
@@ -173,7 +177,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
       return mode === "changed-process" && reads === 2
         ? rows.map(row => row.pid === 102 ? { ...row, startedAt: "replacement" } : row) : rows;
     };
-    const transport = new SessionTransport({ db, rigRepo, sessionRegistry: registry, eventBus,
+    const transport = new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: registry, eventBus,
       tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
     const send = vi.spyOn(transport, "send"); // Call through the actual delivery path for every consumer.
     if (consumer === "send") await transport.send(name, "isolated rotation message");

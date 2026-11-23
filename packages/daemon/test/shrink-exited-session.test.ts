@@ -18,6 +18,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a private hc core", () => {
   let scratch: HcScratch;
@@ -36,7 +37,7 @@ describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a pr
       const seeder = new HcAdapter(scratch.client());
       const hc = new HcAdapter(scratch.client());
       hc.deliveryGuard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
-      const lifecycle = new RigLifecycleService({ db, rigRepo, sessionRegistry, eventBus,
+      const lifecycle = new RigLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus,
         discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, eventBus), tmuxAdapter: hc });
       const seats = new Map<string, { node: { id: string }; session: { id: string }; name: string }>();
       for (const member of ["a", "b", "c", "sibling"]) {

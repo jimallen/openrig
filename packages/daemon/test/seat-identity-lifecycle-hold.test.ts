@@ -7,6 +7,7 @@
 // Production entrypoint: startup.ts constructs the SeatDeliveryGuard and the SeatIdentityReconciler (passing the guard's `lifecycleHeld`) and starts the 5 s timer;
 // seat-lost-health.ts reads the verdict. These rows use the real guard, the real reconciler and the real health source over a fake hc core; the per-operation
 // rows over the real services are in seat-identity-lifecycle-ops.real.test.ts. Times are far from wall clock (2026-11-04) and tick 5 s per sweep.
+import { hostOfAdapter } from "./helpers/host-environment.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { afterEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
@@ -57,7 +58,7 @@ function fixture(opts: { seats?: string[]; wired?: boolean; excuse?: { baseMs: n
   const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
   let tick = 0;
   const rec = new SeatIdentityReconciler({
-    db, tmux: host, now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)),
+    db, tmux: host, host: hostOfAdapter(host), now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)),
     ...(opts.wired === false ? {} : { lifecycleHeld: (id: string) => guard.lifecycleHeld(mintNodeId(id)) }),
     ...(opts.wired === false ? {} : { lifecycleHeldCount: () => guard.lifecycleHeldCount() }),
     ...(opts.excuse ? { lifecycleExcuse: opts.excuse } : {}),

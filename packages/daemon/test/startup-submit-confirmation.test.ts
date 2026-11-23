@@ -1,3 +1,4 @@
+import { senderAlias } from "./helpers/sender-alias.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import * as crypto from "node:crypto";
@@ -19,6 +20,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // A mockable wrapper is needed because native ESM namespace exports are immutable.
 vi.mock("node:crypto", async (importOriginal) => ({ ...await importOriginal<typeof import("node:crypto")>() }));
@@ -43,7 +45,9 @@ describe("startup prompt submission", () => {
       deliveryGuard: guard,
       probeSession: vi.fn(async () => ({ state: "present" as const })),
       listPanes: vi.fn(async () => []),
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn(async (_name: string, text: string) => { composer += text; return { ok: true as const }; }),
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: vi.fn(async (_name: string, keys: string[]) => {
         expect(keys).toEqual(["Enter"]);
         if (typeof lostEnters === "number" ? ++enters > lostEnters : !lostEnters.has(++enters)) { submitted.push(composer); composer = ""; }
@@ -65,7 +69,7 @@ describe("startup prompt submission", () => {
       deliverStartup: vi.fn(realDelivery ? nativeAdapter.deliverStartup.bind(nativeAdapter) : async () => ({ delivered: 0, failed: [] })),
       launchHarness: vi.fn(async () => ({ ok: true })), checkReady: vi.fn(async () => ({ ready: true })),
     } as unknown as RuntimeAdapter;
-    const orch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry: registry, eventBus,
+    const orch = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry: registry, eventBus,
       tmuxAdapter: tmux as unknown as TmuxAdapter, readFile, sleep });
     const start = (overrides: Partial<StartupInput> = {}) => orch.startNode({ rigId: rig.id, nodeId: node.id, sessionId: session.id,
       binding: { id: "binding", nodeId: node.id, tmuxSession: mintSessionName(name), tmuxPane: "%1", tmuxWindow: null,
@@ -703,7 +707,7 @@ describe("startup prompt submission", () => {
     const f = fixture(Infinity);
     f.tmux.capturePaneContent.mockResolvedValue(screen("different composer"));
     const sink = vi.fn(() => { throw new Error("diagnostic sink unavailable"); });
-    const transport = new SessionTransport({ db: f.db, rigRepo: new RigRepository(f.db),
+    const transport = new SessionTransport({ host: fixedHostEnvironment(), db: f.db, rigRepo: new RigRepository(f.db),
       sessionRegistry: new SessionRegistry(f.db), eventBus: new EventBus(f.db), tmuxAdapter: f.tmux as unknown as TmuxAdapter });
     expect(await transport.send("worker@startup-submit", "", {
       submitOnly: true, requireFullStagedText: true, expectedStagedText: "original composer", onStartupMismatch: sink,

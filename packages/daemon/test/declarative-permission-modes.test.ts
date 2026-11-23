@@ -27,6 +27,7 @@ import type { RigSpec } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const opened: Database.Database[] = [];
 afterEach(() => {
@@ -442,7 +443,7 @@ describe("StartupOrchestrator Declarative Integration", () => {
       launchHarness,
     } as unknown as RuntimeAdapter;
 
-    const orchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps,
+    const orchestrator = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db,
       sessionRegistry: registry,
       eventBus,
@@ -846,7 +847,7 @@ description: Custom member policy
           launchHarness,
         } as unknown as RuntimeAdapter;
 
-        const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps,
+        const startupOrch = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
           db,
           sessionRegistry: registry,
           eventBus,
@@ -943,7 +944,7 @@ description: Custom member policy
           launchHarness,
         } as unknown as RuntimeAdapter;
 
-        const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps,
+        const startupOrch = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
           db,
           sessionRegistry: registry,
           eventBus,
@@ -1042,7 +1043,7 @@ description: Custom rig policy
           launchHarness,
         } as unknown as RuntimeAdapter;
 
-        const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps,
+        const startupOrch = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
           db,
           sessionRegistry: registry,
           eventBus,
@@ -1103,7 +1104,7 @@ description: Custom rig policy
       replacementStarted: false,
     }));
 
-    const handoverService = new SeatHandoverService({ credentialFiles: TMP_CREDENTIAL_FILES,
+    const handoverService = new SeatHandoverService({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       db,
       rigRepo,
       sessionRegistry: registry,

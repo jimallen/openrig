@@ -3,6 +3,7 @@
 // reader, also after the activity service is rebuilt and for a hook source the oracle does not yet trust (Codex).
 // Harness adapted from review50-r2's PR #1001 review (real hook route, SQLite store, activity service, transport,
 // parked-owner policy, queue and ladder; only terminal I/O and the final orchestrator delivery are inert).
+import { senderAlias } from "./helpers/sender-alias.js";
 import { it, expect, vi, afterEach } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
@@ -20,6 +21,7 @@ import { runWakeLadderTick, makePromptStateReader, classifyPromptAfterRefusal, q
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -41,7 +43,8 @@ function fixture(runtime = "claude-code") {
   const tmux = { hasSession: async () => true, probeSession: async () => ({ state: "present" as const }),
     getPaneCommand: async () => runtime === "codex" ? "codex" : "claude", getPanePid: async () => null,
     listPanes: async () => [], hasSessionEnv: async () => false, capturePaneContent: async () => "unrecognized provider content",
-    sendText: paste, sendKeys: enter, readPaneLastActivity: async () => now().getTime() / 1000 - 120,
+    get sendMessage() { return senderAlias(this, "sendText"); },
+    sendText: paste, get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: enter, readPaneLastActivity: async () => now().getTime() / 1000 - 120,
   };
   const newOracle = () => new SeatActivityService({ tmux: tmux as never, defaultWindowSeconds: 3, now });
   let oracle = newOracle();
@@ -58,7 +61,7 @@ function fixture(runtime = "claude-code") {
         generation, hookEvent: event, subtype, occurredAt: new Date(now().getTime() - ageMs).toISOString() }) });
     expect(r.status).toBe(200);
   }
-  const transport = new SessionTransport({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux as never, agentActivityStore: store,
+  const transport = new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux as never, agentActivityStore: store,
     now, sleep: async () => undefined, activityEndpointFile: () => null });
   // The production composition (index.ts): the oracle first, then the gate's retained-hook evidence.
   const readPromptState = makePromptStateReader({ db,

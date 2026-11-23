@@ -635,6 +635,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const seatIdentityReconciler = new SeatIdentityReconciler({
     db,
     tmux: tmuxAdapter,
+    host: hostEnvironment,
     // OF-235: a seat a lifecycle operation holds is not reported lost while the operation runs.
     lifecycleHeld: (nodeId) => deliveryGuard.lifecycleHeld(nodeId),
     lifecycleHeldCount: () => deliveryGuard.lifecycleHeldCount(),
@@ -721,6 +722,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const tmuxOptionSettings = openSettingsStore();
   const tmuxOptionDefaults = new TmuxOptionDefaultsApplier({
     tmuxAdapter,
+    host: hostEnvironment,
     platform: opts?.tmuxOptionPlatform,
     readTmuxOptionDefaults: () => {
       try {
@@ -755,6 +757,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     sessionRegistry,
     eventBus,
     tmuxAdapter,
+    host: hostEnvironment,
     transcriptStore,
     sessionEnv: launchSessionEnv,
     runtimeSessionEnv,
@@ -889,7 +892,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const restoreOrchestrator = new RestoreOrchestrator({
     settings: daemonSettings,
     db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
-    checkpointStore, nodeLauncher, tmuxAdapter, claudeResume, codexResume, piResume, ompResume, pdaResume,
+    checkpointStore, nodeLauncher, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, claudeResume, codexResume, piResume, ompResume, pdaResume,
     transcriptStore, serviceOrchestrator,
     seatLeases: nodeRelaunchChecks(seatLeaseStore),
     // OF-32: a seat restored fresh re-reads its rig's spec through the same reader `rig seat launch --fresh` uses.
@@ -965,7 +968,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // (the daemon-PATH notice, which says so).
   const probeSeatRuntime = opts?.tmuxExec ? undefined : seatRuntimeProbe({ seatPath: () => hostReadiness.seatPath() });
   const rigSpecPreflight = new RigSpecPreflight({
-    rigRepo, tmuxAdapter, exec: opts?.tmuxExec ?? execPreflightCommand, probeSeatRuntime,
+    rigRepo, tmuxAdapter, host: hostEnvironment, exec: opts?.tmuxExec ?? execPreflightCommand, probeSeatRuntime,
   });
   const rigInstantiator = new RigInstantiator({
     db, rigRepo, sessionRegistry, eventBus, nodeLauncher, preflight: rigSpecPreflight, tmuxAdapter,
@@ -1045,7 +1048,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { PiRuntimeAdapter } = await import("./adapters/pi-runtime-adapter.js");
   const { OmpRuntimeAdapter } = await import("./adapters/omp-runtime-adapter.js");
 
-  const startupOrchestrator = new StartupOrchestrator({ readinessSettings: daemonSettings, db, sessionRegistry, eventBus, tmuxAdapter, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps });
+  const startupOrchestrator = new StartupOrchestrator({ readinessSettings: daemonSettings, db, sessionRegistry, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps });
   const runtimeSettings = openSettingsStore().resolveConfig();
   // workspaces-o9o.25: the seat plugin-copy prune's view of the disk: what a path is without following a link.
   const lstatKind = (p: string): "file" | "directory" | "symlink" | "other" | null => {
@@ -1478,7 +1481,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // workspaces-o9o.123: a code_mode seat's probe resume sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1.
     sessionCodeMode: (session) => sessionCodeMode(db, session.sessionId) });
   const sessionReconciler = new SessionReconciler({
-    db, rigRepo, sessionRegistry, eventBus, tmuxAdapter, transcriptStore,
+    db, rigRepo, sessionRegistry, eventBus, tmuxAdapter, host: hostEnvironment, transcriptStore,
     // OPR.0.4.3.20 FR-3 — adoption-boundary resume-token capture deps
     // (Claude sidecar reader + Codex thread-id capturer, both reuse).
     contextUsageStore,
@@ -1493,7 +1496,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { makeSimulatorErasedNotifier } = await import("./domain/simulator-erased-notice.js");
   const simulatorLifecycle = buildSimulatorLifecycle({ db, eventBus, settings: () => openSettingsStore(), notifyErased: makeSimulatorErasedNotifier({ db, queue: queueRepoInstance }) });
   const rigLifecycleService = new RigLifecycleService({
-    db, rigRepo, sessionRegistry, discoveryRepo, eventBus, queueRepo: queueRepoInstance, tmuxAdapter, simulatorLifecycle,
+    db, rigRepo, sessionRegistry, discoveryRepo, eventBus, queueRepo: queueRepoInstance, tmuxAdapter, host: hostEnvironment, simulatorLifecycle,
   });
   const rigExpansionService = new RigExpansionService({ db, rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry });
 
@@ -1529,7 +1532,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     db, queue: queueRepoInstance,
     // The live-state veto reads each seat's activity as `rig ps` does (hooks, pane motion, background jobs): the same enrichment, capture-free.
     inventory: () => inventoryOfLiveRigsWithActivity(db, {
-      tmuxAdapter, activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService,
+      tmuxAdapter, host: hostEnvironment, activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService,
       seatTerminalStatus, codexOpenCalls,
     }),
     recentActivity: (nodeId) => agentActivityStore.recentRecorded(nodeId),
@@ -1753,6 +1756,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         rigRepo,
         sessionRegistry,
         tmuxAdapter,
+        host: hostEnvironment,
         agentActivityStore,
         eventBus,
         slowOpRecorder,

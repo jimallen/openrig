@@ -20,6 +20,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const OLD = "dev-impl-old@team";
 const NEW = "dev-impl-new@team";
@@ -40,7 +41,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     eventBus = new EventBus(db);
     queueRepo = new QueueRepository(db, eventBus, { validateRig: () => true });
     killSession = vi.fn(async () => ({ ok: true as const }));
-    lifecycle = new RigLifecycleService({
+    lifecycle = new RigLifecycleService({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
       tmuxAdapter: { killSession, hasSession: vi.fn(async () => true) } as unknown as TmuxAdapter,
     });

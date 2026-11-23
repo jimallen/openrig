@@ -1,5 +1,6 @@
 // OPR.0.3.4.11 — launchNodeSubset tests: managed partial restore for held seats.
 
+import { hostOfAdapter } from "./helpers/host-environment.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
@@ -24,11 +25,12 @@ import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-reposi
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function makeTmux(overrides?: Partial<Record<string, (...args: unknown[]) => unknown>>) {
+  const sendKeys = vi.fn(async () => {});
   return {
     createSession: vi.fn(async () => ({ ok: true as const })),
     probeSession: probeSessionFromHasSession,
     hasSession: vi.fn(async () => false),
-    sendKeys: vi.fn(async () => {}),
+    sendKeys, sendKeystrokes: sendKeys,
     capturePaneContent: vi.fn(async () => ""),
     getPaneCommand: vi.fn(async () => null),
     getPanePid: vi.fn(async () => null),
@@ -78,10 +80,10 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     listProcesses = vi.fn(async () => processes);
     const checkpointStore = new SqliteCheckpointStore(db);
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
-    const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux as any });
+    const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux as any, host: hostOfAdapter(tmux) });
     orchestrator = new RestoreOrchestrator({
       db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
-      checkpointStore, nodeLauncher, tmuxAdapter: tmux as any,
+      checkpointStore, nodeLauncher, tmuxAdapter: tmux as any, host: hostOfAdapter(tmux),
       claudeResume: new ClaudeResumeAdapter(tmux as any),
       codexResume: new CodexResumeAdapter(tmux as any),
       listProcesses,

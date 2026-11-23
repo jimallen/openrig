@@ -9,7 +9,7 @@ import type { ShellExec, ShellExecOptions } from "../domain/shell-exec.js";
 import { SEND_SCRIPT_PREFIX, SEND_SCRIPT_SUFFIX, isStagedSendScriptPath } from "../domain/staged-send-script.js";
 import {
   CAPTURE_BATCH, snapshotLacks,
-  type PaneCapture, type PaneObservation, type SeatDelivery, type SessionControl, type SessionLifecycle, type SessionPresence,
+  type BlockedDeliveryPolicy, type PaneCapture, type PaneObservation, type SeatDelivery, type SessionControl, type SessionLifecycle, type SessionPresence,
   type SessionWindowSnapshot, type TerminalClient, type TerminalPane, type TerminalResult, type TerminalSession, type TerminalWindow,
 } from "../domain/seat-terminal.js";
 import type { LaunchLineObservation } from "../domain/launch-line-observation.js";
@@ -736,7 +736,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
    * buffer leaks. Unique temp + buffer names per call keep parallel `rig up`
    * seats from colliding.
    */
-  async sendText(target: string, text: string, beforeInput?: () => void, options?: { bracketed?: boolean }): Promise<TmuxResult> {
+  async sendText(target: string, text: string, beforeInput?: () => void, options?: { bracketed?: boolean; blocked?: BlockedDeliveryPolicy }): Promise<TmuxResult> {
     return this.guardedInput(target, (pane, beforeWrite) => this.sendTextUnchecked(pane, text, () => { beforeWrite(); beforeInput?.(); }, options?.bracketed));
   }
 
@@ -874,15 +874,17 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
   }
 
   /** SeatDelivery (domain/seat-terminal.ts): the domain's verb for sendText. Calls this.sendText, so a subclass's override is the one that runs. */
-  sendMessage(target: string, text: string, beforeInput?: () => void, options?: { bracketed?: boolean }): Promise<TmuxResult> {
-    return this.sendText(target, text, beforeInput, options);
+  sendMessage(target: string, text: string, ...rest: [beforeInput?: () => void, options?: { bracketed?: boolean; blocked?: BlockedDeliveryPolicy }]): Promise<TmuxResult> {
+    return this.sendText(target, text, ...rest);
   }
 
   /** SeatDelivery: the domain's verb for sendKeys. */
-  sendKeystrokes(target: string, keys: string[], beforeInput?: () => void): Promise<TmuxResult> {
-    return this.sendKeys(target, keys, beforeInput);
+  sendKeystrokes(target: string, keys: string[], ...rest: [beforeInput?: () => void, options?: { blocked?: BlockedDeliveryPolicy }]): Promise<TmuxResult> {
+    return this.sendKeys(target, keys, ...rest);
   }
 
+  /** `options.blocked` is the hc host's: a tmux pane has no blocked-dialog state, so this implementation does not read it (HcAdapter overrides sendKeys and does). */
+  sendKeys(target: string, keys: string[], beforeInput?: () => void, options?: { blocked?: BlockedDeliveryPolicy }): Promise<TmuxResult>;
   async sendKeys(target: string, keys: string[], beforeInput?: () => void): Promise<TmuxResult> {
     return this.guardedInput(target, (pane, beforeWrite) => { beforeWrite(); beforeInput?.(); return this.sendKeysUnchecked(pane, keys); });
   }

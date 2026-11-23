@@ -1,3 +1,4 @@
+import { senderAlias } from "./helpers/sender-alias.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
@@ -19,6 +20,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -100,7 +102,8 @@ describe("ContextMonitor readiness ownership", () => {
   it.each(["pending", "ready", "failed"] as const)("a delayed probe cannot overwrite a real startup retry at %s", async status => {
     const { rig, node, session } = seed();
     const tmux = {
-      sendText: vi.fn(async () => ({ ok: true })), sendKeys: vi.fn(async () => ({ ok: true })),
+      get sendMessage() { return senderAlias(this, "sendText"); },
+      sendText: vi.fn(async () => ({ ok: true })), get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: vi.fn(async () => ({ ok: true })),
       capturePaneContent: vi.fn(async () => "❯ \n────────────────────\n⏵⏵ accept edits on (shift+tab to cycle)\n"),
     } as unknown as TmuxAdapter;
     const adapter: RuntimeAdapter = {
@@ -115,7 +118,7 @@ describe("ContextMonitor readiness ownership", () => {
       plan: { runtime: "claude-code", cwd: home, entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
       resolvedStartupFiles: [], startupActions: [{ type: "send_text", value: "fixture role", phase: "after_ready", appliesOn: ["fresh_start"], idempotent: true }],
     };
-    const orchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry: registry, eventBus: events, tmuxAdapter: tmux, sleep: async () => {} });
+    const orchestrator = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry: registry, eventBus: events, tmuxAdapter: tmux, sleep: async () => {} });
     vi.mocked(adapter.project).mockResolvedValueOnce({ projected: [], skipped: [], failed: [{ effectiveId: "fixture", error: "projection unavailable" }] });
     expect((await orchestrator.startNode(input)).startupStatus).toBe("failed");
     expect(tmux.sendText).not.toHaveBeenCalled();

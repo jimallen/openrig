@@ -18,6 +18,7 @@ import type { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const RULE = "─".repeat(40);
 const STATUS_ONE = "✻ Churned for 9s · done 4:22 PM · 1 shell still running";
@@ -179,7 +180,7 @@ function harness(initialPane: string) {
   const derive = async (hook: AgentActivity | null) => {
     const out = (await attachAgentActivity(
       [{ canonicalSessionName: "dev-impl@rig", runtime: "claude-code", attachmentType: "tmux", logicalId: "dev.impl" }] as never,
-      {
+      { host: fixedHostEnvironment(),
         tmuxAdapter: stubOf<TmuxAdapter>({ probeSession: probeSessionFromHasSession, hasSession: async () => true, getPaneCommand: async () => "claude", capturePaneContent: async () => { throw new Error("capture-free"); } }),
         activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => hook }),
         structuralActivity: service,
@@ -299,7 +300,7 @@ function arbitratedHarness(initialPane: string) {
   const entry = { rigId: "r", rigName: "rig", logicalId: "dev.impl", canonicalSessionName: SESSION, runtime: "claude-code", attachmentType: "tmux", nodeKind: "agent", sessionStatus: "running", startupStatus: "ready", lifecycleState: "running" };
   // Both enrichers exactly as the routes compose them.
   const enrich = async (hookRow: AgentActivity | null) => {
-    const withA = (await attachAgentActivity([entry] as never, {
+    const withA = (await attachAgentActivity([entry] as never, { host: fixedHostEnvironment(),
       tmuxAdapter: stubOf<TmuxAdapter>({ probeSession: probeSessionFromHasSession, hasSession: async () => true, getPaneCommand: async () => "claude", capturePaneContent: async () => { throw new Error("capture-free"); } }),
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => hookRow }),
       structuralActivity: structural,
@@ -397,7 +398,7 @@ describe("OF-34 node detail: backgroundJobActivity", () => {
   it("Stop-hook idle on the detail path lifts through backgroundJobActivity without structuralActivity", async () => {
     const h = harness(ONE_SHELL);
     await h.service.pollSeat(mintSessionName(SESSION));
-    const out = (await attachAgentActivity(detailEntries, {
+    const out = (await attachAgentActivity(detailEntries, { host: fixedHostEnvironment(),
       tmuxAdapter: probeTmux(NO_JOB, { captures: 0 }),
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => hook("idle", "stop") }),
       backgroundJobActivity: h.service,
@@ -412,7 +413,7 @@ describe("OF-34 node detail: backgroundJobActivity", () => {
     await h.service.pollSeat(mintSessionName(SESSION));
     const counter = { captures: 0 };
     const livePane = ["Which region?", "❯ 1. us-east-1", "  2. eu-west-1", "Enter to select · ↑/↓ to navigate · Esc to cancel"].join("\n");
-    const out = (await attachAgentActivity(detailEntries, {
+    const out = (await attachAgentActivity(detailEntries, { host: fixedHostEnvironment(),
       tmuxAdapter: probeTmux(livePane, counter),
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => null }),
       backgroundJobActivity: h.service,
@@ -426,7 +427,7 @@ describe("OF-34 node detail: backgroundJobActivity", () => {
   it("hook-less detail whose live probe reads idle and whose cache shows a shell lifts too", async () => {
     const h = harness(ONE_SHELL);
     await h.service.pollSeat(mintSessionName(SESSION));
-    const out = (await attachAgentActivity(detailEntries, {
+    const out = (await attachAgentActivity(detailEntries, { host: fixedHostEnvironment(),
       tmuxAdapter: probeTmux(ONE_SHELL, { captures: 0 }),
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => null }),
       backgroundJobActivity: h.service,

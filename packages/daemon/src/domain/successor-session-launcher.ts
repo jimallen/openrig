@@ -1,7 +1,8 @@
 import { CredentialFileRefusedError, type CredentialFileReader } from "./credential-file.js";
 import { ulid } from "ulid";
 import { claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, seatClaudeConfigDirEnv, type ClaudeHomeReader } from "./claude-config-dir.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
+import type { PaneObservation, SessionControl, SessionLifecycle } from "./seat-terminal.js";
+import type { HostEnvironment } from "./host-environment.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
 import type { RuntimeHint } from "./discovery-types.js";
 import type { RuntimeAdapter, NodeBinding, ReadinessResult, ForkSource } from "./runtime-adapter.js";
@@ -110,8 +111,12 @@ export type SuccessorLaunchResult =
       replacementStarted: boolean;
     };
 
+/** What launching a successor into a seat's pane asks of the terminal: reading panes, respawning, and the blank shell to respawn into. */
+export type SuccessorTerminal = PaneObservation & SessionLifecycle & Pick<SessionControl, "getDefaultShell">;
+
 export class SuccessorSessionLauncher {
-  private tmuxAdapter: TmuxAdapter;
+  private tmuxAdapter: SuccessorTerminal;
+  private host: Pick<HostEnvironment, "hostKind">;
   private discoveryRepo: DiscoveryRepository;
   private sessionEnv: Record<string, string | undefined>;
   private runtimeSessionEnv: Record<string, Record<string, string | undefined>>;
@@ -130,9 +135,11 @@ export class SuccessorSessionLauncher {
   private shimFiles: ShimFiles | null;
 
   constructor(
-    tmuxAdapter: TmuxAdapter,
+    tmuxAdapter: SuccessorTerminal,
     discoveryRepo: DiscoveryRepository,
     opts: {
+      /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
+      host: Pick<HostEnvironment, "hostKind">;
       sessionEnv?: Record<string, string | undefined>;
       /** Extra env for one runtime only, merged over sessionEnv (see NodeLauncher). */
       runtimeSessionEnv?: Record<string, Record<string, string | undefined>>;
@@ -170,6 +177,7 @@ export class SuccessorSessionLauncher {
   ) {
     this.seatCwdFault = opts.seatCwdFault ?? ((cwd) => getSeatCwdFault(cwd));
     this.tmuxAdapter = tmuxAdapter;
+    this.host = opts.host;
     this.discoveryRepo = discoveryRepo;
     this.sessionEnv = opts.sessionEnv ?? {};
     this.runtimeSessionEnv = opts.runtimeSessionEnv ?? {};
@@ -460,10 +468,10 @@ export class SuccessorSessionLauncher {
     const binding: NodeBinding = {
       id: "",
       nodeId: node.id,
-      attachmentType: this.tmuxAdapter.hostKind,
+      attachmentType: this.host.hostKind(),
       tmuxSession,
       tmuxWindow: null,
-      ...(this.tmuxAdapter.hostKind === "hc" ? { tmuxPane: null, terminalAddress: tmuxPane } : { tmuxPane }),
+      ...(this.host.hostKind() === "hc" ? { tmuxPane: null, terminalAddress: tmuxPane } : { tmuxPane }),
       updatedAt: "",
       cwd: cwd ?? "",
       launchGeneration: launchGeneration ?? undefined,

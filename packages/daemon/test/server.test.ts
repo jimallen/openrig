@@ -18,6 +18,7 @@ import os from "node:os";
 import nodePath from "node:path";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const UI_INDEX_HTML = "<!doctype html><html><body><div id=\"root\">OpenRig UI</div></body></html>";
 
@@ -265,8 +266,8 @@ describe("Hono server (production app)", () => {
     const cs2 = new SqliteCheckpointStore(db2);
     const cap2 = new SnapshotCapture({ db: db2, rigRepo: r2, sessionRegistry: s2, eventBus: e2, snapshotRepo: sr2, checkpointStore: cs2 });
     const tmux2 = mockTmuxAdapter();
-    const nl2 = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: r2, sessionRegistry: s2, eventBus: e2, tmuxAdapter: tmux2 });
-    const otherOrch = new RestoreOrchestrator({
+    const nl2 = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: r2, sessionRegistry: s2, eventBus: e2, tmuxAdapter: tmux2 });
+    const otherOrch = new RestoreOrchestrator({ host: fixedHostEnvironment(),
       db: db2, rigRepo: r2, sessionRegistry: s2, eventBus: e2,
       snapshotRepo: sr2, snapshotCapture: cap2, checkpointStore: cs2,
       nodeLauncher: nl2, tmuxAdapter: tmux2,

@@ -1,3 +1,4 @@
+import { senderAlias } from "./helpers/sender-alias.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -29,6 +30,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 describe("agent pane activity classifier", () => {
   it("classifies active Working pane as agent_active", () => {
@@ -491,7 +493,9 @@ function setupDb(): Database.Database {
 
 function mockTmux(overrides?: Partial<{
   hasSession: (name: string) => Promise<boolean>;
+  sendMessage: (target: string, text: string) => Promise<TmuxResult>;
   sendText: (target: string, text: string) => Promise<TmuxResult>;
+  sendKeystrokes: (target: string, keys: string[]) => Promise<TmuxResult>;
   sendKeys: (target: string, keys: string[]) => Promise<TmuxResult>;
   capturePaneContent: (paneId: string, lines?: number) => Promise<string | null>;
   getPaneCommand: (paneId: string) => Promise<string | null>;
@@ -503,7 +507,9 @@ function mockTmux(overrides?: Partial<{
     // hasSession; a throwing hasSession propagates (the fail-closed class).
     probeSession: async (name: string) =>
       (await hasSession(name)) ? { state: "present" as const } : { state: "absent" as const },
+    get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: overrides?.sendText ?? (async () => ({ ok: true as const })),
+    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
     sendKeys: overrides?.sendKeys ?? (async () => ({ ok: true as const })),
     capturePaneContent: overrides?.capturePaneContent ?? (async () => "idle prompt\n❯ "),
     createSession: async () => ({ ok: true as const }),
@@ -539,7 +545,7 @@ describe("SessionTransport", () => {
     waitForIdlePollMs?: number;
     now?: () => Date;
   }) {
-    return new SessionTransport({
+    return new SessionTransport({ host: fixedHostEnvironment(),
       db,
       rigRepo,
       sessionRegistry,
@@ -589,7 +595,9 @@ describe("SessionTransport", () => {
     seedCanonicalRig();
     const callOrder: string[] = [];
     const tmux = mockTmux({
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: async () => { callOrder.push("sendText"); return { ok: true }; },
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: async (_t, keys) => { callOrder.push(`sendKeys:${keys.join(",")}`); return { ok: true }; },
     });
     const transport = createTransport(tmux);
@@ -639,6 +647,7 @@ describe("SessionTransport", () => {
   it("send where Enter fails returns submit_failed with guidance", async () => {
     seedCanonicalRig();
     const tmux = mockTmux({
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: async () => ({ ok: false, code: "session_not_found", message: "session died" }),
     });
     const transport = createTransport(tmux);
@@ -680,6 +689,7 @@ describe("SessionTransport", () => {
       const prior = mode === "new render" || mode === "different message" ? "prior output"
         : mode === "indentation-only redraw" ? "❯ " + message : rendered;
       const tmux = mockTmux({
+        get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
         sendKeys: async () => { submitted = true; return { ok: true }; },
         capturePaneContent: async () => {
           if (submitted && mode === "indentation-only redraw") return rendered + "\n❯ ";
@@ -727,6 +737,7 @@ describe("SessionTransport", () => {
       const prior = mode === "old transcript plus unsent copy" ? rendered + "\n" : "";
       let submitted = false;
       const tmux = mockTmux({
+        get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
         sendKeys: async () => { submitted = true; return { ok: true }; },
         capturePaneContent: async () => prior + (submitted
           ? mode === "same envelope, different body"
@@ -749,6 +760,7 @@ describe("SessionTransport", () => {
       const rendered = "❯ " + message.split("\n").join("\n  ");
       let submitted = false;
       const tmux = mockTmux({
+        get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
         sendKeys: async () => { submitted = true; return { ok: true }; },
         capturePaneContent: async () => !submitted ? "❯ " :
           (mode === "different tail" ? rendered.replace("Requested tail.", "Other tail.")
@@ -771,6 +783,7 @@ describe("SessionTransport", () => {
       const wrapped = rendered.replace("and wraps", "and\n  wraps");
       let submitted = false;
       const tmux = mockTmux({
+        get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
         sendKeys: async () => { submitted = true; return { ok: true }; },
         capturePaneContent: async () => !submitted
           ? (mode === "wrapped redraw" ? rendered + "\n❯ " : "❯ ")
@@ -799,6 +812,7 @@ describe("SessionTransport", () => {
       if (mode === "footer suffix") rendered += " Extra footer text.";
       let submitted = false;
       const tmux = mockTmux({
+        get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
         sendKeys: async () => { submitted = true; return { ok: true }; },
         capturePaneContent: async () => !submitted ? "❯ " : "❯ " + rendered.split("\n").join("\n  ") + "\n❯ ",
       });
@@ -823,6 +837,7 @@ describe("SessionTransport", () => {
       const verified = mode === "empty framed input" || mode === "quoted framed draft";
       let submitted = false;
       const tmux = mockTmux({
+        get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
         sendKeys: async () => { submitted = true; return { ok: true }; },
         capturePaneContent: async () => !submitted ? "❯ " : rendered + (verified ? framed : "\n❯ "),
       });
@@ -856,6 +871,7 @@ describe("SessionTransport", () => {
       if (mode === "next incoming after reply") output = render(message.replace("Requested body.", "Other body.")) + "\n⏺ Agent reply\n" + render(message);
       let submitted = false;
       const tmux = mockTmux({
+        get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
         sendKeys: async () => { submitted = true; return { ok: true }; },
         capturePaneContent: async () => !submitted ? "❯ " : output + "\n────────────────────\n❯ \n────────────────────\n? for shortcuts",
       });
@@ -872,6 +888,7 @@ describe("SessionTransport", () => {
     let submitted = false;
     const captures: unknown[] = [];
     const tmux = mockTmux({
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: async () => { submitted = true; return { ok: true }; },
       capturePaneContent: async (_session, _lines, options) => {
         captures.push(options);
@@ -891,6 +908,7 @@ describe("SessionTransport", () => {
       : "From: sender-agent@demo\nTo: dev-impl@my-rig\n---\nPlease check this task.";
     let submitted = false;
     const tmux = mockTmux({
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: async () => { submitted = true; return { ok: true }; },
       capturePaneContent: async () => submitted ? "❯ " + message.split("\n").join("\n  ") : "❯ ",
     });
@@ -910,6 +928,7 @@ describe("SessionTransport", () => {
     const verified = mode === "raw submitted" || mode === "envelope submitted" || mode === "after reply" || mode === "flat transcript boundary";
     let submitted = false;
     const tmux = mockTmux({
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: async () => { submitted = true; return { ok: true }; },
       capturePaneContent: async () => {
         if (!submitted) return "Prior output\n" + glyph + " ";
@@ -951,6 +970,7 @@ describe("SessionTransport", () => {
     }
     let submitted = false;
     const tmux = mockTmux({
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: async () => { submitted = true; return { ok: true }; },
       capturePaneContent: async () => submitted ? post : "❯ ",
     });
@@ -967,6 +987,7 @@ describe("SessionTransport", () => {
     const message = "Check the blue ledger, then report its total.";
     let submitted = false;
     const tmux = mockTmux({
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: async () => { submitted = true; return { ok: true }; },
       capturePaneContent: async () => submitted ? "❯ " + message + "\n» reply quotation below live input" : "❯ ",
     });
@@ -1006,6 +1027,7 @@ describe("SessionTransport", () => {
 
     // Genuine transport failure: Enter does not land.
     const brokenTmux = mockTmux({
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: async () => ({ ok: false, code: "session_not_found", message: "session died" }),
     });
     const failure = await createTransport(brokenTmux).send("dev-impl@my-rig", "hello", { verify: true });
@@ -1021,6 +1043,7 @@ describe("SessionTransport", () => {
   it("send_failed and submit_failed carry outcome 'failed' (vocabulary symmetry, ok:false unchanged)", async () => {
     seedCanonicalRig();
     const noPaste = mockTmux({
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: async () => ({ ok: false, code: "session_not_found", message: "gone" }),
     });
     const sendFailed = await createTransport(noPaste).send("dev-impl@my-rig", "hello");
@@ -1029,6 +1052,7 @@ describe("SessionTransport", () => {
     expect(sendFailed.outcome).toBe("failed");
 
     const noEnter = mockTmux({
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: async () => ({ ok: false, code: "session_not_found", message: "gone" }),
     });
     const submitFailed = await createTransport(noEnter).send("dev-impl@my-rig", "hello");
@@ -1052,6 +1076,7 @@ describe("SessionTransport", () => {
     const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
     const tmux = mockTmux({
       capturePaneContent: async () => "Working on task...\n⠋ Processing files\nesc to interrupt",
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     const transport = createTransport(tmux);
@@ -1070,6 +1095,7 @@ describe("SessionTransport", () => {
     const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
     const tmux = mockTmux({
       capturePaneContent: async () => "Working on task...\n⠋ Processing\nesc to interrupt",
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     const transport = createTransport(tmux);
@@ -1095,7 +1121,9 @@ describe("SessionTransport", () => {
           ? "Working on task...\n⠋ Processing files\nesc to interrupt"
           : "› Use /skills to list available skills\n\n  gpt-5.5 high · Context [████ ] · ~/code/projects/openrig";
       },
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: async () => {
         callOrder.push("sendKeys");
         return { ok: true as const };
@@ -1149,7 +1177,9 @@ describe("SessionTransport", () => {
               "  paste again to expand                                      ◉ xhigh · /effort",
             ].join("\n");
       },
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: async () => {
         callOrder.push("sendKeys");
         return { ok: true as const };
@@ -1183,6 +1213,7 @@ describe("SessionTransport", () => {
           while (performance.now() < end) { /* controlled classification CPU cost */ }
           return "Working on task...\n⠋ Processing files\nesc to interrupt";
         },
+        get sendMessage() { return senderAlias(this, "sendText"); },
         sendText: sendTextSpy,
       });
       const sleep = vi.fn(async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); });
@@ -1226,6 +1257,7 @@ describe("SessionTransport", () => {
             "  paste again to expand                                      ◉ xhigh · /effort",
           ].join("\n");
         },
+        get sendMessage() { return senderAlias(this, "sendText"); },
         sendText: sendTextSpy,
       });
       const sleep = vi.fn(async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); });
@@ -1259,6 +1291,7 @@ describe("SessionTransport", () => {
         "",
         "  gpt-5.5 high · Context [████ ] · ~/code/projects/openrig",
       ].join("\n"),
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     const transport = createTransport(tmux, {
@@ -1469,6 +1502,7 @@ describe("SessionTransport", () => {
       const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
       const sendKeysSpy = vi.fn(async () => ({ ok: true as const }));
       const tmux = mockTmux({
+        get sendMessage() { return senderAlias(this, "sendText"); },
         sendText: sendTextSpy, sendKeys: sendKeysSpy,
         capturePaneContent: async () => {
           const n = captures++;
@@ -1500,6 +1534,7 @@ describe("SessionTransport", () => {
           await new Promise<void>((resolve) => setTimeout(resolve, 80));
           return IDLE_PANE;
         },
+        get sendMessage() { return senderAlias(this, "sendText"); },
         sendText: async () => { sentAt.push(Date.now() - 1_000_000); return { ok: true as const }; },
       });
       const transport = createTransport(tmux, { sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), waitForIdlePollMs: 10 });
@@ -1592,6 +1627,7 @@ describe("SessionTransport", () => {
     const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
     const tmux = mockTmux({
       capturePaneContent: async () => "Working on task...\n⠋ Processing\nesc to interrupt",
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     const transport = createTransport(tmux, {
@@ -1637,6 +1673,7 @@ describe("SessionTransport", () => {
       const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
       const tmux = mockTmux({
         capturePaneContent: async () => "❯ \n  ⏵⏵ accept edits on (shift+tab to cycle)",
+        get sendMessage() { return senderAlias(this, "sendText"); },
         sendText: sendTextSpy,
       });
       const sleep = vi.fn(async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); });
@@ -1676,6 +1713,7 @@ describe("SessionTransport", () => {
     const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
     const tmux = mockTmux({
       capturePaneContent: async () => "❯ \n  ⏵⏵ accept edits on (shift+tab to cycle)",
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     const transport = createTransport(tmux, {
@@ -1707,6 +1745,7 @@ describe("SessionTransport", () => {
     const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
     const tmux = mockTmux({
       capturePaneContent: async () => "› idle\n\n  gpt-5.5 high · Context [████ ] · ~/code/projects/openrig",
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     const transport = createTransport(tmux, {
@@ -1737,6 +1776,7 @@ describe("SessionTransport", () => {
         "",
         "  gpt-5.4 xhigh fast · Context [████ ] · ~/.openrig/shared-docs/rigs/kerne…",
       ].join("\n"),
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     const transport = createTransport(tmux);
@@ -1752,6 +1792,7 @@ describe("SessionTransport", () => {
     const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
     const tmux = mockTmux({
       capturePaneContent: async () => "ready prompt...\n❯ ",
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     const transport = createTransport(tmux);
@@ -1773,6 +1814,7 @@ describe("SessionTransport", () => {
         "",
         "  gpt-5.4 xhigh fast · Context [█▉   ] · ~/code/projects/openrig-hub · Fas…",
       ].join("\n"),
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     const transport = createTransport(tmux);
@@ -1794,6 +1836,7 @@ describe("SessionTransport", () => {
         "❯ ",
         "  ⏵⏵ accept edits on (shift+tab to cycle)",
       ].join("\n"),
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     const transport = createTransport(tmux);
@@ -2008,6 +2051,7 @@ describe("SessionTransport", () => {
         ],
         trailingBlanks: 4,
       }),
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     const transport = createTransport(tmux);
@@ -2065,6 +2109,7 @@ describe("SessionTransport", () => {
         ],
         trailingBlanks: 3,
       }),
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     const transport = createTransport(tmux);
@@ -2147,6 +2192,7 @@ describe("SessionTransport", () => {
     const tmux = mockTmux({
       capturePaneContent: async () => "VITE ready\npress h + enter to show help",
       getPaneCommand: async () => "node",
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     const transport = createTransport(tmux);
@@ -2603,6 +2649,7 @@ describe("SessionTransport", () => {
         waitPolling = true;
         return bSent ? IDLE_PANE : BUSY_PANE;
       },
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: async (_t, text) => {
         order.push(text);
         if (text === "B") bSent = true;
@@ -2635,6 +2682,7 @@ describe("SessionTransport", () => {
     // freshly posted picker and must refuse with the existing reason.
     const tmux = mockTmux({
       capturePaneContent: scriptedPanes([BUSY_PANE, IDLE_PANE, MENU_PANE]),
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     const transport = transportWithGuard(tmux);
@@ -2653,6 +2701,7 @@ describe("SessionTransport", () => {
     const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
     const tmux = mockTmux({
       capturePaneContent: async () => { captures++; return IDLE_PANE; },
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     const guard = attachGuard(tmux);
@@ -2674,6 +2723,7 @@ describe("SessionTransport", () => {
     const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
     const localTmux = mockTmux({
       capturePaneContent: async () => BUSY_PANE,
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     attachGuard(localTmux);
@@ -2702,6 +2752,7 @@ describe("SessionTransport", () => {
         Date.now() - started >= 2700
           ? new Promise<string>((resolve) => setTimeout(() => resolve(IDLE_PANE), 200))
           : BUSY_PANE,
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     attachGuard(localTmux);
@@ -2729,6 +2780,7 @@ describe("SessionTransport", () => {
       // configured 100ms, not the 80ms the second wait actually ran.
       const tmux = mockTmux({
         capturePaneContent: scriptedPanes([BUSY_PANE, BUSY_PANE, IDLE_PANE, BUSY_PANE]),
+        get sendMessage() { return senderAlias(this, "sendText"); },
         sendText: sendTextSpy,
       });
       const transport = transportWithGuard(tmux, { sleep: clock.sleep, waitForIdlePollMs: 10 });
@@ -2797,6 +2849,7 @@ describe("wait-for-idle outside the seat delivery lease (review cases)", () => {
       hasSession: async () => true,
       probeSession: async () => ({ state: "present" as const }),
       capturePaneContent: async () => (busy ? LEASE_BUSY : LEASE_IDLE),
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: async (_target: string, text: string) => {
         guard.checkInput(LEASE_SEAT);
         writes.push(`start ${text}`);
@@ -2804,12 +2857,13 @@ describe("wait-for-idle outside the seat delivery lease (review cases)", () => {
         writes.push(`end ${text}`);
         return { ok: true as const };
       },
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: async () => ({ ok: true as const }),
       getPaneCommand: async () => null,
       getPanePid: async () => null,
       listPanes: async () => [],
     };
-    transport = new SessionTransport({
+    transport = new SessionTransport({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, tmuxAdapter: tmux as unknown as TmuxAdapter,
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
       waitForIdlePollMs: 5,
@@ -2898,7 +2952,7 @@ describe("a Claude prompt suggestion is not a person's draft", () => {
     "  ⏵⏵ accept edits on (shift+tab to cycle) · ← for agents", "  ✘ Auto-update failed: no write permission to npm prefix · Run claude doctor", ""].join("\n");
   // An unframed prompt directly above the mode bar.
   const unframedLayout = (prompt: string) => ["● Ready.", "", prompt, "  ⏵⏵ accept edits on (shift+tab to cycle)", ""].join("\n");
-  const probe = (plain: string, styled: string, runtime = "claude-code") => probeSessionActivity({
+  const probe = (plain: string, styled: string, runtime = "claude-code") => probeSessionActivity({ host: fixedHostEnvironment(),
     sessionName: "dev-build@starter", runtime, attachmentType: "tmux",
     tmuxAdapter: mockTmux({ capturePaneContent: async (_pane: string, _lines?: number, opts?: { escapeSequences?: boolean }) =>
       opts?.escapeSequences ? styled : plain }),
@@ -2963,7 +3017,7 @@ describe("a Claude prompt suggestion is not a person's draft", () => {
 
   it("only a Claude seat gets the styled check", async () => {
     const captures: Array<boolean> = [];
-    await probeSessionActivity({
+    await probeSessionActivity({ host: fixedHostEnvironment(),
       sessionName: "dev-build@starter", runtime: "codex", attachmentType: "tmux",
       tmuxAdapter: mockTmux({ capturePaneContent: async (_pane: string, _lines?: number, opts?: { escapeSequences?: boolean }) => {
         captures.push(opts?.escapeSequences === true); return unframedLayout(plainPrompt); } }),

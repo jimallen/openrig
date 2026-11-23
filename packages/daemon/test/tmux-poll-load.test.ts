@@ -20,6 +20,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 interface Window { session: string; active: boolean; stamp: string; target?: string }
 
@@ -256,7 +257,7 @@ describe("SeatIdentityReconciler sweep", () => {
       getPanePid: async (pane: string): Promise<number | null> => { pidReads.push(pane); return null; },
       getPaneCommand: async (): Promise<string | null> => null,
     };
-    const rec = new SeatIdentityReconciler({ db, tmux });
+    const rec = new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux });
     await rec.reconcileAll();
     await rec.reconcileAll();  // OF-205 (b): a missing session is recorded on the second poll in a row
     expect(pidReads).toEqual([]);

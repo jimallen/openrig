@@ -20,6 +20,7 @@
 //
 // Roots are given to `terminal.run` as separate argv words, so hc execs them directly: no outer shell sits
 // between the core and the terminal's root process on images whose shell doesn't exec a lone `-c` command.
+import { hostOfAdapter } from "./helpers/host-environment.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { describe, it, expect, afterAll } from "vitest";
 import { execFileSync } from "node:child_process";
@@ -344,7 +345,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     const guard = seatHost.deliveryGuard!;
     const outside = AsyncLocalStorage.snapshot();
     let tick = 0;
-    const rec = new SeatIdentityReconciler({ db, tmux: seatHost, now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)),
+    const rec = new SeatIdentityReconciler({ db, tmux: seatHost, host: hostOfAdapter(seatHost), now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)),
       lifecycleHeld: (id) => guard.lifecycleHeld(id), lifecycleHeldCount: () => guard.lifecycleHeldCount() });
     const store = new SeatIdentityStore(db);
     const poll = () => outside(() => rec.reconcileAll()).then(() => store.getForNode(nodeId)?.reason ?? null);

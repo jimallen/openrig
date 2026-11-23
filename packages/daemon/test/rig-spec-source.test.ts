@@ -1,6 +1,7 @@
 // OF-32 stage 1: a rig records where its spec came from, in the spelling the operator chose. A spec library link
 // keeps its link path (the release it points at can move); the launch itself still runs from the real file
 // (68bbb9e6), so this record changes nothing about first launch.
+import { senderAlias } from "./helpers/sender-alias.js";
 import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
 import { nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -28,6 +29,7 @@ import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const POD_SPEC = `version: "0.2"
 name: team
@@ -98,11 +100,13 @@ describe("OF-32 PodRigInstantiator records the spec source when it creates the r
     const tmux = {
       createSession: vi.fn(async () => ({ ok: true as const })),
       killSession: vi.fn(async () => ({ ok: true as const })),
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn(async () => ({ ok: true as const })),
       hasSession: vi.fn(async () => true),
       listSessions: vi.fn(async () => []),
       listWindows: vi.fn(async () => []),
       listPanes: vi.fn(async () => []),
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: vi.fn(async () => ({ ok: true as const })),
     } as unknown as TmuxAdapter;
     const adapter: RuntimeAdapter = {
@@ -116,8 +120,8 @@ describe("OF-32 PodRigInstantiator records the spec source when it creates the r
     const inst = new PodRigInstantiator({
     catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       db, rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus,
-      nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
-      startupOrchestrator: new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux }),
+      nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
+      startupOrchestrator: new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux }),
       fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p), guardedRead: nodeGuardedReadOps },
       specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
       adapters: { "claude-code": adapter },

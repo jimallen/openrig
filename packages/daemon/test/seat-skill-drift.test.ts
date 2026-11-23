@@ -4,6 +4,7 @@
 // selection (its owner row in the skill ownership manifest) with what the spec selects now, read without writing,
 // warns when they differ, records `seat.skills_drift_observed`, and `rig seat status` shows it until a later fresh
 // launch of the seat replaces it.
+import { senderAlias } from "./helpers/sender-alias.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
@@ -35,6 +36,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const RIG = (runtime: string) => `version: "0.2"
 name: team
@@ -170,7 +172,9 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
       getPanePid: vi.fn(async () => 4242),
       getPaneCommand: vi.fn(async () => runtime === "codex" ? "codex" : "claude"),
       capturePaneContent: vi.fn(async () => ""),
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn(async () => ({ ok: true as const })),
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: vi.fn(async () => ({ ok: true as const })),
       setSessionOption: vi.fn(async () => ({ ok: true as const })),
     } as never;
@@ -187,8 +191,8 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
       ? [{ pid: 4242, ppid: 1, pgid: 4242, tpgid: 4242, executableName: "codex", command: "/opt/native/codex -m model", startedAt: "Sat Jan  1 12:00:00 2000" }]
       : [];
     reconciler = vi.fn((input) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }));
-    const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-    const startupOrchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
+    const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const startupOrchestrator = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
     inst = new PodRigInstantiator({
       specSourceTrust: FIXTURE_SPEC_SOURCE_TRUST,
       db, rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,
@@ -206,7 +210,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
       listProcesses,
       seatStartupSource: inst,
     });
-    restore = new RestoreOrchestrator({
+    restore = new RestoreOrchestrator({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
       claudeResume: { canResume: () => false, resume: vi.fn() } as never,
       codexResume: { canResume: () => false, resume: vi.fn() } as never,
@@ -521,7 +525,9 @@ edges: []
       getPanePid: vi.fn(async () => 4242),
       getPaneCommand: vi.fn(async () => "claude"),
       capturePaneContent: vi.fn(async () => ""),
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn(async () => ({ ok: true as const })),
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: vi.fn(async () => ({ ok: true as const })),
       setSessionOption: vi.fn(async () => ({ ok: true as const })),
     } as never;
@@ -533,8 +539,8 @@ edges: []
       launchHarness: async () => ({ ok: true, resumeToken: "native-uuid", resumeType: "claude_session_id" }),
       checkReady: async () => ({ ready: true }),
     };
-    const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-    const startupOrchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
+    const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const startupOrchestrator = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
     const inst = new PodRigInstantiator({
       specSourceTrust: FIXTURE_SPEC_SOURCE_TRUST,
       db, rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,
@@ -546,7 +552,7 @@ edges: []
       skillReconciler: (input: Omit<Parameters<typeof reconcileSkillLoadout>[0], "catalogGitReads">) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }),
       catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     } as never);
-    const restore = new RestoreOrchestrator({
+    const restore = new RestoreOrchestrator({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
       claudeResume: { canResume: () => false, resume: vi.fn() } as never,
       codexResume: { canResume: () => false, resume: vi.fn() } as never,

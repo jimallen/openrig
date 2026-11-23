@@ -28,6 +28,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const SEAT = "dev@hr";
 const PLAIN = "plain@hr";
@@ -87,7 +88,7 @@ describe("a wake on a seat the pump serves", () => {
       sendText: async (_t: string, text: string) => { writes.push(text); return { ok: true as const }; }, sendKeys: async () => { writes.push("<keys>"); return { ok: true as const }; },
     });
     tmuxAdapter.messageHandOff = handOff;
-    const transport = new SessionTransport({ db, rigRepo, sessionRegistry, agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, tmuxAdapter, sleep: async () => undefined });
+    const transport = new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, tmuxAdapter, sleep: async () => undefined });
     repo = new QueueRepository(db, eventBus, { validateRig: () => true });
     repo.attachOutbox(new OutboxHandler(db));
     repo.attachTransport(transport);

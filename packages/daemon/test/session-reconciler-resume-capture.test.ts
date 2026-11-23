@@ -20,6 +20,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 /** What SessionReconciler takes: the slots the mocks below fill. */
 type ReconcilerDeps = ConstructorParameters<typeof SessionReconciler>[0];
 
@@ -68,7 +69,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
   afterEach(() => { db.close(); });
 
   function buildService(): SessionReconciler {
-    return new SessionReconciler({
+    return new SessionReconciler({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: mockTmux,
       contextUsageStore: { readSidecar },
       resumeTokenCapturer: { captureCodexThreadId },
@@ -138,7 +139,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
       return { ok: true as const, sessionFile };
     });
     const piRead = vi.fn(() => { throw new Error("Pi state must not be read for OMP"); });
-    const service = new SessionReconciler({
+    const service = new SessionReconciler({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: mockTmux,
       ompRunnerStateStore: { readSessionFile: ompRead },
       piRunnerStateStore: { readSessionFile: piRead },

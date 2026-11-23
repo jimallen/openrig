@@ -13,6 +13,7 @@ import { SessionTransport } from "../src/domain/session-transport.js";
 import { OutboxHandler } from "../src/domain/outbox-handler.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // Real services and private SQLite; terminal/file effects are injected, never executed.
 function fixture(hooks: { file?: () => Promise<void>; exec?: (command: string) => Promise<string>; realPanes?: boolean } = {}) {
@@ -35,7 +36,7 @@ function fixture(hooks: { file?: () => Promise<void>; exec?: (command: string) =
   tmux.getPaneCommand = async () => "bash";
   tmux.probeSession = async () => ({ state: "present" });
   const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db), eventBus = new EventBus(db);
-  const deps = { db, tmuxAdapter: tmux, rigRepo, sessionRegistry, eventBus };
+  const deps = { db, tmuxAdapter: tmux, host: fixedHostEnvironment(), rigRepo, sessionRegistry, eventBus };
   const claim = new SessionReconciler(deps);
   const teardown = new RigTeardownOrchestrator({ ...deps, snapshotCapture: { db, captureSnapshot: () => ({ id: "private" }) } as never });
   const transport = new SessionTransport({ ...deps, sleep: async () => {} });

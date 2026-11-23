@@ -36,6 +36,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const SEAT = "dev-pi@my-rig";
 // A reply ending in a question: the pane classifier reads it as a permission prompt.
@@ -117,7 +118,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     const sendText = vi.fn(async () => ({ ok: true as const }));
     const sendKeys = vi.fn(async () => ({ ok: true as const }));
     const tmux = {
-      hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), sendText, sendKeys,
+      hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys,
       capturePaneContent: async () => F1_FRAME, createSession: async () => ({ ok: true as const }), killSession: async () => ({ ok: true as const }),
       listSessions: async () => [], listWindows: async () => [], listPanes: async () => [],
       startPipePane: async () => ({ ok: true as const }), stopPipePane: async () => ({ ok: true as const }),
@@ -132,12 +133,12 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     const omp = new OmpRuntimeAdapter(deps);
     // As startup.ts builds it: the factory over the map holding every runtime.
     const map: Record<string, RuntimeAdapter> = { "claude-code": { runtime: "claude-code" } as RuntimeAdapter, pi, omp };
-    const transport = new SessionTransport({
+    const transport = new SessionTransport({ host: fixedHostEnvironment(),
       db, rigRepo: new RigRepository(db), sessionRegistry: new SessionRegistry(db), tmuxAdapter: tmux,
       agentActivityStore: new AgentActivityStore({ db, eventBus: new EventBus(db) }), eventBus: new EventBus(db), waitForIdlePollMs: 1,
       runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });
-    return { pi, omp, map, transport, sendText, sendKeys, tmux };
+    return { pi, omp, map, transport, sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys, tmux };
   }
   const target = { sessionName: SEAT, nodeId: null };
 

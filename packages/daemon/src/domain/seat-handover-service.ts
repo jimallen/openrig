@@ -9,7 +9,9 @@ import type { RigRepository } from "./rig-repository.js";
 import { describeResumeTokenRefusal, resumeTokenCaptureRefusal, resumeTokenNotRecorded, type SessionRegistry } from "./session-registry.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
 import type { EventBus } from "./event-bus.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
+import type { PaneObservation, SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
+import type { HostEnvironment } from "./host-environment.js";
+import type { SuccessorTerminal } from "./successor-session-launcher.js";
 import type { TmuxOptionDefaultsApplier } from "./tmux-option-defaults.js";
 import { SeatStatusService, type SeatStatus, type SeatStatusResult } from "./seat-status-service.js";
 import { SeatHandoverPlanner, parseHandoverSource, SEAT_HANDOVER_SOURCE_CAPABILITIES, type SeatHandoverPlan, type SeatHandoverSource, type SeatHandoverSourceMode } from "./seat-handover-planner.js";
@@ -165,6 +167,9 @@ interface BindingOwnerRow {
   rig_name: string;
 }
 
+/** What a seat handover asks of the terminal: delivering the packet, reading the departing screen, probing the successor, and launching it. */
+export type SeatHandoverTerminal = SeatDelivery & Pick<PaneObservation, "capturePaneScreen"> & Pick<SessionLifecycle, "probeSession"> & SuccessorTerminal;
+
 interface SeatHandoverServiceDeps {
   /** The daemon's settings, for the successor launcher this service builds (the readiness window); DEFAULT_SETTINGS when absent
    *  (workspaces-6ul). */
@@ -174,7 +179,9 @@ interface SeatHandoverServiceDeps {
   sessionRegistry: SessionRegistry;
   discoveryRepo: DiscoveryRepository;
   eventBus: EventBus;
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: SeatHandoverTerminal;
+  /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
+  host: Pick<HostEnvironment, "hostKind">;
   successorLauncher?: SuccessorSessionLauncher;
   /** workspaces-o9o.93: judges replacing the live retiree (the seat's leases and the agent's children), as a fresh launch that stops it does.
    *  Absent: nothing is judged (as before). */
@@ -276,7 +283,8 @@ export class SeatHandoverService {
   private sessionRegistry: SessionRegistry;
   private discoveryRepo: DiscoveryRepository;
   private eventBus: EventBus;
-  private tmuxAdapter: TmuxAdapter;
+  private tmuxAdapter: SeatHandoverTerminal;
+  private host: Pick<HostEnvironment, "hostKind">;
   private successorLauncher: SuccessorSessionLauncher;
   private replacementChecks: OccupantReplacementChecks | null;
   private captureDeps: ResumeTokenCaptureDeps;
@@ -304,6 +312,7 @@ export class SeatHandoverService {
     this.discoveryRepo = deps.discoveryRepo;
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
+    this.host = deps.host;
     this.occupantInvalidator = deps.occupantInvalidator ?? null;
     this.activityOracle = deps.activityOracle ?? null;
     this.predecessorRecapResolver = deps.predecessorRecapResolver ?? null;
@@ -320,6 +329,7 @@ export class SeatHandoverService {
     this.seatCwdFault = deps.seatCwdFault ?? ((cwd) => getSeatCwdFault(cwd));
     this.replacementChecks = deps.replacementChecks ?? null;
     this.successorLauncher = deps.successorLauncher ?? new SuccessorSessionLauncher(deps.tmuxAdapter, deps.discoveryRepo, {
+      host: deps.host,
       sessionEnv: deps.sessionEnv,
       runtimeSessionEnv: deps.runtimeSessionEnv,
       newId: deps.newSuccessorId,
@@ -812,7 +822,7 @@ export class SeatHandoverService {
 
     let tmuxPresent: boolean;
     try {
-      const presence = await probePresence(this.tmuxAdapter, discovered.tmuxSession);
+      const presence = await probePresence(this.tmuxAdapter, this.host, discovered.tmuxSession);
       // A host that does not answer is a probe failure, not an absent successor (OF-177).
       if (presence === "unknown") throw new Error("the seat host did not answer");
       tmuxPresent = presence === "present";
@@ -1026,7 +1036,7 @@ export class SeatHandoverService {
   }
 
   private async pasteAndSubmit(successorSession: string, text: string): Promise<{ ok: true } | { ok: false; message: string }> {
-    const sent = await this.tmuxAdapter.sendText(successorSession, text);
+    const sent = await this.tmuxAdapter.sendMessage(successorSession, text);
     if (!sent.ok) {
       return { ok: false, message: (sent as { message?: string }).message ?? "send_text failed" };
     }
@@ -1036,7 +1046,7 @@ export class SeatHandoverService {
     // input box (r2 measured 46s until a manual Enter) — the handover committed complete while the
     // packet was never consumed: the staged-not-consumed class, shipped by the product itself.
     await this.sleep(200);
-    const submit = await this.tmuxAdapter.sendKeys(successorSession, ["Enter"]);
+    const submit = await this.tmuxAdapter.sendKeystrokes(successorSession, ["Enter"]);
     if (!submit.ok) {
       return { ok: false, message: (submit as { message?: string }).message ?? "submit failed" };
     }
@@ -1225,7 +1235,7 @@ export class SeatHandoverService {
       // The discovery record's pane is what the successor launch observed: on hc that is the address of the terminal the
       // respawn minted (the record's `tmuxPane` field holds it), and the binding follows it, as a binding follows the seat's
       // label. A record with no pane has no terminal to bind: refused inside the transaction, nothing is written.
-      if (this.tmuxAdapter.hostKind === "hc") {
+      if (this.host.hostKind() === "hc") {
         if (!input.discovered.tmuxPane) throw new Error(`The successor record for "${input.discovered.tmuxSession}" names no terminal, so the seat's binding cannot follow it.`);
         this.upsertBinding(input.node.id, { attachmentType: "hc", tmuxSession: input.discovered.tmuxSession, terminalAddress: input.discovered.tmuxPane });
       } else {

@@ -3,6 +3,12 @@ import { describe, it, expect, vi } from "vitest";
 import { classifySessionLiveness, seatProgramEvidence, isEmptyAgentShell } from "../src/domain/session-liveness.js";
 import type { SessionProbe, TmuxAdapter } from "../src/adapters/tmux.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
+
+/** The liveness classifier takes the host as its own argument; these rows script it the way they script the terminal: a `hostKind` on the double (absent: tmux). */
+const classify = (tmux: Parameters<typeof classifySessionLiveness>[0] & { hostKind?: "tmux" | "hc" }, ...rest: DropFirst<Parameters<typeof classifySessionLiveness>, 2>) =>
+  classifySessionLiveness(tmux, fixedHostEnvironment({ hostKind: tmux.hostKind ?? "tmux" }), ...rest);
+type DropFirst<T extends unknown[], N extends number, Acc extends unknown[] = []> = Acc["length"] extends N ? T : T extends [unknown, ...infer R] ? DropFirst<R, N, [...Acc, unknown]> : T;
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
@@ -23,31 +29,31 @@ describe("classifySessionLiveness", () => {
     // that failed to answer, never a rejection handed to the caller.
     ["a synchronous throw", () => { throw new Error("sync tmux failure (injected)"); }, "unreadable"],
   ] as const)("hasSession answering %s is %s", async (_label, hasSession, expected) => {
-    await expect(classifySessionLiveness(tmuxOf(hasSession), "dev-a@r")).resolves.toBe(expected);
+    await expect(classify(tmuxOf(hasSession), "dev-a@r")).resolves.toBe(expected);
   });
 
   describe("a host that does not answer (hc cutover N4, OF-177)", () => {
     const unavailable: SessionProbe = { state: "transport_unavailable", cause: "core unreachable" };
 
     it("an unreachable hc core is unreadable, never dead: its seats may be running", async () => {
-      await expect(classifySessionLiveness(hostOf("hc", () => unavailable), "dev-a@r")).resolves.toBe("unreadable");
+      await expect(classify(hostOf("hc", () => unavailable), "dev-a@r")).resolves.toBe("unreadable");
     });
     it("tmux's own no-server answer stays dead, as restore has always read it", async () => {
-      await expect(classifySessionLiveness(hostOf("tmux", () => unavailable), "dev-a@r")).resolves.toBe("dead");
+      await expect(classify(hostOf("tmux", () => unavailable), "dev-a@r")).resolves.toBe("dead");
     });
     it.each([["tmux"], ["hc"]] as const)("on %s: present is live and absent is dead", async (kind) => {
-      await expect(classifySessionLiveness(hostOf(kind, () => ({ state: "present" })), "dev-a@r")).resolves.toBe("live");
-      await expect(classifySessionLiveness(hostOf(kind, () => ({ state: "absent" })), "dev-a@r")).resolves.toBe("dead");
+      await expect(classify(hostOf(kind, () => ({ state: "present" })), "dev-a@r")).resolves.toBe("live");
+      await expect(classify(hostOf(kind, () => ({ state: "absent" })), "dev-a@r")).resolves.toBe("dead");
     });
     it("a probe that throws is unreadable on either host", async () => {
-      await expect(classifySessionLiveness(hostOf("hc", () => { throw new Error("boom"); }), "dev-a@r")).resolves.toBe("unreadable");
+      await expect(classify(hostOf("hc", () => { throw new Error("boom"); }), "dev-a@r")).resolves.toBe("unreadable");
     });
   });
 
   it("a synchronous throw leaves no deadline timer behind", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
-      await classifySessionLiveness(tmuxOf(() => { throw new Error("sync tmux failure (injected)"); }), "dev-a@r");
+      await classify(tmuxOf(() => { throw new Error("sync tmux failure (injected)"); }), "dev-a@r");
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
@@ -100,17 +106,17 @@ describe("seatProgramEvidence and the empty agent shell (OF-259)", () => {
     const ctx = (runtime: string | null) => ({ runtimeOfSession: () => runtime, listProcesses: async () => idle });
 
     it("a present terminal that is an empty shell of an agent seat is dead", async () => {
-      await expect(classifySessionLiveness(hcPresent(paneOf("bash")), "s@r", 2000, ctx("claude-code"))).resolves.toBe("dead");
+      await expect(classify(hcPresent(paneOf("bash")), "s@r", 2000, ctx("claude-code"))).resolves.toBe("dead");
     });
     it("the same terminal of a terminal-runtime seat is live", async () => {
-      await expect(classifySessionLiveness(hcPresent(paneOf("bash")), "s@r", 2000, ctx("terminal"))).resolves.toBe("live");
+      await expect(classify(hcPresent(paneOf("bash")), "s@r", 2000, ctx("terminal"))).resolves.toBe("live");
     });
     it("without a context the answer is the host's (live), as before", async () => {
-      await expect(classifySessionLiveness(hcPresent(paneOf("bash")), "s@r")).resolves.toBe("live");
+      await expect(classify(hcPresent(paneOf("bash")), "s@r")).resolves.toBe("live");
     });
     it("a host that does not answer stays unreadable, whatever the context", async () => {
       const down: Host = { hostKind: "hc", probeSession: async (): Promise<SessionProbe> => ({ state: "transport_unavailable", cause: "x" }), ...paneOf("bash") };
-      await expect(classifySessionLiveness(down, "s@r", 2000, ctx("claude-code"))).resolves.toBe("unreadable");
+      await expect(classify(down, "s@r", 2000, ctx("claude-code"))).resolves.toBe("unreadable");
     });
   });
 });

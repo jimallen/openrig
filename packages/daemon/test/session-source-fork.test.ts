@@ -24,6 +24,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // ============================================================================
 // Fixtures
@@ -775,7 +776,7 @@ describe("StartupOrchestrator forkSource integration", () => {
   }
 
   function createOrch(): StartupOrchestrator {
-    return new StartupOrchestrator({ guardedRead: nodeGuardedReadOps,
+    return new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db, sessionRegistry, eventBus,
       tmuxAdapter: mockOrchTmux(),
       sleep: async () => {},

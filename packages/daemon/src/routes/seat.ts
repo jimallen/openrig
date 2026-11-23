@@ -7,6 +7,7 @@ import type { SessionRegistry } from "../domain/session-registry.js";
 import type { DiscoveryRepository } from "../domain/discovery-repository.js";
 import type { EventBus } from "../domain/event-bus.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
+import { createNodeHostEnvironment } from "../adapters/node-host-environment.js";
 import { observeClaudePaneStartedAt } from "../domain/native-process-lineage.js";
 import { SeatStatusService } from "../domain/seat-status-service.js";
 import { SeatHandoverService } from "../domain/seat-handover-service.js";
@@ -117,6 +118,7 @@ seatRoutes.get("/status/:seatRef", (c) => {
 seatRoutes.post("/handover/:seatRef", async (c) => {
   const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
   const rigRepo = c.get("rigRepo" as never) as RigRepository;
+  const handoverTmux = c.get("tmuxAdapter" as never) as TmuxAdapter;
   const service = new SeatHandoverService({
     settings: openSettingsStore(),
     credentialFiles: nodeCredentialFileReader, // workspaces-o9o.151: judges a codex successor seat's auth.json link
@@ -125,7 +127,8 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
     sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry,
     discoveryRepo: c.get("discoveryRepo" as never) as DiscoveryRepository,
     eventBus: c.get("eventBus" as never) as EventBus,
-    tmuxAdapter: c.get("tmuxAdapter" as never) as TmuxAdapter,
+    tmuxAdapter: handoverTmux,
+    host: createNodeHostEnvironment(() => handoverTmux.hostKind),
     sessionEnv: (c.get("sessionEnv" as never) as Record<string, string | undefined> | undefined) ?? undefined,
     runtimeSessionEnv: (c.get("runtimeSessionEnv" as never) as Record<string, Record<string, string | undefined>> | undefined) ?? undefined,
     // B1 — launch a fresh successor into a live agent via the runtime adapters.
@@ -544,9 +547,11 @@ seatRoutes.post("/clean/:seatRef", async (c) => {
 seatRoutes.post("/switch-client/:seatRef", async (c) => {
   const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
   const rigRepo = c.get("rigRepo" as never) as RigRepository;
+  const tmuxAdapter = c.get("tmuxAdapter" as never) as TmuxAdapter;
   const service = new SeatSwitchClientService({
     rigRepo,
-    tmuxAdapter: c.get("tmuxAdapter" as never) as TmuxAdapter,
+    tmuxAdapter,
+    host: createNodeHostEnvironment(() => tmuxAdapter.hostKind),
   });
 
   const rawWindow = body["toWindow"];

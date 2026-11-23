@@ -29,6 +29,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -63,7 +64,7 @@ function seat(runtime: string) {
   };
   const row = async (ms: number, seatTerminalStatus?: SeatTerminalStatusReader) => (await attachAgentActivity(
     [{ canonicalSessionName: SEAT, runtime, attachmentType: "hc", logicalId: "verify.sec", sessionStatus: "running" }] as never,
-    { tmuxAdapter: {} as never, activityStore: store, now: new Date(T0 + ms), ...(seatTerminalStatus ? { seatTerminalStatus } : {}) },
+    { host: fixedHostEnvironment(), tmuxAdapter: {} as never, activityStore: store, now: new Date(T0 + ms), ...(seatTerminalStatus ? { seatTerminalStatus } : {}) },
   ))[0]!;
   return { fire, fireViaRelay, relayed, row };
 }
@@ -330,7 +331,7 @@ describe("the open-call set through the production paths (workspaces-o9o.4)", ()
     });
     tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
     const activityStore = new AgentActivityStore({ db, eventBus });
-    const transport = new SessionTransport({ db, rigRepo, sessionRegistry, agentActivityStore: activityStore, eventBus, tmuxAdapter, sleep: async () => undefined, now: () => new Date(T0 + 2 * MIN) });
+    const transport = new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, agentActivityStore: activityStore, eventBus, tmuxAdapter, sleep: async () => undefined, now: () => new Date(T0 + 2 * MIN) });
     for (const [provider, ms] of [
       [{ hook_event_name: "UserPromptSubmit", prompt: "go" }, 0],
       [{ hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "toolu_bash" }, MIN],

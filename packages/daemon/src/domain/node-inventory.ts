@@ -14,7 +14,8 @@ import type { AgentActivityStore } from "./agent-activity-store.js";
 import { deriveSeatPosture, refineSeatPosture, type SeatTerminalStatusReader } from "./seat-posture.js";
 import type { SeatActivityService } from "./seat-activity-service.js";
 import { deriveDisplayActivity } from "./activity-taxonomy.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
+import type { HostEnvironment } from "./host-environment.js";
+import type { SessionTransportTerminal } from "./session-transport.js";
 import { probeSessionActivity, mapPaneState } from "./session-transport.js";
 import type { StructuralObservation } from "./seat-structural-activity-service.js";
 import type { BackgroundJobs } from "./session-transport.js";
@@ -1373,7 +1374,9 @@ export function readAssignedWorkBySession(db: Database.Database): Map<string, As
 export async function attachAgentActivity(
   entries: NodeInventoryEntry[],
   deps: {
-    tmuxAdapter: TmuxAdapter;
+    tmuxAdapter: SessionTransportTerminal;
+  /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
+  host: Pick<HostEnvironment, "hostKind">;
     activityStore?: AgentActivityStore;
     /** 5b82324b — the cached STRUCTURAL pane observation (SeatStructuralActivityService). READ-only
      *  and capture-FREE: lifts structural motion into the ACTIVITY signal on the DEFAULT path so a
@@ -1629,6 +1632,7 @@ export async function attachAgentActivity(
       runtime: entry.runtime,
       attachmentType: entry.attachmentType,
       tmuxAdapter: deps.tmuxAdapter,
+      host: deps.host,
       now: sampledAt,
       captureObserver: deps.captureObserver,
       binding: deps.captureObserver ? deps.observationBinding?.(entry) : undefined,

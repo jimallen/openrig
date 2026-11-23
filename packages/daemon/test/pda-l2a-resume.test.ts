@@ -12,6 +12,7 @@ import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fre
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 describe("pda_agent resume tokens", () => {
   it("pda has a resume type, and its token is validated by L0's loopback and agent-name rules", () => {
@@ -152,7 +153,7 @@ describe("restore of a pda token: the D4 binding warning, and the legacy pda res
     const seat = await h.launchRig();
     const outcomes = [{ ok: true }, { ok: false, code: "attention_required", message: "pda has no such agent", evidence: "EXITED code=3" }, { ok: false, code: "resume_failed", message: "timed out" }];
     const pdaResume = { canResume: (t: string | null, tok: string | null) => t === "pda_agent" && !!tok, resume: vi.fn(async () => outcomes.shift()) };
-    const restore = new RestoreOrchestrator({
+    const restore = new RestoreOrchestrator({ host: fixedHostEnvironment(),
       db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, eventBus: new EventBus(h.db), snapshotRepo: h.snapshotRepo,
       snapshotCapture: h.snapshotCapture, checkpointStore: new SqliteCheckpointStore(h.db), nodeLauncher: { db: h.db }, tmuxAdapter: h.tmux,
       claudeResume: { canResume: () => false, resume: vi.fn() }, codexResume: { canResume: () => false, resume: vi.fn() },

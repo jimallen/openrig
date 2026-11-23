@@ -7,7 +7,9 @@ import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import { describeResumeTokenRefusal, resumeTokenNotRecorded, type SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
+import type { SessionLifecycle } from "./seat-terminal.js";
+import type { HostEnvironment } from "./host-environment.js";
+import type { SessionTransportTerminal } from "./session-transport.js";
 import { isClaudeResumeType } from "./claude-resume-type.js";
 import type { StartupAction, StartupProofSelection } from "./types.js";
 import type {
@@ -217,11 +219,16 @@ export type StartupResult = { warnings?: string[] } & (
        *  node.startup_failed persists) carries only the runner's ERROR line or the PANE_TAIL_NOT_STORED marker. */
       paneTail?: string });
 
+/** What starting a seat's agent asks of the terminal: what the transport asks, and whether the session lives. */
+export type StartupTerminal = SessionTransportTerminal & Pick<SessionLifecycle, "hasSession">;
+
 interface StartupOrchestratorDeps {
   db: Database.Database;
   sessionRegistry: SessionRegistry;
   eventBus: EventBus;
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: StartupTerminal;
+  /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
+  host: Pick<HostEnvironment, "hostKind">;
   /** Read file content for concrete-hint resolution. */
   readFile?: (path: string) => string;
   /** workspaces-c2w: the shared guarded file reader a startup file flagged `guardedRead` (the rig culture overlay) is read through.
@@ -264,7 +271,7 @@ export class StartupOrchestrator {
   readonly db: Database.Database;
   private sessionRegistry: SessionRegistry;
   private eventBus: EventBus;
-  private tmuxAdapter: TmuxAdapter;
+  private tmuxAdapter: StartupTerminal;
   private sleep: (ms: number) => Promise<void>;
   private appliedLaunchStore: AppliedLaunchObservationStore;
   /** Sessions whose startup must end as attention_required because typing was stopped on an unreadable pane. */
@@ -297,6 +304,7 @@ export class StartupOrchestrator {
       rigRepo: new RigRepository(deps.db),
       sessionRegistry: deps.sessionRegistry,
       tmuxAdapter: deps.tmuxAdapter,
+      host: deps.host,
       eventBus: deps.eventBus,
     });
   }
@@ -1165,13 +1173,13 @@ export class StartupOrchestrator {
     input.lastSubmissionConfirmed = false;
     if (input.pumpStopped) return { error: input.pumpStopped };
     if (input.occupantGeneration && this.tmuxAdapter.messageHandOff?.takes(tmuxSession)) return this.sendThroughPump(input, text, input.occupantGeneration, sendOrder);
-    const textResult = await this.tmuxAdapter.sendText(tmuxSession, text);
+    const textResult = await this.tmuxAdapter.sendMessage(tmuxSession, text);
     if (!textResult.ok) {
       return { error: (textResult as { message?: string }).message ?? "unknown" };
     }
 
     await this.sleep(200);
-    const submitResult = await this.tmuxAdapter.sendKeys(tmuxSession, ["Enter"]);
+    const submitResult = await this.tmuxAdapter.sendKeystrokes(tmuxSession, ["Enter"]);
     if (!submitResult.ok) {
       return { error: (submitResult as { message?: string }).message ?? "unknown" };
     }
@@ -1260,7 +1268,7 @@ export class StartupOrchestrator {
     return { error: input.pumpStopped };
   }
 
-  private async awaitStartupText(input: StartupDeliveryInput, id: MessageId, text: string): ReturnType<NonNullable<TmuxAdapter["messageHandOff"]>["awaitReceived"]> {
+  private async awaitStartupText(input: StartupDeliveryInput, id: MessageId, text: string): ReturnType<NonNullable<StartupTerminal["messageHandOff"]>["awaitReceived"]> {
     const handOff = this.tmuxAdapter.messageHandOff!;
     const claude = input.adapter.runtime === "claude-code";
     let entered = false;

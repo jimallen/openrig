@@ -39,6 +39,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const T0 = 7_000_000;
 const MIN = 60_000;
@@ -137,7 +138,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     gate = new StubGate();
     now = T0; hop = new StubHop(); returned = [];
     const eventBus = new EventBus(db);
-    lifecycle = new RigLifecycleService({
+    lifecycle = new RigLifecycleService({ host: fixedHostEnvironment(),
       db, rigRepo: rigs, sessionRegistry: registry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
       queueRepo: new QueueRepository(db, eventBus, { validateRig: () => true }),
     });
@@ -227,7 +228,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
 
   describe("rig send refuses a seat the live rig never had, and queues nothing", () => {
     const route = () => {
-      const transport = new SessionTransport({ db, rigRepo: rigs, sessionRegistry: registry, tmuxAdapter: new TmuxAdapter(async () => { throw new Error("no server running on /x"); }) });
+      const transport = new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo: rigs, sessionRegistry: registry, tmuxAdapter: new TmuxAdapter(async () => { throw new Error("no server running on /x"); }) });
       const app = new Hono();
       app.use("*", async (c, next) => { c.set("sessionTransport" as never, transport); await next(); });
       app.route("/api/transport", transportRoutes());
@@ -337,7 +338,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       store.accept({ id: messageId("b1"), seat: POD_SEATS[1]!, sender: "exec-cos@eztrack", body: "b1" });
       const stuck = new KillRefusingHost();
       const eventBus = new EventBus(db);
-      const partial = new RigLifecycleService({ db, rigRepo: rigs, sessionRegistry: registry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
+      const partial = new RigLifecycleService({ host: fixedHostEnvironment(), db, rigRepo: rigs, sessionRegistry: registry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
         queueRepo: new QueueRepository(db, eventBus, { validateRig: () => true }), tmuxAdapter: stuck });
       const result = await partial.shrinkPod(mintRigId(liveRigId), pod.id);
       expect(result).toMatchObject({ ok: true, status: "partial", removedLogicalIds: ["dev.a"], pendingMessageIds: ["a1"], heldMessageIds: [] });

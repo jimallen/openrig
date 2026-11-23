@@ -2,6 +2,7 @@
 // `rig seat launch --fresh`. The live failure (Sparky, 2026-10-21): the re-read resolved every member's agent_ref, and
 // builtin:terminal has no agent to resolve, so the fresh start was refused with "Cannot resolve agent_ref" although the
 // same seat had started at first boot. It worked only through `--startup-from stored`.
+import { senderAlias } from "./helpers/sender-alias.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
@@ -23,6 +24,7 @@ import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const KERNEL = (command: string) => `version: "0.2"
 name: kernel
@@ -89,13 +91,15 @@ describe("OF-71 a builtin:terminal seat starts fresh from its re-read spec", () 
       listPanes: vi.fn(async (name: string) => alive.has(name) ? [{ id: "%t", index: 0, cwd: workdir, width: 80, height: 24, active: true }] : []),
       getPanePid: vi.fn(async () => 4242),
       getPaneCommand: vi.fn(async () => "zsh"),
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn(async (_name: string, text: string) => { sent.push(text); return { ok: true as const }; }),
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: vi.fn(async () => ({ ok: true as const })),
       setSessionOption: vi.fn(async () => ({ ok: true as const })),
     } as unknown as TmuxAdapter;
     const terminal = new TerminalAdapter();
-    const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-    const startupOrchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
+    const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const startupOrchestrator = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
     inst = new PodRigInstantiator({
     catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       specSourceTrust: { ...FIXTURE_SPEC_SOURCE_TRUST, roots: () => [root] },

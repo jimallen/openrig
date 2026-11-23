@@ -5,7 +5,8 @@ import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
 import type { EventBus } from "./event-bus.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
+import type { SeatDelivery, SessionControl, SessionLifecycle } from "./seat-terminal.js";
+import type { HostEnvironment } from "./host-environment.js";
 import type { QueueRepository } from "./queue-repository.js";
 import { findOtherSessionOwner } from "./session-owner.js";
 import { heldMessageIdsFor, openMessageIdsFor } from "./seat-messaging/message-store.js";
@@ -164,6 +165,9 @@ export type ShrinkPodResult =
       reroutedQitemIds?: string[];
     };
 
+/** What removing or unclaiming a seat asks of its terminal: the delivery guard, the session's options, and ending the session. */
+export type RigLifecycleTerminal = SeatDelivery & SessionControl & SessionLifecycle;
+
 interface RigLifecycleDeps {
   db: Database.Database;
   rigRepo: RigRepository;
@@ -171,7 +175,9 @@ interface RigLifecycleDeps {
   discoveryRepo: DiscoveryRepository;
   eventBus: EventBus;
   queueRepo: QueueRepository;
-  tmuxAdapter?: TmuxAdapter;
+  tmuxAdapter?: RigLifecycleTerminal;
+  /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
+  host: Pick<HostEnvironment, "hostKind">;
   /** OF-208: erases a removed seat's attributed, shut-down simulators after the delete committed. */
   simulatorLifecycle?: SimulatorLifecycle;
 }
@@ -183,7 +189,8 @@ export class RigLifecycleService {
   private readonly discoveryRepo: DiscoveryRepository;
   private readonly eventBus: EventBus;
   private readonly queueRepo: QueueRepository;
-  private readonly tmuxAdapter: TmuxAdapter | null;
+  private readonly tmuxAdapter: RigLifecycleTerminal | null;
+  private readonly host: Pick<HostEnvironment, "hostKind">;
   private readonly simulatorLifecycle: SimulatorLifecycle | null;
 
   constructor(deps: RigLifecycleDeps) {
@@ -199,6 +206,7 @@ export class RigLifecycleService {
     this.eventBus = deps.eventBus;
     this.queueRepo = deps.queueRepo;
     this.tmuxAdapter = deps.tmuxAdapter ?? null;
+    this.host = deps.host;
     this.simulatorLifecycle = deps.simulatorLifecycle ?? null;
   }
 
@@ -840,7 +848,7 @@ export class RigLifecycleService {
     // changed), but each says what it knows.
     let presence: SessionPresence = "absent";
     if (this.tmuxAdapter) {
-      try { presence = await probePresence(this.tmuxAdapter, fallbackDestination); } catch { presence = "unknown"; }
+      try { presence = await probePresence(this.tmuxAdapter, this.host, fallbackDestination); } catch { presence = "unknown"; }
     }
     if (presence === "unknown") {
       return {

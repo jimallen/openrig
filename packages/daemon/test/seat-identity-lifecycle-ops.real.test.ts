@@ -34,6 +34,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 /** The real hc adapter, except that once killSession has really ended a terminal it runs `afterKill` before returning. */
 class GapAdapter extends HcAdapter {
@@ -65,7 +66,7 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
     hc.deliveryGuard = guard;
     // Observation time far from wall clock, 5 s per sweep, as the daemon's timer would give.
     let tick = 0;
-    const rec = new SeatIdentityReconciler({ db, tmux: hc, now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)), lifecycleHeld: (id) => guard.lifecycleHeld(id) });
+    const rec = new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux: hc, now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)), lifecycleHeld: (id) => guard.lifecycleHeld(id) });
     const store = new SeatIdentityStore(db);
     const seats: Array<{ member: string; name: string; nodeId: string; sessionId: string }> = [];
     /** The seats whose stored identity verdict says `session_missing`: the verdict seat.lost is built on (seat-lost-health.ts isLost; the health source itself is pinned in seat-identity-lifecycle-hold.test.ts). */
@@ -90,7 +91,7 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
       kills.push({ name, held: seat ? guard.lifecycleHeld(mintNodeId(seat.nodeId)) : false });
       for (let i = 0; i < POLLS; i++) { await outside(() => rec.reconcileAll()); during.push(lost()); }
     };
-    const lifecycle = new RigLifecycleService({ db, rigRepo, sessionRegistry, eventBus, discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, eventBus), tmuxAdapter: hc });
+    const lifecycle = new RigLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, eventBus), tmuxAdapter: hc });
     const seatService = new SeatLifecycleService({ db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: hc });
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db) });
     const teardown = new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: hc, snapshotCapture, eventBus });

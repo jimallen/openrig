@@ -7,7 +7,8 @@ import { DEFAULT_READINESS_TIMEOUT_MS } from "./readiness-timeout.js";
 import { RESUME_SETTLE_MS } from "./resume-settle.js";
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
-import type { TmuxAdapter } from "../adapters/tmux.js";
+import type { PaneObservation as TerminalPaneReads, SessionLifecycle } from "./seat-terminal.js";
+import type { HostEnvironment } from "./host-environment.js";
 import type { SeatIdentityVerdict } from "./types.js";
 import { SeatIdentityStore, SelfHostIdentityStore } from "./seat-identity-store.js";
 import { RESERVED_HOST_IDS, validateHostRegistry } from "./hosts/hosts-registry-reader.js";
@@ -115,7 +116,9 @@ type PaneObservation = { pid: number | null; command: string | null };
 
 export interface SeatIdentityReconcilerDeps {
   db: Database.Database;
-  tmux: Pick<TmuxAdapter, "listSessions" | "getPanePid" | "getPaneCommand"> & Partial<Pick<TmuxAdapter, "readAllPaneProcesses" | "listPanes" | "hostKind">>;
+  tmux: Pick<SessionLifecycle, "listSessions"> & Pick<TerminalPaneReads, "getPanePid" | "getPaneCommand"> & Partial<Pick<TerminalPaneReads, "readAllPaneProcesses" | "listPanes">>;
+  /** Which terminal host the daemon runs on: an hc host with no sessions listed is not read as every seat gone. */
+  host: Pick<HostEnvironment, "hostKind">;
   now?: () => Date;
   listProcesses?: NativeProcessLister;
   /** OF-235: true while the delivery guard's lifecycle lease holds this seat (`SeatDeliveryGuard.lifecycleHeld`). Absent: no seat is ever excused. */
@@ -142,6 +145,7 @@ export interface SeatIdentityReconcilerDeps {
 export class SeatIdentityReconciler {
   private readonly db: Database.Database;
   private readonly tmux: SeatIdentityReconcilerDeps["tmux"];
+  private readonly host: Pick<HostEnvironment, "hostKind">;
   private readonly now: () => Date;
   private readonly store: SeatIdentityStore;
   private readonly listProcesses: NativeProcessLister;
@@ -163,6 +167,7 @@ export class SeatIdentityReconciler {
   constructor(deps: SeatIdentityReconcilerDeps) {
     this.db = deps.db;
     this.tmux = deps.tmux;
+    this.host = deps.host;
     this.now = deps.now ?? (() => new Date());
     this.store = new SeatIdentityStore(deps.db);
     this.listProcesses = deps.listProcesses ?? listNativeProcesses;
@@ -261,7 +266,7 @@ export class SeatIdentityReconciler {
       liveSessions = null;
     }
     if (generation !== this.generation) return;
-    if (liveSessions === null || (liveSessions.size === 0 && this.tmux.hostKind !== "hc")) {
+    if (liveSessions === null || (liveSessions.size === 0 && this.host.hostKind() !== "hc")) {
       // A poll that could not look neither confirms nor refutes a missing session: the two polls must be consecutive.
       this.missingSeen.clear();
       for (const seat of seats) {

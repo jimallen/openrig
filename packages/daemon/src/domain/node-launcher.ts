@@ -4,7 +4,8 @@ import { claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, seatClaudeConfi
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
+import type { SeatTerminalSurface } from "./seat-terminal.js";
+import type { HostEnvironment } from "./host-environment.js";
 import type { TranscriptStore } from "./transcript-store.js";
 import type { PersistedEvent } from "./types.js";
 import { validateSessionName, deriveSessionName, type SessionName } from "./session-name.js";
@@ -57,7 +58,9 @@ interface NodeLauncherDeps {
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   eventBus: EventBus;
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: SeatTerminalSurface;
+  /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
+  host: Pick<HostEnvironment, "hostKind">;
   transcriptStore?: TranscriptStore;
   sessionEnv?: Record<string, string | undefined>;
   /** Extra launch env for one runtime only (OMP's provider keys), merged over
@@ -93,7 +96,8 @@ export class NodeLauncher {
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
   private eventBus: EventBus;
-  private tmuxAdapter: TmuxAdapter;
+  private tmuxAdapter: SeatTerminalSurface;
+  private host: Pick<HostEnvironment, "hostKind">;
   private transcriptStore: TranscriptStore | null;
   private sessionEnv: Record<string, string>;
   private runtimeSessionEnv: Record<string, Record<string, string | undefined>>;
@@ -122,6 +126,7 @@ export class NodeLauncher {
     this.sessionRegistry = deps.sessionRegistry;
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
+    this.host = deps.host;
     this.transcriptStore = deps.transcriptStore ?? null;
     this.sessionEnv = compactEnv(deps.sessionEnv ?? {});
     this.runtimeSessionEnv = deps.runtimeSessionEnv ?? {};
@@ -326,7 +331,7 @@ export class NodeLauncher {
           this.sessionRegistry.applyHeldLaunchIdentity(node.id, session.id, occupantGeneration);
           this.sessionRegistry.updateBinding(node.id, {
             tmuxSession: sessionName,
-            ...paneBindingFields(this.tmuxAdapter.hostKind, paneObservation.ok ? paneObservation.pane : null),
+            ...paneBindingFields(this.host.hostKind(), paneObservation.ok ? paneObservation.pane : null),
           });
           if (!paneObservation.ok) {
             new SeatIdentityStore(this.db).upsert(paneObservationVerdict({

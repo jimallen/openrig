@@ -2,6 +2,7 @@
 // ADDRESS: it belongs in `terminal_address`, the row stays attachment_type 'hc', and `tmux_pane` is never written. These drive the real
 // SessionReconciler and SessionRegistry over a fully migrated database; only the seat host is a stand-in.
 
+import { hostOfAdapter } from "./helpers/host-environment.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -49,7 +50,7 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
   });
   afterEach(() => { db.close(); });
 
-  const reconciler = (host: TmuxAdapter) => new SessionReconciler({ db, rigRepo, sessionRegistry: registry, eventBus: new EventBus(db), tmuxAdapter: host });
+  const reconciler = (host: TmuxAdapter) => new SessionReconciler({ db, rigRepo, sessionRegistry: registry, eventBus: new EventBus(db), tmuxAdapter: host, host: hostOfAdapter(host) });
   const row = (nodeId: string) => db.prepare("SELECT attachment_type, tmux_pane, terminal_address FROM bindings WHERE node_id = ?")
     .get(nodeId) as { attachment_type: string; tmux_pane: string | null; terminal_address: string | null };
 

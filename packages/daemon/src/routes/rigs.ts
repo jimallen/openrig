@@ -24,6 +24,7 @@ import {
 } from "../domain/node-inventory.js";
 import { projectionLane } from "../domain/projection-lane.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
+import { createNodeHostEnvironment } from "../adapters/node-host-environment.js";
 import { Reconciler } from "../domain/reconciler.js";
 import { archiveRigRecord, broadcastOver, deleteRigRecord, rigRecordTransitions, seatsRemovedWith, unarchiveRigRecord, type ArchivedRigReconciler, type RigDirectory, type RigStates } from "../domain/rig-record-lifecycle.js";
 import type { AgentActivityStore } from "../domain/agent-activity-store.js";
@@ -466,7 +467,7 @@ rigsRoutes.get("/:id/graph", async (c) => {
   // stale-cache protection rather than an inconsistency).
   const seatActivityService = c.get("seatActivityService" as never) as SeatActivityService | undefined;
   const inventoryWithActivityOnly = tmuxAdapter
-    ? await attachAgentActivity(inventory, { ...inventoryCaptureOptions(getRepo(c).db, c.get("shadowCapture" as never) as ShadowCapture | undefined), tmuxAdapter, activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService, captureFallback: graphFull })
+    ? await attachAgentActivity(inventory, { ...inventoryCaptureOptions(getRepo(c).db, c.get("shadowCapture" as never) as ShadowCapture | undefined), tmuxAdapter, host: createNodeHostEnvironment(() => tmuxAdapter.hostKind), activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService, captureFallback: graphFull })
     : inventory;
   const inventoryWithActivity = attachTerminalActivityAndWork(inventoryWithActivityOnly, {
     db: getRepo(c).db,

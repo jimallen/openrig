@@ -3,7 +3,8 @@ import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import { resumeTokenCaptureRefusal, type SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
+import type { HostEnvironment } from "./host-environment.js";
+import type { PaneObservation, SeatDelivery, SessionControl, SessionLifecycle } from "./seat-terminal.js";
 import type { TranscriptStore } from "./transcript-store.js";
 import { startTmuxTranscriptCapture } from "./transcript-capture.js";
 import { deriveResumeToken, type ResumeTokenCaptureDeps } from "./resume-token-capture.js";
@@ -18,7 +19,7 @@ import { probePresence, type SessionPresence } from "./session-liveness.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
-import type { SessionName } from "./session-name.js";
+import { sessionName as mintSessionName, type SessionName } from "./session-name.js";
 import { isRuntime, programOfNative, type Runtime } from "./runtime.js";
 
 /**
@@ -58,12 +59,17 @@ export interface ReconcileSessionOptions {
   logicalId?: LogicalId;
 }
 
+/** What reconciling a session asks of the terminal: the delivery guard, the pane it runs in and what that pane prints, and the session's options. */
+export type SessionReconcilerTerminal = SeatDelivery & PaneObservation & Pick<SessionLifecycle, "probeSession"> & Pick<SessionControl, "setSessionOption">;
+
 interface SessionReconcilerDeps {
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   eventBus: EventBus;
-  tmuxAdapter?: TmuxAdapter;
+  tmuxAdapter?: SessionReconcilerTerminal;
+  /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
+  host: Pick<HostEnvironment, "hostKind">;
   transcriptStore?: TranscriptStore;
   // OPR.0.4.3.20 FR-3 — adoption-boundary resume-token capture. Both optional
   // and structurally typed (avoid a domain import cycle; older wirings / tests
@@ -94,7 +100,8 @@ export class SessionReconciler {
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
   private eventBus: EventBus;
-  private tmuxAdapter: TmuxAdapter | null;
+  private tmuxAdapter: SessionReconcilerTerminal | null;
+  private host: Pick<HostEnvironment, "hostKind">;
   private transcriptStore: TranscriptStore | null;
   private contextUsageStore: SessionReconcilerDeps["contextUsageStore"] | null;
   private claudeProcessStartedAt: SessionReconcilerDeps["claudeProcessStartedAt"] | null;
@@ -111,6 +118,7 @@ export class SessionReconciler {
     this.sessionRegistry = deps.sessionRegistry;
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter ?? null;
+    this.host = deps.host;
     this.transcriptStore = deps.transcriptStore ?? null;
     this.contextUsageStore = deps.contextUsageStore ?? null;
     this.claudeProcessStartedAt = deps.claudeProcessStartedAt ?? null;
@@ -141,7 +149,7 @@ export class SessionReconciler {
       tmuxSession: sessionName,
       ...(tmuxWindow ? { tmuxWindow } : {}),
       // hc registers the terminal's address, never a tmux pane; the attachment type follows the host even when the observation failed.
-      ...paneBindingFields(this.tmuxAdapter?.hostKind, observation.ok ? observation.pane : null),
+      ...paneBindingFields(this.tmuxAdapter ? this.host.hostKind() : undefined, observation.ok ? observation.pane : null),
     });
     if (!observation.ok) {
       new SeatIdentityStore(this.db).upsert(paneObservationVerdict({
@@ -166,7 +174,7 @@ export class SessionReconciler {
       ["@rigged_logical_id", meta.logicalId],
     ];
     for (const [key, value] of entries) {
-      await this.tmuxAdapter.setSessionOption(tmuxSession, key, value);
+      await this.tmuxAdapter.setSessionOption(mintSessionName(tmuxSession), key, value);
     }
   }
 
@@ -342,7 +350,7 @@ export class SessionReconciler {
     // The classified probe: a host that does not answer is not a session that is gone (OF-177).
     let presence: SessionPresence;
     try {
-      presence = await probePresence(this.tmuxAdapter, sessionName);
+      presence = await probePresence(this.tmuxAdapter, this.host, sessionName);
     } catch (err) {
       return { ok: false, code: "reconcile_error", message: `Could not probe the seat host for "${sessionName}": ${err instanceof Error ? err.message : String(err)}. Nothing was changed.` };
     }

@@ -96,15 +96,21 @@ export interface SeatLaunchHints {
   remoteControl?: boolean;
 }
 
+/**
+ * Whether a delivery may go to a seat whose program is blocked on a dialog. `refuse` (the default) leaves the seat's dialog alone; `allow` is for the
+ * callers that answer one: a trust prompt's Enter, an update prompt's option. A host with no such dialog state ignores it.
+ */
+export type BlockedDeliveryPolicy = "refuse" | "allow";
+
 export interface SeatDelivery {
   /** The guard every delivery to a managed seat goes through. Absent: unguarded (tests, a bare daemon). */
   deliveryGuard?: SeatDeliveryGuard;
   /** The held-message pump's hand-off. Absent: the pump is off. */
   messageHandOff?: MessageHandOff;
   /** Hand a message to the seat's terminal; `beforeInput` runs once the guard has admitted the write and before the first byte. */
-  sendMessage(target: string, text: string, beforeInput?: () => void, options?: { bracketed?: boolean }): Promise<TerminalResult>;
+  sendMessage(target: string, text: string, beforeInput?: () => void, options?: { bracketed?: boolean; blocked?: BlockedDeliveryPolicy }): Promise<TerminalResult>;
   /** Press named keys in the seat's terminal. */
-  sendKeystrokes(target: string, keys: string[], beforeInput?: () => void): Promise<TerminalResult>;
+  sendKeystrokes(target: string, keys: string[], beforeInput?: () => void, options?: { blocked?: BlockedDeliveryPolicy }): Promise<TerminalResult>;
 }
 
 export interface PaneObservation {

@@ -2,6 +2,7 @@
 // /compact. Managed /compact relays no hook of its own, so until compaction ends the newest hook
 // is the preparation turn's Stop (idle). These tests compose the real monitor, usage store,
 // enforcer, activity store and SessionTransport over an inert tmux adapter.
+import { senderAlias } from "./helpers/sender-alias.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -22,6 +23,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // A synthetic busy pane: proves the mechanism (an active pane blocks the drain), not Claude's screen.
 const COMPACTING_PANE = "⠋ Compacting conversation\nesc to interrupt";
@@ -58,7 +60,9 @@ describe("post-compact drain readiness without a usage sample", () => {
   let realTransport: SessionTransport;
   let tmux: {
     capturePaneContent: ReturnType<typeof vi.fn>;
+    sendMessage: ReturnType<typeof vi.fn>;
     sendText: ReturnType<typeof vi.fn>;
+    sendKeystrokes: ReturnType<typeof vi.fn>;
     sendKeys: ReturnType<typeof vi.fn>;
     [key: string]: unknown;
   };
@@ -114,13 +118,15 @@ describe("post-compact drain readiness without a usage sample", () => {
       getPanePid: async () => null,
       getPaneCommand: async () => null,
       capturePaneContent: vi.fn(async () => pane),
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn(async () => ({ ok: true })),
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: vi.fn(async () => ({ ok: true })),
       listSessions: async () => [],
       listWindows: async () => [],
       listPanes: async () => [],
     };
-    realTransport = new SessionTransport({
+    realTransport = new SessionTransport({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, tmuxAdapter: tmux, agentActivityStore: activity,
       now: () => new Date(clock), sleep: async (ms: number) => { clock += ms; }, waitForIdlePollMs: 10,
     } as never);

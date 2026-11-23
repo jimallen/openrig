@@ -19,6 +19,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 interface FakeTmux {
   adapter: TmuxAdapter;
@@ -433,7 +434,7 @@ describe("SeatLifecycleService", () => {
     // The seat dies outside any supported verb (clean exit): tmux gone, DB stale.
     tmux.setAlive(a.sessionName, false);
 
-    const launcher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES,
+    const launcher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux.adapter,
     });
 

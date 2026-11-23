@@ -1,3 +1,4 @@
+import { senderAlias } from "./helpers/sender-alias.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { Hono } from "hono";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
@@ -27,6 +28,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // #1077 maintainer review of 6266c2fa (pull/1080#issuecomment-6089024117): a recorded rotation
 // T1 -> T2 vouches only for the process whose first hook qualified it. After the rotation is
@@ -123,8 +125,10 @@ describe("a recorded Claude resume rotation after the qualifying process", () =>
       getPanePid: vi.fn(async () => 100),
       getPaneCommand: vi.fn(async () => phase === "after" && after.startsWith("deeper") ? "claude" : "sh"),
       capturePaneContent: vi.fn(async () => phase === "after" && after.startsWith("deeper") ? tuiScreen : autoScreen),
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn(async (_session: string, cmd: string) => { launched(cmd); return { ok: true }; }),
       sendShellCommand: vi.fn(async (_session: string, cmd: string) => { launched(cmd); if (hookTiming === "first-hook") await hook(); return { ok: true }; }),
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: vi.fn(async () => ({ ok: true })),
     } as unknown as TmuxAdapter;
     const startedAt = "Thu Oct  1 05:53:16 2026";
@@ -165,8 +169,8 @@ describe("a recorded Claude resume rotation after the qualifying process", () =>
     };
     const adapter = new ClaudeCodeAdapter({ tmux, listProcesses: readiness, sleep: async () => {}, claudeManagedLaunch: managed,
       fsOps: { exists: () => false, readFile: () => "", writeFile: () => {}, mkdirp: () => {}, copyFile: () => {} } });
-    const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-    const restore = new RestoreOrchestrator({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
+    const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const restore = new RestoreOrchestrator({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux, claudeResume: new ClaudeResumeAdapter(tmux, { listProcesses, maxWaitMs: 0, sleep: async () => {}, claudeManagedLaunch: managed }),
       codexResume: new CodexResumeAdapter(tmux), listProcesses });
     const up = await restore.restore(down.snapshotId!, { adapters: { "claude-code": adapter } });
@@ -181,7 +185,7 @@ describe("a recorded Claude resume rotation after the qualifying process", () =>
     // The rotation is recorded against the process that qualified it, before anything changes.
     expect(row()).toMatchObject({ resume_token: rotated, resume_provenance: "hook", resume_rotated_from: token });
     phase = "after";
-    await new SeatIdentityReconciler({ db, tmux, listProcesses }).reconcileAll();
+    await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
     const identity = new SeatIdentityStore(db).getForNode(node.id);
     const clear = new SeatAttentionReconciler({ db, sessionRegistry, eventBus, agentActivityStore: activity, tmux, listProcesses,
       reconcileRestoreOutcome: (rigId, nodeId) => restore.reconcileNodeRuntimeTruth(rigId, nodeId),
@@ -196,7 +200,7 @@ describe("a recorded Claude resume rotation after the qualifying process", () =>
       method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer fixture" }, body: "{}" });
     const clearBody = await cleared.json();
     const strict = await restore.reconcileNodeRuntimeTruth(rig.id, node.id);
-    const transport = new SessionTransport({ db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
+    const transport = new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
     const sent = await transport.send(name, "isolated QA restore message");
     const warning = String((sent as { warning?: string }).warning ?? "");
     const same = after === "same";

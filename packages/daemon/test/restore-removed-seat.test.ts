@@ -16,6 +16,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const SEAT = "dev.impl";
 
@@ -29,7 +30,7 @@ describe("restoring a rig whose only seat was removed (OF-128 N6)", () => {
     const seat = await h.launchRig();
     const snapshotId = await h.down(seat.rigId);
     const eventBus = new EventBus(h.db);
-    const lifecycle = new RigLifecycleService({
+    const lifecycle = new RigLifecycleService({ host: fixedHostEnvironment(),
       db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(h.db), eventBus,
       queueRepo: new QueueRepository(h.db, eventBus, { validateRig: () => true }),
       tmuxAdapter: { killSession: vi.fn(async () => ({ ok: true as const })), hasSession: vi.fn(async () => true) } as never,

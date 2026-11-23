@@ -19,6 +19,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => { for (const close of cleanup.splice(0).reverse()) close(); });
@@ -141,7 +142,7 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
     const registry = fakeSessionRegistry(f.db, statuses);
     const eventBus = fakeEventBus(f.db);
     f.adapter.checkReady = async () => ({ ready: true });
-    const orchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db: f.db, sessionRegistry: registry, eventBus, tmuxAdapter: f.tmux });
+    const orchestrator = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRegistry: registry, eventBus, tmuxAdapter: f.tmux });
     const binding = { ...f.binding };
     delete (binding as Partial<NodeBinding>).cwd;
     const result = await orchestrator.startNode({ rigId: mintRigId("rig"), nodeId: mintNodeId("node"), sessionId: "session",
@@ -183,7 +184,7 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
     const eventBus = fakeEventBus(f.db);
     f.adapter.checkReady = async () => ({ ready: true });
     const launchSpy = vi.spyOn(f.adapter, "launchHarness");
-    const orchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db: f.db, sessionRegistry: registry, eventBus, tmuxAdapter: f.tmux });
+    const orchestrator = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRegistry: registry, eventBus, tmuxAdapter: f.tmux });
     const result = await orchestrator.startNode({ rigId: mintRigId("rig"), nodeId: mintNodeId("node"), sessionId: "session",
       binding: f.binding, adapter: f.adapter,
       plan: { runtime: "claude-code", cwd: f.cwd, entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },

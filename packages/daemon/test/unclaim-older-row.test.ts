@@ -16,6 +16,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const ADOPTED = "dev-adopted@team";
 
@@ -25,7 +26,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
 
   function lifecycle(): RigLifecycleService {
     const eventBus = new EventBus(h.db);
-    return new RigLifecycleService({
+    return new RigLifecycleService({ host: fixedHostEnvironment(),
       db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(h.db),
       eventBus, queueRepo: new QueueRepository(h.db, eventBus), tmuxAdapter: h.tmux,
     });

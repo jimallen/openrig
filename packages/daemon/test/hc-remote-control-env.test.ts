@@ -16,6 +16,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const REMOTE_CONTROL = { remoteControl: true };
 /** Every name, valued so that each would turn Remote Control off. The URL's host is the secret a warning must not repeat. */
@@ -222,7 +223,7 @@ describe("NodeLauncher", () => {
       createSession: async (...args: unknown[]) => { calls.push(args); return createResult; },
       killSession: async (): Promise<TmuxResult> => ({ ok: true }), listPanes: async () => [],
     });
-    const launcher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db), tmuxAdapter });
+    const launcher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db), tmuxAdapter });
     const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
     db.close();
     return { calls, result };

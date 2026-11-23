@@ -1,6 +1,7 @@
 // Shared fixture for tests that run the REAL restore orchestrator and the restore-check over the same seat states
 // (restore-check-predicts-refusals.test.ts). Same world as restore-fresh-reread.test.ts: a spec library link, three
 // releases, a Claude adapter that records what it delivers, an in-memory tmux.
+import { senderAlias } from "./sender-alias.js";
 import { TMP_CREDENTIAL_FILES } from "./credential-files.js";
 import { vi } from "vitest";
 import fs from "node:fs";
@@ -30,6 +31,7 @@ import { NODE_CATALOG_GIT_READS } from "../../src/adapters/skill-catalog-git-rea
 import { NODE_CATALOG_TREE_READS } from "../../src/adapters/skill-catalog-tree-reads.js";
 import { SqliteCheckpointStore } from "../../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../../src/adapters/sqlite-snapshot-repository.js";
+import { fixedHostEnvironment } from "./host-environment.js";
 
 const blockFs = {
   exists: (p: string) => fs.existsSync(p),
@@ -132,7 +134,9 @@ export function createRestoreHarness(): RestoreHarness {
     getPanePid: vi.fn(async () => 4242),
     getPaneCommand: vi.fn(async () => "claude"),
     capturePaneContent: vi.fn(async () => ""),
+    get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: vi.fn(async () => ({ ok: true as const })),
+    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
     sendKeys: vi.fn(async () => ({ ok: true as const })),
     setSessionOption: vi.fn(async (name: string, key: string, value: string) => {
       if (!alive.has(name)) return { ok: false as const, code: "session_not_found", message: "no session" };
@@ -158,8 +162,8 @@ export function createRestoreHarness(): RestoreHarness {
     launchHarness: async () => ({ ok: true, resumeToken: "native-uuid", resumeType: "claude_session_id" }),
     checkReady: async () => ({ ready: true }),
   };
-  const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-  const startupOrchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
+  const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+  const startupOrchestrator = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
   const specSourceTrust: SpecSourceTrust = { ...FIXTURE_SPEC_SOURCE_TRUST };
   const inst = new PodRigInstantiator({
     catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
@@ -170,7 +174,7 @@ export function createRestoreHarness(): RestoreHarness {
     tmuxAdapter: tmux,
     onboardingEnabledResolver: () => false,
   } as never);
-  const restore = new RestoreOrchestrator({
+  const restore = new RestoreOrchestrator({ host: fixedHostEnvironment(),
     db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
     claudeResume: { canResume: () => false, resume: vi.fn() } as never,
     codexResume: { canResume: () => false, resume: vi.fn() } as never,

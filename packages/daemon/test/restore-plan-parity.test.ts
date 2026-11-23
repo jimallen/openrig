@@ -19,6 +19,7 @@ import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repo
 import { EventBus } from "../src/domain/event-bus.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 describe("rig up --plan and restore agree on the pre-launch gates", () => {
   let h: RestoreHarness;
@@ -57,7 +58,7 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
   });
   const REMOVE_SEAT = async (_snapshotId: string, seat: { rigId: string; nodeId: string }) => {
     const bus = new EventBus(h.db);
-    const lifecycle = new RigLifecycleService({
+    const lifecycle = new RigLifecycleService({ host: fixedHostEnvironment(),
       db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(h.db), eventBus: bus,
       queueRepo: new QueueRepository(h.db, bus, { validateRig: () => true }), tmuxAdapter: h.tmux,
     });

@@ -1,7 +1,8 @@
 import { existsSync, statSync } from "node:fs";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
+import type { SessionLifecycle } from "./seat-terminal.js";
+import type { HostEnvironment } from "./host-environment.js";
 import type { ShellExec } from "./shell-exec.js";
 import { runtimeProbeFailure } from "./runtime-probe-failure.js";
 import { piVersionNotice } from "./pi-version-notice.js";
@@ -20,7 +21,9 @@ export type SeatRuntimeProbe = (name: string) => Promise<{ path: string; output:
 
 interface RigSpecPreflightDeps {
   rigRepo: RigRepository;
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: SessionLifecycle;
+  /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
+  host: Pick<HostEnvironment, "hostKind">;
   exec: ShellExec;
   /** When given, the Pi version is the one a seat would run; without it, the daemon's own `pi --version` (and the notice says so). */
   probeSeatRuntime?: SeatRuntimeProbe;
@@ -30,7 +33,8 @@ interface RigSpecPreflightDeps {
 export class RigSpecPreflight {
   readonly db: Database.Database;
   private rigRepo: RigRepository;
-  private tmuxAdapter: TmuxAdapter;
+  private tmuxAdapter: SessionLifecycle;
+  private host: Pick<HostEnvironment, "hostKind">;
   private exec: ShellExec;
   private probeSeatRuntime?: SeatRuntimeProbe;
 
@@ -38,6 +42,7 @@ export class RigSpecPreflight {
     this.db = deps.rigRepo.db;
     this.rigRepo = deps.rigRepo;
     this.tmuxAdapter = deps.tmuxAdapter;
+    this.host = deps.host;
     this.exec = deps.exec;
     this.probeSeatRuntime = deps.probeSeatRuntime;
   }
@@ -75,7 +80,7 @@ export class RigSpecPreflight {
       if (validateSessionName(sessionName)) {
         // An answer is needed here: "no such session" lets the launch go ahead. A host that does not answer (OF-177) is not that.
         let presence: SessionPresence;
-        try { presence = await probePresence(this.tmuxAdapter, sessionName); } catch { presence = "unknown"; }
+        try { presence = await probePresence(this.tmuxAdapter, this.host, sessionName); } catch { presence = "unknown"; }
         if (presence === "present") {
           errors.push(`tmux session '${sessionName}' already exists for node '${node.id}'`);
         } else if (presence === "unknown") {

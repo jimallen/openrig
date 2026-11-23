@@ -11,6 +11,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // The terminal structure and warning text are retained from Claude 2.1.220 captures.
 // Conversation/paths are omitted. The weekly-limit full screen was captured BEFORE
@@ -292,9 +293,9 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
       capturePaneContent: async () => content,
       getPaneCommand: async () => "claude",
       listPanes: async () => [], getPanePid: async () => null,
-      sendText, sendKeys,
+      sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys,
     } as unknown as TmuxAdapter;
-    const transport = new SessionTransport({ db, rigRepo: repo, sessionRegistry: registry,
+    const transport = new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo: repo, sessionRegistry: registry,
       tmuxAdapter: tmux, agentActivityStore: store, now: () => now, sleep: async () => undefined, waitForIdlePollMs: 1 });
     return { transport, store, name, sendText, sendKeys };
   }

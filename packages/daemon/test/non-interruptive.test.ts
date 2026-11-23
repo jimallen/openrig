@@ -1,3 +1,4 @@
+import { senderAlias } from "./helpers/sender-alias.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
@@ -34,6 +35,7 @@ afterEach(() => { vi.unstubAllEnvs(); for (const root of roots.splice(0)) rmSync
 function root() { const dir = mkdtempSync(join(tmpdir(), "ni-")); roots.push(dir); return dir; }
 function fixture(runtime: string) {
   const tmux = mockShellCommand({
+    get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: vi.fn(async () => ({ ok: true })), sendKeys: vi.fn(async () => ({ ok: true })),
     sendShellCommand: vi.fn(async () => ({ ok: true })),
     getPaneCommand: vi.fn(async () => runtime === "codex" ? "codex" : "claude"),

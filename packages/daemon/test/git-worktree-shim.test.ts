@@ -18,6 +18,7 @@ import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import type Database from "better-sqlite3";
 import { vi } from "vitest";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 let tmp: string;
 
@@ -1230,7 +1231,7 @@ describe("git-worktree-shim", () => {
     const rig = rigRepo.createRig("shim-path");
     rigRepo.addNode(rig.id, mintLogicalId("exec-cos"), { role: "coordinator", runtime: "claude-code" });
     rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
-    const launcher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES,
+    const launcher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux,
       sessionEnv: { OPENRIG_HOME: openrigHome, PATH: process.env.PATH },
       shimFiles: nodeShimFiles,

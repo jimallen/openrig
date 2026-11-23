@@ -1,3 +1,5 @@
+import { senderAlias } from "./helpers/sender-alias.js";
+import { hostOfAdapter, fixedHostEnvironment } from "./helpers/host-environment.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll, vi } from "vitest";
 import { promises as fs } from "node:fs";
@@ -45,7 +47,9 @@ function mockTmuxAdapter(overrides?: {
     listWindows: async () => [],
     listPanes: overrides?.listPanes ?? (async () => []),
     hasSession: async () => false,
+    get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: async () => ({ ok: true as const }),
+    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
     sendKeys: async () => ({ ok: true as const }),
   } as unknown as TmuxAdapter;
 }
@@ -97,6 +101,7 @@ describe("NodeLauncher", () => {
       sessionRegistry,
       eventBus,
       tmuxAdapter: tmux ?? mockTmuxAdapter(),
+      host: hostOfAdapter(tmux ?? {}),
       sessionEnv,
       tmuxOptionDefaults,
       shimFiles,
@@ -170,7 +175,7 @@ describe("NodeLauncher", () => {
     const launchCodexSeat = async (policy?: CodexConfigWritePolicy) => {
       const rig = rigRepo.createRig("of183-rig");
       rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
-      const launcher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES,
+      const launcher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
         db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: mockTmuxAdapter(),
         sessionEnv: { OPENRIG_HOME: fx.scratchOpenrigHome, CODEX_HOME: fx.codexHome },
         ...(policy ? { codexConfigWritePolicy: policy } : {}),
@@ -233,7 +238,7 @@ describe("NodeLauncher", () => {
     rigRepo.addNode(rig.id, mintLogicalId("omp-worker"), { role: "worker", runtime: "omp" });
     rigRepo.addNode(rig.id, mintLogicalId("claude-worker"), { role: "worker", runtime: "claude-code" });
     const envs: Record<string, Record<string, string> | undefined> = {};
-    const launcher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES,
+    const launcher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       db, rigRepo, sessionRegistry, eventBus,
       tmuxAdapter: mockTmuxAdapter({ createSession: async (name, _cwd, env) => { envs[name] = env; return { ok: true }; } }),
       sessionEnv: { OPENRIG_HOME: "/home" },
@@ -621,7 +626,7 @@ describe("NodeLauncher", () => {
 
     expect(
       () =>
-        new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES,
+        new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
           db,
           rigRepo: otherRepo, // different handle
           sessionRegistry,
@@ -650,7 +655,7 @@ describe("NodeLauncher", () => {
       vi.spyOn(transcriptStore, "ensureTranscriptDir").mockReturnValue(true);
 
       const launcher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES,
-        db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, transcriptStore,
+        db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore,
       });
 
       const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
@@ -674,7 +679,7 @@ describe("NodeLauncher", () => {
       vi.spyOn(transcriptStore, "ensureTranscriptDir").mockReturnValue(false);
 
       const launcher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES,
-        db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, transcriptStore,
+        db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore,
       });
 
       const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
@@ -693,7 +698,7 @@ describe("NodeLauncher", () => {
       const createSpy = vi.fn<(name: string, cwd?: string, env?: Record<string, string>) => Promise<TmuxResult>>()
         .mockResolvedValue({ ok: true });
       const tmux = mockTmuxAdapter({ createSession: createSpy });
-      const launcher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+      const launcher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
 
       const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
       expect(result.ok).toBe(true);

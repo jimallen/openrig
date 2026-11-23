@@ -1,5 +1,6 @@
 // Seat Messaging S1: the row commits before anything is written to the seat, and the id and body never change across attempts. Each
 // test reads the row at the moment of the write, through a tmux fake that looks at the database: that is the order, not the end state.
+import { senderAlias } from "./helpers/sender-alias.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
@@ -22,6 +23,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 /** The same object, read as the narrow part of `T` the test gives it. */
 const view = <T,>(fake: object): T => Object.assign(fake);
@@ -44,7 +46,9 @@ describe("a seat message's row", () => {
       probeSession: async () => ({ state: "present" }),
       capturePaneContent: async () => "idle\n❯ ",
       getPaneCommand: async () => "bash",
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: async () => { atWrite.push(rows()); return sendTextResult; },
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: async () => ({ ok: true }),
     });
     const rigRepo = new RigRepository(db);
@@ -54,7 +58,7 @@ describe("a seat message's row", () => {
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
-    return new SessionTransport({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
+    return new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
   }
 
   beforeEach(() => {

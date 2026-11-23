@@ -11,3 +11,9 @@ export function fixedHostEnvironment(over: Partial<{ homeDir: string; accountHom
     hostKind: () => over.hostKind ?? "tmux",
   };
 }
+
+/** The HostEnvironment a test terminal double answers as: its own `hostKind` when it carries one (an hc stand-in), tmux otherwise. Startup builds the same
+ *  from the real adapter (createNodeHostEnvironment(() => tmuxAdapter.hostKind)). */
+export function hostOfAdapter(adapter: object): HostEnvironment {
+  return { ...fixedHostEnvironment(), hostKind: () => (Reflect.get(adapter, "hostKind") === "hc" ? "hc" : "tmux") }; // read when asked: a test may make its double an hc host after the service is built
+}

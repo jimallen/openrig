@@ -28,6 +28,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 function tmuxWithPane(getPaneCommand: () => Promise<string | null>) {
   const sendText = vi.fn(async () => ({ ok: true as const }));
@@ -35,14 +36,14 @@ function tmuxWithPane(getPaneCommand: () => Promise<string | null>) {
   const tmux = {
     hasSession: async () => true,
     probeSession: async () => ({ state: "present" as const }),
-    sendText,
-    sendKeys,
+    sendText, sendMessage: sendText,
+    sendKeys, sendKeystrokes: sendKeys,
     capturePaneContent: async () => "idle prompt\n❯ ",
     getPanePid: async () => null,
     listPanes: async () => [{ id: "%1" }],
     getPaneCommand,
   } as unknown as TmuxAdapter;
-  return { tmux, sendText, sendKeys };
+  return { tmux, sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys };
 }
 
 describe("#142 transport refuses to type into a bare shell where an agent runtime should run", () => {
@@ -79,7 +80,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
     tmux.getPanePid = async () => 1135;
     const listProcesses = async () => [{ pid: 1135, ppid: 1, pgid: 1135, tpgid: 1135,
       executableName: shell.replace(/^-/, ""), command: shell, startedAt: "Thu Oct 1 11:00:00 2026" }];
-    const result = await watchdogSend(new SessionTransport({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux, listProcesses }), "dev-impl@my-rig");
+    const result = await watchdogSend(new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux, listProcesses }), "dev-impl@my-rig");
 
     expect(result).toMatchObject({ ok: false, sent: false, reason: runtime === "claude-code" ? "target_runtime_not_running" : "target_runtime_unverified" });
     expect(result.error).toContain(runtime === "claude-code" ? "idle shell" : `${shell.replace(/^-/, "")} as the foreground command`);
@@ -91,7 +92,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
   it("sibling: a running agent runtime still receives the wake", async () => {
     seat("claude-code", "dev-impl@my-rig");
     const { tmux, sendText } = tmuxWithPane(async () => "claude");
-    const result = await watchdogSend(new SessionTransport({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux }), "dev-impl@my-rig");
+    const result = await watchdogSend(new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux }), "dev-impl@my-rig");
 
     expect(result.ok).toBe(true);
     expect(sendText).toHaveBeenCalledOnce();
@@ -117,7 +118,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
     sessionRegistry.updateResumeToken(session.id, "codex", nativeToken);
     const ports = tmuxWithPane(async () => "bash");
     ports.tmux.getPanePid = vi.fn(async () => 1135);
-    const deps = { db, rigRepo, sessionRegistry, tmuxAdapter: ports.tmux, listProcesses, sleep: async () => {} };
+    const deps = { db, rigRepo, sessionRegistry, tmuxAdapter: ports.tmux, host: fixedHostEnvironment(), listProcesses, sleep: async () => {} };
     return { ...ports, node, session, listProcesses, transport: new SessionTransport(deps) };
   }
 
@@ -221,7 +222,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
     const ports = tmuxWithPane(async () => "sh");
     ports.tmux.getPanePid = vi.fn(async () => 1135);
     return { ...ports, node, session, listProcesses,
-      transport: new SessionTransport({ db, rigRepo, sessionRegistry, tmuxAdapter: ports.tmux, listProcesses, sleep: async () => {} }) };
+      transport: new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: ports.tmux, listProcesses, sleep: async () => {} }) };
   }
 
   it.each(["fresh", "resume", "versioned process title", "queue nudge"])("#197 wrapped Claude receives %s", async kind => {
@@ -333,7 +334,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
   it("negative: a terminal node's shell is its runtime, so it still receives text", async () => {
     seat("terminal", "ops-human@my-rig");
     const { tmux, sendText } = tmuxWithPane(async () => "zsh");
-    const result = await watchdogSend(new SessionTransport({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux }), "ops-human@my-rig");
+    const result = await watchdogSend(new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux }), "ops-human@my-rig");
 
     expect(result.ok).toBe(true);
     expect(sendText).toHaveBeenCalledOnce();
@@ -343,7 +344,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
     "an %s pane command stays advisory and still sends", async (_label, getPaneCommand) => {
       seat("claude-code", "dev-impl@my-rig");
       const { tmux, sendText } = tmuxWithPane(getPaneCommand as () => Promise<string | null>);
-      const result = await watchdogSend(new SessionTransport({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux }), "dev-impl@my-rig");
+      const result = await watchdogSend(new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux }), "dev-impl@my-rig");
 
       expect(result.ok).toBe(true);
       expect(sendText).toHaveBeenCalledOnce();

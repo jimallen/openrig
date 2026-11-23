@@ -39,6 +39,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const databases: Database.Database[] = [];
 const dirs: string[] = [];
@@ -273,7 +274,7 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
     const { nodeId } = seedSeat(db, { logicalId: "dev.hc", sessionName: "hc@rig", attachmentType: "hc", terminalAddress: "t7" });
     expect(db.prepare("SELECT tmux_pane FROM bindings WHERE node_id = ?").get(nodeId)).toEqual({ tmux_pane: null });
 
-    await new SeatIdentityReconciler({ db, tmux: tmuxFor("t7", "claude"), now: NOW }).reconcileAll();
+    await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux: tmuxFor("t7", "claude"), now: NOW }).reconcileAll();
 
     expect(new SeatIdentityStore(db).getForNode(mintNodeId(nodeId))).toMatchObject({
       verdict: "verified", sessionName: "hc@rig", evidence: { registeredPane: "t7", observedPid: 10, observedCommand: "claude" },
@@ -285,7 +286,7 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
     const { nodeId } = seedSeat(db, { logicalId: "dev.hc", sessionName: "hc@rig", attachmentType: "hc", terminalAddress: "t7" });
     const tmux = { ...tmuxFor("t7", "claude"), getPanePid: vi.fn(async () => null) };
 
-    await new SeatIdentityReconciler({ db, tmux, now: NOW }).reconcileAll();
+    await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux, now: NOW }).reconcileAll();
 
     expect(new SeatIdentityStore(db).getForNode(mintNodeId(nodeId))).toMatchObject({ verdict: "pane_missing", evidence: { registeredPane: "t7" } });
   });

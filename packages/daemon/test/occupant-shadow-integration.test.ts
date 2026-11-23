@@ -1,3 +1,4 @@
+import { senderAlias } from "./helpers/sender-alias.js";
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -15,6 +16,7 @@ import type { Observation } from "../src/domain/capture-observer.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const config:ShadowConfig={destination:"/unused/private/shadow.jsonl",maxRecords:10,maxBytes:100_000,capacity:10,maxQueuedBytes:100_000,maxObservationBytes:10_000};
 function terminal(capture?:ShadowCapture) {
@@ -23,8 +25,8 @@ function terminal(capture?:ShadowCapture) {
   const db={prepare:()=>({get:()=>({runtime:"codex",attachment_type:"tmux",node_id:"node",binding_session:"seat@rig",pane,occupant}),all:()=>[{pane,occupant}]})} as unknown as Database.Database;
   const tmux={hasSession:async()=>true,probeSession:async()=>{probes++;return {state:"present"};},
     capturePaneContent:async(_session:string,lines:number)=>{captures++;hook();return lines===20?"idle\n❯ ":++verify%2?"before\n❯ ":"before\nhello world\n❯ ";},
-    sendText:async()=>{pastes++;return {ok:true};},sendKeys:async()=>{enters++;return {ok:true};},getPaneCommand:async()=>null} as unknown as TmuxAdapter;
-  const transport=new SessionTransport({db,rigRepo:{},sessionRegistry:{},tmuxAdapter:tmux,captureObserver:capture?.observer,sleep:async()=>{}} as unknown as ConstructorParameters<typeof SessionTransport>[0]);
+    get sendMessage() { return senderAlias(this, "sendText"); }, sendText:async()=>{pastes++;return {ok:true};},get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys:async()=>{enters++;return {ok:true};},getPaneCommand:async()=>null} as unknown as TmuxAdapter;
+  const transport=new SessionTransport({ host: fixedHostEnvironment(),db,rigRepo:{},sessionRegistry:{},tmuxAdapter:tmux,captureObserver:capture?.observer,sleep:async()=>{}} as unknown as ConstructorParameters<typeof SessionTransport>[0]);
   return {db,tmux,transport,mutate:()=>{pane="%99";occupant="new";},setHook:(fn:()=>void)=>{hook=fn;},counts:()=>({probes,captures,pastes,enters})};
 }
 describe("disabled-by-default production observer ports",()=>{
@@ -78,7 +80,7 @@ describe("disabled-by-default production observer ports",()=>{
     const f=terminal(shadow);let release!:(x:boolean)=>void;
     f.tmux.probeSession=()=>new Promise(resolve=>{release=(x:boolean)=>resolve(x?{state:"present" as const}:{state:"absent" as const});});
     const entry={nodeId:mintNodeId("node"),canonicalSessionName:mintSessionName("seat@rig"),runtime:"codex",attachmentType:"tmux"} as NodeInventoryEntry;
-    const options={tmuxAdapter:f.tmux,...inventoryCaptureOptions(f.db,shadow)};
+    const options={tmuxAdapter:f.tmux,host:fixedHostEnvironment(),...inventoryCaptureOptions(f.db,shadow)};
     await attachAgentActivity([entry],options);expect(f.counts().captures).toBe(0);
     const pending=attachAgentActivity([entry],{...options,captureFallback:true});
     entry.canonicalSessionName=mintSessionName("successor@rig");entry.nodeId=mintNodeId("new-node");f.mutate();release(true);await pending;await shadow.drain();

@@ -7,6 +7,7 @@
 // The decisions read the adapter's declaration (`freshStart`, `startupContent`), never the runtime's name, so the
 // harness rows below use the existing claude-code fixtures with an adapter that declares what pda declares.
 
+import { senderAlias } from "./helpers/sender-alias.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import fs from "node:fs";
@@ -32,6 +33,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const withholding = (over: Partial<RuntimeAdapter> = {}): RuntimeAdapter => ({
   runtime: "pda",
@@ -59,10 +61,11 @@ describe("D4: the startup orchestrator withholds startup content from a withhold
     const session = sessionRegistry.registerSession(node.id, mintSessionName("r01-impl"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     const tmux = {
-      sendText: vi.fn(async () => ({ ok: true as const })), sendKeys: vi.fn(async () => ({ ok: true as const })),
+      get sendMessage() { return senderAlias(this, "sendText"); },
+      sendText: vi.fn(async () => ({ ok: true as const })), get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: vi.fn(async () => ({ ok: true as const })),
       hasSession: vi.fn(async () => true), capturePaneContent: vi.fn(async () => "❯ \n"), listPanes: vi.fn(async () => []),
     } as unknown as TmuxAdapter;
-    const orch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps,
+    const orch = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => {},
       readinessSettings: { resolveOne: () => ({ value: 30, source: "default", defaultValue: 30 }) } as never,
     });
@@ -227,7 +230,7 @@ describe("census row 15: a seat whose runtime has no fresh start has no handover
     const sessionRegistry = new SessionRegistry(db);
     const tmuxCalls: string[] = [];
     const tmux = new Proxy({}, { get: (_t, name) => async () => { tmuxCalls.push(String(name)); return { ok: true }; } }) as TmuxAdapter;
-    const service = new SeatHandoverService({ credentialFiles: TMP_CREDENTIAL_FILES,
+    const service = new SeatHandoverService({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       db, rigRepo, sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(db), tmuxAdapter: tmux,
       runtimeAdapters: { pda: withholding(), codex: { runtime: "codex" } as unknown as RuntimeAdapter }, sleep: async () => {},
     });

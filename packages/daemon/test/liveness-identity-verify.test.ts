@@ -18,6 +18,7 @@ import { identityVerdictDownranksRunning } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 function seedRunningSeat(db: Database.Database): void {
   db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1','test-rig')").run();
@@ -228,7 +229,7 @@ describe("getNodeInventory identity gating", () => {
         getSeatActivity: () => ({ isActiveWithinWindow: true, lastActivityAt: "2026-07-02T12:00:00.000Z", silenceWindowSeconds: 60 }),
         getSeatStateBySession: () => ({ activity: "working", needsInput: { count: 0, reason: null } }),
       };
-      const entries = await attachAgentActivity(getNodeInventory(db, mintRigId("rig-1")), {
+      const entries = await attachAgentActivity(getNodeInventory(db, mintRigId("rig-1")), { host: fixedHostEnvironment(),
         tmuxAdapter: { capturePaneContent: () => { throw new Error("missing session must not be captured"); } } as never,
         activityStore: { getLatestForNode: () => ({ state: "running", reason: "hook" }) } as never,
         structuralActivity: { getStructuralActivity: () => ({ state: "mid_work" }) } as never,

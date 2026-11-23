@@ -21,6 +21,7 @@ import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const SEAT = "dev-research@my-rig";
 // The review's frame F1: a reply ending in a question, which the pane classifier reads as a permission prompt.
@@ -56,7 +57,7 @@ function setup(paneCommand: string) {
   const sendText = vi.fn(async () => ({ ok: true as const }));
   const sendKeys = vi.fn(async () => ({ ok: true as const }));
   const tmux = {
-    hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), sendText, sendKeys,
+    hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys,
     capturePaneContent: async () => F1_FRAME, createSession: async () => ({ ok: true as const }), killSession: async () => ({ ok: true as const }),
     listSessions: async () => [], listWindows: async () => [], listPanes: async () => [],
     startPipePane: async () => ({ ok: true as const }), stopPipePane: async () => ({ ok: true as const }),
@@ -69,12 +70,12 @@ function setup(paneCommand: string) {
   // As startup.ts builds it: the factory over a map holding every runtime; only pda declares sendReadiness.
   const map: Record<string, RuntimeAdapter> = { "claude-code": { runtime: "claude-code" } as RuntimeAdapter, pda };
   const eventBus = new EventBus(db);
-  const transport = new SessionTransport({
+  const transport = new SessionTransport({ host: fixedHostEnvironment(),
     db, rigRepo: new RigRepository(db), sessionRegistry: new SessionRegistry(db), tmuxAdapter: tmux,
     agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, waitForIdlePollMs: 1,
     runnerSendReadiness: runnerSendReadinessFromAdapters(map),
   });
-  return { transport, sendText, sendKeys };
+  return { transport, sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys };
 }
 
 describe("rig send to a pda seat, answered by its runner's sidecar", () => {

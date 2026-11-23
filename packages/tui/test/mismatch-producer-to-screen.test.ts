@@ -43,7 +43,7 @@ async function produced(paneCommand: string) {
     getPanePid: vi.fn(() => Promise.resolve(4242)),
     getPaneCommand: vi.fn(() => Promise.resolve(paneCommand)),
   };
-  await new SeatIdentityReconciler({ db, tmux, listProcesses: () => Promise.resolve([]), now: () => new Date(Date.now() + 1) }).reconcileAll();
+  await new SeatIdentityReconciler({ db, tmux, host: { hostKind: () => "tmux" }, listProcesses: () => Promise.resolve([]), now: () => new Date(Date.now() + 1) }).reconcileAll();
 
   const route = (u: URL): Promise<Response> | Response => {
     // hand-written: the rig list (the TUI reads the seat itself from the real node and graph routes below)

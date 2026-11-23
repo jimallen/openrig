@@ -1,3 +1,5 @@
+import { senderAlias } from "./helpers/sender-alias.js";
+import { hostOfAdapter, fixedHostEnvironment } from "./helpers/host-environment.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from "vitest";
 import { ProcessTableUnavailableError } from "../src/domain/native-process-lineage.js";
@@ -74,7 +76,9 @@ function tmuxMethods(): Partial<TmuxAdapter> {
   return {
     createSession: vi.fn(async () => ({ ok: true as const })),
     killSession: vi.fn(async () => ({ ok: true as const })),
+    get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: vi.fn(async () => ({ ok: true as const })),
+    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
     sendKeys: vi.fn(async () => ({ ok: true as const })),
     getPaneCommand: vi.fn(async () => "claude"),
     getPanePid: vi.fn(async () => 1234),
@@ -173,10 +177,10 @@ describe("RestoreOrchestrator", () => {
     serviceOrchestrator?: import("../src/domain/service-orchestrator.js").ServiceOrchestrator;
   }) {
     const tmux = opts?.tmux ?? mockTmux();
-    const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
     return new RestoreOrchestrator({
       db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
-      checkpointStore, nodeLauncher, tmuxAdapter: tmux,
+      checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
       claudeResume: opts?.claude ?? mockClaudeResume(),
       codexResume: opts?.codex ?? mockCodexResume(),
       piResume: opts?.pi,
@@ -548,8 +552,8 @@ describe("RestoreOrchestrator", () => {
 
     expect(() => new RestoreOrchestrator({
       db, rigRepo: otherRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
-      checkpointStore, nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db: otherDb, rigRepo: otherRepo, sessionRegistry: new SessionRegistry(otherDb), eventBus: new EventBus(otherDb), tmuxAdapter: tmux }),
-      tmuxAdapter: tmux, claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
+      checkpointStore, nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db: otherDb, rigRepo: otherRepo, sessionRegistry: new SessionRegistry(otherDb), eventBus: new EventBus(otherDb), tmuxAdapter: tmux, host: hostOfAdapter(tmux) }),
+      tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
     })).toThrow(/same db handle/);
 
     otherDb.close();
@@ -560,8 +564,8 @@ describe("RestoreOrchestrator", () => {
     const tmux = mockTmux();
     expect(() => new RestoreOrchestrator({
       db, rigRepo, sessionRegistry, eventBus, snapshotRepo: new SqliteSnapshotRepository(otherDb), snapshotCapture,
-      checkpointStore, nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
-      tmuxAdapter: tmux, claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
+      checkpointStore, nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) }),
+      tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
     })).toThrow("RestoreOrchestrator: snapshotRepo must share the same db handle");
     otherDb.close();
   });
@@ -569,9 +573,9 @@ describe("RestoreOrchestrator", () => {
   it("constructor throws on a checkpointStore that writes through another handle", () => {
     const otherDb = setupDb();
     const tmux = mockTmux();
-    expect(() => new RestoreOrchestrator({
+    expect(() => new RestoreOrchestrator({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
-      checkpointStore: new SqliteCheckpointStore(otherDb), nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
+      checkpointStore: new SqliteCheckpointStore(otherDb), nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
       tmuxAdapter: tmux, claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
     })).toThrow("RestoreOrchestrator: checkpointStore must share the same db handle");
     otherDb.close();
@@ -592,8 +596,8 @@ describe("RestoreOrchestrator", () => {
 
     expect(() => new RestoreOrchestrator({
       db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture: otherSnapshotCapture,
-      checkpointStore, nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
-      tmuxAdapter: tmux, claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
+      checkpointStore, nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) }),
+      tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
     })).toThrow(/snapshotCapture.*same db handle/);
 
     otherDb.close();
@@ -607,13 +611,13 @@ describe("RestoreOrchestrator", () => {
     const tmux = mockTmux();
     const otherLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES,
       db: otherDb, rigRepo: otherRigRepo, sessionRegistry: otherSessionRegistry,
-      eventBus: otherEventBus, tmuxAdapter: tmux,
+      eventBus: otherEventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
     });
 
     expect(() => new RestoreOrchestrator({
       db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher: otherLauncher,
-      tmuxAdapter: tmux, claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
+      tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
     })).toThrow(/nodeLauncher.*same db handle/);
 
     otherDb.close();
@@ -1181,10 +1185,10 @@ describe("RestoreOrchestrator", () => {
       }
       return "";
     });
-    const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: realTmux });
+    const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: realTmux, host: hostOfAdapter(realTmux) });
     const orch = new RestoreOrchestrator({
       db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
-      checkpointStore, nodeLauncher, tmuxAdapter: realTmux,
+      checkpointStore, nodeLauncher, tmuxAdapter: realTmux, host: hostOfAdapter(realTmux),
       claudeResume: mockClaudeResume(),
       codexResume: mockCodexResume(),
     });
@@ -1549,12 +1553,12 @@ describe("RestoreOrchestrator", () => {
     expect(verdict()).toEqual({ verdict: "verified", registered_pane: "%1", observed_pid: 1236 });
     tmux.listSessions = vi.fn(async () => [{ name }] as never);
     listProcesses.mockClear();
-    await new SeatIdentityReconciler({ db, tmux, listProcesses }).reconcileAll();
+    await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
     expect(verdict()).toEqual({ verdict: "verified", registered_pane: "%1", observed_pid: 1236 });
     expect(listProcesses).toHaveBeenCalledTimes(2);
     // A later real loss of native evidence must remove the positive verdict.
     listProcesses.mockResolvedValue(managedClaudeRows("different-session"));
-    await new SeatIdentityReconciler({ db, tmux, listProcesses }).reconcileAll();
+    await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
     expect(verdict()).toMatchObject({ verdict: "mismatch" });
     expect(tmux.sendKeys).not.toHaveBeenCalled();
     expect(tmux.sendText).not.toHaveBeenCalled();
@@ -1618,7 +1622,7 @@ describe("RestoreOrchestrator", () => {
     const nodeId = nodes![0]!.nodeId;
     const name = sessionRegistry.getBindingForNode(nodeId)!.tmuxSession!;
     tmux.listSessions = vi.fn(async () => [{ name }] as never);
-    await new SeatIdentityReconciler({ db, tmux, listProcesses } as ConstructorParameters<typeof SeatIdentityReconciler>[0]).reconcileAll();
+    await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux, listProcesses } as ConstructorParameters<typeof SeatIdentityReconciler>[0]).reconcileAll();
     expect(db.prepare("SELECT verdict, observed_pid FROM seat_identity_verdicts WHERE node_id = ?").get(nodeId)).toEqual({ verdict: "verified", observed_pid: 3004 });
   });
 
@@ -2371,7 +2375,7 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     tmux.listSessions = async () => [{ name: "dev-owner@test-rig" }] as never;
-    await new SeatIdentityReconciler({ db, tmux, listProcesses }).reconcileAll();
+    await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
     const latest = db.prepare("SELECT resume_token FROM sessions WHERE node_id = ? AND status = 'running' ORDER BY id DESC LIMIT 1").get(node.id) as { resume_token: string | null };
     const verdict = db.prepare("SELECT verdict FROM seat_identity_verdicts WHERE node_id = ?").get(node.id) as { verdict: string };
     const observed = { status: result.result.nodes[0]?.status, token: latest.resume_token, identity: verdict.verdict };
@@ -2978,8 +2982,8 @@ describe("RestoreOrchestrator", () => {
         const core = { listSessions: async () => [], getPanePid: async () => null, getPaneCommand: async () => null, hostKind: "hc" as const };
         let tick = 0;
         const now = () => new Date(Date.UTC(2026, 10, 6, 12, 0, 5 * tick++));
-        const wired = new SeatIdentityReconciler({ db, tmux: core, now, lifecycleHeld: (id) => guard.lifecycleHeld(id), lifecycleHeldCount: () => guard.lifecycleHeldCount() });
-        const unwired = new SeatIdentityReconciler({ db, tmux: core, now });
+        const wired = new SeatIdentityReconciler({ db, tmux: core, host: hostOfAdapter(core), now, lifecycleHeld: (id) => guard.lifecycleHeld(id), lifecycleHeldCount: () => guard.lifecycleHeldCount() });
+        const unwired = new SeatIdentityReconciler({ db, tmux: core, host: hostOfAdapter(core), now });
         const verdictOf = () => (db.prepare("SELECT reason FROM seat_identity_verdicts WHERE node_id = ?").get(node.id) as { reason: string } | undefined)?.reason ?? "(none)";
 
         // Positive control: before the restore the row is running and its terminal absent, so the unwired reconciler reports it on the second poll.
@@ -4395,10 +4399,10 @@ describe("RestoreOrchestrator", () => {
     // is still written prior to launch and asserted below regardless
     // of capture-tick outcomes.
 
-    const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, transcriptStore });
+    const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore });
     const orch = new RestoreOrchestrator({
       db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
-      checkpointStore, nodeLauncher, tmuxAdapter: tmux,
+      checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
       claudeResume: mockClaudeResume(),
       codexResume: mockCodexResume(),
       transcriptStore,
@@ -4430,10 +4434,10 @@ describe("RestoreOrchestrator", () => {
     const tmux = mockTmux();
     tmux.createSession = createSessionSpy;
 
-    const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
     const orch = new RestoreOrchestrator({
       db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
-      checkpointStore, nodeLauncher, tmuxAdapter: tmux,
+      checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
       claudeResume: mockClaudeResume(),
       codexResume: mockCodexResume(),
     });
@@ -4465,10 +4469,10 @@ describe("RestoreOrchestrator", () => {
       const tmux = mockTmux();
       tmux.createSession = createSessionSpy;
 
-      const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+      const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
       const orch = new RestoreOrchestrator({
         db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
-        checkpointStore, nodeLauncher, tmuxAdapter: tmux,
+        checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
         claudeResume: mockClaudeResume(),
         codexResume: mockCodexResume(),
       });
@@ -5012,7 +5016,9 @@ describe("RestoreOrchestrator", () => {
       return mockShellCommand(stubOf<TmuxAdapter>({
         createSession: vi.fn(async () => ({ ok: true as const })),
         killSession: vi.fn(async () => ({ ok: true as const })),
+        get sendMessage() { return senderAlias(this, "sendText"); },
         sendText: vi.fn(async () => ({ ok: true as const })),
+        get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
         sendKeys: vi.fn(async () => ({ ok: true as const })),
         getPaneCommand: vi.fn(async () => "claude"),
         getPanePid: vi.fn(async () => 1234),
@@ -5521,11 +5527,11 @@ describe("RestoreOrchestrator", () => {
         // resumeToken deliberately absent
       });
       const tmux = mockTmux();
-      const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+      const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
       const launchSpy = vi.spyOn(nodeLauncher, "launchNode");
       const orch = new RestoreOrchestrator({
         db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
-        checkpointStore, nodeLauncher, tmuxAdapter: tmux,
+        checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
         claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
       });
 
@@ -5885,10 +5891,10 @@ describe("RestoreOrchestrator", () => {
     claude: ClaudeResumeAdapter,
     listProcesses?: () => Promise<Array<{ pid: number; ppid: number; command: string }>>,
   ) {
-    const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
     return new RestoreOrchestrator({
       db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
-      checkpointStore, nodeLauncher, tmuxAdapter: tmux,
+      checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
       claudeResume: claude, codexResume: mockCodexResume(), listProcesses,
     });
   }
@@ -6588,10 +6594,10 @@ describe("RestoreOrchestrator", () => {
         withBinding: "worker",
       });
       const tmux = mockTmux();
-      const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+      const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
       const launchSpy = vi.spyOn(nodeLauncher, "launchNode");
       const orch = new RestoreOrchestrator({
-        db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
+        db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
         claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
       });
       await orch.restore(snap.id, opts.fresh ? { freshLogicalIds: [mintLogicalId("worker")] } : undefined);

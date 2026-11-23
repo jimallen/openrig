@@ -28,6 +28,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 type Status = "ok" | "awaiting-decision" | "failed" | "restore-ended";
 
@@ -108,7 +109,7 @@ describe("restore-check and restore agree on the gates restore runs before a sea
   });
   const REMOVE_SEAT = async (_snapshotId: string, seat: { rigId: string; nodeId: string }) => {
     const bus = new EventBus(h.db);
-    const lifecycle = new RigLifecycleService({
+    const lifecycle = new RigLifecycleService({ host: fixedHostEnvironment(),
       db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(h.db), eventBus: bus,
       queueRepo: new QueueRepository(h.db, bus, { validateRig: () => true }), tmuxAdapter: h.tmux,
     });

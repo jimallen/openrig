@@ -1,10 +1,13 @@
 import { spawnSync } from "node:child_process";
-import type { TmuxAdapter } from "../adapters/tmux.js";
+import type { SessionControl } from "./seat-terminal.js";
+import type { HostEnvironment } from "./host-environment.js";
 import { runSyncSite } from "./sync-site-wrap.js";
 import type { SessionName } from "./session-name.js";
 
 export interface TmuxOptionDefaultsDeps {
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: Pick<SessionControl, "setSessionOption" | "setServerOption">;
+  /** Which terminal host the daemon runs on: an hc host has no tmux options to set. */
+  host: Pick<HostEnvironment, "hostKind">;
   /**
    * OPR.0.4.6.02 S1 — reads the daemon's tmux option defaults at APPLY time.
    * Resolved fresh per call (from the SettingsStore in startup) so an
@@ -42,7 +45,8 @@ export interface TmuxOptionDefaultsDeps {
  * a successful `createSession` on a freshly-created session.
  */
 export class TmuxOptionDefaultsApplier {
-  private tmuxAdapter: TmuxAdapter;
+  private tmuxAdapter: Pick<SessionControl, "setSessionOption" | "setServerOption">;
+  private host: Pick<HostEnvironment, "hostKind">;
   private readTmuxOptionDefaults: () => { statusBar: boolean };
   private platform: NodeJS.Platform;
   private hasCommand: (bin: string) => boolean;
@@ -50,6 +54,7 @@ export class TmuxOptionDefaultsApplier {
 
   constructor(deps: TmuxOptionDefaultsDeps) {
     this.tmuxAdapter = deps.tmuxAdapter;
+    this.host = deps.host;
     this.readTmuxOptionDefaults = deps.readTmuxOptionDefaults ?? (() => ({ statusBar: false }));
     this.platform = deps.platform ?? process.platform;
     this.hasCommand = deps.hasCommand ?? defaultHasCommand;
@@ -72,7 +77,7 @@ export class TmuxOptionDefaultsApplier {
     // A seat on herdr-core has no tmux session or server to configure: `mouse`, `status` and `detach-on-destroy` are
     // tmux built-ins with no hc counterpart, so the hc adapter refuses them by design (hc-identity `unsupported_option`).
     // Applying them anyway made every hc launch report three "option not set" warnings for options that cannot exist.
-    if (this.tmuxAdapter.hostKind === "hc") return [];
+    if (this.host.hostKind() === "hc") return [];
     const warnings: string[] = [];
 
     const mouse = await this.tmuxAdapter.setSessionOption(sessionName, "mouse", "on");

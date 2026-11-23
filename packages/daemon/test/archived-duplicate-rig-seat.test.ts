@@ -19,6 +19,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const RIG = "bodies-in-motion";
 const SEAT = `lead-planner@${RIG}`;
@@ -50,7 +51,7 @@ describe("#174 archived duplicate rig vs the live seat with the same name", () =
     eventBus = new EventBus(db);
     queueRepo = new QueueRepository(db, eventBus, { validateRig: () => true });
     killSession = vi.fn(async () => ({ ok: true as const }));
-    lifecycle = new RigLifecycleService({
+    lifecycle = new RigLifecycleService({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
       tmuxAdapter: { killSession } as unknown as TmuxAdapter,
     });

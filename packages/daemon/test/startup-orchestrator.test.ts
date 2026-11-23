@@ -1,3 +1,4 @@
+import { senderAlias } from "./helpers/sender-alias.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
@@ -25,6 +26,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // The pane is pid 100. A launcher shell (101) runs Claude (102) WITHOUT exec, so the pane's foreground name is a shell.
 const T0 = "Wed Oct 28 08:00:00 2026";
@@ -38,6 +40,7 @@ const PANE_WITHOUT_CLAUDE: NativeProcessRow[] = [PANE_SHELL];
 
 function mockTmux(overrides?: Partial<TmuxAdapter>): TmuxAdapter {
   return {
+    get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: vi.fn(async () => ({ ok: true as const })),
     hasSession: vi.fn(async () => true),
     createSession: vi.fn(async () => ({ ok: true as const })),
@@ -45,6 +48,7 @@ function mockTmux(overrides?: Partial<TmuxAdapter>): TmuxAdapter {
     listSessions: vi.fn(async () => []),
     listWindows: vi.fn(async () => []),
     listPanes: vi.fn(async () => []),
+    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
     sendKeys: vi.fn(async () => ({ ok: true as const })),
     getPaneCommand: vi.fn(async () => "claude"),
     getPanePid: vi.fn(async () => 100),
@@ -122,7 +126,7 @@ describe("StartupOrchestrator", () => {
     const normalized = opts && "sendText" in opts
       ? { tmux: opts as TmuxAdapter }
       : (opts ?? {});
-    return new StartupOrchestrator({ guardedRead: nodeGuardedReadOps,
+    return new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db,
       sessionRegistry,
       eventBus,
@@ -621,6 +625,7 @@ describe("StartupOrchestrator", () => {
     });
 
     const t = mockTmux({
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn(async (target: string, text: string) => {
         callOrder.push(`action:${text}`);
         return { ok: true as const };
@@ -1219,6 +1224,7 @@ describe("StartupOrchestrator", () => {
     // (attempt 1's second action), which fails as before.
     let configureSeen = 0;
     const failTmux = mockTmux({
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: vi.fn(async (_target: string, text: string): Promise<TmuxResult> => {
         if (text === "/configure") {
           configureSeen++;

@@ -26,6 +26,7 @@ import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 /** A status-reporting program on a pty: bracketed paste on, idle at rest, echoes what it is typed, logs its stdin as hex. */
 const STUB = `
@@ -90,7 +91,7 @@ describe.skipIf(!HC)("an unconfirmed send is a row, so a core restart that loses
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT });
     const delivery = new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 1_000 }));
-    const transport = new SessionTransport({
+    const transport = new SessionTransport({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, hcDelivery: delivery,
       sleep: async () => undefined,
       tmuxAdapter: tmuxStub({

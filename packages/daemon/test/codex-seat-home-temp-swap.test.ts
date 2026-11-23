@@ -39,6 +39,7 @@ import { nodeCredentialFileReader } from "../src/adapters/node-credential-file-r
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 /** A tmux host that records the sessions it is asked to create and runs nothing else (the seat-credential-refusal precedent). */
 class CountingTmux extends TmuxAdapter {
@@ -72,7 +73,7 @@ describe("a temp-name swap at a seat home's profile copy stops the launch like a
     const rig = rigRepo.createRig("swap-rig");
     rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
     const tmux = new CountingTmux();
-    const launcher = new NodeLauncher({
+    const launcher = new NodeLauncher({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db), tmuxAdapter: tmux,
       sessionEnv: { OPENRIG_HOME: nodePath.join(dir, "openrig"), CODEX_HOME: codex }, credentialFiles: nodeCredentialFileReader,
     });
@@ -88,7 +89,7 @@ describe("a temp-name swap at a seat home's profile copy stops the launch like a
   it("SuccessorSessionLauncher: seat_credential_refused before the retiree is touched, no replacement started", async () => {
     const db = createFullTestDb();
     const tmux = new CountingTmux();
-    const launcher = new SuccessorSessionLauncher(tmux, new SqliteDiscoveryRepository(db), {
+    const launcher = new SuccessorSessionLauncher(tmux, new SqliteDiscoveryRepository(db), { host: fixedHostEnvironment(),
       credentialFiles: TMP_CREDENTIAL_FILES,
       sessionEnv: { OPENRIG_HOME: nodePath.join(dir, "openrig"), CODEX_HOME: codex },
       seatCwdFault: () => null,

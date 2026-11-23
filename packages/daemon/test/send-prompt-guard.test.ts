@@ -4,6 +4,7 @@
 // guard-required amendment tests (audit all-or-nothing, danger+wait rejection, send-readiness
 // freshness fallback). Detector covered on BOTH the fresh-runtime-hook path and the capture-pane
 // fallback (Codex's sole prompt guard — exact render from qa-codex-approval-render-research-20260627).
+import { senderAlias } from "./helpers/sender-alias.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -18,6 +19,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // The open ship-authorizing AskUserQuestion from the 2026-06-20 incident (highlighted default first).
 const SHIP_PROMPT = [
@@ -46,7 +48,9 @@ const CODEX_APPROVAL = [
 
 function mockTmux(overrides?: Partial<{
   hasSession: (name: string) => Promise<boolean>;
+  sendMessage: (target: string, text: string) => Promise<TmuxResult>;
   sendText: (target: string, text: string) => Promise<TmuxResult>;
+  sendKeystrokes: (target: string, keys: string[]) => Promise<TmuxResult>;
   sendKeys: (target: string, keys: string[]) => Promise<TmuxResult>;
   capturePaneContent: (paneId: string, lines?: number) => Promise<string | null>;
   getPaneCommand: (paneId: string) => Promise<string | null>;
@@ -57,7 +61,9 @@ function mockTmux(overrides?: Partial<{
       (await (overrides?.hasSession ?? (async () => true))(name))
         ? { state: "present" as const }
         : { state: "absent" as const },
+    get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: overrides?.sendText ?? (async () => ({ ok: true as const })),
+    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
     sendKeys: overrides?.sendKeys ?? (async () => ({ ok: true as const })),
     capturePaneContent: overrides?.capturePaneContent ?? (async () => "idle\n❯ "),
     createSession: async () => ({ ok: true as const }),
@@ -110,7 +116,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     now?: () => Date;
     activityEndpointFile?: () => { baseUrl: string; token: string } | null;
   }) {
-    return new SessionTransport({
+    return new SessionTransport({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, tmuxAdapter: tmux, agentActivityStore,
       ...(opts?.withBus === false ? {} : { eventBus }),
       ...(opts?.now ? { now: opts.now } : {}),
@@ -742,7 +748,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
       const { sendText } = spies();
       const base = mockTmux({ capturePaneContent: async () => "xyzzy no prompt here", sendText });
       const tmuxAdapter = (hasSessionEnv ? Object.assign({}, base, { hasSessionEnv }) : base) as unknown as TmuxAdapter;
-      const t = new SessionTransport({ db, rigRepo, sessionRegistry, eventBus, agentActivityStore: store, now: () => now, tmuxAdapter });
+      const t = new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, agentActivityStore: store, now: () => now, tmuxAdapter });
       const r = await t.send("dev-impl@my-rig", "hi");
       expect(r.ok).toBe(true);
       expect(sendText).toHaveBeenCalled();
@@ -847,7 +853,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
       // deliberately NO generation carried ⇒ recorded null ⇒ unverifiable
     });
     const { sendText } = spies();
-    const t = new SessionTransport({
+    const t = new SessionTransport({ host: fixedHostEnvironment(),
       db,
       rigRepo,
       sessionRegistry,

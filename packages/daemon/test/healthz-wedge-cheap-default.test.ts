@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import type { AgentActivity } from "../src/domain/types.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 /**
  * OPR.0.4.3 healthz-wedge amplification fix — proof that attachAgentActivity is
@@ -40,7 +41,7 @@ describe("OPR.0.4.3 healthz-wedge — attachAgentActivity cheap default", () => 
   it("cheap default (no captureFallback): a hook-less seat gets an honest unknown/no_runtime_hook placeholder and NO per-node tmux capture", async () => {
     const counter = { captures: 0 };
     const store = { getLatestForNode: () => null } as never; // no runtime hook
-    const out = (await attachAgentActivity(entries("dev.impl@rig"), {
+    const out = (await attachAgentActivity(entries("dev.impl@rig"), { host: fixedHostEnvironment(),
       tmuxAdapter: mkTmux(counter),
       activityStore: store,
     })) as Array<{ agentActivity: AgentActivity }>;
@@ -55,7 +56,7 @@ describe("OPR.0.4.3 healthz-wedge — attachAgentActivity cheap default", () => 
   it("captureFallback:true: a hook-less seat runs the per-node tmux capture (opt-in freshness via ?full/?refresh)", async () => {
     const counter = { captures: 0 };
     const store = { getLatestForNode: () => null } as never;
-    await attachAgentActivity(entries("dev.impl@rig"), {
+    await attachAgentActivity(entries("dev.impl@rig"), { host: fixedHostEnvironment(),
       tmuxAdapter: mkTmux(counter),
       activityStore: store,
       captureFallback: true,
@@ -74,11 +75,11 @@ describe("OPR.0.4.3 healthz-wedge — attachAgentActivity cheap default", () => 
     };
     const store = { getLatestForNode: () => hook } as never;
 
-    const cheap = (await attachAgentActivity(entries("s@rig"), {
+    const cheap = (await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
       tmuxAdapter: mkTmux(counter),
       activityStore: store,
     })) as Array<{ agentActivity: AgentActivity }>;
-    const full = (await attachAgentActivity(entries("s@rig"), {
+    const full = (await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
       tmuxAdapter: mkTmux(counter),
       activityStore: store,
       captureFallback: true,

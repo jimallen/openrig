@@ -3,6 +3,7 @@ import { probeSessionActivity } from "../src/domain/session-transport.js";
 import type { SessionProbe, TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ObservationInput } from "../src/domain/capture-observer.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // Leaf-only regression: no test-app, startup, DB, terminal or provider effects.
 describe("P2 probe capture uses its entry context", () => {
@@ -25,7 +26,7 @@ describe("P2 probe capture uses its entry context", () => {
       } as unknown as TmuxAdapter;
       const input: Parameters<typeof probeSessionActivity>[0] = {
         sessionName: "original@rig", runtime: "codex", attachmentType: "tmux", now: new Date(0),
-        tmuxAdapter: originalAdapter,
+        tmuxAdapter: originalAdapter, host: fixedHostEnvironment(),
         captureObserver: enabled ? { record: (r) => { observations.push(r); } } : undefined,
         binding: { nodeId: mintNodeId("n-original"), occupant: "o-original", pane: "%7" },
       };

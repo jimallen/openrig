@@ -20,6 +20,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const SEAT = "dev-pda@my-rig";
 // The review's frame F1, verbatim from its probe: a runner pane whose last reply ends in a question. The
@@ -66,7 +67,7 @@ describe("pda L0: runner send readiness at the SessionTransport seam", () => {
     const adapter = {
       hasSession: async () => true,
       probeSession: async () => ({ state: "present" as const }),
-      sendText, sendKeys,
+      sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys,
       capturePaneContent: async () => opts.pane ?? F1_FRAME,
       createSession: async () => ({ ok: true as const }),
       killSession: async () => ({ ok: true as const }),
@@ -88,7 +89,7 @@ describe("pda L0: runner send readiness at the SessionTransport seam", () => {
     // A bare ask is wrapped as a pda source. A built source is passed as is: it is callable too, so test for
     // `runtimes`, not for a function (battery R5 survived while this re-wrapped every source as pda-only).
     const runnerSendReadiness = dep === undefined ? undefined : "runtimes" in dep ? dep : source(dep);
-    return new SessionTransport({
+    return new SessionTransport({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, tmuxAdapter: adapter, agentActivityStore, eventBus,
       waitForIdlePollMs: 1,
       ...(runnerSendReadiness ? { runnerSendReadiness } : {}),

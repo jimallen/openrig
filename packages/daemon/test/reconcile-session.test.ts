@@ -18,6 +18,7 @@ import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 /** Fully-instrumented tmux adapter: records every call by method name. */
 function spyTmux(overrides?: Partial<Record<string, unknown>>) {
@@ -168,7 +169,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
 
     expect(result.ok).toBe(true);
     expect(local.sessionRegistry.getBindingForNode(node.id)?.tmuxPane).toBe("%refreshed");
-    await new SeatIdentityReconciler({ db: localDb, tmux: spy.adapter }).reconcileAll();
+    await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db: localDb, tmux: spy.adapter }).reconcileAll();
     const verdict = new SeatIdentityStore(localDb).getForNode(node.id);
     expect(verdict?.verdict).toBe("verified");
     expect(verdict?.evidence.registeredPane).toBe("%refreshed");

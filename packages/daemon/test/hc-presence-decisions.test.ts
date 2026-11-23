@@ -19,6 +19,10 @@ import { HcClient } from "../src/adapters/hc-client.js";
 import { TmuxAdapter, type SessionProbe, type TmuxPane } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
+
+/** The host environment a seat host of that kind answers as (the adapter's own kind is what startup hands the domain). */
+const hostOf = (adapter: TmuxAdapter) => fixedHostEnvironment({ hostKind: adapter.hostKind });
 
 function refuse(): never { throw new Error("stand-in: no exec"); }
 
@@ -39,14 +43,14 @@ const DARK: SessionProbe = { state: "transport_unavailable", cause: "hc core not
 
 describe("probePresence", () => {
   it("reads an unreachable hc core as unknown, never absent", async () => {
-    await expect(probePresence(new ScriptedHost("hc", DARK), "s@r")).resolves.toBe("unknown");
+    await expect(probePresence(new ScriptedHost("hc", DARK), fixedHostEnvironment({ hostKind: "hc" }), "s@r")).resolves.toBe("unknown");
   });
   it("keeps tmux's no-server answer as absent (no session can be live then)", async () => {
-    await expect(probePresence(new ScriptedHost("tmux", DARK), "s@r")).resolves.toBe("absent");
+    await expect(probePresence(new ScriptedHost("tmux", DARK), fixedHostEnvironment({ hostKind: "tmux" }), "s@r")).resolves.toBe("absent");
   });
   it.each(["tmux", "hc"] as const)("%s: present is present, absent is absent", async (kind) => {
-    await expect(probePresence(new ScriptedHost(kind, { state: "present" }), "s@r")).resolves.toBe("present");
-    await expect(probePresence(new ScriptedHost(kind, { state: "absent" }), "s@r")).resolves.toBe("absent");
+    await expect(probePresence(new ScriptedHost(kind, { state: "present" }), fixedHostEnvironment({ hostKind: kind }), "s@r")).resolves.toBe("present");
+    await expect(probePresence(new ScriptedHost(kind, { state: "absent" }), fixedHostEnvironment({ hostKind: kind }), "s@r")).resolves.toBe("absent");
   });
 });
 
@@ -54,8 +58,8 @@ describe("the real hc adapter aimed at a socket nobody listens on", () => {
   const adapter = new HcAdapter(new HcClient("/nonexistent/hc-core.sock"));
   it("probeSession says transport_unavailable, and the decision readings are unknown and unreadable, never absent and dead", async () => {
     expect(await adapter.probeSession("seat@rig")).toMatchObject({ state: "transport_unavailable" });
-    expect(await probePresence(adapter, "seat@rig")).toBe("unknown");
-    expect(await classifySessionLiveness(adapter, "seat@rig")).toBe("unreadable");
+    expect(await probePresence(adapter, hostOf(adapter), "seat@rig")).toBe("unknown");
+    expect(await classifySessionLiveness(adapter, hostOf(adapter), "seat@rig")).toBe("unreadable");
     // The collapsed view is what read as gone before: still false, which is why the decision sites no longer ask it.
     expect(await adapter.hasSession("seat@rig")).toBe(false);
   });
@@ -74,7 +78,7 @@ describe("SessionReconciler.reconcileSession (rig reconcile-session)", () => {
     registry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: "dev-impl@hc-rig", terminalAddress: "t3" });
     return { rigId: rig.id, nodeId: node.id };
   }
-  const reconcile = (host: TmuxAdapter, rigId: string) => new SessionReconciler({ db, rigRepo, sessionRegistry: registry, eventBus: new EventBus(db), tmuxAdapter: host })
+  const reconcile = (host: TmuxAdapter, rigId: string) => new SessionReconciler({ db, rigRepo, sessionRegistry: registry, eventBus: new EventBus(db), tmuxAdapter: host, host: hostOf(host) })
     .reconcileSession({ sessionName: "dev-impl@hc-rig", rigId: mintRigId(rigId), logicalId: mintLogicalId("dev.impl") });
   const rowCount = (table: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
 
@@ -102,7 +106,7 @@ describe("SessionReconciler.reconcileSession (rig reconcile-session)", () => {
 });
 
 describe("probeSessionActivity", () => {
-  const activity = (host: TmuxAdapter) => probeSessionActivity({ sessionName: "dev-impl@hc-rig", runtime: "codex", attachmentType: "hc", tmuxAdapter: host });
+  const activity = (host: TmuxAdapter) => probeSessionActivity({ sessionName: "dev-impl@hc-rig", runtime: "codex", attachmentType: "hc", tmuxAdapter: host, host: hostOf(host) });
 
   it("a core that does not answer is tmux_unavailable, never session_missing", async () => {
     expect(await activity(new ScriptedHost("hc", DARK))).toMatchObject({ state: "unknown", reason: "tmux_unavailable" });

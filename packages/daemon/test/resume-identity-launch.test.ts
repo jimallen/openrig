@@ -19,6 +19,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 type Launched = Awaited<ReturnType<RuntimeAdapter["launchHarness"]>>;
 const LAUNCHED: Launched = { ok: true, resumeType: "codex_id" };
@@ -52,7 +53,7 @@ describe("workspaces-sl1: a launch's own conversation id, reported while it laun
       launchHarness: (): Promise<Launched> => { const launch = onLaunch; onLaunch = () => Promise.resolve(LAUNCHED); return launch(); },
       checkReady: () => Promise.resolve({ ready: true }),
     });
-    return new SeatHandoverService({ credentialFiles: TMP_CREDENTIAL_FILES,
+    return new SeatHandoverService({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       db, rigRepo: built.rigRepo, sessionRegistry: built.sessionRegistry, discoveryRepo: built.discoveryRepo, eventBus: built.eventBus,
       tmuxAdapter, now: () => new Date("2026-04-24T18:30:00.000Z"), newSuccessorId: () => "01SUCCID0", seatCwdFault: () => null,
       runtimeAdapters: { codex },
@@ -191,7 +192,7 @@ describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launc
       launchHarness: (): Promise<Launched> => { const launch = onLaunch; onLaunch = () => Promise.resolve(LAUNCHED); return launch(); },
       checkReady: () => Promise.resolve({ ready: true }),
     });
-    return new SeatHandoverService({ credentialFiles: TMP_CREDENTIAL_FILES,
+    return new SeatHandoverService({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       db, rigRepo: built.rigRepo, sessionRegistry: built.sessionRegistry, discoveryRepo: built.discoveryRepo, eventBus: built.eventBus,
       tmuxAdapter, now: () => new Date("2026-04-24T18:30:00.000Z"), newSuccessorId: () => "01SUCCID0", seatCwdFault: () => null,
       runtimeAdapters: { codex },
@@ -349,11 +350,11 @@ describe("workspaces-sl1: node-launcher holds its launch's id the same way", () 
     const tmux = Object.assign(mockTmuxAdapter(), { createSession });
     box.built = createTestApp(db, { activityHookToken: "tok", tmux });
     // The applier runs after the session is made and before the registration: a rejection there throws out of launchNode.
-    const tmuxOptionDefaults = new TmuxOptionDefaultsApplier({ tmuxAdapter: tmux });
+    const tmuxOptionDefaults = new TmuxOptionDefaultsApplier({ host: fixedHostEnvironment(), tmuxAdapter: tmux });
     if (fail === "tmux option defaults") {
       vi.spyOn(tmuxOptionDefaults, "applyToFreshSession").mockImplementation(() => Promise.reject(new Error("synthetic tmux option defaults exception")));
     }
-    const launcher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo: box.built.rigRepo, sessionRegistry: box.built.sessionRegistry,
+    const launcher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo: box.built.rigRepo, sessionRegistry: box.built.sessionRegistry,
       eventBus: box.built.eventBus, tmuxAdapter: tmux, tmuxOptionDefaults });
     const rig = box.built.rigRepo.createRig("nl-rig");
     const node = box.built.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: tmpdir() });

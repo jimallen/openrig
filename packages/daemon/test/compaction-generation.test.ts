@@ -1,3 +1,4 @@
+import { senderAlias } from "./helpers/sender-alias.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { mkdtempSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -20,6 +21,7 @@ import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const seat = "writer@test-rig", node = "test-node";
 const input = { sessionName: seat, runtime: "claude-code", usedPercentage: 90 };
@@ -64,10 +66,12 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
     listPanes: vi.fn(async () => [{ id: "%1" }]),
     getPaneCommand: vi.fn(async () => "claude"),
     setSessionOption: vi.fn(async () => ({ ok: true })),
+    get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: vi.fn(async (_: string, text: string) => { writes.push(text); return { ok: true }; }),
+    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
     sendKeys: vi.fn(async (_: string, k: string[]) => { keys.push(k); return { ok: true }; }),
   };
-  const transport = new SessionTransport({
+  const transport = new SessionTransport({ host: fixedHostEnvironment(),
     db, rigRepo, sessionRegistry: registry, tmuxAdapter: tmux,
     sleep: async ms => { clock += ms; }, now: () => new Date(clock), waitForIdlePollMs: 5,
   });
@@ -83,7 +87,7 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
     sleep: async ms => { clock += ms; await onSleep?.(); },
     resolveOccupantGeneration: s => primaryMiss ? null : registry.currentOccupantGenerationForSession(s),
   });
-  const claim = new SessionReconciler({ db, rigRepo, sessionRegistry: registry,
+  const claim = new SessionReconciler({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: registry,
     eventBus: new EventBus(db), tmuxAdapter: tmux });
   const app = new Hono();
   app.use("*", async (c, next) => {

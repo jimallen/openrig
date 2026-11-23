@@ -2,6 +2,7 @@
 // marker and generation; if the launched process's own first hook is missed, the child's hook must still
 // not rotate the seat's identity. Control: the parent's hook delivered first.
 
+import { senderAlias } from "./helpers/sender-alias.js";
 import { describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { spawnSync } from "node:child_process";
@@ -23,6 +24,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const T1 = "00000000-0000-4000-8000-000000001080";
 const T2 = "00000000-0000-4000-8000-000000001081";
@@ -83,9 +85,10 @@ describe("resume launch marker binds the reporting process", () => {
         getPanePid: vi.fn(async () => 100), getPaneCommand: vi.fn(async () => "bash"),
         hasSession: vi.fn(async () => true), probeSession: vi.fn(async () => ({ state: "present" })),
         capturePaneContent: vi.fn(async () => "Claude Code\n❯"),
-        sendText: vi.fn(async () => ({ ok: true })), sendKeys: vi.fn(async () => ({ ok: true })),
+        get sendMessage() { return senderAlias(this, "sendText"); },
+        sendText: vi.fn(async () => ({ ok: true })), get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: vi.fn(async () => ({ ok: true })),
       } as unknown as TmuxAdapter;
-      await new SeatIdentityReconciler({ db, tmux, listProcesses }).reconcileAll();
+      await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
       const identity = new SeatIdentityStore(db).getForNode(node.id);
       // Exercise the public recovery route from its own recorded mismatch,
       // rather than erase that attention class with the preceding polling probe.
@@ -96,7 +99,7 @@ describe("resume launch marker binds the reporting process", () => {
       admin.route("/api/sessions", sessionAdminRoutes);
       const cleared = await admin.request(`/api/sessions/${encodeURIComponent(name)}/clear-attention`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer fixture" }, body: "{}" });
       const clearBody = await cleared.json();
-      const sent = await new SessionTransport({ db, rigRepo, sessionRegistry: registry, eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} }).send(name, "offline review");
+      const sent = await new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: registry, eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} }).send(name, "offline review");
       const stored = db.prepare("SELECT resume_token, resume_launch_token, resume_rotated_from, startup_status FROM sessions WHERE id = ?").get(session.id);
       expect.soft(stored).toMatchObject({ resume_rotated_from: null });
       expect.soft(identity?.verdict).toBe("mismatch");

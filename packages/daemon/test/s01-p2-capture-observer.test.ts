@@ -1,3 +1,4 @@
+import { senderAlias } from "./helpers/sender-alias.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -21,6 +22,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 /**
  * 0.6.0 S01/S02 P2 — read-only capture observer.
@@ -37,10 +39,12 @@ function terminal(opts?: { capture?: Capture; sendText?: (t: string, text: strin
   const adapter = {
     hasSession: async () => true,
     probeSession: async () => ({ state: "present" as const }),
+    get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: async (t: string, text: string) => {
       calls.sendText.push(text);
       return opts?.sendText ? opts.sendText(t, text) : { ok: true as const };
     },
+    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
     sendKeys: async () => { calls.sendKeys++; return { ok: true as const }; },
     capturePaneContent: async (t: string, lines?: number) => {
       calls.capture++;
@@ -73,7 +77,7 @@ describe("S01/S02 P2 capture observer", () => {
   }
 
   function transport(adapter: TmuxAdapter, captureObserver?: CaptureObserverSink) {
-    return new SessionTransport({ db, rigRepo, sessionRegistry: sessions, tmuxAdapter: adapter, now, sleep: async () => {}, captureObserver });
+    return new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: sessions, tmuxAdapter: adapter, now, sleep: async () => {}, captureObserver });
   }
 
   async function drainAll(o: CaptureObserver): Promise<Observation[]> {
@@ -324,7 +328,7 @@ describe("S01/S02 P2 capture observer", () => {
       const t = terminal();
       t.adapter.probeSession = () => new Promise<SessionProbe>((r) => { release = () => r({ state: "present" }); });
       const binding = { nodeId: mintNodeId("original"), occupant: "original-occupant", pane: "%7" };
-      const pending = probeSessionActivity({ sessionName: "s@r", runtime: "codex", attachmentType: "tmux", tmuxAdapter: t.adapter, captureObserver: o, binding });
+      const pending = probeSessionActivity({ host: fixedHostEnvironment(), sessionName: "s@r", runtime: "codex", attachmentType: "tmux", tmuxAdapter: t.adapter, captureObserver: o, binding });
       binding.nodeId = mintNodeId("successor"); binding.occupant = "successor-occupant"; binding.pane = "%99";
       release();
       await pending;
@@ -334,7 +338,7 @@ describe("S01/S02 P2 capture observer", () => {
     it("records captured, null and thrown captures with the classification verdict", async () => {
       const o = new CaptureObserver();
       const probe = (capture: Capture) =>
-        probeSessionActivity({ sessionName: "s@r", runtime: "codex", attachmentType: "tmux", tmuxAdapter: terminal({ capture }).adapter, captureObserver: o });
+        probeSessionActivity({ host: fixedHostEnvironment(), sessionName: "s@r", runtime: "codex", attachmentType: "tmux", tmuxAdapter: terminal({ capture }).adapter, captureObserver: o });
       const idle = await probe(async () => "x\n❯ ");
       await probe(async () => null);
       const failed = await probe(async () => { throw new Error("gone"); });
@@ -347,8 +351,8 @@ describe("S01/S02 P2 capture observer", () => {
 
     it("with no observer the probe result is unchanged", async () => {
       const args = { sessionName: "s@r", runtime: "codex", attachmentType: "tmux" as const, now: new Date(0) };
-      const plain = await probeSessionActivity({ ...args, tmuxAdapter: terminal().adapter });
-      const observed = await probeSessionActivity({ ...args, tmuxAdapter: terminal().adapter, captureObserver: { record: () => { throw new Error("x"); } } });
+      const plain = await probeSessionActivity({ host: fixedHostEnvironment(), ...args, tmuxAdapter: terminal().adapter });
+      const observed = await probeSessionActivity({ host: fixedHostEnvironment(), ...args, tmuxAdapter: terminal().adapter, captureObserver: { record: () => { throw new Error("x"); } } });
       expect(observed).toEqual(plain);
     });
   });

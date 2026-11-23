@@ -31,11 +31,11 @@ import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import { describeAmbiguousSessionName, distinctRigIds, findSessionNameMatches } from "./session-name-matches.js";
 import { claudeResumeRotation, type SessionRegistry } from "./session-registry.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
+import type { PaneObservation, SeatDelivery, SessionControl, SessionLifecycle } from "./seat-terminal.js";
+import type { HostEnvironment } from "./host-environment.js";
 import { PASTE_ECHOING_RUNTIMES, startsLikeCommand, type HcDeliveryOutcome, type HcPendingSend } from "./hc-delivery-outcome.js";
 import { probePresence } from "./session-liveness.js";
 import { carriesDeliveryToken, deliveryKeyOf, deliveryTokenFor, withDeliveryToken } from "./hc-delivery-token.js";
-import type { DialogInput } from "../adapters/hc-dialog-input.js";
 import { decisionView, latestHookWaitsOnPerson, type AgentActivityStore } from "./agent-activity-store.js";
 import { deriveSeatPosture, refineSeatPosture, type SeatPosture, type SeatTerminalStatusReader } from "./seat-posture.js";
 import { findLatestSessionNameMatch, isNodeInArchivedRig } from "./latest-session-name-match.js";
@@ -57,7 +57,7 @@ import { setOff, shellWord } from "./active-occupant.js";
 import type { LogicalId } from "./logical-id.js";
 import type { NodeId } from "./node-id.js";
 import { RigId } from "./rig-id.js";
-import type { SessionName } from "./session-name.js";
+import { sessionName as mintSessionName, type SessionName } from "./session-name.js";
 
 // OPR.0.4.1.10 — send-readiness freshness. The runtime-hook store keeps a 5min freshness for activity
 // DISPLAY, but "safe to send NOW" needs a tight window: a stale "idle" read must not authorize a send
@@ -561,11 +561,16 @@ export function detectBackgroundJobs(paneContent: string): BackgroundJobs | null
   return null;
 }
 
+/** What sending to a seat and reading it back asks of the terminal: the delivery guard and hand-off, the panes and what they print, whether the session lives, and its environment. */
+export type SessionTransportTerminal = SeatDelivery & PaneObservation & Pick<SessionLifecycle, "probeSession"> & Pick<SessionControl, "hasSessionEnv">;
+
 export async function probeSessionActivity(input: {
   sessionName: string | null;
   runtime: string | null;
   attachmentType: BindingAttachmentType | null | undefined;
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: SessionTransportTerminal;
+  /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
+  host: Pick<HostEnvironment, "hostKind">;
   now?: Date;
   /** S01/S02 P2: optional read-only observer of the capture this probe already takes. */
   captureObserver?: CaptureObserverSink;
@@ -575,7 +580,7 @@ export async function probeSessionActivity(input: {
 }): Promise<AgentActivity> {
   // Capture routing and observation labels must share the entry context. The
   // caller may reuse/mutate its input while hasSession is pending.
-  const { sessionName, runtime, attachmentType, tmuxAdapter, now, captureObserver, binding } = input;
+  const { sessionName, runtime, attachmentType, tmuxAdapter, host, now, captureObserver, binding } = input;
   const sampledAt = (now ?? new Date()).toISOString();
   // P2: attempt identity frozen at entry, before any await. Early returns below
   // take no capture and are not observed.
@@ -645,7 +650,7 @@ export async function probeSessionActivity(input: {
 
   try {
     // The classified probe: an unreachable host is `tmux_unavailable` below, never a session that is missing (OF-177).
-    const presence = await probePresence(tmuxAdapter, sessionName);
+    const presence = await probePresence(tmuxAdapter, host, sessionName);
     if (presence === "unknown") throw new Error("the seat host did not answer");
     if (presence === "absent") {
       return {
@@ -1190,7 +1195,9 @@ interface SessionTransportDeps {
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: SessionTransportTerminal;
+  /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
+  host: Pick<HostEnvironment, "hostKind">;
   agentActivityStore?: AgentActivityStore;
   /** Native comms step 3: when present, eligible daemon/agent messages to Claude seats go to the seat's inbox socket. */
   nativeInbox?: ClaudeNativeInbox;
@@ -1319,7 +1326,8 @@ export class SessionTransport {
   readonly db: Database.Database;
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
-  private tmuxAdapter: TmuxAdapter;
+  private tmuxAdapter: SessionTransportTerminal;
+  private host: Pick<HostEnvironment, "hostKind">;
   private agentActivityStore?: AgentActivityStore;
   private nativeInbox?: ClaudeNativeInbox;
   private eventBus?: EventBus;
@@ -1341,6 +1349,7 @@ export class SessionTransport {
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
     this.tmuxAdapter = deps.tmuxAdapter;
+    this.host = deps.host;
     this.agentActivityStore = deps.agentActivityStore;
     this.nativeInbox = deps.nativeInbox;
     this.eventBus = deps.eventBus;
@@ -2238,7 +2247,7 @@ export class SessionTransport {
       if (targetFailure) return targetFailure;
       const submitResult = await this.runStage(
         "session_transport.submit",
-        () => this.tmuxAdapter.sendKeys(sessionName, ["Enter"]),
+        () => this.tmuxAdapter.sendKeystrokes(sessionName, ["Enter"]),
         (result) => result.ok ? "ok" : "failed",
       );
       if (!submitResult.ok) {
@@ -2549,8 +2558,8 @@ export class SessionTransport {
         "session_transport.send_text",
         () => {
           opts?.beforeWrite?.();
-          if (promptOverride) return this.blockedAwareInput().sendText(sessionName, text, opts?.beforeWrite, { bracketed: false, blocked: "allow" });
-          return opts?.beforeWrite ? this.tmuxAdapter.sendText(sessionName, text, opts.beforeWrite) : this.tmuxAdapter.sendText(sessionName, text);
+          if (promptOverride) return this.tmuxAdapter.sendMessage(sessionName, text, opts?.beforeWrite, { bracketed: false, blocked: "allow" });
+          return opts?.beforeWrite ? this.tmuxAdapter.sendMessage(sessionName, text, opts.beforeWrite) : this.tmuxAdapter.sendMessage(sessionName, text);
         },
         (result) => result.ok ? "ok" : "failed",
       );
@@ -2584,8 +2593,8 @@ export class SessionTransport {
       // 5. Submit (Enter)
       const submitResult = await this.runStage(
         "session_transport.submit",
-        () => { opts?.beforeWrite?.(); return promptOverride ? this.blockedAwareInput().sendKeys(sessionName, ["Enter"], opts?.beforeWrite, { blocked: "allow" })
-          : opts?.beforeWrite ? this.tmuxAdapter.sendKeys(sessionName, ["Enter"], opts.beforeWrite) : this.tmuxAdapter.sendKeys(sessionName, ["Enter"]); },
+        () => { opts?.beforeWrite?.(); return promptOverride ? this.tmuxAdapter.sendKeystrokes(sessionName, ["Enter"], opts?.beforeWrite, { blocked: "allow" })
+          : opts?.beforeWrite ? this.tmuxAdapter.sendKeystrokes(sessionName, ["Enter"], opts.beforeWrite) : this.tmuxAdapter.sendKeystrokes(sessionName, ["Enter"]); },
         (result) => result.ok ? "ok" : "failed",
       );
       if (!submitResult.ok) {
@@ -2642,11 +2651,6 @@ export class SessionTransport {
     }
 
     return observe({ ok: true, sessionName, ...hcPath, ...interaction, ...(sendAdvisory ? { warning: sendAdvisory } : {}), ...(waitMode ? { sent: true, ...waitEvidence } : {}) });
-  }
-
-  /** The tmux adapter as the callers that answer a dialog use it (see DialogInput): `blocked: "allow"` is for them. */
-  private blockedAwareInput(): DialogInput {
-    return this.tmuxAdapter;
   }
 
   private runStage<T>(
@@ -2939,6 +2943,7 @@ export class SessionTransport {
           runtime: input.runtime,
           attachmentType: input.attachmentType as BindingAttachmentType | null | undefined,
           tmuxAdapter: this.tmuxAdapter,
+          host: this.host,
           now,
           captureObserver: this.captureObserver,
           binding: input.binding,
@@ -2955,6 +2960,7 @@ export class SessionTransport {
       runtime: input.runtime,
       attachmentType: input.attachmentType as BindingAttachmentType | null | undefined,
       tmuxAdapter: this.tmuxAdapter,
+      host: this.host,
       now,
       captureObserver: this.captureObserver,
       binding: input.binding,
@@ -3019,7 +3025,7 @@ export class SessionTransport {
         let unknown = false;
         for (const name of names) {
           try {
-            const present = await this.tmuxAdapter.hasSessionEnv(sessionName, name);
+            const present = await this.tmuxAdapter.hasSessionEnv(mintSessionName(sessionName), name);
             if (present === true) return true;
             if (present === null) unknown = true;
           } catch {

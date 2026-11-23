@@ -27,6 +27,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const seat = "worker@fixture";
 const registry = { ok: true as const, entities: [{
@@ -499,7 +500,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     const tmuxAdapter = { hasSession: async () => true, probeSession: async () => ({ state: "present" }),
       capturePaneContent: async () => "› 1. Yes, continue\n  2. No, cancel", getPaneCommand: async () => null,
       sendText, sendKeys } as unknown as TmuxAdapter;
-    const transport = new SessionTransport({ db, rigRepo, sessionRegistry: sessions, tmuxAdapter });
+    const transport = new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: sessions, tmuxAdapter });
     expect(await transport.send(seat, "wake")).toMatchObject({ ok: false, reason: "target_needs_input" });
     expect(sendText).not.toHaveBeenCalled(); expect(sendKeys).not.toHaveBeenCalled();
   });

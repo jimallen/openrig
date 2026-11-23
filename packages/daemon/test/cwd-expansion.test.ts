@@ -16,6 +16,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RigSpecPodMember } from "../src/domain/types.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 describe("expandCwd", () => {
   const env = { WORK: "/srv/work", NAME: "proj" };
@@ -156,7 +157,7 @@ describe("cwd resolution: an existing literal path wins, otherwise the expansion
       migrate(db, [coreSchema, bindingsSessionsSchema, nodeSpecFieldsSchema, rigArchiveSchema]);
       try {
         const tmuxAdapter = { hasSession: async () => false } as unknown as TmuxAdapter;
-        const pf = new RigSpecPreflight({ rigRepo: new RigRepository(db), tmuxAdapter, exec: async () => "" });
+        const pf = new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo: new RigRepository(db), tmuxAdapter, exec: async () => "" });
         const result = await pf.check({ schemaVersion: 1, name: "r99", version: "1.0.0", nodes: [{ id: "worker", runtime: "claude-code", cwd }], edges: [] });
         return result.errors.filter((e) => e.includes("cwd"));
       } finally { db.close(); }

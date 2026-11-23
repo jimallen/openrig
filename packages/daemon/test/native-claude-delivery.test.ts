@@ -1,3 +1,4 @@
+import { senderAlias } from "./helpers/sender-alias.js";
 import { it, expect } from "vitest";
 import { verifyClaudePaneProcess } from "../src/domain/native-process-lineage.js";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -10,6 +11,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const token = "00000000-0000-4000-8000-000000000197";
 const startedAt = "Thu Oct  1 11:00:00 2026";
@@ -115,16 +117,18 @@ it.each(modes)("selector and ordinary transport: %s", async (mode) => {
         return mode === "onboarding" ? "Do you trust the files in this folder?\n❯ 1. Yes, I trust this folder\n  2. No, exit"
           : bare ? "admin@fixture ~ % " : autoScreen;
       },
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: async () => {
         calls.push("text");
         if (mode === "changed-after-paste") sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%2" });
         return { ok: true };
       },
+      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: async () => { calls.push("enter"); return { ok: true }; },
     } as unknown as TmuxAdapter;
     const observation = await verifyClaudePaneProcess({ target: "%1", tmux, listProcesses, expectedToken: token });
     reads = 0; // Each consumer starts its own observation sequence.
-    const transport = new SessionTransport({ db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
+    const transport = new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
     const sent = await transport.send(name, "harmless fixture message");
     const expectedSend = [
       "npm-name", "versioned", "pane-command-unavailable", "unknown-both", "versioned-direct-pane",

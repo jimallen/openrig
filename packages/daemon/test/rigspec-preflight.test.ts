@@ -1,3 +1,5 @@
+import { senderAlias } from "./helpers/sender-alias.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import nodePath from "node:path";
 import os from "node:os";
@@ -31,7 +33,9 @@ function mockTmux(sessionExists: Record<string, boolean> = {}): TmuxAdapter {
     listPanes: async () => [],
     createSession: async () => ({ ok: true as const }),
     killSession: async () => ({ ok: true as const }),
+    get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: async () => ({ ok: true as const }),
+    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
     sendKeys: async () => ({ ok: true as const }),
   } as unknown as TmuxAdapter;
 }
@@ -62,10 +66,11 @@ describe("RigSpecPreflight", () => {
     db.close();
   });
 
-  function createPreflight(opts?: { tmux?: TmuxAdapter; exec?: ExecFn }) {
+  function createPreflight(opts?: { tmux?: TmuxAdapter; hostKind?: "tmux" | "hc"; exec?: ExecFn }) {
     return new RigSpecPreflight({
       rigRepo,
       tmuxAdapter: opts?.tmux ?? mockTmux(),
+      host: fixedHostEnvironment({ hostKind: opts?.hostKind ?? "tmux" }),
       exec: opts?.exec ?? (async () => ""),
     });
   }
@@ -102,16 +107,16 @@ describe("RigSpecPreflight", () => {
   });
 
   it("a seat host that does not answer is NOT 'no such session': preflight refuses to say the name is free (OF-177)", async () => {
-    const dark = Object.assign(mockTmux(), { hostKind: "hc" as const, probeSession: async () => ({ state: "transport_unavailable" as const, cause: "hc core not reachable" }) });
-    const result = await createPreflight({ tmux: dark }).check(validSpec());
+    const dark = Object.assign(mockTmux(), { probeSession: async () => ({ state: "transport_unavailable" as const, cause: "hc core not reachable" }) });
+    const result = await createPreflight({ tmux: dark, hostKind: "hc" }).check(validSpec());
     expect(result.ready).toBe(false);
     expect(result.errors.some((e) => e.includes("r99-worker") && e.includes("did not answer"))).toBe(true);
     expect(result.errors.some((e) => /^tmux session '.*' already exists for node/.test(e))).toBe(false);
   });
 
   it("control: the same host answering 'absent' lets the name through", async () => {
-    const live = Object.assign(mockTmux(), { hostKind: "hc" as const, probeSession: async () => ({ state: "absent" as const }) });
-    const result = await createPreflight({ tmux: live }).check(validSpec());
+    const live = Object.assign(mockTmux(), { probeSession: async () => ({ state: "absent" as const }) });
+    const result = await createPreflight({ tmux: live, hostKind: "hc" }).check(validSpec());
     expect(result.errors).toEqual([]);
   });
 

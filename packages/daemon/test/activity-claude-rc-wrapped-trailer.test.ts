@@ -22,6 +22,7 @@ import { classifyPaneActivity, detectBackgroundJobs } from "../src/domain/sessio
 import type { AgentActivity } from "../src/domain/types.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
 const COS_TAIL = fixture("of35-exec-cos-pane-tail.txt");
@@ -256,7 +257,7 @@ function harness(pane: string) {
   const structural = new SeatStructuralActivityService({ capturePaneContent: async () => state.pane }, () => new Date(state.clock));
   // Both enrichers exactly as the routes compose them.
   const enrich = async (hookRow: AgentActivity | null) => {
-    const withA = (await attachAgentActivity([entry] as never, {
+    const withA = (await attachAgentActivity([entry] as never, { host: fixedHostEnvironment(),
       tmuxAdapter: { hasSession: async () => true, getPaneCommand: async () => "claude", capturePaneContent: async () => { throw new Error("capture-free"); } } as never,
       activityStore: { getLatestForNode: () => hookRow } as never,
       structuralActivity: structural,

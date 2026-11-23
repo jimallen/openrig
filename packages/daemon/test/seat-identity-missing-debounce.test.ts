@@ -3,6 +3,7 @@
 // reported a `seat.lost` (critical if messages wait) that cleared by itself. The reconciler now records a missing session only when two polls in a row read it:
 // the first such read leaves the previous verdict standing. A crash is reported one poll later; it is never missed.
 // Production entrypoint: startup.ts constructs the reconciler over the hc host and starts its 5 s timer; seat-lost-health.ts reads the verdict it records.
+import { hostOfAdapter } from "./helpers/host-environment.js";
 import { afterEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -45,7 +46,7 @@ function fixture(seatNames = [A]) {
     },
   }));
   let tick = 0;
-  const rec = new SeatIdentityReconciler({ db, tmux: host, now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)) });
+  const rec = new SeatIdentityReconciler({ db, tmux: host, host: hostOfAdapter(host), now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)) });
   const store = new SeatIdentityStore(db);
   const reason = (node: string) => store.getForNode(mintNodeId(node))?.reason ?? "(no verdict)";
   const lost = () => new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(db), waiting: () => null, now: () => new Date("2026-11-04T13:00:00Z") }).read().flatMap((o) => (o.kind === "seat-lost" ? [o.sessionName] : []));

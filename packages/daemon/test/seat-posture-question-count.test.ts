@@ -21,6 +21,7 @@ import { activityRoutes } from "../src/routes/activity.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -63,7 +64,7 @@ function seat() {
     ports.recordAsking({ nodeId: node.id, sessionName: mintSessionName(SEAT), runtime: "claude-code" }, null, new Date(T0 + ms).toISOString(), q ? questionKeyOf({ questions: questionsOf(q) }) : null);
   const posture = async (ms: number) => (await attachAgentActivity(
     [{ canonicalSessionName: SEAT, runtime: "claude-code", attachmentType: "hc", logicalId: "impl", sessionStatus: "running" }] as never,
-    { tmuxAdapter: {} as never, activityStore: store, now: new Date(T0 + ms) },
+    { host: fixedHostEnvironment(), tmuxAdapter: {} as never, activityStore: store, now: new Date(T0 + ms) },
   ))[0]!.seatPosture!;
   const stillAsking = () => ports.stillAsking(node.id, null);
   return { store, nodeId: node.id, hook, prompt, start, ask, end, holdRecords, posture, stillAsking };

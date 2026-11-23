@@ -1,3 +1,4 @@
+import { hostOfAdapter } from "./helpers/host-environment.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, afterAll } from "vitest";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
@@ -110,7 +111,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       };
       const service = new SeatHandoverService({ credentialFiles: TMP_CREDENTIAL_FILES,
         db, rigRepo, sessionRegistry, discoveryRepo, eventBus,
-        tmuxAdapter: adapter(), runtimeAdapters: { codex: marker as any },
+        tmuxAdapter: adapter(), host: hostOfAdapter(adapter()), runtimeAdapters: { codex: marker as any },
         readinessTimeoutMs: 3000, sleep,
       });
 
@@ -168,7 +169,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       };
       const service = new SeatHandoverService({ credentialFiles: TMP_CREDENTIAL_FILES,
         db, rigRepo, sessionRegistry, discoveryRepo, eventBus,
-        tmuxAdapter: adapter(), runtimeAdapters: { codex: marker as any },
+        tmuxAdapter: adapter(), host: hostOfAdapter(adapter()), runtimeAdapters: { codex: marker as any },
         // Production-shaped resolver: DECLARES addresses; the service existence-
         // filters them against the REAL filesystem (default existsSync).
         rebuildPrimingResolver: () => ({
@@ -238,7 +239,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
     };
     const service = new SeatHandoverService({ credentialFiles: TMP_CREDENTIAL_FILES,
       db, rigRepo, sessionRegistry, discoveryRepo, eventBus,
-      tmuxAdapter: adapter(), runtimeAdapters: { codex: marker as any },
+      tmuxAdapter: adapter(), host: hostOfAdapter(adapter()), runtimeAdapters: { codex: marker as any },
       readinessTimeoutMs: 1500, sleep,
     });
     const result: any = await service.handover({ seatRef: seat, reason: "context-wall", source: `fork:${opts.forkFrom?.seat ?? seat}`, operator: "orch@e2e" });

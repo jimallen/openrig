@@ -1,3 +1,4 @@
+import { senderAlias } from "./helpers/sender-alias.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -9,6 +10,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // workspaces-xuy: test runs turn the plugin auto-fetch off (OPENRIG_NO_PLUGIN_FETCH=1), so startup asks for nothing; any
 // request it makes is unexpected, and is recorded and refused here.
@@ -62,14 +64,18 @@ class RecordingStageTimer {
 }
 
 function mockTmux(overrides?: Partial<{
+  sendMessage: (target: string, text: string) => Promise<TmuxResult>;
   sendText: (target: string, text: string) => Promise<TmuxResult>;
+  sendKeystrokes: (target: string, keys: string[]) => Promise<TmuxResult>;
   sendKeys: (target: string, keys: string[]) => Promise<TmuxResult>;
   capturePaneContent: (target: string, lines?: number) => Promise<string | null>;
 }>): TmuxAdapter {
   return {
     hasSession: async () => true,
     probeSession: async () => ({ state: "present" as const }),
+    get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: overrides?.sendText ?? (async () => ({ ok: true as const })),
+    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
     sendKeys: overrides?.sendKeys ?? (async () => ({ ok: true as const })),
     capturePaneContent: overrides?.capturePaneContent ?? (async () => "idle\n❯ "),
     createSession: async () => ({ ok: true as const }),
@@ -103,7 +109,7 @@ describe("SessionTransport stage timing", () => {
   afterEach(() => db.close());
 
   function transport(tmux: TmuxAdapter, timer: RecordingStageTimer): SessionTransport {
-    return new SessionTransport({
+    return new SessionTransport({ host: fixedHostEnvironment(),
       db,
       rigRepo,
       sessionRegistry,
@@ -134,6 +140,7 @@ describe("SessionTransport stage timing", () => {
   it("attributes a transport timeout/failure to its exact stage without adding a new timeout", async () => {
     const timer = new RecordingStageTimer();
     const result = await transport(mockTmux({
+      get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: async () => ({ ok: false, code: "timeout", message: "tmux send timed out" }),
     }), timer).send("dev-impl@timing-rig", "hello", { verify: true });
 
