@@ -2532,7 +2532,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     });
     messageObligations.register("post-restart-", postRestart.notifier.whyNoLongerWanted);
     messageObligations.register("guard-watchdog-", watchdogWakeObligation({
-      db, liveGenerationOf: (s) => sessionRegistry.currentOccupantGenerationForSession(s),
+      outbox: outboxHandlerInstance, liveGenerationOf: (s) => sessionRegistry.currentOccupantGenerationForSession(s),
       targetGenerationOf: (jobId) => watchdogJobsRepoInstance.getById(jobId)?.targetGeneration ?? null,
     }));
     // Native comms step 3: the deadline sweeper (§8.1 R3). It reads the database, so rows a restart left `sending` are

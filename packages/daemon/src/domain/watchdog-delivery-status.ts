@@ -1,6 +1,5 @@
-import type Database from "better-sqlite3";
 import type { DeliveryOutcome } from "./watchdog-policy-engine.js";
-import { isUnconfirmedHcSend } from "./outbox-handler.js";
+import { isUnconfirmedHcSend, type OutboxCustody } from "./outbox-handler.js";
 import type { ObligationCheck } from "./seat-messaging/pump-ports.js";
 import { HANDED_TO_PUMP } from "./session-transport.js";
 
@@ -36,17 +35,14 @@ export function watchdogDeliveryOutcome(result: WatchdogSendResult, continuityAc
  * and a generation-bound job's wake stops at a target that has handed over, the engine's fire-time gate held at attempt time, which is later (N5).
  * An unknown live generation fails open, as that gate does. Anything else goes on, labelled if the seat changed hands.
  */
-export function watchdogWakeObligation(deps: { db: Database.Database; targetGenerationOf: (jobId: string) => string | null; liveGenerationOf: (seat: string) => string | null }): ObligationCheck {
-  // By rowid from the row's own place, so a seat stuck on an old row never scans the whole table.
-  const newer = deps.db.prepare(`SELECT 1 FROM outbox_entries WHERE rowid > (SELECT rowid FROM outbox_entries WHERE outbox_id = ?) AND audit_pointer = ?
-    AND substr(outbox_id, 1, 15) = 'guard-watchdog-' AND message_state IN ('accepted', 'attempting', 'received') LIMIT 1`);
+export function watchdogWakeObligation(deps: { outbox: OutboxCustody; targetGenerationOf: (jobId: string) => string | null; liveGenerationOf: (seat: string) => string | null }): ObligationCheck {
   return (message) => {
     const jobId = message.auditPointer;
     if (jobId === null) return null;
     const target = deps.targetGenerationOf(jobId);
     const live = target === null ? null : deps.liveGenerationOf(message.seat);
     if (live !== null && live !== target) return `watchdog job ${jobId} is bound to generation ${target}, and ${message.seat} is now ${live}`;
-    if (message.attempts === 0 && newer.get(message.id, jobId) !== undefined) return `a newer occurrence of watchdog job ${jobId} replaces this one`;
+    if (message.attempts === 0 && deps.outbox.hasNewerOpenWatchdogWake(message.id, jobId)) return `a newer occurrence of watchdog job ${jobId} replaces this one`;
     return null;
   };
 }

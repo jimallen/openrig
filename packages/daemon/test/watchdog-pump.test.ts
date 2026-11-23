@@ -7,6 +7,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { HANDED_TO_PUMP } from "../src/domain/session-transport.js";
+import { OutboxHandler } from "../src/domain/outbox-handler.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { messageId, type LastHop, type LastHopResult, type SeatGate } from "../src/domain/seat-messaging/ports.js";
@@ -47,7 +48,7 @@ function store() {
 }
 
 function check(f: ReturnType<typeof store>, opts: { jobGeneration?: string | null; live?: string | null } = {}) {
-  return watchdogWakeObligation({ db: f.db, targetGenerationOf: () => opts.jobGeneration ?? null, liveGenerationOf: () => opts.live ?? null });
+  return watchdogWakeObligation({ outbox: new OutboxHandler(f.db), targetGenerationOf: () => opts.jobGeneration ?? null, liveGenerationOf: () => opts.live ?? null });
 }
 
 const obliged = (f: ReturnType<typeof store>, id: string, attempts = 0) => {

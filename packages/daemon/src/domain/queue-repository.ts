@@ -1067,8 +1067,7 @@ export class QueueRepository {
     else {
       this.outbox.record(record);
       const binding = this.transport?.deliveryTarget?.(input.toSession);
-      if (binding) this.db.prepare("UPDATE outbox_entries SET guard_binding=? WHERE outbox_id=? AND guard_binding IS NULL")
-        .run(JSON.stringify(binding), input.outboxId);
+      if (binding) this.outbox.bindGuardIfUnbound(input.outboxId, binding);
     }
     return input.outboxId;
   }
@@ -1170,9 +1169,7 @@ export class QueueRepository {
   pumpedWake(qitemId: QitemId): PumpedWake | null {
     const handOff = this.messageHandOff;
     if (!handOff) return null;
-    const rows = this.db.prepare(`SELECT message_state AS state, delivery_state AS delivery, destination_session AS seat, ts_dispatched AS at, message_closed_reason AS reason, ack_evidence AS evidence
-      FROM outbox_entries WHERE audit_pointer = ? AND class = 'nudge' AND (message_pump_owned = 1 OR delivery_state = 'retained') ORDER BY rowid`)
-      .all(qitemId) as Array<{ state: string | null; delivery: string; seat: string; at: string; reason: string | null; evidence: string | null }>;
+    const rows = this.outbox!.pumpedNudgesFor(qitemId);
     const open = rows.find((row) => row.state === "accepted" || row.state === "attempting" || (row.delivery === "retained" && handOff.takes(row.seat)));
     if (open) return { kind: "open", nudgeResult: PUMP_NUDGE_RESULT, sinceMs: Date.parse(open.at) };
     const last = rows.filter((row) => row.state !== null && row.evidence !== "superseded").at(-1);
@@ -1228,16 +1225,15 @@ export class QueueRepository {
         // Existing failed state means the requested old delivery was refused;
         // the explicit tag distinguishes supersession from a transport attempt.
         // Do not stamp last_nudge_result or delivered_at: neither happened.
-        const changed = this.db.prepare("UPDATE outbox_entries SET delivery_state = 'failed', tags = ? WHERE outbox_id = ? AND delivery_state = 'pending'")
-          .run(JSON.stringify([...(entry.tags ?? []), "queue:wake-superseded"]), entry.outboxId);
-        if (changed.changes > 0) this.outbox!.labelOutcome(entry.outboxId, { path: "none", evidence: "superseded" });
-        superseded ||= changed.changes > 0;
+        const changed = this.outbox!.failSupersededWake(entry.outboxId, [...(entry.tags ?? []), "queue:wake-superseded"]);
+        if (changed) this.outbox!.labelOutcome(entry.outboxId, { path: "none", evidence: "superseded" });
+        superseded ||= changed;
       }
       return current;
     };
     // One driver per row: a row the pump has stays `pending` while it carries it, and a claim here would take it out of the pump's hands for good.
     const notPumped = this.messageHandOff ? " AND message_state IS NULL" : "";
-    const isPumped = (id: string) => notPumped !== "" && this.db.prepare("SELECT 1 FROM outbox_entries WHERE outbox_id = ? AND message_state IS NOT NULL").get(id) !== undefined;
+    const isPumped = (id: string) => notPumped !== "" && this.outbox!.isCarriedByPump(id);
     const group = this.db.transaction(() => {
       const candidate = this.outbox!.getById(outboxId);
       if (!candidate || candidate.deliveryState !== "pending" || isPumped(outboxId) || !actionable(candidate)) return [];
@@ -1246,20 +1242,13 @@ export class QueueRepository {
       const intents = [first];
       const correlation = first.tags?.find(tag => tag.startsWith("queue:return:"));
       if (correlation) {
-        const peers = this.db.prepare(`SELECT outbox_id FROM outbox_entries
-          WHERE delivery_state = 'pending' AND destination_session = ? AND substr(outbox_id, 1, ?) = ?${notPumped}
-          AND json_valid(outbox_entries.tags) AND EXISTS (SELECT 1 FROM json_each(outbox_entries.tags) WHERE value = ?)
-          ORDER BY outbox_id`).all(first.destinationSession, WAKE_INTENT_PREFIX.length, WAKE_INTENT_PREFIX, correlation) as Array<{ outbox_id: string }>;
+        const { carrying: peers, unreadableTags: skippedPeers } = this.outbox!.pendingWakePeers(first.destinationSession, WAKE_INTENT_PREFIX, correlation, notPumped !== "");
         // OF-168: a pending peer of the same wake group whose saved tags are not JSON cannot say it carries the correlation, so it is
         // not coalesced into this group (it is delivered on its own later). It is named, not silently left out of the grouping.
-        const skippedPeers = (this.db.prepare(`SELECT outbox_id FROM outbox_entries
-          WHERE delivery_state = 'pending' AND destination_session = ? AND substr(outbox_id, 1, ?) = ?${notPumped}
-          AND tags IS NOT NULL AND NOT json_valid(tags) AND instr(tags, '"' || ? || '"') > 0 ORDER BY outbox_id`)
-          .all(first.destinationSession, WAKE_INTENT_PREFIX.length, WAKE_INTENT_PREFIX, correlation) as Array<{ outbox_id: string }>).map((r) => r.outbox_id);
         nameRowsThrottled(`wake-peers:${correlation}`, skippedPeers, (due, total) => {
           console.error(`[queue] wake group ${JSON.stringify(correlation)}: ${namedRows(due, total)} not grouped with ${first.outboxId}: saved tags are not readable JSON (each is delivered on its own; repair or remove the row)`);
         });
-        for (const peer of peers) if (actionable(this.outbox!.getById(peer.outbox_id)!) && this.outbox!.claimForDelivery(peer.outbox_id)) intents.push(this.outbox!.getById(peer.outbox_id)!);
+        for (const peer of peers) if (actionable(this.outbox!.getById(peer)!) && this.outbox!.claimForDelivery(peer)) intents.push(this.outbox!.getById(peer)!);
       }
       // OF-190: one text, written in staging order whichever row started the delivery; the tmux resend of a failed-over
       // native write is rebuilt from the rows in the same order (nothing else of the order is stored).
@@ -1403,9 +1392,7 @@ export class QueueRepository {
   private adoptAbandonedWakeIntents(): void {
     const handOff = this.messageHandOff;
     if (!handOff) return;
-    const claimed = this.db.prepare(`SELECT outbox_id AS id, destination_session AS seat FROM outbox_entries
-      WHERE delivery_state = 'sending' AND message_state IS NULL AND delivery_path IS NOT 'native' AND substr(outbox_id, 1, ?) = ?`)
-      .all(WAKE_INTENT_PREFIX.length, WAKE_INTENT_PREFIX) as Array<{ id: string; seat: string }>;
+    const claimed = this.outbox!.abandonedWakeClaims(WAKE_INTENT_PREFIX);
     for (const { id, seat } of claimed) if (handOff.takes(seat)) handOff.adoptClaimed([id]);
   }
 

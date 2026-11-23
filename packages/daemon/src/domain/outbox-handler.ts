@@ -413,6 +413,39 @@ export interface OutboxCustody {
    * count reconciled.
    */
   reconcileAbandonedSending(idPrefix: string, path?: "tmux" | "hc"): number;
+  /**
+   * QUESTIONS (workspaces-pocg.20): what the queue repository, the watchdog and the RSI health read ask about the outbox's rows, so none of them
+   * holds the table's SQL. Each is one read; the caller's transaction (the same connection, `sharesConnectionWith`) decides what it sees.
+   */
+  /** The nudge rows a queue item's wake left in the pump's hands or retained, oldest first. */
+  pumpedNudgesFor(qitemId: string): PumpedNudge[];
+  /** Whether the message pump carries this row (it has a message state). */
+  isCarriedByPump(outboxId: string): boolean;
+  /** The pending wake intents of one destination that share a wake group's correlation tag (`carrying`, by id) and the ones whose saved tags are not
+   *  JSON but name it (`unreadableTags`, by id), each ordered by id. `excludePumpCarried` leaves out the rows the pump carries. */
+  pendingWakePeers(destinationSession: string, idPrefix: string, correlation: string, excludePumpCarried: boolean): { carrying: string[]; unreadableTags: string[] };
+  /** The wake intents a crash left `sending` that the native path did not take: id and destination, in row order. */
+  abandonedWakeClaims(idPrefix: string): Array<{ id: string; seat: string }>;
+  /** Bind a row to the guard binding of the seat's occupant at record time, only while it has none. */
+  bindGuardIfUnbound(outboxId: string, binding: object): void;
+  /** A pending wake intent the queue replaced with a newer one ends `failed`, tagged with why; true when it was still `pending` and so changed. */
+  failSupersededWake(outboxId: string, tags: readonly string[]): boolean;
+  /** Whether a newer watchdog wake of the same job (`auditPointer`) than this row is still open with the pump. */
+  hasNewerOpenWatchdogWake(outboxId: string, auditPointer: string): boolean;
+}
+
+/** One nudge row as the wake's state is read from it. */
+export interface PumpedNudge { state: string | null; delivery: string; seat: string; at: string; reason: string | null; evidence: string | null }
+
+/** One group of the outbox-unsettled read (RSI D8): un-retired rows of one provenance, delivery state and age band. */
+export interface OutboxUnsettledGroup { prov: string; state: string; band: string; n: number; first_id: number; last_id: number; first_seen: string; last_seen: string; damaged: number }
+
+/** What the RSI outbox-unsettled detector asks of the outbox, in the domain's words. */
+export interface OutboxUnsettledQuestions {
+  /** Un-retired, non-manual rows with no message state, grouped by provenance, state and band (window = dispatched before `staleBefore` and since `lookbackFrom`). */
+  unsettledGroups(lookbackFrom: string, staleBefore: string): OutboxUnsettledGroup[];
+  /** The un-retired rows whose tags are not readable JSON, by id, in row order. */
+  unreadableTagRows(): string[];
 }
 
 /**
@@ -422,25 +455,31 @@ export interface OutboxCustody {
  * No event-bus events emitted in Phase A — outbox is pure audit. If a future
  * phase wants delivery-tracking events, add them through this surface.
  */
-export class OutboxHandler implements OutboxCustody {
+export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   readonly db: Database.Database;
   /** P21 §4: detected once — a curated-migration test DB (or a pre-067 daemon) may lack the
    *  era-stamp column, so the writer degrades (omits it) instead of throwing. */
-  private readonly hasIdentityProvenanceColumn: boolean;
-  private readonly hasOutcomeLabelColumns: boolean;
-  private readonly hasSeatMessageColumns: boolean;
+  private columns: { identityProvenance: boolean; outcomeLabels: boolean; seatMessages: boolean } | undefined;
+  private get hasIdentityProvenanceColumn(): boolean { return this.columnFlags().identityProvenance; }
+  private get hasOutcomeLabelColumns(): boolean { return this.columnFlags().outcomeLabels; }
+  private get hasSeatMessageColumns(): boolean { return this.columnFlags().seatMessages; }
 
   constructor(db: Database.Database) {
     this.db = db;
-    this.hasIdentityProvenanceColumn = (
-      this.db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>
-    ).some((col) => col.name === "identity_provenance");
-    this.hasOutcomeLabelColumns = (
-      this.db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>
-    ).some((col) => col.name === "ack_evidence");
-    this.hasSeatMessageColumns = (
-      this.db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>
-    ).some((col) => col.name === "message_id");
+  }
+
+  /** The three column probes, read on first use and kept: a handler that only answers a read-only question (the RSI outbox read's one grouped
+   *  statement) never prepares them, and a writer reads them before its first write. */
+  private columnFlags(): { identityProvenance: boolean; outcomeLabels: boolean; seatMessages: boolean } {
+    return this.columns ??= {
+      identityProvenance: this.hasColumn("identity_provenance"),
+      outcomeLabels: this.hasColumn("ack_evidence"),
+      seatMessages: this.hasColumn("message_id"),
+    };
+  }
+
+  private hasColumn(name: string): boolean {
+    return (this.db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((col) => col.name === name);
   }
 
   /** TRANSITIONAL: the same-connection question the queue repository asks (see OutboxCustody.sharesConnectionWith). */
@@ -1032,6 +1071,68 @@ export class OutboxHandler implements OutboxCustody {
     const entry = this.getById(outboxId);
     if (!entry) throw new OutboxHandlerError("outbox_not_found", `outbox ${outboxId} not found after write`);
     return entry;
+  }
+
+  pumpedNudgesFor(qitemId: string): PumpedNudge[] {
+    return this.db.prepare(`SELECT message_state AS state, delivery_state AS delivery, destination_session AS seat, ts_dispatched AS at, message_closed_reason AS reason, ack_evidence AS evidence
+      FROM outbox_entries WHERE audit_pointer = ? AND class = 'nudge' AND (message_pump_owned = 1 OR delivery_state = 'retained') ORDER BY rowid`)
+      .all(qitemId) as PumpedNudge[];
+  }
+
+  isCarriedByPump(outboxId: string): boolean {
+    return this.db.prepare("SELECT 1 FROM outbox_entries WHERE outbox_id = ? AND message_state IS NOT NULL").get(outboxId) !== undefined;
+  }
+
+  pendingWakePeers(destinationSession: string, idPrefix: string, correlation: string, excludePumpCarried: boolean): { carrying: string[]; unreadableTags: string[] } {
+    const notPumped = excludePumpCarried ? " AND message_state IS NULL" : "";
+    const carrying = (this.db.prepare(`SELECT outbox_id FROM outbox_entries
+          WHERE delivery_state = 'pending' AND destination_session = ? AND substr(outbox_id, 1, ?) = ?${notPumped}
+          AND json_valid(outbox_entries.tags) AND EXISTS (SELECT 1 FROM json_each(outbox_entries.tags) WHERE value = ?)
+          ORDER BY outbox_id`).all(destinationSession, idPrefix.length, idPrefix, correlation) as Array<{ outbox_id: string }>).map((r) => r.outbox_id);
+    const unreadableTags = (this.db.prepare(`SELECT outbox_id FROM outbox_entries
+          WHERE delivery_state = 'pending' AND destination_session = ? AND substr(outbox_id, 1, ?) = ?${notPumped}
+          AND tags IS NOT NULL AND NOT json_valid(tags) AND instr(tags, '"' || ? || '"') > 0 ORDER BY outbox_id`)
+      .all(destinationSession, idPrefix.length, idPrefix, correlation) as Array<{ outbox_id: string }>).map((r) => r.outbox_id);
+    return { carrying, unreadableTags };
+  }
+
+  abandonedWakeClaims(idPrefix: string): Array<{ id: string; seat: string }> {
+    return this.db.prepare(`SELECT outbox_id AS id, destination_session AS seat FROM outbox_entries
+      WHERE delivery_state = 'sending' AND message_state IS NULL AND delivery_path IS NOT 'native' AND substr(outbox_id, 1, ?) = ?`)
+      .all(idPrefix.length, idPrefix) as Array<{ id: string; seat: string }>;
+  }
+
+  bindGuardIfUnbound(outboxId: string, binding: object): void {
+    this.db.prepare("UPDATE outbox_entries SET guard_binding=? WHERE outbox_id=? AND guard_binding IS NULL").run(JSON.stringify(binding), outboxId);
+  }
+
+  failSupersededWake(outboxId: string, tags: readonly string[]): boolean {
+    return this.db.prepare("UPDATE outbox_entries SET delivery_state = 'failed', tags = ? WHERE outbox_id = ? AND delivery_state = 'pending'").run(JSON.stringify(tags), outboxId).changes > 0;
+  }
+
+  private newerWatchdogWake: Database.Statement | undefined;
+  hasNewerOpenWatchdogWake(outboxId: string, auditPointer: string): boolean {
+    // By rowid from the row's own place, so a seat stuck on an old row never scans the whole table.
+    this.newerWatchdogWake ??= this.db.prepare(`SELECT 1 FROM outbox_entries WHERE rowid > (SELECT rowid FROM outbox_entries WHERE outbox_id = ?) AND audit_pointer = ?
+    AND substr(outbox_id, 1, 15) = 'guard-watchdog-' AND message_state IN ('accepted', 'attempting', 'received') LIMIT 1`);
+    return this.newerWatchdogWake.get(outboxId, auditPointer) !== undefined;
+  }
+
+  unsettledGroups(lookbackFrom: string, staleBefore: string): OutboxUnsettledGroup[] {
+    // A row the pump may still carry is not "never settles": it is `pending` for as long as a busy seat keeps it (design-delivery-s4 N7).
+    const known = OUTBOX_DELIVERY_STATES.map((state) => `'${state}'`).join(", ");
+    return this.db.prepare(`SELECT coalesce(identity_provenance, '(unattributed)') AS prov,
+        CASE WHEN delivery_state IN (${known}) THEN delivery_state ELSE 'other' END AS state,
+        CASE WHEN ts_dispatched >= ? THEN CASE WHEN ts_dispatched < ? THEN 'window' ELSE 'young' END ELSE 'legacy' END AS band,
+        count(*) AS n, min(rowid) AS first_id, max(rowid) AS last_id, min(ts_dispatched) AS first_seen, max(ts_dispatched) AS last_seen,
+        sum(CASE WHEN tags IS NOT NULL AND NOT json_valid(tags) THEN 1 ELSE 0 END) AS damaged
+      FROM outbox_entries WHERE retired_at IS NULL AND message_state IS NULL
+        AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(tags) THEN tags ELSE '[]' END) WHERE value = ?)
+      GROUP BY prov, state, band`).all(lookbackFrom, staleBefore, OUTBOX_ORIGIN_MANUAL_RECORD_TAG) as OutboxUnsettledGroup[];
+  }
+
+  unreadableTagRows(): string[] {
+    return (this.db.prepare("SELECT outbox_id FROM outbox_entries WHERE retired_at IS NULL AND tags IS NOT NULL AND NOT json_valid(tags) ORDER BY rowid").all() as Array<{ outbox_id: string }>).map((r) => r.outbox_id);
   }
 
   /** OF-117: "refuse" (default; every read a delivery or guard decision rests on) throws UnreadableRowError for a damaged
