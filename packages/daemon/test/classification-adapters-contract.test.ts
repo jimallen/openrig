@@ -196,7 +196,10 @@ describe("classification adapters (real SQLite)", () => {
       classifications.record({ streamItemId: "item-1", duplicateOfStreamItemId: "ghost-2" }, (facts) => { seen = facts; return { kind: "refuse", error: new Error("x") }; });
       expect(seen).toMatchObject({ streamItemExists: true, duplicateOfExists: false });
       classifications.record({ streamItemId: "item-1" }, (facts) => { seen = facts; return { kind: "refuse", error: new Error("x") }; });
-      expect(seen).toMatchObject({ duplicateOfExists: null, attempt: null });
+      expect(seen).toMatchObject({ duplicateOfExists: null, attempt: null, existing: null });
+      classifications.record({ streamItemId: "item-1" }, () => ({ kind: "insert", classification: classification({ projectId: "proj-7" }), settleAttempt: null, event: { type: "project.classified", projectId: "proj-7", streamItemId: "item-1", classifierSession: "c@rig", classificationType: "idea", classificationDestination: null } }));
+      classifications.record({ streamItemId: "item-1" }, (facts) => { seen = facts; return { kind: "refuse", error: new Error("x") }; });
+      expect(seen).toMatchObject({ existing: { projectId: "proj-7", streamItemId: "item-1" } });
     });
 
     it("an insert decision stores the row, settles the attempt to written, and persists the event, all together; the row reads back as the domain record", () => {

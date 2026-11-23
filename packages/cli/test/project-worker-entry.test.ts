@@ -13,6 +13,7 @@ import { ClassifierLeaseError, type ClassifierLease } from "../../daemon/src/dom
 import { ClassificationAttemptError } from "../../daemon/src/domain/classification-attempts.js";
 import { classifierOccupant, sourceHash } from "../../daemon/src/domain/classification-sources.js";
 import { SqliteClassifierOccupants } from "../../daemon/src/adapters/sqlite-classifier-occupants.js";
+import type { ClassifierOccupants } from "../../daemon/src/domain/classification-ports.js";
 import { JEV_MODEL, setExperiment } from "../src/commands/project-jev.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 
@@ -44,13 +45,11 @@ function fixture() {
     requireActiveHolder(session:string,id?:string) { if (!lease || session !== lease.classifierSession || (id && id !== lease.leaseId)) throw new ClassifierLeaseError("lease_mismatch","changed"); return lease; },
     heartbeat(id:string,session:string) { return leases.requireActiveHolder(session,id); },
   };
-  const db = {prepare(sql:string) {
-    return {all(arg:string) {
-      if (sql.includes("o.generation_uuid AS generation")) return arg === "classifier@fixture" ? [{nodeId:"node-1",rigId:"rig-1",session:arg,generation}] : [];
-      if (sql.includes("ORDER BY session")) return [{session:"classifier@fixture"}];
-      throw Error("unexpected SQL");
-    }};
-  }};
+  // the occupant questions the worker-sources route asks (workspaces-pocg.9 U5: a port, no longer SQL on a handle)
+  const classifierOccupants:ClassifierOccupants = {
+    candidatesFor:(session:string)=>session === "classifier@fixture" ? [{nodeId:"node-1",rigId:"rig-1",session,generation}] : [],
+    rosterSessions:()=>["classifier@fixture"],
+  };
   const ledger = {
     eligible({limit=20}:{limit?:number}) { const selected = items.filter(x=>!done.has(x.streamItemId)); return {items:selected.slice(0,limit),nextAfterSortKey:selected.length>limit?"next":null}; },
     begin(input:Record<string,unknown>) { leases.requireActiveHolder(input.classifierSession as string,input.leaseId as string); const a={...input,attemptId:`attempt-${input.streamItemId}`,executionId:`exec-${input.streamItemId}`,status:"running"}; attempts.set(a.attemptId,a); return a; },
@@ -65,7 +64,7 @@ function fixture() {
   }
   const app = new Hono();
   app.use("*",async(c,next)=>{
-    for(const [k,v] of Object.entries({db,classifierOccupants:new SqliteClassifierOccupants(db),settingsStore:{resolveOne:(key:string)=>({value:key==="workspace.root"?root:undefined})},streamStore:{list:()=>items},classifierLeaseManager:leases,classificationAttemptLedger:ledger,
+    for(const [k,v] of Object.entries({classifierOccupants,settingsStore:{resolveOne:(key:string)=>({value:key==="workspace.root"?root:undefined})},streamStore:{list:()=>items},classifierLeaseManager:leases,classificationAttemptLedger:ledger,
       projectClassifier:{classify:(input:Record<string,unknown>)=>{finish(input);writes.push(input);done.add(input.streamItemId as string);return input;}}})) c.set(k as never,v);
     await next();
   });
