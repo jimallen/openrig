@@ -1,5 +1,8 @@
 import { ulid } from "ulid";
 import type { EventBus } from "./event-bus.js";
+
+/** All the manager asks of the event bus: tell subscribers after a commit. (Persisting the events is the store's, in the same transaction.) */
+export type EventNotifier = Pick<EventBus, "notifySubscribers">;
 import type { RigEvent } from "./types.js";
 import type { ClassifierLeases, NewClassifierLease } from "./classification-ports.js";
 
@@ -75,14 +78,14 @@ export interface ClassifierLeaseManagerOptions {
 
 export class ClassifierLeaseManager {
   private readonly leases: ClassifierLeases;
-  private readonly eventBus: EventBus;
+  private readonly eventBus: EventNotifier;
   private readonly ttlMs: number;
   private readonly now: () => Date;
   private isAlive: (classifierSession: string) => boolean;
 
   constructor(
     leases: ClassifierLeases,
-    eventBus: EventBus,
+    eventBus: EventNotifier,
     opts?: ClassifierLeaseManagerOptions,
   ) {
     this.leases = leases;

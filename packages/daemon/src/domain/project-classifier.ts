@@ -1,7 +1,7 @@
 import { setOff } from "./active-occupant.js";
 import type { IdentityProvenance } from "../routes/require-sender-identity.js";
 import { ulid } from "ulid";
-import type { EventBus } from "./event-bus.js";
+import type { EventNotifier } from "./classifier-lease-manager.js";
 import type { ClassifierLeaseManager } from "./classifier-lease-manager.js";
 import type { ClassificationAttempt } from "./classification-attempts.js";
 import type { ProjectClassifications, RecordDecision, RecordFacts } from "./classification-ports.js";
@@ -98,13 +98,13 @@ export class ProjectClassifierError extends Error {
 
 export class ProjectClassifier {
   private readonly classifications: ProjectClassifications;
-  private readonly eventBus: EventBus;
+  private readonly eventBus: EventNotifier;
   private readonly leaseManager: ClassifierLeaseManager;
   private readonly now: () => Date;
 
   constructor(
     classifications: ProjectClassifications,
-    eventBus: EventBus,
+    eventBus: EventNotifier,
     leaseManager: ClassifierLeaseManager,
     opts?: { now?: () => Date },
   ) {
