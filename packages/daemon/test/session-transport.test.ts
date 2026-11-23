@@ -30,7 +30,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import { fixedHostEnvironment } from "./helpers/host-environment.js";
+
 
 describe("agent pane activity classifier", () => {
   it("classifies active Working pane as agent_active", () => {

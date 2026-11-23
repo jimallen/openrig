@@ -2974,7 +2974,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     ? new ClaudeCompactionEnforcer(
         openSettingsStore(),
         deps.sessionTransport,
-        hostEnvironment, 
+        hostEnvironment,
         // GHOST-STAGE (b): resolve the LIVE occupant generation (atom-B tenure ledger) for a session
         // so a stage minted by a retired generation is refused for the successor. null = UNKNOWN → the
         // gate is inert (never compares a stale generation as if live).

@@ -9,7 +9,6 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/server.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
-import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 describe("OF-158: createApp requires rigRepo and sessionRegistry to share one db handle", () => {
   it("control: the app built from services on one handle is created", () => {

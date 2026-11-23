@@ -5,7 +5,7 @@ import { createApp } from "../src/server.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import { fixedHostEnvironment } from "./helpers/host-environment.js";
+
 
 describe("POST /api/down route", () => {
   // R1: missing rigId -> 400

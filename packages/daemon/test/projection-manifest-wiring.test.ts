@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // P20 WIRING PIN (dead-invalidator / uninjected-service class — orch-named, r1's
 // P7-pin + P17's own uninjected-resolver precedent). The discrimination is proven
