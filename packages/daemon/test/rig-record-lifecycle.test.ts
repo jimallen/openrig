@@ -31,7 +31,7 @@ function fakes(opts: { rig?: { name: string } | null; seats?: RigSeatState[]; ar
     unarchive: vi.fn((): ReturnType<RigRecordTransitions["unarchive"]> => { order.push("commit:unarchive"); return opts.unarchive ?? { ok: true, changed: true, event: unarchivedEvent }; }),
     delete: vi.fn((): PersistedEvent => { order.push("commit:delete"); if (opts.failDelete) throw new Error("event table broken"); return deletedEvent; }),
   };
-  const broadcast: LifecycleBroadcast = { notify: vi.fn((event: PersistedEvent) => { order.push(`notify:${event.type}`); if (opts.failNotify) throw new Error("fanout broke"); }) };
+  const broadcast: LifecycleBroadcast = { sharesConnectionWith: () => true, notify: vi.fn((event: PersistedEvent) => { order.push(`notify:${event.type}`); if (opts.failNotify) throw new Error("fanout broke"); }) };
   const reconciler: ArchivedRigReconciler = { reconcile: vi.fn(() => { order.push("reconcile"); return opts.failReconcile ? Promise.reject(new Error("probe exploded")) : later(undefined); }) };
   const simulators: SeatSimulators = {
     seatsForRemoval: vi.fn(() => { order.push("seats-read"); return [{ nodeId: mintNodeId("n1"), rigId: mintRigId("r1"), logicalId: mintLogicalId("dev.one") }]; }),

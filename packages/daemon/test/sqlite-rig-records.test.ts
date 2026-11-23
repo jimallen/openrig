@@ -129,6 +129,24 @@ describe("RigRecords: the same-connection guards survive", () => {
     expect(() => service(one.rigRepo, one.records, one.db)).not.toThrow();
   });
 
+  it("the spec-source service refuses an event bus on another connection than its repository, in the same words", () => {
+    const one = fresh();
+    const other = fresh();
+    const onOther = (rigRepo: RigRepository, rigRecords: SqliteRigRecords) => new RigSpecSourceService({
+      rigRepo, rigRecords, broadcast: broadcastOver(new EventBus(other.db, new SqliteRigEventLog(other.db))),
+      trust: { files: nodeSpecSourceFiles, roots: () => [], io: PERMISSIVE_JUDGE_IO },
+    });
+    expect(() => onOther(one.rigRepo, one.records)).toThrow(GUARD_TEXT);
+  });
+
+  it("broadcastOver reports whether its bus reads on a given connection", () => {
+    const one = fresh();
+    const other = fresh();
+    const broadcast = broadcastOver(new EventBus(one.db, new SqliteRigEventLog(one.db)));
+    expect(broadcast.sharesConnectionWith(one.db)).toBe(true);
+    expect(broadcast.sharesConnectionWith(other.db)).toBe(false);
+  });
+
   it("where the port is not wired, set answers rig_records_unavailable and records nothing", () => {
     const { db, rigRepo } = fresh();
     const rig = rigRepo.createRig("h-rig");

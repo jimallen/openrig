@@ -3,7 +3,7 @@
 // rigs.spec_source_path changes; no node, session or startup context is touched here.
 import nodePath from "node:path";
 import type { RigRecords } from "./rig-records.js";
-import type { PersistedEvent } from "./types.js";
+import type { LifecycleBroadcast } from "./rig-record-lifecycle.js";
 import type { RigRepository } from "./rig-repository.js";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
 import { RigSpecCodec } from "./rigspec-codec.js";
@@ -89,11 +89,12 @@ export class RigSpecSourceService {
     /** The commit of a recorded spec source (workspaces-pocg.9 U12a-1a); absent only where the daemon did not wire it, and then `set` refuses. */
     rigRecords?: RigRecords | undefined;
     /** Tells the subscribers of a committed event, after the commit. */
-    broadcast: { notify(event: PersistedEvent): void };
+    broadcast: LifecycleBroadcast;
     /** Where a recorded spec may live, and (trust.files, the SpecSourceFiles port; workspaces-c2w) how a spec source is located and
      *  read. A spec outside these roots is refused whoever asks (Jim, 2026-10-26). */
     trust: SpecSourceTrust;
   }) {
+    if (!deps.broadcast.sharesConnectionWith(deps.rigRepo.db)) throw new Error("RigSpecSourceService: eventBus must share the rig repository's db handle");
     if (deps.rigRecords && !deps.rigRecords.sharesConnectionWith(deps.rigRepo.db)) throw new Error("RigSpecSourceService: eventBus must share the rig repository's db handle");
   }
 
