@@ -61,7 +61,6 @@ import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.j
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 import { nativeProcessListerOf } from "../src/domain/native-process-lineage.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
