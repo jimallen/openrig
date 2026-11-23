@@ -2,7 +2,7 @@
 // An idle machine keeps today's bound; a real hang still fails within 4x; the timeout message prints the scale and both numbers.
 // Every row injects the load reading (and the clock where it matters), never the real load.
 import { beforeAll, describe, expect, it, TestRunner } from "vitest";
-import { loadScale, MAX_LOAD_SCALE, waitBound, waitTimedOut, type LoadReading } from "./helpers/wait-timeout.js";
+import { loadScale, MAX_LOAD_SCALE, WAIT_CEILING_MARGIN_MS, WAIT_CEILING_SCALE, waitBound, waitTimedOut, type LoadReading } from "./helpers/wait-timeout.js";
 
 const reading = (load1: number, cores = 20) => (): LoadReading => ({ load1, cores });
 
@@ -86,4 +86,99 @@ describe("workspaces-c2q: a wait's test must outlast the wait at the load ceilin
   it("a bound with an injected clock is a test of the bound, not a wait, and is not checked", () => {
     expect(waitBound(60_000, reading(0), () => 0).ms).toBe(60_000);
   }, 7_000);
+});
+
+// workspaces-w8uy (CoS 13:01Z): a wait that SHOWS PROGRESS is not cut off at its load-scaled bound. The bound is a stall window: "no change of the observed value for
+// that long", re-armed on every change, with an absolute ceiling (WAIT_CEILING_SCALE x the bound, and never past the test's own timeout less WAIT_CEILING_MARGIN_MS) so slow
+// progress cannot run forever. A wait that observes nothing keeps the load clamp exactly. The load is read again when the window looks over, so a load that rose during
+// the wait stretches it (never past the clamp, never shrinking it). Every row injects the clock and the load reading.
+describe("workspaces-w8uy: the stall rule and the absolute ceiling", () => {
+  it("a changing value re-arms the window: a wait that outlives its scaled bound several times over is not expired while progress continues", () => {
+    let t = 0;
+    const bound = waitBound(100, reading(1), () => t);      // window 100 ms, ceiling 1000 ms
+    bound.observe("a");                                      // the baseline
+    for (const [at, value] of [[60, "b"], [120, "c"], [180, "d"], [240, "e"]] as const) {
+      t = at; bound.observe(value);
+      expect(bound.expired(), `at ${at} ms, after a change`).toBe(false);
+    }
+    t = 339; expect(bound.expired()).toBe(false);            // 99 ms after the last change at 240
+    t = 340; expect(bound.expired()).toBe(true);             // a whole window with no change: the stall rule
+    expect(bound.rule()).toBe("stall");
+    expect(bound.changes()).toBe(4);
+  });
+
+  it("a value that does not change re-arms nothing: the first value is the baseline, the same value again is no progress", () => {
+    let t = 0;
+    const bound = waitBound(100, reading(1), () => t);
+    bound.observe("a");
+    t = 60; bound.observe("a");
+    t = 99; bound.observe("a");
+    expect(bound.expired()).toBe(false);
+    t = 100; expect(bound.expired()).toBe(true);             // the original deadline
+    expect(bound.rule()).toBe("clamp");
+    expect(bound.changes()).toBe(0);
+  });
+
+  it("a wait that never observes keeps the load-scaled bound exactly (the clamp)", () => {
+    let t = 0;
+    const bound = waitBound(100, reading(50), () => t);      // x2.5
+    t = 249; expect(bound.expired()).toBe(false);
+    t = 250; expect(bound.expired()).toBe(true);
+    expect(bound.rule()).toBe("clamp");
+  });
+
+  it("slow progress ends at the absolute ceiling: WAIT_CEILING_SCALE x the bound the wait names", () => {
+    let t = 0;
+    const bound = waitBound(100, reading(1), () => t);
+    expect(bound.ceiling - bound.startedAt).toBe(100 * WAIT_CEILING_SCALE);
+    bound.observe(0);
+    let n = 1;
+    for (t = 50; t < 1000; t += 50) { bound.observe(n++); expect(bound.expired(), `at ${t} ms`).toBe(false); }   // a change every 50 ms, forever
+    t = 999; expect(bound.expired()).toBe(false);
+    t = 1000; expect(bound.expired()).toBe(true);
+    expect(bound.rule()).toBe("ceiling");
+  });
+
+  it("the ceiling is never before the load-scaled bound, and never past the test's timeout less the margin", () => {
+    // Direct construction is not possible (nominal type): the budget comes from the running test through waitBound(), which reads vitest; the row below pins the arithmetic
+    // through a bound made here under a test timeout of 7000 ms.
+    const small = waitBound(400, reading(1));                // real clock: made inside this test, whose timeout is 7000 ms
+    expect(small.ceiling - small.startedAt).toBe(4_000);     // min(400 x 10, 7000 - 1000) = 4000: the scale is the limit
+    const large = waitBound(1_500, reading(1));              // base 1500 (x4 = 6000 fits the test)
+    expect(large.ceiling - large.startedAt).toBe(7_000 - WAIT_CEILING_MARGIN_MS);   // min(15000, 6000) = 6000: the test's timeout is the limit
+    const slow = waitBound(1_700, reading(80));              // x4 = 6800 scaled bound, above the 6000 budget: the ceiling is never before the scaled bound
+    expect(slow.ceiling - slow.startedAt).toBe(6_800);
+  }, 7_000);
+
+  it("the load is read again when the window looks over: a load that rose during the wait stretches it, never past the clamp, never shrinking it", () => {
+    let t = 0;
+    let load = 20;                                           // x1 at the start
+    const bound = waitBound(100, () => ({ load1: load, cores: 20 }), () => t);
+    t = 100; load = 50;                                      // the window looks over; the load is 2.5 x cores now
+    expect(bound.expired()).toBe(false);                     // stretched to 250 ms
+    t = 249; expect(bound.expired()).toBe(false);
+    t = 250; expect(bound.expired()).toBe(true);
+    // never shrinking: a quieter machine afterwards does not pull the window back
+    let t2 = 0; let load2 = 60;
+    const b2 = waitBound(100, () => ({ load1: load2, cores: 20 }), () => t2);   // x3 at the start
+    t2 = 299; load2 = 20; expect(b2.expired()).toBe(false);
+    t2 = 300; expect(b2.expired()).toBe(true);
+    // never past the clamp
+    let t3 = 0; let load3 = 20;
+    const b3 = waitBound(100, () => ({ load1: load3, cores: 20 }), () => t3);
+    t3 = 100; load3 = 4000; expect(b3.expired()).toBe(false);
+    t3 = 399; expect(b3.expired()).toBe(false);
+    t3 = 400; expect(b3.expired()).toBe(true);               // 100 x MAX_LOAD_SCALE
+  });
+
+  it("the timeout message names the rule, the changes seen, the time since the last change and the ceiling when progress was observed, and stays as before when it was not", () => {
+    let t = 0;
+    const noProgress = waitBound(20_000, reading(24.48), () => t);
+    expect(waitTimedOut("timed out waiting for the probe", noProgress, "0", { now: () => 30_500, read: reading(26.1) }))
+      .toHaveProperty("message", "timed out waiting for the probe after 30500 ms (bound 20000 ms x 1.22 = 24480 ms; 1-minute load 24.48 on 20 cores at the start, 26.10 at the end); last: 0");
+    const bound = waitBound(100, reading(1), () => t);
+    bound.observe("a"); t = 30; bound.observe("b"); t = 60; bound.observe("c");
+    expect(waitTimedOut("timed out waiting for the probe", bound, "c", { now: () => 160, read: reading(1) }).message)
+      .toBe("timed out waiting for the probe after 160 ms (bound 100 ms x 1.00 = 100 ms; 1-minute load 1.00 on 20 cores at the start, 1.00 at the end); stall rule: 2 change(s) of the observed value, the last 100 ms before the end, absolute ceiling 1000 ms after the start; last: c");
+  });
 });

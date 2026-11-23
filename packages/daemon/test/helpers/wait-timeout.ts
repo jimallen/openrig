@@ -21,6 +21,16 @@ export const hostLoad = (): LoadReading => ({ load1: os.loadavg()[0] ?? 0, cores
 /** The most a wait's bound stretches under load: a real hang still fails within 4x its bound. */
 export const MAX_LOAD_SCALE = 4;
 
+/**
+ * workspaces-w8uy: the absolute ceiling of a wait that SHOWS PROGRESS. A wait whose observed value keeps changing (bound.observe(value)) is not cut off at its
+ * load-scaled bound, which is only a stall window re-armed on every change; slow progress still ends at this many times the bound the wait names, measured from the
+ * start of the wait. A wait that observes no change keeps the load clamp above (its stall window is never re-armed, so it ends at the scaled bound as before).
+ */
+export const WAIT_CEILING_SCALE = 10;
+
+/** The ceiling of a wait made inside a vitest test ends this much before the test's own timeout, so the wait gives up with its evidence instead of vitest ending the test with a bare "Test timed out". */
+export const WAIT_CEILING_MARGIN_MS = 1_000;
+
 /** workspaces-o9o.174 part 3 (CoS ruling): load1/cores clamped to [1, 4]. At or below one runnable task per core the bound is unchanged. */
 export function loadScale(reading: LoadReading): number {
   const ratio = reading.cores > 0 ? reading.load1 / reading.cores : 1;
@@ -35,6 +45,17 @@ export function loadScale(reading: LoadReading): number {
  * module can construct one: waitBound() is the only way to get a WaitBound (verify-qa, o9o.174 part 3 attempt 3: a hand-made one whose
  * expired() read a fixed deadline type-checked and passed the census).
  */
+interface WaitProgress {
+  /** Reads the load again when the stall window looks over (the scale taken at the start is a floor, not the answer: the load can rise during a wait). */
+  read: () => LoadReading;
+  /** The stall window now: baseMs x the largest load scale seen; never shrinks. */
+  windowMs: number;
+  lastChangeAt: number;
+  lastValue: string | undefined;
+  changes: number;
+}
+const progress = new WeakMap<object, WaitProgress>();
+
 class WaitBound {
   readonly startedAt: number;
   /** The bound the wait names, in ms. */
@@ -48,8 +69,10 @@ class WaitBound {
   readonly deadline: number;
   /** The clock expired() reads; private, so it is also the brand that makes the type nominal. */
   readonly #now: () => number;
+  /** The absolute ceiling: startedAt + min(baseMs x WAIT_CEILING_SCALE, the test's timeout less WAIT_CEILING_MARGIN_MS), and never before the scaled bound. */
+  readonly ceiling: number;
 
-  constructor(startedAt: number, baseMs: number, reading: LoadReading, now: () => number) {
+  constructor(startedAt: number, baseMs: number, reading: LoadReading, now: () => number, read: () => LoadReading = () => reading, testBudgetMs = Infinity) {
     this.startedAt = startedAt;
     this.baseMs = baseMs;
     this.reading = reading;
@@ -57,12 +80,51 @@ class WaitBound {
     this.ms = Math.round(baseMs * this.scale);
     this.deadline = startedAt + this.ms;
     this.#now = now;
+    // The wait's moving parts are kept beside the bound, not in private fields on it: `#now` stays the one brand a hand-made bound lacks (wait-timeout-census.test.ts).
+    progress.set(this, { read, windowMs: this.ms, lastChangeAt: startedAt, lastValue: undefined, changes: 0 });
+    // Never below the load-scaled bound itself (a wait without progress ends there, as before), never past what the test around the wait can hold.
+    this.ceiling = startedAt + Math.max(this.ms, Math.min(baseMs * WAIT_CEILING_SCALE, testBudgetMs));
+  }
+
+  /**
+   * The value the wait is watching, as the wait read it this time. A value that differs from the last one observed is progress: the stall window starts again from now.
+   * The first value observed is the baseline and re-arms nothing. A wait that never calls this keeps its scaled bound from the start, exactly as before.
+   */
+  observe(value: unknown): void {
+    const p = progress.get(this)!;
+    const key = typeof value === "string" ? value : (JSON.stringify(value) ?? String(value));
+    if (p.lastValue === undefined) { p.lastValue = key; return; }
+    if (key !== p.lastValue) {
+      p.lastValue = key;
+      p.lastChangeAt = this.#now();
+      p.changes++;
+    }
+  }
+
+  /** How many changes of the observed value the wait has seen (0: it has no progress signal, or none was made). */
+  changes(): number { return progress.get(this)!.changes; }
+
+  /** When the wait last saw its value change (its start when it has not). */
+  lastChangeAt(): number { return progress.get(this)!.lastChangeAt; }
+
+  /** Which rule ended the wait, once expired(): "ceiling" (progress too slow to finish by the absolute ceiling), "stall" (progress had been seen, then none for a whole window), or "clamp" (no progress signal: the load-scaled bound). */
+  rule(): "ceiling" | "stall" | "clamp" {
+    const changes = progress.get(this)!.changes;
+    if (this.#now() >= this.ceiling && changes > 0) return "ceiling";
+    return changes > 0 ? "stall" : "clamp";
   }
 
   /** True once the clock reaches the deadline (at it counts: a loop that ran `while (now < deadline)` stops there, and a give-up that
    *  fired at `now > deadline` fires no later; verify-qa, part 3 round 1). */
   expired(): boolean {
-    return this.#now() >= this.deadline;
+    const now = this.#now();
+    const p = progress.get(this)!;
+    if (now >= this.ceiling) return true;
+    if (now < p.lastChangeAt + p.windowMs) return false;
+    // The window looks over. The load may have risen since the scale was taken: read it again and stretch the window to it (never shrink it, never past the clamp).
+    const rescaled = Math.round(this.baseMs * loadScale(p.read()));
+    if (rescaled > p.windowMs) p.windowMs = rescaled;
+    return now >= p.lastChangeAt + p.windowMs;
   }
 
   /** A counted poll loop's attempt budget, scaled the same way: ceil(n x scale). */
@@ -83,9 +145,15 @@ export type { WaitBound };
 export function waitBound(baseMs: number, read: () => LoadReading = hostLoad, now: () => number = Date.now): WaitBound {
   if (now === Date.now) coveredByItsTest(baseMs);
   const startedAt = now();
-  const bound = new WaitBound(startedAt, baseMs, read(), now);
+  const bound = new WaitBound(startedAt, baseMs, read(), now, read, now === Date.now ? testBudgetMs() : Infinity);
   Object.freeze(bound);   // not `return Object.freeze(...)`: Readonly<WaitBound> drops the #now brand from the type
   return bound;
+}
+
+/** What the test running a wait can give it: its timeout less the margin; unlimited outside a test, in a hook or when the test has no timeout. */
+function testBudgetMs(): number {
+  const test = TestRunner.getCurrentTest();
+  return test && test.timeout > 0 ? test.timeout - WAIT_CEILING_MARGIN_MS : Infinity;
 }
 
 /**
@@ -119,7 +187,10 @@ export function waitTimedOut(
 ): Error {
   const now = (at.now ?? Date.now)();
   const end = (at.read ?? hostLoad)();
+  const progress = bound.changes() > 0
+    ? `; ${bound.rule()} rule: ${bound.changes()} change(s) of the observed value, the last ${now - bound.lastChangeAt()} ms before the end, absolute ceiling ${bound.ceiling - bound.startedAt} ms after the start`
+    : "";
   const evidence = `after ${now - bound.startedAt} ms (bound ${bound.baseMs} ms x ${bound.scale.toFixed(2)} = ${bound.ms} ms; `
-    + `1-minute load ${bound.reading.load1.toFixed(2)} on ${bound.reading.cores} cores at the start, ${end.load1.toFixed(2)} at the end)`;
+    + `1-minute load ${bound.reading.load1.toFixed(2)} on ${bound.reading.cores} cores at the start, ${end.load1.toFixed(2)} at the end)${progress}`;
   return new Error(`${lead} ${evidence}${last === undefined ? "" : `; last: ${last}`}`);
 }

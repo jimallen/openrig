@@ -1,6 +1,7 @@
 // workspaces-o9o.174: a real-process test's wait that gives up must say how long it waited and how loaded the machine was, so a failure
 // in a full gate carries its own evidence of whether load caused it (a two-suite measurement at load 35 reproduced none of the
 // reported timeouts). Each shared wait helper keeps its own lead text byte for byte; only the evidence is appended.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { until as coreUntil } from "./hc-private-core.js";
 import { waitUntil } from "./helpers/hc-private-core.js";
@@ -32,5 +33,18 @@ describe("workspaces-o9o.174: a shared test wait that times out reports the time
     const waited = Number(new RegExp(EVIDENCE).exec(err?.message ?? "")?.[1]);
     expect(waited).toBeGreaterThanOrEqual(60);
     expect(waited).toBeLessThan(5_000);
+  });
+});
+
+// workspaces-w8uy: the three shared waits that poll a VALUE hand each value they read to bound.observe(), so a changing value re-arms the stall window (the rule itself is
+// pinned with injected clocks in wait-bound.test.ts; a wait of real time here would itself depend on the load). waitFor() polls a boolean, which has no progress to observe.
+describe("workspaces-w8uy: the value-polling shared waits feed their bound", () => {
+  it.each(["hc-private-core.ts", "helpers/hc-private-core.ts", "helpers/pi-runner-pane.ts"])("%s observes the value it read before it asks whether the bound expired", (file) => {
+    const source = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
+    const observe = source.indexOf("bound.observe(");
+    const expired = source.indexOf("bound.expired()");
+    expect(observe, "observes").toBeGreaterThan(0);
+    expect(observe, "before expired()").toBeLessThan(expired);
+    expect(source.match(/bound\.observe\(/g)).toHaveLength(1);
   });
 });

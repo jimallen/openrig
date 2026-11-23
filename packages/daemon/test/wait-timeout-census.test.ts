@@ -572,6 +572,11 @@ describe("workspaces-o9o.179: no daemon test wait gives up without its evidence"
       "  deadline: oldDeadline,",
       "  expired: () => Date.now() > oldDeadline,",
       "  attempts: (n) => n,",
+      "  ceiling: oldDeadline,",
+      "  observe: () => undefined,",
+      "  changes: () => 0,",
+      "  lastChangeAt: () => 0,",
+      "  rule: () => \"clamp\",",
       "};",
       "",
       "async function waitForFakeWaitBound(): Promise<never> {",
@@ -624,7 +629,7 @@ describe("workspaces-o9o.179: no daemon test wait gives up without its evidence"
     expect(errors(fakePath)).toEqual([{ line: 4, code: 2741, message: expect.stringContaining("Property '#now' is missing") }]);
     expect(errors(constructPath)).toEqual([{ line: 2, code: 1362, message: expect.stringContaining("exported using 'export type'") }]);
     expect(waitGiveUps({}, { program, fileNames: [fakePath], root: TEST_DIR })).toEqual([
-      { at: "__review-fake-wait-bound.ts:17", kind: "unscaled" },
+      { at: "__review-fake-wait-bound.ts:22", kind: "unscaled" },
     ]);
     expect(errors(shadowPath)).toEqual([]);   // the shadowing type-checks, which is why the census must see it
     expect(waitGiveUps({}, { program, fileNames: [shadowPath], root: TEST_DIR })).toEqual([

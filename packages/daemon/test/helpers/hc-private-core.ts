@@ -67,6 +67,7 @@ export async function waitUntil<T>(read: () => Promise<T>, ok: (value: T) => boo
   for (;;) {
     const value = await read();
     if (ok(value)) return value;
+    bound.observe(value); // progress: a changed value re-arms the stall window (workspaces-w8uy)
     if (bound.expired()) throw waitTimedOut(`timed out waiting for ${what}`, bound);
     await new Promise((r) => setTimeout(r, 100));
   }

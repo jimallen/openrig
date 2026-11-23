@@ -131,6 +131,7 @@ export async function until<T>(read: () => T | Promise<T>, accept: (value: T) =>
   for (;;) {
     const value = await read();
     if (accept(value)) return value;
+    bound.observe(value); // progress: a changed value re-arms the stall window (workspaces-w8uy)
     if (bound.expired()) throw waitTimedOut(`timed out waiting for ${what}`, bound, `${JSON.stringify(value)?.slice(0, 300)}`);
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
