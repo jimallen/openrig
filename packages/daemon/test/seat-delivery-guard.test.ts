@@ -310,11 +310,13 @@ describe("real queue transaction and retained delivery",()=>{
   });
 });
 
+/** A context value set by key: method syntax so Hono's Context (typed keys) is assignable without a cast. */
+function setContextValue(c:{ set(key:string,value:unknown):void },key:string,value:unknown){c.set(key,value);}
 function httpFixture() {
   const f=queueFixture();const app=new Hono();
   app.use("*",async(c,next)=>{
     c.set("tmuxAdapter" as never,f.tmux);c.set("rigRepo" as never,f.rigRepo);
-    c.set("sessionRegistry" as never,f.sessionRegistry);c.set("eventBus" as never,f.bus);c.set("rigRecords" as never,new SqliteRigRecords(f.db,f.rigRepo));
+    c.set("sessionRegistry" as never,f.sessionRegistry);c.set("eventBus" as never,f.bus);setContextValue(c,"rigRecords",new SqliteRigRecords(f.db,f.rigRepo));
     c.set("sessionTransport" as never,f.transport);c.set("outboxHandler" as never,f.outbox);await next();
   });
   app.route("/api/rigs",rigsRoutes);app.route("/api/seat",seatRoutes);app.route("/api/transport",transportRoutes());
