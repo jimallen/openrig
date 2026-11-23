@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -42,7 +43,7 @@ describe("whoami routes", () => {
 
   function createApp(permissionDriftObserver?: { diagnose(nodeId: string): unknown }) {
     const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
-    const svc = new WhoamiService({ db, rigRepo, sessionRegistry, transcriptStore });
+    const svc = new WhoamiService({ db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
     const app = new Hono();
     app.use("*", async (c, next) => {
       c.set("whoamiService" as never, svc);

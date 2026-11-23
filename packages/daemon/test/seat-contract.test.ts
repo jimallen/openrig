@@ -1,0 +1,243 @@
+// workspaces-pocg.23 contract table: ONE set of rows run against the in-memory fake AND the real SQLite ACL adapters, so the fake the domain
+// tests lean on cannot drift from the persistence it stands for. Each row names the seat invariant it pins (SEAT-INV-1..5, build-arch D0).
+import type Database from "better-sqlite3";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { logicalId } from "../src/domain/logical-id.js";
+import { rigId } from "../src/domain/rig-id.js";
+import { sessionName } from "../src/domain/session-name.js";
+import type { SessionStatus } from "../src/domain/session-status.js";
+import type { StartupStatus } from "../src/domain/startup-status.js";
+import { currentOccupant, seatId, seatViolations, type Seat, type SeatBinding, type SeatId, type SeatIdentity, type SeatSession } from "../src/domain/seat/seat.js";
+import type { SeatReader } from "../src/domain/seat/seat-reader.js";
+import type { SeatWriter } from "../src/domain/seat/seat-writer.js";
+import { InMemorySeats } from "./helpers/in-memory-seats.js";
+import { createFullTestDb } from "./helpers/test-app.js";
+
+const RIG = rigId("RIG1");
+const OTHER_RIG = rigId("RIG2");
+const DEV = seatId(RIG, logicalId("dev.impl"));
+const QA = seatId(RIG, logicalId("dev.qa"));
+const NAME = sessionName("dev-impl@r1");
+
+/** A session fixture. Ids are ULID-shaped (26 chars, leading zeros) so they sort before any id the adapter mints, as real history does. */
+function session(n: number, status: SessionStatus, over: Partial<SeatSession> = {}): SeatSession {
+  return { sessionId: `${"0".repeat(24)}${String(n).padStart(2, "0")}`, sessionName: NAME, status, startupStatus: "pending" as StartupStatus, stoppedOnPurpose: false, ...over };
+}
+function seatOf(id = DEV, sessions: SeatSession[] = [], binding: SeatBinding | null = null): Seat {
+  return { id, runtime: "claude-code", sessions, binding };
+}
+
+interface Harness { reader: SeatReader; writer: SeatWriter; seed(seat: Seat): void; identify(id: SeatId, identity: SeatIdentity): void; close(): void }
+
+function fakeHarness(): Harness {
+  const fake = new InMemorySeats();
+  return { reader: fake, writer: fake, seed: (seat) => fake.add(seat), identify: (id, identity) => fake.addIdentity(id, identity), close: () => undefined };
+}
+
+function sqliteHarness(): Harness {
+  const db: Database.Database = createFullTestDb();
+  const registry = new SessionRegistry(db);
+  const rigs = new Set<string>();
+  return {
+    reader: new SqliteSeatReader(db),
+    writer: new SqliteSeatWriter(db, registry),
+    seed(seat) {
+      if (!rigs.has(seat.id.rig)) { db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(seat.id.rig, `name-${seat.id.rig}`); rigs.add(seat.id.rig); }
+      const node = `NODE-${seat.id.rig}-${seat.id.logicalId}`;
+      db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES (?, ?, ?, ?)").run(node, seat.id.rig, seat.id.logicalId, seat.runtime);
+      for (const s of seat.sessions) {
+        db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, intentionally_stopped) VALUES (?, ?, ?, ?, ?, ?)")
+          .run(s.sessionId, node, s.sessionName, s.status, s.startupStatus, s.stoppedOnPurpose ? 1 : 0);
+      }
+      if (seat.binding) {
+        db.prepare("INSERT INTO bindings (id, node_id, tmux_session, tmux_window, tmux_pane) VALUES (?, ?, ?, ?, ?)")
+          .run(`B-${node}`, node, seat.binding.tmuxSession, seat.binding.tmuxWindow, seat.binding.tmuxPane);
+      }
+    },
+    identify(id, v) {
+      db.prepare("INSERT INTO seat_identity_verdicts (node_id, verdict, evidence_source, reason, registered_pane, observed_pid, observed_command, matched_layer, session_name, observed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(`NODE-${id.rig}-${id.logicalId}`, v.verdict, v.evidenceSource, v.reason, v.evidence.registeredPane, v.evidence.observedPid, v.evidence.observedCommand, v.evidence.matchedLayer, v.sessionName, v.observedAt);
+    },
+    close: () => db.close(),
+  };
+}
+
+const MISSING: SeatIdentity = {
+  verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
+  evidence: { registeredPane: "%3", observedPid: 42, observedCommand: "claude", matchedLayer: 2 }, sessionName: "dev-impl@r1", observedAt: "2026-11-23T10:00:00.000Z",
+};
+
+describe.each([["in-memory fake", fakeHarness], ["SQLite ACL adapters", sqliteHarness]] as const)("the seat ports: %s", (_name, make) => {
+  let h: Harness;
+  beforeEach(() => { h = make(); });
+  afterEach(() => h.close());
+
+  describe("SeatReader", () => {
+    it("reconstitutes the seat: identity, runtime, the full history oldest first, the binding", () => {
+      const binding = { tmuxSession: "dev-impl@r1", tmuxWindow: "0", tmuxPane: "%3" };
+      h.seed(seatOf(DEV, [session(1, "superseded"), session(2, "running", { startupStatus: "ready" })], binding));
+      const seat = h.reader.seat(DEV)!;
+      expect(seat.id).toEqual(DEV);
+      expect(seat.runtime).toBe("claude-code");
+      expect(seat.sessions.map((s) => [s.status, s.startupStatus])).toEqual([["superseded", "pending"], ["running", "ready"]]);
+      expect(seat.binding).toEqual(binding);
+    });
+
+    it("answers null for a seat the rig does not have, and for the same logical id in another rig", () => {
+      h.seed(seatOf(DEV, [session(1, "running")]));
+      expect(h.reader.seat(QA)).toBeNull();
+      expect(h.reader.seat(seatId(OTHER_RIG, DEV.logicalId))).toBeNull();
+      expect(h.reader.currentOccupant(QA)).toBeNull();
+    });
+
+    it("seatsOfRig lists one rig's seats ordered by logical id, and none of another rig's", () => {
+      h.seed(seatOf(QA)); h.seed(seatOf(DEV)); h.seed(seatOf(seatId(OTHER_RIG, logicalId("zz.other"))));
+      expect(h.reader.seatsOfRig(RIG).map((s) => s.id.logicalId)).toEqual(["dev.impl", "dev.qa"]);
+      expect(h.reader.seatsOfRig(OTHER_RIG).map((s) => s.id.logicalId)).toEqual(["zz.other"]);
+    });
+
+    it("SEAT-INV-1: the current occupant is the one live row; with none live, the most recent; a seat that never ran has none", () => {
+      h.seed(seatOf(DEV, [session(1, "running"), session(2, "superseded")]));
+      h.seed(seatOf(QA, [session(11, "exited"), session(12, "superseded")]));
+      h.seed(seatOf(seatId(RIG, logicalId("dev.never"))));
+      expect(h.reader.currentOccupant(DEV)?.sessionId).toBe(session(1, "running").sessionId);
+      expect(h.reader.currentOccupant(QA)?.sessionId).toBe(session(12, "superseded").sessionId);
+      expect(h.reader.currentOccupant(seatId(RIG, logicalId("dev.never")))).toBeNull();
+    });
+
+    it("identityOfRig answers each observed seat of the rig by logical id, whole, and no seat of another rig or never observed", () => {
+      const other = seatId(OTHER_RIG, logicalId("zz.other"));
+      h.seed(seatOf(DEV)); h.seed(seatOf(QA)); h.seed(seatOf(other));
+      h.identify(DEV, MISSING); h.identify(other, { ...MISSING, verdict: "verified", reason: null, evidenceSource: null });
+      const found = h.reader.identityOfRig(RIG);
+      expect([...found.keys()]).toEqual(["dev.impl"]);
+      expect(found.get(DEV.logicalId)).toEqual(MISSING);
+      expect([...h.reader.identityOfRig(OTHER_RIG).keys()]).toEqual(["zz.other"]);
+      expect(h.reader.identityOfRig(rigId("NO-SUCH-RIG")).size).toBe(0);
+    });
+
+    it("a snapshot carries no persistence vocabulary (no node id, no snake_case key)", () => {
+      h.seed(seatOf(DEV, [session(1, "running")], { tmuxSession: "dev-impl@r1", tmuxWindow: null, tmuxPane: null }));
+      const text = JSON.stringify(h.reader.seat(DEV));
+      expect(text).not.toMatch(/node_id|nodeId|NODE-|_id"/);
+    });
+  });
+
+  describe("SeatWriter", () => {
+    it("SEAT-INV-3: a fresh launch supersedes the live and the parked rows, leaves the closed ones, and leaves exactly one live row", () => {
+      h.seed(seatOf(DEV, [session(1, "exited"), session(2, "detached"), session(3, "running"), session(4, "superseded")]));
+      const out = h.writer.launchFreshSession(DEV, NAME);
+      expect(out.kind).toBe("launched");
+      if (out.kind !== "launched") return;
+      expect(out.superseded).toEqual([session(2, "detached").sessionId, session(3, "running").sessionId]);
+      const seat = h.reader.seat(DEV)!;
+      expect(seat.sessions.map((s) => s.status)).toEqual(["exited", "superseded", "superseded", "superseded", "unknown"]);
+      expect(seat.sessions.at(-1)).toMatchObject({ sessionId: out.sessionId, startupStatus: "pending", stoppedOnPurpose: false });
+      expect(seatViolations(seat)).toEqual([]);
+      expect(currentOccupant(seat)?.sessionId).toBe(out.sessionId);
+    });
+
+    it("a launch for a seat that does not exist, or under an invalid session name, changes nothing", () => {
+      h.seed(seatOf(DEV, [session(1, "running")]));
+      expect(h.writer.launchFreshSession(QA, NAME)).toEqual({ kind: "no-seat" });
+      const bad = h.writer.launchFreshSession(DEV, sessionName("not a valid name!"));
+      expect(bad.kind).toBe("refused");
+      expect(h.reader.seat(DEV)!.sessions.map((s) => s.status)).toEqual(["running"]);
+    });
+
+    it("SEAT-INV-4: a stop on purpose ends the occupant and records the intent; an observed exit does not", () => {
+      h.seed(seatOf(DEV, [session(1, "running")])); h.seed(seatOf(QA, [session(11, "running")]));
+      expect(h.writer.recordStop(DEV, "on-purpose")).toEqual({ kind: "done" });
+      expect(h.writer.recordStop(QA, "observed")).toEqual({ kind: "done" });
+      expect(h.reader.seat(DEV)!.sessions[0]).toMatchObject({ status: "exited", stoppedOnPurpose: true });
+      expect(h.reader.seat(QA)!.sessions[0]).toMatchObject({ status: "exited", stoppedOnPurpose: false });
+    });
+
+    it("SEAT-INV-4: a stop on purpose after an observed exit records the intent; on a replaced (superseded) row it is a no-op", () => {
+      h.seed(seatOf(DEV, [session(1, "exited")])); h.seed(seatOf(QA, [session(11, "superseded")]));
+      expect(h.writer.recordStop(DEV, "on-purpose")).toEqual({ kind: "done" });
+      expect(h.reader.seat(DEV)!.sessions[0]!.stoppedOnPurpose).toBe(true);
+      expect(h.writer.recordStop(QA, "on-purpose")).toEqual({ kind: "noop" });
+      expect(h.reader.seat(QA)!.sessions[0]).toMatchObject({ status: "superseded", stoppedOnPurpose: false });
+    });
+
+    it("SEAT-INV-4: retiring a stopped row clears the intent, so no state breaks the invariant", () => {
+      h.seed(seatOf(DEV, [session(1, "exited", { stoppedOnPurpose: true })]));
+      expect(h.writer.supersedeCurrent(DEV)).toEqual({ kind: "done" });
+      expect(seatViolations(h.reader.seat(DEV)!)).toEqual([]);
+      expect(h.reader.seat(DEV)!.sessions[0]).toMatchObject({ status: "superseded", stoppedOnPurpose: false });
+    });
+
+    it("a move on a seat with no session is refused; on an unknown seat it is no-seat", () => {
+      h.seed(seatOf(DEV));
+      expect(h.writer.recordStop(DEV, "on-purpose").kind).toBe("refused");
+      expect(h.writer.supersedeCurrent(DEV).kind).toBe("refused");
+      expect(h.writer.markStartup(DEV, "ready").kind).toBe("refused");
+      expect(h.writer.recordStop(QA, "on-purpose")).toEqual({ kind: "no-seat" });
+      expect(h.writer.markStartup(QA, "ready")).toEqual({ kind: "no-seat" });
+      expect(h.writer.bindTo(QA, { tmuxSession: "x", tmuxWindow: null, tmuxPane: null })).toEqual({ kind: "no-seat" });
+    });
+
+    it("supersedeCurrent retires the occupant; again it is a no-op", () => {
+      h.seed(seatOf(DEV, [session(1, "running")]));
+      expect(h.writer.supersedeCurrent(DEV)).toEqual({ kind: "done" });
+      expect(h.writer.supersedeCurrent(DEV)).toEqual({ kind: "noop" });
+    });
+
+    it("SEAT-INV-5: startup status moves only along its table: pending -> ready is written, the same word is a no-op, ready -> failed is refused", () => {
+      h.seed(seatOf(DEV, [session(1, "running")]));
+      expect(h.writer.markStartup(DEV, "ready")).toEqual({ kind: "done" });
+      expect(h.reader.seat(DEV)!.sessions[0]!.startupStatus).toBe("ready");
+      expect(h.writer.markStartup(DEV, "ready")).toEqual({ kind: "noop" });
+      expect(h.writer.markStartup(DEV, "failed").kind).toBe("refused");
+      expect(h.reader.seat(DEV)!.sessions[0]!.startupStatus).toBe("ready");
+    });
+
+    it("SEAT-INV-2: a binding is written for a seat with none, merges with the stored one, and is refused when it names only a closed session", () => {
+      const old = sessionName("old-name@r1");
+      h.seed(seatOf(DEV, [session(1, "superseded", { sessionName: old }), session(2, "running")]));
+      expect(h.writer.bindTo(DEV, { tmuxSession: NAME, tmuxWindow: "0", tmuxPane: null })).toEqual({ kind: "done" });
+      expect(h.writer.bindTo(DEV, { tmuxSession: null, tmuxWindow: null, tmuxPane: "%9" })).toEqual({ kind: "done" });
+      expect(h.reader.seat(DEV)!.binding).toEqual({ tmuxSession: NAME, tmuxWindow: "0", tmuxPane: "%9" });
+      expect(h.writer.bindTo(DEV, { tmuxSession: old, tmuxWindow: null, tmuxPane: null }).kind).toBe("refused");
+      expect(h.reader.seat(DEV)!.binding?.tmuxSession).toBe(NAME);
+    });
+  });
+});
+
+describe("the SQLite read ACL, defensive reads", () => {
+  it("a database without the verdict table has no identity observations, not a crash", () => {
+    const db = createFullTestDb();
+    try {
+      db.exec("DROP TABLE seat_identity_verdicts");
+      expect(new SqliteSeatReader(db).identityOfRig(RIG).size).toBe(0);
+    } finally { db.close(); }
+  });
+});
+
+describe("the SQLite read ACL refuses a corrupt stored word instead of minting a status", () => {
+  it("names the session whose status or startup status is not in the vocabulary", () => {
+    const db = createFullTestDb();
+    try {
+      db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(RIG, "r1");
+      db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('N1', ?, 'dev.impl')").run(RIG);
+      db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('S1', 'N1', 'dev-impl@r1', 'zombie')").run();
+      const reader = new SqliteSeatReader(db);
+      expect(() => reader.seat(DEV)).toThrow(/session S1 holds the status "zombie"/);
+      db.prepare("UPDATE sessions SET status = 'running', startup_status = 'confused' WHERE id = 'S1'").run();
+      expect(() => reader.seat(DEV)).toThrow(/session S1 holds the startup status "confused"/);
+    } finally { db.close(); }
+  });
+
+  it("a runtime outside the closed set reads as no runtime, never as a made-up one", () => {
+    const db = createFullTestDb();
+    try {
+      db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(RIG, "r1");
+      db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES ('N1', ?, 'dev.impl', 'claude')").run(RIG);
+      expect(new SqliteSeatReader(db).seat(DEV)!.runtime).toBeNull();
+    } finally { db.close(); }
+  });
+});

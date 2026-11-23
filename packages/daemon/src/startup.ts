@@ -1,4 +1,5 @@
 // workspaces-o9o.151: the one production CredentialFileReader, handed to every domain service that reads hosts.yaml or a bearer file.
+import { SqliteSeatReader } from "./adapters/sqlite-seat-reader.js";
 import { nodeCredentialFileReader } from "./adapters/node-credential-file-reader.js";
 import { nodeRemoteDaemonClient } from "./adapters/remote-daemon-http.js";
 import { slackHttpTransport } from "./adapters/slack-http-transport.js";
@@ -1546,7 +1547,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const specReviewService = new SpecReviewService();
 
   // (ContextUsageStore is constructed above, ahead of SessionReconciler, for FR-3.)
-  const whoamiService = new WhoamiService({ db, rigRepo, sessionRegistry, transcriptStore, contextUsageStore });
+  const whoamiService = new WhoamiService({ db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
   // W2a-1 — producer wiring: the live occupant generation resolves synchronously from the shipped
   // occupant-tenure ledger. generation_uuid CHANGES for a new occupant and persists only within one
   // tenure (a same-session relaunch is a continuation with no new generation); node_id is the stable-

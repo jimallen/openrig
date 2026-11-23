@@ -1,0 +1,100 @@
+// The SQLite read ACL of the seat context (workspaces-pocg.23, D1 of build-arch's pocg.10 D0 design). It implements the domain's SeatReader
+// port and is the only place that translates a seat's persistence form (a node row, its session rows, its binding row) into the Seat the
+// domain speaks. node_id, snake_case columns and row shapes stay inside this file: a Seat snapshot carries none of them.
+//
+// A stored word the domain's value objects do not know (a status outside SessionStatus or StartupStatus) is a corrupt row, and the read
+// fails loudly naming it, rather than minting a status the table never defined.
+import type Database from "better-sqlite3";
+import type { RigId } from "../domain/rig-id.js";
+import { rigId } from "../domain/rig-id.js";
+import { logicalId } from "../domain/logical-id.js";
+import { sessionName } from "../domain/session-name.js";
+import type { NodeId } from "../domain/node-id.js";
+import { isRuntime, type Runtime } from "../domain/runtime.js";
+import { isSessionStatus } from "../domain/session-status.js";
+import { isStartupStatus } from "../domain/startup-status.js";
+import type { Seat, SeatBinding, SeatId, SeatIdentity, SeatSession } from "../domain/seat/seat.js";
+import { currentOccupant, seatId } from "../domain/seat/seat.js";
+import type { LogicalId } from "../domain/logical-id.js";
+import type { SeatReader } from "../domain/seat/seat-reader.js";
+
+interface NodeRow { id: NodeId; logical_id: string; runtime: string | null }
+interface SessionRow { id: string; session_name: string; status: string; startup_status: string; intentionally_stopped: number }
+interface IdentityRow {
+  logical_id: string; verdict: string; evidence_source: string | null; reason: string | null; registered_pane: string | null;
+  observed_pid: number | null; observed_command: string | null; matched_layer: number | null; session_name: string | null; observed_at: string;
+}
+interface BindingRow { tmux_session: string | null; tmux_window: string | null; tmux_pane: string | null }
+
+/** The node row of a seat position, or null. The adapters' own lookup; the id it returns never leaves them. */
+export function nodeOfSeat(db: Database.Database, id: SeatId): NodeId | null {
+  const row = db.prepare("SELECT id FROM nodes WHERE rig_id = ? AND logical_id = ?").get(id.rig, id.logicalId) as { id: NodeId } | undefined;
+  return row?.id ?? null;
+}
+
+function toSession(row: SessionRow): SeatSession {
+  if (!isSessionStatus(row.status)) throw new Error(`sqlite-seat-reader: session ${row.id} holds the status "${row.status}", which is not a session status`);
+  if (!isStartupStatus(row.startup_status)) throw new Error(`sqlite-seat-reader: session ${row.id} holds the startup status "${row.startup_status}", which is not a startup status`);
+  return {
+    sessionId: row.id,
+    sessionName: sessionName(row.session_name),
+    status: row.status,
+    startupStatus: row.startup_status,
+    stoppedOnPurpose: row.intentionally_stopped === 1,
+  };
+}
+
+function reconstitute(db: Database.Database, rig: RigId, node: NodeRow): Seat {
+  const sessions = (db.prepare(
+    "SELECT id, session_name, status, startup_status, intentionally_stopped FROM sessions WHERE node_id = ? ORDER BY id",
+  ).all(node.id) as SessionRow[]).map(toSession);
+  const bindingRow = db.prepare("SELECT tmux_session, tmux_window, tmux_pane FROM bindings WHERE node_id = ?").get(node.id) as BindingRow | undefined;
+  const binding: SeatBinding | null = bindingRow
+    ? { tmuxSession: bindingRow.tmux_session, tmuxWindow: bindingRow.tmux_window, tmuxPane: bindingRow.tmux_pane }
+    : null;
+  const runtime: Runtime | null = isRuntime(node.runtime) ? node.runtime : null;
+  return { id: seatId(rig, logicalId(node.logical_id)), runtime, sessions, binding };
+}
+
+export class SqliteSeatReader implements SeatReader {
+  constructor(private readonly db: Database.Database) {}
+
+  seat(id: SeatId): Seat | null {
+    const node = this.db.prepare("SELECT id, logical_id, runtime FROM nodes WHERE rig_id = ? AND logical_id = ?").get(id.rig, id.logicalId) as NodeRow | undefined;
+    return node ? reconstitute(this.db, id.rig, node) : null;
+  }
+
+  seatsOfRig(rig: RigId): readonly Seat[] {
+    const nodes = this.db.prepare("SELECT id, logical_id, runtime FROM nodes WHERE rig_id = ? ORDER BY logical_id").all(rig) as NodeRow[];
+    return nodes.map((node) => reconstitute(this.db, rigId(rig), node));
+  }
+
+  currentOccupant(id: SeatId): SeatSession | null {
+    const seat = this.seat(id);
+    return seat ? currentOccupant(seat) : null;
+  }
+
+  /** Defensive as the store it replaces was: a database without the verdict table (a curated fixture) has no observations, never a crash. */
+  identityOfRig(rig: RigId): ReadonlyMap<LogicalId, SeatIdentity> {
+    const out = new Map<LogicalId, SeatIdentity>();
+    let rows: IdentityRow[];
+    try {
+      rows = this.db.prepare(
+        "SELECT n.logical_id AS logical_id, v.verdict, v.evidence_source, v.reason, v.registered_pane, v.observed_pid, v.observed_command, v.matched_layer, v.session_name, v.observed_at FROM seat_identity_verdicts v JOIN nodes n ON n.id = v.node_id WHERE n.rig_id = ?",
+      ).all(rig) as IdentityRow[];
+    } catch {
+      return out;
+    }
+    for (const row of rows) {
+      out.set(logicalId(row.logical_id), {
+        verdict: row.verdict as SeatIdentity["verdict"],
+        evidenceSource: row.evidence_source as SeatIdentity["evidenceSource"],
+        reason: row.reason as SeatIdentity["reason"],
+        evidence: { registeredPane: row.registered_pane, observedPid: row.observed_pid, observedCommand: row.observed_command, matchedLayer: row.matched_layer },
+        sessionName: row.session_name,
+        observedAt: row.observed_at,
+      });
+    }
+    return out;
+  }
+}

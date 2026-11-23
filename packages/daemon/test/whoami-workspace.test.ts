@@ -7,6 +7,7 @@
 //   - back-compat: legacy fixture without migration 038 returns null
 //   - per-node workspace.activeRepo resolves from cwd against repos[]
 
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -52,7 +53,7 @@ function makeFixture(withWorkspaceMigration: boolean): void {
   rigRepo = new RigRepository(db);
   const sessionRegistry = new SessionRegistry(db);
   const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), enabled: false, baseDir: "/tmp" });
-  whoami = new WhoamiService({ db, rigRepo, sessionRegistry, transcriptStore });
+  whoami = new WhoamiService({ db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
 }
 
 beforeEach(() => makeFixture(true));

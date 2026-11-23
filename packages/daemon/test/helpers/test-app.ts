@@ -1,4 +1,5 @@
 import { senderAlias } from "./sender-alias.js";
+import { SqliteSeatReader } from "../../src/adapters/sqlite-seat-reader.js";
 import { hostOfAdapter } from "./host-environment.js";
 import { nodeGuardedReadOps } from "../../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./credential-files.js";
@@ -429,7 +430,7 @@ export function createTestApp(
     sessionRegistry,
     contextUsageStore,
   }));
-  const whoamiService = new WhoamiService({ db, rigRepo, sessionRegistry, transcriptStore, contextUsageStore });
+  const whoamiService = new WhoamiService({ db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
   const agentActivityStore = new AgentActivityStore({
     db,
     eventBus,

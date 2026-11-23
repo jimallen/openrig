@@ -552,7 +552,7 @@ export interface SeatIdentityVerdict {
 
 /** Only a confirmed missing session proves the seat is no longer running.
  * Callers must first gate the verdict to the current session and binding. */
-export function identityVerdictConfirmsSessionMissing(verdict: SeatIdentityVerdict | null | undefined): boolean {
+export function identityVerdictConfirmsSessionMissing(verdict: Pick<SeatIdentityVerdict, "reason"> | null | undefined): boolean {
   return verdict?.reason === "session_missing";
 }
 

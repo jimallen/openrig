@@ -520,11 +520,11 @@ function registeredPaneOf(row: { binding_tmux_pane: string | null; binding_attac
  * fail-open discipline: turning a stale verdict into ABSENT never down-ranks;
  * only a matching mismatch/pane_missing does.
  */
-export function applicableVerdict(
-  verdict: SeatIdentityVerdict | null,
+export function applicableVerdict<V extends Omit<SeatIdentityVerdict, "nodeId">>(
+  verdict: V | null,
   row: Pick<InventoryRow, "session_id" | "session_name" | "session_created_at" | "binding_tmux_pane" | "handover_at">
     & Partial<Pick<InventoryRow, "binding_attachment_type" | "binding_terminal_address">>,
-): SeatIdentityVerdict | null {
+): V | null {
   if (!verdict) return null;
   if (verdict.sessionName !== row.session_name) return null;
   if (verdict.evidence.registeredPane !== registeredPaneOf(row)) return null;

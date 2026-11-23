@@ -1,0 +1,147 @@
+// Seat: the aggregate of a durable position in a rig (workspaces-pocg.23, D1 of build-arch's pocg.10 D0 design,
+// .workspaces/build-arch/pocg10-D0-seat-aggregate-design.md). A seat is the thing addressed as <pod>-<member>@<rig>.
+//
+// Bounded context: the seat (placement, occupancy, binding). Persistence calls the same thing a node; that translation lives in the
+// adapters (src/adapters/sqlite-seat-{reader,writer}.ts) and never here. This file is pure domain: no I/O, no framework, no adapter.
+//
+// A Seat value is an immutable SNAPSHOT, reconstituted from one node row, its session rows and its binding row. The rules that span
+// them are named here, once:
+//   SEAT-INV-1  single current session: at most one session row is LIVE; the current occupant is that row, else the most recent.
+//   SEAT-INV-2  binding tracks the current session: the binding never names a closed (superseded/exited) session.
+//   SEAT-INV-3  supersede-before-launch: a fresh launch first supersedes the live and the parked (detached) rows, leaves closed rows alone.
+//   SEAT-INV-4  stop intent is preserved: a row marked stopped on purpose is an exited row; only SessionRegistry.restoreStatus rewrites it.
+//   SEAT-INV-5  startup status follows its lifecycle: delegated to StartupStatus; this root never invents a move.
+// Per-field moves belong to the value objects (SessionStatus, StartupStatus); the Seat composes them and never re-implements them.
+
+import type { RigId } from "../rig-id.js";
+import type { LogicalId } from "../logical-id.js";
+import type { SessionName } from "../session-name.js";
+import type { Runtime } from "../runtime.js";
+import { canTransition, isClosedSessionStatus, isLiveSessionStatus, type SessionStatus, type TransitionVerdict } from "../session-status.js";
+import type { SeatIdentityVerdict } from "../types.js";
+import { canTransitionStartup, type StartupStatus, type StartupVerdict } from "../startup-status.js";
+
+/** A seat's identity: its rig and its logical id (pod.member). Unique and stable: a rig has at most one seat per logical id. */
+export interface SeatId {
+  readonly rig: RigId;
+  readonly logicalId: LogicalId;
+}
+
+export function seatId(rig: RigId, logicalId: LogicalId): SeatId {
+  return { rig, logicalId };
+}
+
+/** What the identity reconciler last observed about the seat: the verdict, in the seat's words. The persistence key (the node id the verdict
+ *  row hangs from) is not part of it. */
+export type SeatIdentity = Omit<SeatIdentityVerdict, "nodeId">;
+
+/** One occupancy of the seat: a session row, in the seat's words. `sessionId` is the row's identifier; rows are ordered by it (monotonic ids). */
+export interface SeatSession {
+  readonly sessionId: string;
+  readonly sessionName: SessionName;
+  readonly status: SessionStatus;
+  readonly startupStatus: StartupStatus;
+  /** The row was ended by a supported stop, not by a lost host. */
+  readonly stoppedOnPurpose: boolean;
+}
+
+/** Where the seat's current session is attached. Absent fields are unknown, not empty. */
+export interface SeatBinding {
+  readonly tmuxSession: string | null;
+  readonly tmuxWindow: string | null;
+  readonly tmuxPane: string | null;
+}
+
+/** The seat as a value: consistent at the moment it was read, never a live handle. `sessions` is the full history, oldest first. */
+export interface Seat {
+  readonly id: SeatId;
+  readonly runtime: Runtime | null;
+  readonly sessions: readonly SeatSession[];
+  readonly binding: SeatBinding | null;
+}
+
+export function seatKey(id: SeatId): string {
+  return `${id.rig}\u0000${id.logicalId}`;
+}
+
+/** The rows that can still end: running, idle, or not yet launched. */
+export function liveSessions(seat: Seat): readonly SeatSession[] {
+  return seat.sessions.filter((s) => isLiveSessionStatus(s.status));
+}
+
+/** SEAT-INV-1: the one live row; with none, the most recent row of any status; with a seat that never ran, null. A (broken) seat with several
+ *  live rows answers its newest, and `seatViolations` reports the breach. */
+export function currentOccupant(seat: Seat): SeatSession | null {
+  const live = liveSessions(seat);
+  if (live.length > 0) return live[live.length - 1]!;
+  return seat.sessions.length > 0 ? seat.sessions[seat.sessions.length - 1]! : null;
+}
+
+export type SeatInvariant = "SEAT-INV-1" | "SEAT-INV-2" | "SEAT-INV-4";
+export interface SeatViolation {
+  readonly invariant: SeatInvariant;
+  readonly detail: string;
+}
+
+/** The state invariants a snapshot can break (INV-3 and INV-5 constrain moves, not states: see the plans below). Empty when sound. */
+export function seatViolations(seat: Seat): SeatViolation[] {
+  const out: SeatViolation[] = [];
+  const live = liveSessions(seat);
+  if (live.length > 1) out.push({ invariant: "SEAT-INV-1", detail: `${live.length} live sessions: ${live.map((s) => s.sessionId).join(", ")}` });
+  const bound = seat.binding?.tmuxSession ?? null;
+  if (bound !== null) {
+    const named = seat.sessions.filter((s) => s.sessionName === bound);
+    if (named.length > 0 && named.every((s) => isClosedSessionStatus(s.status))) {
+      out.push({ invariant: "SEAT-INV-2", detail: `the binding names ${bound}, whose every session is closed` });
+    }
+  }
+  for (const s of seat.sessions) {
+    if (s.stoppedOnPurpose && s.status !== "exited") {
+      out.push({ invariant: "SEAT-INV-4", detail: `session ${s.sessionId} is marked stopped on purpose but is ${s.status}, not exited` });
+    }
+  }
+  return out;
+}
+
+/** SEAT-INV-3: a fresh launch supersedes every live row and every parked (detached) row; closed rows (exited, superseded) stay as they are. */
+export function planFreshLaunch(seat: Seat): { readonly supersede: readonly string[] } {
+  return { supersede: seat.sessions.filter((s) => isLiveSessionStatus(s.status) || s.status === "detached").map((s) => s.sessionId) };
+}
+
+/** A stop ends the current occupant. `on-purpose` is the supported stop (`rig down`, `rig seat stop`) and records the intent (SEAT-INV-4);
+ *  `observed` is an exit seen from outside and does not. */
+export type StopIntent = "on-purpose" | "observed";
+
+export type SeatMovePlan =
+  | { readonly kind: "no-occupant" }
+  | { readonly kind: "move"; readonly sessionId: string; readonly verdict: TransitionVerdict }
+  | { readonly kind: "startup"; readonly sessionId: string; readonly verdict: StartupVerdict };
+
+export function planStop(seat: Seat, intent: StopIntent): SeatMovePlan {
+  const current = currentOccupant(seat);
+  if (current === null) return { kind: "no-occupant" };
+  return { kind: "move", sessionId: current.sessionId, verdict: canTransition(current.status, "exited", { stopIntent: intent === "on-purpose" }) };
+}
+
+/** Retire the current occupant without a successor: the row becomes superseded. */
+export function planSupersedeCurrent(seat: Seat): SeatMovePlan {
+  const current = currentOccupant(seat);
+  if (current === null) return { kind: "no-occupant" };
+  return { kind: "move", sessionId: current.sessionId, verdict: canTransition(current.status, "superseded") };
+}
+
+/** SEAT-INV-5: the current occupant's startup status moves only along StartupStatus's table. */
+export function planStartup(seat: Seat, to: StartupStatus): SeatMovePlan {
+  const current = currentOccupant(seat);
+  if (current === null) return { kind: "no-occupant" };
+  return { kind: "startup", sessionId: current.sessionId, verdict: canTransitionStartup(current.startupStatus, to) };
+}
+
+/** SEAT-INV-2: a binding is refused when it names a session whose every row is closed. */
+export function planBinding(seat: Seat, binding: SeatBinding): { readonly kind: "bind" } | { readonly kind: "refused"; readonly reason: string } {
+  const named = binding.tmuxSession === null ? [] : seat.sessions.filter((s) => s.sessionName === binding.tmuxSession);
+  if (named.length > 0 && named.every((s) => isClosedSessionStatus(s.status))) {
+    return { kind: "refused", reason: `the binding would name ${binding.tmuxSession}, whose every session is closed` };
+  }
+  return { kind: "bind" };
+}

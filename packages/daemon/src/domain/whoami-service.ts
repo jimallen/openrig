@@ -3,9 +3,11 @@ import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { TranscriptStore } from "./transcript-store.js";
 import { findSessionNameMatches } from "./session-name-matches.js";
-import { SeatIdentityStore } from "./seat-identity-store.js";
+import type { SeatReader } from "./seat/seat-reader.js";
+import type { SeatIdentity } from "./seat/seat.js";
+import { logicalId } from "./logical-id.js";
 import { applicableVerdict } from "./node-inventory.js";
-import { identityVerdictConfirmsSessionMissing, type BindingAttachmentType, type SeatIdentityVerdict } from "./types.js";
+import { identityVerdictConfirmsSessionMissing, type BindingAttachmentType } from "./types.js";
 import { resolveWorkspaceContext, type WhoamiWorkspaceBlock } from "./workspace/workspace-resolver.js";
 import { hasTerminalAddress } from "./binding-pane.js";
 import type { LogicalId } from "./logical-id.js";
@@ -158,6 +160,8 @@ interface WhoamiDeps {
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   transcriptStore: TranscriptStore;
+  /** The seat context's read port: peers' identity observations come through it, never from the verdict table. */
+  seatReader: SeatReader;
   contextUsageStore?: import("./context-usage-store.js").ContextUsageStore;
 }
 
@@ -166,7 +170,7 @@ export class WhoamiService {
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
   private transcriptStore: TranscriptStore;
-  private seatIdentityStore: SeatIdentityStore;
+  private seatReader: SeatReader;
   private contextUsageStore: import("./context-usage-store.js").ContextUsageStore | null;
 
   constructor(deps: WhoamiDeps) {
@@ -174,7 +178,7 @@ export class WhoamiService {
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
     this.transcriptStore = deps.transcriptStore;
-    this.seatIdentityStore = new SeatIdentityStore(deps.db);
+    this.seatReader = deps.seatReader;
     this.contextUsageStore = deps.contextUsageStore ?? null;
   }
 
@@ -261,7 +265,7 @@ export class WhoamiService {
     };
 
     // One query for the rig's reconciler verdicts (no tmux call, no per-peer query).
-    const identityVerdicts = this.seatIdentityStore.getForRig(nodeRow.rig_id);
+    const identityVerdicts = this.seatReader.identityOfRig(nodeRow.rig_id);
 
     // Build peers — other nodes in this rig with their current sessions
     const peers: WhoamiResult["peers"] = [];
@@ -283,7 +287,7 @@ export class WhoamiService {
         podId: peerNode.podId ?? null,
         podNamespace: peerPodNamespace,
         memberId: peerMemberId,
-        reachable: this.isSessionReachable(peerNode.id, peerSessionName, identityVerdicts.get(peerNode.id) ?? null),
+        reachable: this.isSessionReachable(peerNode.id, peerSessionName, identityVerdicts.get(logicalId(peerNode.logicalId)) ?? null),
       });
     }
 
@@ -446,7 +450,7 @@ export class WhoamiService {
    * A name with no session row at all (a bound seat the registry never saw) is
    * not judged down, because nothing says it is.
    */
-  private isSessionReachable(nodeId: NodeId, sessionName: string | null, verdict: SeatIdentityVerdict | null): boolean {
+  private isSessionReachable(nodeId: NodeId, sessionName: string | null, verdict: SeatIdentity | null): boolean {
     if (sessionName === null) return false;
     // A `running` row is bookkeeping: tmux can lose the session out-of-band. The identity reconciler already
     // lists tmux sessions each poll and persists session_missing for running seats; reuse it, but only when
