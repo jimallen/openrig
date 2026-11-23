@@ -9,7 +9,6 @@ import { logicalId } from "../src/domain/logical-id.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import type { SessionStatus } from "../src/domain/session-status.js";
-import type { StartupStatus } from "../src/domain/startup-status.js";
 import { currentOccupant, seatId, seatViolations, type Seat, type SeatBinding, type SeatId, type SeatIdentity, type SeatSession } from "../src/domain/seat/seat.js";
 import type { SeatReader } from "../src/domain/seat/seat-reader.js";
 import type { SeatWriter } from "../src/domain/seat/seat-writer.js";
@@ -24,7 +23,7 @@ const NAME = sessionName("dev-impl@r1");
 
 /** A session fixture. Ids are ULID-shaped (26 chars, leading zeros) so they sort before any id the adapter mints, as real history does. */
 function session(n: number, status: SessionStatus, over: Partial<SeatSession> = {}): SeatSession {
-  return { sessionId: `${"0".repeat(24)}${String(n).padStart(2, "0")}`, sessionName: NAME, status, startupStatus: "pending" as StartupStatus, stoppedOnPurpose: false, ...over };
+  return { sessionId: `${"0".repeat(24)}${String(n).padStart(2, "0")}`, sessionName: NAME, status, startupStatus: "pending", stoppedOnPurpose: false, ...over };
 }
 function seatOf(id = DEV, sessions: SeatSession[] = [], binding: SeatBinding | null = null): Seat {
   return { id, runtime: "claude-code", sessions, binding };
