@@ -113,10 +113,12 @@ describe("PL-007 target_repo rule (workspaces-pocg.8 F5 characterization)", () =
       expect((await h.post("/api/queue/create", { sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "x", targetRepo: "anything-goes", nudge: false })).status).toBe(201);
     });
 
-    it("an absent or empty targetRepo is never validated", async () => {
+    // CHANGED 2026-11-23 (verify-sec's F5 finding, CoS ruling): an empty string used to pass through here; it is now refused as an invalid value
+    // (see queue-target-repo-invalid.test.ts). Absent and null are still never validated.
+    it("an absent or null targetRepo is never validated", async () => {
       h = harness(WS);
       expect((await h.post("/api/queue/create", { sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "x", nudge: false })).status).toBe(201);
-      expect((await h.post("/api/queue/create", { sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "x", targetRepo: "", nudge: false })).status).toBe(201);
+      expect((await h.post("/api/queue/create", { sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "x", targetRepo: null, nudge: false })).status).toBe(201);
     });
   });
 

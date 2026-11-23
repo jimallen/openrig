@@ -128,14 +128,19 @@ export function queueRoutes(): Hono {
     };
   }
 
-  /** The refusal for an EXPLICIT target_repo the source rig's workspace does not declare, or null when the rule allows it. A 3-part structured
-   *  400 (code, message, rig, declared repos). Every path that applies the rule uses this one. */
+  /** The refusal for a target_repo that is not acceptable, or null when it is. A target_repo is absent, null, or a non-empty string (request validation:
+   *  `c.req.json<T>()` is only a type annotation, so 0, false, "", an object or an array reaches here as itself and must not be stored as a target); a
+   *  non-empty string is then decided by the source-workspace rule (a 3-part structured 400: code, message, rig, declared repos). Every path that takes a
+   *  target_repo uses this one. */
   function targetRepoRefusal(
     c: { get: (key: string) => unknown; json: (body: unknown, status?: number) => Response },
     sourceSession: string,
-    targetRepo: string | null | undefined,
+    targetRepo: unknown,
   ): Response | null {
-    if (!targetRepo) return null;
+    if (targetRepo === undefined || targetRepo === null) return null;
+    if (typeof targetRepo !== "string" || targetRepo === "") {
+      return c.json({ error: "invalid_target_repo", message: "target_repo must be a non-empty string when it is given" }, 400);
+    }
     const decision = decideTargetRepo({ sourceSession, targetRepo }, sourceWorkspaces(c));
     if (decision.kind === "allowed") return null;
     return c.json({

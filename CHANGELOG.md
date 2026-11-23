@@ -10,6 +10,15 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### A queue row's `target_repo` must be absent, null or a non-empty string; anything else is refused (workspaces-pocg.8 F5)
+
+- Symptom: `queue create`, `handoff` and `handoff-and-complete` (and the cross-host forms) skipped the source-workspace check for any falsy `targetRepo`
+  (`0`, `false`, `""`): the request body is not schema-checked, so the value went straight into the row and was stored as a non-empty text target. Found by
+  verify-sec on the F5 review; present before the refactor.
+- Now `targetRepo` is validated first, on every path: absent or `null` is allowed; a non-empty string is decided by the source rig's workspace as before; anything
+  else (`0`, `false`, `""`, `true`, a number, an object, an array) is refused with `400 {"error":"invalid_target_repo","message":"target_repo must be a non-empty string when it is given"}`,
+  before anything is written or forwarded. This is a deliberate behaviour change: an empty string, which was accepted and ignored, is now refused.
+
 ### The ask-in-modal guard flags only real asks, not statements that mention the reader (workspaces-mtyb)
 
 - Symptom: on a seat that declares `ask_in_modal: true`, the Stop hook sent turns back for sentences that asked nothing: "a question to the user means it's waiting on you", "a seat that's waiting on you would show late", "the install is still waiting on you to run the deploy command on stu", and a sentence that only quoted the phrase "waiting on you". Each block cost a turn and pushed the seat toward an unneeded modal.
