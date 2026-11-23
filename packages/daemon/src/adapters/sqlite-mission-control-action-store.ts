@@ -132,6 +132,11 @@ export class SqliteMissionControlActionStore implements MissionControlActionStor
     return rows.map(actionRowToEntry);
   }
 
+  /** TRANSITIONAL (pocg.9, deleted with pocg.18): the write contract's same-connection guard. */
+  sharesConnectionWith(handle: object): boolean {
+    return handle === this.db;
+  }
+
   countAll(): number {
     const row = this.db
       .prepare(`SELECT COUNT(*) AS n FROM mission_control_actions`)

@@ -29,6 +29,9 @@ import {
   type MissionControlVerb,
 } from "../src/domain/mission-control/mission-control-action-log.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { QueueRepository } from "../src/domain/queue-repository.js";
+import { MissionControlWriteContract, MissionControlWriteContractError } from "../src/domain/mission-control/mission-control-write-contract.js";
 import { type RigModeBindingStore, RigModeStore, bindingId } from "../src/domain/rig-mode/rig-mode-store.js";
 import type {
   OperatorContextMode,
@@ -51,6 +54,7 @@ class FakeActionStore implements MissionControlActionStore {
   listForQitem(id: string, limit: number): MissionControlActionEntry[] { return this.newestFirst().filter((e) => e.qitemId === id).slice(0, limit); }
   listForActor(actor: string, limit: number): MissionControlActionEntry[] { return this.newestFirst().filter((e) => e.actorSession === actor).slice(0, limit); }
   countAll(): number { return this.entries.length; }
+  sharesConnectionWith(): boolean { return false; }
 }
 
 class FakeBindingStore implements RigModeBindingStore {
@@ -226,6 +230,35 @@ describe("one contract table over the fake and the SQLite adapter", () => {
     expect(browse.query({ actionVerb: "approve" }).rows).toHaveLength(2);
   });
   function make(name: string) { return stores.find(([n]) => n === name)![1](); }
+});
+
+describe("the write contract's same-connection guard (verify-qa2 F1 on U2)", () => {
+  const handle = () => { const db = createFullTestDb(); migrate(db, [missionControlActionsSchema]); return db; };
+  const contractOver = (db: ReturnType<typeof handle>, actionDb: ReturnType<typeof handle>) => new MissionControlWriteContract({
+    db, eventBus: new EventBus(db), queueRepo: new QueueRepository(db, new EventBus(db)), actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(actionDb)),
+  });
+  it("refuses, at construction, an action log whose store writes through another connection, naming both sides", () => {
+    const own = handle(); const other = handle();
+    let refusal: unknown;
+    try { contractOver(own, other); } catch (error) { refusal = error; }
+    expect(refusal).toBeInstanceOf(MissionControlWriteContractError);
+    expect(refusal).toMatchObject({ code: "action_log_other_connection", details: { contractConnection: "deps.db", actionLogConnection: "a different handle" } });
+    expect((refusal as Error).message).toMatch(/deps\.db/);
+    own.close(); other.close();
+  });
+  it("accepts the matching handle (control)", () => {
+    const db = handle();
+    expect(() => contractOver(db, db)).not.toThrow();
+    db.close();
+  });
+  it("the store answers by identity: its own handle yes, another connection no", () => {
+    const db = handle(); const other = handle();
+    const store = new SqliteMissionControlActionStore(db);
+    expect(store.sharesConnectionWith(db)).toBe(true);
+    expect(store.sharesConnectionWith(other)).toBe(false);
+    expect(new MissionControlActionLog(store).sharesConnectionWith(db)).toBe(true);
+    db.close(); other.close();
+  });
 });
 
 describe("placement: the three domain files hold no SQL, driver or table name; the composition root wires the adapters", () => {

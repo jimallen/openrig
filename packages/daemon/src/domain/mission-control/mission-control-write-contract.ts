@@ -122,6 +122,15 @@ export class MissionControlWriteContract {
     this.queueRepo = deps.queueRepo;
     this.actionLog = deps.actionLog;
     this.now = deps.now ?? (() => new Date());
+    // Same-connection guard: the action is appended inside the transaction this contract opens on its own connection, so an action log whose
+    // store writes through another one would append outside it (a verb could commit with no audit row, or the reverse). Refuse that here.
+    if (!this.actionLog.sharesConnectionWith(this.db)) {
+      throw new MissionControlWriteContractError(
+        "action_log_other_connection",
+        "the mission-control action log writes through a different database connection than the write contract's own (deps.db); its appends would fall outside the contract's transaction",
+        { contractConnection: "deps.db", actionLogConnection: "a different handle" },
+      );
+    }
   }
 
   /**

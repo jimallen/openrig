@@ -82,6 +82,12 @@ export interface MissionControlActionStore {
   listForQitem(qitemId: QitemId, limit: number): MissionControlActionEntry[];
   listForActor(actorSession: string, limit: number): MissionControlActionEntry[];
   countAll(): number;
+  /**
+   * TRANSITIONAL (pocg.9; deleted with pocg.18, which moves the transaction behind the store): true when this store writes through the same
+   * connection as `handle`. The write contract appends an action inside the transaction it opens on its own connection; a store on another
+   * connection would write outside it, so the contract refuses that at construction (same-connection guard; never dropped).
+   */
+  sharesConnectionWith(handle: object): boolean;
 }
 
 export class MissionControlActionLog {
@@ -148,5 +154,10 @@ export class MissionControlActionLog {
 
   countAll(): number {
     return this.store.countAll();
+  }
+
+  /** TRANSITIONAL: see MissionControlActionStore.sharesConnectionWith. */
+  sharesConnectionWith(handle: object): boolean {
+    return this.store.sharesConnectionWith(handle);
   }
 }
