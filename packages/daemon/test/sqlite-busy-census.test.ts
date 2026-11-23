@@ -55,8 +55,8 @@ describe("lchi census: the busy outcome has one decider", () => {
     const text = server?.text ?? "";
     const install = text.indexOf('app.use("*", upgradeBusyToRetryable)');
     expect(install, "server.ts installs upgradeBusyToRetryable").toBeGreaterThan(-1);
-    const firstRoute = text.search(/app\.route\(/);
-    expect(firstRoute, "population: server.ts mounts routes").toBeGreaterThan(-1);
+    const firstRoute = text.search(/\bapp\.(route|get|post|put|patch|delete|all|on|notFound)\(/);
+    expect(firstRoute, "population: server.ts registers routes and handlers").toBeGreaterThan(-1);
     expect(install).toBeLessThan(firstRoute);
     expect(text.match(/upgradeBusyToRetryable/g)?.length).toBe(2); // the import and the one install
   });

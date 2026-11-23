@@ -17,7 +17,7 @@ export const upgradeBusyToRetryable: MiddlewareHandler = async (c, next) => {
   await runInSqliteBusyScope(scope, next);
   if (scope.observed && c.res.status >= 500) {
     c.res = c.json(
-      { error: "database_busy", retryable: true, message: "The database is busy: another writer held its lock past the wait. The request changed nothing; retry it." },
+      { error: "database_busy", retryable: true, message: "The database is busy: another writer held its lock past the wait. The request may or may not have taken effect; retry it only if repeating it is safe (idempotent)." },
       503,
       { "Retry-After": "1" },
     );

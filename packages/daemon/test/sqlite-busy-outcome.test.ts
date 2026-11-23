@@ -125,6 +125,8 @@ describe("a write blocked by another connection's lock answers a retryable 503, 
     expect(response.status).toBe(503);
     expect(body).toMatchObject({ error: "database_busy", retryable: true });
     expect(typeof body.message).toBe("string");
+    expect(body.message).not.toMatch(/changed nothing/i); // a retried busy error can commit before a later error, so the answer must not claim no effect
+    expect(body.message).toMatch(/may or may not have taken effect/);
     expect(response.headers.get("Retry-After")).toBe("1");
   };
 
