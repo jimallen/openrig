@@ -395,6 +395,7 @@
     "daemon/test/never-skip-reporter.test.ts": 1,
     "daemon/test/no-follow-write.test.ts": 1,
     "daemon/test/node-launcher.test.ts": 2,
+    "daemon/test/node-workspace-repository.test.ts": 5,
     "daemon/test/non-interruptive.test.ts": 1,
     "daemon/test/occupant-conversation.test.ts": 1,
     "daemon/test/of117-workflow-readers.test.ts": 1,
