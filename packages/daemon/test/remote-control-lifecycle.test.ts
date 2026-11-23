@@ -196,16 +196,15 @@ describe("enumeration guard: every claude seat-launch builder threads remote_con
     const code = (text: string) => text.split("\n").filter(l => !/^\s*(\/\/|\*|\/\*)/.test(l)).join("\n");
     const launchers = allSrcFiles(SRC).filter(f => code(readFileSync(f, "utf-8")).split("\n").some(l => LAUNCH.test(l)))
       .map(f => nodePath.relative(SRC, f)).sort();
-    // The two seat-launch builders (every emission site is pinned above), plus two named non-launchers:
+    // The two seat-launch builders (every emission site is pinned above), plus one named non-launcher:
     // native-resume-probe.ts builds the operator-facing `claude --resume` text and the resume-metadata
     // probe's throwaway command (deliberately WITHOUT the flag: a probe would register a second remote
-    // session), and permission-drift-observer.ts runs `claude --help`. native-process-lineage.ts only
+    // session). permission-drift-observer.ts's `claude --help` goes through the CliProbe port, so it no longer matches. native-process-lineage.ts only
     // PARSES a running claude's argv (it skips `--remote-control[=name]`), so it is not a builder.
     expect(launchers).toEqual([
       "adapters/claude-code-adapter.ts",
       "adapters/claude-resume.ts",
       "domain/native-resume-probe.ts",
-      "domain/permission-drift-observer.ts",
     ]);
   });
 });

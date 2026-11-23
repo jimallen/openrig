@@ -17,11 +17,14 @@ const expectedSites = new Map<string, string[]>([
   // The Codex process-table read moved into the shared lineage module; the site name is kept.
   ["domain/native-process-lineage.ts", ["codex.runtime.list_processes"]],
   ["routes/rigspec.ts", ["rigspec.import.preflight"]],
-  ["domain/bootstrap-orchestrator.ts", ["bootstrap.plan.preflight"]],
+  // The preflight runtime probes moved to the node adapter; the composition root names the site, the adapter wraps the sync call in it.
+  ["startup.ts", ["bootstrap.plan.preflight"]],
+  ["adapters/node-preflight-exec.ts", ["runSyncSite(site"]],
   ["domain/resume-metadata-refresher.ts", ["resume_metadata.list_processes"]],
   ["domain/codex-thread-id.ts", ["codex_thread_id.resolve_home"]],
   ["domain/review/gather.ts", ["review.gather.git"]],
-  ["domain/tmux-option-defaults.ts", ["tmux_options.command_v"]],
+  // The `command -v` probe moved from tmux-option-defaults into the CliProbe adapter.
+  ["adapters/node-cli-probe.ts", ["tmux_options.command_v"]],
 ]);
 
 // workspaces-xuy: test runs turn the plugin auto-fetch off (OPENRIG_NO_PLUGIN_FETCH=1), so startup asks for nothing; any
