@@ -12,11 +12,10 @@
 //
 // OPTION-A BAR: rows carry seat/node identity only; no account field exists in
 // any served shape.
-import type { Database } from "better-sqlite3";
 import type { ContextCostSample, UsageSamples, UsageSeriesQuery, UsageSeriesRow } from "./usage-samples.js";
 export type { UsageSeriesQuery, UsageSeriesRow } from "./usage-samples.js";
-import { hasPiUsageChargesTable, hasPiUsageEntriesTable } from "./pi-usage-entries-store.js";
-import { hasPdaUsageEntriesTable } from "./pda-usage-store.js";
+import type { PiUsage, PiUsageEntry } from "./pi-usage-ledger.js";
+import type { PdaUsage, PdaUsageEntry } from "./pda-usage-ledger.js";
 import { openRouterChargeTarget } from "./openrouter-charge.js";
 
 /** Serve the RAW stored rows, oldest first. Bounds are absolute on captured_at (since inclusive-of-later, i.e. `>=`; until exclusive `<`). */
@@ -295,7 +294,7 @@ export interface CostViewResult {
   note: string;
 }
 
-export function computeCostView(db: Database, samples: UsageSamples, q: { nowIso: string; seatSession?: string; staleAfterMs?: number }): CostViewResult {
+export function computeCostView(samples: UsageSamples, pi: PiUsage, pda: PdaUsage, q: { nowIso: string; seatSession?: string; staleAfterMs?: number }): CostViewResult {
   const note = "Costs are what each harness reports: a client-side estimate is not an invoice, and no subscription window is shown in dollars.";
   const withCost = samples.recordsCostEstimates();
   const rows = samples.contextCostSamples(q.seatSession);
@@ -348,42 +347,30 @@ export function computeCostView(db: Database, samples: UsageSamples, q: { nowIso
       tokens: { input: last.totalInputTokens, output: last.totalOutputTokens },
     });
   }
-  for (const pi of piSeatCosts(db, q.seatSession)) {
-    const at = seats.findIndex((seat) => seat.seatSession === pi.seatSession);
-    if (at >= 0) seats[at] = pi; else seats.push(pi);
+  for (const piSeat of piSeatCosts(pi, q.seatSession)) {
+    const at = seats.findIndex((seat) => seat.seatSession === piSeat.seatSession);
+    if (at >= 0) seats[at] = piSeat; else seats.push(piSeat);
   }
-  for (const pda of pdaSeatCosts(db, q.seatSession)) {
-    const at = seats.findIndex((seat) => seat.seatSession === pda.seatSession);
-    if (at >= 0) seats[at] = pda; else seats.push(pda);
+  for (const pdaSeat of pdaSeatCosts(pda, q.seatSession)) {
+    const at = seats.findIndex((seat) => seat.seatSession === pdaSeat.seatSession);
+    if (at >= 0) seats[at] = pdaSeat; else seats.push(pdaSeat);
   }
   return { seats, note };
 }
 
-function hasChargeOutcome(db: Database, piSession: string): boolean {
-  return !!db.prepare("SELECT 1 FROM pi_usage_charges WHERE pi_session_id = ? LIMIT 1").get(piSession);
-}
-
 /** OpenRouter's charge for one seat's Pi session: own assistant requests only, charged ones summed apart from
  *  the estimate, every other request counted with its reason. */
-function providerChargeView(db: Database, seat: string, piSession: string): PiProviderChargeView {
-  const rows = db.prepare(
-    `SELECT e.kind, e.provider, e.api, e.response_id, e.cost_total, c.status, c.total_cost_usd, c.reason,
-            c.credential_source, c.workspace_id, c.is_byok, c.generation_id
-       FROM pi_usage_entries e
-       LEFT JOIN pi_usage_charges c ON c.pi_session_id = e.pi_session_id AND c.entry_id = e.entry_id
-      WHERE e.seat_session = ? AND e.pi_session_id = ? AND e.origin = 'own' AND e.kind = 'assistant' AND e.provider = 'openrouter'`,
-  ).all(seat, piSession) as Array<{ kind: string; provider: string | null; api: string | null; response_id: string | null;
-    cost_total: number | null; status: "charged" | "unavailable" | null; total_cost_usd: number | null; reason: string | null;
-    credential_source: string | null; workspace_id: string | null; is_byok: number | null; generation_id: string | null }>;
+function providerChargeView(pi: PiUsage, seat: string, piSession: string): PiProviderChargeView {
+  const rows = pi.openRouterRequests(seat, piSession);
   const tally = (into: Record<string, number>, key: string) => { into[key] = (into[key] ?? 0) + 1; };
   const notCovered: Record<string, number> = {};
   const unavailable: Record<string, number> = {};
   const covered = rows.filter((row) => {
-    const target = openRouterChargeTarget({ kind: row.kind, provider: row.provider, api: row.api, responseId: row.response_id });
+    const target = openRouterChargeTarget({ kind: row.kind, provider: row.provider, api: row.api, responseId: row.responseId });
     if ("notCovered" in target) tally(notCovered, target.notCovered);
     return "generationId" in target;
   });
-  const charged = covered.filter((row) => row.status === "charged" && row.generation_id === row.response_id);
+  const charged = covered.filter((row) => row.status === "charged" && row.generationId === row.responseId);
   for (const row of covered) if (row.status === "unavailable") tally(unavailable, row.reason ?? "unavailable");
   const unavailableCount = covered.filter((row) => row.status === "unavailable").length;
   const pending = covered.length - charged.length - unavailableCount;
@@ -393,7 +380,7 @@ function providerChargeView(db: Database, seat: string, piSession: string): PiPr
     : charged.length > 0 ? "partial"
     : !looked ? "none"
     : pending > 0 ? "pending" : "unavailable";
-  const priced = charged.filter((row) => row.cost_total !== null);
+  const priced = charged.filter((row) => row.costTotal !== null);
   const distinct = (values: Array<string | null>) => [...new Set(values.filter((v): v is string => !!v))].sort();
   return {
     kind: "provider charge",
@@ -401,8 +388,8 @@ function providerChargeView(db: Database, seat: string, piSession: string): PiPr
     coverage: PI_PROVIDER_CHARGE_COVERAGE,
     status,
     ...(charged.length > 0 ? {
-      costUsd: charged.reduce((t, row) => t + row.total_cost_usd!, 0),
-      estimateForChargedUsd: priced.length === charged.length ? priced.reduce((t, row) => t + row.cost_total!, 0) : null,
+      costUsd: charged.reduce((t, row) => t + row.totalCostUsd!, 0),
+      estimateForChargedUsd: priced.length === charged.length ? priced.reduce((t, row) => t + row.costTotal!, 0) : null,
     } : {}),
     requests: {
       openRouter: rows.length, covered: covered.length, charged: charged.length, pending,
@@ -410,42 +397,25 @@ function providerChargeView(db: Database, seat: string, piSession: string): PiPr
       notCovered: { count: rows.length - covered.length, reasons: notCovered },
     },
     accountContext: {
-      credentialSources: distinct(covered.map((row) => row.credential_source)),
-      workspaceIds: distinct(charged.map((row) => row.workspace_id)),
-      byokRequests: charged.filter((row) => row.is_byok === 1).length,
+      credentialSources: distinct(covered.map((row) => row.credentialSource)),
+      workspaceIds: distinct(charged.map((row) => row.workspaceId)),
+      byokRequests: charged.filter((row) => row.isByok === true).length,
     },
   };
 }
 
-interface PiRow {
-  id: number; seat_session: string; pi_session_id: string; entry_timestamp: string; kind: PiSeatCost["kinds"] extends Record<infer K, number> ? K : never;
-  input_tokens: number; output_tokens: number; cache_read_tokens: number; cache_write_tokens: number; cost_total: number | null;
-  stop_reason: string | null; origin: "own" | "inherited" | "unknown";
-}
-
 /** Each Pi seat's latest Pi session: the one whose facts first arrived most recently (a late entry for an older
  *  session doesn't make it current again). Earlier sessions stay stored as history. */
-function piSeatCosts(db: Database, seatSession?: string): PiSeatCost[] {
-  if (!hasPiUsageEntriesTable(db)) return [];
-  const latest = db.prepare(
-    `WITH s AS (SELECT seat_session, pi_session_id, MIN(id) AS first_id FROM pi_usage_entries
-                ${seatSession ? "WHERE seat_session = ? " : ""}GROUP BY seat_session, pi_session_id)
-     SELECT seat_session, pi_session_id FROM s
-      WHERE first_id = (SELECT MAX(first_id) FROM s s2 WHERE s2.seat_session = s.seat_session)
-      ORDER BY seat_session ASC`,
-  ).all(...(seatSession ? [seatSession] : [])) as Array<{ seat_session: string; pi_session_id: string }>;
-  const sum = (rows: PiRow[]): number | null => {
-    const priced = rows.filter((r) => r.cost_total !== null);
-    return priced.length ? priced.reduce((total, r) => total + r.cost_total!, 0) : null;
+function piSeatCosts(pi: PiUsage, seatSession?: string): PiSeatCost[] {
+  const latest = pi.latestSessions(seatSession);
+  const sum = (rows: PiUsageEntry[]): number | null => {
+    const priced = rows.filter((r) => r.costTotal !== null);
+    return priced.length ? priced.reduce((total, r) => total + r.costTotal!, 0) : null;
   };
-  return latest.map(({ seat_session: seat, pi_session_id: piSession }) => {
-    const rows = db.prepare(
-      `SELECT id, seat_session, pi_session_id, entry_timestamp, kind, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-              cost_total, stop_reason, origin
-         FROM pi_usage_entries WHERE seat_session = ? AND pi_session_id = ? ORDER BY entry_timestamp ASC, id ASC`,
-    ).all(seat, piSession) as PiRow[];
+  return latest.map(({ seatSession: seat, piSessionId: piSession }) => {
+    const rows = pi.sessionEntries(seat, piSession);
     const own = rows.filter((r) => r.origin === "own");
-    const charged = hasPiUsageChargesTable(db) && hasChargeOutcome(db, piSession);
+    const charged = pi.hasChargeOutcome(piSession);
     const inherited = rows.filter((r) => r.origin === "inherited");
     const unknown = rows.filter((r) => r.origin === "unknown");
     const kinds = { assistant: 0, usage: 0, tool_result: 0, compaction: 0, branch_summary: 0 };
@@ -458,59 +428,41 @@ function piSeatCosts(db: Database, seatSession?: string): PiSeatCost[] {
       ...(ownCost === null
         ? { reason: own.length === 0 ? "no own entries with usage are stored for this Pi session yet" : "Pi recorded no cost on this session's own entries" }
         : { costUsd: ownCost }),
-      window: { piSessionId: piSession, since: own[0]?.entry_timestamp ?? null, asOf: own.at(-1)?.entry_timestamp ?? null },
+      window: { piSessionId: piSession, since: own[0]?.entryTimestamp ?? null, asOf: own.at(-1)?.entryTimestamp ?? null },
       coverage: charged ? PI_COST_COVERAGE_WITH_CHARGE : PI_COST_COVERAGE,
       kinds,
       entries: {
         own: own.length,
-        ownWithoutCost: own.filter((r) => r.cost_total === null).length,
-        errorOrAborted: own.filter((r) => r.kind === "assistant" && (r.stop_reason === "error" || r.stop_reason === "aborted")).length,
+        ownWithoutCost: own.filter((r) => r.costTotal === null).length,
+        errorOrAborted: own.filter((r) => r.kind === "assistant" && (r.stopReason === "error" || r.stopReason === "aborted")).length,
         inherited: { count: inherited.length, costUsd: sum(inherited) },
         unknownOrigin: { count: unknown.length, costUsd: sum(unknown) },
       },
       tokens: {
-        input: own.reduce((t, r) => t + r.input_tokens, 0), output: own.reduce((t, r) => t + r.output_tokens, 0),
-        cacheRead: own.reduce((t, r) => t + r.cache_read_tokens, 0), cacheWrite: own.reduce((t, r) => t + r.cache_write_tokens, 0),
+        input: own.reduce((t, r) => t + r.inputTokens, 0), output: own.reduce((t, r) => t + r.outputTokens, 0),
+        cacheRead: own.reduce((t, r) => t + r.cacheReadTokens, 0), cacheWrite: own.reduce((t, r) => t + r.cacheWriteTokens, 0),
       },
       // Only once this session has a charge outcome, so with the charge lookup off the view is unchanged.
-      ...(charged ? { providerCharge: providerChargeView(db, seat, piSession) } : {}),
+      ...(charged ? { providerCharge: providerChargeView(pi, seat, piSession) } : {}),
     };
   });
 }
 
-interface PdaRow {
-  seat_session: string; conversation_id: string; agent: string; entry_timestamp: string;
-  input_tokens: number; output_tokens: number; cache_read_tokens: number; cache_write_tokens: number;
-  cost_total: number | null; cost_basis: "model_priced" | "declared_zero_price" | "absent"; stop_reason: string | null;
-  origin: "own" | "other" | "unknown";
-}
-
 /** Each pda seat's latest conversation (the one whose facts first arrived most recently), as one row per seat.
  *  The `own` entries carry the seat's cost; `other` and `unknown` are counted apart and never added in. */
-export function pdaSeatCosts(db: Database, seatSession?: string): PdaSeatCost[] {
-  if (!hasPdaUsageEntriesTable(db)) return [];
-  const latest = db.prepare(
-    `WITH s AS (SELECT seat_session, conversation_id, MIN(id) AS first_id FROM pda_usage_entries
-                ${seatSession ? "WHERE seat_session = ? " : ""}GROUP BY seat_session, conversation_id)
-     SELECT seat_session, conversation_id FROM s
-      WHERE first_id = (SELECT MAX(first_id) FROM s s2 WHERE s2.seat_session = s.seat_session)
-      ORDER BY seat_session ASC`,
-  ).all(...(seatSession ? [seatSession] : [])) as Array<{ seat_session: string; conversation_id: string }>;
-  const sum = (rows: PdaRow[]): number | null => {
-    const priced = rows.filter((r) => r.cost_total !== null);
-    return priced.length ? priced.reduce((total, r) => total + r.cost_total!, 0) : null;
+export function pdaSeatCosts(pda: PdaUsage, seatSession?: string): PdaSeatCost[] {
+  const latest = pda.latestConversations(seatSession);
+  const sum = (rows: PdaUsageEntry[]): number | null => {
+    const priced = rows.filter((r) => r.costTotal !== null);
+    return priced.length ? priced.reduce((total, r) => total + r.costTotal!, 0) : null;
   };
-  return latest.map(({ seat_session: seat, conversation_id: conversation }) => {
-    const rows = db.prepare(
-      `SELECT seat_session, conversation_id, agent, entry_timestamp, input_tokens, output_tokens, cache_read_tokens,
-              cache_write_tokens, cost_total, cost_basis, stop_reason, origin
-         FROM pda_usage_entries WHERE seat_session = ? AND conversation_id = ? ORDER BY entry_timestamp ASC, id ASC`,
-    ).all(seat, conversation) as PdaRow[];
+  return latest.map(({ seatSession: seat, conversationId: conversation }) => {
+    const rows = pda.conversationEntries(seat, conversation);
     const own = rows.filter((r) => r.origin === "own");
     const other = rows.filter((r) => r.origin === "other");
     const unknown = rows.filter((r) => r.origin === "unknown");
     const ownCost = sum(own);
-    const declaredZero = own.filter((r) => r.cost_basis === "declared_zero_price").length;
+    const declaredZero = own.filter((r) => r.costBasis === "declared_zero_price").length;
     return {
       seatSession: seat, runtime: "pda" as const,
       status: ownCost === null ? "absent" as const : "reported" as const,
@@ -520,18 +472,18 @@ export function pdaSeatCosts(db: Database, seatSession?: string): PdaSeatCost[] 
             : declaredZero === own.length ? "pda's provider declares a zero price table, so its entries carry no cost (tokens are shown)"
             : "pda recorded no cost on this conversation's own entries" }
         : { costUsd: ownCost }),
-      window: { conversationId: conversation, agent: rows[0]?.agent ?? "", since: own[0]?.entry_timestamp ?? null, asOf: own.at(-1)?.entry_timestamp ?? null },
+      window: { conversationId: conversation, agent: rows[0]?.agent ?? "", since: own[0]?.entryTimestamp ?? null, asOf: own.at(-1)?.entryTimestamp ?? null },
       coverage: PDA_COST_COVERAGE,
       entries: {
         own: own.length,
-        ownWithoutCost: { declaredZeroPrice: declaredZero, absent: own.filter((r) => r.cost_basis === "absent").length },
-        errorOrAborted: own.filter((r) => r.stop_reason === "error" || r.stop_reason === "aborted").length,
+        ownWithoutCost: { declaredZeroPrice: declaredZero, absent: own.filter((r) => r.costBasis === "absent").length },
+        errorOrAborted: own.filter((r) => r.stopReason === "error" || r.stopReason === "aborted").length,
         other: { count: other.length, costUsd: sum(other) },
         unknownOrigin: { count: unknown.length, costUsd: sum(unknown) },
       },
       tokens: {
-        input: own.reduce((t, r) => t + r.input_tokens, 0), output: own.reduce((t, r) => t + r.output_tokens, 0),
-        cacheRead: own.reduce((t, r) => t + r.cache_read_tokens, 0), cacheWrite: own.reduce((t, r) => t + r.cache_write_tokens, 0),
+        input: own.reduce((t, r) => t + r.inputTokens, 0), output: own.reduce((t, r) => t + r.outputTokens, 0),
+        cacheRead: own.reduce((t, r) => t + r.cacheReadTokens, 0), cacheWrite: own.reduce((t, r) => t + r.cacheWriteTokens, 0),
       },
     };
   });

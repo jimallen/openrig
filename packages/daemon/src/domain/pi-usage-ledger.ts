@@ -1,0 +1,137 @@
+// OPR.0.7.0.2 (cost reporting, Pi atom): Pi's persisted-entry usage facts (migration 107), as a ledger the daemon records and reads.
+// workspaces-pocg.9 U6b: the port PiUsage (below) is what the daemon asks of that ledger; the SQLite side is adapters/sqlite-pi-usage.ts.
+// One row per (pi_session_id, entry_id): an entry Pi returns again (catch-up, the refresh after every turn, a
+// runner restart, a replay) is never stored or counted twice. The only change ever made to a stored row is an
+// "unknown" origin settling to own or inherited once the session header could be read.
+import type { PiUsageFact, PiUsageFactKind, PiUsageOrigin } from "./pi-usage-facts.js";
+import { OPENROUTER_TEXT_LIMIT, type PiProviderCharge } from "./openrouter-charge.js";
+import type { NodeId } from "./node-id.js";
+
+const KINDS: ReadonlySet<PiUsageFactKind> = new Set(["assistant", "usage", "tool_result", "compaction", "branch_summary"]);
+const ORIGINS: ReadonlySet<PiUsageOrigin> = new Set(["own", "inherited", "unknown"]);
+
+/** A posted charge outcome, checked field by field; null when it doesn't have the shape the runner sends. */
+export function validPiProviderCharge(raw: unknown): PiProviderCharge | null {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const f = raw as Record<string, unknown>;
+  const s = (k: string) => (typeof f[k] === "string" && (f[k]).length > 0 ? f[k] : null);
+  const n = (k: string) => (typeof f[k] === "number" && Number.isFinite(f[k]) ? f[k] : null);
+  const ok = (k: string, test: (v: unknown) => boolean) => f[k] === null || f[k] === undefined || test(f[k]);
+  const optional = ["upstreamInferenceCostUsd", "cacheDiscountUsd", "totalCostUsd"];
+  const optionalText = ["providerName", "model", "apiType", "workspaceId", "generationCreatedAt", "reason"];
+  const entryId = s("entryId"); const generationId = s("generationId"); const credentialSource = s("credentialSource");
+  const status = f["status"];
+  if (!entryId || !generationId || !credentialSource || (status !== "charged" && status !== "unavailable")) return null;
+  if (!optional.every((k) => ok(k, (v) => typeof v === "number" && Number.isFinite(v)))) return null;
+  // Bounded like the reply fields the runner keeps (OPENROUTER_TEXT_LIMIT); a reason is the runner's own text.
+  if (!optionalText.every((k) => ok(k, (v) => typeof v === "string" && v.length <= (k === "reason" ? 512 : OPENROUTER_TEXT_LIMIT)))) return null;
+  if ([entryId, generationId, credentialSource].some((v) => v.length > 256)) return null;
+  if (!ok("isByok", (v) => typeof v === "boolean")) return null;
+  const total = n("totalCostUsd");
+  if (status === "charged" && (total === null || total < 0)) return null;
+  if (status === "unavailable" && !s("reason")) return null;
+  return {
+    entryId, generationId, status, credentialSource,
+    totalCostUsd: status === "charged" ? total : null,
+    upstreamInferenceCostUsd: n("upstreamInferenceCostUsd"), cacheDiscountUsd: n("cacheDiscountUsd"),
+    isByok: typeof f["isByok"] === "boolean" ? f["isByok"] : null,
+    providerName: s("providerName"), model: s("model"), apiType: s("apiType"), workspaceId: s("workspaceId"),
+    generationCreatedAt: s("generationCreatedAt"), reason: s("reason"),
+  };
+}
+
+/** A posted fact, checked field by field; null when it doesn't have the shape the runner sends. */
+export function validPiUsageFact(raw: unknown): PiUsageFact | null {
+  if (raw === null || typeof raw !== "object") return null;
+  const f = raw as Record<string, unknown>;
+  const s = (k: string) => (typeof f[k] === "string" && (f[k]).length > 0 ? f[k] : null);
+  const n = (k: string) => (typeof f[k] === "number" && Number.isFinite(f[k]) ? f[k] : null);
+  // OF-90: a token count is a safe integer (a 2**53 count would store a rounded, wrong total); a cost stays a finite number.
+  const count = (k: string) => (typeof f[k] === "number" && Number.isSafeInteger(f[k]) ? f[k] : null);
+  const nullable = (k: string) => (f[k] === null || f[k] === undefined ? null : s(k));
+  const entryId = s("entryId");
+  const entryTimestamp = s("entryTimestamp");
+  const kind = s("kind") as PiUsageFactKind | null;
+  const origin = s("origin") as PiUsageOrigin | null;
+  const input = count("input");
+  const output = count("output");
+  // An absent cache count is 0 (as before); one that is present must be a safe integer, else the fact is refused.
+  const cache = (k: string) => (f[k] === null || f[k] === undefined ? 0 : count(k));
+  const cacheRead = cache("cacheRead");
+  const cacheWrite = cache("cacheWrite");
+  if (!entryId || !entryTimestamp || !kind || !KINDS.has(kind) || !origin || !ORIGINS.has(origin) || input === null || output === null || cacheRead === null || cacheWrite === null) return null;
+  const cost = f["costTotal"] === null || f["costTotal"] === undefined ? null : n("costTotal");
+  if (f["costTotal"] !== null && f["costTotal"] !== undefined && cost === null) return null;
+  return {
+    entryId, entryTimestamp, kind, origin, input, output,
+    parentEntryId: nullable("parentEntryId"), usageCategory: nullable("usageCategory"),
+    provider: nullable("provider"), model: nullable("model"),
+    cacheRead, cacheWrite,
+    costTotal: cost, stopReason: nullable("stopReason"),
+    api: nullable("api"), responseId: nullable("responseId"),
+  };
+}
+
+export type PiEntryKind = PiUsageFactKind;
+
+/** One stored entry of a Pi session, as the cost view reads it. */
+export interface PiUsageEntry {
+  id: number;
+  seatSession: string;
+  piSessionId: string;
+  entryTimestamp: string;
+  kind: PiUsageFactKind;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  costTotal: number | null;
+  stopReason: string | null;
+  origin: PiUsageOrigin;
+}
+
+/** One OpenRouter-priced assistant request of a seat's Pi session, with OpenRouter's recorded outcome for it (null status: none yet). */
+export interface PiOpenRouterRequest {
+  kind: string;
+  provider: string | null;
+  api: string | null;
+  responseId: string | null;
+  costTotal: number | null;
+  status: "charged" | "unavailable" | null;
+  totalCostUsd: number | null;
+  reason: string | null;
+  credentialSource: string | null;
+  workspaceId: string | null;
+  isByok: boolean | null;
+  generationId: string | null;
+}
+
+/**
+ * workspaces-pocg.9 U6b: what the daemon asks of Pi's usage ledger, in the domain's words. Each (Pi session, entry) is stored once; the only
+ * change ever made to a stored row is an `unknown` origin settling to own or inherited. Writes are one atomic move each (the adapter owns the
+ * transaction); the reads are the questions the cost view asks, returning read-models.
+ */
+export interface PiUsage {
+  /** Whether this database holds Pi's usage entries (an older one does not): the post is refused with 503 when not. */
+  holdsEntries(): boolean;
+  /** Whether this database holds Pi's provider charges (migration 108). */
+  holdsCharges(): boolean;
+  /** Store each fact once. Returns how many were new (or had an unknown origin settled) and how many were already stored. */
+  record(input: { seatSession: string; nodeId: NodeId | null; generation: string | null; piSessionId: string; facts: PiUsageFact[] }, recordedAt: string):
+    { stored: number; duplicates: number };
+  /** Record charge outcomes for entries already stored for this seat and session. A charged row is final; an unavailable one can become
+   *  charged; anything else is a replay and changes nothing. Facts never stored, or stored for another seat, are refused. */
+  recordCharges(input: { seatSession: string; piSessionId: string; charges: PiProviderCharge[] }, recordedAt: string):
+    { stored: number; unchanged: number; refused: number; acknowledged: string[] };
+  /** Of these entries, the ones that already have a recorded OpenRouter charge (a restarted runner skips them). */
+  chargedEntryIds(piSessionId: string, entryIds: string[]): string[];
+  /** Each Pi seat's latest Pi session: the one whose facts first arrived most recently (a late entry for an older session does not make it
+   *  current again). One seat when named. Empty when the ledger is not held. */
+  latestSessions(seatSession?: string): Array<{ seatSession: string; piSessionId: string }>;
+  /** The seat's entries of that Pi session, by entry time then arrival. */
+  sessionEntries(seatSession: string, piSessionId: string): PiUsageEntry[];
+  /** Whether any OpenRouter charge outcome is recorded for that Pi session (false when the charges are not held). */
+  hasChargeOutcome(piSessionId: string): boolean;
+  /** The seat's own OpenRouter assistant requests in that Pi session, each with its recorded charge outcome. */
+  openRouterRequests(seatSession: string, piSessionId: string): PiOpenRouterRequest[];
+}

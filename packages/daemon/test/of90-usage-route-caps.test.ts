@@ -14,7 +14,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { activityRoutes } from "../src/routes/activity.js";
-import { validPiUsageFact } from "../src/domain/pi-usage-entries-store.js";
+import { validPiUsageFact } from "../src/domain/pi-usage-ledger.js";
 import { pdaFact, pdaPayload, pdaUsageApp } from "./helpers/pda-usage-route.js";
 
 const MAX_FACTS = 5000;

@@ -117,12 +117,10 @@ src/domain/package-install-service.ts better-sqlite3 type upstream
 src/domain/package-repository.ts better-sqlite3 type upstream
 src/domain/pda-release.ts better-sqlite3 type fork
 src/domain/pda-release.ts node:fs value fork
-src/domain/pda-usage-store.ts better-sqlite3 type fork
 src/domain/periodic-snapshot-scheduler.ts better-sqlite3 type upstream
 src/domain/permission-drift-observer.ts better-sqlite3 type upstream
 src/domain/permission-drift-observer.ts node:child_process value upstream
 src/domain/permission-drift-observer.ts node:fs value upstream
-src/domain/pi-usage-entries-store.ts better-sqlite3 type upstream
 src/domain/plugin-discovery-service.ts node:fs value upstream
 src/domain/pod-repository.ts better-sqlite3 type upstream
 src/domain/policies/artifact-pool-helpers.ts node:fs type upstream
@@ -259,7 +257,6 @@ src/domain/tmux-option-defaults.ts node:child_process value upstream
 src/domain/topology-defaults-installer.ts node:fs value upstream
 src/domain/topology/topology-manifest.ts node:fs value upstream
 src/domain/transcript-capture.ts better-sqlite3 type upstream
-src/domain/usage-series.ts better-sqlite3 type upstream
 src/domain/user-settings/settings-browser.ts node:fs value upstream
 src/domain/view-projector.ts better-sqlite3 type upstream
 src/domain/wake-resolve-service.ts better-sqlite3 type fork

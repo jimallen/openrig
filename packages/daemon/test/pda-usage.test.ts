@@ -8,11 +8,12 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { PdaUsageEntriesStore, hasPdaUsageEntriesTable } from "../src/domain/pda-usage-store.js";
+import { SqlitePdaUsage } from "../src/adapters/sqlite-pda-usage.js";
 import { computeCostView, PDA_COST_COVERAGE } from "../src/domain/usage-series.js";
 import { PDA_SEAT, PDA_NODE, PDA_OTHER_NODE, PDA_OTHER_SEAT, pdaFact, pdaPayload, pdaUsageApp } from "./helpers/pda-usage-route.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
+import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const d of dbs.splice(0)) d.close(); });
@@ -31,7 +32,7 @@ describe("migration 116: pda_usage_entries", () => {
     expect(names.indexOf("116_pda_usage_entries.sql")).toBe(names.indexOf("115_node_pda_binding.sql") + 1);
     const d = createDb(); dbs.push(d);
     migrate(d, ALL_MIGRATIONS);
-    expect(hasPdaUsageEntriesTable(d)).toBe(true);
+    expect(new SqlitePdaUsage(d).holdsEntries()).toBe(true);
     const cols = (d.prepare("PRAGMA table_info(pda_usage_entries)").all() as Array<{ name: string }>).map((c) => c.name);
     expect(cols).toEqual(["id", "conversation_id", "entry_id", "agent", "entry_timestamp", "kind", "provider", "model", "api", "response_id",
       "stop_reason", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "cost_total", "cost_basis", "origin",
@@ -56,9 +57,9 @@ describe("migration 116: pda_usage_entries", () => {
   });
 });
 
-describe("PdaUsageEntriesStore", () => {
+describe("SqlitePdaUsage", () => {
   const rec = (a: ReturnType<typeof app>, facts: ReturnType<typeof pdaFact>[], seat = PDA_SEAT) =>
-    new PdaUsageEntriesStore(a.db).record({ seatSession: seat, nodeId: mintNodeId(PDA_NODE), generation: "gen-1", agent: "research", facts }, NOW);
+    new SqlitePdaUsage(a.db).record({ seatSession: seat, nodeId: mintNodeId(PDA_NODE), generation: "gen-1", agent: "research", facts }, NOW);
 
   it("stores each (conversation, entry) once; a replay stores nothing and counts a duplicate", () => {
     const a = app();
@@ -306,11 +307,11 @@ describe("GET /api/activity/pda-usage and the cost view", () => {
 
   it("computeCostView unions the pda seat into the same seat list `rig usage cost` prints; a daemon without the table adds nothing", async () => {
     const a = await seeded();
-    const view = computeCostView(a.db, new SqliteUsageSamples(a.db), { nowIso: NOW });
+    const view = computeCostView(new SqliteUsageSamples(a.db), new SqlitePiUsage(a.db), new SqlitePdaUsage(a.db), { nowIso: NOW });
     expect(view.seats).toMatchObject([{ seatSession: PDA_SEAT, runtime: "pda", status: "reported", costUsd: 0.75 }]);
-    expect(computeCostView(a.db, new SqliteUsageSamples(a.db), { nowIso: NOW, seatSession: "someone-else@rig" }).seats).toEqual([]);
+    expect(computeCostView(new SqliteUsageSamples(a.db), new SqlitePiUsage(a.db), new SqlitePdaUsage(a.db), { nowIso: NOW, seatSession: "someone-else@rig" }).seats).toEqual([]);
     const old = createDb(); dbs.push(old);
     migrate(old, ALL_MIGRATIONS.filter((m) => m.name !== "116_pda_usage_entries.sql"));
-    expect(computeCostView(old, new SqliteUsageSamples(old), { nowIso: NOW }).seats).toEqual([]);
+    expect(computeCostView(new SqliteUsageSamples(old), new SqlitePiUsage(old), new SqlitePdaUsage(old), { nowIso: NOW }).seats).toEqual([]);
   });
 });

@@ -9,6 +9,8 @@ import { archiveIdentityProvenanceSchema } from "../src/db/migrations/082_archiv
 import { readTelemetryPage, TELEMETRY_LIMITS, TELEMETRY_PAGE_SQL } from "../src/domain/finite-telemetry.js";
 import { telemetryRoutes } from "../src/routes/telemetry.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
+import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
+import { SqlitePdaUsage } from "../src/adapters/sqlite-pda-usage.js";
 const source = { hostId: "host-test", bootEpoch: "boot-test" };
 const time = "2026-10-04T09:00:00.000Z";
 const databases: Database.Database[] = [];
@@ -48,7 +50,7 @@ function tenures(db: Database.Database, count: number, node = "node-a") {
         insert.run(`${node}-${i}`, node, i, `uuid-${node}-${i}`, time); })();
 }
 function app(db: Database.Database) {
-    return new Hono().route("/api/telemetry", telemetryRoutes({ db: () => db, usageSamples: () => new SqliteUsageSamples(db), source, nowIso: () => time }));
+    return new Hono().route("/api/telemetry", telemetryRoutes({ db: () => db, usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), pdaUsage: () => new SqlitePdaUsage(db), source, nowIso: () => time }));
 }
 afterEach(() => { for (const db of databases.splice(0))
     db.close(); });

@@ -8,7 +8,7 @@ import { createDb } from "../../../daemon/src/db/connection.js";
 import { migrate } from "../../../daemon/src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../../../daemon/src/db/all-migrations.js";
 import { SqliteUsageSamples } from "../../../daemon/src/adapters/sqlite-usage-samples.js";
-import { PiUsageEntriesStore } from "../../../daemon/src/domain/pi-usage-entries-store.js";
+import { SqlitePiUsage } from "../../../daemon/src/adapters/sqlite-pi-usage.js";
 import { telemetryRoutes } from "../../../daemon/src/routes/telemetry.js";
 import { nodeId as mintNodeId } from "../../../daemon/src/domain/node-id.js";
 
@@ -31,7 +31,7 @@ export function seed(d: Database.Database) {
   ctx("dev-codex@r", "codex_token_count_jsonl", 59, "t1", null, 4000, 300);
   ctx("misc@r", "other_source", 59, null, null);
   // Pi: a fork session with own, inherited and unknown-origin entries, and OpenRouter charges beside them.
-  const pi = new PiUsageEntriesStore(d);
+  const pi = new SqlitePiUsage(d);
   const fact = (id: string, minute: number, cost: number | null, origin: "own" | "inherited" | "unknown", extra: Record<string, unknown> = {}) => ({
     entryId: id, parentEntryId: null, entryTimestamp: at(minute), kind: "assistant" as const, usageCategory: null, provider: "openrouter",
     model: "z-ai/glm-5.2", input: 100, output: 20, cacheRead: 5, cacheWrite: 1, costTotal: cost, stopReason: "stop", origin,

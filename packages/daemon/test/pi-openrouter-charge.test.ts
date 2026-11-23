@@ -16,9 +16,11 @@ import { buildPiRunnerCommand } from "../src/adapters/pi-runner-protocol.js";
 import { judgeChargeProvenance, parsePiModelsJson, piCredentialEvidence, piCredentialSource, type PiCredentialEvidence, type PiCredentialSource } from "../src/adapters/pi-readiness.js";
 import { OpenRouterChargeLookup, openRouterGenerationFetcher, OPENROUTER_CHARGE_MAX_ATTEMPTS, type GenerationReply } from "../src/adapters/pi-openrouter-charge.js";
 import { openRouterChargeTarget, parseOpenRouterGeneration } from "../src/domain/openrouter-charge.js";
-import { PiUsageEntriesStore, validPiProviderCharge } from "../src/domain/pi-usage-entries-store.js";
+import { validPiProviderCharge } from "../src/domain/pi-usage-ledger.js";
+import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
+import { SqlitePdaUsage } from "../src/adapters/sqlite-pda-usage.js";
 
 const TOKEN = "hook-token";
 const SESSION = mintSessionName("devpi-a@rig");
@@ -126,7 +128,7 @@ function pipeline(opts: {
   };
   const restart = () => { observations = 0; lookup = newLookup(); core = start(); }; // a new runner process: nothing remembered in memory
   const runTimers = async () => { for (const fn of timers.splice(0)) fn(); await settleAll(); };
-  const seat = () => computeCostView(d, new SqliteUsageSamples(d), { nowIso: at(60) }).seats[0] as Record<string, any>;
+  const seat = () => computeCostView(new SqliteUsageSamples(d), new SqlitePiUsage(d), new SqlitePdaUsage(d), { nowIso: at(60) }).seats[0] as Record<string, any>;
   const charge = () => seat().providerCharge as PiProviderChargeView;
   const rows = () => d.prepare("SELECT entry_id, generation_id, status, total_cost_usd, reason, credential_source FROM pi_usage_charges ORDER BY entry_id").all();
   return { d, post, lookups, timers, notices, refresh, restart, runTimers, seat, charge, rows };
@@ -376,7 +378,7 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
       .toEqual({ api: "openai-completions", response_id: "gen-x-1", cost_total: 0.01, origin: "own" });
     expect(p.rows()).toEqual([expect.objectContaining({ entry_id: "a1", status: "charged", total_cost_usd: 0.03 })]);
     // R2-F3: a replay that disagrees with any stored request fact (estimate, cache tokens, provider, model) fills nothing.
-    const store = new PiUsageEntriesStore(d);
+    const store = new SqlitePiUsage(d);
     d.prepare("UPDATE pi_usage_entries SET api = NULL, response_id = NULL").run();
     const same = { entryId: "a1", parentEntryId: null, entryTimestamp: at(2), kind: "assistant" as const, usageCategory: null, provider: "openrouter",
       model: "z-ai/glm-5.2", input: 100, output: 20, cacheRead: 0, cacheWrite: 0, costTotal: 0.01, stopReason: "stop", origin: "own" as const, api: "openai-completions", responseId: "gen-y-1" };
@@ -632,7 +634,7 @@ describe("contract pieces", () => {
     expect(validPiProviderCharge({ entryId: "a", generationId: "gen-1", status: "charged", credentialSource: "X" })).toBeNull();
     expect(validPiProviderCharge({ entryId: "a", generationId: "gen-1", status: "unavailable", credentialSource: "X", reason: "r", totalCostUsd: 5 })).toMatchObject({ totalCostUsd: null });
     expect(validPiProviderCharge([])).toBeNull();
-    const store = new PiUsageEntriesStore((() => { const d = createDb(); migrate(d, ALL_MIGRATIONS); dbs.push(d); return d; })());
+    const store = new SqlitePiUsage((() => { const d = createDb(); migrate(d, ALL_MIGRATIONS); dbs.push(d); return d; })());
     expect(store.chargedEntryIds("s", [])).toEqual([]);
   });
 });

@@ -1,97 +1,31 @@
-// OPR.0.7.0.2 (cost reporting, Pi atom): the store behind Pi's persisted-entry usage facts (migration 107).
-// One row per (pi_session_id, entry_id): an entry Pi returns again (catch-up, the refresh after every turn, a
-// runner restart, a replay) is never stored or counted twice. The only change ever made to a stored row is an
-// "unknown" origin settling to own or inherited once the session header could be read.
+// workspaces-pocg.9 U6b: the SQLite side of Pi's usage ledger port (domain/pi-usage-ledger.ts): pi_usage_entries (migration 107) and
+// pi_usage_charges (migration 108). The writes and the SQL are the old store's, unchanged; the reads are the questions the cost view asks.
 import type { Database } from "better-sqlite3";
-import type { PiUsageFact, PiUsageFactKind, PiUsageOrigin } from "./pi-usage-facts.js";
-import { OPENROUTER_TEXT_LIMIT, type PiProviderCharge } from "./openrouter-charge.js";
-import type { NodeId } from "./node-id.js";
+import type { PiUsageFact, PiUsageFactKind, PiUsageOrigin } from "../domain/pi-usage-facts.js";
+import type { PiProviderCharge } from "../domain/openrouter-charge.js";
+import type { PiOpenRouterRequest, PiUsage, PiUsageEntry } from "../domain/pi-usage-ledger.js";
+import type { NodeId } from "../domain/node-id.js";
 
-const KINDS: ReadonlySet<PiUsageFactKind> = new Set(["assistant", "usage", "tool_result", "compaction", "branch_summary"]);
-const ORIGINS: ReadonlySet<PiUsageOrigin> = new Set(["own", "inherited", "unknown"]);
-
-export function hasPiUsageChargesTable(db: Database): boolean {
+function hasTable(db: Database, name: string): boolean {
   try {
-    return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pi_usage_charges'").get();
+    return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
   } catch {
     return false;
   }
 }
 
-export function hasPiUsageEntriesTable(db: Database): boolean {
-  try {
-    return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pi_usage_entries'").get();
-  } catch {
-    return false;
-  }
-}
-
-/** A posted charge outcome, checked field by field; null when it doesn't have the shape the runner sends. */
-export function validPiProviderCharge(raw: unknown): PiProviderCharge | null {
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const f = raw as Record<string, unknown>;
-  const s = (k: string) => (typeof f[k] === "string" && (f[k] as string).length > 0 ? f[k] as string : null);
-  const n = (k: string) => (typeof f[k] === "number" && Number.isFinite(f[k]) ? f[k] as number : null);
-  const ok = (k: string, test: (v: unknown) => boolean) => f[k] === null || f[k] === undefined || test(f[k]);
-  const optional = ["upstreamInferenceCostUsd", "cacheDiscountUsd", "totalCostUsd"];
-  const optionalText = ["providerName", "model", "apiType", "workspaceId", "generationCreatedAt", "reason"];
-  const entryId = s("entryId"); const generationId = s("generationId"); const credentialSource = s("credentialSource");
-  const status = f["status"];
-  if (!entryId || !generationId || !credentialSource || (status !== "charged" && status !== "unavailable")) return null;
-  if (!optional.every((k) => ok(k, (v) => typeof v === "number" && Number.isFinite(v)))) return null;
-  // Bounded like the reply fields the runner keeps (OPENROUTER_TEXT_LIMIT); a reason is the runner's own text.
-  if (!optionalText.every((k) => ok(k, (v) => typeof v === "string" && v.length <= (k === "reason" ? 512 : OPENROUTER_TEXT_LIMIT)))) return null;
-  if ([entryId, generationId, credentialSource].some((v) => v.length > 256)) return null;
-  if (!ok("isByok", (v) => typeof v === "boolean")) return null;
-  const total = n("totalCostUsd");
-  if (status === "charged" && (total === null || total < 0)) return null;
-  if (status === "unavailable" && !s("reason")) return null;
-  return {
-    entryId, generationId, status, credentialSource,
-    totalCostUsd: status === "charged" ? total : null,
-    upstreamInferenceCostUsd: n("upstreamInferenceCostUsd"), cacheDiscountUsd: n("cacheDiscountUsd"),
-    isByok: typeof f["isByok"] === "boolean" ? f["isByok"] as boolean : null,
-    providerName: s("providerName"), model: s("model"), apiType: s("apiType"), workspaceId: s("workspaceId"),
-    generationCreatedAt: s("generationCreatedAt"), reason: s("reason"),
-  };
-}
-
-/** A posted fact, checked field by field; null when it doesn't have the shape the runner sends. */
-export function validPiUsageFact(raw: unknown): PiUsageFact | null {
-  if (raw === null || typeof raw !== "object") return null;
-  const f = raw as Record<string, unknown>;
-  const s = (k: string) => (typeof f[k] === "string" && (f[k] as string).length > 0 ? f[k] as string : null);
-  const n = (k: string) => (typeof f[k] === "number" && Number.isFinite(f[k]) ? f[k] as number : null);
-  // OF-90: a token count is a safe integer (a 2**53 count would store a rounded, wrong total); a cost stays a finite number.
-  const count = (k: string) => (typeof f[k] === "number" && Number.isSafeInteger(f[k]) ? f[k] as number : null);
-  const nullable = (k: string) => (f[k] === null || f[k] === undefined ? null : s(k));
-  const entryId = s("entryId");
-  const entryTimestamp = s("entryTimestamp");
-  const kind = s("kind") as PiUsageFactKind | null;
-  const origin = s("origin") as PiUsageOrigin | null;
-  const input = count("input");
-  const output = count("output");
-  // An absent cache count is 0 (as before); one that is present must be a safe integer, else the fact is refused.
-  const cache = (k: string) => (f[k] === null || f[k] === undefined ? 0 : count(k));
-  const cacheRead = cache("cacheRead");
-  const cacheWrite = cache("cacheWrite");
-  if (!entryId || !entryTimestamp || !kind || !KINDS.has(kind) || !origin || !ORIGINS.has(origin) || input === null || output === null || cacheRead === null || cacheWrite === null) return null;
-  const cost = f["costTotal"] === null || f["costTotal"] === undefined ? null : n("costTotal");
-  if (f["costTotal"] !== null && f["costTotal"] !== undefined && cost === null) return null;
-  return {
-    entryId, entryTimestamp, kind, origin, input, output,
-    parentEntryId: nullable("parentEntryId"), usageCategory: nullable("usageCategory"),
-    provider: nullable("provider"), model: nullable("model"),
-    cacheRead, cacheWrite,
-    costTotal: cost, stopReason: nullable("stopReason"),
-    api: nullable("api"), responseId: nullable("responseId"),
-  };
-}
-
-export class PiUsageEntriesStore {
+export class SqlitePiUsage implements PiUsage {
   private readonly chargeColumns: boolean;
   constructor(private readonly db: Database) {
-    this.chargeColumns = hasPiUsageChargesTable(db);
+    this.chargeColumns = hasTable(db, "pi_usage_charges");
+  }
+
+  holdsEntries(): boolean {
+    return hasTable(this.db, "pi_usage_entries");
+  }
+
+  holdsCharges(): boolean {
+    return this.chargeColumns;
   }
 
   /** Of these entries, the ones that already have a recorded OpenRouter charge (a restarted runner skips them). */
@@ -188,5 +122,55 @@ export class PiUsageEntriesStore {
       }
     })();
     return { stored, duplicates: input.facts.length - stored };
+  }
+
+  latestSessions(seatSession?: string): Array<{ seatSession: string; piSessionId: string }> {
+    if (!this.holdsEntries()) return [];
+    const rows = this.db.prepare(
+      `WITH s AS (SELECT seat_session, pi_session_id, MIN(id) AS first_id FROM pi_usage_entries
+                  ${seatSession ? "WHERE seat_session = ? " : ""}GROUP BY seat_session, pi_session_id)
+       SELECT seat_session, pi_session_id FROM s
+        WHERE first_id = (SELECT MAX(first_id) FROM s s2 WHERE s2.seat_session = s.seat_session)
+        ORDER BY seat_session ASC`,
+    ).all(...(seatSession ? [seatSession] : [])) as Array<{ seat_session: string; pi_session_id: string }>;
+    return rows.map((r) => ({ seatSession: r.seat_session, piSessionId: r.pi_session_id }));
+  }
+
+  sessionEntries(seatSession: string, piSessionId: string): PiUsageEntry[] {
+    const rows = this.db.prepare(
+      `SELECT id, seat_session, pi_session_id, entry_timestamp, kind, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
+              cost_total, stop_reason, origin
+         FROM pi_usage_entries WHERE seat_session = ? AND pi_session_id = ? ORDER BY entry_timestamp ASC, id ASC`,
+    ).all(seatSession, piSessionId) as Array<{
+      id: number; seat_session: string; pi_session_id: string; entry_timestamp: string; kind: PiUsageFactKind; input_tokens: number;
+      output_tokens: number; cache_read_tokens: number; cache_write_tokens: number; cost_total: number | null; stop_reason: string | null;
+      origin: PiUsageOrigin;
+    }>;
+    return rows.map((r) => ({
+      id: r.id, seatSession: r.seat_session, piSessionId: r.pi_session_id, entryTimestamp: r.entry_timestamp, kind: r.kind,
+      inputTokens: r.input_tokens, outputTokens: r.output_tokens, cacheReadTokens: r.cache_read_tokens, cacheWriteTokens: r.cache_write_tokens,
+      costTotal: r.cost_total, stopReason: r.stop_reason, origin: r.origin,
+    }));
+  }
+
+  hasChargeOutcome(piSessionId: string): boolean {
+    return this.chargeColumns && !!this.db.prepare("SELECT 1 FROM pi_usage_charges WHERE pi_session_id = ? LIMIT 1").get(piSessionId);
+  }
+
+  openRouterRequests(seatSession: string, piSessionId: string): PiOpenRouterRequest[] {
+    const rows = this.db.prepare(
+      `SELECT e.kind, e.provider, e.api, e.response_id, e.cost_total, c.status, c.total_cost_usd, c.reason,
+              c.credential_source, c.workspace_id, c.is_byok, c.generation_id
+         FROM pi_usage_entries e
+         LEFT JOIN pi_usage_charges c ON c.pi_session_id = e.pi_session_id AND c.entry_id = e.entry_id
+        WHERE e.seat_session = ? AND e.pi_session_id = ? AND e.origin = 'own' AND e.kind = 'assistant' AND e.provider = 'openrouter'`,
+    ).all(seatSession, piSessionId) as Array<{ kind: string; provider: string | null; api: string | null; response_id: string | null;
+      cost_total: number | null; status: "charged" | "unavailable" | null; total_cost_usd: number | null; reason: string | null;
+      credential_source: string | null; workspace_id: string | null; is_byok: number | null; generation_id: string | null }>;
+    return rows.map((r) => ({
+      kind: r.kind, provider: r.provider, api: r.api, responseId: r.response_id, costTotal: r.cost_total, status: r.status,
+      totalCostUsd: r.total_cost_usd, reason: r.reason, credentialSource: r.credential_source, workspaceId: r.workspace_id,
+      isByok: r.is_byok === null ? null : r.is_byok === 1, generationId: r.generation_id,
+    }));
   }
 }

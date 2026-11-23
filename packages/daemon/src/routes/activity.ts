@@ -11,12 +11,11 @@ import { runtimeRungInventory } from "../domain/activity-taxonomy.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { claudeHookFromLaunchedProcess, watchProcessTable, type ClaudeLaunchedProcess, type NativeProcessLister } from "../domain/native-process-lineage.js";
 import { transportSenderSession } from "./require-sender-identity.js";
-import {
-  PiUsageEntriesStore, hasPiUsageChargesTable, hasPiUsageEntriesTable, validPiProviderCharge, validPiUsageFact,
-} from "../domain/pi-usage-entries-store.js";
+import { validPiProviderCharge, validPiUsageFact, type PiUsage } from "../domain/pi-usage-ledger.js";
+import { SqlitePiUsage } from "../adapters/sqlite-pi-usage.js";
+import { SqlitePdaUsage } from "../adapters/sqlite-pda-usage.js";
 import { QUESTION_KEY_PATTERN, QUESTION_WAIT_MAX_BODY_BYTES, SeatQuestionRefusal } from "../domain/seat-question-policy.js";
 import { ACTIVITY_HOOK_MAX_BODY_BYTES, USAGE_MAX_BODY_BYTES, USAGE_MAX_FACTS } from "../domain/usage-post-limits.js";
-import { PdaUsageEntriesStore, hasPdaUsageEntriesTable } from "../domain/pda-usage-store.js";
 import { pdaSeatCosts } from "../domain/usage-series.js";
 import { parsePdaUsageFact } from "../adapters/pda-runner-protocol.js";
 import type { SettingsStore } from "../domain/user-settings/settings-store.js";
@@ -115,12 +114,12 @@ function usageListTooLong(c: Context, list: unknown[], what: string): Response |
 
 /** The shared front of the Pi usage routes: configuration, the local hook token, a JSON object body, and the
  *  managed Pi seat it names. Returns the response to send on any failure. */
-async function piUsageRequest(c: Context, what: string, needs: (db: SessionRegistry["db"]) => boolean):
-  Promise<{ error: Response } | { body: Record<string, unknown>; db: SessionRegistry["db"]; seat: { sessionName: SessionName; nodeId: NodeId }; piSessionId: string }> {
+async function piUsageRequest(c: Context, what: string, needs: (usage: PiUsage) => boolean):
+  Promise<{ error: Response } | { body: Record<string, unknown>; usage: PiUsage; seat: { sessionName: SessionName; nodeId: NodeId }; piSessionId: string }> {
   const store = c.get("agentActivityStore" as never) as AgentActivityStore | undefined;
   const expectedToken = c.get("activityHookToken" as never) as string | undefined;
   const sessionRegistry = c.get("sessionRegistry" as never) as SessionRegistry | undefined;
-  if (!store || !expectedToken || !sessionRegistry || !needs(sessionRegistry.db)) {
+  if (!store || !expectedToken || !sessionRegistry || !needs(new SqlitePiUsage(sessionRegistry.db))) {
     return { error: c.json({ ok: false, code: "pi_usage_unconfigured", error: `${what} aren't accepted by this daemon.` }, 503) };
   }
   const authHeader = c.req.header("authorization");
@@ -140,7 +139,7 @@ async function piUsageRequest(c: Context, what: string, needs: (db: SessionRegis
   if (!resolved || resolved.runtime !== "pi") {
     return { error: c.json({ ok: false, code: "session_not_found", error: `No managed Pi seat named ${sessionName}` }, 404) };
   }
-  return { body, db: sessionRegistry.db, seat: resolved, piSessionId };
+  return { body, usage: new SqlitePiUsage(sessionRegistry.db), seat: resolved, piSessionId };
 }
 
 // OPR.0.7.0.2 (cost reporting, Pi atom): a Pi runner started with --usage-facts (usage.pi_cost_facts on) posts the
@@ -149,7 +148,7 @@ async function piUsageRequest(c: Context, what: string, needs: (db: SessionRegis
 // also names the posted entries that already have an OpenRouter charge, so a restarted runner doesn't look
 // them up again.
 activityRoutes.post("/pi-usage", async (c) => {
-  const req = await piUsageRequest(c, "Pi usage facts", hasPiUsageEntriesTable);
+  const req = await piUsageRequest(c, "Pi usage facts", (usage) => usage.holdsEntries());
   if ("error" in req) return req.error;
   if (!Array.isArray(req.body.facts)) {
     return c.json({ ok: false, code: "invalid_pi_usage", error: "pi-usage requires sessionName, piSessionId and facts[]" }, 400);
@@ -158,7 +157,7 @@ activityRoutes.post("/pi-usage", async (c) => {
   if (tooMany) return tooMany;
   const facts = (req.body.facts as unknown[]).map(validPiUsageFact);
   const valid = facts.filter((fact): fact is NonNullable<typeof fact> => fact !== null);
-  const store = new PiUsageEntriesStore(req.db);
+  const store = req.usage;
   const result = store.record({
     seatSession: req.seat.sessionName, nodeId: req.seat.nodeId, generation: stringOrNull(req.body.generation), piSessionId: req.piSessionId, facts: valid,
   }, new Date().toISOString());
@@ -171,7 +170,7 @@ activityRoutes.post("/pi-usage", async (c) => {
 // why it is unavailable) for entries it already posted here. Same token and seat checks. A charge for an entry
 // not stored for this seat, or for a different generation than the entry recorded, is refused.
 activityRoutes.post("/pi-usage-charges", async (c) => {
-  const req = await piUsageRequest(c, "Pi provider charges", hasPiUsageChargesTable);
+  const req = await piUsageRequest(c, "Pi provider charges", (usage) => usage.holdsCharges());
   if ("error" in req) return req.error;
   if (!Array.isArray(req.body.charges)) {
     return c.json({ ok: false, code: "invalid_pi_usage", error: "pi-usage-charges requires sessionName, piSessionId and charges[]" }, 400);
@@ -180,7 +179,7 @@ activityRoutes.post("/pi-usage-charges", async (c) => {
   if (tooMany) return tooMany;
   const charges = (req.body.charges as unknown[]).map(validPiProviderCharge);
   const valid = charges.filter((charge): charge is NonNullable<typeof charge> => charge !== null);
-  const result = new PiUsageEntriesStore(req.db).recordCharges(
+  const result = req.usage.recordCharges(
     { seatSession: req.seat.sessionName, piSessionId: req.piSessionId, charges: valid }, new Date().toISOString());
   return c.json({ ok: true, ...result, rejected: charges.length - valid.length });
 });
@@ -202,7 +201,7 @@ activityRoutes.post("/pda-usage", async (c) => {
   const store = c.get("agentActivityStore" as never) as AgentActivityStore | undefined;
   const expectedToken = c.get("activityHookToken" as never) as string | undefined;
   const sessionRegistry = c.get("sessionRegistry" as never) as SessionRegistry | undefined;
-  if (!store || !expectedToken || !sessionRegistry || !hasPdaUsageEntriesTable(sessionRegistry.db)) {
+  if (!store || !expectedToken || !sessionRegistry || !new SqlitePdaUsage(sessionRegistry.db).holdsEntries()) {
     return c.json({ ok: false, code: "pda_usage_unconfigured", error: "pda usage facts aren't accepted by this daemon." }, 503);
   }
   const authHeader = c.req.header("authorization");
@@ -229,7 +228,7 @@ activityRoutes.post("/pda-usage", async (c) => {
   if (tooMany) return tooMany;
   const facts = (body.facts as unknown[]).map(parsePdaUsageFact);
   const valid = facts.filter((fact): fact is NonNullable<typeof fact> => fact !== null);
-  const result = new PdaUsageEntriesStore(sessionRegistry.db).record({
+  const result = new SqlitePdaUsage(sessionRegistry.db).record({
     seatSession: seat.sessionName, nodeId: seat.nodeId, generation: stringOrNull(body.generation), agent, facts: valid,
   }, new Date().toISOString());
   return c.json({ ok: true, ...result, rejected: facts.length - valid.length });
@@ -241,7 +240,7 @@ activityRoutes.post("/pda-usage", async (c) => {
 activityRoutes.get("/pda-usage", (c) => {
   const store = c.get("agentActivityStore" as never) as AgentActivityStore | undefined;
   const sessionRegistry = c.get("sessionRegistry" as never) as SessionRegistry | undefined;
-  if (!store || !sessionRegistry || !hasPdaUsageEntriesTable(sessionRegistry.db)) {
+  if (!store || !sessionRegistry || !new SqlitePdaUsage(sessionRegistry.db).holdsEntries()) {
     return c.json({ ok: false, code: "pda_usage_unconfigured", error: "pda usage facts aren't held by this daemon." }, 503);
   }
   const sessionName = stringOrNull(c.req.query("sessionName"));
@@ -252,7 +251,7 @@ activityRoutes.get("/pda-usage", (c) => {
   if (!seat || seat.runtime !== "pda") {
     return c.json({ ok: false, code: "session_not_found", error: `No managed pda seat named ${sessionName}` }, 404);
   }
-  return c.json({ ok: true, sessionName: seat.sessionName, cost: pdaSeatCosts(sessionRegistry.db, seat.sessionName)[0] ?? null });
+  return c.json({ ok: true, sessionName: seat.sessionName, cost: pdaSeatCosts(new SqlitePdaUsage(sessionRegistry.db), seat.sessionName)[0] ?? null });
 });
 
 // Native comms step 3: the routes the activity relay posts a Claude seat's inbox endpoint (SessionStart) and the native

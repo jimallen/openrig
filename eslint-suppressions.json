@@ -4991,11 +4991,6 @@
       "count": 3
     }
   },
-  "packages/daemon/src/domain/pi-usage-entries-store.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 8
-    }
-  },
   "packages/daemon/src/domain/pi-usage-facts.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1

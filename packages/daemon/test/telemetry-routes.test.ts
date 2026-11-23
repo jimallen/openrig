@@ -8,6 +8,8 @@ import { usageSamplesSchema } from "../src/db/migrations/062_usage_samples.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { telemetryRoutes } from "../src/routes/telemetry.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
+import { SqlitePdaUsage } from "../src/adapters/sqlite-pda-usage.js";
 
 function seeded(): Database {
   const db = new BetterSqlite3(":memory:");
@@ -35,7 +37,7 @@ function seeded(): Database {
 
 function appWith(db: Database, nowIso: string): Hono {
   const app = new Hono();
-  app.route("/api/telemetry", telemetryRoutes({ db: () => db, usageSamples: () => new SqliteUsageSamples(db), nowIso: () => nowIso }));
+  app.route("/api/telemetry", telemetryRoutes({ db: () => db, usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), pdaUsage: () => new SqlitePdaUsage(db), nowIso: () => nowIso }));
   return app;
 }
 

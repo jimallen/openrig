@@ -65,6 +65,8 @@ import { MESSAGING_CAPABILITY, type FarDaemons } from "./domain/seat-messaging/f
 import type { HostDirectory } from "./domain/seat-messaging/reply-path.js";
 import { RegistryHostDirectory } from "./adapters/registry-host-directory.js";
 import { SqliteUsageSamples } from "./adapters/sqlite-usage-samples.js";
+import { SqlitePiUsage } from "./adapters/sqlite-pi-usage.js";
+import { SqlitePdaUsage } from "./adapters/sqlite-pda-usage.js";
 import { compactionRoutes } from "./routes/compaction.js";
 import type { ClaudeCompactionEnforcer } from "./domain/claude-compaction-enforcer.js";
 import { activityRoutes } from "./routes/activity.js";
@@ -867,6 +869,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.route("/api/scopes", scopesRoutes());
   // 51-08 A3 — usage series + top-N burn over usage_samples (one projection, CLI+HTTP).
   app.route("/api/telemetry", telemetryRoutes({ db: () => deps.rigRepo.db, usageSamples: () => new SqliteUsageSamples(deps.rigRepo.db),
+    piUsage: () => new SqlitePiUsage(deps.rigRepo.db), pdaUsage: () => new SqlitePdaUsage(deps.rigRepo.db),
     source: { hostId: getSelfHostId(), bootEpoch: deps.daemonBootEpoch ?? null } }));
   // OPR.0.4.4.19 FR-9 — scope approve: frontmatter stamp + audit row.
   app.route("/api/scope/approve", scopeApproveRoutes());
