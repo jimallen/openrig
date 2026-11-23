@@ -50,6 +50,9 @@ export function census(typesPath: string, typesText: string, others: SourceText[
   // `export { A, B }` (no module) exports local declarations by name.
   const listed = new Set(tsf.statements.flatMap((s) => ts.isExportDeclaration(s) && !s.moduleSpecifier && s.exportClause && ts.isNamedExports(s.exportClause) ? s.exportClause.elements.map((e) => (e.propertyName ?? e.name).text) : []));
   const decls = tsf.statements.flatMap((s) => declNames(s).map((n) => ({ name: n, node: s, exported: isExported(s) || listed.has(n) })));
+  // A listed name that no top-level declaration of types.ts declares can only be an imported one: import-then-re-export, a shim by another route.
+  const declared = new Set(decls.map((d) => d.name));
+  for (const n of listed) if (!declared.has(n)) reexports.push(`export { ${n} } of an imported name`);
   const exports = decls.filter((d) => d.exported).map((d) => d.name);
   const exportSet = new Set(exports);
   const referencers = new Map<string, Set<string>>(exports.map((e) => [e, new Set<string>()]));
@@ -189,6 +192,13 @@ describe("domain/types.ts export census (pocg.22)", () => {
       const r = census(T, 'export type { RestoreOutcome } from "./restore-orchestrator.js";\nexport * from "./rig-expansion-service.js";\nexport { A as AA } from "./x.js";\nconst B = 1, C = 2;\nexport { B, C };\nexport const D = 1, E = 2;', []);
       expect(r.reexports).toHaveLength(3);
       expect(r.exports.sort()).toEqual(["B", "C", "D", "E"]);
+    });
+    it("sees an import-then-re-export in types.ts, `export { X }` and `export type { X }` of an imported name, and not of a local one", () => {
+      const imp = census(T, 'import type { RestoreOutcome } from "./restore-orchestrator.js";\nexport type { RestoreOutcome };\nimport { Q } from "./q.js";\nexport { Q };', []);
+      expect(imp.reexports).toHaveLength(2);
+      const local = census(T, "interface L { a: string }\nexport { L };", []);
+      expect(local.reexports).toEqual([]);
+      expect(local.exports).toEqual(["L"]);
     });
     it("reports a namespace import", () => {
       const ns = census(T, typesText, [f("domain/ns.ts", 'import * as Types from "./types.js";')]);
