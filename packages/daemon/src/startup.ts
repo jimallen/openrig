@@ -164,6 +164,10 @@ import { createNativeSettlementHandler, failOverToTmux } from "./domain/native-i
 import { claudeOnPath, fileIncludes, foregroundGroupPrograms, listProcesses as listProcessesForNative, processIsAlive, probeClaudeBinary, processStart, resolveClaudeExecPath, socketExists, transcriptRunningVersion, writeSocketLines } from "./adapters/native-inbox-os.js";
 import { ProjectClassifier } from "./domain/project-classifier.js";
 import { ClassifierLeaseManager } from "./domain/classifier-lease-manager.js";
+import { SqliteClassifierLeases } from "./adapters/sqlite-classifier-leases.js";
+import { SqliteClassificationAttempts } from "./adapters/sqlite-classification-attempts.js";
+import { SqliteProjectClassifications } from "./adapters/sqlite-project-classifications.js";
+import { SqliteClassifierOccupants } from "./adapters/sqlite-classifier-occupants.js";
 import { ClassificationAttemptLedger } from "./domain/classification-attempts.js";
 import { ViewProjector } from "./domain/view-projector.js";
 import { wireViewEventBridge } from "./domain/view-event-bridge.js";
@@ -513,7 +517,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // PL-004 Phase B — classifier lease manager. Constructed early so both
   // the leaseManager dep slot and project-classifier can share one instance.
   // isAlive is post-attached after whoami-service is constructed.
-  const classifierLeaseManagerInstance = new ClassifierLeaseManager(db, eventBus);
+  const classifierLeasesStore = new SqliteClassifierLeases(db, eventBus);
+  const classifierLeaseManagerInstance = new ClassifierLeaseManager(classifierLeasesStore, eventBus);
+  const classificationAttemptsStore = new SqliteClassificationAttempts(db, classifierLeasesStore);
   // PL-004 Phase B — view-projector. Constructed early so both the
   // viewProjector dep slot and the view-event-bridge can share one instance.
   const viewProjectorInstance = new ViewProjector(db, eventBus, { settings: daemonSettings });
@@ -1781,8 +1787,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     shadowCapture: shadow.capture,
     shadowCaptureError: shadow.error,
     classifierLeaseManager: classifierLeaseManagerInstance,
-    projectClassifier: new ProjectClassifier(db, eventBus, classifierLeaseManagerInstance),
-    classificationAttemptLedger: new ClassificationAttemptLedger(db, classifierLeaseManagerInstance),
+    projectClassifier: new ProjectClassifier(new SqliteProjectClassifications(db, eventBus, classifierLeasesStore, classificationAttemptsStore), eventBus, classifierLeaseManagerInstance),
+    classificationAttemptLedger: new ClassificationAttemptLedger(classificationAttemptsStore, classifierLeaseManagerInstance),
+    classifierOccupants: new SqliteClassifierOccupants(db),
     viewProjector: viewProjectorInstance,
     watchdogJobsRepo: watchdogJobsRepoInstance,
     watchdogHistoryLog: watchdogHistoryLogInstance,

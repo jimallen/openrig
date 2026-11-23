@@ -35,10 +35,7 @@ src/domain/bundle-source-resolver.ts node:fs value upstream
 src/domain/bundle-source-resolver.ts node:os value upstream
 src/domain/chat-repository.ts better-sqlite3 type upstream
 src/domain/checkpoint-store.ts better-sqlite3 type upstream
-src/domain/classification-attempts.ts better-sqlite3 type upstream
-src/domain/classification-sources.ts better-sqlite3 type upstream
 src/domain/classification-sources.ts node:fs value upstream
-src/domain/classifier-lease-manager.ts better-sqlite3 type upstream
 src/domain/claude-compaction-enforcer.ts node:fs value upstream
 src/domain/claude-compaction-enforcer.ts node:os value upstream
 src/domain/claude-managed-launch.ts better-sqlite3 type upstream
@@ -158,7 +155,6 @@ src/domain/post-restart-wiring.ts better-sqlite3 type fork
 src/domain/profile-resolver.ts node:fs value upstream
 src/domain/profile-resolver.ts node:os value upstream
 src/domain/progress/progress-indexer.ts node:fs value upstream
-src/domain/project-classifier.ts better-sqlite3 type upstream
 src/domain/project-lifecycle-compiler.ts node:fs value upstream
 src/domain/project-rig.ts node:child_process value fork
 src/domain/project-rig.ts node:fs value fork

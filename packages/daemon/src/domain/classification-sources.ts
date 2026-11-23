@@ -1,4 +1,3 @@
-import type Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -7,23 +6,18 @@ import { workSource, insideProject, type ProjectRead } from "./workspace/project
 import { isMissionDotId, isSliceDotId } from "./scope/dot-id.js";
 import type { StreamStore } from "./stream-store.js";
 import type { RigId } from "./rig-id.js";
+import type { ClassifierOccupants } from "./classification-ports.js";
 
 export const sourceHash = (value: string) => `sha256:${createHash("sha256").update(value).digest("hex")}`;
 export interface ClassifierOccupant { nodeId: string; rigId: RigId; session: string; generation: string }
 
 // Same real running-session/tenure sources as startup liveness. No daemon pseudo-session.
-export function classifierOccupant(db: Database.Database, session: string): ClassifierOccupant | null {
-  const rows = db.prepare(`SELECT DISTINCT n.id AS nodeId, n.rig_id AS rigId, b.tmux_session AS session,
-    o.generation_uuid AS generation FROM nodes n JOIN bindings b ON b.node_id=n.id
-    JOIN sessions s ON s.node_id=n.id AND s.session_name=b.tmux_session AND s.status='running'
-      AND s.id=(SELECT id FROM sessions WHERE node_id=n.id ORDER BY id DESC LIMIT 1)
-    JOIN occupant_tenures o ON o.node_id=n.id
-      AND o.generation_ordinal=(SELECT MAX(generation_ordinal) FROM occupant_tenures WHERE node_id=n.id)
-    WHERE b.tmux_session=? LIMIT 2`).all(session) as ClassifierOccupant[];
+export function classifierOccupant(occupants: ClassifierOccupants, session: string): ClassifierOccupant | null {
+  const rows = occupants.candidatesFor(session);
   return rows.length === 1 && rows[0]!.generation ? rows[0]! : null;
 }
 
-export function classificationSources(db: Database.Database, project: ProjectRead, occupant: ClassifierOccupant, stream: StreamStore) {
+export function classificationSources(occupants: ClassifierOccupants, project: ProjectRead, occupant: ClassifierOccupant, stream: StreamStore) {
   const unavailable: string[] = [];
   const scopes: { id: string; source: string; hash: string }[] = [];
   const observedAt = new Date().toISOString();
@@ -65,8 +59,8 @@ export function classificationSources(db: Database.Database, project: ProjectRea
       for (const child of children) readScope(path.join(slices, child.name), id);
     }
   } catch (error) { unavailable.push(error instanceof Error ? error.message : "scope sources unavailable"); }
-  const names = db.prepare(`SELECT DISTINCT b.tmux_session AS session FROM bindings b JOIN nodes n ON n.id=b.node_id WHERE n.rig_id=? ORDER BY session LIMIT 1001`).all(occupant.rigId) as {session: string}[];
-  const roster = names.flatMap(x => { const row = classifierOccupant(db, x.session); return row ? [row] : []; });
+  const names = occupants.rosterSessions(occupant.rigId, 1001).map((session) => ({ session }));
+  const roster = names.flatMap(x => { const row = classifierOccupant(occupants, x.session); return row ? [row] : []; });
   if (names.length > 1000) unavailable.push("roster exceeds 1000");
   const recent = stream.list({ limit: 100, direction: "latest" }).map(item => ({
     streamItemId: item.streamItemId, body: item.body.slice(0, 2000), bodyTruncated: item.body.length > 2000, sourceSession: item.sourceSession,

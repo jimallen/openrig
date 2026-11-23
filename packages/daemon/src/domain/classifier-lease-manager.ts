@@ -1,7 +1,7 @@
-import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import type { EventBus } from "./event-bus.js";
-import type { PersistedEvent } from "./types.js";
+import type { RigEvent } from "./types.js";
+import type { ClassifierLeases, NewClassifierLease } from "./classification-ports.js";
 
 /**
  * Classifier lease manager (PL-004 Phase B).
@@ -39,17 +39,6 @@ export interface ClassifierLease {
   reclaimReason: string | null;
 }
 
-interface ClassifierLeaseRow {
-  lease_id: string;
-  classifier_session: string;
-  acquired_at: string;
-  expires_at: string;
-  last_heartbeat: string;
-  state: string;
-  reclaimed_by_session: string | null;
-  reclaim_reason: string | null;
-}
-
 export class ClassifierLeaseError extends Error {
   readonly code: string;
   readonly meta: Record<string, unknown> | undefined;
@@ -85,18 +74,18 @@ export interface ClassifierLeaseManagerOptions {
 }
 
 export class ClassifierLeaseManager {
-  readonly db: Database.Database;
+  private readonly leases: ClassifierLeases;
   private readonly eventBus: EventBus;
   private readonly ttlMs: number;
   private readonly now: () => Date;
   private isAlive: (classifierSession: string) => boolean;
 
   constructor(
-    db: Database.Database,
+    leases: ClassifierLeases,
     eventBus: EventBus,
     opts?: ClassifierLeaseManagerOptions,
   ) {
-    this.db = db;
+    this.leases = leases;
     this.eventBus = eventBus;
     this.ttlMs = opts?.ttlMs ?? DEFAULT_LEASE_TTL_MS;
     this.now = opts?.now ?? (() => new Date());
@@ -142,8 +131,8 @@ export class ClassifierLeaseManager {
     }
 
     const leaseId = ulid();
-    const txn = this.db.transaction(() => this.insertActiveLease(leaseId, classifierSession));
-    const persisted = txn();
+    const fresh = this.mintLease(leaseId, classifierSession);
+    const persisted = this.leases.issue(fresh.lease, fresh.acquired);
     this.eventBus.notifySubscribers(persisted);
     return this.getByIdOrThrow(leaseId);
   }
@@ -152,40 +141,25 @@ export class ClassifierLeaseManager {
   private replaceExpiredOwnLease(active: ClassifierLease): ClassifierLease {
     const leaseId = ulid();
     const nowIso = this.now().toISOString();
-    const txn = this.db.transaction(() => {
-      this.db
-        .prepare(`UPDATE classifier_leases SET state = 'expired' WHERE lease_id = ? AND state = 'active'`)
-        .run(active.leaseId);
-      const expired = this.eventBus.persistWithinTransaction({
-        type: "classifier.lease_expired",
-        leaseId: active.leaseId,
-        classifierSession: active.classifierSession,
-        expiredAt: nowIso,
-      });
-      return [expired, this.insertActiveLease(leaseId, active.classifierSession)];
-    });
-    for (const e of txn()) this.eventBus.notifySubscribers(e);
+    const fresh = this.mintLease(leaseId, active.classifierSession);
+    const events = this.leases.replaceExpired(
+      active.leaseId,
+      { type: "classifier.lease_expired", leaseId: active.leaseId, classifierSession: active.classifierSession, expiredAt: nowIso },
+      fresh.lease,
+      fresh.acquired,
+    );
+    for (const e of events) this.eventBus.notifySubscribers(e);
     return this.getByIdOrThrow(leaseId);
   }
 
-  private insertActiveLease(leaseId: string, classifierSession: string): PersistedEvent {
+  /** The lease to issue and its acquired event, from one reading of the clock each for the acquire and the expiry (as the insert always read it). */
+  private mintLease(leaseId: string, classifierSession: string): { lease: NewClassifierLease; acquired: RigEvent } {
     const acquiredAt = this.now().toISOString();
     const expiresAt = new Date(this.now().getTime() + this.ttlMs).toISOString();
-    this.db
-      .prepare(
-        `INSERT INTO classifier_leases (
-          lease_id, classifier_session, acquired_at, expires_at,
-          last_heartbeat, state
-        ) VALUES (?, ?, ?, ?, ?, 'active')`
-      )
-      .run(leaseId, classifierSession, acquiredAt, expiresAt, acquiredAt);
-    return this.eventBus.persistWithinTransaction({
-      type: "classifier.lease_acquired",
-      leaseId,
-      classifierSession,
-      acquiredAt,
-      expiresAt,
-    });
+    return {
+      lease: { leaseId, classifierSession, acquiredAt, expiresAt },
+      acquired: { type: "classifier.lease_acquired", leaseId, classifierSession, acquiredAt, expiresAt },
+    };
   }
 
   private isPastTtl(lease: ClassifierLease): boolean {
@@ -227,13 +201,7 @@ export class ClassifierLeaseManager {
     const lastHeartbeat = now.toISOString();
     const expiresAt = new Date(now.getTime() + this.ttlMs).toISOString();
 
-    this.db
-      .prepare(
-        `UPDATE classifier_leases
-           SET last_heartbeat = ?, expires_at = ?
-         WHERE lease_id = ?`
-      )
-      .run(lastHeartbeat, expiresAt, leaseId);
+    this.leases.extend(leaseId, lastHeartbeat, expiresAt);
 
     return this.getByIdOrThrow(leaseId);
   }
@@ -260,34 +228,23 @@ export class ClassifierLeaseManager {
     const sessionDead = !this.isAlive(active.classifierSession);
     if (!ttlPassed && !sessionDead) return null;
 
-    const events: PersistedEvent[] = [];
-    const txn = this.db.transaction(() => {
-      this.db
-        .prepare(
-          `UPDATE classifier_leases SET state = 'expired' WHERE lease_id = ? AND state = 'active'`,
-        )
-        .run(active.leaseId);
-
-      events.push(this.eventBus.persistWithinTransaction({
-        type: "classifier.lease_expired",
+    const events: RigEvent[] = [{
+      type: "classifier.lease_expired",
+      leaseId: active.leaseId,
+      classifierSession: active.classifierSession,
+      expiredAt: nowIso,
+    }];
+    if (sessionDead) {
+      events.push({
+        type: "classifier.dead",
         leaseId: active.leaseId,
         classifierSession: active.classifierSession,
-        expiredAt: nowIso,
-      }));
+        lastHeartbeat: active.lastHeartbeat,
+        detectedAt: nowIso,
+      });
+    }
 
-      if (sessionDead) {
-        events.push(this.eventBus.persistWithinTransaction({
-          type: "classifier.dead",
-          leaseId: active.leaseId,
-          classifierSession: active.classifierSession,
-          lastHeartbeat: active.lastHeartbeat,
-          detectedAt: nowIso,
-        }));
-      }
-    });
-
-    txn();
-    for (const e of events) this.eventBus.notifySubscribers(e);
+    for (const e of this.leases.expire(active.leaseId, events)) this.eventBus.notifySubscribers(e);
     return this.getByIdOrThrow(active.leaseId);
   }
 
@@ -321,28 +278,14 @@ export class ClassifierLeaseManager {
     const reason = opts?.reason ?? (opts?.ifDead ? "operator-reclaim --if-dead" : "operator-reclaim");
     const reclaimedAt = this.now().toISOString();
 
-    const txn = this.db.transaction(() => {
-      this.db
-        .prepare(
-          `UPDATE classifier_leases
-             SET state = 'reclaimed',
-                 reclaimed_by_session = ?,
-                 reclaim_reason = ?
-           WHERE lease_id = ? AND state = 'active'`,
-        )
-        .run(byClassifierSession, reason, active.leaseId);
-
-      return this.eventBus.persistWithinTransaction({
-        type: "classifier.reclaimed",
-        leaseId: active.leaseId,
-        previousClassifierSession: active.classifierSession,
-        reclaimedBySession: byClassifierSession,
-        reason,
-        reclaimedAt,
-      });
+    const persisted = this.leases.reclaim(active.leaseId, byClassifierSession, reason, {
+      type: "classifier.reclaimed",
+      leaseId: active.leaseId,
+      previousClassifierSession: active.classifierSession,
+      reclaimedBySession: byClassifierSession,
+      reason,
+      reclaimedAt,
     });
-
-    const persisted = txn();
     this.eventBus.notifySubscribers(persisted);
     return this.getByIdOrThrow(active.leaseId);
   }
@@ -358,64 +301,27 @@ export class ClassifierLeaseManager {
    * transaction (reads only).
    */
   requireActiveHolder(classifierSession: string, leaseId?: string): ClassifierLease {
-    const active = this.getActiveLease();
-    if (!active) {
-      throw new ClassifierLeaseError(
-        "no_active_lease",
-        "no active classifier lease; call acquire first",
-      );
-    }
-    if (active.classifierSession !== classifierSession) {
-      throw new ClassifierLeaseError(
-        "lease_held",
-        `classifier lease is held by ${active.classifierSession}, not ${classifierSession}`,
-        { holder: active.classifierSession },
-      );
-    }
-    if (active.expiresAt < this.now().toISOString()) {
-      throw new ClassifierLeaseError(
-        "lease_expired",
-        `classifier lease for ${classifierSession} expired at ${active.expiresAt}`,
-      );
-    }
-    if (leaseId !== undefined && active.leaseId !== leaseId) {
-      throw new ClassifierLeaseError(
-        "lease_mismatch",
-        `result is bound to lease ${leaseId}, but the active lease for ${classifierSession} is ${active.leaseId}`,
-        { activeLeaseId: active.leaseId, suppliedLeaseId: leaseId },
-      );
-    }
-    return active;
+    return this.requireHolder(this.getActiveLease(), classifierSession, leaseId);
+  }
+
+  /**
+   * The same rule over a lease the caller already read: the attempt ledger and the classifier read the active lease INSIDE their own write
+   * transaction (the decider ports) and judge it here, against this manager's clock, so the check and the write cannot be separated.
+   */
+  requireHolder(active: ClassifierLease | null, classifierSession: string, leaseId?: string): ClassifierLease {
+    return requireActiveHolderOf(active, classifierSession, leaseId, this.now().toISOString());
   }
 
   getActiveLease(): ClassifierLease | null {
-    const row = this.db
-      .prepare(`SELECT * FROM classifier_leases WHERE state = 'active' LIMIT 1`)
-      .get() as ClassifierLeaseRow | undefined;
-    return row ? this.rowToLease(row) : null;
+    return this.leases.findActive();
   }
 
   getById(leaseId: string): ClassifierLease | null {
-    const row = this.db
-      .prepare(`SELECT * FROM classifier_leases WHERE lease_id = ?`)
-      .get(leaseId) as ClassifierLeaseRow | undefined;
-    return row ? this.rowToLease(row) : null;
+    return this.leases.findById(leaseId);
   }
 
   list(opts?: { classifierSession?: string; limit?: number }): ClassifierLease[] {
-    const limit = opts?.limit ?? 100;
-    const conditions: string[] = [];
-    const params: unknown[] = [];
-    if (opts?.classifierSession) {
-      conditions.push("classifier_session = ?");
-      params.push(opts.classifierSession);
-    }
-    const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-    params.push(limit);
-    const rows = this.db
-      .prepare(`SELECT * FROM classifier_leases ${where} ORDER BY acquired_at DESC LIMIT ?`)
-      .all(...params) as ClassifierLeaseRow[];
-    return rows.map((r) => this.rowToLease(r));
+    return this.leases.list({ ...(opts?.classifierSession ? { classifierSession: opts.classifierSession } : {}), limit: opts?.limit ?? 100 });
   }
 
   private getByIdOrThrow(leaseId: string): ClassifierLease {
@@ -425,17 +331,38 @@ export class ClassifierLeaseManager {
     }
     return lease;
   }
+}
 
-  private rowToLease(row: ClassifierLeaseRow): ClassifierLease {
-    return {
-      leaseId: row.lease_id,
-      classifierSession: row.classifier_session,
-      acquiredAt: row.acquired_at,
-      expiresAt: row.expires_at,
-      lastHeartbeat: row.last_heartbeat,
-      state: row.state as LeaseState,
-      reclaimedBySession: row.reclaimed_by_session,
-      reclaimReason: row.reclaim_reason,
-    };
+/**
+ * The lease-holder rule, pure: the active lease iff `classifierSession` holds it (and, with `leaseId`, that very lease) and it has not expired, else the
+ * ClassifierLeaseError to throw.
+ */
+function requireActiveHolderOf(active: ClassifierLease | null, classifierSession: string, leaseId: string | undefined, nowIso: string): ClassifierLease {
+  if (!active) {
+    throw new ClassifierLeaseError(
+      "no_active_lease",
+      "no active classifier lease; call acquire first",
+    );
   }
+  if (active.classifierSession !== classifierSession) {
+    throw new ClassifierLeaseError(
+      "lease_held",
+      `classifier lease is held by ${active.classifierSession}, not ${classifierSession}`,
+      { holder: active.classifierSession },
+    );
+  }
+  if (active.expiresAt < nowIso) {
+    throw new ClassifierLeaseError(
+      "lease_expired",
+      `classifier lease for ${classifierSession} expired at ${active.expiresAt}`,
+    );
+  }
+  if (leaseId !== undefined && active.leaseId !== leaseId) {
+    throw new ClassifierLeaseError(
+      "lease_mismatch",
+      `result is bound to lease ${leaseId}, but the active lease for ${classifierSession} is ${active.leaseId}`,
+      { activeLeaseId: active.leaseId, suppliedLeaseId: leaseId },
+    );
+  }
+  return active;
 }

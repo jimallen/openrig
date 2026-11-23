@@ -1,9 +1,10 @@
 import { setOff } from "./active-occupant.js";
 import type { IdentityProvenance } from "../routes/require-sender-identity.js";
-import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import type { EventBus } from "./event-bus.js";
 import type { ClassifierLeaseManager } from "./classifier-lease-manager.js";
+import type { ClassificationAttempt } from "./classification-attempts.js";
+import type { ProjectClassifications, RecordDecision, RecordFacts } from "./classification-ports.js";
 
 /**
  * Project classifier (PL-004 Phase B; L2 Project / Classifier — write path).
@@ -85,28 +86,6 @@ export interface ProjectListOptions {
   limit?: number;
 }
 
-interface ProjectClassificationRow {
-  project_id: string;
-  stream_item_id: string;
-  classification_type: string | null;
-  classification_urgency: string | null;
-  classification_maturity: string | null;
-  classification_confidence: string | null;
-  classification_destination: string | null;
-  action: string | null;
-  area: string | null;
-  scope_ref: string | null;
-  duplicate_of_stream_item_id: string | null;
-  needs_human: number | null;
-  lease_id: string | null;
-  classifier_version: string | null;
-  taxonomy_version: string | null;
-  candidate_set_version: string | null;
-  classifier_session: string;
-  ts_projected: string;
-  identity_provenance: IdentityProvenance | null;
-}
-
 export class ProjectClassifierError extends Error {
   readonly code: string;
   readonly meta: Record<string, unknown> | undefined;
@@ -118,18 +97,18 @@ export class ProjectClassifierError extends Error {
 }
 
 export class ProjectClassifier {
-  readonly db: Database.Database;
+  private readonly classifications: ProjectClassifications;
   private readonly eventBus: EventBus;
   private readonly leaseManager: ClassifierLeaseManager;
   private readonly now: () => Date;
 
   constructor(
-    db: Database.Database,
+    classifications: ProjectClassifications,
     eventBus: EventBus,
     leaseManager: ClassifierLeaseManager,
     opts?: { now?: () => Date },
   ) {
-    this.db = db;
+    this.classifications = classifications;
     this.eventBus = eventBus;
     this.leaseManager = leaseManager;
     this.now = opts?.now ?? (() => new Date());
@@ -140,9 +119,8 @@ export class ProjectClassifier {
    * idempotency + lease.
    *
    * 1. Verify the caller holds the active lease (delegates to leaseManager).
-   * 2. INSERT project_classifications row (UNIQUE on stream_item_id catches
-   *    re-projection attempts; we map the constraint violation to a clean
-   *    `idempotency_violation` error).
+   * 2. Store the project_classifications row (the stream item is UNIQUE, so a
+   *    re-projection is refused as `idempotency_violation`).
    * 3. Emit project.classified event.
    */
   classify(input: ProjectClassifyInput): ProjectClassification {
@@ -152,211 +130,148 @@ export class ProjectClassifier {
 
     // S02 P1: every check that decides whether this result may be written runs
     // INSIDE the write transaction, so a lease replaced or expired between the
-    // check and the insert cannot let a late result through.
-    const txn = this.db.transaction(() => {
-      // Lease: active, same session, same lease id, not expired.
-      this.leaseManager.requireActiveHolder(input.classifierSession, input.leaseId);
+    // check and the insert cannot let a late result through. The store reads the
+    // facts inside that transaction and applies the decision below; a refusal
+    // writes nothing and is thrown here.
+    const outcome = this.classifications.record(
+      {
+        streamItemId: input.streamItemId,
+        ...(input.duplicateOfStreamItemId !== undefined ? { duplicateOfStreamItemId: input.duplicateOfStreamItemId } : {}),
+        ...(input.attemptId !== undefined ? { attemptId: input.attemptId } : {}),
+      },
+      (facts) => this.decideRecord(input, projectId, tsProjected, facts),
+    );
+    if (outcome.kind === "refused") throw outcome.error;
+    this.eventBus.notifySubscribers(outcome.event);
+    return outcome.classification;
+  }
 
-      // R1 fix (BLOCKER 1): existence check on stream_item_id. The L1→L2
-      // FK in migration 028 is a defense-in-depth safety net, but the SQLite
-      // FK violation would surface as an opaque error string. Pre-checking
-      // here gives a clean structured error (`unknown_stream_item`) that
-      // routes can map to a 400-class status.
-      if (!this.streamItemExists(input.streamItemId)) {
-        throw new ProjectClassifierError(
+  /** The classify policy, pure over the facts read inside the write transaction. */
+  private decideRecord(input: ProjectClassifyInput, projectId: string, tsProjected: string, facts: RecordFacts): RecordDecision {
+    // Lease: active, same session, same lease id, not expired.
+    try {
+      this.leaseManager.requireHolder(facts.activeLease, input.classifierSession, input.leaseId);
+    } catch (error) {
+      return { kind: "refuse", error: error instanceof Error ? error : new Error(String(error)) };
+    }
+
+    // R1 fix (BLOCKER 1): existence check on stream_item_id. The L1→L2
+    // FK in migration 028 is a defense-in-depth safety net, but the SQLite
+    // FK violation would surface as an opaque error string. Pre-checking
+    // here gives a clean structured error (`unknown_stream_item`) that
+    // routes can map to a 400-class status.
+    if (!facts.streamItemExists) {
+      return {
+        kind: "refuse",
+        error: new ProjectClassifierError(
           "unknown_stream_item",
           `stream_item_id ${input.streamItemId} does not exist in stream_items; emit it first via 'rig stream emit' or check the id`,
           { streamItemId: input.streamItemId },
-        );
-      }
-      if (input.duplicateOfStreamItemId !== undefined && !this.streamItemExists(input.duplicateOfStreamItemId)) {
-        throw new ProjectClassifierError(
+        ),
+      };
+    }
+    if (input.duplicateOfStreamItemId !== undefined && facts.duplicateOfExists !== true) {
+      return {
+        kind: "refuse",
+        error: new ProjectClassifierError(
           "invalid_duplicate_of",
           `duplicateOfStreamItemId ${input.duplicateOfStreamItemId} does not exist in stream_items`,
           { duplicateOfStreamItemId: input.duplicateOfStreamItemId },
-        );
-      }
+        ),
+      };
+    }
 
-      // First-write-wins (unchanged): a second classify is a clean 409.
-      const existing = this.db
-        .prepare(`SELECT * FROM project_classifications WHERE stream_item_id = ?`)
-        .get(input.streamItemId) as ProjectClassificationRow | undefined;
-      if (existing) {
-        throw new ProjectClassifierError(
+    // First-write-wins (unchanged): a second classify is a clean 409.
+    if (facts.existing) {
+      return {
+        kind: "refuse",
+        error: new ProjectClassifierError(
           "idempotency_violation",
-          `stream_item_id ${input.streamItemId} is already projected as project_id ${existing.project_id} by ${existing.classifier_session}`,
-          { existingProjectId: existing.project_id, existingClassifier: existing.classifier_session },
-        );
-      }
+          `stream_item_id ${input.streamItemId} is already projected as project_id ${facts.existing.projectId} by ${facts.existing.classifierSession}`,
+          { existingProjectId: facts.existing.projectId, existingClassifier: facts.existing.classifierSession },
+        ),
+      };
+    }
 
-      if (input.attemptId !== undefined) this.bindAttemptWritten(input);
+    let settleAttempt: { attemptId: string; at: string } | null = null;
+    if (input.attemptId !== undefined) {
+      const refusal = this.attemptBindingRefusal(input, facts.attempt);
+      if (refusal) return { kind: "refuse", error: refusal };
+      settleAttempt = { attemptId: input.attemptId, at: this.now().toISOString() };
+    }
 
-      this.db
-        .prepare(
-          `INSERT INTO project_classifications (
-            project_id, stream_item_id,
-            classification_type, classification_urgency, classification_maturity,
-            classification_confidence, classification_destination, action,
-            area, scope_ref, duplicate_of_stream_item_id, needs_human,
-            lease_id, classifier_version, taxonomy_version, candidate_set_version,
-            classifier_session, ts_projected, identity_provenance
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-        )
-        .run(
-          projectId,
-          input.streamItemId,
-          input.classificationType ?? null,
-          input.classificationUrgency ?? null,
-          input.classificationMaturity ?? null,
-          input.classificationConfidence ?? null,
-          input.classificationDestination ?? null,
-          input.action ?? null,
-          input.area ?? null,
-          input.scopeRef ?? null,
-          input.duplicateOfStreamItemId ?? null,
-          input.needsHuman === true ? 1 : input.needsHuman === false ? 0 : null,
-          input.leaseId,
-          input.classifierVersion ?? null,
-          input.taxonomyVersion ?? null,
-          input.candidateSetVersion ?? null,
-          input.classifierSession,
-          tsProjected,
-          input.identityProvenance ?? null,
-        );
-
-      return this.eventBus.persistWithinTransaction({
+    return {
+      kind: "insert",
+      classification: {
+        projectId,
+        streamItemId: input.streamItemId,
+        classificationType: input.classificationType ?? null,
+        classificationUrgency: input.classificationUrgency ?? null,
+        classificationMaturity: input.classificationMaturity ?? null,
+        classificationConfidence: input.classificationConfidence ?? null,
+        classificationDestination: input.classificationDestination ?? null,
+        action: input.action ?? null,
+        area: input.area ?? null,
+        scopeRef: input.scopeRef ?? null,
+        duplicateOfStreamItemId: input.duplicateOfStreamItemId ?? null,
+        needsHuman: input.needsHuman === true ? true : input.needsHuman === false ? false : null,
+        leaseId: input.leaseId,
+        classifierVersion: input.classifierVersion ?? null,
+        taxonomyVersion: input.taxonomyVersion ?? null,
+        candidateSetVersion: input.candidateSetVersion ?? null,
+        classifierSession: input.classifierSession,
+        tsProjected,
+        identityProvenance: input.identityProvenance ?? null,
+      },
+      settleAttempt,
+      event: {
         type: "project.classified",
         projectId,
         streamItemId: input.streamItemId,
         classifierSession: input.classifierSession,
         classificationType: input.classificationType ?? null,
         classificationDestination: input.classificationDestination ?? null,
-      });
-    });
-
-    const persisted = txn();
-    this.eventBus.notifySubscribers(persisted);
-    return this.getByIdOrThrow(projectId);
-  }
-
-  private streamItemExists(streamItemId: string): boolean {
-    return this.db.prepare(`SELECT 1 FROM stream_items WHERE stream_item_id = ? LIMIT 1`).get(streamItemId) !== undefined;
+      },
+    };
   }
 
   /**
    * The attempt must be in flight under THIS lease, for THIS item and the same
-   * classifier/taxonomy versions the result claims. Marked `written` inside the
+   * classifier/taxonomy versions the result claims. It is marked `written` in the
    * classify transaction, so the ledger and the row can never disagree.
    */
-  private bindAttemptWritten(input: ProjectClassifyInput): void {
-    const attempt = this.db
-      .prepare(`SELECT * FROM classification_attempts WHERE attempt_id = ?`)
-      .get(input.attemptId) as
-      | { attempt_id: string; stream_item_id: string; status: string; execution_id: string; lease_id: string; classifier_version: string; taxonomy_version: string }
-      | undefined;
-    if (attempt && attempt.execution_id !== input.executionId) {
-      throw new ProjectClassifierError("attempt_superseded", "this execution was superseded by a newer execution of the attempt", {
+  private attemptBindingRefusal(input: ProjectClassifyInput, attempt: ClassificationAttempt | null): ProjectClassifierError | null {
+    if (attempt && attempt.executionId !== input.executionId) {
+      return new ProjectClassifierError("attempt_superseded", "this execution was superseded by a newer execution of the attempt", {
         attemptId: input.attemptId,
       });
     }
     if (
       !attempt ||
       attempt.status !== "in_flight" ||
-      attempt.lease_id !== input.leaseId ||
-      attempt.stream_item_id !== input.streamItemId ||
-      attempt.classifier_version !== input.classifierVersion ||
-      attempt.taxonomy_version !== input.taxonomyVersion
+      attempt.leaseId !== input.leaseId ||
+      attempt.streamItemId !== input.streamItemId ||
+      attempt.classifierVersion !== input.classifierVersion ||
+      attempt.taxonomyVersion !== input.taxonomyVersion
     ) {
-      throw new ProjectClassifierError("attempt_mismatch", "attemptId is not in flight for this item, lease and versions", {
+      return new ProjectClassifierError("attempt_mismatch", "attemptId is not in flight for this item, lease and versions", {
         attemptId: input.attemptId,
         attemptStatus: attempt?.status ?? null,
       });
     }
-    this.db
-      .prepare(`UPDATE classification_attempts SET status = 'written', retry_after = NULL, updated_at = ? WHERE attempt_id = ?`)
-      .run(this.now().toISOString(), attempt.attempt_id);
+    return null;
   }
 
   getById(projectId: string): ProjectClassification | null {
-    const row = this.db
-      .prepare(`SELECT * FROM project_classifications WHERE project_id = ?`)
-      .get(projectId) as ProjectClassificationRow | undefined;
-    return row ? this.rowToProject(row) : null;
+    return this.classifications.getById(projectId);
   }
 
   getByStreamItemId(streamItemId: string): ProjectClassification | null {
-    const row = this.db
-      .prepare(`SELECT * FROM project_classifications WHERE stream_item_id = ?`)
-      .get(streamItemId) as ProjectClassificationRow | undefined;
-    return row ? this.rowToProject(row) : null;
+    return this.classifications.getByStreamItemId(streamItemId);
   }
 
   list(opts?: ProjectListOptions): ProjectClassification[] {
-    const limit = opts?.limit ?? 100;
-    const conditions: string[] = [];
-    const params: unknown[] = [];
-    if (opts?.classifierSession) {
-      conditions.push("classifier_session = ?");
-      params.push(opts.classifierSession);
-    }
-    if (opts?.classificationDestination) {
-      conditions.push("classification_destination = ?");
-      params.push(opts.classificationDestination);
-    }
-    if (opts?.area) {
-      conditions.push("area = ?");
-      params.push(opts.area);
-    }
-    if (opts?.scopeRef) {
-      conditions.push("scope_ref = ?");
-      params.push(opts.scopeRef);
-    }
-    if (opts?.needsHuman === "true") conditions.push("needs_human = 1");
-    else if (opts?.needsHuman === "false") conditions.push("needs_human = 0");
-    else if (opts?.needsHuman === "unknown") conditions.push("needs_human IS NULL");
-    const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-    params.push(limit);
-    const rows = this.db
-      .prepare(
-        `SELECT * FROM project_classifications ${where} ORDER BY ts_projected DESC LIMIT ?`,
-      )
-      .all(...params) as ProjectClassificationRow[];
-    return rows.map((r) => this.rowToProject(r));
-  }
-
-  private getByIdOrThrow(projectId: string): ProjectClassification {
-    const p = this.getById(projectId);
-    if (!p) {
-      throw new ProjectClassifierError(
-        "project_not_found",
-        `project ${projectId} not found after write`,
-      );
-    }
-    return p;
-  }
-
-  private rowToProject(row: ProjectClassificationRow): ProjectClassification {
-    return {
-      projectId: row.project_id,
-      streamItemId: row.stream_item_id,
-      classificationType: row.classification_type,
-      classificationUrgency: row.classification_urgency,
-      classificationMaturity: row.classification_maturity,
-      classificationConfidence: row.classification_confidence,
-      classificationDestination: row.classification_destination,
-      action: row.action,
-      area: row.area ?? null,
-      scopeRef: row.scope_ref ?? null,
-      duplicateOfStreamItemId: row.duplicate_of_stream_item_id ?? null,
-      needsHuman: row.needs_human === 1 ? true : row.needs_human === 0 ? false : null,
-      leaseId: row.lease_id ?? null,
-      classifierVersion: row.classifier_version ?? null,
-      taxonomyVersion: row.taxonomy_version ?? null,
-      candidateSetVersion: row.candidate_set_version ?? null,
-      classifierSession: row.classifier_session,
-      tsProjected: row.ts_projected,
-      identityProvenance: row.identity_provenance ?? null,
-    };
+    return this.classifications.list({ ...opts, limit: opts?.limit ?? 100 });
   }
 }
 

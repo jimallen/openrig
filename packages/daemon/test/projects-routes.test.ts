@@ -16,6 +16,7 @@ import { ProjectClassifier } from "../src/domain/project-classifier.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import { projectsRoutes } from "../src/routes/projects.js";
 import { expectLimitParsing } from "./helpers/limit-query-cases.js";
+import { leasesOn, attemptsOn, classificationsOn } from "./helpers/classification-stores.js";
 
 function buildApp(opts: {
   eventBus: EventBus;
@@ -56,8 +57,8 @@ describe("projects routes (PL-004 Phase B)", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema, classifierLeasesSchema, projectClassificationsSchema, classificationFieldsAndAttemptsSchema, classificationIdentityProvenanceSchema]);
     bus = new EventBus(db);
-    leaseMgr = new ClassifierLeaseManager(db, bus);
-    classifier = new ProjectClassifier(db, bus, leaseMgr);
+    leaseMgr = new ClassifierLeaseManager(leasesOn(db, bus), bus);
+    classifier = new ProjectClassifier(classificationsOn(db, bus), bus, leaseMgr);
     streamStore = new StreamStore(db, bus);
     app = buildApp({ eventBus: bus, classifier, leaseMgr });
   });

@@ -15,6 +15,7 @@ import { ProjectClassifier } from "../../src/domain/project-classifier.js";
 import { ClassificationAttemptLedger } from "../../src/domain/classification-attempts.js";
 import { ClassifierLeaseManager } from "../../src/domain/classifier-lease-manager.js";
 import { StreamClassificationWorker, type ClassificationCandidates, type WorkerOptions } from "../../src/domain/stream-classification-worker.js";
+import { leasesOn, attemptsOn, classificationsOn } from "./classification-stores.js";
 
 export const V = { classifierVersion: "classifier-test", taxonomyVersion: "taxonomy-test", evidenceEpoch: "retained:sha256:test" };
 export const C: ClassificationCandidates = {
@@ -41,9 +42,9 @@ export function world(): WorkerWorld {
   const clock = { ms: Date.parse("2026-09-27T00:00:00Z") };
   const now = () => new Date(clock.ms);
   const bus = new EventBus(db);
-  const leases = new ClassifierLeaseManager(db,bus,{now,ttlMs:90_000});
-  const attempts = new ClassificationAttemptLedger(db,leases,{now,baseBackoffMs:1_000,maxBackoffMs:2_000,inFlightTimeoutMs:4_000});
-  const classifier = new ProjectClassifier(db,bus,leases,{now});
+  const leases = new ClassifierLeaseManager(leasesOn(db, bus), bus,{now,ttlMs:90_000});
+  const attempts = new ClassificationAttemptLedger(attemptsOn(db, bus), leases,{now,baseBackoffMs:1_000,maxBackoffMs:2_000,inFlightTimeoutMs:4_000});
+  const classifier = new ProjectClassifier(classificationsOn(db, bus), bus,leases,{now});
   const stream = new StreamStore(db,bus);
   const seed = (id: string) => stream.emit({streamItemId:id,sourceSession:"emitter@rig",body:"does this need a change?"});
   const worker = (overrides: Partial<WorkerOptions> = {}) => new StreamClassificationWorker({

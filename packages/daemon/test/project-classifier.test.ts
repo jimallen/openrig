@@ -18,6 +18,7 @@ import {
 } from "../src/domain/project-classifier.js";
 import { ClassifierLeaseError } from "../src/domain/classifier-lease-manager.js";
 import type { PersistedEvent } from "../src/domain/types.js";
+import { leasesOn, attemptsOn, classificationsOn } from "./helpers/classification-stores.js";
 
 describe("ProjectClassifier (PL-004 Phase B; L2 classifier write path)", () => {
   let db: Database.Database;
@@ -43,8 +44,8 @@ describe("ProjectClassifier (PL-004 Phase B; L2 classifier write path)", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema, classifierLeasesSchema, projectClassificationsSchema, classificationFieldsAndAttemptsSchema, classificationIdentityProvenanceSchema]);
     bus = new EventBus(db);
-    leaseMgr = new ClassifierLeaseManager(db, bus);
-    classifier = new ProjectClassifier(db, bus, leaseMgr);
+    leaseMgr = new ClassifierLeaseManager(leasesOn(db, bus), bus);
+    classifier = new ProjectClassifier(classificationsOn(db, bus), bus, leaseMgr);
     streamStore = new StreamStore(db, bus);
     captured = [];
     bus.subscribe((e) => captured.push(e));

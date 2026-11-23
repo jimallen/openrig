@@ -25,6 +25,7 @@ import {
   DEFAULT_BASE_BACKOFF_MS,
   DEFAULT_IN_FLIGHT_TIMEOUT_MS,
 } from "../src/domain/classification-attempts.js";
+import { leasesOn, attemptsOn, classificationsOn } from "./helpers/classification-stores.js";
 
 /**
  * 0.6.0 S02 P1 — classification persistence and lease correctness.
@@ -74,9 +75,9 @@ describe("S02 P1 classification persistence and lease correctness", () => {
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema, projectClassificationsSchema, classifierLeasesSchema, classificationFieldsAndAttemptsSchema, classificationIdentityProvenanceSchema]);
     bus = new EventBus(db);
     stream = new StreamStore(db, bus);
-    leases = new ClassifierLeaseManager(db, bus, { ttlMs: TTL, now });
-    classifier = new ProjectClassifier(db, bus, leases, { now });
-    ledger = new ClassificationAttemptLedger(db, leases, { now });
+    leases = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: TTL, now });
+    classifier = new ProjectClassifier(classificationsOn(db, bus), bus, leases, { now });
+    ledger = new ClassificationAttemptLedger(attemptsOn(db, bus), leases, { now });
   });
 
   afterEach(() => db.close());
@@ -317,9 +318,9 @@ describe("S02 P1 classification persistence and lease correctness", () => {
     let fenceLedger: ClassificationAttemptLedger;
     let fenceClassifier: ProjectClassifier;
     beforeEach(() => {
-      fenceLeases = new ClassifierLeaseManager(db, bus, { ttlMs: LONG_TTL, now });
-      fenceLedger = new ClassificationAttemptLedger(db, fenceLeases, { now });
-      fenceClassifier = new ProjectClassifier(db, bus, fenceLeases, { now });
+      fenceLeases = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: LONG_TTL, now });
+      fenceLedger = new ClassificationAttemptLedger(attemptsOn(db, bus), fenceLeases, { now });
+      fenceClassifier = new ProjectClassifier(classificationsOn(db, bus), bus, fenceLeases, { now });
     });
 
     function retried(cause: "timeout" | "error") {
@@ -504,8 +505,8 @@ describe("S02 P1 migration 086 on a populated base database (upgrade + reopen)",
     const reopened = createDb(file);
     migrate(reopened, ALL_MIGRATIONS); // idempotent second pass
     const bus = new EventBus(reopened);
-    const leases = new ClassifierLeaseManager(reopened, bus);
-    const classifier = new ProjectClassifier(reopened, bus, leases);
+    const leases = new ClassifierLeaseManager(leasesOn(reopened, bus), bus);
+    const classifier = new ProjectClassifier(classificationsOn(reopened, bus), bus, leases);
     const old = classifier.getByStreamItemId("old-1")!;
     expect(old).toMatchObject({
       classificationType: "idea", area: null, scopeRef: null, duplicateOfStreamItemId: null,
@@ -529,8 +530,8 @@ describe("S02 P1 migration 086 on a populated base database (upgrade + reopen)",
       const db = createDb(file);
       migrate(db, ALL_MIGRATIONS);
       const bus = new EventBus(db);
-      const leases = new ClassifierLeaseManager(db, bus, { ttlMs: 60 * 60_000, now });
-      return { db, bus, leases, ledger: new ClassificationAttemptLedger(db, leases, { now }), classifier: new ProjectClassifier(db, bus, leases, { now }) };
+      const leases = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: 60 * 60_000, now });
+      return { db, bus, leases, ledger: new ClassificationAttemptLedger(attemptsOn(db, bus), leases, { now }), classifier: new ProjectClassifier(classificationsOn(db, bus), bus, leases, { now }) };
     };
     let s1 = open();
     new StreamStore(s1.db, s1.bus).emit({ streamItemId: "d-1", sourceSession: "obs@rig", body: "durable" });

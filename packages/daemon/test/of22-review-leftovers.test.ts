@@ -24,6 +24,7 @@ import { classifierLeasesSchema } from "../src/db/migrations/029_classifier_leas
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { leasesOn, attemptsOn, classificationsOn } from "./helpers/classification-stores.js";
 
 // The monitor's dependency bag is what startup.ts hands the constructor; capture it, run the real class.
 const captured = vi.hoisted(() => ({ deps: null as null | { resolveOversightSeat(): string | null } }));
@@ -177,7 +178,7 @@ describe("classifier lease across a relaunch of the classifier seat (OF-22 lease
     const rigRepo = new RigRepository(db);
     registry = new SessionRegistry(db);
     const eventBus = new EventBus(db);
-    manager = new ClassifierLeaseManager(db, eventBus);
+    manager = new ClassifierLeaseManager(leasesOn(db, eventBus), eventBus);
     manager.attachIsAlive((session) => isSessionNameRunning(db, session)); // the wire startup.ts makes (pinned above)
     const rig = rigRepo.createRig("alpha");
     rigId = rig.id;

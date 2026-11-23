@@ -1,5 +1,5 @@
 import type { ShadowCapture } from "../domain/shadow-capture.js";
-import type Database from "better-sqlite3";
+import type { ClassifierOccupants } from "../domain/classification-ports.js";
 import type { StreamStore } from "../domain/stream-store.js";
 import { classifierOccupant, classificationSources } from "../domain/classification-sources.js";
 import { selectedProject } from "../domain/workspace/project-read.js";
@@ -50,7 +50,7 @@ export function projectsRoutes(): Hono {
     const actor = requireSenderIdentity(c, { verb: "classification", bodyClaim: typeof claim === "string" ? claim : undefined });
     if (!actor.ok) return actor;
     const expected = c.req.query("expectedOccupant");
-    if (expected !== undefined && classifierOccupant(c.get("db" as never) as Database.Database, actor.session)?.generation !== expected) {
+    if (expected !== undefined && classifierOccupant(c.get("classifierOccupants" as never) as ClassifierOccupants, actor.session)?.generation !== expected) {
       return { ok: false as const, response: c.json({ error: "occupant_changed", message: "Classifier occupant is unavailable or changed; do not reuse its lease." }, 409) };
     }
     return actor;
@@ -99,13 +99,13 @@ export function projectsRoutes(): Hono {
   app.get("/worker-sources", c => {
     const actor = sender(c, undefined);
     if (!actor.ok) return actor.response;
-    const db = c.get("db" as never) as Database.Database;
-    const occupant = classifierOccupant(db, actor.session);
+    const occupants = c.get("classifierOccupants" as never) as ClassifierOccupants;
+    const occupant = classifierOccupant(occupants, actor.session);
     if (!occupant) return c.json({ error: "occupant_unavailable", message: "A real running classifier occupant is required." }, 409);
     try {
       const project = selectedProject(c);
       if (!project) return c.json({ error: "project_required" }, 400);
-      return c.json(classificationSources(db, project, occupant, c.get("streamStore" as never) as StreamStore));
+      return c.json(classificationSources(occupants, project, occupant, c.get("streamStore" as never) as StreamStore));
     } catch (error) { return c.json({ error: "candidate_sources_unavailable", message: error instanceof Error ? error.message : "source unavailable" }, 409); }
   });
 

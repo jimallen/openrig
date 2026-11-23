@@ -134,6 +134,7 @@ import type { QueueRepository } from "./domain/queue-repository.js";
 import type { InboxHandler } from "./domain/inbox-handler.js";
 import type { OutboxHandler } from "./domain/outbox-handler.js";
 import type { ProjectClassifier } from "./domain/project-classifier.js";
+import type { ClassifierOccupants } from "./domain/classification-ports.js";
 import type { ClassifierLeaseManager } from "./domain/classifier-lease-manager.js";
 import type { ClassificationAttemptLedger } from "./domain/classification-attempts.js";
 import type { ViewProjector } from "./domain/view-projector.js";
@@ -226,6 +227,7 @@ export interface AppDeps {
   wakeResolveService?: WakeResolveService;
   chatRepo?: ChatRepository;
   streamStore?: StreamStore;
+  classifierOccupants?: ClassifierOccupants;
   slowOpRecorder?: SlowOperationInstrumentation;
   requestPhaseObserver?: import("./domain/request-phase-observer.js").RequestPhaseObserver;
   queueRepo?: QueueRepository;
@@ -587,6 +589,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("wakeResolveService" as never, deps.wakeResolveService);
     c.set("chatRepo" as never, deps.chatRepo);
     c.set("streamStore" as never, deps.streamStore);
+    c.set("classifierOccupants" as never, deps.classifierOccupants);
     c.set("queueRepo" as never, deps.queueRepo);
     c.set("inboxHandler" as never, deps.inboxHandler);
     c.set("outboxHandler" as never, deps.outboxHandler);

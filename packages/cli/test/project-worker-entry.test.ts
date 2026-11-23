@@ -12,6 +12,7 @@ import { projectsRoutes } from "../../daemon/src/routes/projects.js";
 import { ClassifierLeaseError, type ClassifierLease } from "../../daemon/src/domain/classifier-lease-manager.js";
 import { ClassificationAttemptError } from "../../daemon/src/domain/classification-attempts.js";
 import { classifierOccupant, sourceHash } from "../../daemon/src/domain/classification-sources.js";
+import { SqliteClassifierOccupants } from "../../daemon/src/adapters/sqlite-classifier-occupants.js";
 import { JEV_MODEL, setExperiment } from "../src/commands/project-jev.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 
@@ -64,7 +65,7 @@ function fixture() {
   }
   const app = new Hono();
   app.use("*",async(c,next)=>{
-    for(const [k,v] of Object.entries({db,settingsStore:{resolveOne:(key:string)=>({value:key==="workspace.root"?root:undefined})},streamStore:{list:()=>items},classifierLeaseManager:leases,classificationAttemptLedger:ledger,
+    for(const [k,v] of Object.entries({db,classifierOccupants:new SqliteClassifierOccupants(db),settingsStore:{resolveOne:(key:string)=>({value:key==="workspace.root"?root:undefined})},streamStore:{list:()=>items},classifierLeaseManager:leases,classificationAttemptLedger:ledger,
       projectClassifier:{classify:(input:Record<string,unknown>)=>{finish(input);writes.push(input);done.add(input.streamItemId as string);return input;}}})) c.set(k as never,v);
     await next();
   });
@@ -191,10 +192,10 @@ describe("supported occupant wake entry",()=>{
         INSERT INTO nodes VALUES('n','r'); INSERT INTO bindings VALUES('n','seat@rig');
         INSERT INTO sessions VALUES('01','n','seat@rig','running');
         INSERT INTO occupant_tenures VALUES('n',1,'old'),('n',2,'current');`);
-      expect(classifierOccupant(db,"seat@rig")).toEqual({nodeId:"n",rigId:"r",session:"seat@rig",generation:"current"});
+      expect(classifierOccupant(new SqliteClassifierOccupants(db),"seat@rig")).toEqual({nodeId:"n",rigId:"r",session:"seat@rig",generation:"current"});
       db.exec("INSERT INTO sessions VALUES('02','n','seat@rig','stopped')");
-      expect(classifierOccupant(db,"seat@rig")).toBeNull();
-      expect(classifierOccupant(db,"invented@rig")).toBeNull();
+      expect(classifierOccupant(new SqliteClassifierOccupants(db),"seat@rig")).toBeNull();
+      expect(classifierOccupant(new SqliteClassifierOccupants(db),"invented@rig")).toBeNull();
     } finally {db.close();}
   });
   it("reaches the worker through real HTTP routes, retains wire provenance and catches up one page per command",async()=>{

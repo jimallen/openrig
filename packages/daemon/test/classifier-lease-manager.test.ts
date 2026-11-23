@@ -11,6 +11,7 @@ import {
   ClassifierLeaseError,
 } from "../src/domain/classifier-lease-manager.js";
 import type { PersistedEvent } from "../src/domain/types.js";
+import { leasesOn, attemptsOn, classificationsOn } from "./helpers/classification-stores.js";
 
 describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
   let db: Database.Database;
@@ -22,7 +23,7 @@ describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, classifierLeasesSchema]);
     bus = new EventBus(db);
-    mgr = new ClassifierLeaseManager(db, bus, { ttlMs: 1000 });
+    mgr = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: 1000 });
     captured = [];
     bus.subscribe((e) => captured.push(e));
   });
@@ -62,7 +63,7 @@ describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
       let t = new Date("2026-05-03T00:00:00.000Z").getTime();
       return () => { const d = new Date(t); t += 100; return d; };
     })();
-    const m = new ClassifierLeaseManager(db, bus, { ttlMs: 1000, now: fakeNow });
+    const m = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: 1000, now: fakeNow });
     const acquired = m.acquire("alice@rig");
     const beat = m.heartbeat(acquired.leaseId, "alice@rig");
     expect(beat.lastHeartbeat > acquired.lastHeartbeat).toBe(true);
@@ -81,7 +82,7 @@ describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
   });
 
   it("evaluateDeadness on dead holder marks lease expired + emits classifier.dead", () => {
-    const m = new ClassifierLeaseManager(db, bus, {
+    const m = new ClassifierLeaseManager(leasesOn(db, bus), bus, {
       ttlMs: 1000,
       isAlive: (s) => s !== "alice@rig", // alice is reported dead
     });
@@ -95,7 +96,7 @@ describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
 
   it("evaluateDeadness on TTL-expired lease marks expired (without classifier.dead)", () => {
     let t = new Date("2026-05-03T00:00:00.000Z").getTime();
-    const m = new ClassifierLeaseManager(db, bus, {
+    const m = new ClassifierLeaseManager(leasesOn(db, bus), bus, {
       ttlMs: 100,
       now: () => new Date(t),
     });
@@ -109,7 +110,7 @@ describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
   });
 
   it("after evaluateDeadness expires the lease, a new session can acquire", () => {
-    const m = new ClassifierLeaseManager(db, bus, {
+    const m = new ClassifierLeaseManager(leasesOn(db, bus), bus, {
       ttlMs: 1000,
       isAlive: (s) => s !== "alice@rig",
     });
@@ -141,7 +142,7 @@ describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
   });
 
   it("reclaim --if-dead succeeds when holder is dead", () => {
-    const m = new ClassifierLeaseManager(db, bus, {
+    const m = new ClassifierLeaseManager(leasesOn(db, bus), bus, {
       ttlMs: 1000,
       isAlive: (s) => s !== "alice@rig",
     });
