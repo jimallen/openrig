@@ -2,7 +2,7 @@
 // with piped stdin/stdout, JSON lines both ways, bounded in time and output, and its group stopped (stdin EOF, TERM, KILL) before the answer returns.
 import { spawn } from "node:child_process";
 import type {
-  AppServerRequest, AppServerResponse, AppServerScript, CodexAppServerConversation,
+  AppServerEnd, AppServerRequest, AppServerResponse, AppServerScript, CodexAppServerConversation,
 } from "../domain/codex-app-server-conversation.js";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -33,18 +33,21 @@ function listen<T>(child: ReturnType<typeof spawn>, request: AppServerRequest, s
       clearTimeout(deadline);
       resolve(answer);
     };
-    const deadline = setTimeout(() => finish(script.onEnd({ kind: "deadline" })), request.deadlineMs);
+    // The script hears of the end once: a later event (more output after the bound, an exit after a deadline) is not passed on.
+    const end = (reason: AppServerEnd) => { if (!settled) finish(script.onEnd(reason)); };
+    const deadline = setTimeout(() => end({ kind: "deadline" }), request.deadlineMs);
     const send = (message: Record<string, unknown>) => {
       if (child.stdin?.writable) child.stdin.write(`${JSON.stringify(message)}\n`);
     };
     child.on("error", (error: NodeJS.ErrnoException) =>
-      finish(script.onEnd({ kind: "spawn_failed", ...(error.code !== undefined ? { code: error.code } : {}), message: firstLine(error) })));
-    child.on("exit", (code, signal) => finish(script.onEnd({ kind: "exited", code, signal })));
-    child.stdin?.on("error", () => finish(script.onEnd({ kind: "input_closed" })));
+      end({ kind: "spawn_failed", ...(error.code !== undefined ? { code: error.code } : {}), message: firstLine(error) }));
+    child.on("exit", (code, signal) => end({ kind: "exited", code, signal }));
+    child.stdin?.on("error", () => end({ kind: "input_closed" }));
     child.stdout?.setEncoding("utf8");
     child.stdout?.on("data", (chunk: string) => {
+      if (settled) return;
       received += Buffer.byteLength(chunk);
-      if (received > request.maxOutputBytes) return finish(script.onEnd({ kind: "output_too_large" }));
+      if (received > request.maxOutputBytes) return end({ kind: "output_too_large" });
       buffered += chunk;
       let newline: number;
       while ((newline = buffered.indexOf("\n")) >= 0) {

@@ -1,0 +1,75 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.js";
+import type { AppServerEnd, AppServerRequest, AppServerResponse } from "../src/domain/codex-app-server-conversation.js";
+
+/**
+ * workspaces-pocg.3 step 4: the node CodexAppServerConversation frames the app-server's JSON lines, hands the script only responses to its own requests
+ * (a numeric id and no `method`), ends a conversation that prints past its bound, and answers with the script's own result. The `codex` here is a stub
+ * script in a scratch folder, found through the request's PATH.
+ */
+let scratch: string;
+
+function stubCodex(body: string): void {
+  const file = path.join(scratch, "codex");
+  fs.writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+}
+
+function request(over: Partial<AppServerRequest> = {}): AppServerRequest {
+  return { args: ["app-server"], env: { PATH: `${scratch}:/usr/bin:/bin` }, deadlineMs: 4_000, graceMs: 300, maxOutputBytes: 64 * 1024, ...over };
+}
+
+beforeEach(() => { scratch = fs.mkdtempSync(path.join(os.tmpdir(), "node-codex-app-server-")); });
+afterEach(() => {
+  for (const name of fs.readdirSync(scratch)) fs.unlinkSync(path.join(scratch, name));
+  fs.rmdirSync(scratch);
+});
+
+describe("createNodeCodexAppServer", () => {
+  it("hands the script only the responses to its own requests: a notification and a server request (they carry a method) and a line that is not JSON are skipped", async () => {
+    stubCodex(`printf '%s\\n' '{"method":"thread/started","params":{}}' 'not json' '{"id":7,"method":"approve","params":{}}' '{"id":1,"result":{"ok":true}}'; exec sleep 5`);
+    const seen: AppServerResponse[] = [];
+    const answer = await createNodeCodexAppServer().converse<string>(request(), {
+      start: () => undefined,
+      onResponse: (response) => { seen.push(response); return "done"; },
+      onEnd: (end) => `ended:${end.kind}`,
+    });
+    expect(answer).toBe("done");
+    expect(seen).toEqual([{ id: 1, result: { ok: true } }]);
+  });
+
+  it("ends a conversation whose output passes the bound, with output_too_large", async () => {
+    stubCodex(`head -c 200000 /dev/zero | tr '\\0' 'x'; exec sleep 5`);
+    const ends: AppServerEnd[] = [];
+    const answer = await createNodeCodexAppServer().converse<string>(request({ maxOutputBytes: 1_000 }), {
+      start: () => undefined,
+      onResponse: () => undefined,
+      onEnd: (end) => { ends.push(end); return `ended:${end.kind}`; },
+    });
+    expect(answer).toBe("ended:output_too_large");
+    expect(ends).toEqual([{ kind: "output_too_large" }]);
+  });
+
+  it("sends what the script's start and responses send, one JSON line each, and reports an exit before an answer", async () => {
+    stubCodex(`read first; echo "$first" > '${path.join(scratch, "got")}'; exit 3`);
+    const answer = await createNodeCodexAppServer().converse<string>(request(), {
+      start: (send) => { send({ id: 1, method: "initialize", params: {} }); },
+      onResponse: () => undefined,
+      onEnd: (end) => (end.kind === "exited" ? `exited:${end.code}` : `ended:${end.kind}`),
+    });
+    expect(answer).toBe("exited:3");
+    expect(fs.readFileSync(path.join(scratch, "got"), "utf8").trim()).toBe('{"id":1,"method":"initialize","params":{}}');
+  });
+
+  it("reports a missing codex as spawn_failed with the ENOENT code", async () => {
+    // PATH is the scratch folder alone: a real codex sits in /usr/bin on this machine, and this must not start it.
+    const answer = await createNodeCodexAppServer().converse<AppServerEnd>(request({ env: { PATH: scratch } }), {
+      start: () => undefined,
+      onResponse: () => undefined,
+      onEnd: (end) => end,
+    });
+    expect(answer).toMatchObject({ kind: "spawn_failed", code: "ENOENT" });
+  });
+});
