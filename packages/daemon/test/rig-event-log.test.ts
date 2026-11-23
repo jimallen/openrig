@@ -321,7 +321,7 @@ describe("placement and the transitional seam", () => {
     "domain/stream-store.ts": "U7", "domain/inbox-handler.ts": "U11", "domain/queue-repository.ts": "U11", "domain/view-projector.ts": "U11",
     "domain/mission-control/mission-control-write-contract.ts": "U13", "domain/workflow-projector.ts": "U9", "domain/workflow-reconciliation.ts": "U9",
     "domain/workflow-runtime.ts": "U9", "domain/rigspec-instantiator.ts": "U10", "domain/session-reconciler.ts": "U12b",
-    "domain/rig-edge-service.ts": "U12a", "domain/rig-lifecycle-service.ts": "U12a", "domain/rig-record-lifecycle.ts": "U12a", "domain/rig-spec-source-service.ts": "U12a",
+    "domain/rig-edge-service.ts": "U12a", "domain/rig-lifecycle-service.ts": "U12d", "domain/rig-record-lifecycle.ts": "U12a",
     "domain/node-launcher.ts": "U12d", "domain/reconciler.ts": "U12d", "domain/seat-handover-service.ts": "U12d", "domain/seat-lifecycle-service.ts": "U12d",
     "domain/seat-restart-in-place.ts": "U12d",
   };
@@ -333,9 +333,10 @@ describe("placement and the transitional seam", () => {
     expect(pinned.filter((path) => !callers.includes(path)), "a pinned file no longer calls it: delete it from the list").toEqual([]);
     expect(callers).toHaveLength(pinned.length);
   });
-  it("every pinned caller is assigned to a unit that lands by U12d (the census that the seam is gone is satisfiable), and both previously unlisted files are U12a", () => {
+  it("every pinned caller is assigned to a unit that lands by U12d (the census that the seam is gone is satisfiable), and the lifecycle service's cross-aggregate detach is U12d", () => {
     for (const [path, unit] of Object.entries(SEAM_CALLERS)) expect(UNITS_BEFORE_OR_AT_U12D, path).toContain(unit);
     expect(SEAM_CALLERS["domain/rig-record-lifecycle.ts"]).toBe("U12a");
-    expect(SEAM_CALLERS["domain/rig-spec-source-service.ts"]).toBe("U12a");
+    expect(SEAM_CALLERS, "U12a-1a: the spec source now commits through RigRecords").not.toHaveProperty("domain/rig-spec-source-service.ts");
+    expect(SEAM_CALLERS["domain/rig-lifecycle-service.ts"], "CoS 20:36Z: the detach transaction is cross-aggregate with the session registry").toBe("U12d");
   });
 });

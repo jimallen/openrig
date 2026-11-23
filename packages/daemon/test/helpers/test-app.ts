@@ -147,6 +147,7 @@ import { NODE_CATALOG_TREE_READS } from "../../src/adapters/skill-catalog-tree-r
 import { SqliteCheckpointStore } from "../../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../../src/adapters/sqlite-snapshot-repository.js";
 import { SqliteRigEventLog } from "../../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRecords } from "../../src/adapters/sqlite-rig-records.js";
 import { SqliteUsageSamples } from "../../src/adapters/sqlite-usage-samples.js";
 
 /** Seam B R6: the canonical full-fixture migration list, exported so file-backed
@@ -451,7 +452,7 @@ export function createTestApp(
   const hostEnvironment = fixedHostEnvironment();
   const testAppDeps = {
     hostEnvironment,
-    rigRepo, sessionRegistry, eventBus, nodeLauncher, startupOrchestrator, tmuxAdapter: tmux,
+    rigRepo, sessionRegistry, eventBus, rigRecords: new SqliteRigRecords(db, rigRepo), nodeLauncher, startupOrchestrator, tmuxAdapter: tmux,
     snapshotCapture, snapshotRepo, restoreOrchestrator,
     rigSpecExporter, rigSpecPreflight, rigInstantiator,
     packageRepo, installRepo, installEngine, installVerifier,

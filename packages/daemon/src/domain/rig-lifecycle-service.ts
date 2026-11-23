@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { findLatestSessionNameMatch } from "./latest-session-name-match.js";
-import { broadcastOver, deleteRigRecord, rigRecordTransitions } from "./rig-record-lifecycle.js";
+import { broadcastOver, deleteRigRecord, rigRecordDeletion } from "./rig-record-lifecycle.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
@@ -400,7 +400,7 @@ export class RigLifecycleService {
       ]))];
       pendingMessageIds = openMessageIdsFor(this.db, seatNames);
       heldMessageIds = heldMessageIdsFor(this.db, seatNames);
-      deleteRigRecord({ transitions: rigRecordTransitions({ unitOfWork: this.db, eventBus: this.eventBus, rigRepo: this.rigRepo }),
+      deleteRigRecord({ transitions: rigRecordDeletion({ unitOfWork: this.db, eventBus: this.eventBus, rigRepo: this.rigRepo }),
         broadcast: broadcastOver(this.eventBus), ...(this.simulatorLifecycle ? { simulators: this.simulatorLifecycle } : {}) }, rigId);
       deleted = true;
     }

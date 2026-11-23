@@ -262,6 +262,7 @@ import type { LogicalId } from "./domain/logical-id.js";
 import type { RigId } from "./domain/rig-id.js";
 import type { NodeId } from "./domain/node-id.js";
 import { SqliteRigEventLog } from "./adapters/sqlite-rig-event-log.js";
+import { SqliteRigRecords } from "./adapters/sqlite-rig-records.js";
 
 interface DaemonOptions {
   dbPath?: string;
@@ -440,6 +441,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const rigRepo = new RigRepository(db);
   const sessionRegistry = new SessionRegistry(db);
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+  // The rig record's atomic writes (workspaces-pocg.9 U12a-1a): built here, on the connection the repository holds, and refused otherwise.
+  const rigRecords = new SqliteRigRecords(db, rigRepo);
   const streamStore = new StreamStore(db, eventBus);
   // Explicit source opt-in only. No sink I/O until a separate drain request.
   const shadow = configureShadowCapture(process.env.OPENRIG_SHADOW_CAPTURE);
@@ -3064,6 +3067,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const routeTimingRecorder = new RouteTimingRecorder();
   deps.eventLoopMonitor = eventLoopMonitor;
   deps.sqliteBusyCounter = sqliteBusyCounter;
+  deps.rigRecords = rigRecords;
   deps.routeTimingRecorder = routeTimingRecorder;
   // S20 — bind provenance rides the health surface (absent = legacy healthz body).
   deps.bindPlan = opts?.bindPlan;

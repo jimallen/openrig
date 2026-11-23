@@ -11,6 +11,7 @@ import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import { stampFields } from "./build-info.js";
 import type { RigRepository } from "./domain/rig-repository.js";
+import type { RigRecords } from "./domain/rig-records.js";
 import type { SessionRegistry } from "./domain/session-registry.js";
 import type { DaemonLifecycle } from "./domain/daemon-lifecycle.js";
 import type { BootEpoch } from "./domain/time-values.js";
@@ -169,6 +170,8 @@ export interface AppDeps {
   daemonLifecycleStore: DaemonLifecycle;
   daemonBootEpoch: BootEpoch;
   eventBus: EventBus;
+  /** The rig record's atomic writes (archive, unarchive, spec source). Absent: those routes answer 503, never a silent no-op. */
+  rigRecords?: RigRecords | undefined;
   nodeLauncher: NodeLauncher;
   /** Seat-scoped explicit fresh launch composes the same startup owner as rig launch. */
   startupOrchestrator?: import("./domain/startup-orchestrator.js").StartupOrchestrator;
@@ -558,6 +561,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("hostEnvironment" as never, deps.hostEnvironment);
     c.set("sessionRegistry" as never, deps.sessionRegistry);
     c.set("eventBus" as never, deps.eventBus);
+    c.set("rigRecords" as never, deps.rigRecords);
     c.set("nodeLauncher" as never, deps.nodeLauncher);
     c.set("startupOrchestrator" as never, deps.startupOrchestrator);
     c.set("tmuxAdapter" as never, deps.tmuxAdapter);

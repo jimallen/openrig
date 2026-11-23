@@ -355,7 +355,7 @@
   "test/rig-mode-drift-rule.test.ts": 1,
   "test/rig-mode-routes.test.ts": 1,
   "test/rig-mode-store.test.ts": 4,
-  "test/rig-spec-source-route.test.ts": 9,
+  "test/rig-spec-source-route.test.ts": 5,
   "test/rig-spec-source.test.ts": 4,
   "test/rig-teardown.test.ts": 11,
   "test/rigspec-import-running-name.test.ts": 1,

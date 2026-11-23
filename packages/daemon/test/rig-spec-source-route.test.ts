@@ -22,6 +22,7 @@ import { spawnSync } from "node:child_process";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SPEC = (name: string, members: Record<string, string[]>) => `version: "0.2"
@@ -61,12 +62,14 @@ describe("OF-102 rig spec-source route", () => {
 
   /** The route, mounted as server.ts mounts it: the MCP trust roots (released copies under <home>, the library) reach it
    *  as `mcpTrust`; the shared-docs rigs folder is the route's own. */
-  function mount(opts: { bearerToken: string | null; io?: PathJudgeIo; extraRoots?: string[] }): Hono {
+  function mount(opts: { bearerToken: string | null; io?: PathJudgeIo; extraRoots?: string[]; withoutRigRecords?: boolean }): Hono {
     const a = new Hono();
     a.use("*", async (c, next) => {
-      c.set("rigRepo" as never, rigRepo as never);
-      c.set("eventBus" as never, eventBus as never);
-      c.set("mcpTrust" as never, { specRoots: () => [...mcpSpecRoots({ home, specLibraryRoots: [trusted] }), ...(opts.extraRoots ?? [])], ...(opts.io ? { io: opts.io } : {}) } as never);
+      const put = (key: string, value: unknown): void => { c.set(key as never, value as never); };
+      put("rigRepo", rigRepo);
+      put("eventBus", eventBus);
+      if (!opts.withoutRigRecords) put("rigRecords", new SqliteRigRecords(db, rigRepo));
+      put("mcpTrust", { specRoots: () => [...mcpSpecRoots({ home, specLibraryRoots: [trusted] }), ...(opts.extraRoots ?? [])], ...(opts.io ? { io: opts.io } : {}) });
       await next();
     });
     a.route("/api/rigs/:rigId/spec-source", rigSpecSourceRoutes({ bearerToken: opts.bearerToken, sharedDocsRigsRoot: sharedDocsRigs }));
@@ -105,6 +108,16 @@ describe("OF-102 rig spec-source route", () => {
   const show = (id = rigId) => app.request(`/api/rigs/${id}/spec-source`);
   const events = () => (db.prepare("SELECT payload FROM events WHERE type = 'rig.spec_source_changed' ORDER BY seq").all() as Array<{ payload: string }>).map((r) => JSON.parse(r.payload));
   const seatState = () => JSON.stringify(["nodes", "sessions", "node_startup_context", "bindings"].map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY 1`).all()));
+
+  it("where the daemon did not wire the rig records, POST answers 503 rig_records_unavailable, records nothing, and GET still shows", async () => {
+    const real = write("rel-a/rigs/team/rig.yaml", GOOD);
+    const bare = mount({ bearerToken: OPERATOR_TOKEN, io: PERMISSIVE_IO, withoutRigRecords: true });
+    const res = await set({ path: real, operator: "jim@ops" }, rigId, undefined, bare);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ ok: false, code: "rig_records_unavailable" });
+    expect(events()).toEqual([]);
+    expect((await bare.request(`/api/rigs/${rigId}/spec-source`)).status).toBe(200);
+  });
 
   it("records the path as typed: a link spelling stays a link, with who changed it, from what and to what", async () => {
     const real = write("rel-a/rigs/team/rig.yaml", GOOD);

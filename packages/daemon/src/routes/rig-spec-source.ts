@@ -17,6 +17,8 @@ import { Hono } from "hono";
 import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
 import type { EventBus } from "../domain/event-bus.js";
 import type { RigRepository } from "../domain/rig-repository.js";
+import type { RigRecords } from "../domain/rig-records.js";
+import { broadcastOver } from "../domain/rig-record-lifecycle.js";
 import { RigSpecSourceService, type SpecSourceRefusalCode } from "../domain/rig-spec-source-service.js";
 import { specSourceTrustOf } from "../domain/recorded-spec-source-judge.js";
 import { nodeSpecSourceFiles } from "../adapters/node-guarded-file-reader.js";
@@ -32,7 +34,8 @@ export interface RigSpecSourceRoutesOpts {
   sharedDocsRigsRoot?: string;
 }
 
-function statusOf(code: SpecSourceRefusalCode): 400 | 404 | 409 {
+function statusOf(code: SpecSourceRefusalCode): 400 | 404 | 409 | 503 {
+  if (code === "rig_records_unavailable") return 503;
   if (code === "rig_not_found") return 404;
   if (code === "missing_operator" || code === "missing_path" || code === "path_not_absolute") return 400;
   return 409;
@@ -48,7 +51,8 @@ export function rigSpecSourceRoutes(opts?: RigSpecSourceRoutesOpts): Hono {
     const mcpTrust = c.get("mcpTrust" as never) as SeatLifecycleDeps["mcpTrust"] | undefined;
     return new RigSpecSourceService({
       rigRepo: c.get("rigRepo" as never) as RigRepository,
-      eventBus: c.get("eventBus" as never) as EventBus,
+      rigRecords: c.get("rigRecords") as RigRecords | undefined,
+      broadcast: broadcastOver(c.get("eventBus" as never) as EventBus),
       trust: specSourceTrustOf(nodeSpecSourceFiles, mcpTrust, sharedDocsRigsRoot),
     });
   };

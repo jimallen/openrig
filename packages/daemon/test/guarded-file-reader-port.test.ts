@@ -13,6 +13,8 @@ import type { FileIdentity, GuardedReadOps, OpenedFileFacts } from "../src/domai
 import { checkGuardedFileWith, CULTURE_FILE_KIND, PLUGIN_JSON_KIND, type GuardedFileKind } from "../src/domain/culture-file-guard.js";
 import { PersonaFileRefused, readPersonaFileWith } from "../src/domain/agent-ref-guard.js";
 import { collectVendoredTree, VendoredFileRefused, VendoredTreeBudget, type VendoredDirEntry, type VendoredTreeDeps } from "../src/domain/vendored-file-guard.js";
+import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
+import { broadcastOver } from "../src/domain/rig-record-lifecycle.js";
 import { RigSpecSourceService, type SpecSourceFiles } from "../src/domain/rig-spec-source-service.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -269,7 +271,7 @@ describe("workspaces-yx6: RigSpecSourceService reads a spec source through SpecS
       realpath: (p) => { asked.push(`realpath ${p}`); return `${p}#via-port`; },
       readText: (p) => { asked.push(`read ${p}`); return SPEC; },
     };
-    const service = new RigSpecSourceService({ rigRepo, eventBus: new EventBus(db, new SqliteRigEventLog(db)), trust: { files: specFiles, roots: () => [root], io: PERMISSIVE_JUDGE_IO } });
+    const service = new RigSpecSourceService({ rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), broadcast: broadcastOver(new EventBus(db, new SqliteRigEventLog(db))), trust: { files: specFiles, roots: () => [root], io: PERMISSIVE_JUDGE_IO } });
     const set = service.set({ rigId: mintRigId(rigId), path: file, operator: "op", operatorIdentity: "claimed:v1", authorizedBy: "trusted_spec_root" });
     expect(set).toMatchObject({ ok: true, to: file, resolvedPath: `${file}#via-port`, changed: true });
     expect(asked).toEqual([`realpath ${file}`, `read ${file}#via-port`]);
@@ -286,7 +288,7 @@ describe("workspaces-yx6: RigSpecSourceService reads a spec source through SpecS
       readText: () => { throw Object.assign(new Error(code), { code }); },
     });
     for (const [code, expected] of [["ENOENT", `${file} does not exist (or a link on its path leads nowhere).`], ["EACCES", `${file} could not be read (EACCES).`]] as const) {
-      const service = new RigSpecSourceService({ rigRepo, eventBus: new EventBus(db, new SqliteRigEventLog(db)), trust: { files: failing(code), roots: () => [root], io: PERMISSIVE_JUDGE_IO } });
+      const service = new RigSpecSourceService({ rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), broadcast: broadcastOver(new EventBus(db, new SqliteRigEventLog(db))), trust: { files: failing(code), roots: () => [root], io: PERMISSIVE_JUDGE_IO } });
       expect(service.set({ rigId: mintRigId(rigId), path: file, operator: "op", operatorIdentity: "claimed:v1", authorizedBy: "trusted_spec_root" }))
         .toEqual({ ok: false, code: "spec_unreadable", message: expected });
     }

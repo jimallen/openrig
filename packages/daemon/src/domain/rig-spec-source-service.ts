@@ -2,7 +2,8 @@
 // `rig seat launch --fresh --startup-from spec` can re-read that rig's startup policy. Only
 // rigs.spec_source_path changes; no node, session or startup context is touched here.
 import nodePath from "node:path";
-import type { EventBus } from "./event-bus.js";
+import type { RigRecords } from "./rig-records.js";
+import type { PersistedEvent } from "./types.js";
 import type { RigRepository } from "./rig-repository.js";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
 import { RigSpecCodec } from "./rigspec-codec.js";
@@ -17,7 +18,9 @@ import type { RigId } from "./rig-id.js";
 
 export type SpecSourceRefusalCode =
   | "rig_not_found" | "missing_operator" | "missing_path" | "path_not_absolute"
-  | "spec_untrusted" | "spec_unreadable" | "spec_invalid" | "spec_mismatch" | "spec_packaged_elsewhere";
+  | "spec_untrusted" | "spec_unreadable" | "spec_invalid" | "spec_mismatch" | "spec_packaged_elsewhere"
+  /** The rig records port is not wired: the change cannot be committed, so nothing is changed. */
+  | "rig_records_unavailable";
 
 export type SpecSourceShow = {
   ok: true; rigId: RigId; rigName: string;
@@ -83,12 +86,15 @@ function loadSpec(files: SpecSourceFiles, specSource: string, reanchor = true): 
 export class RigSpecSourceService {
   constructor(private readonly deps: {
     rigRepo: RigRepository;
-    eventBus: EventBus;
+    /** The commit of a recorded spec source (workspaces-pocg.9 U12a-1a); absent only where the daemon did not wire it, and then `set` refuses. */
+    rigRecords?: RigRecords | undefined;
+    /** Tells the subscribers of a committed event, after the commit. */
+    broadcast: { notify(event: PersistedEvent): void };
     /** Where a recorded spec may live, and (trust.files, the SpecSourceFiles port; workspaces-c2w) how a spec source is located and
      *  read. A spec outside these roots is refused whoever asks (Jim, 2026-10-26). */
     trust: SpecSourceTrust;
   }) {
-    if (deps.rigRepo.db !== deps.eventBus.db) throw new Error("RigSpecSourceService: eventBus must share the rig repository's db handle");
+    if (deps.rigRecords && !deps.rigRecords.sharesConnectionWith(deps.rigRepo.db)) throw new Error("RigSpecSourceService: eventBus must share the rig repository's db handle");
   }
 
   show(rigId: RigId): SpecSourceShow | { ok: false; code: "rig_not_found"; message: string } {
@@ -120,6 +126,8 @@ export class RigSpecSourceService {
     if (!nodePath.isAbsolute(typed)) return { ok: false, code: "path_not_absolute", message: `${typed} is not an absolute path; a relative one would depend on the daemon's working directory.` };
     const rig = this.deps.rigRepo.getRig(input.rigId);
     if (!rig) return { ok: false, code: "rig_not_found", message: `Rig ${input.rigId} not found.` };
+    const rigRecords = this.deps.rigRecords;
+    if (!rigRecords) return { ok: false, code: "rig_records_unavailable", message: "The rig records are not available in this daemon, so the spec source cannot be recorded." };
 
     // Lexical clean-up only: a link spelling stays a link (OF-32/OF-99).
     const specSource = nodePath.resolve(typed);
@@ -164,16 +172,11 @@ export class RigSpecSourceService {
       if (drift.length > 0) warnings.push(`${node.logicalId}: the spec declares ${drift.join(", ")}; a fresh launch of this seat from the spec would be refused.`);
     }
 
-    const { rigRepo, eventBus } = this.deps;
-    const from = rigRepo.getRigSpecSource(input.rigId);
-    if (from === specSource) {
+    const { from, event } = rigRecords.setSpecSource(input.rigId, specSource, { operator, operatorIdentity: input.operatorIdentity, authorizedBy: input.authorizedBy });
+    if (!event) {
       return { ok: true, rigId: input.rigId, rigName: rig.rig.name, from, to: specSource, changed: false, resolvedPath: loaded.resolvedPath, effect: "Already recorded; nothing changed.", warnings };
     }
-    const persisted = eventBus.db.transaction(() => {
-      rigRepo.setRigSpecSource(input.rigId, specSource);
-      return eventBus.persistWithinTransaction({ type: "rig.spec_source_changed", rigId: input.rigId, from, to: specSource, operator, operatorIdentity: input.operatorIdentity, authorizedBy: input.authorizedBy });
-    })();
-    eventBus.notifySubscribers(persisted);
+    this.deps.broadcast.notify(event);
     return { ok: true, rigId: input.rigId, rigName: rig.rig.name, from, to: specSource, changed: true, resolvedPath: loaded.resolvedPath, effect: EFFECT, warnings };
   }
 }

@@ -1,5 +1,5 @@
 import { captureSkippingUnreadable } from "./snapshot-capture.js";
-import { broadcastOver, deleteRigRecord, rigRecordTransitions } from "./rig-record-lifecycle.js";
+import { broadcastOver, deleteRigRecord, rigRecordDeletion } from "./rig-record-lifecycle.js";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
@@ -385,7 +385,7 @@ export class RigTeardownOrchestrator {
 
   /** Atomically delete rig + persist rig.deleted event */
   private atomicDelete(rigId: RigId): void {
-    deleteRigRecord({ transitions: rigRecordTransitions({ unitOfWork: this.db, eventBus: this.deps.eventBus, rigRepo: this.deps.rigRepo }),
+    deleteRigRecord({ transitions: rigRecordDeletion({ unitOfWork: this.db, eventBus: this.deps.eventBus, rigRepo: this.deps.rigRepo }),
       broadcast: broadcastOver(this.deps.eventBus), ...(this.deps.simulatorLifecycle ? { simulators: this.deps.simulatorLifecycle } : {}) }, rigId);
   }
 

@@ -15,6 +15,7 @@
 import type { EventBus } from "./event-bus.js";
 import { deriveRigLifecycleState } from "./ps-projection.js";
 import type { RigRepository } from "./rig-repository.js";
+import type { Committed, PdaConflicts, RigRecords, UnarchiveCommitted } from "./rig-records.js";
 import type { RemovedSeat } from "./simulator-lifecycle.js";
 import { identityVerdictConfirmsSessionMissing, type NodeLifecycleState, type PersistedEvent, type RigLifecycleState } from "./types.js";
 import type { RigId } from "./rig-id.js";
@@ -48,13 +49,12 @@ export interface RigDirectory { find(rigId: RigId): { name: string } | null }
 /** What the rig's seats say, read when the archive rule needs it. */
 export interface RigStates { seats(rigId: RigId): RigSeatState[] }
 
-type PdaConflicts = Extract<ReturnType<RigRepository["unarchiveRigUnlessPdaConflict"]>, { ok: false }>["conflicts"];
-/** The committed change and its event; `event` is null when the commit changed nothing. */
-export interface Committed { changed: boolean; event: PersistedEvent | null }
-/** Each transition's atomic commit: the event and the change to the record, or neither. */
+export type { Committed } from "./rig-records.js";
+/** Each transition's atomic commit: the event and the change to the record, or neither. Archive and unarchive are the RigRecords port's
+ *  (workspaces-pocg.9 U12a-1a); delete is still composed here until U12a-1b. */
 export interface RigRecordTransitions {
   archive(rigId: RigId): Committed;
-  unarchive(rigId: RigId): { ok: true; changed: boolean; event: PersistedEvent | null } | { ok: false; conflicts: PdaConflicts };
+  unarchive(rigId: RigId): UnarchiveCommitted;
   delete(rigId: RigId): PersistedEvent;
 }
 export interface LifecycleBroadcast { notify(event: PersistedEvent): void }
@@ -125,7 +125,7 @@ export function seatsRemovedWith(simulators: SeatSimulators | undefined, rigId: 
  * during the wait is not erased) passes what it read; the other two sites read at the call, as they always did.
  */
 export function deleteRigRecord(
-  ports: { transitions: RigRecordTransitions; broadcast: LifecycleBroadcast; simulators?: SeatSimulators },
+  ports: { transitions: Pick<RigRecordTransitions, "delete">; broadcast: LifecycleBroadcast; simulators?: SeatSimulators },
   rigId: RigId,
   removedSeats: RemovedSeat[] = seatsRemovedWith(ports.simulators, rigId),
 ): void {
@@ -138,19 +138,15 @@ export function deleteRigRecord(
 /** One unit of work: better-sqlite3's database satisfies it. */
 export interface UnitOfWork { transaction<R>(fn: () => R): () => R }
 
-/** The commits, over the rig repository and the event bus (the repository owns the writes and the pda rule). */
-export function rigRecordTransitions(deps: { unitOfWork: UnitOfWork; eventBus: EventBus; rigRepo: RigRepository }): RigRecordTransitions {
+/** The three transitions over the RigRecords port (archive, unarchive) and the delete commit below. */
+export function rigRecordTransitionsOver(rigRecords: RigRecords, deletion: Pick<RigRecordTransitions, "delete">): RigRecordTransitions {
+  return { archive: (rigId) => rigRecords.archiveRig(rigId), unarchive: (rigId) => rigRecords.unarchiveRig(rigId), delete: deletion.delete };
+}
+
+/** TRANSITIONAL (U12a-1b moves it behind RigRecords): the delete commit, over the rig repository and the event bus. The event and the delete are one transaction. */
+export function rigRecordDeletion(deps: { unitOfWork: UnitOfWork; eventBus: EventBus; rigRepo: RigRepository }): Pick<RigRecordTransitions, "delete"> {
   const { unitOfWork, eventBus, rigRepo } = deps;
   return {
-    archive: (rigId) => unitOfWork.transaction(() => {
-      const changed = rigRepo.archiveRig(rigId);
-      return { changed, event: changed ? eventBus.persistWithinTransaction({ type: "rig.archived", rigId }) : null };
-    })(),
-    unarchive: (rigId) => unitOfWork.transaction(() => {
-      const restored = rigRepo.unarchiveRigUnlessPdaConflict(rigId);
-      if (!restored.ok) return { ok: false as const, conflicts: restored.conflicts };
-      return { ok: true as const, changed: restored.changed, event: restored.changed ? eventBus.persistWithinTransaction({ type: "rig.unarchived", rigId }) : null };
-    })(),
     delete: (rigId) => unitOfWork.transaction(() => {
       const event = eventBus.persistWithinTransaction({ type: "rig.deleted", rigId });
       rigRepo.deleteRig(rigId);

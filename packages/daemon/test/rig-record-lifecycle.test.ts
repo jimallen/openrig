@@ -2,7 +2,7 @@
 // typed outcome (no status, no body, no wording); the route's words are pinned by rig-record-transitions.test.ts and the existing route tests.
 import { describe, it, expect, vi } from "vitest";
 import {
-  archivePrecondition, archiveRigRecord, deleteRigRecord, rigRecordTransitions, rigStateForArchive, unarchiveRigRecord,
+  archivePrecondition, archiveRigRecord, deleteRigRecord, rigRecordDeletion, rigRecordTransitionsOver, rigStateForArchive, unarchiveRigRecord,
   type ArchivedRigReconciler, type Committed, type LifecycleBroadcast, type RigDirectory, type RigRecordTransitions, type RigSeatState, type RigStates, type SeatSimulators,
 } from "../src/domain/rig-record-lifecycle.js";
 import type { PersistedEvent, RigLifecycleState } from "../src/domain/types.js";
@@ -13,6 +13,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const archivedEvent: PersistedEvent = { type: "rig.archived", rigId: mintRigId("r1"), seq: 7, createdAt: "2026-11-22 23:00:00" };
@@ -144,7 +145,7 @@ describe("the commits over the repository and the event bus", () => {
     const db = createFullTestDb();
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rigRepo = new RigRepository(db);
-    return { db, eventBus, rigRepo, transitions: rigRecordTransitions({ unitOfWork: db, eventBus, rigRepo }) };
+    return { db, eventBus, rigRepo, transitions: rigRecordTransitionsOver(new SqliteRigRecords(db, rigRepo), rigRecordDeletion({ unitOfWork: db, eventBus, rigRepo })) };
   }
   const events = (db: ReturnType<typeof createFullTestDb>, type: string) => db.prepare("SELECT seq FROM events WHERE type = ?").all(type);
 
