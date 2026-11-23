@@ -25,6 +25,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(async () => ({ codex: "ok", claudeCode: "ok" })) }));
 
 const NOT_JSON = "{not json";
@@ -41,7 +42,7 @@ describe("rig down and the periodic capture skip a seat whose saved startup cont
     const seat = await h.launchRig();
     h.db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run(NOT_JSON, seat.nodeId);
 
-    const result = await new RigTeardownOrchestrator({ db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db, new SqliteRigEventLog(h.db)) })
+    const result = await new RigTeardownOrchestrator({ db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.rigRepo), sessionRegistry: h.sessionRegistry, tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db, new SqliteRigEventLog(h.db)) })
       .teardown(mintRigId(seat.rigId)).catch((err: Error) => ({ thrown: err.message }) as never);
 
     expect(result.snapshotId, JSON.stringify(result)).toBeTruthy();

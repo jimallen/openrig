@@ -30,6 +30,7 @@ import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-reposi
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 
 // #1077 through a real down/up: teardown, NodeLauncher, RestoreOrchestrator, the Claude adapter and
 // the HTTP hook and clear-attention routes, with native observations as fixtures. Claude's
@@ -126,7 +127,7 @@ describe("managed Claude full down/up", () => {
         { pid: 110, ppid: 102, pgid: 110, tpgid: 101, executableName: "sh", command: "/bin/sh -c node relay.cjs", startedAt },
         { pid: 111, ppid: 110, pgid: 110, tpgid: 101, executableName: "node", command: "node relay.cjs", startedAt }];
       // Real teardown captures the running occupant, exits the old row and clears bindings.
-      const down = await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, eventBus, snapshotCapture, tmuxAdapter: tmux }).teardown(rig.id);
+      const down = await new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, eventBus, snapshotCapture, tmuxAdapter: tmux }).teardown(rig.id);
       expect(down.errors).toEqual([]);
       expect(down.sessionsKilled).toBe(1);
       expect(snapshotRepo.getSnapshot(down.snapshotId!)?.kind).toBe("auto-pre-down");

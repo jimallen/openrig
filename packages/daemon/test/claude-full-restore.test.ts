@@ -25,6 +25,7 @@ import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-reposi
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 
 // Shape of Fleet's Claude 2.1.220 auto-mode screen after full down/up:
 // the header has scrolled out; the empty prompt and mode footer remain.
@@ -79,7 +80,7 @@ describe("managed Claude full down/up", () => {
         ...(mode === "bare-shell" ? [] : [{ pid: 102, ppid: 101, pgid: 101, tpgid: 101, executableName: mode === "native" ? "2.1.285" : "claude", command: `${mode === "native" ? "/fixture/.local/share/claude/versions/2.1.285" : "/opt/claude.exe"} --permission-mode auto --resume ${mode === "wrong-token" ? "different" : token} --name ${name}`, startedAt }]),
       ];
       // Real teardown captures the running occupant, exits the old row and clears bindings.
-      const down = await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, eventBus, snapshotCapture, tmuxAdapter: tmux }).teardown(rig.id);
+      const down = await new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, eventBus, snapshotCapture, tmuxAdapter: tmux }).teardown(rig.id);
       expect(down.errors).toEqual([]);
       expect(down.sessionsKilled).toBe(1);
       expect(snapshotRepo.getSnapshot(down.snapshotId!)?.kind).toBe("auto-pre-down");
@@ -190,7 +191,7 @@ describe("pod-aware Claude resume failure outcomes", () => {
       { pid: 101, ppid: 100, pgid: 101, tpgid: 101, executableName: "sh", command: "/bin/sh /tmp/fixture-launch.txt", startedAt },
       { pid: 102, ppid: 101, pgid: 101, tpgid: 101, executableName: "claude", command: `/opt/claude.exe --permission-mode auto --resume ${token} --name ${name}`, startedAt },
     ];
-    const down = await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, eventBus, snapshotCapture, tmuxAdapter: tmux }).teardown(rig.id);
+    const down = await new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, eventBus, snapshotCapture, tmuxAdapter: tmux }).teardown(rig.id);
     expect(down.errors).toEqual([]);
     const adapter = new ClaudeCodeAdapter({ tmux, listProcesses, sleep: async () => {},
       claudeManagedLaunch: {

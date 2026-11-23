@@ -28,6 +28,7 @@ import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-reposi
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORKSPACE = existingRigRoot("workspace");
 
@@ -86,7 +87,7 @@ describe("restore re-applies --remote-control (pod-aware down/up, real teardown 
       { pid: 101, ppid: 100, pgid: 101, tpgid: 101, executableName: "sh", command: "/bin/sh /tmp/fixture-launch.txt", startedAt },
       { pid: 102, ppid: 101, pgid: 101, tpgid: 101, executableName: "claude", command: `/opt/claude.exe --permission-mode auto${flag} --resume ${token} --name ${name}`, startedAt },
     ];
-    const down = await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, eventBus, snapshotCapture, tmuxAdapter: tmux }).teardown(rig.id);
+    const down = await new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, eventBus, snapshotCapture, tmuxAdapter: tmux }).teardown(rig.id);
     expect(down.errors).toEqual([]);
     const adapter = new ClaudeCodeAdapter({ tmux, listProcesses, sleep: async () => {},
       claudeManagedLaunch: { prepare: async () => ({ command: (args: readonly string[]) => `claude ${args.join(" ")}`, assertCurrent: () => {}, configDir: "/fixture", executable: "/opt/claude.exe" }) } as unknown as ClaudeManagedLaunch,

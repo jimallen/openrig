@@ -34,6 +34,7 @@ import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.j
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 
 const blockFs = {
   exists: (p: string) => fs.existsSync(p),
@@ -215,7 +216,7 @@ describe("N-C1: restore startup source kinds no_saved_context and not_in_spec", 
   const nodeVersion = (nodeId: string) => (db.prepare("SELECT resolved_spec_version AS v FROM nodes WHERE id = ?").get(nodeId) as { v: string }).v;
   const retarget = (sha: string) => { fs.unlinkSync(current); fs.symlinkSync(path.join(root, "releases", sha), current); };
   const down = async (rigId: string) => {
-    const result = await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus }).teardown(mintRigId(rigId));
+    const result = await new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus }).teardown(mintRigId(rigId));
     expect(result.snapshotId, JSON.stringify(result)).toBeTruthy();
     delivered = [];
     return result.snapshotId!;

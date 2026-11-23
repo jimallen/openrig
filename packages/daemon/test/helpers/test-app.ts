@@ -411,7 +411,7 @@ export function createTestApp(
   const discoveryRepo = new SqliteDiscoveryRepository(db);
   const sessionReconciler = new SessionReconciler({ db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore });
   const rigExpansionService = new RigExpansionService({ db, rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry });
-  const rigLifecycleService = new RigLifecycleService({ db, rigRepo, sessionRegistry, discoveryRepo, eventBus, queueRepo, tmuxAdapter: tmux, host: hostOfAdapter(tmux), simulatorLifecycle: opts?.simulatorLifecycle });
+  const rigLifecycleService = new RigLifecycleService({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, discoveryRepo, eventBus, queueRepo, tmuxAdapter: tmux, host: hostOfAdapter(tmux), simulatorLifecycle: opts?.simulatorLifecycle });
   const contextUsageStore = new ContextUsageStore(db, { host: hostOfAdapter(tmux), stateDir: "/tmp/openrig-test" });
   const healthProjection = new HealthProjectionService(new LiveContextHealthSource({
     usageSamples: new SqliteUsageSamples(db),
@@ -462,7 +462,7 @@ export function createTestApp(
     simulatorLifecycle: opts?.simulatorLifecycle,
     psProjectionService: new PsProjectionService({ db }),
     upRouter,
-    teardownOrchestrator: new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus, simulatorLifecycle: opts?.simulatorLifecycle }),
+    teardownOrchestrator: new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus, simulatorLifecycle: opts?.simulatorLifecycle }),
     podInstantiator,
     podBundleSourceResolver,
     contextUsageStore,
@@ -503,7 +503,7 @@ export function createTestApp(
     rigLifecycleService,
     psProjectionService: new PsProjectionService({ db }),
     upRouter,
-    teardownOrchestrator: new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus, simulatorLifecycle: opts?.simulatorLifecycle }),
+    teardownOrchestrator: new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus, simulatorLifecycle: opts?.simulatorLifecycle }),
     podInstantiator, podBundleSourceResolver, db, tmuxAdapter: tmux,
     agentActivityStore,
     startupOrchestrator,

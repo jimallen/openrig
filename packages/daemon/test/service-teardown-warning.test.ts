@@ -17,6 +17,7 @@ import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.j
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 
 describe("service teardown receipts", () => {
   let db: Database.Database;
@@ -40,7 +41,7 @@ describe("service teardown receipts", () => {
     });
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus,
       snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db) });
-    const orchestrator = new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, eventBus, snapshotCapture,
+    const orchestrator = new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, eventBus, snapshotCapture,
       tmuxAdapter: new TmuxAdapter(async () => ""),
       serviceOrchestrator: new ServiceOrchestrator({ rigRepo, composeAdapter }) });
     const result = await orchestrator.teardown(rig.id);

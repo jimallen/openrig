@@ -33,6 +33,7 @@ import { SqliteCheckpointStore } from "../../src/adapters/sqlite-checkpoint-stor
 import { SqliteSnapshotRepository } from "../../src/adapters/sqlite-snapshot-repository.js";
 import { fixedHostEnvironment } from "./host-environment.js";
 import { SqliteRigEventLog } from "../../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRecords } from "../../src/adapters/sqlite-rig-records.js";
 
 const blockFs = {
   exists: (p: string) => fs.existsSync(p),
@@ -196,7 +197,7 @@ export function createRestoreHarness(): RestoreHarness {
       return { rigId: outcome.result.rigId, nodeId: node.id, sessionName: "dev-impl@team" };
     },
     async down(rigId) {
-      const result = await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus }).teardown(mintRigId(rigId));
+      const result = await new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus }).teardown(mintRigId(rigId));
       if (!result.snapshotId) throw new Error(`teardown wrote no snapshot: ${JSON.stringify(result)}`);
       delivered.length = 0;
       return result.snapshotId;
