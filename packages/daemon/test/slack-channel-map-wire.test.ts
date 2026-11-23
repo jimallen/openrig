@@ -412,6 +412,24 @@ describe("#192 channel map through the real Slack wire", () => {
     expect(posts.at(-1)?.channel).toBe("C0DEFAULT");
   });
 
+  // workspaces-pocg.14 (verify-screen nit on the qitemId fix): the member receipt's row id comes from the member's own qitemId, not from its
+  // notification key. The key here carries no id, so a receipt minted from it would stamp no row (or another one).
+  it("a digest's member receipt is stamped on the member's own row, whatever its notification key reads", async () => {
+    rewire(MAP);
+    const member = await ask("pr@my-rig");
+    const before = posts.length;
+    expect(wire.dispatcher.dispatch("post_message", human, {
+      deliveryDigestPost: true, digestId: "d-pin", qitemId: member.qitemId, destinationSession: human,
+      summary: "Delivery digest (4h) — 1 item(s)", body: "• Merge it?",
+      memberReceipts: [{ qitemId: member.qitemId, notificationKey: "episode-without-an-id", level: "RECORD", kind: "digest" }],
+    }, { decisionId: "digest:d-pin" })).toMatchObject({ ok: true });
+    await vi.waitFor(() => expect(posts.length).toBeGreaterThan(before));
+    await vi.waitFor(() => expect(repo.transitionLog.hasOwnerNotificationReceipt(member.qitemId, "episode-without-an-id")).toBe(true));
+    const notes = repo.transitionLog.listForQitem(member.qitemId).map((t) => t.transitionNote ?? "");
+    expect(notes.filter((n) => n.startsWith("slack-owner-notification-posted notification_key=episode-without-an-id level=RECORD kind=digest")
+      && n.includes("digest=d-pin"))).toHaveLength(1);
+  });
+
   it("inbound is unchanged: top-level messages in any channel land at inboundDestination; a reply in a mapped channel's thread reaches its seat", async () => {
     rewire(MAP, true);
     await vi.waitFor(() => expect(sockets).toHaveLength(1));
