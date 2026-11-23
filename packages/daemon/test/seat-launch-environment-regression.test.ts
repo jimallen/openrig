@@ -10,6 +10,7 @@ import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { codexDaemonSupportProbe } from "../src/domain/codex-daemon-support.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
 
 const exec = promisify(execFile), roots: string[] = [];
 afterEach(() => { vi.restoreAllMocks(); for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -89,7 +90,7 @@ it.each(["fresh", "resume", "fork"] as const)("C: %s uses the probe's separate N
   f.env.PATH = [f.runtime, nodeBin, f.shared, "/usr/bin", "/bin"].join(":");
   const launch = new (SeatLaunchEnvironment as any)(f.tmux, f.env, f.root, f.cli) as SeatLaunchEnvironment;
   const adapter = new CodexRuntimeAdapter({ tmux: f.tmux as any, seatLaunchEnvironment: launch, launchPath: f.env.PATH,
-    detectDaemonSupport: codexDaemonSupportProbe(f.env.PATH), resolveGitAddDirs: async () => [], listProcesses: () => [], sleep: async () => {},
+    detectDaemonSupport: codexDaemonSupportProbe(createNodeCliProbe(), f.env.PATH), resolveGitAddDirs: async () => [], listProcesses: () => [], sleep: async () => {},
     fsOps: { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {}, homedir: f.root } });
   vi.spyOn(adapter as any, "dismissSkippableCodexUpdatePrompt").mockResolvedValue(undefined);
   vi.spyOn(adapter as any, "verifyResumeLaunch").mockResolvedValue({ ok: true });

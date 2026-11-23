@@ -17,6 +17,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
 
 const exec = promisify(execFile), roots: string[] = [];
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); for (const r of roots.splice(0)) fs.rmSync(r, { recursive: true, force: true }); });
@@ -69,7 +70,7 @@ it.each(['managed', 'legacy', 'capability'])("%s probe uses the explicit home an
   const f = fixture(), record = path.join(f.root, 'probe.jsonl');
   vi.stubEnv('CODEX_HOME', path.join(f.home, '.codex')); vi.stubEnv('PATH', f.env.PATH); vi.stubEnv('PROBE_RECORD', record);
   if (kind === 'capability') {
-    expect(await codexDaemonSupportProbe(f.env.PATH, 5000, f.selected)(f.cwd)).toEqual({ kind: 'supported' });
+    expect(await codexDaemonSupportProbe(createNodeCliProbe(), f.env.PATH, 5000, f.selected)(f.cwd)).toEqual({ kind: 'supported' });
   } else if (kind === 'legacy') {
     const a = new CodexResumeAdapter(f.tmux, { codexHome: f.selected, launchPath: f.env.PATH });
     vi.spyOn(a as any, 'verifyResume').mockResolvedValue({ ok: true });

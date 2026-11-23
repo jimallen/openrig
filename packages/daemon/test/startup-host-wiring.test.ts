@@ -44,11 +44,25 @@ const HOST_TAKERS: Array<[name: string, calls: number]> = [
   ["CodexThreadIdResolver", 1],
 ];
 
+const CLI_PROBE_TAKERS: Array<[name: string, calls: number]> = [
+  ["ClaudeManagedLaunch", 1],
+  ["codexDaemonSupportProbe", 2],
+  ["ClaudePermissionModeCache", 1],
+  ["TmuxOptionDefaultsApplier", 1],
+];
+
 describe("startup.ts hands the real HostEnvironment to everything that asks the host", () => {
   it.each(HOST_TAKERS)("%s is given hostEnvironment, in each of its %i construction(s)", (name, calls) => {
     const texts = argumentTexts(name);
     expect(texts, `${name} is built or called ${calls} time(s) in startup.ts (positive control: the parse found it)`).toHaveLength(calls);
     for (const text of texts) expect(text).toContain("hostEnvironment");
+  });
+
+  // workspaces-pocg.3 step 4: the same for the CLI probe (domain/cli-probe.ts), which three classes and one detector ask about a tool's --help.
+  it.each(CLI_PROBE_TAKERS)("%s is given cliProbe, in each of its %i construction(s)", (name, calls) => {
+    const texts = argumentTexts(name);
+    expect(texts, `${name} is built or called ${calls} time(s) in startup.ts (positive control: the parse found it)`).toHaveLength(calls);
+    for (const text of texts) expect(text).toContain("cliProbe");
   });
 
   it("the app's own deps carry the host, which the startup routes read", () => {

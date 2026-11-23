@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import type { CliProbe } from "./cli-probe.js";
 import { accessSync, constants, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import type Database from "better-sqlite3";
@@ -38,7 +38,9 @@ export class ClaudeManagedLaunch {
     private readonly sessionEnv: Readonly<Record<string, string | undefined>>,
     private readonly rendererEnv: Readonly<NodeJS.ProcessEnv>,
     /** The seat PATH head (SeatLaunchEnvironment.pathHead): prepended to the bound PATH, never searched for claude. */
-    private readonly pathHead: () => readonly string[]) {}
+    private readonly pathHead: () => readonly string[],
+    /** `claude --help`, to learn which permission modes the pinned executable accepts. */
+    private readonly probe: CliProbe) {}
 
   private target(nodeId: NodeId): TargetSnapshot {
     // claude_config_dir arrived in migration 129; without it every seat reads as on the daemon's own home.
@@ -157,10 +159,8 @@ export class ClaudeManagedLaunch {
         throw new Error("Claude managed launch context changed during capability discovery/input; retry explicitly.");
       }
     };
-    const help = await new Promise<string>((resolve, reject) => {
-      execFile(context.executable, ["--help"], { cwd, env: context.env, encoding: "utf8", timeout: 5000, maxBuffer: 1024 * 1024 },
-        (error, stdout) => error ? reject(new Error("Claude managed capability query failed; no fallback was selected.")) : resolve(stdout));
-    });
+    const help = await this.probe.toolHelp({ executable: context.executable, cwd, env: context.env, timeoutMs: 5000 })
+      .catch(() => { throw new Error("Claude managed capability query failed; no fallback was selected."); });
     assertCurrent();
     validateNativePermissionSelection("claude-code", mode, parseClaudePermissionModes(help));
     const generation = target.generation ?? before.generation;

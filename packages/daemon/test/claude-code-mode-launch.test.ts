@@ -17,6 +17,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
 
 // workspaces-o9o.123: a member that declares `code_mode: true` runs Claude Code's Code Mode. Measured on Claude Code 2.1.327
 // (o9o.122): a Code Mode session resumes or forks ONLY with CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 in the environment; without it claude
@@ -51,7 +52,7 @@ type MockTmux = ReturnType<typeof mockTmux>;
 /** A managed launch over a real (empty) test database, with the methods the adapter calls laid over it: no cast. */
 class FakeManagedLaunch extends ClaudeManagedLaunch {
   readonly envs: Array<Readonly<Record<string, string>> | undefined> = [];
-  constructor(private readonly home: string | null, private readonly statePath: string) { super(createFullTestDb(), {}, {}, () => []); }
+  constructor(private readonly home: string | null, private readonly statePath: string) { super(createFullTestDb(), {}, {}, () => [], createNodeCliProbe()); }
   override boundCwd(): string { return "/project"; }
   override seatConfigDir(): string | null { return this.home; }
   override knownSeatHomes(): string[] { return []; }

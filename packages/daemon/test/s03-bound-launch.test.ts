@@ -13,6 +13,7 @@ import { seatLifecycleService } from "../src/routes/seat.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
 
 // No provider, tmux or startup. Config-selection cases execute only a private
 // fake Claude through the generated shell command; other child calls are mocked.
@@ -62,7 +63,7 @@ function fixture() {
     ANTHROPIC_API_KEY: "synthetic-secret-never-in-command", OPENRIG_HOME: path.join(root, "instance") };
   const renderer = { TERM: "dumb", COLORTERM: "daemon-value", LANG: "C",
     LC_CTYPE: "C", LC_MESSAGES: "C", UNAPPROVED_RENDERER_VALUE: "must-not-forward" };
-  const managed = new ClaudeManagedLaunch(db, env, renderer, () => []);
+  const managed = new ClaudeManagedLaunch(db, env, renderer, () => [], createNodeCliProbe());
   const calls: string[] = [];
   const tmux = { sendShellCommand: vi.fn(async (_target: string, command: string, check: () => void) => { check(); calls.push(command); return { ok: true as const }; }),
     sendText: vi.fn(async (_target: string, command: string) => { calls.push(command); return { ok: true as const }; }),

@@ -350,7 +350,7 @@ describe("workspaces-sl1: node-launcher holds its launch's id the same way", () 
     const tmux = Object.assign(mockTmuxAdapter(), { createSession });
     box.built = createTestApp(db, { activityHookToken: "tok", tmux });
     // The applier runs after the session is made and before the registration: a rejection there throws out of launchNode.
-    const tmuxOptionDefaults = new TmuxOptionDefaultsApplier({ host: fixedHostEnvironment(), tmuxAdapter: tmux });
+    const tmuxOptionDefaults = new TmuxOptionDefaultsApplier({ hasCommand: () => false, host: fixedHostEnvironment(), tmuxAdapter: tmux });
     if (fail === "tmux option defaults") {
       vi.spyOn(tmuxOptionDefaults, "applyToFreshSession").mockImplementation(() => Promise.reject(new Error("synthetic tmux option defaults exception")));
     }

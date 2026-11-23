@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import type { SessionControl } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
+import type { TmuxAdapter } from "../adapters/tmux.js";
 import { runSyncSite } from "./sync-site-wrap.js";
 import type { SessionName } from "./session-name.js";
 
@@ -25,7 +26,8 @@ export interface TmuxOptionDefaultsDeps {
    * copy-command fallback chain. Defaults to a real shell probe; injectable
    * for deterministic tests.
    */
-  hasCommand?: (bin: string) => boolean;
+  /** Whether a tool is on the PATH: the CLI probe's toolPresent. */
+  hasCommand: (bin: string) => boolean;
 }
 
 /**
@@ -57,7 +59,7 @@ export class TmuxOptionDefaultsApplier {
     this.host = deps.host;
     this.readTmuxOptionDefaults = deps.readTmuxOptionDefaults ?? (() => ({ statusBar: false }));
     this.platform = deps.platform ?? process.platform;
-    this.hasCommand = deps.hasCommand ?? defaultHasCommand;
+    this.hasCommand = deps.hasCommand;
   }
 
   /**
@@ -162,20 +164,4 @@ export function resolveCopyCommand(
     return null;
   }
   return null;
-}
-
-/**
- * OPR.0.4.6.02 S1 — default `command -v <bin>` probe (POSIX shell builtin).
- * Returns true when the binary resolves on PATH. Cheap + best-effort; any
- * failure (spawn error, non-shell env) reads as absent.
- */
-function defaultHasCommand(bin: string): boolean {
-  try {
-    const r = runSyncSite("tmux_options.command_v", () =>
-      spawnSync(`command -v ${bin}`, { shell: true, stdio: "ignore" })
-    );
-    return r.status === 0;
-  } catch {
-    return false;
-  }
 }

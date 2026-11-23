@@ -86,7 +86,7 @@ describe("TmuxOptionDefaultsApplier", () => {
 
   it("darwin sets copy-command=pbcopy via SERVER scope", async () => {
     const { adapter, setServerOption } = mockAdapter();
-    await new TmuxOptionDefaultsApplier({ host: fixedHostEnvironment(), tmuxAdapter: adapter, platform: "darwin" }).applyToFreshSession(mintSessionName("s"));
+    await new TmuxOptionDefaultsApplier({ hasCommand: () => false, host: fixedHostEnvironment(), tmuxAdapter: adapter, platform: "darwin" }).applyToFreshSession(mintSessionName("s"));
     expect(setServerOption).toHaveBeenCalledWith("copy-command", "pbcopy");
   });
 

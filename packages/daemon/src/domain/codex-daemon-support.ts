@@ -9,6 +9,8 @@
 //   unknown   → failure, timeout or non-Codex output: refuse rather than start a possibly
 //               shared seat.
 
+import type { CliProbe } from "./cli-probe.js";
+
 export type CodexDaemonSupport =
   | { kind: "supported" }
   | { kind: "legacy" }
@@ -32,22 +34,11 @@ export async function probeCodexDaemonSupport(runHelp: () => Promise<string>): P
   return NO_DAEMON_OPTION.test(help) ? { kind: "supported" } : { kind: "legacy" };
 }
 
-/** The production detector: runs `codex --help` asynchronously, so the daemon keeps serving. */
-export function codexDaemonSupportProbe(launchPath?: string, timeoutMs = 10_000, codexHome?: string): CodexDaemonSupportDetector {
-  return (cwd) => probeCodexDaemonSupport(async () => {
-    const { execFile } = await import("node:child_process");
+/** The production detector: asks the CLI probe for `codex --help` asynchronously, so the daemon keeps serving. */
+export function codexDaemonSupportProbe(probe: CliProbe, launchPath?: string, timeoutMs = 10_000, codexHome?: string): CodexDaemonSupportDetector {
+  return (cwd) => probeCodexDaemonSupport(() => {
     const env = { ...process.env, ...(launchPath ? { PATH: launchPath } : {}), ...(codexHome ? { CODEX_HOME: codexHome } : {}) };
-    let deadline: ReturnType<typeof setTimeout> | undefined;
-    return new Promise<string>((resolve, reject) => {
-      // execFile closes its pipes on timeout, but can report success if a wrapper
-      // already exited zero while a descendant kept them open. Bound the decision
-      // separately; execFile still owns pipe/direct-child cleanup, not the whole tree.
-      deadline = setTimeout(() => reject(new Error(`timed out after ${timeoutMs} ms`)), timeoutMs);
-      execFile("codex", ["--help"], { cwd, env, timeout: timeoutMs, killSignal: "SIGKILL", encoding: "utf-8" }, (error, stdout) => {
-        if (error) reject(error.killed ? new Error(`timed out after ${timeoutMs} ms`) : error);
-        else resolve(stdout);
-      });
-    }).finally(() => clearTimeout(deadline));
+    return probe.toolHelp({ executable: "codex", cwd, env, timeoutMs, forceKill: true });
   });
 }
 

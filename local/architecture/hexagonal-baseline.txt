@@ -33,11 +33,9 @@ src/domain/chat-repository.ts better-sqlite3 type upstream
 src/domain/classification-sources.ts node:fs value upstream
 src/domain/claude-compaction-enforcer.ts node:fs value upstream
 src/domain/claude-managed-launch.ts better-sqlite3 type upstream
-src/domain/claude-managed-launch.ts node:child_process value upstream
 src/domain/claude-managed-launch.ts node:fs value upstream
 src/domain/claude-native-inbox.ts better-sqlite3 type fork
 src/domain/codex-config-write-policy.ts node:fs value fork
-src/domain/codex-daemon-support.ts node:child_process value upstream
 src/domain/codex-git-add-dirs.ts node:child_process value upstream
 src/domain/codex-git-add-dirs.ts node:fs value upstream
 src/domain/codex-mcp-servers.ts node:fs value fork
@@ -115,7 +113,6 @@ src/domain/pda-release.ts better-sqlite3 type fork
 src/domain/pda-release.ts node:fs value fork
 src/domain/periodic-snapshot-scheduler.ts better-sqlite3 type upstream
 src/domain/permission-drift-observer.ts better-sqlite3 type upstream
-src/domain/permission-drift-observer.ts node:child_process value upstream
 src/domain/permission-drift-observer.ts node:fs value upstream
 src/domain/plugin-discovery-service.ts node:fs value upstream
 src/domain/pod-repository.ts better-sqlite3 type upstream

@@ -10,6 +10,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
 
 // #69 — Codex versions using a shared app-server daemon can run tool shells there, so a seat's tools
 // can inherit another seat's OpenRig identity. Supported binaries must launch with
@@ -235,7 +236,7 @@ describe("#69 production detector with a fake executor", () => {
         });
         const baseline = fixture(kind, undefined, posture, "profile's name");
         await baseline.run();
-        const actual = fixture(kind, codexDaemonSupportProbe(launchPath), posture, "profile's name");
+        const actual = fixture(kind, codexDaemonSupportProbe(createNodeCliProbe(), launchPath), posture, "profile's name");
         await actual.run();
         expect(actual.commands()).toEqual(baseline.commands());
         expect(processMocks.execFile).toHaveBeenCalledTimes(1);
@@ -253,7 +254,7 @@ describe("#69 production detector with a fake executor", () => {
         expect(options.timeout).toBe(200);
         callback(Object.assign(new Error("killed"), { killed: true }), "");
       });
-      const actual = fixture(kind, codexDaemonSupportProbe(launchPath, 200));
+      const actual = fixture(kind, codexDaemonSupportProbe(createNodeCliProbe(), launchPath, 200));
       const result = await actual.run();
       expect(result.ok).toBe(false);
       expect(JSON.stringify(result)).toContain("timed out after 200 ms");
@@ -271,7 +272,7 @@ describe("#69 production detector with a fake executor", () => {
       return LEGACY_HELP;
     });
     processMocks.execFile.mockImplementation((_file, _args, _options, callback: HelpCallback) => { complete = callback; });
-    const pending = codexDaemonSupportProbe(launchPath)(cwd).then((value) => { settled = true; return value; });
+    const pending = codexDaemonSupportProbe(createNodeCliProbe(), launchPath)(cwd).then((value) => { settled = true; return value; });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(settled).toBe(false);
     expect(complete).toBeTypeOf("function");
@@ -286,7 +287,7 @@ describe("#69 production detector with a fake executor", () => {
       let complete: HelpCallback | undefined;
       processMocks.execFile.mockImplementation((_file, _args, _options, callback: HelpCallback) => { complete = callback; });
       let observed: CodexDaemonSupport | undefined;
-      const pending = codexDaemonSupportProbe(launchPath, 200)(cwd).then((value) => { observed = value; return value; });
+      const pending = codexDaemonSupportProbe(createNodeCliProbe(), launchPath, 200)(cwd).then((value) => { observed = value; return value; });
       await vi.advanceTimersByTimeAsync(199);
       expect(complete).toBeTypeOf("function");
       expect(observed).toBeUndefined();
@@ -307,7 +308,7 @@ describe("#69 production detector with a fake executor", () => {
         if (outcome === "throw") throw new Error("invalid spawn");
         callback(outcome === "error" ? new Error("not available") : null, SUPPORTED_HELP);
       });
-      const result = await codexDaemonSupportProbe(launchPath, 200)(cwd);
+      const result = await codexDaemonSupportProbe(createNodeCliProbe(), launchPath, 200)(cwd);
       expect(result.kind).toBe(outcome === "success" ? "supported" : "unknown");
       expect(vi.getTimerCount()).toBe(0);
     } finally {
@@ -319,6 +320,6 @@ describe("#69 production detector with a fake executor", () => {
     processMocks.execFile.mockImplementation((_file, _args, _options, callback: HelpCallback) => {
       callback(new Error("spawn codex ENOENT"), "");
     });
-    expect(await codexDaemonSupportProbe(launchPath)(cwd)).toEqual({ kind: "unknown", detail: "codex --help failed: spawn codex ENOENT" });
+    expect(await codexDaemonSupportProbe(createNodeCliProbe(), launchPath)(cwd)).toEqual({ kind: "unknown", detail: "codex --help failed: spawn codex ENOENT" });
   });
 });

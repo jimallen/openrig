@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import nodePath from "node:path";
-import { execFile } from "node:child_process";
+import type { CliProbe } from "./cli-probe.js";
 import type Database from "better-sqlite3";
 import { AppliedLaunchObservationStore } from "./applied-launch-observation-store.js";
 import {
@@ -30,14 +30,12 @@ function commandAvailable(command: string): boolean {
   return false;
 }
 
-export async function loadClaudePermissionModes(): Promise<string[] | null> {
-  return await new Promise((resolve) => {
-    execFile("claude", ["--help"], {
-      encoding: "utf8",
-      timeout: 1_000,
-      maxBuffer: 1024 * 1024,
-    }, (error, stdout) => resolve(error ? null : parseClaudePermissionModes(stdout)));
-  });
+export async function loadClaudePermissionModes(probe: CliProbe): Promise<string[] | null> {
+  try {
+    return parseClaudePermissionModes(await probe.toolHelp({ executable: "claude", timeoutMs: 1_000 }));
+  } catch {
+    return null;
+  }
 }
 
 /** Warmed outside request handling; cold reads are immediate UNKNOWN. */
@@ -47,7 +45,7 @@ export class ClaudePermissionModeCache {
   private loadedAt = 0;
 
   constructor(
-    private readonly load: () => Promise<string[] | null> = loadClaudePermissionModes,
+    private readonly load: () => Promise<string[] | null>,
     private readonly ttlMs = 60_000,
     private readonly now: () => number = Date.now,
   ) {}
@@ -112,7 +110,8 @@ export class PermissionDriftObserver implements PermissionDriftReader {
     // every constructed-but-unconsulted observer (the daemon test suite built
     // ~72 such apps per run). The production daemon keeps its boot-time warm:
     // startup.ts constructs the observer with an explicitly warmed cache.
-    const permissionModes = input.permissionModes ?? new ClaudePermissionModeCache();
+    // Never warmed here, so its loader is never asked: a cache that cannot be read is UNKNOWN.
+    const permissionModes = input.permissionModes ?? new ClaudePermissionModeCache(() => Promise.resolve(null));
     this.fs = input.fs ?? productionFs(permissionModes, input.accessSync ?? ((path, mode) => fs.accessSync(path, mode)));
     this.now = input.now;
   }
