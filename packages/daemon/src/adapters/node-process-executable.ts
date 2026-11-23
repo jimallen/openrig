@@ -1,3 +1,5 @@
+// workspaces-pocg.3 step 4: the OS's own executable path for a process (the part of the ProcessTable port, domain/process-table.ts, that reads /proc on Linux and asks
+// macOS's proc_pidpath through osascript). Moved here from domain/native-process-executable.ts unchanged.
 import { execFile } from "node:child_process";
 import { readlink } from "node:fs/promises";
 import { promisify } from "node:util";
@@ -36,11 +38,14 @@ export async function readNativeExecutablePaths(requested: number[]): Promise<Ma
     } else return result;
     if (!Array.isArray(entries)) return result;
     const requestedPids = new Set(pids);
-    for (const entry of entries) {
-      if (!Array.isArray(entry) || !requestedPids.has(entry[0])) continue;
-      const path = entry[1];
+    const rows: unknown[] = entries;
+    for (const entry of rows) {
+      if (!Array.isArray(entry)) continue;
+      const pid: unknown = entry[0];
+      const path: unknown = entry[1];
+      if (typeof pid !== "number" || !requestedPids.has(pid)) continue;
       if (typeof path === "string" && path.startsWith("/") && !path.includes("\0")
-        && !path.split("/").some(part => part === "." || part === "..")) result.set(entry[0], path);
+        && !path.split("/").some(part => part === "." || part === "..")) result.set(pid, path);
     }
   } catch { /* A missing OS witness is unknown, not positive identity. */ }
   return result;

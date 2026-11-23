@@ -1,12 +1,8 @@
 import type { HostEnvironment } from "./host-environment.js";
+import { installedProcessTable } from "./process-table.js";
 import nodePath from "node:path";
 import fs from "node:fs";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import Database from "better-sqlite3";
-import { runAsyncSite } from "./sync-site-wrap.js";
-
-const execFileAsync = promisify(execFile);
 
 /** F1 (B12's completion): may return a plain value (test stubs stay sync) or a Promise — every
  *  caller awaits it, and the DEFAULT is async so the per-PID `ps eww` spawn no longer blocks the
@@ -14,22 +10,7 @@ const execFileAsync = promisify(execFile);
 export type ResolveHomeDirByPid = (pid: number) => Promise<string | undefined> | string | undefined;
 
 export async function defaultResolveHomeDirByPid(pid: number): Promise<string | undefined> {
-  try {
-    // BSD/macOS `ps` supports `eww` to expose the full process environment.
-    // If OpenRig grows a Linux daemon target, this likely needs a /proc-based path.
-    const output = (await runAsyncSite("codex_thread_id.resolve_home", async () => {
-      // A finite bound: a hung `ps` must not leave the caller pending (workspaces-o9o.67); a timeout reads as unknown.
-      const { stdout } = await execFileAsync("ps", ["eww", "-p", String(pid), "-o", "command="], { encoding: "utf-8", timeout: 5_000, killSignal: "SIGKILL" });
-      return stdout;
-    })).trim();
-    if (!output) return undefined;
-    // ps prints unquoted environment values; whitespace can belong to HOME.
-    // Stop at the next environment assignment rather than the first space.
-    const match = output.match(/(?:^|\s)HOME=(.*?)(?=\s[A-Za-z_][A-Za-z0-9_]*=|$)/);
-    return match?.[1] || undefined;
-  } catch {
-    return undefined;
-  }
+  return installedProcessTable().homeOf(pid);
 }
 
 export function readCodexThreadIdFromCandidateHomes(

@@ -45,7 +45,6 @@ src/domain/codex-network-default.ts node:child_process value upstream
 src/domain/codex-seat-home.ts node:fs value fork
 src/domain/codex-team-workspace.ts node:fs value upstream
 src/domain/codex-thread-id.ts better-sqlite3 value upstream
-src/domain/codex-thread-id.ts node:child_process value upstream
 src/domain/codex-thread-id.ts node:fs value upstream
 src/domain/context-monitor.ts better-sqlite3 type upstream
 src/domain/context-packs/bundle-assembler.ts node:fs value upstream
@@ -106,9 +105,6 @@ src/domain/mission-control/notification-dispatcher.ts better-sqlite3 type upstre
 src/domain/model-divergence/effective-model-readers.ts node:fs value upstream
 src/domain/native-claude-setting.ts node:fs value fork
 src/domain/native-permission-store.ts better-sqlite3 type upstream
-src/domain/native-process-executable.ts node:child_process value upstream
-src/domain/native-process-executable.ts node:fs/promises value upstream
-src/domain/native-process-lineage.ts node:child_process value upstream
 src/domain/node-inventory.ts better-sqlite3 type upstream
 src/domain/node-launcher.ts better-sqlite3 type upstream
 src/domain/outbox-handler.ts better-sqlite3 type upstream

@@ -8,8 +8,9 @@ import { promisify } from "node:util";
 import { INJECT_FORMAT_LITERAL, type ProcessRow } from "../domain/claude-native-inbox.js";
 import { NAME_ENVELOPE_PARSER_LITERAL } from "../domain/native-name-envelope.js";
 import { clockStartForPsStart, installedProcessStartClock } from "../domain/process-start-clock.js";
-import { readProcessTable, reportProcessTableFailure, reportProcessTableRead } from "../domain/native-process-lineage.js";
+import { reportProcessTableFailure, reportProcessTableRead } from "../domain/native-process-lineage.js";
 import { programOfNative } from "../domain/runtime.js";
+import { readProcessTable } from "./node-process-table.js";
 
 const execFileAsync = promisify(execFile);
 

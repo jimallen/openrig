@@ -1,77 +1,9 @@
-import { spawn } from "node:child_process";
+import { installedProcessTable, PROCESS_TABLE_MAX_BYTES, PROCESS_TABLE_TIMEOUT_MS, ProcessTableTooLargeError, ProcessTableUnavailableError } from "./process-table.js";
+export { PROCESS_TABLE_MAX_BYTES, PROCESS_TABLE_TIMEOUT_MS, ProcessTableTooLargeError, ProcessTableUnavailableError };
 import { isShellForeground } from "./shell-classifier.js";
 import { runAsyncSite } from "./sync-site-wrap.js";
-import { readNativeExecutablePaths } from "./native-process-executable.js";
 import { sameProcessIdentity, withTrueStartTimes } from "./process-start-clock.js";
 import { type NativeRuntime, programOfNative, vendorOf } from "./runtime.js";
-
-/** The most `ps` output one process-table read accepts. A busy host printed 17.4 MB (85,038 lines; Sparky,
- *  2026-11-16, workspaces-o9o.67), past the 8 MiB buffer the listers had, and every row was lost at once; this bound is
- *  about 15 times that table. Past it the read fails with ProcessTableTooLargeError, never a silent truncation. */
-export const PROCESS_TABLE_MAX_BYTES = 256 * 1024 * 1024;
-
-/** The longest one process-table read may take before `ps` is killed and the read fails (workspaces-o9o.67 review: a hung
- *  `ps` left every caller pending). The native inbox's listers already used this bound. */
-export const PROCESS_TABLE_TIMEOUT_MS = 10_000;
-
-/** The process table could not be read (ps missing, failed, timed out or printed past the bound). It is "unavailable",
- *  never "no processes": a consumer that judges identity, liveness or delivery from the table records unknown on it. */
-export class ProcessTableUnavailableError extends Error {
-  readonly code = "PROCESS_TABLE_UNAVAILABLE";
-  constructor(readonly site: string, readonly cause: unknown) {
-    super(`${site} could not read the process table: ${cause instanceof Error ? cause.message : String(cause)}`);
-    this.name = "ProcessTableUnavailableError";
-  }
-}
-
-/** `ps` printed more than the bound: the table was not read, and `ps` was stopped. */
-export class ProcessTableTooLargeError extends Error {
-  readonly code = "PROCESS_TABLE_TOO_LARGE";
-  constructor(readonly args: readonly string[], readonly maxBytes: number) {
-    super(`ps ${args.join(" ")} printed more than ${maxBytes} bytes, so the process table was not read`);
-    this.name = "ProcessTableTooLargeError";
-  }
-}
-
-/** Runs `ps` with `args` and returns all it prints, read as a stream with no buffer smaller than `maxBytes`
- *  (default PROCESS_TABLE_MAX_BYTES). Rejects with ProcessTableTooLargeError past the bound (and stops `ps` at once),
- *  with the spawn error (ENOENT ...) when `ps` cannot start, and when `ps` exits non-zero or is killed by `timeoutMs`
- *  (default PROCESS_TABLE_TIMEOUT_MS; SIGKILL, so a `ps` that ignores SIGTERM cannot hold the read open).
- *  The one way every full process-table listing reads `ps` (artery: native process observation). */
-export function readProcessTable(
-  args: readonly string[],
-  opts: { env?: NodeJS.ProcessEnv; timeoutMs?: number; maxBytes?: number } = {},
-): Promise<string> {
-  const maxBytes = opts.maxBytes ?? PROCESS_TABLE_MAX_BYTES;
-  return new Promise((resolve, reject) => {
-    const child = spawn("ps", [...args], { env: opts.env ?? process.env, stdio: ["ignore", "pipe", "pipe"],
-      timeout: opts.timeoutMs ?? PROCESS_TABLE_TIMEOUT_MS, killSignal: "SIGKILL", windowsHide: true });
-    const chunks: Buffer[] = [];
-    let bytes = 0;
-    let stderr = "";
-    let settled = false;
-    const fail = (err: Error): void => {
-      if (settled) return;
-      settled = true;
-      child.kill("SIGKILL");
-      reject(err);
-    };
-    child.stdout.on("data", (chunk: Buffer) => {
-      if (settled) return;
-      bytes += chunk.length;
-      if (bytes > maxBytes) fail(new ProcessTableTooLargeError(args, maxBytes));
-      else chunks.push(chunk);
-    });
-    child.stderr.on("data", (chunk: Buffer) => { if (stderr.length < 4096) stderr += chunk.toString("utf8"); });
-    child.on("error", fail);
-    child.on("close", (code, signal) => {
-      if (settled) return;
-      settled = true;
-      if (code === 0) resolve(Buffer.concat(chunks).toString("utf8"));
-      else reject(new Error(`ps ${args.join(" ")} ${code === null ? `was killed (${signal})` : `exited ${code}`}${stderr.trim() ? `: ${stderr.trim()}` : ""}`));
-    });
-  });
-}
 
 const unreadableProcessTable = new Map<string, string>();
 
@@ -484,8 +416,7 @@ function mayBeClaudeRuntime(row: NativeProcessRow): boolean {
 export async function listNativeProcesses(): Promise<NativeProcessRow[]> {
   try {
     const output = await runAsyncSite("codex.runtime.list_processes", async () => {
-      // lstart is locale-formatted; the child-only C locale keeps the English date the parser expects.
-      return readProcessTable(["-Ao", "pid,ppid,pgid,tpgid,ucomm,lstart,command"], { env: { ...process.env, LC_ALL: "C" } });
+      return installedProcessTable().snapshot("lineage");
     });
     reportProcessTableRead("codex.runtime.list_processes");
     let rows: NativeProcessRow[] = output.split("\n").slice(1).flatMap((line) => {
@@ -500,7 +431,7 @@ export async function listNativeProcesses(): Promise<NativeProcessRow[]> {
     rows = await withTrueStartTimes(rows);
     const candidates = rows.filter(needsClaudeExecutablePath);
     if (candidates.length > 0) {
-      const paths = await readNativeExecutablePaths(candidates.map(row => row.pid));
+      const paths = await installedProcessTable().executablePathsOf(candidates.map(row => row.pid));
       for (const row of candidates) row.executablePath = paths.get(row.pid);
     }
     return rows;

@@ -4906,14 +4906,6 @@
       "count": 1
     }
   },
-  "packages/daemon/src/domain/native-process-executable.ts": {
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    }
-  },
   "packages/daemon/src/domain/native-resume-probe.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1

@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as lineage from "../src/domain/native-process-lineage.js";
+import { readProcessTable } from "../src/adapters/node-process-table.js";
 import { defaultListProcessesStrict } from "../src/domain/resume-metadata-refresher.js";
 import { foregroundGroupPrograms, listProcesses } from "../src/adapters/native-inbox-os.js";
 
@@ -98,7 +99,7 @@ describe("o9o.67: a table past the bound fails with a named error, at once, and 
   it("readProcessTable rejects with ProcessTableTooLargeError naming the bound, and stops ps instead of waiting for it", async () => {
     const { pidFile } = installPs(table("inbox", 2 * MIB).text, { thenSleep: true });
     const started = Date.now();
-    const err = await lineage.readProcessTable(["-A"], { maxBytes: MIB }).then(() => null, (e: unknown) => e);
+    const err = await readProcessTable(["-A"], { maxBytes: MIB }).then(() => null, (e: unknown) => e);
     expect(err).toBeInstanceOf(lineage.ProcessTableTooLargeError);
     expect((err as Error).message).toMatch(new RegExp(`more than ${MIB} bytes`));
     expect(Date.now() - started).toBeLessThan(10_000);

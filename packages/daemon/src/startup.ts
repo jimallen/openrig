@@ -36,6 +36,8 @@ import { EventBus } from "./domain/event-bus.js";
 import { NodeLauncher } from "./domain/node-launcher.js";
 import { seatRestartEnv } from "./domain/seat-restart-env.js";
 import { createNodeHostEnvironment } from "./adapters/node-host-environment.js";
+import { createNodeProcessTable } from "./adapters/node-process-table.js";
+import { installProcessTable } from "./domain/process-table.js";
 import { describeShimRefresh, refreshGitWorktreeShim } from "./domain/git-worktree-shim.js";
 import { nodeShimFiles } from "./adapters/node-shim-files.js";
 import { writeFileNoFollow } from "./adapters/no-follow-write.js";
@@ -587,6 +589,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const hostEnvironment = createNodeHostEnvironment(() => tmuxAdapter.hostKind);
   // The default MCP path judgement names this host's temp directory as sandbox-writable (never TMPDIR, TMP or TEMP read in the domain).
   installPathJudgeHost(hostEnvironment);
+  installProcessTable(createNodeProcessTable()); // the domain reads the host's process table through this port (domain/process-table.ts)
   // The real tmux runs with this process's environment, so its server is the one $TMUX names.
   // An injected exec has no server of its own: printed attach commands stay in the default form.
   setDaemonTmuxServer(opts?.tmuxExec || hcAdapter ? [] : tmuxServerArgs(process.env));

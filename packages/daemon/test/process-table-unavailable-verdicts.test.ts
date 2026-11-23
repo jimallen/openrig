@@ -15,6 +15,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import * as lineage from "../src/domain/native-process-lineage.js";
+import { readProcessTable } from "../src/adapters/node-process-table.js";
 import { defaultListProcessesStrict } from "../src/domain/resume-metadata-refresher.js";
 import { defaultResolveHomeDirByPid } from "../src/domain/codex-thread-id.js";
 import { defaultListProcesses as codexDefaultListProcesses } from "../src/adapters/codex-runtime-adapter.js";
@@ -131,7 +132,7 @@ describe("o9o.67 review: a hung ps settles within the timeout", () => {
   it("readProcessTable kills a ps that never exits once its timeout passes", async () => {
     installPs("exec /bin/sleep 60");
     const started = Date.now();
-    await expect(lineage.readProcessTable(["-A"], { timeoutMs: 200 })).rejects.toThrow(/killed \(SIGKILL\)/);
+    await expect(readProcessTable(["-A"], { timeoutMs: 200 })).rejects.toThrow(/killed \(SIGKILL\)/);
     expect(Date.now() - started).toBeLessThan(5_000);
   });
 

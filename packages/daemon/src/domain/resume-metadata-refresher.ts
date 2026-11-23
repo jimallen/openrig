@@ -1,5 +1,6 @@
 import { claudeCodeModePrefix } from "./claude-code-mode.js";
 import type { HostEnvironment } from "./host-environment.js";
+import { installedProcessTable } from "./process-table.js";
 import fs from "node:fs";
 import nodePath from "node:path";
 import { describeResumeTokenRefusal, resumeTokenNotRecorded, type ResumeTokenWrite, type SessionRegistry } from "./session-registry.js";
@@ -17,7 +18,7 @@ import {
 import { runAsyncSite } from "./sync-site-wrap.js";
 import { withTrueStartTimes } from "./process-start-clock.js";
 import { claudeSidecarAge, type ResumeTokenCaptureDeps } from "./resume-token-capture.js";
-import { observeClaudePaneRuntime, readProcessTable, reportProcessTableFailure, reportProcessTableRead, type NativeProcessLister } from "./native-process-lineage.js";
+import { observeClaudePaneRuntime, reportProcessTableFailure, reportProcessTableRead, type NativeProcessLister } from "./native-process-lineage.js";
 import { validateResumeToken, isTypedResumeWord, observedResumeTokenToWrite } from "./resume-token-validation.js";
 import { type PaneObservation, type SeatDelivery, type SessionLifecycle } from "./seat-terminal.js";
 import type { SessionName } from "./session-name.js";
@@ -451,7 +452,7 @@ export async function defaultListProcessesStrict(): Promise<Array<{ pid: number;
     // holding last cycle's identity can invalidate without any extra spawn.
     // lstart is locale-formatted; the child-only C locale keeps the English date the parser expects.
     try {
-      const stdout = await readProcessTable(["-Ao", "pid,ppid,lstart,command"], { env: { ...process.env, LC_ALL: "C" } });
+      const stdout = await installedProcessTable().snapshot("start-times");
       reportProcessTableRead("resume_metadata.list_processes");
       return stdout;
     } catch (err) {

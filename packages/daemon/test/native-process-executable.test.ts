@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { execute, readlink } = vi.hoisted(() => ({ execute: vi.fn(), readlink: vi.fn() }));
 vi.mock("node:child_process", () => ({ execFile: Object.assign(vi.fn(), { [Symbol.for("nodejs.util.promisify.custom")]: execute }) }));
 vi.mock("node:fs/promises", () => ({ readlink }));
-import { readNativeExecutablePaths } from "../src/domain/native-process-executable.js";
+import { readNativeExecutablePaths } from "../src/adapters/node-process-executable.js";
 const platform = process.platform;
 const setPlatform = (value: string) => Object.defineProperty(process, "platform", { value, configurable: true });
 beforeEach(() => { vi.resetAllMocks(); });
