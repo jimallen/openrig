@@ -59,3 +59,11 @@ describe("startup.ts hands the real HostEnvironment to everything that asks the 
     expect(startup.match(/const hostEnvironment = createNodeHostEnvironment\(\(\) => tmuxAdapter\.hostKind\);/g)).toHaveLength(1);
   });
 });
+
+// workspaces-pocg.3 step 3 (battery follow-up): the default MCP path judgement takes its temp directory from the host startup installs; a startup that built the host and never
+// installed it would leave production on the fixed roots only. The F1 rows pin the judgement; this pins the one call that feeds it.
+describe("startup.ts installs the path-judge host", () => {
+  it("calls installPathJudgeHost with the host it builds", () => {
+    expect(startup).toContain("installPathJudgeHost(hostEnvironment);");
+  });
+});
