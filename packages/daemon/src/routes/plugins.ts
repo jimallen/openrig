@@ -54,6 +54,7 @@ import {
 } from "../domain/files/path-safety.js";
 import { sha256Hex } from "../domain/files/file-write-service.js";
 import { FILE_READ_TRUNCATION_BYTES } from "./files.js";
+import { isVendor } from "../domain/runtime.js";
 
 type ContextGetter = (key: string) => unknown;
 
@@ -62,7 +63,7 @@ function getService(c: { get: ContextGetter }): PluginDiscoveryService | undefin
 }
 
 function parseRuntimeFilter(value: string | undefined): PluginRuntime | undefined {
-  if (value === "claude" || value === "codex") return value;
+  if (isVendor(value)) return value;
   return undefined;
 }
 

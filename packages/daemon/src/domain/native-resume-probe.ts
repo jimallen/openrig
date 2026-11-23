@@ -1,6 +1,7 @@
 import { shellQuote } from "./shell-quote.js";
 import { claudeCodeModePrefix } from "./claude-code-mode.js";
 import { codexPostureArg } from "./yolo-mode.js";
+import { programOfNative } from "./runtime.js";
 
 // L3 adds `attention_required` for the Claude resume-selection prompt proxy.
 // Distinct from `inconclusive` (we don't know yet) and `failed` (terminal
@@ -164,7 +165,7 @@ export function assessNativeResumeProbe(
         detail: "Claude is at its interactive prompt and the exact managed resume process was verified.",
       };
     }
-    if (paneCommand === "claude" && input.claudeResumeIdentityVerified !== false) {
+    if (paneCommand === programOfNative("claude-code") && input.claudeResumeIdentityVerified !== false) {
       return {
         status: "resumed",
         code: "active_runtime",

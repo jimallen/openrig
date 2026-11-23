@@ -11,7 +11,7 @@ import type {
 import type { ResolvedAgentSpec, ResourceCollision } from "./agent-resolver.js";
 import { resolveAuthoredCwd } from "./cwd-resolution.js";
 import { resolveStartup } from "./startup-resolver.js";
-import { discoverSkillsForRuntime, parseSkillFrontmatter, type SkillRuntime } from "./skill-discovery.js";
+import { discoverSkillsForRuntime, parseSkillFrontmatter } from "./skill-discovery.js";
 import type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
 import { CATALOG_GIT_FIX, catalogGitProblem, catalogRootRefusal, catalogRootVerdict, inspectSkillDirectory, listPluginSkillNames, resolvePluginSkills, resolveSkillLoadout, type CatalogRepositoryReads, type SkillLoadout } from "./skill-catalog.js";
 import { isNativeRuntime, isSkillRuntime } from "./runtime.js";

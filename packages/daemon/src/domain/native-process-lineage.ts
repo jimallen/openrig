@@ -3,7 +3,7 @@ import { isShellForeground } from "./shell-classifier.js";
 import { runAsyncSite } from "./sync-site-wrap.js";
 import { readNativeExecutablePaths } from "./native-process-executable.js";
 import { sameProcessIdentity, withTrueStartTimes } from "./process-start-clock.js";
-import { type NativeRuntime, vendorOf } from "./runtime.js";
+import { type NativeRuntime, programOfNative, vendorOf } from "./runtime.js";
 
 /** The most `ps` output one process-table read accepts. A busy host printed 17.4 MB (85,038 lines; Sparky,
  *  2026-11-16, workspaces-o9o.67), past the 8 MiB buffer the listers had, and every row was lost at once; this bound is
@@ -147,7 +147,7 @@ function claudeExecutable(token: string, selectedExecutable?: string): boolean {
   // An observed path must match the frozen launch path, even when its basename
   // is claude. A bare process title carries no path and retains legacy token proof.
   if (selectedExecutable && token.includes("/")) return token === selectedExecutable;
-  if (executableName(token) === "claude") return true; // includes native process-title spelling
+  if (executableName(token) === programOfNative("claude-code")) return true; // includes native process-title spelling
   if (selectedExecutable) return token === selectedExecutable;
   return token.startsWith("/") && !token.split("/").some(part => part === "." || part === "..")
     && /\/\.local\/share\/claude\/versions\/\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(token);

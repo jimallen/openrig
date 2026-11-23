@@ -11,13 +11,14 @@ import {
   UsageRefreshLegs,
   type UsageHostsDeps,
 } from "../domain/provider/usage-across-hosts.js";
+import { isVendor, VENDORS } from "../domain/runtime.js";
 
 // Slice-04 (OPR.0.5.0.4) seam B — the `/api/provider` routes (packet 3ffa3c22 §3). Thin handlers
 // over ONE service read model (filtered projections cannot diverge). Edge validation -> 400; an
 // unsafe precheck is a 200 verdict; switch business outcomes are 200 payloads; an unwired service
 // is a loud 503 (never an empty/fabricated four-block). No collection or policy logic lives here.
 
-const VALID_PROVIDERS = new Set(["codex", "claude"]);
+const VALID_PROVIDERS = new Set<string>(VENDORS);
 
 export interface ProviderRoutesOptions {
   /** Tests shorten the deadlines and pin the clock; production uses the named defaults. */
@@ -86,7 +87,7 @@ export function providerRoutes(opts: ProviderRoutesOptions = {}): Hono {
     const provider = raw !== null && typeof raw === "object" && !Array.isArray(raw)
       ? (raw as Record<string, unknown>)["provider"] ?? "codex"
       : "codex";
-    if (provider !== "codex" && provider !== "claude") {
+    if (!isVendor(provider)) {
       return c.json({ error: `usage windows can be refreshed for codex or claude (got ${String(provider)})` }, 400);
     }
     const result = await svc.refreshUsage(provider);
@@ -157,7 +158,7 @@ export function providerRoutes(opts: ProviderRoutesOptions = {}): Hono {
       return c.json({ error: "give either providers (a list) or provider, not both" }, 400);
     }
     const asked = Array.isArray(body["providers"]) ? body["providers"] : [body["provider"] ?? "codex"];
-    const bad = asked.find((p) => p !== "codex" && p !== "claude");
+    const bad = asked.find((p) => !isVendor(p));
     if (asked.length === 0 || bad !== undefined) {
       return c.json({ error: `usage windows can be refreshed for codex or claude (got ${asked.length === 0 ? "none" : String(bad)})` }, 400);
     }

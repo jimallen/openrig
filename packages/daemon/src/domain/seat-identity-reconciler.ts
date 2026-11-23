@@ -11,6 +11,7 @@ import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { SeatIdentityVerdict } from "./types.js";
 import { SeatIdentityStore, SelfHostIdentityStore } from "./seat-identity-store.js";
 import { RESERVED_HOST_IDS, validateHostRegistry } from "./hosts/hosts-registry-reader.js";
+import { programOfNative } from "./runtime.js";
 
 /** Default identity-reconcile cadence: 5s. Process identity changes rarely
  *  (a seat's pane/process is stable for its whole life), and the check is
@@ -81,12 +82,12 @@ export function classifyPaneRuntimeMatch(
   const expectsAgent = expectedRuntime === "claude-code" || expectedRuntime === "codex";
 
   // Positive same-runtime signal.
-  if (expectedRuntime === "claude-code" && cmd.includes("claude")) return "match";
-  if (expectedRuntime === "codex" && cmd.includes("codex")) return "match";
+  if (expectedRuntime === "claude-code" && cmd.includes(programOfNative("claude-code"))) return "match";
+  if (expectedRuntime === "codex" && cmd.includes(programOfNative("codex"))) return "match";
 
   // Cross-runtime contradiction (a DIFFERENT agent occupies the pane).
-  if (expectedRuntime === "claude-code" && cmd.includes("codex")) return "mismatch";
-  if (expectedRuntime === "codex" && cmd.includes("claude")) return "mismatch";
+  if (expectedRuntime === "claude-code" && cmd.includes(programOfNative("codex"))) return "mismatch";
+  if (expectedRuntime === "codex" && cmd.includes(programOfNative("claude-code"))) return "mismatch";
 
   // A bare shell where an agent runtime was expected — the agent process is
   // gone or an orphan/squat shell occupies the pane.

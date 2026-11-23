@@ -40,6 +40,12 @@ export function isSkillRuntime(value: unknown): value is SkillRuntime {
   return typeof value === "string" && (SKILL_RUNTIMES as readonly string[]).includes(value);
 }
 
+/** A plugin resource declared for the other vendor's CLI than this runtime's does not apply to the seat. "auto", no declaration, and a
+ *  runtime that is not a vendor CLI are never excluded. (bundle-behaviour: which plugins a seat's bundle carries.) */
+export function pluginTypeExcludes(pluginType: unknown, runtime: unknown): boolean {
+  return isVendor(pluginType) && isNativeRuntime(runtime) && pluginType !== vendorOf(runtime);
+}
+
 /** A runtime as discovery reports it before it is known (a process seen in a pane): any runtime, or "unknown". */
 export type RuntimeHint = Runtime | "unknown";
 
@@ -86,6 +92,18 @@ const PROGRAMS: Readonly<Partial<Record<Runtime, string>>> = { "claude-code": "c
  *  terminal). */
 export function programOf(runtime: Runtime): string | null {
   return PROGRAMS[runtime] ?? null;
+}
+
+/** The program a native runtime launches on PATH: `claude` for "claude-code", `codex` for "codex". Total over the native runtimes, so a
+ *  caller that has one needs no null check. A process-name check for a vendor's CLI takes its name from here, never from a literal. */
+export function programOfNative(runtime: NativeRuntime): string {
+  return vendorOf(runtime);
+}
+
+/** The vendor a resume token belongs to, for the wake of a seat (wake-resolver). A seat whose runtime is not a native one, or not
+ *  recorded, with a resume token has always been woken as a Claude seat; that legacy default is this named policy, not a literal at the call. */
+export function vendorForWake(runtime: unknown): Vendor {
+  return isNativeRuntime(runtime) ? vendorOf(runtime) : vendorOf("claude-code");
 }
 
 /** The program table, for the one place that lists every runtime's program (host-readiness's preflight). */

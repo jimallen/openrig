@@ -9,6 +9,7 @@ import { parseClaudePermissionModes } from "./permission-drift.js";
 import { validateNativePermissionSelection } from "./native-permission-selection.js";
 import { registeredPaneSql } from "./binding-pane.js";
 import { claudeConfigDirLaunchRefusal } from "./claude-config-dir.js";
+import { programOfNative } from "./runtime.js";
 
 export interface ClaudeLaunchTarget {
   nodeId: string;
@@ -106,7 +107,7 @@ export class ClaudeManagedLaunch {
     if (claudeClassicRendererEnvPrefix(this.rendererEnv)) env.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN = "1";
     let executable: string | undefined;
     for (const dir of search) {
-      const candidate = path.join(dir, "claude");
+      const candidate = path.join(dir, programOfNative("claude-code"));
       try { accessSync(candidate, constants.X_OK); if (!statSync(candidate).isFile()) continue; }
       catch { continue; }
       executable = realpathSync(candidate); break;

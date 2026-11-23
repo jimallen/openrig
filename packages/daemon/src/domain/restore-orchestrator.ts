@@ -68,7 +68,7 @@ export type ReconcileNodeResult =
       attemptId: number;
       from: "failed" | "attention_required";
       to: "operator_recovered";
-      evidence: { tmux: boolean; fgProcess: "claude" | "codex" | string; resumeTokenUsed: boolean; paneState: "usable" };
+      evidence: { tmux: boolean; fgProcess: Vendor | string; resumeTokenUsed: boolean; paneState: "usable" };
     }
   | {
       ok: false;
@@ -101,7 +101,7 @@ import { freshSeatLeaseRefusal, type RelaunchCheckPort } from "./relaunch-checks
 import type { SettingsReader } from "./user-settings/settings-store.js";
 import { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
-import { isNativeRuntime, vendorOf } from "./runtime.js";
+import { isNativeRuntime, type Vendor, vendorOf } from "./runtime.js";
 export { resolveActiveSnapshotSession } from "./active-occupant.js";
 export type { ActiveSnapshotSessionResolution } from "./active-occupant.js";
 

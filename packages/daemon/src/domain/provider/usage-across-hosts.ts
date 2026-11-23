@@ -26,6 +26,7 @@ import type {
   UsageAllowanceIdentity,
 } from "./provider-types.js";
 import { USAGE_CLOCK_TOLERANCE_MS } from "./usage-windows.js";
+import { isVendor } from "../runtime.js";
 
 /** Reading a host's served model is an ordinary read: the same 5 s class as the read-through and the feed. */
 export const USAGE_HOSTS_READ_TIMEOUT_MS = 5_000;
@@ -330,7 +331,7 @@ const usageRowFields = {
 
 /** A served row with every field the grouping and the views read, typed as provider-types.ts says. */
 export function isUsageRow(v: unknown): v is ProviderUsageAllowance {
-  if (!isRecord(v) || (v["provider"] !== "codex" && v["provider"] !== "claude")) return false;
+  if (!isRecord(v) || !isVendor(v["provider"])) return false;
   const identity = v["provider"] === "codex" ? codexIdentity : claudeIdentity;
   return nullable((id) => identity(id) && anyIdentityKeys(id))(v["identity"]) && record(usageRowFields)(v);
 }

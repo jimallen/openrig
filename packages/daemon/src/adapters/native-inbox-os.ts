@@ -9,6 +9,7 @@ import { INJECT_FORMAT_LITERAL, type ProcessRow } from "../domain/claude-native-
 import { NAME_ENVELOPE_PARSER_LITERAL } from "../domain/native-name-envelope.js";
 import { clockStartForPsStart, installedProcessStartClock } from "../domain/process-start-clock.js";
 import { readProcessTable, reportProcessTableFailure, reportProcessTableRead } from "../domain/native-process-lineage.js";
+import { programOfNative } from "../domain/runtime.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -211,7 +212,7 @@ export function execPathIfFile(path: string | null): string | null {
 export function claudeOnPath(pathEnv: string | undefined = process.env.PATH): string | null {
   for (const dir of (pathEnv ?? "").split(delimiter)) {
     if (!dir || !isAbsolute(dir)) continue; // a relative entry would resolve against the daemon's cwd
-    try { return execPathIfFile(realpathSync(join(dir, "claude"))) ?? null; } catch { /* next directory */ }
+    try { return execPathIfFile(realpathSync(join(dir, programOfNative("claude-code")))) ?? null; } catch { /* next directory */ }
   }
   return null;
 }

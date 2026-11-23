@@ -5,6 +5,7 @@
 
 import { dirname, join } from "node:path";
 import { parseSqliteUtcMs } from "../sqlite-time.js";
+import { programOfNative } from "../runtime.js";
 
 export interface ProcessRow {
   pid: number;
@@ -92,7 +93,7 @@ export async function paneClaudeSessionIdArgument(
   const panePid = await deps.getPanePid(sessionTarget);
   if (!panePid) return { ok: false, reason: `no live pane pid for ${sessionTarget}` };
   const processes = await deps.listProcesses();
-  const claudePids = findDescendants(processes, panePid, commandBasenameIs("claude"));
+  const claudePids = findDescendants(processes, panePid, commandBasenameIs(programOfNative("claude-code")));
   if (claudePids.length === 0) return { ok: false, reason: `no claude process under the live pane of ${sessionTarget}` };
   const ids = new Set<string>();
   for (const pid of claudePids) {
@@ -155,7 +156,7 @@ export async function resolveIdentityVerifiedClaudeRecord(
   }
 
   const processes = await deps.listProcesses();
-  const claudePids = findDescendants(processes, panePid, commandBasenameIs("claude"));
+  const claudePids = findDescendants(processes, panePid, commandBasenameIs(programOfNative("claude-code")));
   if (claudePids.length === 0) {
     return { ok: false, reason: `no claude process under verified pane ${binding.tmuxPane}` };
   }

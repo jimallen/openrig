@@ -5,6 +5,7 @@ import { ProbeTimeoutError } from "./probe-timeout-error.js";
 import type { RuntimeVerification, RuntimeStatus } from "./bootstrap-types.js";
 import { HC_GENERATION, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcHello } from "./hc-protocol.js";
 import { HC_TESTED_VERSION, judgeHcVersion, parseHcVersionOutput } from "./hc-version.js";
+import { programOfNative } from "./runtime.js";
 
 // Which hc versions are accepted is one rule (adapters/hc-version.ts), shared with the core watch and the CLI.
 
@@ -124,7 +125,7 @@ export class RuntimeVerifier {
 
   /** Verify Claude Code: `claude --version`, fallback to `claude --help`. */
   async verifyClaude(): Promise<RuntimeVerification> {
-    const result = await this.verifyVersionOrHelp("claude", "claude-code");
+    const result = await this.verifyVersionOrHelp(programOfNative("claude-code"), "claude-code");
     this.persist(result);
     return result;
   }

@@ -1,4 +1,4 @@
-import { isNativeRuntime, type Vendor, vendorOf } from "./runtime.js";
+import { type Vendor, vendorForWake } from "./runtime.js";
 /**
  * L3b — resolve a seat[@generation] to a resume token for a wake, on the stores
  * that exist TODAY (ruling A): the `sessions` rows for the seat's session_name,
@@ -70,6 +70,6 @@ export function resolveWakeTarget(rows: WakeSessionRow[], input: WakeResolveInpu
     };
   }
 
-  const runtime: Vendor = isNativeRuntime(row.runtime) ? vendorOf(row.runtime) : "claude";
+  const runtime: Vendor = vendorForWake(row.runtime);
   return { resolved: true, token: row.resumeToken, runtime, sessionId: row.id };
 }

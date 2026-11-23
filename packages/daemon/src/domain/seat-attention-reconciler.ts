@@ -14,6 +14,7 @@ import { verifyClaudePaneProcess, verifyClaudePaneRuntime, verifyCodexPaneProces
 import { isShellForeground } from "./shell-classifier.js";
 import type { RigId } from "./rig-id.js";
 import { type SeatTerminalSurface } from "./seat-terminal.js";
+import { programOfNative } from "./runtime.js";
 
 type PaneIdentityTmux = Pick<SeatTerminalSurface, "listPanes" | "getPanePid" | "getPaneCommand">;
 type ProcessRow = NativeProcessRow;
@@ -141,7 +142,7 @@ export async function rebindAndVerifyPaneIdentity(input: {
   }
   const runtimeAmbiguous = input.runtime === "codex" || claudeProcessProof ? lineageMatch === null : runtimeMatch === "match" && (strictNativeLineage
     ? lineageMatch === null
-    : input.runtime === "claude-code" && !normalizedCommand.includes("claude"));
+    : input.runtime === "claude-code" && !normalizedCommand.includes(programOfNative("claude-code")));
   const unavailable = processTableUnavailable && pid !== null && runtimeMatch !== "mismatch" && runtimeAmbiguous;
   const verdict: SeatIdentityVerdict = unavailable ? {
     nodeId: input.nodeId, verdict: "process_table_unavailable", evidenceSource: "pane_process", reason: "process_table_unavailable",

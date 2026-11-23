@@ -3,7 +3,7 @@
 // switch composition + action recording) is seams C/D. Keeping this an interface lets the routes
 // register and honestly 503 until the production service is wired.
 
-import type { FourBlockReadModel, PrecheckResult } from "./provider-types.js";
+import type { FourBlockReadModel, PrecheckResult, ProviderKind } from "./provider-types.js";
 import type { UsageRefreshResult } from "./usage-windows.js";
 
 export interface ProviderPrecheckInput {
@@ -36,5 +36,5 @@ export interface ProviderService {
   /** Precheck-gated switch; returns an explicit business outcome (never a transport error). */
   switchAccount(input: ProviderSwitchInput): Promise<ProviderSwitchResult>;
   /** Slice 01: one bounded native read of the usage windows (coalesced); `disabled` while the switch is off. */
-  refreshUsage?(provider: "codex" | "claude"): Promise<UsageRefreshResult | { disabled: true } | { unavailable: true }>;
+  refreshUsage?(provider: ProviderKind): Promise<UsageRefreshResult | { disabled: true } | { unavailable: true }>;
 }

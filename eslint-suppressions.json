@@ -5231,7 +5231,7 @@
   },
   "packages/daemon/src/domain/restore-orchestrator.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 4
@@ -5752,7 +5752,7 @@
   },
   "packages/daemon/src/domain/types.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/daemon/src/domain/unreadable-row.ts": {

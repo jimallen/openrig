@@ -4,11 +4,12 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { ProviderKind } from "../src/domain/provider/provider-types.js";
 import {
-  isNativeRuntime, isPluginType, isRuntime, isVendor, NATIVE_RUNTIMES, nativeRuntimeOf, parseRuntime, PLUGIN_TYPES, programOf, RUNNER_RUNTIMES,
-  RUNTIME_PROGRAMS, RUNTIMES, SKILL_RUNTIMES, vendorOf, VENDORS,
+  isNativeRuntime, isPluginType, isRuntime, isVendor, NATIVE_RUNTIMES, nativeRuntimeOf, parseRuntime, PLUGIN_TYPES, pluginTypeExcludes, programOf, programOfNative, RUNNER_RUNTIMES,
+  RUNTIME_PROGRAMS, RUNTIMES, SKILL_RUNTIMES, vendorForWake, vendorOf, VENDORS,
   type NativeRuntime, type PluginType, type Runtime, type RuntimeHint, type SkillRuntime, type Vendor,
 } from "../src/domain/runtime.js";
 
@@ -23,6 +24,12 @@ const ALIAS = /\btype [A-Za-z]+ = "(claude-code|claude|codex)"/;
 const INLINE_UNION = /"claude-code" \| "codex"|"codex" \| "claude-code"/;
 const CONVERT_TO_VENDOR = /=== "claude-code" \? "claude"|=== "codex" \? "codex"/;
 const CONVERT_FROM_VENDOR = /=== "claude" \? "claude-code"/;
+// verify-qa2's F1: a runtime literal and the vendor/program spelling written on one line, a legacy fallback to "claude" after a native
+// check, and the Claude program compared by name: each is a conversion that bypasses runtime.ts, whatever its shape
+const BOTH_SPELLINGS = /"claude-code"/;
+const PAIRED_CODEX = /=== "codex"/;
+const WAKE_FALLBACK = /isNativeRuntime\(/;
+const PROGRAM_COMPARE = /executableName\([^)]*\) === "claude"|commandBasenameIs\("claude"\)|paneCommand === "claude"|\.includes\("(claude|codex)"\)/;
 
 describe("the Runtime value object", () => {
   it("is exactly the runtimes the daemon registers an adapter for (startup.ts runtimeAdapterMap)", () => {
@@ -65,6 +72,24 @@ describe("the Runtime value object", () => {
     // the two types overlap on "codex" alone: the equality bug is a type error now, not a silent false
     expectTypeOf<ProviderKind & NativeRuntime>().toEqualTypeOf<"codex">();
     expectTypeOf<ProviderKind>().not.toExtend<NativeRuntime>();
+  });
+
+  it("a native runtime's program and the wake vendor are named policies, not literals at the call", () => {
+    expect(NATIVE_RUNTIMES.map((runtime) => programOfNative(runtime))).toEqual(["claude", "codex"]);
+    expect(NATIVE_RUNTIMES.map((runtime) => programOf(runtime))).toEqual(NATIVE_RUNTIMES.map((runtime) => programOfNative(runtime)));
+    expect(["claude-code", "codex"].map((runtime) => vendorForWake(runtime))).toEqual(["claude", "codex"]);
+    // the legacy default: a seat whose runtime is not native, or not recorded, is woken as a Claude seat
+    for (const other of ["pi", "omp", "pda", "stub", "terminal", "claude", "gemini", null, undefined, 7]) expect(vendorForWake(other), String(other)).toBe("claude");
+  });
+
+  it("a plugin type for the other vendor's CLI excludes the resource, pinned against the expression it replaced", () => {
+    const old = (pluginType: unknown, runtime: unknown) => (pluginType === "codex" && runtime === "claude-code") || (pluginType === "claude" && runtime === "codex");
+    for (const pluginType of ["claude", "codex", "auto", undefined, null, "gemini", "claude-code"]) {
+      for (const runtime of [...RUNTIMES, undefined, null, "claude", "gemini"]) expect(pluginTypeExcludes(pluginType, runtime), `${String(pluginType)} on ${String(runtime)}`).toBe(old(pluginType, runtime));
+    }
+    expect(pluginTypeExcludes("codex", "claude-code")).toBe(true);
+    expect(pluginTypeExcludes("claude", "claude-code")).toBe(false);
+    expect(pluginTypeExcludes("auto", "codex")).toBe(false);
   });
 
   it("names the program each runtime launches, and none for a runtime with no program of its own", () => {
@@ -124,5 +149,115 @@ describe("no second spelling of the runtime outside runtime.ts (workspaces-pocg.
   it("no source converts between the runtime and vendor spellings by hand (it is vendorOf / nativeRuntimeOf)", () => {
     expect(hits(CONVERT_TO_VENDOR)).toEqual([]);
     expect(hits(CONVERT_FROM_VENDOR)).toEqual([]);
+  });
+  const lineHas = (...patterns: RegExp[]) => (line: string) => patterns.every((pattern) => pattern.test(line));
+  const hitsWhere = (test: (line: string) => boolean) => OUTSIDE.flatMap((file) => file.text.split("\n").flatMap((line, index) => (test(line) ? [`${file.path}:${index + 1}: ${line.trim().slice(0, 110)}`] : [])));
+  it("no line writes the runtime spelling and the vendor spelling together (the shape verify-qa2 found at four sites)", () => {
+    // a runtime literal ("claude-code") and the vendor spelling ("claude" in quotes, not part of "claude-code") on one line
+    const bothSpellings = lineHas(BOTH_SPELLINGS, /"claude"/);
+    expect(hitsWhere(bothSpellings)).toEqual([]);
+    // the Codex runtime tested on a line that also names the Claude program
+    expect(hitsWhere(lineHas(PAIRED_CODEX, /"claude"/))).toEqual([]);
+  });
+  it("no line falls back to a literal vendor after a native-runtime check (a named policy: vendorForWake)", () => {
+    expect(hitsWhere(lineHas(WAKE_FALLBACK, /: "claude"|\?\? "claude"/))).toEqual([]);
+  });
+  it("no source compares a process name to the program of a runtime as a literal (it is programOfNative)", () => {
+    expect(hitsWhere((line) => PROGRAM_COMPARE.test(line) && /"claude"|"codex"/.test(line))).toEqual([]);
+  });
+  // CoS ruling on verify-qa2's F1: ANY use of the vendor spelling ("claude") outside runtime.ts is either named here with its reason or it fails.
+  // Every site left is a typed value: a provider id (ProviderKind = Vendor), a plugin type (PluginType = Vendor | "auto"), or a vendor key of a
+  // file format; none converts a Runtime. A new site, in any form, fails this row until it is pinned with a reason (or routed through runtime.ts).
+  const TYPED_VENDOR_SITES: Record<string, { lines: number; why: string }> = {
+    "adapters/claude-code-adapter.ts": { lines: 1, why: "pluginType === \"claude\": a typed PluginType compared (the explicit override)" },
+    "adapters/codex-runtime-adapter.ts": { lines: 1, why: "pluginType === \"claude\": a typed PluginType compared (the explicit override)" },
+    "adapters/vendored-plugin-folders.ts": { lines: 1, why: "the manifest directory of each vendor's plugin format: a file-format table keyed by vendor" },
+    "domain/permission-drift-observer.ts": { lines: 1, why: "execFile(\"claude\", [\"--help\"]): the Claude program probe; the OF-250/252 spawn census and the remote-control enumeration guard pin this site by its literal" },
+    "domain/plugin-discovery-service.ts": { lines: 3, why: "Vendor values built while reading a Claude plugin manifest: typed PluginRuntime" },
+    "domain/provider/claude-usage-windows.ts": { lines: 3, why: "provider: \"claude\" on the Claude usage signals: a typed ProviderKind" },
+    "domain/provider/host-usage-rollup.ts": { lines: 2, why: "a typed ProviderKind compared and set in the usage rollup" },
+    "domain/provider/provider-collect.ts": { lines: 2, why: "a typed ProviderKind compared when collecting signals" },
+    "domain/provider/provider-policy.ts": { lines: 1, why: "targetProvider === \"claude\": a typed ProviderKind compared" },
+    "domain/provider/provider-seat-accounts.ts": { lines: 1, why: "row.provider !== \"claude\": a typed ProviderKind compared" },
+    "domain/provider/provider-service-impl.ts": { lines: 1, why: "provider === \"claude\": a typed ProviderKind compared" },
+    "domain/provider/provider-signals.ts": { lines: 5, why: "a typed ProviderKind set and compared when pooling signals" },
+    "domain/system-world.ts": { lines: 3, why: "the world file's profiles keys, claude and codex (the allowed-key list and the lookup): a file format keyed by vendor" },
+  };
+  // The hits are read from the TypeScript AST, never from a quote-shaped regex (verify-qa2, third review: a single-quoted or a template literal
+  // passed a "claude" regex). Every string value is looked at: StringLiteral, NoSubstitutionTemplateLiteral, and the head, middle and tail of a
+  // template; comments are not nodes, so they never match. A value is the vendor spelling when it is exactly claude, or a template part holds claude
+  // as the whole of one chunk of a template (`claude${x}`, `${a}claude${b}`); prose and command lines that merely mention the program in a longer
+  // template chunk ("claude --resume", "no claude process") are messages, not values compared or returned, and the spawn censuses pin the commands.
+  type VendorHit = { file: string; line: number; form: string; text: string };
+  const vendorFormOf = (node: ts.Node): string => {
+    const parent = node.parent;
+    if (ts.isBinaryExpression(parent) && [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken].includes(parent.operatorToken.kind)) return "compared";
+    if (ts.isCallExpression(parent) && ts.isPropertyAccessExpression(parent.expression) && ["includes", "has"].includes(parent.expression.name.text)) return "compared";
+    if (ts.isCaseClause(parent)) return "compared";
+    if (ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent) || ts.isVariableDeclaration(parent)) return "property value";
+    if (ts.isArrayLiteralExpression(parent)) return "table or list member";
+    if (ts.isCallExpression(parent) || ts.isNewExpression(parent)) return "pushed or passed";
+    if (ts.isElementAccessExpression(parent)) return "property key";
+    if (ts.isReturnStatement(parent) || ts.isConditionalExpression(parent) || ts.isArrowFunction(parent)) return "returned";
+    if (ts.isTemplateSpan(parent) || ts.isTemplateExpression(parent)) return "template";
+    return "other";
+  };
+  const vendorHitsIn = (path: string, text: string): VendorHit[] => {
+    const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const found: VendorHit[] = [];
+    const visit = (node: ts.Node): void => {
+      const isTemplatePart = ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node);
+      const isValue = ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
+      if ((isValue && node.text === "claude") || (isTemplatePart && node.text === "claude")) {
+        const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line;
+        found.push({ file: path, line: line + 1, form: isTemplatePart ? "template" : vendorFormOf(node), text: text.split("\n")[line]!.trim() });
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    return found;
+  };
+  const claudeHits = () => OUTSIDE.flatMap((file) => vendorHitsIn(file.path, file.text));
+  it("the vendor spelling \"claude\" outside runtime.ts is only at the pinned typed sites (any string form, read from the AST; a new site fails until it is pinned or routed)", () => {
+    const counts: Record<string, number> = {};
+    for (const hit of claudeHits()) counts[hit.file] = (counts[hit.file] ?? 0) + 1;
+    expect(counts).toEqual(Object.fromEntries(Object.entries(TYPED_VENDOR_SITES).map(([file, site]) => [file, site.lines])));
+    expect(Object.values(TYPED_VENDOR_SITES).every((site) => site.why.length > 30), "each pinned site says why it is typed").toBe(true);
+  });
+  it("every site found is one of the known forms (positive control per form; nothing is left unclassified)", () => {
+    const KNOWN = ["compared", "property value", "table or list member", "pushed or passed", "property key"];
+    const sample: Record<string, string> = {
+      "compared": 'if (provider === "claude") {}', "property value": 'const a = { provider: "claude" };',
+      "table or list member": 'const MANIFESTS = [["claude", ".claude-plugin/plugin.json"]];', "pushed or passed": 'if (hasClaude) runtimes.push("claude");', "property key": 'const x = profiles["claude"];',
+    };
+    for (const form of KNOWN) expect(vendorHitsIn("sample.ts", sample[form]!).map((hit) => hit.form), `the ${form} form is found in its sample`).toEqual([form]);
+    const unclassified = claudeHits().filter((hit) => !KNOWN.includes(hit.form));
+    expect(unclassified, "a use of the spelling in a form this census does not know").toEqual([]);
+    const seen = new Set(claudeHits().map((hit) => hit.form));
+    expect([...seen].sort(), "each form the census claims is one it actually finds").toEqual([...KNOWN].sort());
+  });
+  it("every string form of the spelling is found, and nothing that only looks like it (controls: single quote, double quote, template, and the clean cases)", () => {
+    const forms: Array<[string, string]> = [
+      ["double quoted", 'export const a = "claude";'], ["single quoted", "export const a = 'claude';"], ["template, no substitution", "export const a = `claude`;"],
+      ["template head", "export const a = `claude${x}`;"], ["template tail", "export const a = `${x}claude`;"], ["template middle", "export const a = `${x}claude${y}`;"],
+      ["returned, single quoted", "export function f() { return 'claude'; }"], ["compared, single quoted", "export const g = (v: string) => v === 'claude';"],
+    ];
+    for (const [name, text] of forms) expect(vendorHitsIn("control.ts", text).length, name).toBeGreaterThan(0);
+    const clean: Array<[string, string]> = [
+      ["the runtime spelling", 'export const a = "claude-code";'], ["a comment", '// "claude" and \'claude\' here\nexport const a = 1;'], ["a block comment", "/* `claude` */ export const a = 1;"],
+      ["a longer string", 'export const a = "claude --help";'], ["prose in a template", "export const a = `no claude process under ${x}`;"], ["a command line in a template", "export const a = `${p}claude --resume ${t}`;"], ["a path", "export const a = `${home}/.claude/settings.json`;"], ["an identifier", "export const claude = 1;"],
+    ];
+    for (const [name, text] of clean) expect(vendorHitsIn("control.ts", text), name).toEqual([]);
+  });
+  it("each of those predicates matches the shapes verify-qa2 named, and not the clean forms (positive and negative control)", () => {
+    const wake = lineHas(WAKE_FALLBACK, /: "claude"|\?\? "claude"/);
+    expect(wake('const runtime: Vendor = isNativeRuntime(row.runtime) ? vendorOf(row.runtime) : "claude";')).toBe(true);
+    expect(lineHas(BOTH_SPELLINGS, /"claude"/)('        "claude-code": ["claude", "node"],')).toBe(true);
+    expect(lineHas(PAIRED_CODEX, /"claude"/)('  if (expectedRuntime === "codex" && cmd.includes("claude")) return "mismatch";')).toBe(true);
+    expect(PROGRAM_COMPARE.test('  return runtime === "codex" ? names.includes("codex") : names.includes("claude");')).toBe(true);
+    expect(PROGRAM_COMPARE.test('  if (executableName(token) === "claude") return true;')).toBe(true);
+    for (const clean of ['const runtime: Vendor = vendorForWake(row.runtime);', '        "claude-code": [programOfNative("claude-code"), "node"],', '  if (names.includes(programOfNative(runtime))) return true;', '  if (executableName(token) === programOfNative("claude-code")) return true;']) {
+      expect(wake(clean) || lineHas(BOTH_SPELLINGS, /"claude"/)(clean) || lineHas(PAIRED_CODEX, /"claude"/)(clean) || PROGRAM_COMPARE.test(clean) && /"claude"|"codex"/.test(clean), clean).toBe(false);
+    }
   });
 });

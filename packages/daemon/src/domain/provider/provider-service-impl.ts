@@ -27,7 +27,7 @@ import type {
   ProviderSwitchInput,
   ProviderSwitchResult,
 } from "./provider-service.js";
-import type { ClaudeHomeLogin, FourBlockReadModel, PrecheckResult, ProviderSignal } from "./provider-types.js";
+import type { ClaudeHomeLogin, FourBlockReadModel, PrecheckResult, ProviderKind, ProviderSignal } from "./provider-types.js";
 import type { RigId } from "../rig-id.js";
 
 export interface ProviderServiceImplDeps {
@@ -111,7 +111,7 @@ export class ProviderServiceImpl implements ProviderService {
     return { ...model, usage: allUsage, seatAccounts };
   }
 
-  async refreshUsage(provider: "codex" | "claude"): Promise<UsageRefreshResult | { disabled: true } | { unavailable: true }> {
+  async refreshUsage(provider: ProviderKind): Promise<UsageRefreshResult | { disabled: true } | { unavailable: true }> {
     if (!this.usageWindowsEnabled()) return { disabled: true };
     if (provider === "claude") {
       // Each seat-owned Claude home's login too, one bounded read per distinct home, after the daemon's own.

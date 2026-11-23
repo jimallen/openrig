@@ -25,6 +25,7 @@ import { composeNamedProfile, composeProfile, ProfileComposeError, type ComposeI
 import { isSeatRecapAddress, makeProfileReadFile, sourceKindForAddress, SourceResolutionError, type ProfileSourceRoots, type SourceReadRecord } from "../domain/context-packs/profile-source-resolver.js";
 import { AddressResolutionError, parseAddress, resolveAddress } from "../domain/markdown-address.js";
 import { openSettingsStore } from "../adapters/node-settings-file.js";
+import { isVendor } from "../domain/runtime.js";
 
 interface ComposeBody {
   outRef?: string;
@@ -339,7 +340,7 @@ export function contextPacksRoutes(): Hono {
       return c.json({ error: "invalid_situation", message: `situation must be fresh | handover | post-compaction (got: ${situation ?? "(missing)"})` }, 400);
     }
     const runtime = c.req.query("runtime");
-    if (runtime !== "claude" && runtime !== "codex") {
+    if (!isVendor(runtime)) {
       return c.json({ error: "invalid_runtime", message: `runtime must be claude | codex (got: ${runtime ?? "(missing)"})` }, 400);
     }
     const budgetRaw = c.req.query("budget");

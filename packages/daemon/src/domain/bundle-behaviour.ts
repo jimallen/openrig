@@ -7,6 +7,7 @@ import { resolveConcreteHint } from "./runtime-adapter.js";
 import type { AgentSpec, StartupBlock } from "./types.js";
 import { normalizePreconditionsBlock } from "./bundle-types.js";
 import { qualifyLogicalId } from "./logical-id.js";
+import { pluginTypeExcludes } from "./runtime.js";
 
 type ObjectValue = Record<string, unknown>;
 type SourceRef = { path: string; field?: string };
@@ -269,7 +270,7 @@ export function describeBundleBehaviour(input: DescribeBundleInput): BundleBehav
               const { owner, resource } = candidates[0]!;
               if ("runtime" in resource && resource.runtime !== runtime) continue;
               if (category === "plugins" && "pluginType" in resource &&
-                ((resource.pluginType === "codex" && runtime === "claude-code") || (resource.pluginType === "claude" && runtime === "codex"))) continue;
+                pluginTypeExcludes(resource.pluginType, runtime)) continue;
               const ref = "source" in resource ? resource.source.path : resource.path;
               const fact = fileFact(seat, category, ref, owner.dir, [{ path: owner.file, field: `resources.${category}.${resource.id}` }]);
               if (category === "plugins" || category === "runtimeResources") {

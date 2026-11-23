@@ -17,7 +17,7 @@ import { partId, pastesWhole, splitLongMessage } from "../domain/seat-messaging/
 import { PREVIOUS_OCCUPANT_LABEL } from "../domain/seat-messaging/message-label.js";
 import type { LastHop, LastHopResult, MessageId, SeatMessage } from "../domain/seat-messaging/ports.js";
 import type { GuardTarget } from "../domain/seat-delivery-guard.js";
-import type { NativeRuntime, SkillRuntime } from "../domain/runtime.js";
+import { programOfNative, type NativeRuntime, type SkillRuntime } from "../domain/runtime.js";
 
 export interface HopRows {
   nonceOf(id: MessageId): string | null;
@@ -170,7 +170,8 @@ export interface ForegroundProgram { readonly name: string; readonly argv0: stri
 function isAgentProgram(program: ForegroundProgram, runtime: NativeRuntime): boolean {
   const names = [program.name, program.argv0].map((name) => name.replace(/^-/, "").split("/").pop() ?? "");
   // Claude's binary can show as a bare version (`2.1.303`, measured on Sparky).
-  return runtime === "codex" ? names.includes("codex") : names.includes("claude") || names.some((name) => /^\d+\.\d+\.\d+$/.test(name));
+  if (names.includes(programOfNative(runtime))) return true;
+  return runtime === "claude-code" && names.some((name) => /^\d+\.\d+\.\d+$/.test(name));
 }
 
 /** Is the terminal's foreground this seat's agent, by what hc reports? Answered from real seats (hc 0.1.15 and 0.1.16, Sparky and Mac):
