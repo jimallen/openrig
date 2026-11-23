@@ -1,7 +1,7 @@
 import { partId } from "./long-message.js";
 import { PREVIOUS_OCCUPANT_LABEL } from "./message-label.js";
 import { messageId, type GateLookup, type LastHopResult, type MessageId, type SeatGate, type SeatMessage } from "./ports.js";
-import { MESSAGE_LANES, type MessageAcceptInput, type MessageOutcome, type MessageStore, type StoredMessage } from "./message-store.js";
+import { MESSAGE_LANES, type MessageAcceptInput, type MessageOutcome, type SeatMessages, type StoredMessage } from "./message-store.js";
 import type { HeldMessages, MessageObligations, SeatDirectory, SeatMessagingPorts, SenderReturn } from "./pump-ports.js";
 
 /**
@@ -24,7 +24,7 @@ const AWAIT_POLL_MS = 100;
 export interface MessagePumpTiming { tickMs: number; pauseRecheckMs: number; backoffMs: readonly number[] }
 
 export interface MessagePumpDeps {
-  store: MessageStore;
+  store: SeatMessages;
   ports: SeatMessagingPorts;
   directory: SeatDirectory;
   held: HeldMessages;

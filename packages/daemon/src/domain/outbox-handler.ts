@@ -266,6 +266,155 @@ function newOutboxId(): string {
   return `outbox-${ts}-${hex}`;
 }
 
+/** One page of the guard's held messages for a node, with the rig-wide ids of held rows whose binding cannot be read. */
+export interface HeldMessagesPage {
+  items: OutboxEntry[];
+  total: number;
+  limit: number;
+  offset: number;
+  truncated: boolean;
+  unreadableHeld: string[];
+}
+
+/**
+ * workspaces-pocg.9 U11a-1: what the daemon asks of the outbox's custody lifecycle (`delivery_state`), in the domain's words. Consumers that can
+ * hold a port hold THIS, not the class: the class below is its SQLite implementation until the unit that moves it into an adapter (U11a-3, after the
+ * orchestrator chain is injected). Every method is one atomic question; `retain` reads, decides and writes inside its own transaction.
+ */
+export interface OutboxCustody {
+  /** TRANSITIONAL (build-arch 03:33Z): true when this custody writes on the given database connection. The queue repository refuses an outbox on another
+   *  connection, because a wake intent must commit INSIDE a close's transaction. Deleted with the guards by U12d. */
+  sharesConnectionWith(handle: object): boolean;
+  record(input: OutboxRecordInput): OutboxEntry;
+  /**
+   * One more attempt at a message whose row exists. The attempt is counted, and a row the last attempt left `failed` is open again, so
+   * this attempt's outcome can settle it. A row a native sweep failed over is not reopened: its tmux copy is in flight and
+   * `settleFallback` owns it. A settled row keeps its state. A Command never gets a message state: the enforcer owns its retry.
+   */
+  beginAttempt(outboxId: string): void;
+  /** A committed wake row's attempt: counted only. The drain owns the row, so it takes no message state. */
+  countAttempt(outboxId: string): void;
+  /** The row is no longer the pump's to carry: today's paths settled it, or a native sweep owns it. `received` is never set here. */
+  closeMessageState(outboxId: string): void;
+  /** A native claim released with nothing written leaves an adopted row `sending` with no label. A message row not owned by a drain
+   *  goes back to `pending`: the tmux attempt that follows settles it, and a crash before that leaves it open, not claimed. */
+  returnToPending(outboxId: string): void;
+  /** Retention shares the existing outbox ID. Committed wakes preserve each member,
+   * even if guard activation happened after staging and quota is now exhausted. */
+  retain(input: OutboxRecordInput & { outboxId: string }, binding: NonNullable<OutboxEntry["guardBinding"]>, precommitted?: boolean): OutboxEntry;
+  assertRetentionCapacity(nodeId: string, body: string): void;
+  /** OF-168: a retained message whose guard binding is not JSON (it names no seat; it counts toward every seat's quota). */
+  isUnreadableHeld(outboxId: string): boolean;
+  /** OF-179 F2: retiring leaves the outcome label as retain() wrote it (tmux / retained): the label records the delivery
+   *  attempt, and the retired_* columns record the operator's act. Nothing is sent, so there is no new path to record. */
+  retire(outboxId: string, actor: string, reason: string): OutboxEntry;
+  heldForNode(nodeId: string, limit?: number, offset?: number): HeldMessagesPage;
+  markDelivered(outboxId: string, label?: OutboxOutcomeLabel): OutboxEntry;
+  /** Claims a pending row, or a wake row the drain already moved to `sending`, for a native write. False when the row
+   *  is in any other state, already native, or the database lacks migration 118. */
+  claimNative(outboxId: string, nonce: string, writtenAt: string, transcriptPath?: string | null): boolean;
+  /** Review F2: whether a row is a native write still awaiting its ack (a repeat of its id coalesces onto it). */
+  isNativePending(outboxId: string): boolean;
+  /** Review F2: the next free per-attempt id for a repeat of a settled id: `<id>.r<n>`. */
+  nextAttemptId(outboxId: string): string;
+  /** Nothing was written: a row this send created is removed (the tmux path records its own); an adopted row returns
+   *  to `sending`, unlabelled, for the caller's tmux path. */
+  releaseNativeClaim(outboxId: string, created: boolean): void;
+  /** The receiver's UserPromptSubmit echoed the row's marker (id, nonce, at the row's destination seat). Outcomes:
+   *  - `acked`: the row was awaiting this ack and is now delivered (native_hook_delivered); or it was settled without a
+   *    delivery (indeterminate after the hard deadline or a partial write: review F1; failed after a fallback that did not
+   *    land), so this late copy IS the delivery; or the same prompt's hook ran again (same prompt id): one delivery;
+   *  - `already_delivered`: the row was delivered by an earlier prompt, or failed over with its tmux copy in flight, so
+   *    this copy is a duplicate and the hook blocks it (R4 blocks only these);
+   *  - `no_match`: nothing here (wrong nonce or seat, unknown row, or a database without migration 118). */
+  ackNative(outboxId: string, nonce: string, destinationSession: string, promptId?: string | null): "acked" | "already_delivered" | "no_match";
+  /** Settles a native row the sweeper or a partial write decided; only a row still awaiting its ack moves. */
+  settleNative(outboxId: string, state: "delivered" | "failed" | "indeterminate", label: OutboxOutcomeLabel): boolean;
+  /** Records the tmux fallback's own outcome on a native row the sweeper failed over (native / native_unconfirmed). */
+  settleFallback(outboxId: string, state: "delivered" | "failed" | "indeterminate" | "retained", label: OutboxOutcomeLabel): boolean;
+  /** Native rows still awaiting their ack, oldest first. Within one write time the order is staging order (OF-190): a
+   *  coalesced wake group is written in that order, so a tmux resend rebuilt from these rows reads the same. The outbox id
+   *  is no order ("blocker-10" sorts before "blocker-9"). */
+  listNativePending(): OutboxEntry[];
+  /** OF-190: the entries in the order they were staged (insertion order, the table's rowid), the one order a wake group is
+   *  written in and can be rebuilt in. */
+  inStagingOrder(entries: OutboxEntry[]): OutboxEntry[];
+  /** hc cutover: rows left `indeterminate` because the core may still deliver them (`waiting_on_person`) or the reply was
+   *  lost (`outcome_unknown`), oldest first. Their `ackDetail` is the pending record. Also the claims a crashed daemon left
+   *  on an hc host (`crash_reconciled`, labelled `hc` by reconcileAbandonedSending), which carry no record: the text may
+   *  or may not have landed, nothing can verify it, and without them here the crash left no trace in `rig health`.
+   *  Empty before migration 117. */
+  listHcUnsettled(limit?: number): OutboxEntry[];
+  /** The rows the sweep can settle by reading (`waiting_on_person`, `outcome_unknown`), oldest first, a window of `limit` after `offset`.
+   *  Not the rows nothing can settle (`crash_reconciled`, `send_gone`): they would sit at the head of a plain oldest-first list and
+   *  starve every newer row. The sweep walks the window along the list pass by pass, so rows that never settle cannot hide a new one. */
+  listHcSweepable(limit?: number, offset?: number): OutboxEntry[];
+  /**
+   * The operator's close of an unsettled hc send, for a seat with no token to settle it by (a plain terminal), or any row the
+   * evidence cannot settle: the person has looked at the seat (rig capture) and decided. The row leaves the unsettled list as
+   * `retired`, with who, when and why recorded in the retired_* columns and its label and pending record kept as evidence.
+   * It asserts nothing about delivery and never sends or queues a resend.
+   *
+   * Refused, with the row untouched: a row that is not an unsettled hc send (already delivered, failed, retired by another
+   * verb, or another transport's), a row that names another seat than the one given, and a row not yet past the escalation
+   * age (the sweep may still settle it, and the health notice has not named it yet). Closing a row twice is the same answer.
+   */
+  retireHcUnsettled(outboxId: string, seat: string, actor: string, reason: string, nowMs?: number): OutboxEntry;
+  /** Settles one of those rows once the evidence is in: delivered, or failed because the send is proved gone (the only
+   *  state a retry may follow). Only a row still waiting moves; a second settle finds nothing. */
+  settleHcUnsettled(outboxId: string, state: "delivered" | "failed", label: OutboxOutcomeLabel): boolean;
+  /** The sweep proved a waiting row's send lost. Only a row still waiting moves; it stays `indeterminate` (see `send_gone`). */
+  markHcSendGone(outboxId: string): boolean;
+  /** Labels a row another writer has just settled (the queue's superseded wake). No-op before migration 117. */
+  labelOutcome(outboxId: string, label: OutboxOutcomeLabel): void;
+  markFailed(outboxId: string, label?: OutboxOutcomeLabel): OutboxEntry;
+  /**
+   * W1 (transactional closure): record an AMBIGUOUS delivery outcome — the send
+   * landed but its render could not be confirmed (transport res.ok && !verified).
+   * Same compare-and-set shape as markFailed/markDelivered (guards on 'pending'),
+   * so it is idempotent and NEVER clobbers a row that already resolved. An
+   * indeterminate row is terminal-by-CAS: it is never silently promoted to
+   * delivered nor demoted to failed by the drain.
+   */
+  markIndeterminate(outboxId: string, label?: OutboxOutcomeLabel): OutboxEntry;
+  /**
+   * MF3: atomically CLAIM a pending wake intent for delivery (pending→sending)
+   * BEFORE the external send. Returns true iff this caller won the claim. An
+   * overlapping drainer's claim finds the row no longer `pending` and returns
+   * false, so exactly one caller performs the external send.
+   */
+  claimForDelivery(outboxId: string): boolean;
+  /**
+   * MF3: finalize a CLAIMED wake intent (sending→delivered|indeterminate|failed)
+   * after its external send resolved. CAS-guarded on `sending` so it only ever
+   * finalizes a row this drainer claimed. `delivered_at` is stamped only for a
+   * confirmed delivery.
+   */
+  finalizeDelivery(outboxId: string, state: "delivered" | "indeterminate" | "failed" | "retained", label?: OutboxOutcomeLabel): OutboxEntry;
+  getById(outboxId: string): OutboxEntry | null;
+  listForSender(senderSession: string, limit?: number): OutboxEntry[];
+  /**
+   * W1 (transactional closure): list still-`pending` rows whose outbox_id begins
+   * with `idPrefix`, oldest first. The drain uses this to recover intents a crash
+   * left committed-but-undelivered. `idPrefix` is a trusted compile-time constant
+   * (e.g. "wake-intent-") with no LIKE wildcards. Oldest-first + bounded `limit`
+   * so a caller can page and terminate on a served short batch (never a silent cap).
+   * `offset` (OF-136): a caller that leaves some pending rows in place on purpose (the drain skips damaged intents) pages past
+   * them, so they cannot fill the head of every batch and starve the intents behind them.
+   */
+  listPending(idPrefix: string, limit?: number, offset?: number): OutboxEntry[];
+  /**
+   * BLOCKING 1 (guard re-seal): at a process/recovery boundary, atomically
+   * reconcile ABANDONED claims — rows a crashed process left in the transient
+   * `sending` state — to `indeterminate` WITHOUT re-sending. A `sending` row is
+   * ambiguous (the external send may or may not have landed after the claim), so
+   * it records `indeterminate`, never a forever-transient claim and never a blind
+   * re-send. EXACT-CASE prefix, matching the executable selector. Returns the
+   * count reconciled.
+   */
+  reconcileAbandonedSending(idPrefix: string, path?: "tmux" | "hc"): number;
+}
+
 /**
  * Sender-side outbox. Symmetric to InboxHandler. Records what a sender
  * dispatched independent of receiver behavior. Idempotent on outbox_id.
@@ -273,7 +422,7 @@ function newOutboxId(): string {
  * No event-bus events emitted in Phase A — outbox is pure audit. If a future
  * phase wants delivery-tracking events, add them through this surface.
  */
-export class OutboxHandler {
+export class OutboxHandler implements OutboxCustody {
   readonly db: Database.Database;
   /** P21 §4: detected once — a curated-migration test DB (or a pre-067 daemon) may lack the
    *  era-stamp column, so the writer degrades (omits it) instead of throwing. */
@@ -293,6 +442,9 @@ export class OutboxHandler {
       this.db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>
     ).some((col) => col.name === "message_id");
   }
+
+  /** TRANSITIONAL: the same-connection question the queue repository asks (see OutboxCustody.sharesConnectionWith). */
+  sharesConnectionWith(handle: object): boolean { return handle === this.db; }
 
   /** The SET fragment and its values for an outcome label; empty when the database predates migration 117 or no label
    *  was given (the row then settles unlabelled, as before). */
@@ -487,7 +639,7 @@ export class OutboxHandler {
     return this.getByIdOrThrow(outboxId);
   }
 
-  heldForNode(nodeId: NodeId, limit = 100, offset = 0) {
+  heldForNode(nodeId: NodeId, limit = 100, offset = 0): HeldMessagesPage {
     if (!Number.isInteger(limit) || limit < 1 || limit > 1000 || !Number.isInteger(offset) || offset < 0) {
       throw new OutboxHandlerError("invalid_pagination", "Use limit 1–1000 and a nonnegative offset.");
     }

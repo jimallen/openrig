@@ -50,8 +50,8 @@ function fixture(operatorSeat = "") {
   tmux.deliveryGuard = guard;
   const outbox = new OutboxHandler(db);
   const setup = createTestApp(db, { tmux });
-  const app = createApp({ ...setup, outboxHandler: outbox, settingsStore: settingsWith(operatorSeat) });
   const store = new MessageStore(db);
+  const app = createApp({ ...setup, outboxHandler: outbox, seatMessages: store, settingsStore: settingsWith(operatorSeat) });
   const send = (path: string, session: string | null, body?: unknown) => app.request(path, {
     method: "POST",
     headers: { "content-type": "application/json", ...(session ? { "x-openrig-session": session } : {}) },
@@ -147,7 +147,9 @@ describe("workspaces-ulss: a re-delivery is known by the provenance the carry pa
     const store = fs.readFileSync(nodePath.join(src, "domain/seat-messaging/message-store.ts"), "utf8");
     const writes = store.split("\n").filter((line) => /message_redelivery_of\s*=/.test(line));
     expect(writes).toHaveLength(1);
-    const carry = store.slice(store.indexOf("  handOverFromRetiringOccupant("), store.indexOf("  countTakenSince("));
+    // the class, not the SeatMessages port declared above it (workspaces-pocg.9 U11a-1): the writer is the class's statement
+    const cls = store.indexOf("export class MessageStore");
+    const carry = store.slice(store.indexOf("  handOverFromRetiringOccupant(", cls), store.indexOf("  countTakenSince(", cls));
     expect(carry).toContain(writes[0]!.trim());
   });
 

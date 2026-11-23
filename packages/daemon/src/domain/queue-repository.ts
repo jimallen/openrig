@@ -8,7 +8,7 @@ import { loadHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } fro
 import { resolveExternal } from "./gateway/external-admission.js";
 import type { PersistedEvent } from "./types.js";
 import { QueueTransitionLog, type OwnerNotificationLevel, type QueueTransition, type RecentQueueTransitionScope } from "./queue-transition-log.js";
-import { WAKE_INTENT_PREFIX, labelForTmuxSend, type OutboxHandler, type OutboxOutcomeLabel, type SeatMessageClass } from "./outbox-handler.js";
+import { WAKE_INTENT_PREFIX, labelForTmuxSend, type OutboxCustody, type OutboxOutcomeLabel, type SeatMessageClass } from "./outbox-handler.js";
 import { derivePickup, type PickupReceipt } from "./queue-pickup.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import type { MessageHandOff } from "./seat-messaging/hand-off.js";
@@ -787,7 +787,7 @@ export class QueueRepository {
    *   • {@link deliverWakeForSuccessor} — and only it — falls back to the pre-W1
    *     best-effort {@link maybeNudge} when no store is attached (P34 made that
    *     fallback real code rather than a promise in a comment). */
-  private outbox: OutboxHandler | undefined;
+  private outbox: OutboxCustody | undefined;
   private resolveOccupantGeneration?: (sessionName: string) => string | null;
   private readonly wakeRepo: QueueWakeRepository;
   private watchdogJobsRepo: WatchdogJobsRepository | undefined;
@@ -949,12 +949,12 @@ export class QueueRepository {
    * attached, handoff / handoff-and-complete stage an outbox intent row inside
    * their terminal transaction, so the close and its wake intent are one commit.
    */
-  attachOutbox(outbox: OutboxHandler): void {
+  attachOutbox(outbox: OutboxCustody): void {
     // MF2: the wake intent must commit INSIDE the terminal transaction, which is
     // only true when the outbox writes on the SAME connection. An outbox backed by
     // a different DB would let the intent survive a rolled-back close (or vice
     // versa) — "neither one act nor none". Reject a split-DB outbox at wire time.
-    if (outbox.db !== this.db) {
+    if (!outbox.sharesConnectionWith(this.db)) {
       throw new QueueRepositoryError(
         "outbox_db_mismatch",
         "attachOutbox requires an OutboxHandler bound to the SAME database connection as the queue repository — a split DB breaks the atomic close+intent seam",

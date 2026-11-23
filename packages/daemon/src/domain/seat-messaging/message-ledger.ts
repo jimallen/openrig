@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import {
-  isUnconfirmedHcSend, labelForTmuxSend, OutboxHandler, SEAT_MESSAGE_ID_PREFIX,
+  isUnconfirmedHcSend, labelForTmuxSend, type OutboxCustody, SEAT_MESSAGE_ID_PREFIX,
   type OutboxDeliveryPath, type SeatMessageClass, type SeatMessageLane,
 } from "../outbox-handler.js";
 import { defaultLane } from "./message-store.js";
@@ -53,11 +53,11 @@ export interface AttemptResult {
 }
 
 export class MessageLedger {
-  private readonly outbox: OutboxHandler;
+  private readonly outbox: OutboxCustody;
   private readonly hasTable: boolean;
 
-  constructor(private readonly db: Database.Database) {
-    this.outbox = new OutboxHandler(db);
+  constructor(private readonly db: Database.Database, outbox: OutboxCustody) {
+    this.outbox = outbox;
     this.hasTable = (db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name?: string }>).some((col) => col.name === "outbox_id");
   }
 

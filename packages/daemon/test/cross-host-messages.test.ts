@@ -4,6 +4,7 @@
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
+import { createMiddleware } from "hono/factory";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -86,6 +87,8 @@ function side(opts: { gated: boolean; pumpOff?: boolean; far?: FarDaemons; sende
   const transport = new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, tmuxAdapter, sleep: async () => undefined });
   const app = new Hono();
   app.use("*", async (c, next) => { c.set("sessionTransport" as never, transport as never); c.set("outboxHandler" as never, new OutboxHandler(db) as never); await next(); });
+  // typed variable, so the lane port adds no cast to this file
+  app.use("*", createMiddleware<{ Variables: { seatMessages: MessageStore } }>(async (c, next) => { c.set("seatMessages", store); await next(); }));
   app.get("/healthz", (c) => c.json({ status: "ok", ...(transport.messageHandOff ? { messaging: 1 } : {}) }));
   app.route("/api/messages", messageRoutes({ bearerToken: null, far: opts.far, hosts: opts.hosts }));
   return { db, app, store, hopCalls, pump, seen };

@@ -271,7 +271,7 @@ describe("a wake on a seat the pump serves", () => {
       store.accept({ id: messageId("content-1"), seat: SEAT, sender: "relay@hr", body: "text", auditPointer: src.qitemId, messageClass: "content" });
       expect(repo.pumpedWake(src.qitemId)).toBeNull();
       const other = await repo.create({ sourceSession: "relay@hr", destinationSession: PLAIN, body: "y", nudge: false });
-      new MessageLedger(db).accept({ id: "ledger-1", seat: PLAIN, sender: "relay@hr", body: "text", identityProvenance: "transport:v1", auditPointer: other.qitemId, messageClass: "nudge" });
+      new MessageLedger(db, new OutboxHandler(db)).accept({ id: "ledger-1", seat: PLAIN, sender: "relay@hr", body: "text", identityProvenance: "transport:v1", auditPointer: other.qitemId, messageClass: "nudge" });
       expect(row("ledger-1").message_state).toBe("accepted");
       expect(repo.pumpedWake(other.qitemId)).toBeNull();
     });

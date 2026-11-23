@@ -33,7 +33,7 @@ function fixture(operatorSeat = "") {
   const setup = createTestApp(db, { tmux });
   // workspace.operator_seat_name is the one setting the route reads; a stub answers it so no config file is touched.
   const settingsStore = { resolveOne: () => ({ value: operatorSeat }) };
-  const app = createApp({ ...setup, outboxHandler: outbox, settingsStore } as never);
+  const app = createApp({ ...setup, outboxHandler: outbox, seatMessages: new MessageStore(db), settingsStore } as never);
   const send = (method: "GET" | "POST", path: string, session: string | null, body?: unknown) => app.request(path, {
     method,
     headers: { "content-type": "application/json", ...(session ? { "x-openrig-session": session } : {}) },

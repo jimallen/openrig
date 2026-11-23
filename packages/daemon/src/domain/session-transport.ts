@@ -1711,7 +1711,7 @@ export class SessionTransport {
       for (const id of opts.committedOutboxIds) new OutboxHandler(this.db).countAttempt(id);
       return this.attempt(sessionName, text, opts);
     }
-    const ledger = new MessageLedger(this.db);
+    const ledger = new MessageLedger(this.db, new OutboxHandler(this.db));
     const sender = opts?.actorSession ?? "unknown";
     let accepted;
     try {

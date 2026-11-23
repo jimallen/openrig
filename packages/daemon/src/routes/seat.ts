@@ -1,6 +1,7 @@
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import { STARTUP_FROM_FORMS, parseStartupFrom, type SeatStartupSpecReader, type StartupFrom } from "../domain/seat-startup-source.js";
-import { OutboxHandler } from "../domain/outbox-handler.js";
+import type Database from "better-sqlite3";
+import { OutboxHandler, type OutboxCustody } from "../domain/outbox-handler.js";
 import { Hono } from "hono";
 import type { RigRepository } from "../domain/rig-repository.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
@@ -75,11 +76,11 @@ seatRoutes.get("/held-messages/:seatRef", c => {
 // workspaces-o9o.9: the rows `rig send` calls "queued" — open, owed a delivery by the pump — which held-messages (the guard's retained rows)
 // never lists. Keyed on the exact session name, as cancel-message is, so an id read here is the id that command takes. Read-only.
 seatRoutes.get("/queued/:seat", c => {
-  const outbox = c.get("outboxHandler" as never) as OutboxHandler | undefined;
+  const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
   if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
   const raw = Number(c.req.query("limit") ?? QUEUED_DEFAULT_LIMIT);
   const limit = Number.isInteger(raw) && raw > 0 ? Math.min(raw, QUEUED_MAX_LIMIT) : QUEUED_DEFAULT_LIMIT;
-  return c.json(listQueued(new SqliteQueuedMessages(outbox.db), c.req.param("seat"), limit));
+  return c.json(listQueued(new SqliteQueuedMessages(c.get("db" as never) as Database.Database), c.req.param("seat"), limit));
 });
 
 seatRoutes.post("/retire-held-message/:seatRef/:id", async c => {

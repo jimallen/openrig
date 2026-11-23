@@ -91,7 +91,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       expect(row(db, "m1").occupant_generation).toBe(first);
     });
     it("by the ledger's accept (a seat the pump does not serve)", () => {
-      new MessageLedger(db).accept({ id: "l1", seat: SEAT, body: "x", sender: "lead@r", identityProvenance: "transport:v1" });
+      new MessageLedger(db, new OutboxHandler(db)).accept({ id: "l1", seat: SEAT, body: "x", sender: "lead@r", identityProvenance: "transport:v1" });
       expect(row(db, "l1").occupant_generation).toBe(first);
     });
     it("by a wake or nudge written straight to the outbox", () => {

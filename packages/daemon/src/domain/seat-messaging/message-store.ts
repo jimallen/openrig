@@ -194,7 +194,113 @@ export function heldMessageIdsFor(db: Database.Database, seats: readonly string[
   }
 }
 
-export class MessageStore {
+/**
+ * workspaces-pocg.9 U11a-1: what the daemon asks of the seat-message lane (`message_state`), in the domain's words. A second state machine on the same
+ * row as OutboxCustody, with its own invariants (see the class note above), so a second port. Consumers that can hold a port hold THIS; the class below is
+ * its SQLite implementation until U11a-3 moves it into an adapter. `openMessageIdsFor` and `heldMessageIdsFor` stay free db-taking helpers above
+ * until U12d (rig-lifecycle-service calls them with its own handle).
+ */
+export interface SeatMessages {
+  /** False once the daemon has closed its database: nothing here can run again (the pump stops on it). */
+  readonly isOpen: boolean;
+  /** Commits the row before any attempt (invariant 1). Accepting an id again is the same answer, so a sender may repeat it free. A
+   *  row the send path already wrote and has not settled is adopted; one it settled is refused, since accepting it would send it again. */
+  accept(input: MessageAcceptInput & { freezeBody?: boolean }): StoredMessage;
+  /** Every seat with an open message, each once. */
+  seatsWithOpenMessages(): string[];
+  /** The seat's oldest open message: the only one the pump may attempt (invariant 5). */
+  headOf(seat: string): StoredMessage | null;
+  /** `message` and the rows that go out with it, in staging order, which is rowid. Only rows that can be one text: still open, and for the same
+   *  seat, lane and occupant. A member that left any of those goes on its own when its turn comes. */
+  groupOf(message: StoredMessage): StoredMessage[];
+  /** Write-ahead for an attempt: the count and the next time are committed before a byte leaves, so a crash mid-attempt resumes from
+   *  here on the same schedule. The CAS on `attempts` means one claim per attempt. Leaves `accepted`. */
+  claimAttempt(message: StoredMessage, nextAttemptAtMs: number): boolean;
+  /** One attempt of one text: every row claims it, or none does. */
+  claimAttempts(messages: readonly StoredMessage[], nextAttemptAtMs: number): boolean;
+  /** The nonce every attempt of this message carries, or null before its first. A gate's record is this message's only under it. */
+  nonceOf(id: MessageId): string | null;
+  /** workspaces-ulss: true when `id` is a relaunch's re-delivery to `seat`, by the provenance only the carry path writes
+   *  (message_redelivery_of, migration 134). Never by the id: a caller can shape its own id like a carry id. */
+  isRedeliveryTo(id: MessageId, seat: string): boolean;
+  /** workspaces-ulss: the open re-deliveries to `seat` (isRedeliveryTo), oldest first. */
+  openRedeliveries(seat: string): MessageId[];
+  senderOf(id: MessageId): string | null;
+  /** Recorded before the write, so a crash after it still waits (M1). */
+  recordSocketWrite(id: MessageId, atMs: number): void;
+  /** Committed before the paste: from here the row is `received` when all its numbered parts are. */
+  markParts(id: MessageId, parts: number): void;
+  partsOf(id: MessageId): number | null;
+  /** A part arrived, so the next is due at once, on a backoff of its own. Compare-and-set: a restart that sees the same record changes nothing. */
+  recordPartsDone(message: StoredMessage, done: number): boolean;
+  lastSocketWriteMs(id: MessageId): number | null;
+  /** Reconcile cleared this (id, nonce), a part's id naming its message: the hook recorded it and the agent died before persisting it (M5), so the message did not
+   *  arrive, whatever the row says. It opens again, keeping its id, nonce, body and place in the queue. The one way out of `received`, and
+   *  only for the nonce the gate cleared. A row that is still open needs nothing: its next attempt now passes the gate. */
+  reopenCleared(id: MessageId, nonce: string): boolean;
+  /** The hop did not send, so the claim gives its attempt back: a pause spends no step of the backoff. */
+  recordHopPause(id: MessageId, reason: HopPause, nextAttemptAtMs: number): void;
+  /** The gate cannot be read, or says to wait: no attempt was claimed, so there is none to give back. */
+  recordGateUnavailable(id: MessageId, nextAttemptAtMs: number, reason?: "gate_unavailable" | "far_held" | "far_no_state"): void;
+  /** A row of a group that this attempt did not carry: its claim goes back, so it owes no backoff for bytes that never left. */
+  releaseClaim(id: MessageId): void;
+  seatOf(id: MessageId): string | null;
+  /** Waiting its lane's turn: nothing is claimed and nothing is rescheduled, so it goes on the first pass after the hold lifts. */
+  recordLaneHeld(id: MessageId): void;
+  recordRefusal(id: MessageId, reason: string): void;
+  recordSent(id: MessageId): void;
+  /** The only way to `received` (invariant 3). A row that is no longer open is left as it is. */
+  recordReceived(record: GateRecord, gateVersion: number): boolean;
+  /** Terminal. `returnQitem` is the sender's queue item, when one could be made. */
+  recordUndeliverable(id: MessageId, reason: string, returnQitem: string | null, atIso: string): boolean;
+  /** S4: ends a row nobody should still deliver (an unwound handover, a superseded reminder, an operator's cancel), with no notice to the
+   *  sender. A record that arrives later changes nothing. `actor` is whoever asked for it by hand; it is written to the same columns a
+   *  hand-retired row uses (`retired_by`, `retired_at`, `retirement_reason`), so no schema moves. The daemon's own cancels pass none. */
+  cancel(id: MessageId, reason: string, atIso: string, actor?: string | null): boolean;
+  /** Where a message stands now. A retired held row is not open and never arrived, so it reads `undeliverable`. */
+  outcomeOf(id: MessageId): MessageOutcome;
+  /** Jim's rule: only lifecycle text stays with its occupant. Other text bound to one (a watchdog's fire) goes on to the new occupant,
+   *  labelled as sent to the previous one. */
+  rebindToNewOccupant(id: MessageId, previousOccupant: string): boolean;
+  /** Decision 1: the same id and body, now for the successor. Attempt history stays with the message. */
+  moveToSuccessor(id: MessageId, successor: string): boolean;
+  /**
+   * workspaces-o9o.7: a fresh launch stopped the seat's occupant, and what that occupant took from `sinceIso` on, or may have taken, now goes to the
+   * fresh one. Called once the old session is gone and before the new one starts, so no record can follow. Content and nudges only: lifecycle text
+   * stays with the occupant it was for (Jim's rule), and the pump never carries a command.
+   *
+   * - A row the old occupant RECEIVED at or after `sinceIso` stays received, a true record of what that session took. A new row carries it: same
+   *   sender, the body under a label that names it a re-delivery, with the original id and its gate time (duplicates are by design: the old
+   *   session may have acted on it). Its id is the original's plus `.relaunch-<tag>`, so a repeat of this hand-over is the same row, and the
+   *   original's id prefix (which names its obligation check) stays. Bound to no occupant, so the pump adds no second label.
+   * - A row still OPEN that has been attempted gets a new nonce: a record the dying session wrote on disk is of the old (id, nonce), so it no
+   *   longer reads as arrival, and the next attempt goes to the fresh occupant. Its id and body never change (invariant 2).
+   */
+  handOverFromRetiringOccupant(seat: string, sinceIso: string, retiringTag: string): RetiringOccupantHandOver;
+  /** workspaces-ulss: how many messages a hand-over from `sinceIso` would carry, without carrying them. SELECT only. */
+  countTakenSince(seat: string, sinceIso: string): number;
+  /** What a seat with no pump was delivered from `sinceIso` on: nothing here can carry it, so the launch names it. Content and nudges, SELECT only. */
+  deliveredSinceUnpumped(seat: string, sinceIso: string): MessageId[];
+  /** Held rows still the guard's, oldest first. A binding that is not JSON reads as null: the seat is on the row. A command is not a
+   *  message, so it stays with its owner. */
+  listHeld(): Array<{ id: MessageId; seat: string; binding: HeldBinding | null }>;
+  /** Decision 4: a held message rejoins its seat's queue when the guard lifts. It keeps its rowid, so it stays ahead of anything
+   *  newer, and stays `retained` until received (see the class note). `previousOccupant`: the seat changed hands, so it goes labelled. */
+  adoptHeld(id: MessageId, atIso: string, previousOccupant: string | null): boolean;
+  /** Rows a drain claimed or still holds move to the pump, whole and together. A nudge in the content lane, unless the row says otherwise.
+   *  More than one row is a wake group, named after its first: it goes out as one text. One row is no group, whatever an earlier run left. */
+  adoptClaimed(ids: readonly MessageId[]): void;
+  /** The seat's open messages: how many, and when the oldest was accepted (by time, not by lane). One query; SELECT only. */
+  openFor(seat: string): { open: number; oldestAcceptedAt: string } | null;
+  /** One line per seat with an open message: how many, and the oldest. SELECT only. */
+  openBySeat(): OpenSeatSummary[];
+  /** How many messages reached each end since `sinceIso`. SELECT only. */
+  endedSince(sinceIso: string): { received: number; returned: number };
+  /** Messages that ended with nobody told, oldest first: their seat is gone, and no queue can reach their sender. Their text stays on the row. SELECT only. */
+  unreturnedSince(sinceIso: string): Array<{ id: string; seat: string; reason: string | null }>;
+}
+
+export class MessageStore implements SeatMessages {
   private readonly outbox: OutboxHandler;
   constructor(private readonly db: Database.Database) { this.outbox = new OutboxHandler(db); }
 

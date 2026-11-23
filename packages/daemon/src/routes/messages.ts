@@ -1,8 +1,8 @@
 import { Hono, type Context } from "hono";
-import { DAEMON_OUTBOX_ID_PREFIXES, OutboxHandler, SEAT_MESSAGE_ID_PREFIX } from "../domain/outbox-handler.js";
+import { DAEMON_OUTBOX_ID_PREFIXES, SEAT_MESSAGE_ID_PREFIX, type OutboxCustody } from "../domain/outbox-handler.js";
 import { crossHostMessageId, farSeatName, isCrossHostMessageId, MESSAGE_NOT_FOUND, SEAT_NOT_GATED, SEAT_UNRESOLVED, type FarDaemons } from "../domain/seat-messaging/far-daemon.js";
 import { mintMessageId } from "../domain/seat-messaging/message-ledger.js";
-import { MessageStore } from "../domain/seat-messaging/message-store.js";
+import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
 import { messageId } from "../domain/seat-messaging/ports.js";
 import { arrivalBody, originOf, type HostDirectory } from "../domain/seat-messaging/reply-path.js";
 import { HANDED_TO_PUMP, isPumpableText, MESSAGE_MAX_BYTES, type SessionTransport } from "../domain/session-transport.js";
@@ -91,10 +91,10 @@ export function messageRoutes(opts?: { bearerToken?: string | null; far?: FarDae
 
   /** The sender's daemon asks for the row whose id it derived. State only: the text stays on the row. */
   router.get("/:id", (c) => {
-    const outbox = c.get("outboxHandler" as never) as OutboxHandler | undefined;
-    if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
+    const seatMessages = c.get("seatMessages" as never) as SeatMessages | undefined;
+    if (!seatMessages) return c.json({ error: "Outbox unavailable" }, 503);
     const id = c.req.param("id");
-    const state = isCrossHostMessageId(id) ? new MessageStore(outbox.db).outcomeOf(messageId(id)) : "unknown";
+    const state = isCrossHostMessageId(id) ? seatMessages.outcomeOf(messageId(id)) : "unknown";
     return state === "unknown" ? c.json({ error: MESSAGE_NOT_FOUND }, 404) : c.json({ id, state });
   });
 
@@ -127,7 +127,7 @@ export function messageRoutes(opts?: { bearerToken?: string | null; far?: FarDae
     const outcome = accepted.kind === "ended" ? (accepted.received ? "received" : "undeliverable") : await handOff.awaitReceived(messageId(id), waitMs);
     if (outcome === "undeliverable") return c.json({ ok: false, reason: "message_already_ended", messageId: id, host }, 409);
     if (outcome === "received") return c.json({ outcome: "received", messageId: id, host });
-    return c.json({ outcome: new MessageStore((c.get("outboxHandler" as never) as OutboxHandler).db).headOf(seat)?.pauseReason === "far_held" ? "held" : "accepted", messageId: id, host });
+    return c.json({ outcome: (c.get("seatMessages" as never) as SeatMessages).headOf(seat)?.pauseReason === "far_held" ? "held" : "accepted", messageId: id, host });
   });
 
   return router;
@@ -138,5 +138,5 @@ function arrivedText(c: Context, id: string, accept: { body: string; class: "con
   if (!hosts || accept.class !== "content") return accept.body;
   const origin = originOf(accept.origin.host, accept.origin.sender, accept.body);
   if (!origin) return accept.body;
-  return arrivalBody((c.get("outboxHandler" as never) as OutboxHandler | undefined)?.getById(id)?.body, accept.body, origin, hosts);
+  return arrivalBody((c.get("outboxHandler" as never) as OutboxCustody | undefined)?.getById(id)?.body, accept.body, origin, hosts);
 }

@@ -511,7 +511,7 @@ describe("the message pump", () => {
   describe("class and lane", () => {
     it("lifecycle text with no lane named goes in the startup lane, in the store as in the ledger", () => {
       store.accept({ id: messageId("l1"), seat: SEAT, sender: "lead@r", body: "x", messageClass: "lifecycle" });
-      new MessageLedger(db).accept({ id: "l2", seat: SEAT, sender: "lead@r", body: "x", identityProvenance: "t", messageClass: "lifecycle" });
+      new MessageLedger(db, new OutboxHandler(db)).accept({ id: "l2", seat: SEAT, sender: "lead@r", body: "x", identityProvenance: "t", messageClass: "lifecycle" });
       expect([row(db, "l1").lane, row(db, "l2").lane]).toEqual([MESSAGE_LANES.startup, MESSAGE_LANES.startup]);
     });
 

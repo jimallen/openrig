@@ -2,9 +2,9 @@ import { Hono, type Context } from "hono";
 import type { SessionTransport, TargetSpec } from "../domain/session-transport.js";
 import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
 import { requireSenderIdentity, transportSenderSession } from "./require-sender-identity.js";
-import { DAEMON_OUTBOX_ID_PREFIXES, OutboxHandlerError, type OutboxHandler } from "../domain/outbox-handler.js";
+import { DAEMON_OUTBOX_ID_PREFIXES, OutboxHandlerError, type OutboxCustody } from "../domain/outbox-handler.js";
 import { mintMessageId } from "../domain/seat-messaging/message-ledger.js";
-import { MessageStore } from "../domain/seat-messaging/message-store.js";
+import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
 import { seatsShareRig } from "../domain/seat-messaging/redelivery-cancel.js";
 import { findLatestSessionNameMatch } from "../domain/latest-session-name-match.js";
 import type Database from "better-sqlite3";
@@ -218,7 +218,7 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
   // The operator's end of a message nothing can deliver (rig seat cancel-message): by id, naming its seat, with a reason. No state of the pump
   // needs this to move, but a message that will never pass a gate holds its seat's queue, and this is the way out.
   router.post("/cancel-message/:seat/:id", async (c) => {
-    const outbox = c.get("outboxHandler" as never) as OutboxHandler | undefined;
+    const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
     if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
     const body = await c.req.json<{ reason?: unknown }>().catch(() => ({} as { reason?: unknown }));
     if (typeof body.reason !== "string" || !body.reason.trim()) return c.json({ error: "A reason is required" }, 400);
@@ -228,11 +228,11 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
     // recorded as such (as retire-unsettled does). A named seat must be the message's sender or the configured operator seat: any other
     // seat could otherwise end a message it did not send, with nothing on the row to say who. workspaces-ulss: a relaunch's re-delivery
     // may also be ended by a seat of the destination's own rig (redelivery-cancel.ts); it is recorded by name, as every close is.
-    const store = new MessageStore(outbox.db);
+    const store = c.get("seatMessages" as never) as SeatMessages;
     const seat = c.req.param("seat");
     const actor = transportSenderSession(c) ?? UNATTRIBUTED_OPERATOR;
     if (actor !== UNATTRIBUTED_OPERATOR && actor !== store.senderOf(id) && actor !== operatorSeatName(c)
-      && !(store.isRedeliveryTo(id, seat) && sameRigSeats(outbox.db, actor, seat))) {
+      && !(store.isRedeliveryTo(id, seat) && sameRigSeats(c.get("db" as never) as Database.Database, actor, seat))) {
       return c.json({ error: `${actor} did not send message ${id} and is not the operator seat; only the sender or the operator may cancel it${store.isRedeliveryTo(id, seat) ? `, or, since it is a re-delivery, a seat of ${seat}'s own rig` : ""}. Nothing was changed.` }, 403);
     }
     // Through the pump when there is one: it also clears the message's text from the seat's spool.
@@ -245,16 +245,16 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
   // queued ahead of the seat's current work. Allowed to a plain shell, the operator seat, and a seat of the destination's own rig; not to a
   // seat for having sent one of them. Each row records who and why. Originals are never touched.
   router.post("/cancel-redeliveries/:seat", async (c) => {
-    const outbox = c.get("outboxHandler" as never) as OutboxHandler | undefined;
+    const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
     if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
     const body: { reason?: unknown } = await c.req.json<{ reason?: unknown }>().catch(() => ({}));
     if (typeof body.reason !== "string" || !body.reason.trim()) return c.json({ error: "A reason is required" }, 400);
     const seat = c.req.param("seat");
     const actor = transportSenderSession(c) ?? UNATTRIBUTED_OPERATOR;
-    if (actor !== UNATTRIBUTED_OPERATOR && actor !== operatorSeatName(c) && !sameRigSeats(outbox.db, actor, seat)) {
+    if (actor !== UNATTRIBUTED_OPERATOR && actor !== operatorSeatName(c) && !sameRigSeats(c.get("db" as never) as Database.Database, actor, seat)) {
       return c.json({ error: `${actor} is not a seat of ${seat}'s rig and is not the operator seat; only they, or a person at a plain shell, may cancel its re-deliveries. Nothing was changed.` }, 403);
     }
-    const store = new MessageStore(outbox.db);
+    const store = c.get("seatMessages" as never) as SeatMessages;
     const handOff = (c.get("sessionTransport" as never) as SessionTransport | undefined)?.messageHandOff;
     const reason = body.reason;
     const atIso = new Date().toISOString();
@@ -265,7 +265,7 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
   // The operator's close of an unsettled hc send (rig seat retire-unsettled-send): the person has looked at the seat. Audited with
   // the transport-derived actor and a reason; refuses a row that is settled, another seat's, or not yet escalated.
   router.post("/retire-unsettled/:seat/:id", async (c) => {
-    const outbox = c.get("outboxHandler" as never) as OutboxHandler | undefined;
+    const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
     if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
     const body = await c.req.json<{ reason?: unknown }>().catch(() => ({} as { reason?: unknown }));
     // The close is a person's: from a plain shell there is no seat identity, and refusing would leave the one exit of a crash-left row
@@ -420,5 +420,5 @@ function arrivalText(c: Context, hosts: HostDirectory | undefined, id: string | 
   const text = body.text ?? "";
   if (!hosts || !id || !text || body.dangerouslyInteract || !body.origin) return text;
   const origin = originOf(body.origin.host, body.origin.sender, text);
-  return origin ? arrivalBody((c.get("outboxHandler" as never) as OutboxHandler | undefined)?.getById(id)?.body, text, origin, hosts) : text;
+  return origin ? arrivalBody((c.get("outboxHandler" as never) as OutboxCustody | undefined)?.getById(id)?.body, text, origin, hosts) : text;
 }
