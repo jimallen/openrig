@@ -13,6 +13,7 @@ import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
 
 const VALID_SPEC = `
 schema_version: 1
@@ -489,7 +490,7 @@ describe("Up API route", () => {
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
       const session = sessionRegistry.registerSession(node.id, "dev-impl@current-state-rig");
       forceSessionStatus(sessionRegistry, session.id, "stopped");
-      sessionRegistry.updateStartupStatus(session.id, "failed");
+      forceStartupStatus(sessionRegistry, session.id, "failed");
       insertStartupContextRow(db, node.id);
 
       const res = await app.request("/api/up", {
@@ -768,7 +769,7 @@ describe("Up API route", () => {
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
       const session = sessionRegistry.registerSession(node.id, "dev-impl@plan-rehydrate-rig");
       forceSessionStatus(sessionRegistry, session.id, "stopped");
-      sessionRegistry.updateStartupStatus(session.id, "failed");
+      forceStartupStatus(sessionRegistry, session.id, "failed");
       insertStartupContextRow(db, node.id);
       const restoreSpy = vi.spyOn(restoreOrchestrator, "restore");
 

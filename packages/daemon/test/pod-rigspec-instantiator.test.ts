@@ -32,6 +32,7 @@ import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
 
 /** What the instantiator hands its skill reconciler (its constructor dependency), so a mock records typed calls. */
 type SkillReconcileInput = Parameters<NonNullable<ConstructorParameters<typeof PodRigInstantiator>[0]["skillReconciler"]>>[0];
@@ -743,7 +744,7 @@ profiles:
       callCount++;
       if (callCount === 2) {
         // Fail the second node's startup
-        sessionRegistry.updateStartupStatus(input.sessionId, "failed");
+        forceStartupStatus(sessionRegistry, input.sessionId, "failed");
         return { ok: false, startupStatus: "failed", errors: ["simulated failure"] };
       }
       return origStartNode(input);
@@ -1490,7 +1491,7 @@ state: 2-named
     // (simulates trust-gate on a disposable workspace).
     const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
     startupOrch.startNode = async (input) => {
-      sessionRegistry.updateStartupStatus(input.sessionId, "attention_required");
+      forceStartupStatus(sessionRegistry, input.sessionId, "attention_required");
       return {
         ok: false,
         startupStatus: "attention_required",
@@ -1560,9 +1561,9 @@ state: 2-named
       const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db: ctx.db, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus, tmuxAdapter: ctx.tmux });
       startupOrch.startNode = async (input) => {
         const logicalId = ctx.rigRepo.getRig(input.rigId)!.nodes.find((n) => n.id === input.nodeId)!.logicalId;
-        if (!fail(logicalId)) { ctx.sessionRegistry.updateStartupStatus(input.sessionId, "ready"); return { ok: true, startupStatus: "ready", continuityOutcome: "fresh" }; }
+        if (!fail(logicalId)) { forceStartupStatus(ctx.sessionRegistry, input.sessionId, "ready"); return { ok: true, startupStatus: "ready", continuityOutcome: "fresh" }; }
         const status = statusOf(logicalId);
-        ctx.sessionRegistry.updateStartupStatus(input.sessionId, status);
+        forceStartupStatus(ctx.sessionRegistry, input.sessionId, status);
         return { ok: false, startupStatus: status, errors: ["Readiness timeout after 30s — harness did not become interactive: x — pane tail not stored"], paneTail: tail };
       };
       const inst = new PodRigInstantiator({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
@@ -1628,7 +1629,7 @@ state: 2-named
     const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
     const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
     startupOrch.startNode = async (input) => {
-      sessionRegistry.updateStartupStatus(input.sessionId, "attention_required");
+      forceStartupStatus(sessionRegistry, input.sessionId, "attention_required");
       return {
         ok: false,
         startupStatus: "attention_required",
@@ -1671,7 +1672,7 @@ state: 2-named
     startupOrch.startNode = async (input) => {
       callCount++;
       if (callCount === 2) {
-        sessionRegistry.updateStartupStatus(input.sessionId, "attention_required");
+        forceStartupStatus(sessionRegistry, input.sessionId, "attention_required");
         return {
           ok: false,
           startupStatus: "attention_required",
@@ -1725,7 +1726,7 @@ state: 2-named
     const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
     const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
     startupOrch.startNode = async (input) => {
-      sessionRegistry.updateStartupStatus(input.sessionId, "failed");
+      forceStartupStatus(sessionRegistry, input.sessionId, "failed");
       return {
         ok: false,
         startupStatus: "failed",
@@ -1763,10 +1764,10 @@ state: 2-named
     startupOrch.startNode = async (input) => {
       callCount++;
       if (callCount === 1) {
-        sessionRegistry.updateStartupStatus(input.sessionId, "failed");
+        forceStartupStatus(sessionRegistry, input.sessionId, "failed");
         return { ok: false, startupStatus: "failed", errors: ["terminal failure"] };
       }
-      sessionRegistry.updateStartupStatus(input.sessionId, "attention_required");
+      forceStartupStatus(sessionRegistry, input.sessionId, "attention_required");
       return {
         ok: false,
         startupStatus: "attention_required",

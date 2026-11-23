@@ -16,6 +16,7 @@ import { TmuxOptionDefaultsApplier } from "../src/domain/tmux-option-defaults.js
 import { tmpdir } from "node:os";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
 
 type Launched = Awaited<ReturnType<RuntimeAdapter["launchHarness"]>>;
 const LAUNCHED: Launched = { ok: true, resumeType: "codex_id" };
@@ -64,7 +65,7 @@ describe("workspaces-sl1: a launch's own conversation id, reported while it laun
     const node = built.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
     const session = reg.registerSession(node.id, SEAT);
     forceSessionStatus(reg, session.id, "running");
-    reg.updateStartupStatus(session.id, "ready", "2026-04-20T12:00:00Z");
+    forceStartupStatus(reg, session.id, "ready", "2026-04-20T12:00:00Z");
     reg.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
     reg.updateResumeToken(session.id, "codex_id", RETIREE_ID, "scrape");
     const retireeGeneration = reg.currentOccupantTenure(node.id)!.generationUuid;
@@ -203,7 +204,7 @@ describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launc
     const node = built.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
     const session = reg.registerSession(node.id, SEAT);
     forceSessionStatus(reg, session.id, "running");
-    reg.updateStartupStatus(session.id, "ready", "2026-04-20T12:00:00Z");
+    forceStartupStatus(reg, session.id, "ready", "2026-04-20T12:00:00Z");
     reg.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
     reg.updateResumeToken(session.id, "codex_id", RETIREE_ID, "scrape");
     return { node, retiree: session.id };

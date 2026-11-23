@@ -35,6 +35,7 @@ import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js"
 import { resolveSharedDocsRoot } from "../src/openrig-compat.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const cleanEnv: NodeJS.ProcessEnv = { ...process.env };
@@ -102,7 +103,7 @@ describe("S5 F4: set-model then a REAL managed successor runs the canonical mode
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd, model: CREATED_MODEL });
       const session = sessionRegistry.registerSession(node.id, SEAT);
       forceSessionStatus(sessionRegistry, session.id, "running");
-      sessionRegistry.updateStartupStatus(session.id, "ready", new Date("2026-08-26T07:00:00Z").toISOString());
+      forceStartupStatus(sessionRegistry, session.id, "ready", new Date("2026-08-26T07:00:00Z").toISOString());
       sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: pane });
 
       // THE VERB UNDER PROOF: set-model AFTER creation, BEFORE the managed successor.

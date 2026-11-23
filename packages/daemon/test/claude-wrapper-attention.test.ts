@@ -15,6 +15,7 @@ import { sessionAdminRoutes } from "../src/routes/sessions.js";
 import { resolveIdentityVerifiedClaudeRecord } from "../src/domain/model-divergence/current-generation-record.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
 
 // Same foreground/OS/argv specimen as the #197 diagnosis. These are process
 // observations, not a provider, a conversation, or evidence of input consumption.
@@ -32,7 +33,7 @@ function fixture(token: string | null = null) {
   const node = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
   const session = registry.registerSession(node.id, name);
   forceSessionStatus(registry, session.id, "running");
-  registry.updateStartupStatus(session.id, "attention_required");
+  forceStartupStatus(registry, session.id, "attention_required");
   db.prepare("UPDATE sessions SET resume_token = ? WHERE id = ?").run(token, session.id);
   registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: pane });
   store.upsert({ nodeId: node.id, verdict: "mismatch", evidenceSource: "pane_process", reason: "process_identity_mismatch",

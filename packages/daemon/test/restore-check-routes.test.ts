@@ -17,6 +17,7 @@ import {
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
 
 const VALID_HOST_INFRA_DECLARATION = JSON.stringify({
   schemaVersion: 1,
@@ -191,7 +192,7 @@ describe("Restore check routes", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "terminal" });
     const session = sessionRegistry.registerSession(node.id, "seat@ready-poll");
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateStartupStatus(session.id, "ready");
+    forceStartupStatus(sessionRegistry, session.id, "ready");
     insertStartupContextRow(db, node.id, { runtime: "terminal" });
     seedCurrentSnapshot(rig.id);
     // OF-29: "running-ready" now needs tmux to agree with the DB, so this rig's
@@ -395,7 +396,7 @@ describe("Restore check routes", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@recoverable-rig");
     forceSessionStatus(sessionRegistry, session.id, "stopped");
-    sessionRegistry.updateStartupStatus(session.id, "failed");
+    forceStartupStatus(sessionRegistry, session.id, "failed");
     // The seat's session captured its resume token: a resumable seat WITHOUT one is stopped by restore for a decision
     // (OF-40), and the check says so; this row is about a seat restore can resume.
     sessionRegistry.updateResumeToken(session.id, "claude_session_id", "native-uuid");
@@ -429,7 +430,7 @@ describe("Restore check routes", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@recoverable-rig");
     forceSessionStatus(sessionRegistry, session.id, "stopped");
-    sessionRegistry.updateStartupStatus(session.id, "failed");
+    forceStartupStatus(sessionRegistry, session.id, "failed");
     seedCurrentSnapshot(rig.id);
 
     const res = await app.request("/api/restore-check?rig=recoverable-rig&noQueue=true&noHooks=true");
@@ -463,7 +464,7 @@ describe("Restore check routes", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@malformed-startup-rig");
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateStartupStatus(session.id, "ready");
+    forceStartupStatus(sessionRegistry, session.id, "ready");
     insertStartupContextRow(db, node.id, {
       resolvedFilesJson: "{",
     });
@@ -493,7 +494,7 @@ describe("Restore check routes", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@malformed-selection-rig");
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateStartupStatus(session.id, "ready");
+    forceStartupStatus(sessionRegistry, session.id, "ready");
     insertStartupContextRow(db, node.id, { projectionEntriesJson: JSON.stringify([member]) });
     const res = await app.request("/api/restore-check?rig=malformed-selection-rig&noQueue=true");
     expect(res.status).toBe(200);
@@ -509,7 +510,7 @@ describe("Restore check routes", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@malformed-startup-actions-rig");
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateStartupStatus(session.id, "ready");
+    forceStartupStatus(sessionRegistry, session.id, "ready");
     insertStartupContextRow(db, node.id, {
       startupActionsJson: "{",
     });

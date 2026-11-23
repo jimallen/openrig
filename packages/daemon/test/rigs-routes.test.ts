@@ -11,6 +11,7 @@ import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
 
 function insertStartupContextRow(db: Database.Database, nodeId: string) {
   db.prepare(
@@ -438,7 +439,7 @@ describe("Rig CRUD routes", () => {
       if (status !== null) {
         const session = sessionRegistry.registerSession(node.id, `worker@${name}`);
         forceSessionStatus(sessionRegistry, session.id, status);
-        if (attention) sessionRegistry.updateStartupStatus(session.id, "attention_required");
+        if (attention) forceStartupStatus(sessionRegistry, session.id, "attention_required");
       }
     };
     add("live-degraded", "running", "codex", true);
@@ -570,7 +571,7 @@ describe("Rig CRUD routes", () => {
     const node = repo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", podId: "pod-1" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateStartupStatus(session.id, "ready");
+    forceStartupStatus(sessionRegistry, session.id, "ready");
 
     const res = await app.request(`/api/rigs/${rig.id}/graph`);
     expect(res.status).toBe(200);
@@ -604,7 +605,7 @@ describe("Rig CRUD routes", () => {
     const node = repo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@rehydrate-rig");
     forceSessionStatus(sessionRegistry, session.id, "stopped");
-    sessionRegistry.updateStartupStatus(session.id, "failed");
+    forceStartupStatus(sessionRegistry, session.id, "failed");
     insertStartupContextRow(db, node.id);
 
     const res = await app.request(`/api/rigs/${rig.id}/up`, { method: "POST" });
@@ -776,7 +777,7 @@ describe("Rig CRUD routes", () => {
       const node = repo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
       const session = sessionRegistry.registerSession(node.id, "dev-impl@explorer-plan-rehydrate");
       forceSessionStatus(sessionRegistry, session.id, "stopped");
-      sessionRegistry.updateStartupStatus(session.id, "failed");
+      forceStartupStatus(sessionRegistry, session.id, "failed");
       insertStartupContextRow(db, node.id);
       const restoreSpy = vi.spyOn(restoreOrchestrator, "restore");
 

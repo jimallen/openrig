@@ -11,6 +11,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
 
 let db: Database.Database;
 let app: Hono;
@@ -34,7 +35,7 @@ function rigOf(name: string, seats: Array<{ status: string | null; startup?: Sta
     if (status === null) return;
     const session = sessions.registerSession(node.id, `dev-w${i}@${name}`);
     forceSessionStatus(sessions, session.id, status);
-    if (startup) sessions.updateStartupStatus(session.id, startup);
+    if (startup) forceStartupStatus(sessions, session.id, startup);
   });
   return rig;
 }

@@ -28,6 +28,7 @@ import { CLAUDE_BYPASS_CONSENT } from "./fixtures/claude-bypass-consent.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const SEAT_DIR = existingRigRoot("project");
 
@@ -634,11 +635,11 @@ describe("SeatLifecycleService.launchFresh", () => {
 
   it.each(["probe failure", "collision"])("keeps a refused replacement degraded after stopping its occupant: %s", async (mode) => {
     const seat = seedSeat();
-    sessionRegistry.updateStartupStatus(seat.session!.id, "ready");
+    forceStartupStatus(sessionRegistry, seat.session!.id, "ready");
     const sibling = rigRepo.addNode(seat.rig.id, mintLogicalId("dev.qa"), { runtime: "claude-code", cwd: SEAT_DIR });
     const siblingSession = sessionRegistry.registerSession(sibling.id, "dev-qa@fresh-rig");
     forceSessionStatus(sessionRegistry, siblingSession.id, "running");
-    sessionRegistry.updateStartupStatus(siblingSession.id, "ready");
+    forceStartupStatus(sessionRegistry, siblingSession.id, "ready");
     sessionRegistry.updateBinding(sibling.id, { attachmentType: "tmux", tmuxSession: siblingSession.sessionName, tmuxPane: "%qa" });
     alive.add(siblingSession.sessionName);
     livePanes.set(siblingSession.sessionName, "%qa");
@@ -1030,7 +1031,7 @@ describe("SeatLifecycleService.launchFresh", () => {
 
   it("OF-30: a failed fresh launch is marked, so a later failed launch cannot read past it into the conversation it superseded", async () => {
     const seat = seedSeat();
-    sessionRegistry.updateStartupStatus(seat.session!.id, "ready", "2020-01-02T03:04:05.000Z");
+    forceStartupStatus(sessionRegistry, seat.session!.id, "ready", "2020-01-02T03:04:05.000Z");
     sessionRegistry.updateResumeToken(seat.session!.id, "claude_id", "conversation-before-the-fresh-choice", "hook");
     harnessResult = { ok: false, error: "binary missing" };
     const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "fresh that fails" });
@@ -1041,7 +1042,7 @@ describe("SeatLifecycleService.launchFresh", () => {
 
     // ... then an ordinary launch that fails before ready and leaves no token.
     const later = sessionRegistry.registerSession(seat.node.id, seat.sessionName);
-    sessionRegistry.updateStartupStatus(later.id, "failed");
+    forceStartupStatus(sessionRegistry, later.id, "failed");
     forceSessionStatus(sessionRegistry, later.id, "running");
     const rig = rigRepo.getRig(seat.rig.id)!;
     const forecast = buildRestorePlanPreview(rig, null, collectPreviewSessionRows(db, rig, null), undefined, Date.now(), readFreshOccupantRelations(db, rig.id)).nodes[0]!;

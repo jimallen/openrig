@@ -9,6 +9,7 @@ import { createViewState, emptySnapshot } from "../src/state.js";
 import { renderScreen } from "../src/render.js";
 import { logicalId as mintLogicalId } from "../../daemon/src/domain/logical-id.js";
 import { forceSessionStatus } from "../../daemon/test/helpers/force-session-status.js";
+import { forceStartupStatus } from "../../daemon/test/helpers/force-startup-status.js";
 
 describe("workspaces-qtwx: the Explorer marks a rig of ended seats not live, through the real summary", () => {
   it.each([[140, 42], [80, 24]])("failed and detached rigs read the dim rig glyph, an unknown seat's rig reads '?', at %ix%i", async (cols, rows) => {
@@ -20,7 +21,7 @@ describe("workspaces-qtwx: the Explorer marks a rig of ended seats not live, thr
         const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "codex" });
         const session = sessionRegistry.registerSession(node.id, `dev-worker@${name}`);
         forceSessionStatus(sessionRegistry, session.id, status);
-        if (startup) sessionRegistry.updateStartupStatus(session.id, startup);
+        if (startup) forceStartupStatus(sessionRegistry, session.id, startup);
       };
       rigWith("failed-launch", "failed", "attention_required");
       rigWith("detached-seat", "detached");

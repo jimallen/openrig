@@ -17,6 +17,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeBinding, ProjectionResult, ReadinessResult, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -42,7 +43,7 @@ describe("ContextMonitor readiness ownership", () => {
     const node = repo.addNode(rig.id, mintLogicalId("agent"), { runtime });
     const session = registry.registerSession(node.id, name);
     forceSessionStatus(registry, session.id, "running");
-    registry.updateStartupStatus(session.id, "failed");
+    forceStartupStatus(registry, session.id, "failed");
     registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%11" });
     return { rig, node, session };
   }
@@ -71,7 +72,7 @@ describe("ContextMonitor readiness ownership", () => {
     if (change === "clear binding") registry.clearBinding(node.id);
     if (change === "external") registry.updateBinding(node.id, { attachmentType: "external_cli" });
     if (change === "exited") forceSessionStatus(registry, session.id, "exited");
-    if (change === "pending" || change === "ready") registry.updateStartupStatus(session.id, change);
+    if (change === "pending" || change === "ready") forceStartupStatus(registry, session.id, change);
     if (change === "new failed attempt") {
       events.emit({ type: "node.startup_pending", rigId: rig.id, nodeId: node.id });
       events.emit({ type: "node.startup_failed", rigId: rig.id, nodeId: node.id, sessionId: session.id, error: "new attempt failed" });
@@ -89,7 +90,7 @@ describe("ContextMonitor readiness ownership", () => {
     const poll = makeMonitor("claude-code", check).pollOnce();
     const first = await entered.promise;
     const later = seeds.find(({ node }) => node.id !== first.nodeId)!;
-    registry.updateStartupStatus(later.session.id, "ready");
+    forceStartupStatus(registry, later.session.id, "ready");
     gate.resolve(); await poll;
     expect(check).toHaveBeenCalledTimes(1);
     expect(state(later.session.id)).toMatchObject({ startup_status: "ready" });

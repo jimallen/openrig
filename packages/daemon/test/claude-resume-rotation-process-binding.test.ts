@@ -21,6 +21,7 @@ import { claudeResumeLaunchEnv } from "../src/adapters/claude-resume-launch.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
 
 const T1 = "00000000-0000-4000-8000-000000001080";
 const T2 = "00000000-0000-4000-8000-000000001081";
@@ -35,7 +36,7 @@ describe("resume launch marker binds the reporting process", () => {
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "claude-code" });
       const name = "dev-worker@process-review", session = registry.registerSession(node.id, name);
       forceSessionStatus(registry, session.id, "running");
-      registry.updateStartupStatus(session.id, "attention_required");
+      forceStartupStatus(registry, session.id, "attention_required");
       registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
       registry.recordResumeLaunch(session.id, T1);
       registry.updateResumeToken(session.id, "claude_id", T1, "scrape");

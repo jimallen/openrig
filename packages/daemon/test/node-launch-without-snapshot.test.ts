@@ -10,6 +10,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
 
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -51,7 +52,7 @@ function fixture(opts: { workerToken?: boolean } = {}) {
     const name = `${logicalId.replace(".", "-")}@${RIG}`;
     const row = sessionRegistry.registerSession(node.id, name);
     forceSessionStatus(sessionRegistry, row.id, status);
-    sessionRegistry.updateStartupStatus(row.id, "ready");
+    forceStartupStatus(sessionRegistry, row.id, "ready");
     if (logicalId !== "dev.worker" || opts.workerToken !== false) sessionRegistry.updateResumeToken(row.id, "claude_id", logicalId === "dev.worker" ? "00000000-0000-4000-8000-000000000005" : "00000000-0000-4000-8000-000000000006", "hook");
     if (status === "running") live.add(name);
     return { node, row, name };

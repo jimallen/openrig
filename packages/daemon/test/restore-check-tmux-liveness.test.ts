@@ -19,6 +19,7 @@ import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js"
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
 
 type Probe = "present" | "absent" | "throw" | "hang";
 
@@ -87,7 +88,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { runtime: "terminal", restorePolicy: "checkpoint_only" });
       const session = sessionRegistry.registerSession(node.id, `${logical}@${rigName}`);
       forceSessionStatus(sessionRegistry, session.id, state);
-      if (state === "running") sessionRegistry.updateStartupStatus(session.id, "ready");
+      if (state === "running") forceStartupStatus(sessionRegistry, session.id, "ready");
       insertStartupContextRow(db, node.id);
     }
     const full = rigRepo.getRig(rig.id)!;

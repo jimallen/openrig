@@ -17,6 +17,7 @@ import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { getNodeInventory } from "../src/domain/node-inventory.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
 
 interface FakeTmux {
   adapter: TmuxAdapter;
@@ -290,7 +291,7 @@ describe("SeatLifecycleService", () => {
     it("does not leave a stopped seat's old startup prompt in the rig lifecycle", async () => {
       const stopped = seatFixture("stop-prompt", "dev.qa");
       seatFixture("stop-prompt", "dev.impl");
-      sessionRegistry.updateStartupStatus(stopped.session.id, "attention_required");
+      forceStartupStatus(sessionRegistry, stopped.session.id, "attention_required");
       expect(summary(stopped.rig.id).lifecycleState).toBe("attention_required");
 
       expect((await service.stopSeat({ seatRef: stopped.sessionName, reason: "do not run this seat now" })).ok).toBe(true);
@@ -314,7 +315,7 @@ describe("SeatLifecycleService", () => {
       sessionRegistry.clearBinding(crashed.node.id);
 
       expect(summary(stopped.rig.id).lifecycleState).toBe("degraded");
-      sessionRegistry.updateStartupStatus(live.session.id, "attention_required");
+      forceStartupStatus(sessionRegistry, live.session.id, "attention_required");
       expect(summary(stopped.rig.id).lifecycleState).toBe("attention_required");
     });
 

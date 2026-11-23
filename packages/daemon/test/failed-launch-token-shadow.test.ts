@@ -14,6 +14,7 @@ import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relatio
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
 
 // OF-30. A harness launch that FAILED (Codex profile preflight) wrote a new sessions row with startup_status
 // 'failed' and no resume token. The earlier rows (exited, startup ready) still held a valid codex_id token, but
@@ -51,7 +52,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
   /** A row that ran: reached ready, left an exited occupant, optionally holding a token. */
   function ranOccupant(nodeId: string, token: string | null) {
     const s = registry.registerSession(nodeId, "impl@r01");
-    registry.updateStartupStatus(s.id, "ready", READY_AT);
+    forceStartupStatus(registry, s.id, "ready", READY_AT);
     if (token) registry.updateResumeToken(s.id, "codex_id", token, "hook");
     forceSessionStatus(registry, s.id, "exited");
     return s;
@@ -60,7 +61,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
   /** A launch that failed and never reached ready: no token, no completion time. */
   function failedLaunch(nodeId: string, status: "detached" | "running" | "superseded" = "detached") {
     const s = registry.registerSession(nodeId, "impl@r01");
-    registry.updateStartupStatus(s.id, "failed");
+    forceStartupStatus(registry, s.id, "failed");
     forceSessionStatus(registry, s.id, status);
     return s;
   }
@@ -239,7 +240,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
       const failedFresh = freshRow === "launch-fresh"
         ? registry.registerSession(node.id, "impl@r01", "fresh")
         : registry.registerSession(node.id, "impl@r01", "initial", null, true);
-      registry.updateStartupStatus(failedFresh.id, "failed");
+      forceStartupStatus(registry, failedFresh.id, "failed");
       forceSessionStatus(registry, failedFresh.id, "exited"); // compensateFailedFreshLaunch ends it exited
       const later = failedLaunch(node.id, "running");
       return { rig, node, later };
@@ -264,7 +265,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
       const failedFresh = writer === "launch-fresh"
         ? registry.registerSession(node.id, "impl@r01", "fresh")
         : registry.registerSession(node.id, "impl@r01", "initial", null, true);
-      registry.updateStartupStatus(failedFresh.id, "failed");
+      forceStartupStatus(registry, failedFresh.id, "failed");
       forceSessionStatus(registry, failedFresh.id, "running");
       const forecast = livePlan(rig.id);
       expect(forecast.intendedAction).toBe("awaiting-decision");
@@ -276,7 +277,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
       const donor = ranOccupant(node.id, CODEX_ID);
       registry.markSuperseded(donor.id);
       const first = registry.registerSession(node.id, "impl@r01");
-      registry.updateStartupStatus(first.id, "failed");
+      forceStartupStatus(registry, first.id, "failed");
       forceSessionStatus(registry, first.id, "exited");
       failedLaunch(node.id, "running");
       expect(livePlan(rig.id).intendedAction).toBe("resume-original");
@@ -286,7 +287,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
       const { rig, node } = seat();
       ranOccupant(node.id, "token-before-the-fresh-choice");
       const fresh = registry.registerSession(node.id, "impl@r01", "fresh");
-      registry.updateStartupStatus(fresh.id, "ready", READY_AT);
+      forceStartupStatus(registry, fresh.id, "ready", READY_AT);
       registry.updateResumeToken(fresh.id, "codex_id", CODEX_ID, "hook");
       forceSessionStatus(registry, fresh.id, "exited");
       failedLaunch(node.id);

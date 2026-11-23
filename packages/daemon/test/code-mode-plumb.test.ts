@@ -27,6 +27,7 @@ import { join } from "node:path";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
 
 // `code_mode: true` as a member field: the same plumbing contract as remote_control (remote-control-plumb.test.ts).
 // It must survive every node-creation path, persist on the node (nodes.code_mode) and land on the launch binding, so that
@@ -298,7 +299,7 @@ describe("code_mode: legacy (non-pod) restore passes the persisted declaration t
     const node = rigRepo.addNode(rig.id, mintLogicalId("cos"), { runtime: "claude-code", cwd: WORKSPACE, ...(askInModal ? { askInModal: true } : {}), ...(codeMode ? { codeMode: true } : {}) });
     const session = sessionRegistry.registerSession(node.id, "cos@legacy-rig");
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateStartupStatus(session.id, "ready", new Date().toISOString());
+    forceStartupStatus(sessionRegistry, session.id, "ready", new Date().toISOString());
     db.prepare("UPDATE sessions SET resume_type = 'claude_name', resume_token = 'tok-1' WHERE id = ?").run(session.id);
     const snapshot = snapshotCapture.captureSnapshot(rig.id, "manual");
     const partialTmux: Partial<TmuxAdapter> = {
@@ -353,7 +354,7 @@ describe("finding 4: a restore resumes the conversation in the mode it was launc
     const node = rigRepo.addNode(rig.id, mintLogicalId("cos"), { runtime: "claude-code", cwd: WORKSPACE, ...(launchedInCodeMode ? { codeMode: true } : {}) });
     const session = sessionRegistry.registerSession(node.id, "cos@legacy-rig");
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateStartupStatus(session.id, "ready", new Date().toISOString());
+    forceStartupStatus(sessionRegistry, session.id, "ready", new Date().toISOString());
     db.prepare("UPDATE sessions SET resume_type = 'claude_name', resume_token = 'tok-1' WHERE id = ?").run(session.id);
     // `rig seat apply-spec --yes` writes the three retained Claude fields exactly like this (seat-lifecycle-service, applySpec).
     rigRepo.setNodeClaudeRetainedFields(node.id, { remoteControl: false, askInModal: false, codeMode: !launchedInCodeMode });

@@ -14,6 +14,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
 
 describe("SeatAttentionReconciler", () => {
   let db: Database.Database;
@@ -38,7 +39,7 @@ describe("SeatAttentionReconciler", () => {
     const rig = rigRepo.createRig(rigName);
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, sessionName);
-    sessionRegistry.updateStartupStatus(session.id, "attention_required");
+    forceStartupStatus(sessionRegistry, session.id, "attention_required");
     return { rigId: rig.id, nodeId: node.id, sessionId: session.id };
   }
 
@@ -148,7 +149,7 @@ describe("SeatAttentionReconciler", () => {
     const rig = rigRepo.createRig("r8");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const session = sessionRegistry.registerSession(node.id, "worker@r8");
-    sessionRegistry.updateStartupStatus(session.id, "ready");
+    forceStartupStatus(sessionRegistry, session.id, "ready");
 
     const result = await reconciler.clearAttention("worker@r8");
 
@@ -161,7 +162,7 @@ describe("SeatAttentionReconciler", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "worker@r-pane-rebind");
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateStartupStatus(session.id, "ready");
+    forceStartupStatus(sessionRegistry, session.id, "ready");
     sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%old" });
     new SeatIdentityStore(db).upsert({
       nodeId: node.id,
@@ -440,7 +441,7 @@ describe("SeatAttentionReconciler", () => {
     const rig = rigRepo.createRig(rigName);
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, sessionName);
-    sessionRegistry.updateStartupStatus(session.id, "ready");
+    forceStartupStatus(sessionRegistry, session.id, "ready");
     forceSessionStatus(sessionRegistry, session.id, "running");
     const started = eventBus.emit({ type: "restore.started", rigId: rig.id, snapshotId: "snap-1" });
     // Seed a failed restore outcome
@@ -500,7 +501,7 @@ describe("SeatAttentionReconciler", () => {
     const rig = rigRepo.createRig("r-subset-derived");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "worker@r-subset-derived");
-    sessionRegistry.updateStartupStatus(session.id, "ready");
+    forceStartupStatus(sessionRegistry, session.id, "ready");
     forceSessionStatus(sessionRegistry, session.id, "running");
     eventBus.emit({
       type: "restore.subset_completed",
@@ -575,7 +576,7 @@ describe("SeatAttentionReconciler", () => {
     const rig = rigRepo.createRig("r-both");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "worker@r-both");
-    sessionRegistry.updateStartupStatus(session.id, "attention_required");
+    forceStartupStatus(sessionRegistry, session.id, "attention_required");
     forceSessionStatus(sessionRegistry, session.id, "running");
     eventBus.emit({ type: "restore.started", rigId: rig.id, snapshotId: "snap-1" });
     eventBus.emit({
@@ -646,7 +647,7 @@ describe("SeatAttentionReconciler", () => {
     const rig = rigRepo.createRig("r-nonrun-attn");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "worker@r-nonrun-attn");
-    sessionRegistry.updateStartupStatus(session.id, "ready");
+    forceStartupStatus(sessionRegistry, session.id, "ready");
     // Session is exited, not running
     forceSessionStatus(sessionRegistry, session.id, "exited");
     // Seed restoreOutcome=attention_required
@@ -680,7 +681,7 @@ describe("SeatAttentionReconciler", () => {
     const rig = rigRepo.createRig("r-unreadable-prior");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "worker@r-unreadable-prior");
-    sessionRegistry.updateStartupStatus(session.id, "ready");
+    forceStartupStatus(sessionRegistry, session.id, "ready");
     forceSessionStatus(sessionRegistry, session.id, "exited");
     eventBus.emit({
       type: "restore.completed",
@@ -706,7 +707,7 @@ describe("SeatAttentionReconciler", () => {
     const rig = rigRepo.createRig("r-nonrun-failed");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "worker@r-nonrun-failed");
-    sessionRegistry.updateStartupStatus(session.id, "ready");
+    forceStartupStatus(sessionRegistry, session.id, "ready");
     forceSessionStatus(sessionRegistry, session.id, "exited");
     eventBus.emit({
       type: "restore.completed",

@@ -13,6 +13,7 @@ import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import type { ReadinessResult } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
 
 describe("ContextMonitor readiness write reservation", () => {
   let db: Database.Database;
@@ -30,7 +31,7 @@ describe("ContextMonitor readiness write reservation", () => {
     const rig = repo.createRig("fixture");
     const node = repo.addNode(rig.id, mintLogicalId("agent"), { runtime: "codex" });
     const session = registry.registerSession(node.id, "dev-agent@fixture"); sessionId = session.id;
-    forceSessionStatus(registry, sessionId, "running"); registry.updateStartupStatus(sessionId, "failed");
+    forceSessionStatus(registry, sessionId, "running"); forceStartupStatus(registry, sessionId, "failed");
     registry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%11" });
   });
   afterEach(() => {

@@ -8,6 +8,7 @@ import { PodRepository } from "../src/domain/pod-repository.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
 
 describe("SeatStatusService", () => {
   let db: Database.Database;
@@ -32,7 +33,7 @@ describe("SeatStatusService", () => {
     const node = repo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
     const session = registry.registerSession(node.id, "dev-impl@missing-seat");
     forceSessionStatus(registry, session.id, "running");
-    registry.updateStartupStatus(session.id, "ready");
+    forceStartupStatus(registry, session.id, "ready");
     registry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
     const stored = db.prepare("SELECT * FROM sessions WHERE id = ?").get(session.id);
     new SeatIdentityStore(db).upsert({
@@ -55,7 +56,7 @@ describe("SeatStatusService", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateStartupStatus(session.id, "ready", "2026-04-20T12:00:00Z");
+    forceStartupStatus(sessionRegistry, session.id, "ready", "2026-04-20T12:00:00Z");
 
     const result = service.getStatus("dev-impl@seat-rig");
 

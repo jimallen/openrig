@@ -16,6 +16,7 @@ import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/seat-handover-pump-daemon.ts");
@@ -82,7 +83,7 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
     const sessions = new SessionRegistry(handle);
     const session = sessions.registerSession(node.id, seat);
     forceSessionStatus(sessions, session.id, "running");
-    sessions.updateStartupStatus(session.id, "ready", "2026-11-01T12:00:00Z");
+    forceStartupStatus(sessions, session.id, "ready", "2026-11-01T12:00:00Z");
     const address = hcTerminalName(seat);
     const retiree = await core.client.call<{ id: string }>("terminal.run", { argv: ["/usr/bin/python3", "-I", join(dir, "seat.py"), dir, "retiree", "gate"], name: address, labels: { "openrig.seat": seat }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir });
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: retiree.id });

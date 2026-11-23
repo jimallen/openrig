@@ -7,6 +7,7 @@ import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
 
 describe("Session routes", () => {
   let db: Database.Database;
@@ -55,7 +56,7 @@ describe("Session routes", () => {
     sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName });
     const session = sessionRegistry.registerSession(node.id, sessionName);
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateStartupStatus(session.id, "ready");
+    forceStartupStatus(sessionRegistry, session.id, "ready");
     db.prepare("UPDATE sessions SET resume_type = 'claude_id', resume_token = ? WHERE id = ?")
       .run("tok-abc-123", session.id);
     const started = eventBus.emit({
