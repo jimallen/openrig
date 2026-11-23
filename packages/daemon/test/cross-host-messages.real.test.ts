@@ -159,7 +159,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
   const state = (h: Host, id: string, want: string, ms = 30_000) => until(() => { failed(h); return h.read(id); }, (r) => r?.message_state === want, `${h.name} ${id} ${want}`, ms);
   const sender = (near: Host) => { const lead = `lead${++serial}@lead${serial}`; near.withDb((c) => { const rigs = new RigRepository(c); const [member, rig] = lead.split("@") as [string, string]; rigs.addNode(rigs.createRig(rig).id, mintLogicalId(member), { role: "worker", runtime: "terminal" }); }); return lead; };
   async function pair() {
-    // workspaces-tg3o: ports below the kernel range, which the daemons bind a moment later (one from the kernel range was taken by another process listening on 0: EADDRINUSE)
+    // workspaces-tg3o: ports outside the kernel range, which the daemons bind a moment later (one from the kernel range was taken by another process listening on 0: EADDRINUSE)
     const near = host("near", await claimTestPort({ probe: probeStablePort })); const far = host("far", await claimTestPort({ probe: probeStablePort }));
     near.registry([{ id: "sparky", url: `http://127.0.0.1:${far.qport}` }]);
     far.registry([{ id: "laptop", url: `http://127.0.0.1:${near.qport}` }]);

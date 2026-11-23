@@ -40,29 +40,50 @@ export function probeFreePort() {
   });
 }
 
-/** Where the kernel hands out ports on its own (a listen on 0, a connection's source port). Linux: its ip_local_port_range; elsewhere the IANA range. */
-export function ephemeralRangeLow() {
+/** Where the kernel hands out ports on its own (a listen on 0, a connection's source port): Linux's ip_local_port_range, elsewhere the IANA range. */
+export function ephemeralRange() {
   try {
-    const low = Number(readFileSync("/proc/sys/net/ipv4/ip_local_port_range", "utf8").trim().split(/\s+/)[0]);
-    if (Number.isInteger(low) && low > 0) return low;
+    const [low, high] = readFileSync("/proc/sys/net/ipv4/ip_local_port_range", "utf8").trim().split(/\s+/).map(Number);
+    if (Number.isInteger(low) && Number.isInteger(high) && low > 0 && high >= low) return { low, high };
   } catch { /* not Linux */ }
-  return 49152;
+  return { low: 49152, high: 65535 };
 }
 
-/** The lowest port probeStablePort offers: below the registered services a developer machine runs, above the well-known ones. */
-export const STABLE_PORT_FLOOR = 20000;
+/** The first number of the range kept for it. Unchanged name: callers use the low bound. */
+export function ephemeralRangeLow() {
+  return ephemeralRange().low;
+}
+
+/** The lowest loopback port the P37 fetch guard (packages/cli/test/fetch-guard.ts) permits to a test's global fetch without registration: below it, a
+ *  loopback request reads as a leak to a canonical daemon port and is refused. A port a test fetches from has to be at or above it. */
+export const FETCH_GUARD_MIN_PORT = 32768;
 
 /**
- * A free loopback port OUTSIDE the range the kernel hands out by itself (workspaces-tg3o). A port that a child daemon binds later, picked from the
+ * The band probeStablePort draws from: loopback numbers the kernel never hands out by itself AND the fetch guard permits. On Linux's default range
+ * (32768-60999) that is 61000-65535, on the IANA range (macOS: 49152-65535) it is 32768-49151.
+ */
+export function stablePortBand() {
+  const { low, high } = ephemeralRange();
+  if (high + 1 <= 65000) return { low: high + 1, high: 65535 };
+  if (low - 1 >= FETCH_GUARD_MIN_PORT + 1000) return { low: FETCH_GUARD_MIN_PORT, high: low - 1 };
+  throw new Error(`no loopback band outside the kernel's range ${low}-${high} and at or above the fetch guard's floor ${FETCH_GUARD_MIN_PORT}`);
+}
+
+function stableCandidate() {
+  const band = stablePortBand();
+  return band.low + Math.floor(Math.random() * (band.high - band.low + 1));
+}
+
+/**
+ * A free loopback port OUTSIDE the range the kernel hands out by itself (workspaces-tg3o, d9e8). A port that a child daemon binds later, picked from the
  * OS's own range (probeFreePort), can be handed to any other process's listen on 0 in the window: the claim files only stop another test that uses
- * this helper. Measured: the far daemon of cross-host-messages.real died at listen with EADDRINUSE on 127.0.0.1:45315, a port in sparky's
- * 32768-60999, 2.2 s into a full run, and the file passed alone. The kernel never offers a number below the range, so a stable port cannot be taken
- * that way; claimTestPort({ probe: probeStablePort }) still keeps two test processes off one number.
+ * this helper. Measured: cross-host-messages.real and delivery-review.real each died at listen with EADDRINUSE (127.0.0.1:45315, :34749), ports in
+ * sparky's 32768-60999, in a full run, and passed alone. The kernel never offers a number outside its range, so a stable port cannot be taken that way;
+ * claimTestPort still keeps two test processes off one number. The band sits at or above the fetch guard's floor, so a test can fetch from it.
  */
 export async function probeStablePort() {
-  const top = Math.min(ephemeralRangeLow(), 32768) - 1;
   for (let i = 0; i < 200; i++) {
-    const port = STABLE_PORT_FLOOR + Math.floor(Math.random() * (top - STABLE_PORT_FLOOR + 1));
+    const port = stableCandidate();
     const free = await new Promise((resolve) => {
       const srv = createServer();
       srv.once("error", () => resolve(false));
@@ -70,7 +91,17 @@ export async function probeStablePort() {
     });
     if (free) return port;
   }
-  throw new Error("no free loopback port below the ephemeral range after 200 tries");
+  throw new Error("no free loopback port in the stable band after 200 tries");
+}
+
+/** probeStablePort for a caller that cannot await: each candidate is tried in a child process (a listen that closes at once), as claimTestPortSync always did. */
+export function probeStablePortSync() {
+  for (let i = 0; i < 200; i++) {
+    const port = stableCandidate();
+    const tried = spawnSync(process.execPath, ["-e", "const s=require('node:net').createServer();s.once('error',()=>process.exit(1));s.listen(Number(process.argv[1]),'127.0.0.1',()=>s.close(()=>process.exit(0)))", String(port)], { encoding: "utf8" });
+    if (tried.status === 0) return port;
+  }
+  throw new Error("no free loopback port in the stable band after 200 tries");
 }
 
 function alive(pid) {
@@ -204,7 +235,7 @@ export function releasePort(port) {
  */
 export async function claimTestPort(opts = {}) {
   sweepDeadClaims();
-  const probe = opts.probe ?? probeFreePort;
+  const probe = opts.probe ?? probeStablePort;   // workspaces-d9e8: below the kernel's own range; probeFreePort (the OS's choice) stays available for a test of the cause
   const attempts = opts.attempts ?? 50;
   for (let i = 0; i < attempts; i += 1) {
     const port = await probe();
@@ -217,8 +248,7 @@ export async function claimTestPort(opts = {}) {
 export function claimTestPortSync() {
   sweepDeadClaims();
   for (let i = 0; i < 50; i += 1) {
-    const port = Number(spawnSync(process.execPath, ["-e", "const s=require('node:net').createServer();s.listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})"], { encoding: "utf8" }).stdout.trim());
-    if (!Number.isInteger(port) || port <= 0) continue;
+    const port = probeStablePortSync();
     if (claimPort(port)) return port;
   }
   throw new Error(`no unclaimed loopback port after 50 offers (claims in ${TEST_PORT_CLAIMS_DIR})`);

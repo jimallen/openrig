@@ -232,7 +232,6 @@ export function probeThenRelease(source: string): number[] {
 /** The helper's own probe lines: the only listen(0) servers allowed to close before the number leaves (it claims first). */
 const ALLOWED_LINES: Array<{ file: string; line: string; why: string }> = [
   { file: "packages/daemon/test/helpers/test-ports-core.mjs", line: `srv.${LISTEN}(0, "127.0.0.1"`, why: "probeFreePort: the claim is taken before the number leaves" },
-  { file: "packages/daemon/test/helpers/test-ports-core.mjs", line: `s.${LISTEN}(0,'127.0.0.1'`, why: "claimTestPortSync's child probe: claimed before it leaves" },
 ];
 
 describe("census: no probe-then-release site outside helpers/test-ports-core.mjs", () => {

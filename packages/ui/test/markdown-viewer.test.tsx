@@ -7,6 +7,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import { MarkdownViewer } from "../src/components/markdown/MarkdownViewer.js";
+import { MAX_LOAD_SCALE } from "../../daemon/test/helpers/wait-timeout.js";
 
 afterEach(() => cleanup());
 
@@ -194,42 +195,47 @@ describe("qitem-render-driver D2 — authored ordinals + continuation containmen
 // hits `if (!m) break;` WITHOUT advancing `i`. The outer loop re-reads the
 // same line forever: a pinned CPU and heap exhaustion (browser-tab hang).
 //
-// SAFETY: the render runs in an ISOLATED child (its own low heap cap + hard
-// timeout/kill), never in this Vitest worker — a direct render here would hang
-// or OOM CI instead of failing. Pre-fix the child times out or exits nonzero;
-// post-fix it must exit 0 within the bound AND show visible degradation.
+// SAFETY: the render runs in an ISOLATED child (its own low heap cap), never in
+// this Vitest worker — a direct render here would hang or OOM CI instead of
+// failing. Pre-fix the runaway pushes blocks until V8 aborts at the heap cap
+// (exit 134, below); post-fix the child must exit 0 AND show visible degradation.
+//
+// workspaces-d9e8: NO wall-clock kill. The child used to be SIGKILLed after 5 s,
+// which under a full-suite load (measured at load ~17) also killed a child that
+// was merely slow to start tsx and render, so a terminating parser failed the
+// row. Termination is what the row pins, and the heap cap ends a runaway on its
+// own; the test's own timeout (scaled with load, like the other process tests)
+// and an afterEach SIGKILL bound a spin that allocates nothing.
 // ---------------------------------------------------------------------------
 
 describe("qitem-markdown-bare-marker-loop — parser terminates on a bare list marker", () => {
+  const children: Array<{ kill: (signal: NodeJS.Signals) => boolean }> = [];
+  afterEach(() => { for (const child of children.splice(0)) child.kill("SIGKILL"); });
+
   it("RED: an isolated render of a bare-marker document terminates within the bound and degrades visibly", async () => {
     const { spawn } = await import("node:child_process");
     const path = await import("node:path");
     const childScript = path.resolve(import.meta.dirname, "fixtures/markdown-bare-marker-child.tsx");
     const runner = path.resolve(import.meta.dirname, "../../../node_modules/.bin/tsx");
 
-    const outcome = await new Promise<{ code: number | null; signal: string | null; killed: boolean; out: string; err: string }>((resolve) => {
+    const outcome = await new Promise<{ code: number | null; signal: string | null; out: string; err: string }>((resolve) => {
       const child = spawn(runner, [childScript], {
         cwd: path.resolve(import.meta.dirname, ".."),
         // Low heap so a runaway parser dies fast instead of eating the box.
         env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=256" },
         stdio: ["ignore", "pipe", "pipe"],
       });
+      children.push(child);
       let out = "";
       let err = "";
-      let killed = false;
       // Bounded stdout/stderr so an OOM backtrace cannot balloon memory here.
       const CAP = 8_000;
       child.stdout.on("data", (c: Buffer) => { if (out.length < CAP) out += c.toString("utf8"); });
       child.stderr.on("data", (c: Buffer) => { if (err.length < CAP) err += c.toString("utf8"); });
-      const timer = setTimeout(() => { killed = true; child.kill("SIGKILL"); }, 5_000);
-      child.on("close", (code, signal) => { clearTimeout(timer); resolve({ code, signal, killed, out, err }); });
-      child.on("error", (e) => { clearTimeout(timer); resolve({ code: -1, signal: null, killed, out, err: err + String(e) }); });
+      child.on("close", (code, signal) => { resolve({ code, signal, out, err }); });
+      child.on("error", (e) => { resolve({ code: -1, signal: null, out, err: err + String(e) }); });
     });
 
-    expect(
-      outcome.killed,
-      `parser must TERMINATE on a bare list marker — child hit the 5s bound (infinite loop). stderr: ${outcome.err.slice(0, 300)}`,
-    ).toBe(false);
     // exit 134 / SIGABRT here is V8's OOM abort: the runaway parser exhausted
     // the child's 256MB cap. Surfaced explicitly so the RED reads as the
     // infinite loop it is, not as an opaque nonzero exit.
@@ -239,5 +245,5 @@ describe("qitem-markdown-bare-marker-loop — parser terminates on a bare list m
         `${outcome.code === 134 ? " — V8 OOM abort, i.e. the bare-marker infinite loop" : ""}. stderr: ${outcome.err.slice(0, 300)}`,
     ).toBe(0);
     expect(outcome.out).toContain("TERMINATED_OK");
-  }, 20_000);
+  }, 20_000 * MAX_LOAD_SCALE);   // the only wall clock left: a spin that allocates nothing ends here (and in afterEach), scaled with load
 });

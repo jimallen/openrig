@@ -3,6 +3,7 @@
 // claim files in helpers/test-ports-core.mjs only keep one TEST process off another's number, so a claimed number a child binds a moment later can still be
 // taken from outside. A port BELOW the range cannot be handed out that way, so a port a child binds later is taken from there (probeStablePort).
 import { readFileSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -17,19 +18,36 @@ const listenable = (port: number): Promise<boolean> => new Promise((done) => {
   srv.listen(port, "127.0.0.1", () => srv.close(() => done(true)));
 });
 
-describe("ports a child binds later come from below the kernel's own range (workspaces-tg3o)", () => {
+describe("ports a child binds later come from outside the kernel's own range (workspaces-tg3o, d9e8)", () => {
   it("the cause: the OS's own choice is a number inside the range the kernel hands to other processes", async () => {
-    const low = ports.ephemeralRangeLow();
-    for (let i = 0; i < 5; i++) expect(await ports.probeFreePort()).toBeGreaterThanOrEqual(low);
+    const { low, high } = ports.ephemeralRange();
+    for (let i = 0; i < 5; i++) {
+      const port = await ports.probeFreePort();
+      expect(port >= low && port <= high, `${port} is inside the kernel's ${low}-${high}`).toBe(true);
+    }
   });
 
-  it("probeStablePort offers a free loopback number at or above the floor and below the kernel's range, every time", async () => {
-    const low = ports.ephemeralRangeLow();
+  it("probeStablePort offers a free loopback number outside the kernel's range and at or above the fetch guard's floor, every time", async () => {
+    const { low, high } = ports.ephemeralRange();
     for (let i = 0; i < 25; i++) {
       const port = await ports.probeStablePort();
-      expect(port).toBeGreaterThanOrEqual(ports.STABLE_PORT_FLOOR);
-      expect(port).toBeLessThan(low);
+      expect(port < low || port > high, `${port} is outside the kernel's ${low}-${high}`).toBe(true);
+      expect(port).toBeGreaterThanOrEqual(ports.FETCH_GUARD_MIN_PORT);
       expect(await listenable(port), `port ${port} is free`).toBe(true);
+    }
+  });
+
+  // workspaces-d9e8: the first version of the band (20000-32767) was below the P37 fetch guard's floor, so a test daemon started on it was refused by the guard
+  // and read as "never became healthy". A claimed port a test fetches from has to pass the guard with no registration.
+  it("a request to a server on a claimed default port passes the fetch guard unregistered", async () => {
+    const port = await ports.claimTestPort();
+    claimed.push(port);
+    const srv = createHttpServer((_req, res) => { res.end("ok"); });
+    await new Promise<void>((done) => srv.listen(port, "127.0.0.1", () => done()));
+    try {
+      expect(await (await fetch(`http://127.0.0.1:${port}/`)).text()).toBe("ok");
+    } finally {
+      await new Promise<void>((done) => srv.close(() => done()));
     }
   });
 
@@ -38,10 +56,44 @@ describe("ports a child binds later come from below the kernel's own range (work
     const holder = createServer();
     await new Promise<void>((done) => holder.listen(heldPort, "127.0.0.1", () => done()));
     try {
-      const span = Math.min(ports.ephemeralRangeLow(), 32768) - ports.STABLE_PORT_FLOOR;
-      const draws = [(heldPort - ports.STABLE_PORT_FLOOR + 0.5) / span, 0.5];   // the first draw lands exactly on the heldPort number
+      const band = ports.stablePortBand();
+      const span = band.high - band.low + 1;
+      const draws = [(heldPort - band.low + 0.5) / span, 0.5];   // the first draw lands exactly on the held number
       vi.spyOn(Math, "random").mockImplementation(() => draws.shift() ?? 0.5);
       const port = await ports.probeStablePort();
+      expect(port).not.toBe(heldPort);
+      expect(await listenable(port)).toBe(true);
+    } finally {
+      await new Promise<void>((done) => holder.close(() => done()));
+    }
+  });
+
+  // workspaces-d9e8: delivery-review.real died at listen with EADDRINUSE on 127.0.0.1:34749 (also inside the kernel's range) in the tg3o gate: it takes its port
+  // through claimTestPortSync, which still asked the OS. The helpers' own default is the stable probe now, so no caller can be handed a number from the range.
+  it("claimTestPort() and claimTestPortSync(), asked for nothing in particular, hand out numbers below the kernel's range", async () => {
+    const { low, high } = ports.ephemeralRange();
+    for (let i = 0; i < 5; i++) {
+      const a = await ports.claimTestPort();
+      const b = ports.claimTestPortSync();
+      claimed.push(a, b);
+      for (const port of [a, b]) {
+        expect(port < low || port > high, `${port} is outside the kernel's ${low}-${high}`).toBe(true);
+        expect(port).toBeGreaterThanOrEqual(ports.FETCH_GUARD_MIN_PORT);
+      }
+      expect(a).not.toBe(b);
+    }
+  });
+
+  it("the synchronous probe skips a number that is taken, as the asynchronous one does", async () => {
+    const heldPort = await ports.probeStablePort();
+    const holder = createServer();
+    await new Promise<void>((done) => holder.listen(heldPort, "127.0.0.1", () => done()));
+    try {
+      const band = ports.stablePortBand();
+      const span = band.high - band.low + 1;
+      const draws = [(heldPort - band.low + 0.5) / span, 0.5];   // the first draw lands exactly on the held number
+      vi.spyOn(Math, "random").mockImplementation(() => draws.shift() ?? 0.5);
+      const port = ports.probeStablePortSync();
       expect(port).not.toBe(heldPort);
       expect(await listenable(port)).toBe(true);
     } finally {
