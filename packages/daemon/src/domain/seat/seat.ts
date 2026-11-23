@@ -7,7 +7,8 @@
 // A Seat value is an immutable SNAPSHOT, reconstituted from one node row, its session rows and its binding row. The rules that span
 // them are named here, once:
 //   SEAT-INV-1  single current session: at most one session row is LIVE; the current occupant is that row, else the most recent.
-//   SEAT-INV-2  binding tracks the current session: the binding never names a closed (superseded/exited) session.
+//   SEAT-INV-2  binding tracks the current session: the binding never names a closed (superseded/exited) session, and where it names one of
+//               the seat's sessions at all, that one is the current occupant (a live row's binding is not left on a parked one).
 //   SEAT-INV-3  supersede-before-launch: a fresh launch first supersedes the live and the parked (detached) rows, leaves closed rows alone.
 //   SEAT-INV-4  stop intent is preserved: a row marked stopped on purpose is an exited row; only SessionRegistry.restoreStatus rewrites it.
 //   SEAT-INV-5  startup status follows its lifecycle: delegated to StartupStatus; this root never invents a move.
@@ -77,6 +78,17 @@ export function currentOccupant(seat: Seat): SeatSession | null {
   return seat.sessions.length > 0 ? seat.sessions[seat.sessions.length - 1]! : null;
 }
 
+/** SEAT-INV-2 over one tmux session name: why a binding to it breaks the invariant, or null. A name no session row of the seat carries is
+ *  not judged (the binding may point at a terminal the registry never recorded). */
+function bindingBreach(seat: Seat, tmuxSession: string): string | null {
+  const named = seat.sessions.filter((s) => s.sessionName === tmuxSession);
+  if (named.length === 0) return null;
+  if (named.every((s) => isClosedSessionStatus(s.status))) return `names ${tmuxSession}, whose every session is closed`;
+  const current = currentOccupant(seat);
+  if (current !== null && !named.some((s) => s.sessionId === current.sessionId)) return `names ${tmuxSession}, which is not the current session (${current.sessionName})`;
+  return null;
+}
+
 export type SeatInvariant = "SEAT-INV-1" | "SEAT-INV-2" | "SEAT-INV-4";
 export interface SeatViolation {
   readonly invariant: SeatInvariant;
@@ -90,10 +102,8 @@ export function seatViolations(seat: Seat): SeatViolation[] {
   if (live.length > 1) out.push({ invariant: "SEAT-INV-1", detail: `${live.length} live sessions: ${live.map((s) => s.sessionId).join(", ")}` });
   const bound = seat.binding?.tmuxSession ?? null;
   if (bound !== null) {
-    const named = seat.sessions.filter((s) => s.sessionName === bound);
-    if (named.length > 0 && named.every((s) => isClosedSessionStatus(s.status))) {
-      out.push({ invariant: "SEAT-INV-2", detail: `the binding names ${bound}, whose every session is closed` });
-    }
+    const breach = bindingBreach(seat, bound);
+    if (breach !== null) out.push({ invariant: "SEAT-INV-2", detail: `the binding ${breach}` });
   }
   for (const s of seat.sessions) {
     if (s.stoppedOnPurpose && s.status !== "exited") {
@@ -137,11 +147,8 @@ export function planStartup(seat: Seat, to: StartupStatus): SeatMovePlan {
   return { kind: "startup", sessionId: current.sessionId, verdict: canTransitionStartup(current.startupStatus, to) };
 }
 
-/** SEAT-INV-2: a binding is refused when it names a session whose every row is closed. */
+/** SEAT-INV-2: a binding is refused when it names a session whose every row is closed, or one that is not the seat's current occupant. */
 export function planBinding(seat: Seat, binding: SeatBinding): { readonly kind: "bind" } | { readonly kind: "refused"; readonly reason: string } {
-  const named = binding.tmuxSession === null ? [] : seat.sessions.filter((s) => s.sessionName === binding.tmuxSession);
-  if (named.length > 0 && named.every((s) => isClosedSessionStatus(s.status))) {
-    return { kind: "refused", reason: `the binding would name ${binding.tmuxSession}, whose every session is closed` };
-  }
-  return { kind: "bind" };
+  const breach = binding.tmuxSession === null ? null : bindingBreach(seat, binding.tmuxSession);
+  return breach === null ? { kind: "bind" } : { kind: "refused", reason: `the binding would name ${binding.tmuxSession}: it ${breach}` };
 }

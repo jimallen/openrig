@@ -1,5 +1,5 @@
 // SeatWriter: the outbound command port of the seat context (workspaces-pocg.23). Coarse, named operations, each atomic in the adapter that
-// implements it (src/adapters/sqlite-seat-writer.ts). Status moves go through SessionStatus and StartupStatus; there is no generic
+// implements it (the in-memory fake in D1; the SQLite adapter returns in D2 with its connection guard and the U7 event composition). Status moves go through SessionStatus and StartupStatus; there is no generic
 // "set the status" and no raw database. An operation is one of: done, a no-op the tables define, refused with a reason, or a seat that does
 // not exist.
 //

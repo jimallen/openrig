@@ -29,7 +29,7 @@ describe("SEAT-INV-1: the current occupant", () => {
   });
 });
 
-describe("SEAT-INV-2: the binding never names a closed session", () => {
+describe("SEAT-INV-2: the binding names the current session, never a closed one", () => {
   it("is reported when every session of that name is closed, and not when one is live or the name is unknown", () => {
     const closed = seat([s(1, "superseded"), s(2, "running")], "name-1@r1");
     expect(seatViolations(closed).map((v) => v.invariant)).toEqual(["SEAT-INV-2"]);
@@ -37,12 +37,20 @@ describe("SEAT-INV-2: the binding never names a closed session", () => {
     expect(seatViolations(reused)).toEqual([]);
     expect(seatViolations(seat([s(1, "running")], "elsewhere@r1"))).toEqual([]);
   });
-  it("planBinding refuses a binding onto a closed name and accepts one onto a live, parked or unknown name", () => {
+  it("is reported when the binding names a live-but-not-current or a parked session while another row is the current occupant", () => {
+    const parked = seat([s(1, "detached"), s(2, "running")], "name-1@r1");
+    expect(seatViolations(parked).map((v) => v.invariant)).toEqual(["SEAT-INV-2"]);
+    expect(seatViolations(seat([s(1, "detached"), s(2, "running")], "name-2@r1"))).toEqual([]);
+    expect(seatViolations(seat([s(1, "running"), s(2, "detached")], "name-1@r1"))).toEqual([]);
+  });
+  it("planBinding refuses a binding onto a closed or a non-current name and accepts one onto the current or an unknown name", () => {
     const base = seat([s(1, "exited"), s(2, "detached"), s(3, "running")]);
     const bind = (name: string | null) => planBinding(base, { tmuxSession: name, tmuxWindow: null, tmuxPane: null }).kind;
     expect(bind("name-1@r1")).toBe("refused");
-    expect(bind("name-2@r1")).toBe("bind");
+    expect(bind("name-2@r1"), "parked, while name-3 is the current occupant").toBe("refused");
     expect(bind("name-3@r1")).toBe("bind");
+    const onlyParked = seat([s(1, "exited"), s(2, "detached")]);
+    expect(planBinding(onlyParked, { tmuxSession: "name-2@r1", tmuxWindow: null, tmuxPane: null }).kind, "the parked row IS current when nothing is live").toBe("bind");
     expect(bind("fresh@r1")).toBe("bind");
     expect(bind(null)).toBe("bind");
   });

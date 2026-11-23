@@ -1,10 +1,8 @@
 // workspaces-pocg.23 contract table: ONE set of rows run against the in-memory fake AND the real SQLite ACL adapters, so the fake the domain
 // tests lean on cannot drift from the persistence it stands for. Each row names the seat invariant it pins (SEAT-INV-1..5, build-arch D0).
 import type Database from "better-sqlite3";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { SessionRegistry } from "../src/domain/session-registry.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
-import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { sessionName } from "../src/domain/session-name.js";
@@ -13,7 +11,12 @@ import { currentOccupant, seatId, seatViolations, type Seat, type SeatBinding, t
 import type { SeatReader } from "../src/domain/seat/seat-reader.js";
 import type { SeatWriter } from "../src/domain/seat/seat-writer.js";
 import { InMemorySeats } from "./helpers/in-memory-seats.js";
-import { createFullTestDb } from "./helpers/test-app.js";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { createFullTestDb, migrationsForFullTestDb } from "./helpers/test-app.js";
 
 const RIG = rigId("RIG1");
 const OTHER_RIG = rigId("RIG2");
@@ -36,13 +39,15 @@ function fakeHarness(): Harness {
   return { reader: fake, writer: fake, seed: (seat) => fake.add(seat), identify: (id, identity) => fake.addIdentity(id, identity), close: () => undefined };
 }
 
+const notWired: SeatWriter = new Proxy({} as SeatWriter, { get: () => () => { throw new Error("no SQLite SeatWriter until D2"); } });
+
 function sqliteHarness(): Harness {
   const db: Database.Database = createFullTestDb();
-  const registry = new SessionRegistry(db);
   const rigs = new Set<string>();
   return {
     reader: new SqliteSeatReader(db),
-    writer: new SqliteSeatWriter(db, registry),
+    // No SQLite SeatWriter in D1 (CoS 22:05Z): it returns in D2 with its connection guard and the U7 event composition. The writer rows run on the fake only.
+    writer: notWired,
     seed(seat) {
       if (!rigs.has(seat.id.rig)) { db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(seat.id.rig, `name-${seat.id.rig}`); rigs.add(seat.id.rig); }
       const node = `NODE-${seat.id.rig}-${seat.id.logicalId}`;
@@ -69,7 +74,7 @@ const MISSING: SeatIdentity = {
   evidence: { registeredPane: "%3", observedPid: 42, observedCommand: "claude", matchedLayer: 2 }, sessionName: "dev-impl@r1", observedAt: "2026-11-23T10:00:00.000Z",
 };
 
-describe.each([["in-memory fake", fakeHarness], ["SQLite ACL adapters", sqliteHarness]] as const)("the seat ports: %s", (_name, make) => {
+describe.each([["in-memory fake", fakeHarness, true], ["SQLite read ACL", sqliteHarness, false]] as const)("the seat ports: %s", (_name, make, hasWriter) => {
   let h: Harness;
   beforeEach(() => { h = make(); });
   afterEach(() => h.close());
@@ -125,7 +130,7 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL adapters", sqliteHa
     });
   });
 
-  describe("SeatWriter", () => {
+  if (hasWriter) describe("SeatWriter", () => {
     it("SEAT-INV-3: a fresh launch supersedes the live and the parked rows, leaves the closed ones, and leaves exactly one live row", () => {
       h.seed(seatOf(DEV, [session(1, "exited"), session(2, "detached"), session(3, "running"), session(4, "superseded")]));
       const out = h.writer.launchFreshSession(DEV, NAME);
@@ -195,6 +200,14 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL adapters", sqliteHa
       expect(h.reader.seat(DEV)!.sessions[0]!.startupStatus).toBe("ready");
     });
 
+    it("SEAT-INV-2: a binding onto a parked session is refused while another row is the live current occupant", () => {
+      const parked = sessionName("parked@r1");
+      h.seed(seatOf(DEV, [session(1, "detached", { sessionName: parked }), session(2, "running")]));
+      expect(h.writer.bindTo(DEV, { tmuxSession: parked, tmuxWindow: null, tmuxPane: null }).kind).toBe("refused");
+      expect(h.reader.seat(DEV)!.binding).toBeNull();
+      expect(h.writer.bindTo(DEV, { tmuxSession: NAME, tmuxWindow: null, tmuxPane: null })).toEqual({ kind: "done" });
+    });
+
     it("SEAT-INV-2: a binding is written for a seat with none, merges with the stored one, and is refused when it names only a closed session", () => {
       const old = sessionName("old-name@r1");
       h.seed(seatOf(DEV, [session(1, "superseded", { sessionName: old }), session(2, "running")]));
@@ -204,6 +217,41 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL adapters", sqliteHa
       expect(h.writer.bindTo(DEV, { tmuxSession: old, tmuxWindow: null, tmuxPane: null }).kind).toBe("refused");
       expect(h.reader.seat(DEV)!.binding?.tmuxSession).toBe(NAME);
     });
+  });
+});
+
+describe("the SQLite read ACL reads a seat at one moment", () => {
+  it("a commit by another connection between the reads of one seat is not seen in it", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "seat-snapshot-"));
+    const file = path.join(dir, "seats.db");
+    const reading = createDb(file);
+    const writing = createDb(file);
+    try {
+      migrate(reading, migrationsForFullTestDb);
+      reading.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(RIG, "r1");
+      reading.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('N1', ?, 'dev.impl')").run(RIG);
+      reading.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('S1', 'N1', 'old-session@r1', 'running')").run();
+      let fired = false;
+      // After the seat's node row is read, a second connection commits a rename of its session: a torn read would show the new name with the old node.
+      const realPrepare = reading.prepare.bind(reading);
+      vi.spyOn(reading, "prepare").mockImplementation((sql: string) => {
+        const statement = realPrepare(sql);
+        if (/FROM nodes WHERE rig_id = \? AND logical_id = \?/.test(sql)) {
+          const realGet = statement.get.bind(statement);
+          vi.spyOn(statement, "get").mockImplementation((...args: unknown[]) => {
+            const row = realGet(...args);
+            if (!fired) { fired = true; writing.prepare("UPDATE sessions SET session_name = 'new-session@r1' WHERE id = 'S1'").run(); }
+            return row;
+          });
+        }
+        return statement;
+      });
+      const racing = reading;
+      const seat = new SqliteSeatReader(racing).seat(DEV)!;
+      expect(fired).toBe(true);
+      expect(seat.sessions.map((s) => s.sessionName)).toEqual(["old-session@r1"]);
+      expect(new SqliteSeatReader(reading).seat(DEV)!.sessions.map((s) => s.sessionName)).toEqual(["new-session@r1"]);
+    } finally { reading.close(); writing.close(); fs.rmSync(dir, { recursive: true, force: true }); }
   });
 });
 

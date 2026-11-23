@@ -59,14 +59,20 @@ function reconstitute(db: Database.Database, rig: RigId, node: NodeRow): Seat {
 export class SqliteSeatReader implements SeatReader {
   constructor(private readonly db: Database.Database) {}
 
+  /** One read transaction per snapshot: the node, session and binding rows of a seat are read at ONE moment, so a second connection committing
+   *  between the SELECTs cannot yield a Seat that never existed (an old logical id with a new session). */
   seat(id: SeatId): Seat | null {
-    const node = this.db.prepare("SELECT id, logical_id, runtime FROM nodes WHERE rig_id = ? AND logical_id = ?").get(id.rig, id.logicalId) as NodeRow | undefined;
-    return node ? reconstitute(this.db, id.rig, node) : null;
+    return this.db.transaction((): Seat | null => {
+      const node = this.db.prepare("SELECT id, logical_id, runtime FROM nodes WHERE rig_id = ? AND logical_id = ?").get(id.rig, id.logicalId) as NodeRow | undefined;
+      return node ? reconstitute(this.db, id.rig, node) : null;
+    })();
   }
 
   seatsOfRig(rig: RigId): readonly Seat[] {
-    const nodes = this.db.prepare("SELECT id, logical_id, runtime FROM nodes WHERE rig_id = ? ORDER BY logical_id").all(rig) as NodeRow[];
-    return nodes.map((node) => reconstitute(this.db, rigId(rig), node));
+    return this.db.transaction((): readonly Seat[] => {
+      const nodes = this.db.prepare("SELECT id, logical_id, runtime FROM nodes WHERE rig_id = ? ORDER BY logical_id").all(rig) as NodeRow[];
+      return nodes.map((node) => reconstitute(this.db, rigId(rig), node));
+    })();
   }
 
   currentOccupant(id: SeatId): SeatSession | null {
