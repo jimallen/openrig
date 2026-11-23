@@ -14,6 +14,7 @@ import { ClassificationAttemptError } from "../../daemon/src/domain/classificati
 import { classifierOccupant, sourceHash } from "../../daemon/src/domain/classification-sources.js";
 import { SqliteClassifierOccupants } from "../../daemon/src/adapters/sqlite-classifier-occupants.js";
 import type { ClassifierOccupants } from "../../daemon/src/domain/classification-ports.js";
+import { rigId as mintRigId } from "../../daemon/src/domain/rig-id.js";
 import { JEV_MODEL, setExperiment } from "../src/commands/project-jev.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 
@@ -47,7 +48,7 @@ function fixture() {
   };
   // the occupant questions the worker-sources route asks (workspaces-pocg.9 U5: a port, no longer SQL on a handle)
   const classifierOccupants:ClassifierOccupants = {
-    candidatesFor:(session:string)=>session === "classifier@fixture" ? [{nodeId:"node-1",rigId:"rig-1",session,generation}] : [],
+    candidatesFor:(session:string)=>session === "classifier@fixture" ? [{nodeId:"node-1",rigId:mintRigId("rig-1"),session,generation}] : [],
     rosterSessions:()=>["classifier@fixture"],
   };
   const ledger = {
