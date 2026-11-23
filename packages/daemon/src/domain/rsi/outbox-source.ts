@@ -1,5 +1,4 @@
 import { OutboxHandler, type OutboxUnsettledQuestions } from "../outbox-handler.js";
-import type Database from "better-sqlite3";
 import { RSI_OUTBOX_UNSETTLED } from "./detector-ids.js";
 import { namedRows } from "../named-rows.js";
 import {
@@ -31,15 +30,15 @@ interface Provenance { hits: number; legacyPending: number; firstId: number; las
 export class OutboxUnsettledSource extends RsiFindingSource {
   readonly name = "rsi-outbox-unsettled";
   readonly detectors = [RSI_OUTBOX_UNSETTLED];
-  private cached: { db: Database.Database; questions: OutboxUnsettledQuestions } | undefined;
+  private cached: { db: SourceContext["db"]; questions: OutboxUnsettledQuestions } | undefined;
 
   /** The questions over the read's own (read-only) connection. TRANSITIONAL: the default is the outbox's SQLite implementation, built here until
    *  workspaces-pocg.17 moves that class to adapters/ and the composition root hands it in. */
-  constructor(deps: RsiFindingSourceDeps, private readonly questionsOf: (db: Database.Database) => OutboxUnsettledQuestions = (db) => new OutboxHandler(db)) {
+  constructor(deps: RsiFindingSourceDeps, private readonly questionsOf: (db: SourceContext["db"]) => OutboxUnsettledQuestions = (db) => new OutboxHandler(db)) {
     super(deps);
   }
 
-  private outboxQuestions(db: Database.Database): OutboxUnsettledQuestions {
+  private outboxQuestions(db: SourceContext["db"]): OutboxUnsettledQuestions {
     if (this.cached?.db !== db) this.cached = { db, questions: this.questionsOf(db) };
     return this.cached.questions;
   }

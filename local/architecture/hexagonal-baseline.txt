@@ -234,7 +234,6 @@ src/domain/user-settings/settings-browser.ts node:fs value upstream
 src/domain/view-projector.ts better-sqlite3 type upstream
 src/domain/wake-resolve-service.ts better-sqlite3 type fork
 src/domain/watchdog-auto-registration.ts better-sqlite3 type upstream
-src/domain/watchdog-delivery-status.ts better-sqlite3 type fork
 src/domain/watchdog-history-log.ts better-sqlite3 type upstream
 src/domain/watchdog-jobs-repository.ts better-sqlite3 type upstream
 src/domain/whoami-service.ts better-sqlite3 type upstream
