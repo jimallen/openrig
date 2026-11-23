@@ -38,16 +38,15 @@ export interface AgentStarterResolverOpts {
   envVarName?: string;
   /**
    * Home-directory root consulted third. Defaults to
-   * `~/.openrig/agent-starters/` (resolved against `process.env.HOME` or
-   * `os.homedir()`).
+   * `~/.openrig/agent-starters/` (resolved against the host's home).
    */
   homeDirRoot?: string;
   /** Optional fallback consulted last when the home registry is absent. */
   fallbackRoot?: string;
   exists?: ExistsFn;
   readFile?: ReadFileFn;
-  /** Test seam: lets unit tests inject a controlled env map. */
-  env?: Record<string, string | undefined>;
+  /** The environment the registry root is read from. Required: the composition root passes the process environment explicitly. */
+  env: Record<string, string | undefined>;
 }
 
 export interface AgentStarterResolveResult {
@@ -106,7 +105,7 @@ export class AgentStarterResolver {
     if (typeof opts.registryRoot === "string" && opts.registryRoot !== "") {
       return opts.registryRoot;
     }
-    const env = opts.env ?? process.env;
+    const env = opts.env;
     const envVarName = opts.envVarName ?? DEFAULT_ENV_VAR;
     const fromEnv = env[envVarName];
     if (typeof fromEnv === "string" && fromEnv !== "") {

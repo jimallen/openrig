@@ -455,7 +455,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
 
     // 2. Config refresh: effort is removed from the resolved config
     const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus, tmuxAdapter: tmux });
-    const instantiator = new PodRigInstantiator({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
+    const instantiator = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
       db: ctx.db,
       rigRepo: ctx.rigRepo,
       podRepo: ctx.podRepo,
@@ -717,7 +717,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
     const rig = ctx.rigRepo.createRig("prec-refresh");
     const node = ctx.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code", effort: "medium", cwd: "/w" });
     ctx.rigRepo.setNodeEffortChoice(node.id, "high");
-    const instantiator = new PodRigInstantiator({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
+    const instantiator = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
       db: ctx.db, rigRepo: ctx.rigRepo, podRepo: ctx.podRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus,
       nodeLauncher: { db: ctx.db } as any, startupOrchestrator: {} as any, fsOps: lexicalAgentFs(mockFs()), adapters: {}, tmuxAdapter: {} as any,
     });

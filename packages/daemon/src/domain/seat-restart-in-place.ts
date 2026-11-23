@@ -1065,7 +1065,7 @@ export function defaultInPlaceRestartIo(host: Pick<HostEnvironment, "homeDir" | 
     readCredentialStore(codexHome) {
       // workspaces-o9o.160: under the credential rule. A seat's config.toml may be OpenRig's link to the shared CODEX_HOME config
       // (SEAT_CREDENTIAL_LINKS codex-config, OF-183); any other link, another user's file, or one others can change is unreadable.
-      const sharedHome = process.env.CODEX_HOME || nodePath.join(process.env.HOME ?? "", ".codex");
+      const sharedHome = process.env.CODEX_HOME || nodePath.join(host.homeDir(), ".codex");
       const read = readCredentialFileWith(codexConfigOps, nodePath.join(codexHome, "config.toml"),
         seatCredentialLinkPolicy("codex-config", nodePath.join(sharedHome, "config.toml")));
       if (!read.ok) return read.problem === "missing" ? null : undefined;

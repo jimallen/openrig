@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync, statSync, type Stats } from "node:fs";
 import nodePath from "node:path";
 import { parse as parseToml } from "smol-toml";
+import type { HostEnvironment } from "./host-environment.js";
 import { otherInstallSpecsRoot, runningShippedSpecsRoot } from "./builtin-startup-files.js";
 
 /**
@@ -166,10 +167,12 @@ export interface PathJudgeIo {
   tempRoots(): string[];
 }
 
-/** /tmp, $TMPDIR (and $TMP and $TEMP, the other names node:os.tmpdir() reads before falling back to /tmp) and /var/folders, as written and resolved
- *  (macOS links /tmp and /var into /private). Named from the environment so the domain asks no node:os. */
-function defaultTempRoots(): string[] {
-  const roots = ["/tmp", "/private/tmp", "/var/folders", "/private/var/folders", process.env["TMPDIR"] ?? "", process.env["TMP"] ?? "", process.env["TEMP"] ?? ""].filter(Boolean);
+/** The roots a sandboxed seat may always write, as written (macOS links /tmp and /var into /private). The host's own temp directory is added to these. */
+const FIXED_TEMP_ROOTS = ["/tmp", "/private/tmp", "/var/folders", "/private/var/folders"];
+
+/** The fixed roots and the host's temp directory, as written and resolved. Named from the HostEnvironment, never from TMPDIR, TMP or TEMP. */
+export function pathJudgeTempRoots(host: Pick<HostEnvironment, "tempDir"> | null): string[] {
+  const roots = [...FIXED_TEMP_ROOTS, ...(host ? [host.tempDir()] : [])].filter(Boolean);
   const out = new Set<string>();
   for (const r of roots) {
     out.add(nodePath.resolve(r));
@@ -178,13 +181,22 @@ function defaultTempRoots(): string[] {
   return [...out];
 }
 
+/** The host the default judgement takes its temp directory from; the composition root installs it once (none installed: the fixed roots only). */
+let installedTempHost: Pick<HostEnvironment, "tempDir"> | null = null;
+export function installPathJudgeHost(host: Pick<HostEnvironment, "tempDir"> | null): void { installedTempHost = host; }
+
 export const DEFAULT_PATH_JUDGE_IO: PathJudgeIo = {
   lstat: (p) => lstatSync(p),
   stat: (p) => statSync(p),
   realpath: (p) => realpathSync(p),
   uid: () => (typeof process.getuid === "function" ? process.getuid() : undefined),
-  tempRoots: defaultTempRoots,
+  tempRoots: () => pathJudgeTempRoots(installedTempHost),
 };
+
+/** The same judgement with an explicit host's temp directory (what the composition root passes). */
+export function pathJudgeIoOf(host: Pick<HostEnvironment, "tempDir">): PathJudgeIo {
+  return { ...DEFAULT_PATH_JUDGE_IO, tempRoots: () => pathJudgeTempRoots(host) };
+}
 
 /**
  * Whether a file OpenRig will act on (a server binary, or a spec file named with --spec) could have been

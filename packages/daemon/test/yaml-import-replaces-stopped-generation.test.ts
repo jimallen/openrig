@@ -71,7 +71,7 @@ function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?:
       return { ok: false, startupStatus: "attention_required", errors: ["Harness launch requires attention: trust_gate"], evidence: "waiting for workspace trust" } as never;
     };
   }
-  const inst = new PodRigInstantiator({ host: fixedHostEnvironment(),
+  const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),
     catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     db, rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus,
     nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),

@@ -371,7 +371,7 @@ describe("Slice-04 C4 — production reactive activity tap", () => {
 
   it("production startup injects the already-created AgentActivityStore singleton", () => {
     const startup = fs.readFileSync(path.join(import.meta.dirname, "../src/startup.ts"), "utf8");
-    const start = startup.indexOf("providerService: new ProviderServiceImpl({");
+    const start = startup.indexOf("providerService: new ProviderServiceImpl({ env: process.env,");
     const end = startup.indexOf("restoreOrchestrator,", start);
     expect(start, "ProviderServiceImpl production construction must exist").toBeGreaterThanOrEqual(0);
     expect(end, "startup provider-service block must be bounded").toBeGreaterThan(start);

@@ -19,6 +19,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { SeatMcpSelection } from "../src/domain/codex-mcp-servers.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // Fixtures stay under the test temp root; TRUST anchors the trust rule there (see mcp-trust-fixture.ts).
 const { dir: scratch, io: TRUST } = mcpTrustFixture("launch");
@@ -310,19 +311,18 @@ describe("placement: temporary directories are refused for the binary", () => {
       expect(mcpServerPlacementProblem({ command: bin }, {}, { requireExecutable: true })).toMatch(/lies inside the temporary directory .*, which a sandboxed seat can write$/);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
-  it("the production temp roots follow $TMPDIR, and a not-yet-installed binary under one is refused", async () => {
-    const { mcpServerPlacementProblem, DEFAULT_PATH_JUDGE_IO } = await import("../src/domain/codex-mcp-servers.js");
+  it("the production temp roots follow the installed host's temp directory, and a not-yet-installed binary under one is refused", async () => {
+    const { mcpServerPlacementProblem, DEFAULT_PATH_JUDGE_IO, installPathJudgeHost } = await import("../src/domain/codex-mcp-servers.js");
     const fakeTmp = join(scratch, "fake-tmpdir");
     execFileSync("/bin/mkdir", ["-p", "-m", "755", fakeTmp]);
-    const prior = process.env["TMPDIR"];
-    process.env["TMPDIR"] = fakeTmp;
+    installPathJudgeHost(fixedHostEnvironment({ tempDir: fakeTmp }));
     try {
       expect(DEFAULT_PATH_JUDGE_IO.tempRoots()).toContain(fakeTmp);
       // The fixture anchor plus the real temp-root list: only $TMPDIR (the fake one) can match here.
       const io = { ...TRUST, tempRoots: () => [fakeTmp] };
       expect(mcpServerPlacementProblem({ command: join(fakeTmp, "x", "mcpls") }, {}, { requireExecutable: false }, io))
         .toBe(`its command ${join(fakeTmp, "x", "mcpls")} lies inside the temporary directory ${fakeTmp}, which a sandboxed seat can write`);
-    } finally { if (prior === undefined) delete process.env["TMPDIR"]; else process.env["TMPDIR"] = prior; }
+    } finally { installPathJudgeHost(null); }
   });
   it.runIf(process.platform === "darwin")("darwin: a not-yet-installed binary under /var/folders is refused (real reads)", async () => {
     const { mcpServerPlacementProblem } = await import("../src/domain/codex-mcp-servers.js");

@@ -361,6 +361,8 @@ interface PodInstantiatorDeps {
   db: Database.Database;
   /** The host, for the home a seat's authored `~` cwd means. */
   host: Pick<HostEnvironment, "homeDir">;
+  /** The environment the agent-starter registry root is read from; the composition root passes the process environment. */
+  env: NodeJS.ProcessEnv;
   /** OF-103: where a rig's recorded spec source may live, and (workspaces-c2w) how the judge reads a spec; judged again at every
    *  fresh-launch read. Required: a caller that trusts no root passes specSourceTrustOf(files, undefined), so a recorded source is
    *  refused (it never fails open), as the former absent default did. */
@@ -2437,7 +2439,7 @@ export class PodRigInstantiator {
     let starterArtifacts: import("./runtime-adapter.js").ResolvedStartupFile[] | undefined;
     if (input.member.starterRef) {
       const { AgentStarterResolver } = await import("./agent-starter-resolver.js");
-      const resolver = new AgentStarterResolver({ host: this.deps.host });
+      const resolver = new AgentStarterResolver({ host: this.deps.host, env: this.deps.env });
       try {
         const resolved = resolver.resolveStarter(input.member.starterRef.name);
         starterArtifacts = resolved.files;
@@ -3028,7 +3030,7 @@ export class PodRigInstantiator {
     if (member.starterRef && !isTerminal) {
       const { AgentStarterResolver } = await import("./agent-starter-resolver.js");
       try {
-        starterFiles = new AgentStarterResolver({ host: this.deps.host }).resolveStarter(member.starterRef.name).files;
+        starterFiles = new AgentStarterResolver({ host: this.deps.host, env: this.deps.env }).resolveStarter(member.starterRef.name).files;
       } catch (err) {
         return unavailable(`its Agent Starter does not resolve (${(err as Error).message}).`);
       }

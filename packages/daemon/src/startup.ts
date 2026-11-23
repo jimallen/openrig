@@ -243,7 +243,7 @@ import { deriveActivityUrl } from "./domain/activity-endpoint.js";
 import { ensureActivityHookToken, readActivityEndpointFile, writeActivityEndpointFile } from "./adapters/activity-endpoint-file.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps, nodeSpecSourceFiles } from "./adapters/node-guarded-file-reader.js";
 import { readSeatMcpServers } from "./domain/seat-mcp-servers.js";
-import { DEFAULT_PATH_JUDGE_IO, codexConfigLayerFiles, codexConfigServerNames, mcpSpecRoots } from "./domain/codex-mcp-servers.js";
+import { installPathJudgeHost, pathJudgeIoOf, codexConfigLayerFiles, codexConfigServerNames, mcpSpecRoots } from "./domain/codex-mcp-servers.js";
 import { NODE_CATALOG_GIT_READS } from "./adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "./adapters/skill-catalog-tree-reads.js";
 import { piRetainedFieldLookups } from "./adapters/pi-retained-field-lookups.js";
@@ -578,6 +578,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const seatTerminalStatus = hcClient ? createSeatTerminalStatusReader(hcClient) : undefined;
   const tmuxAdapter: TmuxAdapter = hcAdapter ?? new TmuxAdapter(opts?.tmuxExec ?? execCommand, undefined, argvExec);
   const hostEnvironment = createNodeHostEnvironment(() => tmuxAdapter.hostKind);
+  // The default MCP path judgement names this host's temp directory as sandbox-writable (never TMPDIR, TMP or TEMP read in the domain).
+  installPathJudgeHost(hostEnvironment);
   // The real tmux runs with this process's environment, so its server is the one $TMUX names.
   // An injected exec has no server of its own: printed attach commands stay in the default form.
   setDaemonTmuxServer(opts?.tmuxExec || hcAdapter ? [] : tmuxServerArgs(process.env));
@@ -1246,7 +1248,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     },
   );
 
-  const podInstantiator = new PodRigInstantiator({ host: hostEnvironment,
+  const podInstantiator = new PodRigInstantiator({ host: hostEnvironment, env: process.env,
     db, rigRepo, podRepo,
     // OF-103: a recorded spec source is judged again at every fresh-launch read, against the same roots as MCP (lazy:
     // the spec library roots are captured further down, before the library initializer runs).
@@ -1613,7 +1615,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => mcpTrust.specRoots(), runningInstall: () => mcpTrust.runningInstall() }),
     catalogRoot: () => String(openSettingsStore().resolveOne("skills.root").value),
     openrigHome: OPENRIG_HOME,
-    pathJudgeIo: DEFAULT_PATH_JUDGE_IO,
+    pathJudgeIo: pathJudgeIoOf(hostEnvironment),
     catalogGitReads: NODE_CATALOG_GIT_READS,  // workspaces-7c2
     catalogTreeReads: NODE_CATALOG_TREE_READS,
     homeDir: daemonHome,
@@ -1690,6 +1692,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     providerService: new ProviderServiceImpl({
       db,
       host: hostEnvironment,
+      env: process.env,
       listRigs: () => rigRepo.listRigs(),
       collectClaudeSignals: () => collectClaudeSignalsFromProviderUsageDirectory(
         providerUsageDirectory(OPENRIG_HOME),

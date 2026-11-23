@@ -117,7 +117,7 @@ describe("OF-32 PodRigInstantiator records the spec source when it creates the r
       checkReady: vi.fn(async () => ({ ready: true })),
       launchHarness: vi.fn(async () => ({ ok: true })),
     };
-    const inst = new PodRigInstantiator({ host: fixedHostEnvironment(),
+    const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),
     catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       db, rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus,
       nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),

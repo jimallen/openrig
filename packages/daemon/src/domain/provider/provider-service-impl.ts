@@ -43,7 +43,8 @@ export interface ProviderServiceImplDeps {
   agentActivityStore?: Pick<AgentActivityStore, "getLatestForNode">;
   /** W2a tap: operator-visible disposition sink. Observability only; never a verification producer. */
   warn?: (message: string) => void;
-  env?: NodeJS.ProcessEnv;
+  /** The environment the Codex auth metadata is read from. Required: the composition root passes the process environment explicitly. */
+  env: NodeJS.ProcessEnv;
   now?: () => string;
   /** Slice 01: Codex usage windows, served only while `enabled()` (provider.usage_windows) is true. */
   usageWindows?: { enabled: () => boolean; windows: CodexUsageWindows; claude?: ClaudeUsageWindows };
@@ -58,7 +59,7 @@ export class ProviderServiceImpl implements ProviderService {
   constructor(private readonly deps: ProviderServiceImplDeps) {}
 
   async getReadModel(): Promise<FourBlockReadModel> {
-    const env = this.deps.env ?? process.env;
+    const env = this.deps.env;
     const asOf = (this.deps.now ?? (() => new Date().toISOString()))();
     let auth: CodexAuthMetadata | undefined;
     let seats: ProviderSeat[] | undefined;
