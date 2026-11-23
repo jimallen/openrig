@@ -91,6 +91,7 @@ import { hostReadThrough } from "./middleware/host-read-through.js";
 import { nodeCredentialFileReader } from "./adapters/node-credential-file-reader.js";
 import { contextRemoteDaemonClient } from "./adapters/remote-daemon-http.js";
 import { jsonBodyErrorHandler, trackJsonBodyParseErrors } from "./middleware/json-body-error.js";
+import { upgradeBusyToRetryable } from "./middleware/sqlite-busy.js";
 import { getSelfHostId, getSelfHostIdSource } from "./domain/hosts/fanout-contract.js";
 import { contextPacksRoutes } from "./routes/context-packs.js";
 import { agentImagesRoutes } from "./routes/agent-images.js";
@@ -544,6 +545,8 @@ export function createApp(deps: CreateAppDeps): Hono {
   // A malformed request body is a 400, not the default 500.
   app.use("*", trackJsonBodyParseErrors);
   app.onError(jsonBodyErrorHandler);
+  // Outside every route and every route-level catch-all: a write that waited out SQLite's busy_timeout answers one named, retryable 503.
+  app.use("*", upgradeBusyToRetryable);
   const permissionDriftObserver = deps.permissionDriftObserver
     ?? new PermissionDriftObserver({ db: deps.rigRepo.db });
 

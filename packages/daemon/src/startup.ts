@@ -402,7 +402,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Only the explicit selection overrides a pane rc or the legacy PID-home
   // reader. The resolved default remains the writer/network-reader/session root.
   const dbPath = opts?.dbPath ?? ":memory:";
-  const db = createDb(dbPath);
+  // The daemon's writable connection reports a busy lock to the request it ran for (middleware/sqlite-busy.ts answers it).
+  const db = createDb(dbPath, { observeBusy: true });
   migrate(db, ALL_MIGRATIONS);
   // Where a running Claude conversation's own files are: the home its session was launched with (sessions.claude_config_dir),
   // else the daemon's own selection. Keyed on the launch, not the seat's current choice (set-claude-home restarts nothing).
