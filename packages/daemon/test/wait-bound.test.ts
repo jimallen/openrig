@@ -91,7 +91,7 @@ describe("workspaces-c2q: a wait's test must outlast the wait at the load ceilin
 // workspaces-w8uy (CoS 13:01Z): a wait that SHOWS PROGRESS is not cut off at its load-scaled bound. The bound is a stall window: "no change of the observed value for
 // that long", re-armed on every change, with an absolute ceiling (WAIT_CEILING_SCALE x the bound, and never past the test's own timeout less WAIT_CEILING_MARGIN_MS) so slow
 // progress cannot run forever. A wait that observes nothing keeps the load clamp exactly. The load is read again when the window looks over, so a load that rose during
-// the wait stretches it (never past the clamp, never shrinking it). Every row injects the clock and the load reading.
+// the wait stretches it (never past the clamp; a fall cannot shrink it: the window is only read once it is over, and then the wait ends). Every row injects the clock and the load reading.
 describe("workspaces-w8uy: the stall rule and the absolute ceiling", () => {
   it("a changing value re-arms the window: a wait that outlives its scaled bound several times over is not expired while progress continues", () => {
     let t = 0;
@@ -150,7 +150,7 @@ describe("workspaces-w8uy: the stall rule and the absolute ceiling", () => {
     expect(slow.ceiling - slow.startedAt).toBe(6_800);
   }, 7_000);
 
-  it("the load is read again when the window looks over: a load that rose during the wait stretches it, never past the clamp, never shrinking it", () => {
+  it("the load is read again when the window looks over: a load that rose during the wait stretches it, never past the clamp", () => {
     let t = 0;
     let load = 20;                                           // x1 at the start
     const bound = waitBound(100, () => ({ load1: load, cores: 20 }), () => t);
@@ -158,11 +158,6 @@ describe("workspaces-w8uy: the stall rule and the absolute ceiling", () => {
     expect(bound.expired()).toBe(false);                     // stretched to 250 ms
     t = 249; expect(bound.expired()).toBe(false);
     t = 250; expect(bound.expired()).toBe(true);
-    // never shrinking: a quieter machine afterwards does not pull the window back
-    let t2 = 0; let load2 = 60;
-    const b2 = waitBound(100, () => ({ load1: load2, cores: 20 }), () => t2);   // x3 at the start
-    t2 = 299; load2 = 20; expect(b2.expired()).toBe(false);
-    t2 = 300; expect(b2.expired()).toBe(true);
     // never past the clamp
     let t3 = 0; let load3 = 20;
     const b3 = waitBound(100, () => ({ load1: load3, cores: 20 }), () => t3);

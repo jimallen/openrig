@@ -41,10 +41,12 @@ describe("workspaces-o9o.174: a shared test wait that times out reports the time
 describe("workspaces-w8uy: the value-polling shared waits feed their bound", () => {
   it.each(["hc-private-core.ts", "helpers/hc-private-core.ts", "helpers/pi-runner-pane.ts"])("%s observes the value it read before it asks whether the bound expired", (file) => {
     const source = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
-    const observe = source.indexOf("bound.observe(");
-    const expired = source.indexOf("bound.expired()");
+    // Code lines only: a commented-out call is not an observation (the battery's S8 mutant commented it out and survived a plain text match).
+    const code = source.split("\n").filter((line) => !/^\s*\/\//.test(line)).join("\n");
+    const observe = code.indexOf("bound.observe(");
+    const expired = code.indexOf("bound.expired()");
     expect(observe, "observes").toBeGreaterThan(0);
     expect(observe, "before expired()").toBeLessThan(expired);
-    expect(source.match(/bound\.observe\(/g)).toHaveLength(1);
+    expect(code.match(/bound\.observe\(/g)).toHaveLength(1);
   });
 });
