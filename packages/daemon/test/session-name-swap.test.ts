@@ -27,6 +27,10 @@ import type { RigId } from ${mod("rig-id")};
 import type { NodeId } from ${mod("node-id")};
 import type { LogicalId } from ${mod("logical-id")};
 import type { QitemId } from ${mod("qitem-id")};
+import type { RigRepository } from ${mod("rig-repository")};
+import type { QueueRepository } from ${mod("queue-repository")};
+declare const repo: RigRepository;
+declare const queue: QueueRepository;
 declare const registry: SessionRegistry;
 declare const name: SessionName;
 declare const rig: RigId;
@@ -50,6 +54,22 @@ describe("a session's name is not a bare string, and not any other id", () => {
 
   it("a session's name passed where a node's id belongs is a type error (the swap, the other way)", () => {
     expect(codesOf(PRELUDE + "registry.registerSession(name, name);\n")).toEqual([2345]);
+  });
+
+  it("a session's name passed where a rig's id belongs is a type error (the swap, the other way)", () => {
+    expect(codesOf(PRELUDE + "repo.getRig(name);\n")).toEqual([2345]);
+  });
+
+  it("a session's name passed where a seat's logical id belongs is a type error (the swap, the other way)", () => {
+    expect(codesOf(PRELUDE + "repo.addNode(rig, name);\n")).toEqual([2345]);
+  });
+
+  it("a session's name passed where a queue item's id belongs is a type error (the swap, the other way)", () => {
+    expect(codesOf(PRELUDE + "queue.getById(name);\n")).toEqual([2345]);
+  });
+
+  it("control: a rig id, a logical id and a queue item id each in their own place compile beside a session name", () => {
+    expect(codesOf(PRELUDE + "repo.getRig(rig);\nrepo.addNode(rig, logical);\nqueue.getById(qitem);\nregistry.registerSession(node, name);\n")).toEqual([]);
   });
 
   it("control: each id in its own place compiles, and a session name widens to a string", () => {
