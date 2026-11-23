@@ -405,6 +405,37 @@ describe("queue routes", () => {
     return ((await res.json()) as { inboxId: string }).inboxId;
   }
 
+  // workspaces-zppa (verify-qa2 F1): the lost-claim refusals are conflicts (409), never a 500, and a same-tick duplicate absorb is two 200s on one item.
+  const post = (path: string, session: string, body: object) =>
+    app.request(path, { method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": session }, body: JSON.stringify(body) });
+  it("inbox absorb — two POSTs in the same tick both answer 200 with the same queue item (one item exists)", async () => {
+    const inboxId = await dropEntry("dest@rig", "sender@rig");
+    const [a, b] = await Promise.all([post(`/api/queue/inbox/${inboxId}/absorb`, "dest@rig", {}), post(`/api/queue/inbox/${inboxId}/absorb`, "dest@rig", {})]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect(((await a.json()) as { qitemId: string }).qitemId).toBe(((await b.json()) as { qitemId: string }).qitemId);
+    expect((db.prepare("SELECT COUNT(*) AS n FROM queue_items").get() as { n: number }).n).toBe(1);
+  });
+  it("inbox absorb — a lost claim is a 409 inbox_absorb_lost (the route status map), with nothing created", async () => {
+    const inboxId = await dropEntry("dest@rig", "sender@rig");
+    db.exec("CREATE TRIGGER swallow_claim BEFORE UPDATE ON inbox_entries BEGIN SELECT RAISE(IGNORE); END");
+    const res = await post(`/api/queue/inbox/${inboxId}/absorb`, "dest@rig", {});
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: string }).error).toBe("inbox_absorb_lost");
+    expect((db.prepare("SELECT COUNT(*) AS n FROM queue_items").get() as { n: number }).n).toBe(0);
+  });
+  it("inbox deny — a lost claim is a 409 inbox_deny_lost, and a deny after an absorb is a 409 inbox_not_pending", async () => {
+    const inboxId = await dropEntry("dest@rig", "sender@rig");
+    db.exec("CREATE TRIGGER swallow_claim BEFORE UPDATE ON inbox_entries BEGIN SELECT RAISE(IGNORE); END");
+    const lost = await post(`/api/queue/inbox/${inboxId}/deny`, "dest@rig", { reason: "no" });
+    expect(lost.status).toBe(409);
+    expect(((await lost.json()) as { error: string }).error).toBe("inbox_deny_lost");
+    db.exec("DROP TRIGGER swallow_claim");
+    expect((await post(`/api/queue/inbox/${inboxId}/absorb`, "dest@rig", {})).status).toBe(200);
+    const after = await post(`/api/queue/inbox/${inboxId}/deny`, "dest@rig", { reason: "late" });
+    expect(after.status).toBe(409);
+    expect(((await after.json()) as { error: string }).error).toBe("inbox_not_pending");
+  });
+
   it("outbox record — still accepts a normal (non-reserved) outboxId", async () => {
     const res = await app.request("/api/queue/outbox/record", {
       method: "POST",

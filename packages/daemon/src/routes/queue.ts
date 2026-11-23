@@ -237,6 +237,8 @@ export function queueRoutes(): Hono {
         : err.code === "deny_destination_mismatch" ? 403
         : err.code === "inbox_already_denied" ? 409
         : err.code === "inbox_not_pending" ? 409
+        : err.code === "inbox_absorb_lost" ? 409
+        : err.code === "inbox_deny_lost" ? 409
         : 500;
       return c.json({ error: err.code, message: err.message }, status as 200);
     }

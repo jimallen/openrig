@@ -13,6 +13,9 @@ import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
 import { inboxEntriesSchema } from "../src/db/migrations/026_inbox_entries.js";
+import { streamItemsSchema } from "../src/db/migrations/023_stream_items.js";
+import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { i3IdentityProvenanceSchema } from "../src/db/migrations/067_i3_identity_provenance.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { InboxHandler, InboxHandlerError } from "../src/domain/inbox-handler.js";
@@ -119,6 +122,78 @@ describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
     expect(queueItemCount()).toBe(0);
     expect(typesOf()).toEqual([]);
     expect(inbox.getById(id)?.state).toBe("pending");
+  });
+
+  // The other writers of the inbox claim race absorb in both orders (verify-qa2 F2: deny was a stale read followed by an unguarded update).
+  it("deny and absorb race in both orders: whichever commits first wins, the other is refused, and the row never holds both", async () => {
+    const inbox = build();
+    const absorbFirst = drop(inbox, "a-first");
+    const absorbed = inbox.absorb(absorbFirst, "bob@rig"); // starts now, finishes synchronously
+    expect(() => inbox.deny(absorbFirst, "bob@rig", "late")).toThrowError(expect.objectContaining({ code: "inbox_not_pending" }));
+    await absorbed;
+    expect(inbox.getById(absorbFirst)?.state).toBe("absorbed");
+    const denyFirst = drop(inbox, "d-first");
+    inbox.deny(denyFirst, "bob@rig", "no");
+    await expect(inbox.absorb(denyFirst, "bob@rig")).rejects.toMatchObject({ code: "inbox_already_denied" });
+    expect(inbox.getById(denyFirst)?.state).toBe("denied");
+    expect(queueItemCount(), "only the absorbed one made an item").toBe(1);
+    expect(typesOf().filter((t) => t === "inbox.denied")).toHaveLength(1);
+  });
+
+  it("deny only takes a still-pending row: a stale read of an absorbed entry cannot overwrite the absorb", async () => {
+    const inbox = build();
+    const id = drop(inbox);
+    const first = await inbox.absorb(id, "bob@rig");
+    class StaleReader extends InboxHandler {
+      override getById(inboxId: string) {
+        const entry = super.getById(inboxId);
+        return entry ? { ...entry, state: "pending" as const, absorbedQitemId: null } : entry;
+      }
+    }
+    const stale = new StaleReader(db, bus, new QueueRepository(db, bus));
+    captured.length = 0;
+    expect(() => stale.deny(id, "bob@rig", "stale")).toThrowError(expect.objectContaining({ code: "inbox_deny_lost" }));
+    expect(inbox.getById(id)).toMatchObject({ state: "absorbed", absorbedQitemId: first.qitemId });
+    expect(typesOf(), "no inbox.denied event").toEqual([]);
+  });
+
+  it("a lost deny claim writes nothing (no event, the entry still pending)", () => {
+    const inbox = build();
+    const id = drop(inbox);
+    db.exec("CREATE TRIGGER swallow_claim BEFORE UPDATE ON inbox_entries BEGIN SELECT RAISE(IGNORE); END");
+    captured.length = 0;
+    expect(() => inbox.deny(id, "bob@rig", "no")).toThrowError(expect.objectContaining({ code: "inbox_deny_lost" }));
+    expect(typesOf()).toEqual([]);
+    db.exec("DROP TRIGGER swallow_claim");
+    expect(inbox.getById(id)?.state).toBe("pending");
+  });
+
+  it("drop of an id that exists never writes: two drops of one id make one entry, and a drop after an absorb returns the absorbed entry", async () => {
+    const inbox = build();
+    const a = inbox.drop({ inboxId: "inbox-fixed-1", destinationSession: "bob@rig", senderSession: "alice@rig", body: "first" });
+    const b = inbox.drop({ inboxId: "inbox-fixed-1", destinationSession: "bob@rig", senderSession: "alice@rig", body: "second, ignored" });
+    expect(b.body).toBe("first");
+    expect(b.inboxId).toBe(a.inboxId);
+    expect((db.prepare("SELECT COUNT(*) AS n FROM inbox_entries").get() as { n: number }).n).toBe(1);
+    await inbox.absorb("inbox-fixed-1", "bob@rig");
+    const again = inbox.drop({ inboxId: "inbox-fixed-1", destinationSession: "bob@rig", senderSession: "alice@rig", body: "third" });
+    expect(again.state).toBe("absorbed");
+    expect(again.body).toBe("first");
+  });
+
+  it("drop with the identity-provenance column present is insert-if-absent too (the column branch of the writer)", () => {
+    // the full schema has the era-stamp column (migration 067); the writer takes its column branch
+    const full = createDb();
+    migrate(full, [coreSchema, eventsSchema, streamItemsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema, i3IdentityProvenanceSchema]);
+    const fullBus = new EventBus(full);
+    const inbox = new InboxHandler(full, fullBus, new QueueRepository(full, fullBus));
+    const db = full;
+    const a = inbox.drop({ inboxId: "inbox-fixed-2", destinationSession: "bob@rig", senderSession: "alice@rig", body: "first", identityProvenance: "transport:v1" });
+    const b = inbox.drop({ inboxId: "inbox-fixed-2", destinationSession: "bob@rig", senderSession: "alice@rig", body: "second, ignored", identityProvenance: "claimed:v1" });
+    expect(b.body).toBe("first");
+    expect(b.inboxId).toBe(a.inboxId);
+    expect((db.prepare("SELECT COUNT(*) AS n FROM inbox_entries").get() as { n: number }).n).toBe(1);
+    expect((db.prepare("SELECT identity_provenance AS p FROM inbox_entries WHERE inbox_id = ?").get("inbox-fixed-2") as { p: string }).p).toBe("transport:v1");
   });
 
   it("the sequential cases keep their answers: not found, wrong receiver, already absorbed (idempotent), denied", async () => {

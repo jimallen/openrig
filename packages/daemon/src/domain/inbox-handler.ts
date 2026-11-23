@@ -105,19 +105,21 @@ export class InboxHandler {
   drop(input: InboxDropInput): InboxEntry {
 
     const id = input.inboxId ?? newInboxId();
-    const existing = this.getByIdRaw(id);
-    if (existing) return this.rowToEntry(existing);
 
     const ts = new Date().toISOString();
     const tags = input.tags ? JSON.stringify(input.tags) : null;
     const urgency = input.urgency ?? "routine";
 
+    // Insert-if-absent is ONE statement (ON CONFLICT DO NOTHING on the primary key), not a read followed by an insert: a drop of an id that exists,
+    // whatever state it is in, never writes and answers with the stored entry.
+    let inserted: { changes: number };
     if (this.hasIdentityProvenanceColumn) {
-      this.db
+      inserted = this.db
         .prepare(
           `INSERT INTO inbox_entries (
             inbox_id, destination_session, sender_session, body, tags, urgency, ts_dropped, audit_pointer, identity_provenance
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(inbox_id) DO NOTHING`
         )
         .run(
           id,
@@ -131,11 +133,12 @@ export class InboxHandler {
           input.identityProvenance ?? null
         );
     } else {
-      this.db
+      inserted = this.db
         .prepare(
           `INSERT INTO inbox_entries (
             inbox_id, destination_session, sender_session, body, tags, urgency, ts_dropped, audit_pointer
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(inbox_id) DO NOTHING`
         )
         .run(
           id,
@@ -149,6 +152,10 @@ export class InboxHandler {
         );
     }
 
+    if (inserted.changes === 0) {
+      const existing = this.getByIdRaw(id);
+      if (existing) return this.rowToEntry(existing);
+    }
     return this.getByIdOrThrow(id);
   }
 
@@ -225,34 +232,37 @@ export class InboxHandler {
     return { entry: events.length === 0 ? entry : this.getByIdOrThrow(inboxId), qitemId };
   }
 
+  /**
+   * Receiver denies a pending inbox entry. Like absorb (workspaces-zppa), the read, the claim and the event are ONE synchronous transaction, and
+   * the claim is a compare-and-set (`WHERE state = 'pending'`, exactly one row changed): a deny that finds the row no longer pending (another
+   * writer, e.g. a committed absorb on another connection) is the named refusal inbox_deny_lost and writes nothing, so a stale deny can never
+   * overwrite an absorb.
+   */
   deny(inboxId: string, receiverSession: string, reason: string): InboxEntry {
-    const entry = this.getById(inboxId);
-    if (!entry) {
-      throw new InboxHandlerError("inbox_not_found", `inbox ${inboxId} not found`);
-    }
-    if (entry.destinationSession !== receiverSession) {
-      throw new InboxHandlerError(
-        "deny_destination_mismatch",
-        `inbox ${inboxId} is destined for ${entry.destinationSession}, not ${receiverSession}`
-      );
-    }
-    if (entry.state !== "pending") {
-      throw new InboxHandlerError(
-        "inbox_not_pending",
-        `inbox ${inboxId} is in state ${entry.state}; only pending entries can be denied`
-      );
-    }
-    const ts = new Date().toISOString();
-
-    const txn = this.db.transaction(() => {
-      this.db
-        .prepare(
-          `UPDATE inbox_entries
-             SET state = 'denied', denied_at = ?, denied_reason = ?
-           WHERE inbox_id = ?`
-        )
+    const txn = this.db.transaction((): PersistedEvent => {
+      const entry = this.getById(inboxId);
+      if (!entry) {
+        throw new InboxHandlerError("inbox_not_found", `inbox ${inboxId} not found`);
+      }
+      if (entry.destinationSession !== receiverSession) {
+        throw new InboxHandlerError(
+          "deny_destination_mismatch",
+          `inbox ${inboxId} is destined for ${entry.destinationSession}, not ${receiverSession}`
+        );
+      }
+      if (entry.state !== "pending") {
+        throw new InboxHandlerError(
+          "inbox_not_pending",
+          `inbox ${inboxId} is in state ${entry.state}; only pending entries can be denied`
+        );
+      }
+      const ts = new Date().toISOString();
+      const claimed = this.db
+        .prepare(`UPDATE inbox_entries SET state = 'denied', denied_at = ?, denied_reason = ? WHERE inbox_id = ? AND state = 'pending'`)
         .run(ts, reason, inboxId);
-
+      if (claimed.changes !== 1) {
+        throw new InboxHandlerError("inbox_deny_lost", `inbox ${inboxId} was no longer pending when deny claimed it; nothing was written`);
+      }
       return this.eventBus.persistWithinTransaction({
         type: "inbox.denied",
         inboxId,
