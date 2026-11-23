@@ -25,19 +25,19 @@ interface Census {
   /** export name -> the other top-level declarations of types.ts that mention it */
   referencers: Map<string, Set<string>>;
   namespaceImports: string[];
+  /** `export ... from` and `export *` statements in types.ts itself: a re-export is a shim whatever it names */
+  reexports: string[];
 }
 
 function parse(path: string, text: string): ts.SourceFile {
   return ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
 }
 
-function declName(st: ts.Statement): string | null {
-  if (ts.isVariableStatement(st)) {
-    const d = st.declarationList.declarations[0];
-    return d && ts.isIdentifier(d.name) ? d.name.text : null;
-  }
+/** Every name a top-level statement declares: all declarators of a variable statement, not only the first. */
+function declNames(st: ts.Statement): string[] {
+  if (ts.isVariableStatement(st)) return st.declarationList.declarations.flatMap((d) => ts.isIdentifier(d.name) ? [d.name.text] : []);
   const named = st as ts.Statement & { name?: ts.Node };
-  return named.name && ts.isIdentifier(named.name) ? named.name.text : null;
+  return named.name && ts.isIdentifier(named.name) ? [named.name.text] : [];
 }
 
 function isExported(st: ts.Statement): boolean {
@@ -46,7 +46,10 @@ function isExported(st: ts.Statement): boolean {
 
 export function census(typesPath: string, typesText: string, others: SourceText[]): Census {
   const tsf = parse(typesPath, typesText);
-  const decls = tsf.statements.flatMap((s) => { const n = declName(s); return n ? [{ name: n, node: s, exported: isExported(s) }] : []; });
+  const reexports = tsf.statements.flatMap((s) => ts.isExportDeclaration(s) && s.moduleSpecifier ? [s.getText(tsf).replace(/\s+/g, " ")] : []);
+  // `export { A, B }` (no module) exports local declarations by name.
+  const listed = new Set(tsf.statements.flatMap((s) => ts.isExportDeclaration(s) && !s.moduleSpecifier && s.exportClause && ts.isNamedExports(s.exportClause) ? s.exportClause.elements.map((e) => (e.propertyName ?? e.name).text) : []));
+  const decls = tsf.statements.flatMap((s) => declNames(s).map((n) => ({ name: n, node: s, exported: isExported(s) || listed.has(n) })));
   const exports = decls.filter((d) => d.exported).map((d) => d.name);
   const exportSet = new Set(exports);
   const referencers = new Map<string, Set<string>>(exports.map((e) => [e, new Set<string>()]));
@@ -80,7 +83,7 @@ export function census(typesPath: string, typesText: string, others: SourceText[
     };
     visit(parse(o.path, o.text));
   }
-  return { exports, importers, referencers, namespaceImports };
+  return { exports, importers, referencers, namespaceImports, reexports };
 }
 
 export interface Violation { name: string; rule: "unimported" | "single-consumer"; detail: string }
@@ -110,7 +113,10 @@ function walk(dir: string): string[] {
 }
 
 describe("domain/types.ts export census (pocg.22)", () => {
-  const files = [...walk(SRC), ...walk(TEST)].map((p) => ({ path: p, text: fs.readFileSync(p, "utf8") }));
+  // Daemon src and test, plus every other package's src and test: a relative import from another package would otherwise go uncounted.
+  const PACKAGES = nodePath.resolve(SRC, "..", "..");
+  const otherDirs = fs.readdirSync(PACKAGES, { withFileTypes: true }).filter((e) => e.isDirectory() && nodePath.join(PACKAGES, e.name) !== nodePath.resolve(SRC, "..")).flatMap((e) => ["src", "test"].map((d) => nodePath.join(PACKAGES, e.name, d))).filter((d) => fs.existsSync(d));
+  const files = [...walk(SRC), ...walk(TEST), ...otherDirs.flatMap(walk)].map((p) => ({ path: p, text: fs.readFileSync(p, "utf8") }));
   const live = census(TYPES, fs.readFileSync(TYPES, "utf8"), files);
   const isSrc = (f: string): boolean => f.startsWith(SRC);
 
@@ -124,6 +130,10 @@ describe("domain/types.ts export census (pocg.22)", () => {
 
   it("no namespace import or star re-export of types.ts (it could not be attributed to a name)", () => {
     expect(live.namespaceImports).toEqual([]);
+  });
+
+  it("types.ts re-exports nothing: no `export ... from`, no `export *` (a shim for a moved type)", () => {
+    expect(live.reexports).toEqual([]);
   });
 
   it("every export is imported, and none that one src file uses stays here unless types.ts itself uses it", () => {
@@ -174,6 +184,11 @@ describe("domain/types.ts export census (pocg.22)", () => {
     it("counts the import(\"...\").X form and the `export { X } from` form as an import", () => {
       expect(c.importers.get("ByImportType")?.size).toBe(1);
       expect([...(c.importers.get("Shared") ?? [])].some((p) => p.endsWith("three.ts"))).toBe(true);
+    });
+    it("sees a re-export in types.ts itself, named, type-only and star, and a module-less `export { }` list as exports", () => {
+      const r = census(T, 'export type { RestoreOutcome } from "./restore-orchestrator.js";\nexport * from "./rig-expansion-service.js";\nexport { A as AA } from "./x.js";\nconst B = 1, C = 2;\nexport { B, C };\nexport const D = 1, E = 2;', []);
+      expect(r.reexports).toHaveLength(3);
+      expect(r.exports.sort()).toEqual(["B", "C", "D", "E"]);
     });
     it("reports a namespace import", () => {
       const ns = census(T, typesText, [f("domain/ns.ts", 'import * as Types from "./types.js";')]);
