@@ -88,7 +88,6 @@ src/domain/generated-file-hygiene.ts node:child_process value upstream
 src/domain/generated-file-hygiene.ts node:fs value upstream
 src/domain/health-checkpoints.ts node:fs value upstream
 src/domain/health-context.ts node:fs value upstream
-src/domain/health-detectors.ts better-sqlite3 type upstream
 src/domain/health-passive-ceremony.ts node:fs value upstream
 src/domain/health-policy.ts node:fs value upstream
 src/domain/history-query.ts node:fs value upstream
@@ -142,7 +141,6 @@ src/domain/proof/judgments.ts node:fs value upstream
 src/domain/provider/claude-auth-status-reader.ts node:child_process value upstream
 src/domain/provider/claude-auth-status-reader.ts node:fs value upstream
 src/domain/provider/claude-usage-reader.ts node:fs value upstream
-src/domain/provider/claude-usage-windows.ts better-sqlite3 type upstream
 src/domain/provider/codex-auth-reader.ts node:fs value upstream
 src/domain/provider/codex-usage-reader.ts node:child_process value upstream
 src/domain/provider/provider-service-impl.ts better-sqlite3 type upstream
@@ -261,7 +259,6 @@ src/domain/tmux-option-defaults.ts node:child_process value upstream
 src/domain/topology-defaults-installer.ts node:fs value upstream
 src/domain/topology/topology-manifest.ts node:fs value upstream
 src/domain/transcript-capture.ts better-sqlite3 type upstream
-src/domain/usage-samples-store.ts better-sqlite3 type upstream
 src/domain/usage-series.ts better-sqlite3 type upstream
 src/domain/user-settings/settings-browser.ts node:fs value upstream
 src/domain/view-projector.ts better-sqlite3 type upstream

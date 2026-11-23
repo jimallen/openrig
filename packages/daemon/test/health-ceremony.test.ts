@@ -14,7 +14,7 @@ import { HealthProjectionService, LiveContextHealthSource } from "../src/domain/
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { ContextUsageStore } from "../src/domain/context-usage-store.js";
-import { UsageSamplesStore } from "../src/domain/usage-samples-store.js";
+import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { HealthDiagnosisService } from "../src/domain/health-diagnosis.js";
 import { healthAuthority } from "../src/domain/health-context.js";
 import { delegatedPostureFixture } from "./helpers/delegated-posture.js";
@@ -125,7 +125,7 @@ it("bounds recursive traversal even when the handoff family exceeds the admitted
 
 it("100 live-source context seats remain quiet below 95, clear naturally, and never compete with delegated ceremony admission", async () => {
   const t = await setup(); const rigs = new RigRepository(t.db); const sessions = new SessionRegistry(t.db);
-  const rig = rigs.createRig("context-scale"); const samples = new UsageSamplesStore(t.db);
+  const rig = rigs.createRig("context-scale"); const samples = new SqliteUsageSamples(t.db);
   const base = Date.now() - 60000;
   const seats = Array.from({ length: 100 }, (_, i) => {
     const node = rigs.addNode(rig.id, mintLogicalId(`seat-${i}`), { role: "worker" });
@@ -142,7 +142,7 @@ it("100 live-source context seats remain quiet below 95, clear naturally, and ne
       samples.appendContextSample({ nodeId: node.id, seatSession: session.sessionName, source: "codex_token_count_jsonl", sampledAt: at, totalInputTokens: 200000, totalOutputTokens: 0, usedPercentage: percent }, at);
     }
   })();
-  const context = new LiveContextHealthSource({ db: t.db, rigRepo: rigs, sessionRegistry: sessions, contextUsageStore: new ContextUsageStore(t.db, { host: fixedHostEnvironment(), stateDir: t.home }) });
+  const context = new LiveContextHealthSource({ usageSamples: new SqliteUsageSamples(t.db), rigRepo: rigs, sessionRegistry: sessions, contextUsageStore: new ContextUsageStore(t.db, { host: fixedHostEnvironment(), stateDir: t.home }) });
   const projection = new HealthProjectionService({ read: () => [...context.read(), ...t.source.read()] }, () => t.policy.read(), delegatedPostureFixture);
   write(94, 0); expect(projection.list({ limit: 200 }).total).toBe(0);
   write(95, 10000); const ids = projection.list({ limit: 200 }).records.map((r) => r.id);

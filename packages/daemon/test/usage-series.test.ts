@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import BetterSqlite3, { type Database } from "better-sqlite3";
 import { usageSamplesSchema } from "../src/db/migrations/062_usage_samples.js";
-import { UsageSamplesStore } from "../src/domain/usage-samples-store.js";
+import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { queryUsageSeries, computeTopBurn } from "../src/domain/usage-series.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
@@ -19,7 +19,7 @@ function db_(): Database {
 }
 
 function seedContext(
-  store: UsageSamplesStore,
+  store: SqliteUsageSamples,
   seat: string,
   at: string,
   tin: number,
@@ -41,10 +41,10 @@ function seedContext(
 
 describe("queryUsageSeries — raw rows, time-bounded, per-seat", () => {
   let db: Database;
-  let store: UsageSamplesStore;
+  let store: SqliteUsageSamples;
   beforeEach(() => {
     db = db_();
-    store = new UsageSamplesStore(db);
+    store = new SqliteUsageSamples(db);
   });
 
   it.each([
@@ -55,29 +55,29 @@ describe("queryUsageSeries — raw rows, time-bounded, per-seat", () => {
     seedContext(store, "a@r", "2026-08-07T09:59:59.999Z", 1, 0);
     seedContext(store, "a@r", "2026-08-07T10:00:00.000Z", 2, 0);
     seedContext(store, "a@r", "2026-08-07T10:00:00.001Z", 3, 0);
-    expect(queryUsageSeries(db, { seatSession: "a@r", sinceIso: bound })).toEqual(queryUsageSeries(db, { seatSession: "a@r", sinceIso: utc }));
-    expect(queryUsageSeries(db, { seatSession: "a@r", untilIso: bound })).toEqual(queryUsageSeries(db, { seatSession: "a@r", untilIso: utc }));
+    expect(queryUsageSeries(new SqliteUsageSamples(db), { seatSession: "a@r", sinceIso: bound })).toEqual(queryUsageSeries(new SqliteUsageSamples(db), { seatSession: "a@r", sinceIso: utc }));
+    expect(queryUsageSeries(new SqliteUsageSamples(db), { seatSession: "a@r", untilIso: bound })).toEqual(queryUsageSeries(new SqliteUsageSamples(db), { seatSession: "a@r", untilIso: utc }));
   });
 
   it.each(["2026-02-30T10:00:00Z", "2026-01-32T10:00:00Z", "2026-08-07T24:00:00Z", "2026-08-07T10:60:00Z", "2026-08-07T10:00:60Z"])("keeps unsupported invalid bound %s unchanged", (bound) => {
     seedContext(store, "a@r", "2026-03-01T10:00:00.000Z", 1, 0);
     const expected = db.prepare("SELECT total_input_tokens FROM usage_samples WHERE captured_at >= ? ORDER BY captured_at, id").all(bound) as { total_input_tokens: number }[];
-    expect(queryUsageSeries(db, { sinceIso: bound }).map(row => row.totalInputTokens)).toEqual(expected.map(row => row.total_input_tokens));
+    expect(queryUsageSeries(new SqliteUsageSamples(db), { sinceIso: bound }).map(row => row.totalInputTokens)).toEqual(expected.map(row => row.total_input_tokens));
   });
 
   it("keeps inclusive/exclusive edges for a bound between stored millisecond instants", () => {
     seedContext(store, "a@r", "2026-08-07T10:00:00.000Z", 1, 0);
     seedContext(store, "a@r", "2026-08-07T10:00:00.001Z", 2, 0);
     const bound = "2026-08-07T11:00:00.0001+01:00";
-    expect(queryUsageSeries(db, { sinceIso: bound }).map(row => row.totalInputTokens)).toEqual([2]);
-    expect(queryUsageSeries(db, { untilIso: bound }).map(row => row.totalInputTokens)).toEqual([1]);
+    expect(queryUsageSeries(new SqliteUsageSamples(db), { sinceIso: bound }).map(row => row.totalInputTokens)).toEqual([2]);
+    expect(queryUsageSeries(new SqliteUsageSamples(db), { untilIso: bound }).map(row => row.totalInputTokens)).toEqual([1]);
   });
 
   it("serves the RAW stored rows filtered by seat and since-bound, oldest first", () => {
     seedContext(store, "a@r", "2026-08-07T10:00:00.000Z", 1000, 100);
     seedContext(store, "a@r", "2026-08-07T11:00:00.000Z", 3000, 200);
     seedContext(store, "b@r", "2026-08-07T11:00:00.000Z", 500, 50);
-    const rows = queryUsageSeries(db, { seatSession: "a@r", sinceIso: "2026-08-07T09:00:00.000Z" });
+    const rows = queryUsageSeries(new SqliteUsageSamples(db), { seatSession: "a@r", sinceIso: "2026-08-07T09:00:00.000Z" });
     expect(rows.map((r) => r.totalInputTokens)).toEqual([1000, 3000]);
     expect(rows.every((r) => r.seatSession === "a@r")).toBe(true);
     // no account field in any served row (Option-A pin at the projection)
@@ -89,7 +89,7 @@ describe("queryUsageSeries — raw rows, time-bounded, per-seat", () => {
   it("since-bound is absolute on captured_at: a row just outside is excluded, just inside included", () => {
     seedContext(store, "a@r", "2026-08-07T09:59:59.999Z", 1000, 100);
     seedContext(store, "a@r", "2026-08-07T10:00:00.001Z", 2000, 100);
-    const rows = queryUsageSeries(db, { seatSession: "a@r", sinceIso: "2026-08-07T10:00:00.000Z" });
+    const rows = queryUsageSeries(new SqliteUsageSamples(db), { seatSession: "a@r", sinceIso: "2026-08-07T10:00:00.000Z" });
     expect(rows.length).toBe(1);
     expect(rows[0]!.totalInputTokens).toBe(2000);
   });
@@ -97,10 +97,10 @@ describe("queryUsageSeries — raw rows, time-bounded, per-seat", () => {
 
 describe("computeTopBurn — tokens/hour + window velocity, facts not judgments", () => {
   let db: Database;
-  let store: UsageSamplesStore;
+  let store: SqliteUsageSamples;
   beforeEach(() => {
     db = db_();
-    store = new UsageSamplesStore(db);
+    store = new SqliteUsageSamples(db);
   });
 
   it("ranks seats by tokens/hour over the window; the synthetic burner is top-1", () => {
@@ -111,7 +111,7 @@ describe("computeTopBurn — tokens/hour + window velocity, facts not judgments"
     // calm seat: 10k across the same span = 5k/h
     seedContext(store, "calm@r", "2026-08-07T10:00:00.000Z", 10_000, 0);
     seedContext(store, "calm@r", "2026-08-07T12:00:00.000Z", 20_000, 0);
-    const top = computeTopBurn(db, { windowHours: 4, nowIso: NOW });
+    const top = computeTopBurn(new SqliteUsageSamples(db), { windowHours: 4, nowIso: NOW });
     expect(top.ranked.length).toBe(2);
     expect(top.ranked[0]!.seatSession).toBe("burner@r");
     expect(top.ranked[0]!.tokensPerHour).toBe(300_000);
@@ -124,7 +124,7 @@ describe("computeTopBurn — tokens/hour + window velocity, facts not judgments"
     seedContext(store, "a@r", "2026-08-07T11:00:00.000Z", 600_000, 0); // +100k
     seedContext(store, "a@r", "2026-08-07T11:30:00.000Z", 50_000, 0);  // RESET (restart)
     seedContext(store, "a@r", "2026-08-07T12:00:00.000Z", 150_000, 0); // +100k
-    const top = computeTopBurn(db, { windowHours: 4, nowIso: NOW });
+    const top = computeTopBurn(new SqliteUsageSamples(db), { windowHours: 4, nowIso: NOW });
     expect(top.ranked[0]!.tokensPerHour).toBe(100_000); // 200k positive delta over 2h span
     expect(top.ranked[0]!.resets).toBe(1);
   });
@@ -133,7 +133,7 @@ describe("computeTopBurn — tokens/hour + window velocity, facts not judgments"
     seedContext(store, "stale@r", "2026-08-07T01:00:00.000Z", 100_000, 0);
     seedContext(store, "stale@r", "2026-08-07T02:00:00.000Z", 200_000, 0);
     seedContext(store, "single@r", "2026-08-07T11:30:00.000Z", 1_000, 0);
-    const top = computeTopBurn(db, { windowHours: 2, nowIso: NOW });
+    const top = computeTopBurn(new SqliteUsageSamples(db), { windowHours: 2, nowIso: NOW });
     expect(top.ranked.length).toBe(0);
     const unknown = Object.fromEntries(top.unknown.map((u) => [u.seatSession, u.reason]));
     expect(unknown["stale@r"]).toBe("no_fresh_samples");
@@ -153,7 +153,7 @@ describe("computeTopBurn — tokens/hour + window velocity, facts not judgments"
     );
     seedContext(store, "a@r", "2026-08-07T10:00:00.000Z", 1000, 0);
     seedContext(store, "a@r", "2026-08-07T12:00:00.000Z", 2000, 0);
-    const top = computeTopBurn(db, { windowHours: 4, nowIso: NOW });
+    const top = computeTopBurn(new SqliteUsageSamples(db), { windowHours: 4, nowIso: NOW });
     const w = top.ranked[0]!.windows.find((x) => x.window === "five_hour")!;
     expect(w.usedPercentFirst).toBe(20);
     expect(w.usedPercentLast).toBe(60);
@@ -165,7 +165,7 @@ describe("computeTopBurn — tokens/hour + window velocity, facts not judgments"
       seedContext(store, `s${i}@r`, "2026-08-07T10:00:00.000Z", 0, 0);
       seedContext(store, `s${i}@r`, "2026-08-07T12:00:00.000Z", (i + 1) * 1000, 0);
     }
-    const top = computeTopBurn(db, { windowHours: 4, nowIso: NOW, topN: 2 });
+    const top = computeTopBurn(new SqliteUsageSamples(db), { windowHours: 4, nowIso: NOW, topN: 2 });
     expect(top.ranked.length).toBe(2);
     expect(top.ranked[0]!.seatSession).toBe("s4@r");
     expect(top.totalRankedSeats).toBe(5);
@@ -174,7 +174,7 @@ describe("computeTopBurn — tokens/hour + window velocity, facts not judgments"
 
 
 describe("top burn across same-name node histories", () => {
-  function sample(store: UsageSamplesStore, nodeId: string, at: string, total: number) {
+  function sample(store: SqliteUsageSamples, nodeId: string, at: string, total: number) {
     store.appendContextSample({ nodeId: mintNodeId(nodeId), seatSession: "dev.qa@reused-rig", source: "codex_token_count_jsonl",
       sampledAt: at, totalInputTokens: total, totalOutputTokens: 0, usedPercentage: 10 }, at);
   }
@@ -182,35 +182,35 @@ describe("top burn across same-name node histories", () => {
   it("does not treat alternating node counter baselines as consumption or resets", () => {
     const db = db_();
     try {
-      const store = new UsageSamplesStore(db);
+      const store = new SqliteUsageSamples(db);
       sample(store, "old", "2026-08-07T10:00:00.000Z", 1000);
       sample(store, "new", "2026-08-07T10:30:00.000Z", 100000);
       sample(store, "old", "2026-08-07T11:00:00.000Z", 1000);
       sample(store, "new", "2026-08-07T12:00:00.000Z", 100000);
-      expect(computeTopBurn(db, { windowHours: 4, nowIso: NOW }).ranked[0]).toMatchObject({ tokensDelta: 0, tokensPerHour: 0, resets: 0 });
+      expect(computeTopBurn(new SqliteUsageSamples(db), { windowHours: 4, nowIso: NOW }).ranked[0]).toMatchObject({ tokensDelta: 0, tokensPerHour: 0, resets: 0 });
     } finally { db.close(); }
   });
 
   it("sums actual deltas and resets within each node only", () => {
     const db = db_();
     try {
-      const store = new UsageSamplesStore(db);
+      const store = new SqliteUsageSamples(db);
       sample(store, "old", "2026-08-07T10:00:00.000Z", 1000);
       sample(store, "new", "2026-08-07T10:30:00.000Z", 100000);
       sample(store, "old", "2026-08-07T11:00:00.000Z", 1500);
       sample(store, "new", "2026-08-07T11:30:00.000Z", 500);
       sample(store, "new", "2026-08-07T12:00:00.000Z", 750);
-      expect(computeTopBurn(db, { windowHours: 4, nowIso: NOW }).ranked[0]).toMatchObject({ tokensDelta: 750, tokensPerHour: 375, resets: 1 });
+      expect(computeTopBurn(new SqliteUsageSamples(db), { windowHours: 4, nowIso: NOW }).ranked[0]).toMatchObject({ tokensDelta: 750, tokensPerHour: 375, resets: 1 });
     } finally { db.close(); }
   });
 
   it("reports insufficient samples when neither node has a measurable pair", () => {
     const db = db_();
     try {
-      const store = new UsageSamplesStore(db);
+      const store = new SqliteUsageSamples(db);
       sample(store, "old", "2026-08-07T10:00:00.000Z", 1000);
       sample(store, "new", "2026-08-07T12:00:00.000Z", 100000);
-      const result = computeTopBurn(db, { windowHours: 4, nowIso: NOW });
+      const result = computeTopBurn(new SqliteUsageSamples(db), { windowHours: 4, nowIso: NOW });
       expect(result.ranked).toEqual([]);
       expect(result.unknown).toEqual([{ seatSession: "dev.qa@reused-rig", reason: "insufficient_samples" }]);
     } finally { db.close(); }

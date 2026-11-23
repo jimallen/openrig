@@ -147,6 +147,7 @@ import { NODE_CATALOG_TREE_READS } from "../../src/adapters/skill-catalog-tree-r
 import { SqliteCheckpointStore } from "../../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../../src/adapters/sqlite-snapshot-repository.js";
 import { SqliteRigEventLog } from "../../src/adapters/sqlite-rig-event-log.js";
+import { SqliteUsageSamples } from "../../src/adapters/sqlite-usage-samples.js";
 
 /** Seam B R6: the canonical full-fixture migration list, exported so file-backed
  *  DB-reopen tests migrate IDENTICALLY to createFullTestDb. */
@@ -412,7 +413,7 @@ export function createTestApp(
   const rigLifecycleService = new RigLifecycleService({ db, rigRepo, sessionRegistry, discoveryRepo, eventBus, queueRepo, tmuxAdapter: tmux, host: hostOfAdapter(tmux), simulatorLifecycle: opts?.simulatorLifecycle });
   const contextUsageStore = new ContextUsageStore(db, { host: hostOfAdapter(tmux), stateDir: "/tmp/openrig-test" });
   const healthProjection = new HealthProjectionService(new LiveContextHealthSource({
-    db,
+    usageSamples: new SqliteUsageSamples(db),
     rigRepo,
     sessionRegistry,
     contextUsageStore,

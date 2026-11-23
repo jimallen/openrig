@@ -13,7 +13,7 @@ import { codexUsageReader } from "../src/domain/provider/codex-usage-reader.js";
 import { configuredSeatAccounts, type SeatAccountsInput } from "../src/domain/provider/provider-seat-accounts.js";
 import type { ProviderSeat } from "../src/domain/provider/provider-collect.js";
 import type { ProviderUsageAllowance, UsageWindowRow } from "../src/domain/provider/provider-types.js";
-import { ClaudeUsageWindows, latestClaudeWindowSamples, type ClaudeWindowSample } from "../src/domain/provider/claude-usage-windows.js";
+import { ClaudeUsageWindows, type ClaudeWindowSample } from "../src/domain/provider/claude-usage-windows.js";
 import type { ClaudeAuthAnswer } from "../src/domain/provider/claude-auth-status-reader.js";
 import type { UsageReadOutcome } from "../src/domain/provider/usage-windows.js";
 import { createDb } from "../src/db/connection.js";
@@ -23,6 +23,7 @@ import { ACCOUNT_ANSWER, makeFakeCodex, rateLimitsAnswer } from "./helpers/fake-
 import { mkTemp } from "./helpers/temp-roots.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 
 const ASOF = "2026-10-13T15:00:00.000Z";
 
@@ -277,7 +278,7 @@ describe("seatAccounts through the provider service", () => {
 });
 
 // Review round 1: each finding through the production composition: real migrated SQLite samples →
-// latestClaudeWindowSamples → ClaudeUsageWindows → ProviderServiceImpl. Identity answers are inert fixtures.
+// SqliteUsageSamples.latestWindowSamples → ClaudeUsageWindows → ProviderServiceImpl. Identity answers are inert fixtures.
 describe("seatAccounts on the production path (samples, registry reads, config dir)", () => {
   const minutes = (m: number) => new Date(Date.parse(ASOF) + m * 60_000).toISOString();
   const RESET = minutes(180);
@@ -306,7 +307,7 @@ describe("seatAccounts on the production path (samples, registry reads, config d
       now: () => clock,
       readIdentity: async (): Promise<UsageReadOutcome<ClaudeAuthAnswer>> => ({ ok: true, observedAt: clock,
         auth: { loggedIn: true, authMethod: "claude.ai", email: "d***@example.test", orgId: org, orgName: "Example Org", subscriptionType: "team" } as ClaudeAuthAnswer["auth"] }),
-      listSamples: () => latestClaudeWindowSamples(db),
+      listSamples: () => new SqliteUsageSamples(db).latestWindowSamples(),
     });
     const windows = new CodexUsageWindows({ now: () => clock, read: async () => { throw new Error("a read never starts the Codex reader"); } });
     const svc = new ProviderServiceImpl({ host: fixedHostEnvironment(), db, listRigs: () => [{ id: mintRigId("rig-1") }], now: () => clock,

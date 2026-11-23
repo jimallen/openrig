@@ -12,6 +12,7 @@ import { PdaUsageEntriesStore, hasPdaUsageEntriesTable } from "../src/domain/pda
 import { computeCostView, PDA_COST_COVERAGE } from "../src/domain/usage-series.js";
 import { PDA_SEAT, PDA_NODE, PDA_OTHER_NODE, PDA_OTHER_SEAT, pdaFact, pdaPayload, pdaUsageApp } from "./helpers/pda-usage-route.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const d of dbs.splice(0)) d.close(); });
@@ -305,11 +306,11 @@ describe("GET /api/activity/pda-usage and the cost view", () => {
 
   it("computeCostView unions the pda seat into the same seat list `rig usage cost` prints; a daemon without the table adds nothing", async () => {
     const a = await seeded();
-    const view = computeCostView(a.db, { nowIso: NOW });
+    const view = computeCostView(a.db, new SqliteUsageSamples(a.db), { nowIso: NOW });
     expect(view.seats).toMatchObject([{ seatSession: PDA_SEAT, runtime: "pda", status: "reported", costUsd: 0.75 }]);
-    expect(computeCostView(a.db, { nowIso: NOW, seatSession: "someone-else@rig" }).seats).toEqual([]);
+    expect(computeCostView(a.db, new SqliteUsageSamples(a.db), { nowIso: NOW, seatSession: "someone-else@rig" }).seats).toEqual([]);
     const old = createDb(); dbs.push(old);
     migrate(old, ALL_MIGRATIONS.filter((m) => m.name !== "116_pda_usage_entries.sql"));
-    expect(computeCostView(old, { nowIso: NOW }).seats).toEqual([]);
+    expect(computeCostView(old, new SqliteUsageSamples(old), { nowIso: NOW }).seats).toEqual([]);
   });
 });

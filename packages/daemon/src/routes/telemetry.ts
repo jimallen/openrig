@@ -4,11 +4,14 @@
 // oversight detector). Option-A bar: no account identity in any response.
 import { Hono } from "hono";
 import type { Database } from "better-sqlite3";
+import type { UsageSamples } from "../domain/usage-samples.js";
 import { queryUsageSeries, computeTopBurn, computeCostView } from "../domain/usage-series.js";
 import { readTelemetryPage, TelemetryInputError, type TelemetrySource, type TelemetryStream } from "../domain/finite-telemetry.js";
 
 export interface TelemetryRouteDeps {
   db: () => Database;
+  /** The usage series (workspaces-pocg.9 U6a): what the three /usage reads are answered from. */
+  usageSamples: () => UsageSamples;
   /** injectable clock so tests and VM seeds are deterministic */
   nowIso?: () => string;
   source?: TelemetrySource;
@@ -48,7 +51,7 @@ export function telemetryRoutes(deps: TelemetryRouteDeps): Hono {
         return c.json({ error: `invalid limit "${limitRaw}" — must be a positive number` }, 400);
       }
     }
-    const rows = queryUsageSeries(deps.db(), {
+    const rows = queryUsageSeries(deps.usageSamples(), {
       seatSession: seat,
       lane: lane as "context" | "provider_window" | undefined,
       sinceIso,
@@ -61,7 +64,7 @@ export function telemetryRoutes(deps: TelemetryRouteDeps): Hono {
   // OPR.0.7.0.2: what each seat's harness reports about cost, labelled; absent and stale stay visible.
   app.get("/usage/cost", (c) => {
     const seat = c.req.query("seat") || undefined;
-    return c.json(computeCostView(deps.db(), { nowIso: now(), seatSession: seat }));
+    return c.json(computeCostView(deps.db(), deps.usageSamples(), { nowIso: now(), seatSession: seat }));
   });
 
   app.get("/usage/top", (c) => {
@@ -83,7 +86,7 @@ export function telemetryRoutes(deps: TelemetryRouteDeps): Hono {
     if (!Number.isFinite(since.getTime())) {
       return c.json({ error: `invalid window_hours "${windowRaw}" — exceeds the supported date range` }, 400);
     }
-    return c.json(computeTopBurn(deps.db(), { windowHours, nowIso, topN }));
+    return c.json(computeTopBurn(deps.usageSamples(), { windowHours, nowIso, topN }));
   });
 
   return app;

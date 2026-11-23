@@ -64,6 +64,7 @@ import { messageRoutes } from "./routes/messages.js";
 import { MESSAGING_CAPABILITY, type FarDaemons } from "./domain/seat-messaging/far-daemon.js";
 import type { HostDirectory } from "./domain/seat-messaging/reply-path.js";
 import { RegistryHostDirectory } from "./adapters/registry-host-directory.js";
+import { SqliteUsageSamples } from "./adapters/sqlite-usage-samples.js";
 import { compactionRoutes } from "./routes/compaction.js";
 import type { ClaudeCompactionEnforcer } from "./domain/claude-compaction-enforcer.js";
 import { activityRoutes } from "./routes/activity.js";
@@ -865,7 +866,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   // SCOPES VIEW (d64d2f5c): the store-direct TUI read.
   app.route("/api/scopes", scopesRoutes());
   // 51-08 A3 — usage series + top-N burn over usage_samples (one projection, CLI+HTTP).
-  app.route("/api/telemetry", telemetryRoutes({ db: () => deps.rigRepo.db,
+  app.route("/api/telemetry", telemetryRoutes({ db: () => deps.rigRepo.db, usageSamples: () => new SqliteUsageSamples(deps.rigRepo.db),
     source: { hostId: getSelfHostId(), bootEpoch: deps.daemonBootEpoch ?? null } }));
   // OPR.0.4.4.19 FR-9 — scope approve: frontmatter stamp + audit row.
   app.route("/api/scope/approve", scopeApproveRoutes());

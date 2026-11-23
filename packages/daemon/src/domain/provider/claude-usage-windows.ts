@@ -14,7 +14,6 @@
 //   stale (a later read exists). Nothing is merged or relabelled. A daemon restart starts with no identity.
 
 import { setOff } from "../active-occupant.js";
-import type Database from "better-sqlite3";
 import type { ClaudeAuthAnswer, ClaudeAuthReader } from "./claude-auth-status-reader.js";
 import type { ClaudeUsageIdentity, ProviderUsageAllowance, UsageRefreshOutcome, UsageWindowRow } from "./provider-types.js";
 import {
@@ -42,35 +41,6 @@ export interface ClaudeWindowSample {
   resetsAt: string | null;
   /** The status line's own time for this reading. */
   sampledAt: string;
-}
-
-/** Each seat's latest provider-window sample per window (lane provider_window). This runs on every read-model
- *  call while the switch is on, so it never walks the series: it steps from one seat to the next on 094's partial
- *  index (seat_session, window, id), then takes each window's latest id with one index seek (about 0.1 ms with
- *  200k samples across 20 seats, where a per-row MAX subquery took about 150 ms). */
-export function latestClaudeWindowSamples(db: Database.Database): ClaudeWindowSample[] {
-  const rows = db.prepare(
-    `WITH RECURSIVE seats(s) AS (
-       SELECT MIN(seat_session) FROM usage_samples WHERE lane = 'provider_window'
-       UNION ALL
-       SELECT (SELECT MIN(seat_session) FROM usage_samples WHERE lane = 'provider_window' AND seat_session > s)
-       FROM seats WHERE s IS NOT NULL
-     ),
-     latest(id) AS (
-       SELECT (SELECT MAX(id) FROM usage_samples WHERE lane = 'provider_window' AND seat_session = seats.s AND window = w.window)
-       FROM seats, (SELECT 'five_hour' AS window UNION ALL SELECT 'weekly') w
-       WHERE seats.s IS NOT NULL
-     )
-     SELECT seat_session, window, window_used_percent, resets_at, sampled_at
-     FROM usage_samples
-     WHERE id IN (SELECT id FROM latest WHERE id IS NOT NULL)`,
-  ).all() as Array<{ seat_session: string; window: string; window_used_percent: number | null; resets_at: string | null; sampled_at: string | null }>;
-  const out: ClaudeWindowSample[] = [];
-  for (const r of rows) {
-    if ((r.window !== "five_hour" && r.window !== "weekly") || r.window_used_percent === null || r.sampled_at === null) continue;
-    out.push({ seatSession: r.seat_session, window: r.window, usedPercent: r.window_used_percent, resetsAt: r.resets_at, sampledAt: r.sampled_at });
-  }
-  return out;
 }
 
 /** Another seat's fresh reading of the same window that disagrees with the one shown (its own numbers). */

@@ -1,7 +1,7 @@
 // 51-08 A1 — the WIRING pin: the series accrues from the REAL 30s tick
 // (ContextMonitor.pollOnce), not from a store call a test makes directly.
 // PM-ruled decision 1: piggyback the existing tick — no parallel sampler.
-// RED-first: written before ContextMonitor accepted a UsageSamplesStore.
+// RED-first: written before ContextMonitor accepted a SqliteUsageSamples.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { Database } from "better-sqlite3";
 import { mkdirSync, writeFileSync, rmSync, mkdtempSync } from "node:fs";
@@ -14,7 +14,8 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { ContextMonitor } from "../src/domain/context-monitor.js";
-import { UsageSamplesStore, type ProviderWindowSampleInput } from "../src/domain/usage-samples-store.js";
+import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
+import type { ProviderWindowSampleInput } from "../src/domain/usage-samples.js";
 import type { ReadinessResult } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -23,7 +24,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 describe("51-08 A1 wiring — the series accrues from the real poll tick", () => {
   let db: Database;
   let store: ContextUsageStore;
-  let samples: UsageSamplesStore;
+  let samples: SqliteUsageSamples;
   let monitor: ContextMonitor;
   let tmpDir: string;
   let sessionName: string;
@@ -37,7 +38,7 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
     tmpDir = mkdtempSync(join(tmpdir(), "usage-samples-wiring-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(join(tmpDir, "state", "context-usage"), { recursive: true });
     store = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: tmpDir, codexHomeDir: tmpDir });
-    samples = new UsageSamplesStore(db);
+    samples = new SqliteUsageSamples(db);
     providerRows = [];
 
     const rig = rigRepo.createRig("t-rig");

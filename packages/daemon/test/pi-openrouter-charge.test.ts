@@ -18,6 +18,7 @@ import { OpenRouterChargeLookup, openRouterGenerationFetcher, OPENROUTER_CHARGE_
 import { openRouterChargeTarget, parseOpenRouterGeneration } from "../src/domain/openrouter-charge.js";
 import { PiUsageEntriesStore, validPiProviderCharge } from "../src/domain/pi-usage-entries-store.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 
 const TOKEN = "hook-token";
 const SESSION = mintSessionName("devpi-a@rig");
@@ -125,7 +126,7 @@ function pipeline(opts: {
   };
   const restart = () => { observations = 0; lookup = newLookup(); core = start(); }; // a new runner process: nothing remembered in memory
   const runTimers = async () => { for (const fn of timers.splice(0)) fn(); await settleAll(); };
-  const seat = () => computeCostView(d, { nowIso: at(60) }).seats[0] as Record<string, any>;
+  const seat = () => computeCostView(d, new SqliteUsageSamples(d), { nowIso: at(60) }).seats[0] as Record<string, any>;
   const charge = () => seat().providerCharge as PiProviderChargeView;
   const rows = () => d.prepare("SELECT entry_id, generation_id, status, total_cost_usd, reason, credential_source FROM pi_usage_charges ORDER BY entry_id").all();
   return { d, post, lookups, timers, notices, refresh, restart, runTimers, seat, charge, rows };

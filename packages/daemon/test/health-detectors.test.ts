@@ -19,7 +19,7 @@ import {
   type HealthDetectorObservation,
 } from "../src/health-detectors-surface.js";
 import { usageSamplesSchema } from "../src/db/migrations/062_usage_samples.js";
-import { UsageSamplesStore } from "../src/domain/usage-samples-store.js";
+import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -552,7 +552,7 @@ describe("daemon health projection route", () => {
       const sampleAt = (offsetSeconds: number) => new Date(baseMs + offsetSeconds * 1000).toISOString();
       db.prepare("UPDATE occupant_tenures SET boot_at = ? WHERE node_id = ?")
         .run(sampleAt(-10), node.id);
-      const samples = new UsageSamplesStore(db);
+      const samples = new SqliteUsageSamples(db);
       const writeUsage = (usedPercentage: number, offsetSeconds: number) => {
         const sampledAt = sampleAt(offsetSeconds);
         db.prepare(`INSERT INTO context_usage (

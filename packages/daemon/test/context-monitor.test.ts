@@ -8,7 +8,7 @@ import { migrate } from "../src/db/migrate.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { ContextUsageStore } from "../src/domain/context-usage-store.js";
-import { UsageSamplesStore } from "../src/domain/usage-samples-store.js";
+import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { ContextMonitor } from "../src/domain/context-monitor.js";
 import { ClaudeCompactionEnforcer } from "../src/domain/claude-compaction-enforcer.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
@@ -313,7 +313,7 @@ describe("ContextMonitor", () => {
     const { node: codexNode, sessionName, threadId } = seedCodexNode("detached");
     writeCodexTokenCount(threadId);
     const rigId = (db.prepare("SELECT rig_id FROM nodes WHERE id = ?").get(codexNode.id) as { rig_id: string }).rig_id;
-    const samples = new UsageSamplesStore(db);
+    const samples = new SqliteUsageSamples(db);
     const nativeMonitor = new ContextMonitor(db, store, undefined, undefined, undefined, samples);
     rigRepo.archiveRig(mintRigId(rigId));
     await nativeMonitor.pollOnce();
@@ -332,7 +332,7 @@ describe("ContextMonitor", () => {
     } else {
       writeSidecar(sessionName, { ...VALID_SIDECAR, sampled_at: new Date().toISOString() });
     }
-    const samples = new UsageSamplesStore(db);
+    const samples = new SqliteUsageSamples(db);
     const maybeAutoCompact = vi.fn(async () => {});
     const nativeMonitor = new ContextMonitor(db, store, undefined,
       { maybeAutoCompact } as unknown as ClaudeCompactionEnforcer, undefined, samples);

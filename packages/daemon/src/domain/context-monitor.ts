@@ -6,7 +6,7 @@ import {
   type NodeBinding,
   type ReadinessResult,
 } from "./runtime-adapter.js";
-import type { UsageSamplesStore, ProviderWindowSampleInput } from "./usage-samples-store.js";
+import type { UsageSamples, ProviderWindowSampleInput } from "./usage-samples.js";
 import type { ContextUsage } from "./types.js";
 import { readFreshStartupPending } from "./startup-orchestrator.js";
 import { SessionRegistry } from "./session-registry.js";
@@ -64,7 +64,7 @@ export class ContextMonitor {
   private claudeContextProvisioner: ClaudeContextProvisioner | null;
   private compactionEnforcer: ClaudeCompactionEnforcer | null;
   private readinessCheckers: Record<string, RuntimeReadinessChecker | undefined>;
-  private usageSamples: UsageSamplesStore | null = null;
+  private usageSamples: UsageSamples | null = null;
   private providerWindowSampler: (() => ProviderWindowSampleInput[]) | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private activePoll: Promise<void> | null = null;
@@ -75,7 +75,7 @@ export class ContextMonitor {
     claudeContextProvisioner?: ClaudeContextProvisioner,
     compactionEnforcer?: ClaudeCompactionEnforcer,
     readinessCheckers?: Record<string, RuntimeReadinessChecker | undefined>,
-    usageSamples?: UsageSamplesStore,
+    usageSamples?: UsageSamples,
     providerWindowSampler?: () => ProviderWindowSampleInput[],
   ) {
     this.db = db;

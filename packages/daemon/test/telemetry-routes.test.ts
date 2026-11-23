@@ -5,14 +5,14 @@ import { describe, it, expect } from "vitest";
 import { Hono } from "hono";
 import BetterSqlite3, { type Database } from "better-sqlite3";
 import { usageSamplesSchema } from "../src/db/migrations/062_usage_samples.js";
-import { UsageSamplesStore } from "../src/domain/usage-samples-store.js";
+import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { telemetryRoutes } from "../src/routes/telemetry.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 function seeded(): Database {
   const db = new BetterSqlite3(":memory:");
   db.exec(usageSamplesSchema.sql);
-  const store = new UsageSamplesStore(db);
+  const store = new SqliteUsageSamples(db);
   const seed = (seat: string, at: string, tin: number) =>
     store.appendContextSample(
       {
@@ -35,7 +35,7 @@ function seeded(): Database {
 
 function appWith(db: Database, nowIso: string): Hono {
   const app = new Hono();
-  app.route("/api/telemetry", telemetryRoutes({ db: () => db, nowIso: () => nowIso }));
+  app.route("/api/telemetry", telemetryRoutes({ db: () => db, usageSamples: () => new SqliteUsageSamples(db), nowIso: () => nowIso }));
   return app;
 }
 

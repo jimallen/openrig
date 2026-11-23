@@ -21,9 +21,9 @@ import type { AppDeps } from "../src/server.js";
 import type { ExecFn } from "../src/domain/tmux-adapter.js";
 import type Database from "better-sqlite3";
 import type { ContextMonitor } from "../src/domain/context-monitor.js";
-import { UsageSamplesStore } from "../src/domain/usage-samples-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 
 let db: Database.Database;
 let deps: AppDeps;
@@ -115,7 +115,7 @@ describe("P16 — domain-internal safety injections (the recurred class, pinned 
 
   it("51-08 GRADUATED: ContextMonitor carries the usage-samples store and the provider-window sampler (the telemetry it appends each poll)", () => {
     // Both are optional constructor deps: without them runPoll appends no context sample and drainProviderWindowSamples returns at once.
-    expect(priv(contextMonitor, "usageSamples"), "startup passes the UsageSamplesStore").toBeInstanceOf(UsageSamplesStore);
+    expect(priv(contextMonitor, "usageSamples"), "startup passes the SqliteUsageSamples").toBeInstanceOf(SqliteUsageSamples);
     const sampler = priv<(() => unknown) | null>(contextMonitor, "providerWindowSampler");
     expect(sampler, "startup passes the provider-window sampler").toBeTypeOf("function");
     // It reads this daemon's provider-usage directory (none in the fixture home yet): a list, not a throw.

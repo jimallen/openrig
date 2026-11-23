@@ -14,6 +14,7 @@ import { providerRoutes } from "../src/routes/provider.js";
 import { ACCOUNT_ANSWER, makeFakeCodex, rateLimitsAnswer } from "./helpers/fake-codex-usage.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 
 const ASOF = "2026-10-12T20:00:00.000Z";
 
@@ -124,7 +125,7 @@ describe("usage windows: switch on", () => {
 
 describe("usage windows with the Claude reader alongside Codex", () => {
   async function both(enabled = true, withSamples = true) {
-    const { ClaudeUsageWindows, latestClaudeWindowSamples } = await import("../src/domain/provider/claude-usage-windows.js");
+    const { ClaudeUsageWindows } = await import("../src/domain/provider/claude-usage-windows.js");
     const { claudeAuthStatusReader } = await import("../src/domain/provider/claude-auth-status-reader.js");
     const { makeFakeClaude, CLAUDE_AUTH } = await import("./helpers/fake-claude-usage.js");
     const base = setup({ enabled });
@@ -149,7 +150,7 @@ describe("usage windows with the Claude reader alongside Codex", () => {
     const claude = new ClaudeUsageWindows({
       now: () => ASOF,
       readIdentity: claudeAuthStatusReader({ launchPath: `${fakeClaude.binDir}${path.delimiter}${process.env.PATH}`, home, claudeConfigDir: fakeClaude.configDir, now: () => ASOF }),
-      listSamples: () => latestClaudeWindowSamples(db),
+      listSamples: () => new SqliteUsageSamples(db).latestWindowSamples(),
     });
     const codex = new CodexUsageWindows({
       now: () => ASOF,

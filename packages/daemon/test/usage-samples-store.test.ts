@@ -5,11 +5,11 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import BetterSqlite3, { type Database } from "better-sqlite3";
 import { usageSamplesSchema } from "../src/db/migrations/062_usage_samples.js";
-import {
-  UsageSamplesStore,
-  type ContextSampleInput,
-  type ProviderWindowSampleInput,
-} from "../src/domain/usage-samples-store.js";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import type { ContextSampleInput, ProviderWindowSampleInput } from "../src/domain/usage-samples.js";
+import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 function freshDb(): Database {
@@ -40,10 +40,10 @@ const win = (over: Partial<ProviderWindowSampleInput> = {}): ProviderWindowSampl
 
 describe("062 usage_samples — append-only series (contract item 1)", () => {
   let db: Database;
-  let store: UsageSamplesStore;
+  let store: SqliteUsageSamples;
   beforeEach(() => {
     db = freshDb();
-    store = new UsageSamplesStore(db);
+    store = new SqliteUsageSamples(db);
   });
 
   const count = () => (db.prepare("SELECT COUNT(*) AS n FROM usage_samples").get() as { n: number }).n;
@@ -89,10 +89,10 @@ describe("062 usage_samples — append-only series (contract item 1)", () => {
 
 describe("062 usage_samples — provider rate-limit windows (contract item 2)", () => {
   let db: Database;
-  let store: UsageSamplesStore;
+  let store: SqliteUsageSamples;
   beforeEach(() => {
     db = freshDb();
-    store = new UsageSamplesStore(db);
+    store = new SqliteUsageSamples(db);
   });
 
   const count = () => (db.prepare("SELECT COUNT(*) AS n FROM usage_samples").get() as { n: number }).n;
@@ -135,7 +135,7 @@ describe("context identity across same-name rig histories", () => {
     const db = new BetterSqlite3(":memory:");
     try {
       db.exec(usageSamplesSchema.sql);
-      const store = new UsageSamplesStore(db);
+      const store = new SqliteUsageSamples(db);
       const sample = {
         seatSession: "dev.qa@reused-rig", source: "codex_token_count_jsonl",
         sampledAt: "2026-08-07T10:00:00.000Z", totalInputTokens: 1000,
@@ -148,6 +148,77 @@ describe("context identity across same-name rig histories", () => {
         expect(store.appendContextSample({ ...sample, nodeId: mintNodeId("current-node"), totalInputTokens: 100000 }, capturedAt)).toBe(false);
       }
       expect(db.prepare("SELECT COUNT(*) AS n FROM usage_samples").get()).toEqual({ n: 2 });
+    } finally { db.close(); }
+  });
+});
+
+// workspaces-pocg.9 U6a: the adapter's read questions (moved verbatim from usage-series.ts and claude-usage-windows.ts), over real SQLite.
+describe("SqliteUsageSamples read questions (workspaces-pocg.9 U6a)", () => {
+  const full = (): Database => { const db = createDb(":memory:"); migrate(db, ALL_MIGRATIONS); return db; };
+  const at = (n: number) => new Date(Date.parse("2026-08-07T10:00:00.000Z") + n * 1000).toISOString();
+  const ctx = (seat: string, n: number, input: number, extra: Partial<ContextSampleInput> = {}): [ContextSampleInput, string] =>
+    [{ nodeId: mintNodeId("n1"), seatSession: seat, source: "claude_statusline_json", sampledAt: at(n), totalInputTokens: input, totalOutputTokens: 0, usedPercentage: 1, ...extra }, at(n)];
+
+  it("series: since is inclusive, until exclusive, oldest first, capped by the limit; completeSeries ignores the cap", () => {
+    const db = full();
+    try {
+      const store = new SqliteUsageSamples(db);
+      for (let n = 0; n < 5; n++) store.appendContextSample(...ctx("a@r", n, n * 10));
+      expect(store.series({ seatSession: "a@r", sinceIso: at(1), untilIso: at(4) }).map((r) => r.totalInputTokens)).toEqual([10, 20, 30]);
+      expect(store.series({ seatSession: "a@r", limit: 2 })).toHaveLength(2);
+      expect(store.completeSeries({ seatSession: "a@r", limit: 2 })).toHaveLength(5);
+      expect(store.series({ seatSession: "a@r", lane: "provider_window" })).toEqual([]);
+    } finally { db.close(); }
+  });
+
+  it("seatsWithSamples names each seat once, whichever lane it left samples in", () => {
+    const db = full();
+    try {
+      const store = new SqliteUsageSamples(db);
+      store.appendContextSample(...ctx("a@r", 0, 1)); store.appendContextSample(...ctx("a@r", 1, 2));
+      store.appendProviderWindowSample({ seatSession: "b@r", window: "weekly", usedPercent: 3, resetsAt: null, asOf: at(2) }, at(2));
+      expect(store.seatsWithSamples().sort()).toEqual(["a@r", "b@r"]);
+    } finally { db.close(); }
+  });
+
+  it("contextCostSamples: only the context lane, by seat then arrival, one seat when named; the estimate and native session come with them", () => {
+    const db = full();
+    try {
+      const store = new SqliteUsageSamples(db);
+      store.appendContextSample(...ctx("b@r", 0, 5, { nativeSessionId: "s9", clientCostEstimateUsd: 0.5 }));
+      store.appendContextSample(...ctx("a@r", 1, 7));
+      store.appendContextSample(...ctx("a@r", 2, 8, { nativeSessionId: "s1", clientCostEstimateUsd: 1.25 }));
+      store.appendProviderWindowSample({ seatSession: "a@r", window: "weekly", usedPercent: 3, resetsAt: null, asOf: at(3) }, at(3));
+      expect(store.contextCostSamples().map((s) => [s.seatSession, s.totalInputTokens, s.nativeSessionId, s.clientCostEstimateUsd]))
+        .toEqual([["a@r", 7, null, null], ["a@r", 8, "s1", 1.25], ["b@r", 5, "s9", 0.5]]);
+      expect(store.contextCostSamples("b@r").map((s) => s.seatSession)).toEqual(["b@r"]);
+    } finally { db.close(); }
+  });
+
+  it("a database built from 062 alone records no cost estimates, and says so; one with migration 105 does", () => {
+    const old = new BetterSqlite3(":memory:");
+    old.exec(usageSamplesSchema.sql);
+    const current = full();
+    try {
+      expect(new SqliteUsageSamples(old).recordsCostEstimates()).toBe(false);
+      expect(new SqliteUsageSamples(current).recordsCostEstimates()).toBe(true);
+      const oldStore = new SqliteUsageSamples(old);
+      oldStore.appendContextSample(...ctx("a@r", 0, 1));
+      expect(oldStore.contextCostSamples()).toMatchObject([{ seatSession: "a@r", nativeSessionId: null, clientCostEstimateUsd: null }]);
+    } finally { old.close(); current.close(); }
+  });
+
+  it("latestWindowSamples: each seat's newest sample per window, nothing for a window it never reported", () => {
+    const db = full();
+    try {
+      const store = new SqliteUsageSamples(db);
+      store.appendProviderWindowSample({ seatSession: "a@r", window: "five_hour", usedPercent: 10, resetsAt: null, asOf: at(0) }, at(0));
+      store.appendProviderWindowSample({ seatSession: "a@r", window: "five_hour", usedPercent: 20, resetsAt: null, asOf: at(1) }, at(1));
+      store.appendProviderWindowSample({ seatSession: "b@r", window: "weekly", usedPercent: 30, resetsAt: "2026-08-14T00:00:00.000Z", asOf: at(2) }, at(2));
+      expect(store.latestWindowSamples().sort((x, y) => x.seatSession.localeCompare(y.seatSession))).toEqual([
+        { seatSession: "a@r", window: "five_hour", usedPercent: 20, resetsAt: null, sampledAt: at(1) },
+        { seatSession: "b@r", window: "weekly", usedPercent: 30, resetsAt: "2026-08-14T00:00:00.000Z", sampledAt: at(2) },
+      ]);
     } finally { db.close(); }
   });
 });

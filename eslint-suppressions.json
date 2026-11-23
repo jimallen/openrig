@@ -5747,11 +5747,6 @@
       "count": 2
     }
   },
-  "packages/daemon/src/domain/usage-series.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 3
-    }
-  },
   "packages/daemon/src/domain/user-settings/settings-browser.ts": {
     "no-control-regex": {
       "count": 1

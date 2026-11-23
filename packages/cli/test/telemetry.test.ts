@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import Database from "better-sqlite3";
 import { Hono } from "hono";
+import { SqliteUsageSamples } from "../../daemon/src/adapters/sqlite-usage-samples.js";
 import { telemetryRoutes } from "../../daemon/src/routes/telemetry.js";
 import { eventsSchema } from "../../daemon/src/db/migrations/003_events.js";
 import { telemetryCommand } from "../src/commands/telemetry.js";
@@ -78,7 +79,7 @@ describe("rig telemetry", () => {
         const insert = db.prepare("INSERT INTO events(node_id,type,payload) VALUES ('node-a','node.started','private')");
         db.transaction(() => { for (let i = 0; i < 5; i++)
             insert.run(); })();
-        const app = new Hono().route("/api/telemetry", telemetryRoutes({ db: () => db, source: { hostId: "fixture", bootEpoch: "boot" } }));
+        const app = new Hono().route("/api/telemetry", telemetryRoutes({ db: () => db, usageSamples: () => new SqliteUsageSamples(db), source: { hostId: "fixture", bootEpoch: "boot" } }));
         const result = await run(["events", "--start", "retained", "--limit", "2", "--node", "unmatched", "--json"], async (path) => {
             const response = await app.request(path);
             return { status: response.status, data: await response.json() };

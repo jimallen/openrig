@@ -83,7 +83,8 @@ import { codexUsageReader } from "./domain/provider/codex-usage-reader.js";
 import { CodexUsageWindows } from "./domain/provider/codex-usage-windows.js";
 import { seatClaudeHomeReaders } from "./adapters/seat-claude-home-readers.js";
 import { claudeAuthStatusReader } from "./domain/provider/claude-auth-status-reader.js";
-import { ClaudeUsageWindows, latestClaudeWindowSamples } from "./domain/provider/claude-usage-windows.js";
+import { ClaudeUsageWindows } from "./domain/provider/claude-usage-windows.js";
+import { SqliteUsageSamples } from "./adapters/sqlite-usage-samples.js";
 import { prepareCodexTeamWorkspace } from "./domain/codex-team-workspace.js";
 import { PiResumeAdapter } from "./adapters/pi-resume.js";
 import { OmpResumeAdapter } from "./adapters/omp-resume.js";
@@ -1367,10 +1368,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // generation) so a frozen pre-handover sample can't drive the threshold. null = UNKNOWN (inert).
     resolveOccupantBootAt: (nodeId) => sessionRegistry.currentOccupantTenure(nodeId)?.bootAt ?? null,
   });
+  // workspaces-pocg.9 U6a: the usage series port, one adapter for the detectors, the provider windows, the context monitor and (in server.ts) the telemetry reads.
+  const usageSamples = new SqliteUsageSamples(db);
   const { HealthProjectionService, LiveContextHealthSource } = await import("./domain/health-detectors.js");
   const healthSettingsStore = openSettingsStore();
   const contextHealthSource = new LiveContextHealthSource({
-    db,
+    usageSamples,
     rigRepo,
     sessionRegistry,
     contextUsageStore,
@@ -1709,7 +1712,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         windows: new CodexUsageWindows({ read: codexUsageReader({ launchPath: process.env.PATH, home: daemonHome, codexHome }) }),
         claude: new ClaudeUsageWindows({
           readIdentity: claudeAuthStatusReader({ launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: process.env.CLAUDE_CONFIG_DIR }),
-          listSamples: () => latestClaudeWindowSamples(db),
+          listSamples: () => usageSamples.latestWindowSamples(),
         }),
       },
       // A seat on its own Claude config home has its own login: the same bounded read, with that home selected.
@@ -3000,14 +3003,13 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // 51-08 A1 — the over-time series rides the SAME 30s tick (PM decision 1):
   // context lane appends beside the existing persist; the provider-window lane
   // drains the same statusline cache directory the read model scans.
-  const { UsageSamplesStore, providerWindowSamplesFromSignals } = await import("./domain/usage-samples-store.js");
-  const usageSamplesStore = new UsageSamplesStore(db);
+  const { providerWindowSamplesFromSignals } = await import("./domain/usage-samples.js");
   const contextMonitor = new ContextMonitor(db, contextUsageStore, claudeAdapter, compactionEnforcer, {
     "claude-code": claudeAdapter,
     codex: codexAdapter,
     pi: piAdapter,
     omp: ompAdapter,
-  }, usageSamplesStore, () => providerWindowSamplesFromSignals(
+  }, usageSamples, () => providerWindowSamplesFromSignals(
     collectClaudeSignalsFromProviderUsageDirectory(
       providerUsageDirectory(OPENRIG_HOME),
       undefined,

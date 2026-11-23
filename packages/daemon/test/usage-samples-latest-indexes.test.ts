@@ -4,7 +4,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { usageSamplesLatestIndexesSchema } from "../src/db/migrations/094_usage_samples_latest_indexes.js";
-import { UsageSamplesStore } from "../src/domain/usage-samples-store.js";
+import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const BEFORE = ALL_MIGRATIONS.filter(m => m.name < usageSamplesLatestIndexesSchema.name);
@@ -28,29 +28,32 @@ const windowSample = (value: number) => ({
 });
 const rows = (db: Database.Database) => db.prepare("SELECT * FROM usage_samples ORDER BY id").all();
 
+/** The plan of the latest-row read each append makes. The adapter asks "is this a repeat of the latest row?" inside its one INSERT (an atomic
+ *  append), so the read is the INSERT's subquery: its plan lines are the INSERT's. */
 function latestReadPlans(db: Database.Database) {
   const spy = vi.spyOn(db, "prepare");
-  let reads: string[];
+  let appends: string[];
   try {
-    const store = new UsageSamplesStore(db);
+    const store = new SqliteUsageSamples(db);
     store.appendContextSample(context(1), at(1));
     store.appendProviderWindowSample(windowSample(1), at(1));
-    reads = spy.mock.calls.map(([sql]) => sql).filter(sql => /^SELECT sampled_at/.test(sql));
+    appends = spy.mock.calls.map(([sql]) => sql).filter(sql => /^\s*INSERT INTO usage_samples/.test(sql));
   } finally {
     spy.mockRestore();
   }
-  expect(reads).toHaveLength(2);
-  return reads.map(sql => db.prepare(`EXPLAIN QUERY PLAN ${sql}`)
-    .all(...["worker@test", "weekly"].slice(0, sql.split("?").length - 1))
-    .map(row => (row as { detail: string }).detail).join(" | "));
+  expect(appends).toHaveLength(2);
+  return appends.map(sql => (db.prepare(`EXPLAIN QUERY PLAN ${sql}`)
+    .all(...Array<string>(sql.split("?").length - 1).fill("worker@test")) as Array<{ detail: string }>)
+    .map(row => row.detail).join(" | "));
 }
 
 describe("usage-sample latest-row indexes", () => {
-  it("removes the sort from both actual store queries without changing their ordering", () => {
+  it("serves both actual latest-row reads from the latest-row indexes once installed, with no sort", () => {
     const db = database();
     for (const plan of latestReadPlans(db)) {
       expect(plan).toContain("SEARCH usage_samples");
-      expect(plan).toContain("TEMP B-TREE");
+      expect(plan).toContain("idx_usage_samples_seat_time");
+      expect(plan).not.toContain("_latest");
     }
     migrate(db, THROUGH);
     const plans = latestReadPlans(db);
@@ -65,7 +68,7 @@ describe("usage-sample latest-row indexes", () => {
   it.each([false, true])("upgrades current schema (populated=%s) and reapplying is inert", populated => {
     const db = database();
     if (populated) {
-      const store = new UsageSamplesStore(db);
+      const store = new SqliteUsageSamples(db);
       for (const value of [1, 2, 3]) {
         store.appendContextSample(context(value), at(4 - value));
         store.appendProviderWindowSample(windowSample(value), at(4 - value));
@@ -108,7 +111,7 @@ describe("usage-sample latest-row indexes", () => {
       { name: "clock backstep, return", captures: [20, 10, 11], values: [1, 2, 1], expected: [true, true, true] },
     ])(`${lane}: preserves insertion-order dedup for $name`, ({ captures, values, expected }) => {
       const observe = (indexed: boolean) => {
-        const db = database(indexed), store = new UsageSamplesStore(db);
+        const db = database(indexed), store = new SqliteUsageSamples(db);
         // Interleave another seat and provider window to check the filter boundary.
         const decisions = values.map((value, i) => {
           store.appendContextSample({ ...context(value), seatSession: "other@test" }, at(59));

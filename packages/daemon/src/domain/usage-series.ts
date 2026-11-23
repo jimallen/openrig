@@ -13,101 +13,15 @@
 // OPTION-A BAR: rows carry seat/node identity only; no account field exists in
 // any served shape.
 import type { Database } from "better-sqlite3";
-import { hasClientCostColumns } from "./usage-samples-store.js";
+import type { ContextCostSample, UsageSamples, UsageSeriesQuery, UsageSeriesRow } from "./usage-samples.js";
+export type { UsageSeriesQuery, UsageSeriesRow } from "./usage-samples.js";
 import { hasPiUsageChargesTable, hasPiUsageEntriesTable } from "./pi-usage-entries-store.js";
 import { hasPdaUsageEntriesTable } from "./pda-usage-store.js";
 import { openRouterChargeTarget } from "./openrouter-charge.js";
 
-export interface UsageSeriesQuery {
-  seatSession?: string;
-  lane?: "context" | "provider_window";
-  sinceIso?: string;
-  untilIso?: string;
-  limit?: number;
-}
-
-export interface UsageSeriesRow {
-  id: number;
-  lane: string;
-  seatSession: string;
-  nodeId: string | null;
-  source: string | null;
-  sampledAt: string | null;
-  capturedAt: string;
-  totalInputTokens: number | null;
-  totalOutputTokens: number | null;
-  usedPercentage: number | null;
-  window: string | null;
-  windowUsedPercent: number | null;
-  resetsAt: string | null;
-  /** Present once the cost columns exist: the sample's native session and Claude's cost estimate for it (history). */
-  nativeSessionId?: string | null;
-  clientCostEstimateUsd?: number | null;
-}
-
-/** Captures are stored at millisecond precision in UTC. Keep the indexed column
- * comparison, but compare an ISO cutoff's instant rather than its offset/spelling.
- * Both >= and < use the next stored instant for a sub-millisecond boundary. */
-function capturedAtBound(value: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(?:Z|[+-]\d{2}:\d{2})$/.exec(value);
-  if (!match) return value;
-  const [year, month, day, hour, minute, second] = match.slice(1, 7).map(Number);
-  const local = new Date(0);
-  local.setUTCFullYear(year!, month! - 1, day!);
-  local.setUTCHours(hour!, minute!, second!, 0);
-  if (local.getUTCFullYear() !== year || local.getUTCMonth() + 1 !== month ||
-    local.getUTCDate() !== day || local.getUTCHours() !== hour ||
-    local.getUTCMinutes() !== minute || local.getUTCSeconds() !== second) return value;
-  const epoch = Date.parse(value);
-  const betweenMilliseconds = /[1-9]/.test(match[7]?.slice(3) ?? "");
-  const bound = epoch + (betweenMilliseconds ? 1 : 0);
-  return Number.isFinite(bound) && Math.abs(bound) <= 8.64e15 ? new Date(bound).toISOString() : value;
-}
-
-/** Serve the RAW stored rows, oldest first. Bounds are absolute on captured_at
- *  (since inclusive-of-later, i.e. `>=`; until exclusive `<`). */
-export function queryUsageSeries(db: Database, q: UsageSeriesQuery): UsageSeriesRow[] {
-  return readUsageSeries(db, q, false);
-}
-
-/** Complete internal projections must not inherit the public raw-row page cap. */
-function readUsageSeries(db: Database, q: UsageSeriesQuery, complete: boolean): UsageSeriesRow[] {
-  const where: string[] = [];
-  const params: unknown[] = [];
-  if (q.seatSession) { where.push("seat_session = ?"); params.push(q.seatSession); }
-  if (q.lane) { where.push("lane = ?"); params.push(q.lane); }
-  if (q.sinceIso) { where.push("captured_at >= ?"); params.push(capturedAtBound(q.sinceIso)); }
-  if (q.untilIso) { where.push("captured_at < ?"); params.push(capturedAtBound(q.untilIso)); }
-  const limit = q.limit && q.limit > 0 ? Math.floor(q.limit) : 10_000;
-  const withCost = hasClientCostColumns(db);
-  const rows = db
-    .prepare(
-      `SELECT id, lane, seat_session, node_id, source, sampled_at, captured_at,
-              total_input_tokens, total_output_tokens, used_percentage,
-              window, window_used_percent, resets_at${withCost ? ", native_session_id, client_cost_estimate_usd" : ""}
-         FROM usage_samples
-        ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
-        ORDER BY captured_at ASC, id ASC
-        ${complete ? "" : "LIMIT ?"}`,
-    )
-    .all(...params, ...(complete ? [] : [limit])) as Array<Record<string, unknown>>;
-  return rows.map((r) => ({
-    id: r.id as number,
-    lane: r.lane as string,
-    seatSession: r.seat_session as string,
-    nodeId: (r.node_id as string | null) ?? null,
-    source: (r.source as string | null) ?? null,
-    sampledAt: (r.sampled_at as string | null) ?? null,
-    capturedAt: r.captured_at as string,
-    totalInputTokens: (r.total_input_tokens as number | null) ?? null,
-    totalOutputTokens: (r.total_output_tokens as number | null) ?? null,
-    usedPercentage: (r.used_percentage as number | null) ?? null,
-    window: (r.window as string | null) ?? null,
-    windowUsedPercent: (r.window_used_percent as number | null) ?? null,
-    resetsAt: (r.resets_at as string | null) ?? null,
-    ...(withCost ? { nativeSessionId: (r.native_session_id as string | null) ?? null,
-      clientCostEstimateUsd: (r.client_cost_estimate_usd as number | null) ?? null } : {}),
-  }));
+/** Serve the RAW stored rows, oldest first. Bounds are absolute on captured_at (since inclusive-of-later, i.e. `>=`; until exclusive `<`). */
+export function queryUsageSeries(samples: UsageSamples, q: UsageSeriesQuery): UsageSeriesRow[] {
+  return samples.series(q);
 }
 
 export interface TopBurnQuery {
@@ -158,21 +72,19 @@ function hoursBetween(aIso: string, bIso: string): number {
 }
 
 /** The money question: top-N seats by token burn over the last H hours. */
-export function computeTopBurn(db: Database, q: TopBurnQuery): TopBurnResult {
+export function computeTopBurn(samples: UsageSamples, q: TopBurnQuery): TopBurnResult {
   const nowMs = new Date(q.nowIso).getTime();
   const sinceIso = new Date(nowMs - q.windowHours * 3_600_000).toISOString();
   // Stored captures use millisecond ISO timestamps; retain the exact endpoint.
   const untilIso = new Date(nowMs + 1).toISOString();
 
-  const seats = (
-    db.prepare(`SELECT DISTINCT seat_session AS s FROM usage_samples`).all() as Array<{ s: string }>
-  ).map((r) => r.s);
+  const seats = samples.seatsWithSamples();
 
   const ranked: SeatBurn[] = [];
   const unknown: UnknownSeat[] = [];
 
   for (const seat of seats) {
-    const rawContext = readUsageSeries(db, { seatSession: seat, lane: "context", sinceIso, untilIso }, true);
+    const rawContext = samples.completeSeries({ seatSession: seat, lane: "context", sinceIso, untilIso });
     if (rawContext.length === 0) {
       // history exists (the seat appeared in the census) but nothing fresh
       unknown.push({ seatSession: seat, reason: "no_fresh_samples" });
@@ -211,7 +123,7 @@ export function computeTopBurn(db: Database, q: TopBurnQuery): TopBurnResult {
     const tokensPerHour = spanHours > 0 ? tokensDelta / spanHours : 0;
 
     const windows: WindowVelocity[] = [];
-    const providerRows = readUsageSeries(db, { seatSession: seat, lane: "provider_window", sinceIso, untilIso }, true);
+    const providerRows = samples.completeSeries({ seatSession: seat, lane: "provider_window", sinceIso, untilIso });
     for (const w of ["five_hour", "weekly"] as const) {
       const rows = providerRows.filter(
         (r) => r.window === w,
@@ -383,40 +295,22 @@ export interface CostViewResult {
   note: string;
 }
 
-interface CostRow {
-  id: number;
-  seat_session: string;
-  source: string | null;
-  sampled_at: string | null;
-  captured_at: string;
-  total_input_tokens: number | null;
-  total_output_tokens: number | null;
-  native_session_id: string | null;
-  client_cost_estimate_usd: number | null;
-}
-
-export function computeCostView(db: Database, q: { nowIso: string; seatSession?: string; staleAfterMs?: number }): CostViewResult {
+export function computeCostView(db: Database, samples: UsageSamples, q: { nowIso: string; seatSession?: string; staleAfterMs?: number }): CostViewResult {
   const note = "Costs are what each harness reports: a client-side estimate is not an invoice, and no subscription window is shown in dollars.";
-  const withCost = hasClientCostColumns(db);
-  const rows = db.prepare(
-    `SELECT id, seat_session, source, sampled_at, captured_at, total_input_tokens, total_output_tokens,
-            ${withCost ? "native_session_id, client_cost_estimate_usd" : "NULL AS native_session_id, NULL AS client_cost_estimate_usd"}
-       FROM usage_samples
-      WHERE lane = 'context'${q.seatSession ? " AND seat_session = ?" : ""}
-      ORDER BY seat_session ASC, id ASC`,
-  ).all(...(q.seatSession ? [q.seatSession] : [])) as CostRow[];
-  const bySeat = new Map<string, CostRow[]>();
-  for (const row of rows) bySeat.set(row.seat_session, [...(bySeat.get(row.seat_session) ?? []), row]);
+  const withCost = samples.recordsCostEstimates();
+  const rows = samples.contextCostSamples(q.seatSession);
+  const bySeat = new Map<string, ContextCostSample[]>();
+  for (const row of rows) bySeat.set(row.seatSession, [...(bySeat.get(row.seatSession) ?? []), row]);
   const now = Date.parse(q.nowIso);
   const staleAfter = q.staleAfterMs ?? COST_STALE_AFTER_MS;
   const seats: SeatCost[] = [];
   for (const [seatSession, seatRows] of bySeat) {
     const latest = seatRows[seatRows.length - 1]!;
-    const tokens = { input: latest.total_input_tokens, output: latest.total_output_tokens };
-    const asOf = latest.sampled_at ?? latest.captured_at;
+    const tokens = { input: latest.totalInputTokens, output: latest.totalOutputTokens };
+    const asOf = latest.sampledAt ?? latest.capturedAt;
     if (latest.source === "codex_token_count_jsonl") {
       seats.push({ seatSession, runtime: "codex", status: "no-cost-method", note: CODEX_NO_COST_NOTE,
-        window: { nativeSessionId: latest.native_session_id, asOf }, tokens });
+        window: { nativeSessionId: latest.nativeSessionId, asOf }, tokens });
       continue;
     }
     if (latest.source !== "claude_statusline_json") {
@@ -424,8 +318,8 @@ export function computeCostView(db: Database, q: { nowIso: string; seatSession?:
       continue;
     }
     // The latest native session's estimates, in order. A drop within the session is a reset: the window restarts.
-    const session = latest.native_session_id;
-    const estimates = session ? seatRows.filter((r) => r.native_session_id === session && r.client_cost_estimate_usd !== null) : [];
+    const session = latest.nativeSessionId;
+    const estimates = session ? seatRows.filter((r) => r.nativeSessionId === session && r.clientCostEstimateUsd !== null) : [];
     if (estimates.length === 0) {
       seats.push({ seatSession, runtime: "claude-code", status: "absent",
         reason: !withCost ? "this daemon's usage series has no cost columns yet"
@@ -435,23 +329,23 @@ export function computeCostView(db: Database, q: { nowIso: string; seatSession?:
       continue;
     }
     let resets = 0;
-    let since = estimates[0]!.sampled_at ?? estimates[0]!.captured_at;
+    let since = estimates[0]!.sampledAt ?? estimates[0]!.capturedAt;
     for (let i = 1; i < estimates.length; i += 1) {
-      if (estimates[i]!.client_cost_estimate_usd! < estimates[i - 1]!.client_cost_estimate_usd!) {
+      if (estimates[i]!.clientCostEstimateUsd! < estimates[i - 1]!.clientCostEstimateUsd!) {
         resets += 1;
-        since = estimates[i]!.sampled_at ?? estimates[i]!.captured_at;
+        since = estimates[i]!.sampledAt ?? estimates[i]!.capturedAt;
       }
     }
     const last = estimates[estimates.length - 1]!;
-    const lastAt = last.sampled_at ?? last.captured_at;
+    const lastAt = last.sampledAt ?? last.capturedAt;
     const age = Number.isNaN(now) || Number.isNaN(Date.parse(lastAt)) ? null : Math.max(0, Math.round((now - Date.parse(lastAt)) / 1000));
     seats.push({
       seatSession, runtime: "claude-code", status: "reported", kind: "client-side estimate", source: "Claude statusline cost.total_cost_usd",
-      costUsd: last.client_cost_estimate_usd!,
+      costUsd: last.clientCostEstimateUsd!,
       window: { nativeSessionId: session!, since, asOf: lastAt },
       coverage: "this native Claude session since its last reset, as Claude's client estimates it; not an invoice, and not the seat's other sessions",
       resets, stale: age === null ? true : age * 1000 > staleAfter, ageSeconds: age,
-      tokens: { input: last.total_input_tokens, output: last.total_output_tokens },
+      tokens: { input: last.totalInputTokens, output: last.totalOutputTokens },
     });
   }
   for (const pi of piSeatCosts(db, q.seatSession)) {

@@ -1,5 +1,5 @@
 import { DEFAULT_HEALTH_POLICY, type EffectiveHealthPolicy, type HealthPolicy } from "./health-policy.js";
-import type Database from "better-sqlite3";
+import type { UsageSamples } from "./usage-samples.js";
 import {
   adaptContextUsageEvidence,
   boundHealthEvidence,
@@ -282,7 +282,7 @@ export class LiveContextHealthSource implements HealthObservationSource {
   readonly name = "live-context";
   readonly detectors = ["context.pressure"];
   constructor(private readonly deps: {
-    db: Database.Database;
+    usageSamples: UsageSamples;
     rigRepo: RigRepository;
     sessionRegistry: SessionRegistry;
     contextUsageStore: ContextUsageStore;
@@ -321,7 +321,7 @@ export class LiveContextHealthSource implements HealthObservationSource {
           && usage.usedPercentage !== null
           && usage.sampledAt !== null
           ? selectContextEpisodeEvidence([
-              ...queryUsageSeries(this.deps.db, {
+              ...queryUsageSeries(this.deps.usageSamples, {
                 seatSession: liveSession.sessionName,
                 lane: "context",
                 sinceIso: startedAt,
