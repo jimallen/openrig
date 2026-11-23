@@ -1168,8 +1168,9 @@ export class QueueRepository {
    */
   pumpedWake(qitemId: QitemId): PumpedWake | null {
     const handOff = this.messageHandOff;
-    if (!handOff) return null;
-    const rows = this.outbox!.pumpedNudgesFor(qitemId);
+    // The pump's rows are the outbox's (custody writes every one of them), so a repository with no outbox attached has none to report: null, never a throw.
+    if (!handOff || !this.outbox) return null;
+    const rows = this.outbox.pumpedNudgesFor(qitemId);
     const open = rows.find((row) => row.state === "accepted" || row.state === "attempting" || (row.delivery === "retained" && handOff.takes(row.seat)));
     if (open) return { kind: "open", nudgeResult: PUMP_NUDGE_RESULT, sinceMs: Date.parse(open.at) };
     const last = rows.filter((row) => row.state !== null && row.evidence !== "superseded").at(-1);
@@ -1391,8 +1392,8 @@ export class QueueRepository {
   /** A crash between a claim and its hand-over: on a seat the pump serves a repeat is free, so what would be `indeterminate` goes on instead. */
   private adoptAbandonedWakeIntents(): void {
     const handOff = this.messageHandOff;
-    if (!handOff) return;
-    const claimed = this.outbox!.abandonedWakeClaims(WAKE_INTENT_PREFIX);
+    if (!handOff || !this.outbox) return;
+    const claimed = this.outbox.abandonedWakeClaims(WAKE_INTENT_PREFIX);
     for (const { id, seat } of claimed) if (handOff.takes(seat)) handOff.adoptClaimed([id]);
   }
 

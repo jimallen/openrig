@@ -49,6 +49,7 @@ describe("a wake on a seat the pump serves", () => {
   let seen: Map<string, GateRecord>;
   let nowMs: number;
   let gone: boolean;
+  let pumpHandOff: PumpHandOff;
 
   beforeEach(() => {
     nowMs = Date.parse("2026-11-01T12:00:00.000Z");
@@ -94,6 +95,7 @@ describe("a wake on a seat the pump serves", () => {
     repo.attachOutbox(new OutboxHandler(db));
     repo.attachTransport(transport);
     repo.attachMessagePump(handOff, obligations);
+    pumpHandOff = handOff;
   });
   afterEach(() => { pump.stop(); db.close(); });
 
@@ -249,6 +251,29 @@ describe("a wake on a seat the pump serves", () => {
       expect(repo.pumpedWake(mintQitemId(qitemId))).toMatchObject({ kind: "open", nudgeResult: "retained:pump" });
       seen.set(messageId(wakeId), { id: messageId(wakeId), recordedAt: new Date(nowMs).toISOString(), nonce: null });
       await pump.tick();
+      expect(repo.pumpedWake(mintQitemId(qitemId))).toEqual({ kind: "received", nudgeResult: "verified" });
+    });
+
+    it("U20-R1: a repository with the pump attached and NO outbox answers null and its ladder tick stays clean (it used to throw on the missing outbox, clean -> failed)", async () => {
+      const { qitemId } = await baton();
+      const bare = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+      bare.attachMessagePump(pumpHandOff, new MessageObligations());
+      expect(bare.pumpedWake(mintQitemId(qitemId))).toBeNull();
+      expect(() => bare.settlePumpedWakes()).not.toThrow();
+      expect(() => bare.reconcileAbandonedWakeIntents()).not.toThrow();
+      const tick = await runWakeLadderTick({ db, queueRepo: bare, now: new Date(nowMs), retryIntervalSeconds: INTERVAL_S, retryCap: CAP, swapGraceSeconds: 0, unconfirmedWindowMinutes: 30, resolveOrchestrator: () => LEAD, log: () => undefined });
+      expect(tick).toMatchObject({ outcome: "clean", actions: [] });
+    });
+
+    it("U20-M6: the pump's rows are read in the order they were written (rowid), not by outbox id: the newest row decides", async () => {
+      const { qitemId, wakeId } = await baton();
+      const cols = (db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).map((c) => c.name);
+      const first = row(wakeId);
+      db.prepare("UPDATE outbox_entries SET message_state = 'undeliverable', message_closed_reason = 'the first wake ended', ack_evidence = NULL WHERE outbox_id = ?").run(wakeId);
+      // The newer row sorts BEFORE the first by outbox id ("aaa-" < "wake-intent-"), so only the write order puts it last.
+      db.prepare(`INSERT INTO outbox_entries (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`)
+        .run(...cols.map((c) => (c === "outbox_id" ? `aaa-${wakeId}` : c === "message_state" ? "received" : c === "message_id" ? `aaa-${String(first.message_id ?? wakeId)}` : c === "message_closed_reason" ? null : (first[c] ?? null))));
+      expect((db.prepare("SELECT outbox_id FROM outbox_entries WHERE audit_pointer = ? ORDER BY rowid").all(qitemId) as Array<{ outbox_id: string }>).map((r) => r.outbox_id)).toEqual([wakeId, `aaa-${wakeId}`]);
       expect(repo.pumpedWake(mintQitemId(qitemId))).toEqual({ kind: "received", nudgeResult: "verified" });
     });
 
