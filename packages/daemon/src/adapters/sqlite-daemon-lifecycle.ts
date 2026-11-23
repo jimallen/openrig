@@ -1,13 +1,8 @@
 import type Database from "better-sqlite3";
+import type { DaemonLifecycle, DaemonLifecycleRecord } from "../domain/daemon-lifecycle.js";
 
-/** The daemon's lifecycle record (mig-061 singleton) — started / last-seen /
- *  stopped for the current boot epoch. Distinct from the identity record (059). */
-export interface DaemonLifecycleRecord {
-  bootEpoch: string;
-  startedAt: string;
-  lastHeartbeatAt: string | null;
-  stoppedAt: string | null;
-}
+// workspaces-pocg.9 U1: the SQLite side of the daemon lifecycle port (domain/daemon-lifecycle.ts), the daemon_lifecycle singleton (mig-061).
+// Each write is a single statement = its own implicit SQLite transaction (arch: "own tiny transaction").
 
 interface Row {
   boot_epoch: string;
@@ -16,13 +11,7 @@ interface Row {
   stopped_at: string | null;
 }
 
-/**
- * P7 — accessors for the daemon_lifecycle singleton. Each write is a single
- * statement = its own implicit SQLite transaction (arch: "own tiny transaction").
- * The heartbeat guards not-stopped and the stop is terminal-per-epoch, so a stray
- * post-stop tick can never advance last-seen (the binding write-order pin).
- */
-export class DaemonLifecycleStore {
+export class SqliteDaemonLifecycle implements DaemonLifecycle {
   constructor(private readonly db: Database.Database) {}
 
   /** A new boot: mint a new epoch, set started_at, and CLEAR the prior run's

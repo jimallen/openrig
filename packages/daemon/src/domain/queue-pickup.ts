@@ -15,7 +15,7 @@
 // Legacy callers without timestamps retain count semantics.
 // Queue-row last_heartbeat is formally superseded (2026-08-30, S24 F-14); readers remain
 // null-tolerant. Wiring reopens only for the 0.5.7 mechanized-pull turn-end hook that knows the in-flight row,
-// the first honest row-scoped writer. daemon-lifecycle-store.recordHeartbeat remains live and distinct.
+// the first honest row-scoped writer. SqliteDaemonLifecycle.recordHeartbeat (adapters/sqlite-daemon-lifecycle.ts) remains live and distinct.
 
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import type { QitemId } from "./qitem-id.js";

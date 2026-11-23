@@ -190,7 +190,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
 
   it("SUPERSESSION: the dead queue-row writer stays absent while the live daemon heartbeat and null-tolerant readers remain", () => {
     const queueRepository = readFileSync(resolve(DOMAIN_ROOT, "queue-repository.ts"), "utf8");
-    const daemonLifecycle = readFileSync(resolve(DOMAIN_ROOT, "daemon-lifecycle-store.ts"), "utf8");
+    const daemonLifecycle = readFileSync(resolve(DOMAIN_ROOT, "../adapters/sqlite-daemon-lifecycle.ts"), "utf8");
     const daemonEntry = readFileSync(resolve(DOMAIN_ROOT, "../index.ts"), "utf8");
     const rowWriter = /\brecordHeartbeat\s*\(/;
     const daemonWriter = ["record", "Heartbeat(nowIso"].join("");

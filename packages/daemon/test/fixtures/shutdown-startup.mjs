@@ -10,13 +10,13 @@ export async function createDaemon({ dbPath }) {
   const { createDb } = await load('db/connection');
   const { migrate } = await load('db/migrate');
   const { ALL_MIGRATIONS } = await load('db/all-migrations');
-  const { DaemonLifecycleStore } = await load('domain/daemon-lifecycle-store');
+  const { SqliteDaemonLifecycle } = await load('adapters/sqlite-daemon-lifecycle');
   const { QueueRepository } = await load('domain/queue-repository');
   const { EventBus } = await load('domain/event-bus');
   const { WatchdogScheduler } = await load('domain/watchdog-scheduler');
   const { SlowOpRecorder } = await load('domain/slow-op-recorder');
   const db = createDb(dbPath); migrate(db, ALL_MIGRATIONS);
-  const store = new DaemonLifecycleStore(db);
+  const store = new SqliteDaemonLifecycle(db);
   const epoch = `fixture-${process.pid}`; store.recordBoot(epoch, new Date().toISOString());
   const queue = new QueueRepository(db, new EventBus(db));
   if (!queue.getById('private-pending')) await queue.create({ qitemId: 'private-pending',

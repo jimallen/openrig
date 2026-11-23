@@ -1,20 +1,20 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
-import { DaemonLifecycleStore } from "../src/domain/daemon-lifecycle-store.js";
+import { SqliteDaemonLifecycle } from "../src/adapters/sqlite-daemon-lifecycle.js";
 
-describe("DaemonLifecycleStore — P7 atom 1 (mig-061 lifecycle record)", () => {
+describe("SqliteDaemonLifecycle — P7 atom 1 (mig-061 lifecycle record)", () => {
   let db: Database.Database;
   beforeEach(() => {
     db = createFullTestDb();
   });
 
   it("get() is null before any boot", () => {
-    expect(new DaemonLifecycleStore(db).get()).toBeNull();
+    expect(new SqliteDaemonLifecycle(db).get()).toBeNull();
   });
 
   it("recordBoot writes epoch + started_at; heartbeat + stopped are null", () => {
-    const s = new DaemonLifecycleStore(db);
+    const s = new SqliteDaemonLifecycle(db);
     s.recordBoot("epoch-1", "2026-08-07T00:00:00.000Z");
     const r = s.get()!;
     expect(r.bootEpoch).toBe("epoch-1");
@@ -24,7 +24,7 @@ describe("DaemonLifecycleStore — P7 atom 1 (mig-061 lifecycle record)", () => 
   });
 
   it("a NEW boot mints a new epoch, advances started_at, and CLEARS the prior run's stopped_at + heartbeat", () => {
-    const s = new DaemonLifecycleStore(db);
+    const s = new SqliteDaemonLifecycle(db);
     s.recordBoot("epoch-1", "2026-08-07T00:00:00.000Z");
     s.recordHeartbeat("2026-08-07T00:05:00.000Z");
     s.recordStop("epoch-1", "2026-08-07T00:10:00.000Z");
@@ -38,7 +38,7 @@ describe("DaemonLifecycleStore — P7 atom 1 (mig-061 lifecycle record)", () => 
   });
 
   it("recordHeartbeat advances last_heartbeat_at while running", () => {
-    const s = new DaemonLifecycleStore(db);
+    const s = new SqliteDaemonLifecycle(db);
     s.recordBoot("e", "2026-08-07T00:00:00.000Z");
     s.recordHeartbeat("2026-08-07T00:01:00.000Z");
     expect(s.get()!.lastHeartbeatAt).toBe("2026-08-07T00:01:00.000Z");
@@ -47,7 +47,7 @@ describe("DaemonLifecycleStore — P7 atom 1 (mig-061 lifecycle record)", () => 
   });
 
   it("recordHeartbeat GUARDS not-stopped — a stray tick after stop must NOT advance last-seen (write-order pin)", () => {
-    const s = new DaemonLifecycleStore(db);
+    const s = new SqliteDaemonLifecycle(db);
     s.recordBoot("e", "2026-08-07T00:00:00.000Z");
     s.recordHeartbeat("2026-08-07T00:05:00.000Z");
     s.recordStop("e", "2026-08-07T00:10:00.000Z");
@@ -57,8 +57,17 @@ describe("DaemonLifecycleStore — P7 atom 1 (mig-061 lifecycle record)", () => 
     expect(r.lastHeartbeatAt).toBe("2026-08-07T00:05:00.000Z"); // NOT advanced past stop
   });
 
+  it("recordStop marks only the epoch it is for: a stop naming another epoch, while this one is running, marks nothing", () => {
+    const s = new SqliteDaemonLifecycle(db);
+    s.recordBoot("e1", "2026-08-07T00:00:00.000Z");
+    s.recordStop("e-other", "2026-08-07T00:10:00.000Z");
+    expect(s.get()!.stoppedAt).toBeNull();
+    s.recordStop("e1", "2026-08-07T00:20:00.000Z");
+    expect(s.get()!.stoppedAt).toBe("2026-08-07T00:20:00.000Z");
+  });
+
   it("recordStop is terminal per epoch — a second stop (or a wrong epoch) does not move stopped_at", () => {
-    const s = new DaemonLifecycleStore(db);
+    const s = new SqliteDaemonLifecycle(db);
     s.recordBoot("e1", "2026-08-07T00:00:00.000Z");
     s.recordStop("e1", "2026-08-07T00:10:00.000Z");
     s.recordStop("e1", "2026-08-07T00:20:00.000Z"); // second stop — ignored (terminal)

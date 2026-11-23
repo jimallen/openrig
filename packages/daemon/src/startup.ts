@@ -129,7 +129,7 @@ import { writeFileAtomicWithMode } from "./adapters/write-file-atomic.js";
 import { SeatStructuralActivityService } from "./domain/seat-structural-activity-service.js";
 import { deriveSelfHostIdSource, SeatIdentityReconciler, reconcileSelfHostIdentity } from "./domain/seat-identity-reconciler.js";
 import { SeatIdentityStore, SelfHostIdentityStore } from "./domain/seat-identity-store.js";
-import { DaemonLifecycleStore } from "./domain/daemon-lifecycle-store.js";
+import { SqliteDaemonLifecycle } from "./adapters/sqlite-daemon-lifecycle.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { getSelfHostId, setSelfHostId, setSelfHostIdSource } from "./domain/hosts/fanout-contract.js";
 import { FarDaemons, OriginPollsSenderReturn, FarSeatDirectory, withFarSeats } from "./domain/seat-messaging/far-daemon.js";
@@ -416,7 +416,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // stopped_at/heartbeat. The heartbeat (index.ts post-bind) advances last-seen
   // while running; a clean shutdown (index.ts shutdown, AFTER stopping the timer)
   // stamps stopped_at for THIS epoch.
-  const daemonLifecycleStore = new DaemonLifecycleStore(db);
+  const daemonLifecycleStore = new SqliteDaemonLifecycle(db);
   const daemonBootEpoch = randomUUID();
   daemonLifecycleStore.recordBoot(daemonBootEpoch, new Date().toISOString());
 
