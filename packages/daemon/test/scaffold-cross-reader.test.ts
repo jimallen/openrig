@@ -31,6 +31,7 @@ import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projecto
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
 import { classifyScopeItem } from "../src/domain/scope/scope-audit.js";
 import { extractProofContract } from "../src/domain/review/compose.js";
+import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 
 const REPO_ROOT = resolve(import.meta.dirname, "..", "..", "..");
 
@@ -102,7 +103,7 @@ describe("T5 — shared-helper agreement across the three readers (the R3 pin, p
     writeFileSync(join(dir, "IMPLEMENTATION-PRD.md"), tpl.prd);
     writeFileSync(join(dir, "PROGRESS.md"), tpl.progress);
     const indexer = new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: null, db });
-    const projector = new SliceDetailProjector({ db, indexer, workflowSpecCache: new WorkflowSpecCache(db) });
+    const projector = new SliceDetailProjector({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: new WorkflowSpecCache(db) });
     const slice = indexer.get("97-crossread");
     expect(slice).toBeTruthy();
     expect(projector.project(slice!).acceptance.totalItems).toBe(0);
@@ -278,7 +279,7 @@ describe("PM dogfood #1 — authored README + pristine PRD: three-reader agreeme
     writeFileSync(join(dir, "PROGRESS.md"), tpl.progress);
     writeFileSync(join(dir, "proof", "qa-verify.md"), QA_ARTIFACT);
     const indexer = new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: null, db: db2 });
-    const projector = new SliceDetailProjector({ db: db2, indexer, workflowSpecCache: new WorkflowSpecCache(db2) });
+    const projector = new SliceDetailProjector({ db: db2, actionQuestions: new SqliteMissionControlAuditSearch(db2), indexer, workflowSpecCache: new WorkflowSpecCache(db2) });
     const slice = indexer.get("97-crossread");
     expect(slice).toBeTruthy();
     const row = projector.project(slice!).acceptance.items.find((i) => i.text === "authored deliverable one");

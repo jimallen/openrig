@@ -7,6 +7,7 @@
 // Read-only: no writers, no UPDATE/DELETE methods. Phase A's
 // MissionControlActionLog is the only writer; this layer only queries.
 
+import type { QitemId } from "../qitem-id.js";
 import {
   type MissionControlActionEntry,
   type MissionControlVerb,
@@ -71,6 +72,40 @@ export type AuditSearch = AuditQueryInput & { limit: number };
  */
 export interface MissionControlAuditSearch {
   search(search: AuditSearch): AuditQueryResult;
+}
+
+/**
+ * workspaces-pocg.19: the question family the review and slice readers ask of the mission-control action log (the anchor aggregate's reader port). They read the
+ * log across aggregates and name no table; the SQLite adapter answers, beside the audit search. Read-only.
+ */
+export interface MissionControlActionQuestions {
+  /** Has the operator approved this slice's spec or delivery? An `approve` action whose scope note names the approval scope and the slice (by its id, or by its
+   *  name when it has none) or mentions the slice's name. A log that cannot be read answers by throwing; the asker decides what that means. */
+  hasApprovalRecorded(question: ApprovalRecordedQuestion): boolean;
+  /** The operator actions on these queue items, oldest first (the slice timeline). */
+  actionsOnQitemsOldestFirst(qitemIds: readonly string[]): OperatorActionRecord[];
+  /** The operator actions on these queue items, newest first (the slice's decisions). */
+  actionsOnQitemsNewestFirst(qitemIds: readonly string[]): OperatorActionRecord[];
+}
+
+export interface ApprovalRecordedQuestion {
+  approvalScope: "spec" | "delivery";
+  /** The slice's id, or null when it has none (then its name stands in for the id). */
+  sliceId: string | null;
+  sliceName: string;
+}
+
+/** One operator action as the readers see it: the columns the timeline and the decisions need, in the domain's words. */
+export interface OperatorActionRecord {
+  actionId: string;
+  actedAt: string; // plain string until pocg.15 lands Instant
+  qitemId: QitemId;
+  actionVerb: string;
+  actorSession: string;
+  beforeStateJson: string | null;
+  afterStateJson: string | null;
+  reason: string | null;
+  annotation: string | null;
 }
 
 export class MissionControlAuditBrowse {

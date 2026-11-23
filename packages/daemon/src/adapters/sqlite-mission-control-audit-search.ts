@@ -3,10 +3,11 @@
 
 import type Database from "better-sqlite3";
 import { NAMED_ROWS_LIMIT } from "../domain/named-rows.js";
-import type { AuditQueryResult, AuditSearch, MissionControlAuditSearch } from "../domain/mission-control/audit-browse.js";
+import type { ApprovalRecordedQuestion, AuditQueryResult, AuditSearch, MissionControlActionQuestions, MissionControlAuditSearch, OperatorActionRecord } from "../domain/mission-control/audit-browse.js";
+import type { QitemId } from "../domain/qitem-id.js";
 import { type ActionRow, actionRowToEntry } from "./sqlite-mission-control-action-store.js";
 
-export class SqliteMissionControlAuditSearch implements MissionControlAuditSearch {
+export class SqliteMissionControlAuditSearch implements MissionControlAuditSearch, MissionControlActionQuestions {
   constructor(private readonly db: Database.Database) {}
 
   search(input: AuditSearch): AuditQueryResult {
@@ -92,5 +93,58 @@ export class SqliteMissionControlAuditSearch implements MissionControlAuditSearc
       ...(unreadableAuditNotes.length > 0 ? { unreadableAuditNotes } : {}),
       ...(unreadableAuditNotesMore > 0 ? { unreadableAuditNotesMore } : {}),
     };
+  }
+  hasApprovalRecorded(question: ApprovalRecordedQuestion): boolean {
+    const { approvalScope, sliceId, sliceName } = question;
+    return (
+      this.db
+        .prepare(
+          `SELECT 1 FROM mission_control_actions
+           WHERE action_verb='approve'
+             AND audit_notes_json LIKE ?
+             AND (audit_notes_json LIKE ? OR audit_notes_json LIKE ?)
+           LIMIT 1`,
+        )
+        .get(
+          `%"approval_scope":"${approvalScope}"%`,
+          // A null slice id must never match an empty scope_id row.
+          sliceId ? `%"scope_id":"${sliceId}"%` : `%"scope_id":"${sliceName}"%`,
+          `%${sliceName}%`,
+        ) !== undefined
+    );
+  }
+
+  actionsOnQitemsOldestFirst(qitemIds: readonly string[]): OperatorActionRecord[] {
+    return this.actionsOn(qitemIds, "ORDER BY acted_at, rowid");
+  }
+
+  actionsOnQitemsNewestFirst(qitemIds: readonly string[]): OperatorActionRecord[] {
+    return this.actionsOn(qitemIds, "ORDER BY acted_at DESC, rowid DESC");
+  }
+
+  private actionsOn(qitemIds: readonly string[], order: string): OperatorActionRecord[] {
+    const placeholders = qitemIds.map(() => "?").join(",");
+    const rows = this.db
+      .prepare(
+        `SELECT action_id, acted_at, qitem_id, action_verb, actor_session,
+                before_state_json, after_state_json, reason, annotation
+           FROM mission_control_actions WHERE qitem_id IN (${placeholders})
+           ${order}`,
+      )
+      .all(...qitemIds) as Array<{
+      action_id: string; acted_at: string; qitem_id: QitemId; action_verb: string; actor_session: string;
+      before_state_json: string | null; after_state_json: string | null; reason: string | null; annotation: string | null;
+    }>;
+    return rows.map((r) => ({
+      actionId: r.action_id,
+      actedAt: r.acted_at,
+      qitemId: r.qitem_id,
+      actionVerb: r.action_verb,
+      actorSession: r.actor_session,
+      beforeStateJson: r.before_state_json,
+      afterStateJson: r.after_state_json,
+      reason: r.reason,
+      annotation: r.annotation,
+    }));
   }
 }

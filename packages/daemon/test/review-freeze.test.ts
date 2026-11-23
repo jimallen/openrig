@@ -20,6 +20,7 @@ import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { FileWriteService } from "../src/domain/files/file-write-service.js";
 import { reviewRoutes } from "../src/routes/review.js";
 import { makeFixtureWorkspace, writeFixtureSlice, writeFullGateSet, type FixtureWorkspace } from "./review-fixtures.js";
+import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 
 const NOW = "2026-07-04T12:00:00.000Z";
 
@@ -45,7 +46,7 @@ describe("POST /api/review/freeze", () => {
     db = createDb(":memory:");
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema, queueItemsSchema, queueTransitionsSchema, missionControlActionsSchema, queueItemSummarySchema]);
     const indexer = new SliceIndexer({ slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
-    gatherer = new ReviewGatherer({ db, indexer, gitRepoPath: null, now: () => NOW });
+    gatherer = new ReviewGatherer({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     const allowlist = [{ name: "ws", canonicalPath: realpathSync(ws.root) }];
     const writeService = new FileWriteService({ allowlist, auditFilePath: path.join(ws.root, "audit.jsonl") });
     app = new Hono();

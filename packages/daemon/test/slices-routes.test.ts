@@ -28,6 +28,7 @@ import { missionControlActionsSchema } from "../src/db/migrations/037_mission_co
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projector.js";
 import { slicesRoutes } from "../src/routes/slices.js";
+import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 
 function buildApp(opts: { indexer: SliceIndexer; projector: SliceDetailProjector }): Hono {
   const app = new Hono();
@@ -89,7 +90,7 @@ describe("PL-slice-story-view-v0 slices routes", () => {
     fs.mkdirSync(slicesRoot, { recursive: true });
     fs.mkdirSync(dogfoodRoot, { recursive: true });
     indexer = new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: dogfoodRoot, db });
-    projector = new SliceDetailProjector({ db, indexer });
+    projector = new SliceDetailProjector({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     app = buildApp({ indexer, projector });
   });
 
@@ -101,7 +102,7 @@ describe("PL-slice-story-view-v0 slices routes", () => {
   describe("GET /api/slices (list)", () => {
     it("returns 503 with config-hint when slicesRoot is not configured", async () => {
       const emptyIndexer = new SliceIndexer({ slicesRoot: "", dogfoodEvidenceRoot: null, db });
-      const emptyProjector = new SliceDetailProjector({ db, indexer: emptyIndexer });
+      const emptyProjector = new SliceDetailProjector({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: emptyIndexer });
       const emptyApp = buildApp({ indexer: emptyIndexer, projector: emptyProjector });
       const res = await emptyApp.request("/api/slices");
       expect(res.status).toBe(503);
@@ -187,6 +188,24 @@ describe("PL-slice-story-view-v0 slices routes", () => {
       expect(body.decisions.rows[0]!.verb).toBe("approve");
       expect(body.decisions.rows[0]!.actor).toBe("human@r");
       expect(body.decisions.rows[0]!.reason).toBe("looks good");
+    });
+
+    it("decisions tab lists the newest decision first, and an absent action log leaves the page composed with no decisions", async () => {
+      writeSlice(slicesRoot, "mc-order-test", { "README.md": "---\nstatus: active\n---\n" });
+      insertQitem(db, { qitemId: "q-mc-2", body: "mc-order-test work" });
+      const ins = db.prepare(
+        `INSERT INTO mission_control_actions (action_id, action_verb, qitem_id, actor_session, acted_at, annotation)
+         VALUES (?, ?, 'q-mc-2', 'human@r', ?, ?)`
+      );
+      ins.run("01HXX0000000000000000OLDER", "annotate", "2026-05-04T01:00:00.000Z", "first");
+      ins.run("01HXX0000000000000000NEWER", "approve", "2026-05-04T02:00:00.000Z", "second");
+      const res = await app.request("/api/slices/mc-order-test");
+      const body = (await res.json()) as { decisions: { rows: Array<{ actionId: string; verb: string }> } };
+      expect(body.decisions.rows.map((r) => r.verb)).toEqual(["approve", "annotate"]);
+      db.exec("DROP TABLE mission_control_actions");
+      const bare = await app.request("/api/slices/mc-order-test");
+      expect(bare.status).toBe(200);
+      expect(((await bare.json()) as { decisions: { rows: unknown[] } }).decisions.rows).toEqual([]);
     });
 
     it("topology tab groups slice seats by rig with totalSeats aggregate", async () => {
@@ -464,7 +483,7 @@ describe("qitem-render-driver #3 — GET /api/slices qitemCount does not leak mi
     ).run(JSON.stringify(["mission:release-x"]));
     insertQitem(db, { qitemId: "q-mission-body", body: "advance the release-x mission" });
     const indexer = new SliceIndexer({ slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, db });
-    const projector = new SliceDetailProjector({ db, indexer });
+    const projector = new SliceDetailProjector({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     app = buildApp({ indexer, projector });
   });
 

@@ -13,6 +13,7 @@ import { execFileSync } from "node:child_process";
 import YAML from "yaml";
 import type Database from "better-sqlite3";
 import { sessionMemberLabel, type SessionName } from "../session-name.js";
+import type { MissionControlActionQuestions } from "../mission-control/audit-browse.js";
 import type { SliceIndexer, SliceRecord } from "../slices/slice-indexer.js";
 import { parseScopeTags } from "../slices/qitem-membership.js";
 import {
@@ -45,6 +46,8 @@ import type { QitemId } from "../qitem-id.js";
 export interface ReviewGathererDeps {
   db: Database.Database;
   indexer: SliceIndexer;
+  /** The mission-control action log, asked questions (workspaces-pocg.19): the approval stamp's audit-row check reads it through this port, not as a table. */
+  actionQuestions: MissionControlActionQuestions;
   /** Repo path for git lineage facts (the workspace default repo); null = degrade to unknown. */
   gitRepoPath?: string | null;
   /** OPR.0.4.4.22 — hook-activity reads for the agent state glyph (FR-2).
@@ -101,6 +104,7 @@ export function workflowRefFromTags(tagsJson: string | null): WorkflowRowRef | u
 export class ReviewGatherer {
   private readonly db: Database.Database;
   private readonly indexer: SliceIndexer;
+  private readonly actionQuestions: MissionControlActionQuestions;
   private readonly gitRepoPath: string | null;
   private readonly activityStore: AgentActivityStore | null;
   private readonly now: () => string;
@@ -108,6 +112,7 @@ export class ReviewGatherer {
   constructor(deps: ReviewGathererDeps) {
     this.db = deps.db;
     this.indexer = deps.indexer;
+    this.actionQuestions = deps.actionQuestions;
     this.gitRepoPath = deps.gitRepoPath ?? null;
     this.activityStore = deps.activityStore ?? null;
     this.now = deps.now ?? (() => new Date().toISOString());
@@ -867,25 +872,10 @@ export class ReviewGatherer {
     };
     const sliceId = str("id");
 
+    // An action log that is absent or unreadable has recorded no approval: the port throws and the answer is false, as the missing table answered before.
     const auditRowPresent = (approvalScope: "spec" | "delivery"): boolean => {
-      if (!this.tableExists("mission_control_actions")) return false;
       try {
-        return (
-          this.db
-            .prepare(
-              `SELECT 1 FROM mission_control_actions
-               WHERE action_verb='approve'
-                 AND audit_notes_json LIKE ?
-                 AND (audit_notes_json LIKE ? OR audit_notes_json LIKE ?)
-               LIMIT 1`,
-            )
-            .get(
-              `%"approval_scope":"${approvalScope}"%`,
-              // A null slice id must never match an empty scope_id row.
-              sliceId ? `%"scope_id":"${sliceId}"%` : `%"scope_id":"${slice.name}"%`,
-              `%${slice.name}%`,
-            ) !== undefined
-        );
+        return this.actionQuestions.hasApprovalRecorded({ approvalScope, sliceId, sliceName: slice.name });
       } catch {
         return false;
       }

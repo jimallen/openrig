@@ -34,6 +34,7 @@ import {
 } from "./review-fixtures.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 
 const NOW = "2026-07-04T12:00:00.000Z";
 
@@ -79,7 +80,7 @@ describe("GET /api/review/*", () => {
       queueItemSummarySchema,
     ]);
     const indexer = new SliceIndexer({ slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
-    const gatherer = new ReviewGatherer({ db, indexer, gitRepoPath: null, now: () => NOW });
+    const gatherer = new ReviewGatherer({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     app = new Hono();
     app.use("*", async (c, next) => {
       c.set("reviewGatherer" as never, gatherer);
@@ -194,6 +195,21 @@ describe("GET /api/review/*", () => {
     expect(body.plan.concise.media).toContainEqual({ kind: "image", src: "mockups/drawer.png", caption: "mockups/drawer.png" });
   });
 
+  it("a database with no action log has recorded no approval: the stamps render UNVERIFIED and the page still composes (the log's absence is not an error)", async () => {
+    writeFixtureSlice(ws, "release-t", "27-nolog", {
+      id: "OPR.T.27", intent: "i", prd: { miniReqs: ["m"] },
+      specApprovedBy: "planner@rig", specApprovedAt: "2026-07-03T00:00:00.000Z",
+      approvedBy: "human@host", approvedAt: "2026-07-04T00:00:00.000Z",
+      lockedArtifacts: [{ name: "the PRD", path: "IMPLEMENTATION-PRD.md", kind: "spec" }],
+    });
+    db.exec("DROP TABLE mission_control_actions");
+    const res = await app.request("/api/review/slice/27-nolog");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { plan: { lock: unknown }; delivered: { lock: unknown } };
+    expect(body.plan.lock).toEqual({ by: "planner@rig", at: "2026-07-03T00:00:00.000Z", auditVerified: false });
+    expect(body.delivered.lock).toEqual({ by: "human@host", at: "2026-07-04T00:00:00.000Z", auditVerified: false });
+  });
+
   it("serves byte-identical responses on repeat composition (idempotence e2e)", async () => {
     writeFixtureSlice(ws, "release-t", "22-idem", { intent: "i", prd: { miniReqs: ["m"] } });
     const a = await (await app.request("/api/review/slice/22-idem")).text();
@@ -279,7 +295,7 @@ describe("GET /api/review/*", () => {
     });
 
     const indexer = new SliceIndexer({ slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
-    const gatherer = new ReviewGatherer({ db, indexer, gitRepoPath: repo, now: () => NOW });
+    const gatherer = new ReviewGatherer({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: repo, now: () => NOW });
     const gitApp = new Hono();
     gitApp.use("*", async (c, next) => {
       c.set("reviewGatherer" as never, gatherer);
@@ -325,7 +341,7 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
       queueItemSummarySchema,
     ]);
     const indexer = new SliceIndexer({ slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
-    const gatherer = new ReviewGatherer({ db, indexer, gitRepoPath: null, now: () => NOW });
+    const gatherer = new ReviewGatherer({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     app = new Hono();
     app.use("*", async (c, next) => {
       c.set("reviewGatherer" as never, gatherer);
@@ -462,7 +478,7 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
       now: () => new Date("2030-01-01T00:00:00.000Z"),
       freshnessMs: 10 * 365 * 24 * 60 * 60 * 1000,
     });
-    const gatherer = new ReviewGatherer({ db, indexer, gitRepoPath: null, activityStore, now: () => NOW });
+    const gatherer = new ReviewGatherer({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, activityStore, now: () => NOW });
     const activityApp = new Hono();
     activityApp.use("*", async (c, next) => {
       c.set("reviewGatherer" as never, gatherer);
@@ -570,7 +586,7 @@ describe("qitem-ccf87c0d — composeMission MEMBERSHIP-scan load contract", () =
     }
     const indexer = new SliceIndexer({ slicesRoot: ws.root, dogfoodEvidenceRoot: null, db });
     const scans = instrumentMembershipScans(db);
-    const gatherer = new ReviewGatherer({ db, indexer, gitRepoPath: null, now: () => NOW });
+    const gatherer = new ReviewGatherer({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     const composed = gatherer.composeMission("load-mission");
     expect(composed).toBeTruthy();
     expect(composed!.ledger).toHaveLength(40); // semantic: every slice composed

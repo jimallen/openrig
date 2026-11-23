@@ -21,6 +21,7 @@ import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projector.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 
 let root: string;
 let db: Database.Database;
@@ -82,7 +83,7 @@ describe("repair 2 — the shadowed node file is not scanned a second time", () 
     const idx = indexer();
     const record = idx.get(name);
     expect(record, `slice ${name} must index`).toBeTruthy();
-    const projector = new SliceDetailProjector({ db, indexer: idx, workflowSpecCache: new WorkflowSpecCache(db) });
+    const projector = new SliceDetailProjector({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: idx, workflowSpecCache: new WorkflowSpecCache(db) });
     return projector.project(record!).acceptance;
   }
 

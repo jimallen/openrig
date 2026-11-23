@@ -110,7 +110,7 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
     specPath = join(cleanupRoot, "test-loop.yaml");
     writeFileSync(specPath, SAMPLE_SPEC);
     cache.readThrough(specPath);
-    projector = new SliceDetailProjector({ db, indexer, workflowSpecCache: cache });
+    projector = new SliceDetailProjector({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: cache });
   });
 
   afterEach(() => {
@@ -248,7 +248,7 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
   });
 
   it("projector silently degrades when constructed without a workflowSpecCache (v0 mode)", () => {
-    const v0Projector = new SliceDetailProjector({ db, indexer });
+    const v0Projector = new SliceDetailProjector({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     writeSliceFolder(slicesRoot, "v0-mode-slice", { slice: "v0-mode-slice", "rail-item": "PL-test" });
     insertQitem(db, "q-v0", "v0-mode-slice");
     bindInstance("inst-v0", ["q-v0"], "step-a");
@@ -278,6 +278,7 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
 
 import { beforeAll as beforeAllAccept } from "vitest";
 import * as nodePath from "node:path";
+import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 
 const ACCEPT_REPO_ROOT = nodePath.resolve(import.meta.dirname, "..", "..", "..");
 
@@ -323,7 +324,7 @@ describe("release-0.4.7 intent-stage — buildAcceptance edits (T4) + byte-ident
     slicesRoot = join(cleanupRoot, "slices");
     mkdirSync(slicesRoot, { recursive: true });
     indexer = new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: null, db });
-    projector = new SliceDetailProjector({ db, indexer, workflowSpecCache: new WorkflowSpecCache(db) });
+    projector = new SliceDetailProjector({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: new WorkflowSpecCache(db) });
   });
 
   afterEach(() => {
@@ -461,7 +462,7 @@ describe("qitem-render-driver B — projector acceptance rows share the composer
     slicesRoot = join(cleanupRoot, "slices");
     mkdirSync(slicesRoot, { recursive: true });
     indexer = new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: null, db });
-    projector = new SliceDetailProjector({ db, indexer, workflowSpecCache: new WorkflowSpecCache(db) });
+    projector = new SliceDetailProjector({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: new WorkflowSpecCache(db) });
   });
 
   afterEach(() => {

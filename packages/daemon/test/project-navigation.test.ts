@@ -15,6 +15,7 @@ import { viewsRoutes } from "../src/routes/views.js";
 import { slicesRoutes } from "../src/routes/slices.js";
 import { selectCatalogProject } from "../src/domain/workspace/project-catalog.js";
 import { workSource, projectMission } from "../src/domain/workspace/project-read.js";
+import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 let root: string, app: Hono, db: ReturnType<typeof createDb>;
 function file(name: string, text: string) { fs.mkdirSync(path.dirname(name), { recursive: true }); fs.writeFileSync(name, text); }
 function source(text: string) { return `---\nid: same-id\nstatus: active\n---\n# Same name\n\n## Intent\n\n${text}\n`; }
@@ -33,7 +34,7 @@ beforeEach(() => {
   const projector = new ViewProjector(db, new EventBus(db));
   projector.setExecutionDeps({ db, slicesRoot: () => path.join(root, "b/missions") });
   const indexer = new SliceIndexer({ db, slicesRoot: path.join(root, "b/missions"), dogfoodEvidenceRoot: null });
-  const detail = new SliceDetailProjector({ db, indexer });
+  const detail = new SliceDetailProjector({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
   app = new Hono();
   app.use("*", async(c, next) => {
     c.set("settingsStore" as never, { resolveOne: (key: string) => ({ value: key === "workspace.root" ? root : path.join(root, "workspace.yaml") }) });

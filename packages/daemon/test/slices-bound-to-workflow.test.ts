@@ -25,6 +25,7 @@ import { missionControlActionsSchema } from "../src/db/migrations/037_mission_co
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projector.js";
 import { slicesRoutes } from "../src/routes/slices.js";
+import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 
 function buildApp(opts: { indexer: SliceIndexer; projector: SliceDetailProjector }): Hono {
   const app = new Hono();
@@ -99,7 +100,7 @@ describe("GET /api/slices?boundToWorkflow=<name>:<version>", () => {
     slicesRoot = path.join(base, "slices");
     fs.mkdirSync(slicesRoot, { recursive: true });
     const indexer = new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: null, db });
-    const projector = new SliceDetailProjector({ db, indexer });
+    const projector = new SliceDetailProjector({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     app = buildApp({ indexer, projector });
   });
 
@@ -225,7 +226,7 @@ describe("qitem-ccf87c0d — boundToWorkflow total queue-scan load contract", ()
       fs.writeFileSync(path.join(dir, "README.md"), `---\nstatus: active\n---\n# t${i}\n`);
     }
     const indexer = new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: null, db });
-    const projector = new SliceDetailProjector({ db, indexer });
+    const projector = new SliceDetailProjector({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     const app = buildApp({ indexer, projector });
     const scans = instrumentQueueScans(db);
     const res = await app.request("/api/slices?boundToWorkflow=openrig-velocity:1.0");

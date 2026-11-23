@@ -55,6 +55,7 @@ import {
   type CurrentStepPayload,
 } from "../workflow/slice-workflow-projection.js";
 import type { QitemId } from "../qitem-id.js";
+import type { MissionControlActionQuestions } from "../mission-control/audit-browse.js";
 
 export interface StoryEvent {
   ts: string;
@@ -208,6 +209,8 @@ export interface SliceDetailPayload {
 export interface SliceDetailProjectorOpts {
   db: Database.Database;
   indexer: SliceIndexer;
+  /** The mission-control action log, asked questions (workspaces-pocg.19): the timeline's operator verbs and the decisions tab read it through this port. */
+  actionQuestions: MissionControlActionQuestions;
   /** v1: optional WorkflowSpecCache used to resolve the bound
    *  workflow_instance's spec for spec-graph + phase + current-step
    *  projection. When omitted, the projector silently degrades to v0
@@ -218,16 +221,18 @@ export interface SliceDetailProjectorOpts {
 export class SliceDetailProjector {
   private readonly db: Database.Database;
   private readonly indexer: SliceIndexer;
+  private readonly actionQuestions: MissionControlActionQuestions;
   private readonly workflowSpecCache: WorkflowSpecCache | undefined;
 
   constructor(opts: SliceDetailProjectorOpts) {
     this.db = opts.db;
     this.indexer = opts.indexer;
+    this.actionQuestions = opts.actionQuestions;
     this.workflowSpecCache = opts.workflowSpecCache;
   }
 
   withIndexer(indexer: SliceIndexer): SliceDetailProjector {
-    return new SliceDetailProjector({ db: this.db, indexer, workflowSpecCache: this.workflowSpecCache });
+    return new SliceDetailProjector({ db: this.db, indexer, actionQuestions: this.actionQuestions, workflowSpecCache: this.workflowSpecCache });
   }
 
   project(slice: SliceRecord): SliceDetailPayload {
@@ -405,33 +410,22 @@ export class SliceDetailProjector {
         // queue_transitions absent — skip
       }
 
-      // mission_control_actions (operator verbs; PL-005 Phase A migration 037).
+      // The operator verbs from the action log (PL-005 Phase A), asked of the audit port.
       try {
-        const arows = this.db.prepare(
-          `SELECT action_id, acted_at, qitem_id, action_verb, actor_session,
-                  before_state_json, after_state_json, reason, annotation
-             FROM mission_control_actions WHERE qitem_id IN (${placeholders})
-             ORDER BY acted_at, rowid`
-        ).all(...slice.qitemIds) as Array<{
-          action_id: string; acted_at: string; qitem_id: QitemId;
-          action_verb: string; actor_session: string;
-          before_state_json: string | null; after_state_json: string | null;
-          reason: string | null; annotation: string | null;
-        }>;
-        for (const a of arows) {
+        for (const a of this.actionQuestions.actionsOnQitemsOldestFirst(slice.qitemIds)) {
           const note = a.annotation ?? a.reason;
           events.push({
-            ts: a.acted_at,
-            phase: phaseFor(a.qitem_id),
-            kind: `mission_control.${a.action_verb}`,
-            actorSession: a.actor_session,
-            qitemId: a.qitem_id,
-            summary: `${a.actor_session} ${a.action_verb}${note ? `: ${truncate(note, 60)}` : ""}`,
-            detail: { before: a.before_state_json, after: a.after_state_json },
+            ts: a.actedAt,
+            phase: phaseFor(a.qitemId),
+            kind: `mission_control.${a.actionVerb}`,
+            actorSession: a.actorSession,
+            qitemId: a.qitemId,
+            summary: `${a.actorSession} ${a.actionVerb}${note ? `: ${truncate(note, 60)}` : ""}`,
+            detail: { before: a.beforeStateJson, after: a.afterStateJson },
           });
         }
       } catch {
-        // mission_control_actions absent — skip
+        // the action log absent or unreadable — skip
       }
     }
 
@@ -662,28 +656,15 @@ export class SliceDetailProjector {
   private buildDecisions(slice: SliceRecord): DecisionRow[] {
     if (slice.qitemIds.length === 0) return [];
     try {
-      const placeholders = slice.qitemIds.map(() => "?").join(",");
-      const rows = this.db.prepare(
-        `SELECT action_id, acted_at, actor_session, action_verb, qitem_id,
-                before_state_json, after_state_json, reason, annotation
-           FROM mission_control_actions
-           WHERE qitem_id IN (${placeholders})
-           ORDER BY acted_at DESC, rowid DESC`
-      ).all(...slice.qitemIds) as Array<{
-        action_id: string; acted_at: string; actor_session: string;
-        action_verb: string; qitem_id: QitemId;
-        before_state_json: string | null; after_state_json: string | null;
-        reason: string | null; annotation: string | null;
-      }>;
-      return rows.map((r) => ({
-        actionId: r.action_id,
-        ts: r.acted_at,
-        actor: r.actor_session,
-        verb: r.action_verb,
-        qitemId: r.qitem_id,
+      return this.actionQuestions.actionsOnQitemsNewestFirst(slice.qitemIds).map((r) => ({
+        actionId: r.actionId,
+        ts: r.actedAt,
+        actor: r.actorSession,
+        verb: r.actionVerb,
+        qitemId: r.qitemId,
         reason: r.annotation ?? r.reason,
-        beforeState: r.before_state_json,
-        afterState: r.after_state_json,
+        beforeState: r.beforeStateJson,
+        afterState: r.afterStateJson,
       }));
     } catch {
       return [];

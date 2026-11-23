@@ -2264,6 +2264,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     const sliceDetailProjector = new SliceDetailProjector({
       db,
       indexer: sliceIndexer,
+      actionQuestions: new SqliteMissionControlAuditSearch(db),
       workflowSpecCache: workflowRuntime?.specCache,
     });
     deps.sliceIndexer = sliceIndexer;
@@ -2283,6 +2284,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     deps.reviewGatherer = new ReviewGatherer({
       db,
       indexer: sliceIndexer,
+      actionQuestions: new SqliteMissionControlAuditSearch(db),
       gitRepoPath: process.env["OPENRIG_REVIEW_GIT_REPO"] ?? null,
       // OPR.0.4.4.22 FR-2: the agent state glyph reads recorded hook
       // activity (honest-unknown when absent) - synchronous, never polls.
