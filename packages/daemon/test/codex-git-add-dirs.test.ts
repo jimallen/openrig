@@ -8,6 +8,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
 // Issue #121: in a linked git worktree `<cwd>/.git` is a FILE ("gitdir: ..."), so passing it to Codex as
 // `--add-dir` breaks the Linux sandbox for every command. These tests use real temporary Git repositories
@@ -72,7 +73,7 @@ function binding(cwd: string): NodeBinding {
 async function freshLaunchCommand(cwd: string): Promise<string> {
   const tmux = mockTmux();
   const adapter = new CodexRuntimeAdapter({
-    tmux, fsOps, sleep: async () => {}, listProcesses: () => [], readThreadIdByPid: () => undefined,
+    tmux, fsOps, sleep: async () => {}, listProcesses: () => [], readThreadIdByPid: () => undefined, workspaceRepository: createNodeWorkspaceRepository(),
   });
   await adapter.launchHarness(binding(cwd), { name: mintSessionName("dev@issue121-rig") });
   return vi.mocked(tmux.sendText).mock.calls[0]![1] as string;
@@ -128,26 +129,30 @@ describe("Codex fresh launch git add-dirs (issue #121)", () => {
 
 describe("resolveCodexGitAddDirs (issue #121)", () => {
   it("ordinary repository: [<cwd>/.git]", async () => {
-    const { resolveCodexGitAddDirs } = await import("../src/domain/codex-git-add-dirs.js");
+    const { codexGitAddDirResolverOf } = await import("../src/domain/codex-git-add-dirs.js");
+    const resolveCodexGitAddDirs = codexGitAddDirResolverOf(createNodeWorkspaceRepository());
     const repo = ordinaryRepo();
     expect(await resolveCodexGitAddDirs(repo)).toEqual([nodePath.join(repo, ".git")]);
   });
 
   it("missing .git: [<cwd>/.git], unchanged", async () => {
-    const { resolveCodexGitAddDirs } = await import("../src/domain/codex-git-add-dirs.js");
+    const { codexGitAddDirResolverOf } = await import("../src/domain/codex-git-add-dirs.js");
+    const resolveCodexGitAddDirs = codexGitAddDirResolverOf(createNodeWorkspaceRepository());
     const plain = nodePath.join(root, "not a repo");
     fs.mkdirSync(plain);
     expect(await resolveCodexGitAddDirs(plain)).toEqual([nodePath.join(plain, ".git")]);
   });
 
   it("linked worktree: worktree git dir and common git dir, both existing directories", async () => {
-    const { resolveCodexGitAddDirs } = await import("../src/domain/codex-git-add-dirs.js");
+    const { codexGitAddDirResolverOf } = await import("../src/domain/codex-git-add-dirs.js");
+    const resolveCodexGitAddDirs = codexGitAddDirResolverOf(createNodeWorkspaceRepository());
     const { repo, worktree, worktreeGitDir } = linkedWorktree();
     expect(await resolveCodexGitAddDirs(worktree)).toEqual([worktreeGitDir, nodePath.join(repo, ".git")]);
   });
 
   it("malformed .git file (gitdir points nowhere): [], never the file", async () => {
-    const { resolveCodexGitAddDirs } = await import("../src/domain/codex-git-add-dirs.js");
+    const { codexGitAddDirResolverOf } = await import("../src/domain/codex-git-add-dirs.js");
+    const resolveCodexGitAddDirs = codexGitAddDirResolverOf(createNodeWorkspaceRepository());
     const broken = nodePath.join(root, "broken worktree");
     fs.mkdirSync(broken);
     fs.writeFileSync(nodePath.join(broken, ".git"), `gitdir: ${nodePath.join(root, "missing", "worktrees", "x")}\n`);
@@ -155,7 +160,8 @@ describe("resolveCodexGitAddDirs (issue #121)", () => {
   });
 
   it("unreadable .git (not ENOENT): []", async () => {
-    const { resolveCodexGitAddDirs } = await import("../src/domain/codex-git-add-dirs.js");
+    const { codexGitAddDirResolverOf } = await import("../src/domain/codex-git-add-dirs.js");
+    const resolveCodexGitAddDirs = codexGitAddDirResolverOf(createNodeWorkspaceRepository());
     const parent = nodePath.join(root, "locked");
     fs.mkdirSync(parent);
     const cwd = nodePath.join(parent, "cwd");

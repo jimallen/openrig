@@ -45,6 +45,7 @@ import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import { CLAUDE_MCP_POLICY, CLAUDE_SETTINGS_POLICY, type CredentialFilePolicy, type GuardedRewriteResult } from "../domain/credential-file.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
+import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
 
 export interface ClaudeAdapterFsOps {
   readFile(path: string): string;
@@ -123,7 +124,11 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
   private projectionLedger?: ProjectionLedger;
   private pluginCopyClaims?: PluginCopyClaims;
 
+  private readonly workspaceRepository: WorkspaceRepository;
+
   constructor(deps: {
+    /** The workspace repository the generated-file hygiene asks git through (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
+    workspaceRepository?: WorkspaceRepository;
     tmux: TmuxAdapter;
     seatLaunchEnvironment?: SeatLaunchEnvironment;
     fsOps: ClaudeAdapterFsOps;
@@ -152,6 +157,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     /** workspaces-o9o.25 (verify-sec review): which seats still project each plugin file. Absent: nothing is removed. */
     pluginCopyClaims?: PluginCopyClaims;
   }) {
+    this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.tmux = deps.tmux;
     this.seatLaunchEnvironment = deps.seatLaunchEnvironment;
     this.fs = deps.fsOps;
@@ -807,6 +813,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     mergeManagedBlock(this.fs, targetPath, blockId, content, {
       warnings,
       replaceBlockIds: blockId === "openrig-start.md" ? ["using-openrig.md"] : [],
+      repository: this.workspaceRepository,
     });
     return true;
   }

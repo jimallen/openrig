@@ -12,6 +12,7 @@ import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { ProjectionEntry } from "../src/domain/projection-planner.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
 function walk(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory()
@@ -45,7 +46,7 @@ describe("o9o.70: projection excludes generated plugin files in a repo whose git
   const plugin = (): ProjectionEntry => ({ category: "plugin", effectiveId: "openrig-core", sourceSpec: "base", sourcePath: root,
     resourcePath: "source", absolutePath: path.join(root, "source"), classification: "safe_projection", pluginType: "codex" as const });
   async function project(cwd: string) {
-    const adapter = new CodexRuntimeAdapter({ fsOps, tmux: {} as TmuxAdapter });
+    const adapter = new CodexRuntimeAdapter({ fsOps, tmux: {} as TmuxAdapter, workspaceRepository: createNodeWorkspaceRepository() });
     const result = await adapter.project({ entries: [plugin()], runtime: adapter.runtime, cwd, startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
       { cwd } as NodeBinding);
     expect(result.failed).toEqual([]);

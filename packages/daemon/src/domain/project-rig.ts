@@ -1,6 +1,6 @@
 import nodePath from "node:path";
 import fs from "node:fs";
-import { installedWorkspaceRepository } from "./workspace-repository.js";
+import type { WorkspaceRepository } from "./workspace-repository.js";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { qualifyLogicalId, type LogicalId } from "./logical-id.js";
 
@@ -122,10 +122,9 @@ export function escapeGitignore(path: string): string {
  * them out of `git status` through .git/info/exclude (never the tracked
  * .gitignore). The entry is anchored at the work-tree root.
  */
-export function prepareProjectRigWorkspaces(projectRoot: string, workspaceDirs: string[]): void {
+export function prepareProjectRigWorkspaces(repository: WorkspaceRepository, projectRoot: string, workspaceDirs: string[]): void {
   for (const dir of workspaceDirs) fs.mkdirSync(dir, { recursive: true });
 
-  const repository = installedWorkspaceRepository();
   const located = repository.topLevel(projectRoot);
   if (located.kind !== "root" || !located.path) return; // not a git work tree
   const top = located.path;
@@ -177,9 +176,9 @@ export function projectRigWorkspaceRecreatable(rigName: string, logicalId: Logic
 
 /** Recreate a missing project-rig seat workspace (and its git-exclude entry) as `rig up` first made it. True when it
  *  created the folder; false when the path is not a recreatable daemon-owned workspace (nothing is touched). */
-export function recreateProjectRigWorkspace(rigName: string, logicalId: LogicalId, cwd: string): boolean {
+export function recreateProjectRigWorkspace(repository: WorkspaceRepository, rigName: string, logicalId: LogicalId, cwd: string): boolean {
   const projectRoot = projectRigWorkspaceRecreatable(rigName, logicalId, cwd);
   if (!projectRoot) return false;
-  try { prepareProjectRigWorkspaces(projectRoot, [cwd]); } catch { return false; }
+  try { prepareProjectRigWorkspaces(repository, projectRoot, [cwd]); } catch { return false; }
   return true;
 }

@@ -57,6 +57,7 @@ import {
 import { requiredLifecycleSteps } from "./lifecycle-obligations.js";
 import { shellQuote } from "./shell-quote.js";
 import type { QitemId } from "./qitem-id.js";
+import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
 
 const WORKFLOW_CONTEXT_SHORTCUT =
   "Context: this workflow packet is a shortcut, not the whole story; inspect additional project, mission, and receipt evidence before choosing an authored exit.";
@@ -89,6 +90,7 @@ export function withWorkflowContinuation(input: {
   contextRefs?: string[];
   binding?: GuidanceInput["binding"];
   library?: GuidanceInput["library"];
+  repository: WorkspaceRepository;
   instanceId: string;
   packetId: QitemId;
   ownerSession: string;
@@ -221,6 +223,8 @@ export class WorkflowProjector {
       humanFallbackSeat: WorkflowHumanDestination;
     },
     private readonly guidanceLibrary?: GuidanceInput["library"],
+    /** The workspace repository the guidance locates a catalog's work tree through; none handed: unavailable, never "not a repository". */
+    private readonly workspaceRepository: WorkspaceRepository = UNAVAILABLE_WORKSPACE_REPOSITORY,
   ) {}
 
   private nodeRuntimeOf(session: string): string | null {
@@ -604,7 +608,7 @@ export class WorkflowProjector {
           sourceSession: input.actorSession,
           destinationSession: resolvedNextOwner,
           body: workflowHandoffBody({
-            library: this.guidanceLibrary,
+            library: this.guidanceLibrary, repository: this.workspaceRepository,
             spec,
             instance,
             currentStep,
@@ -1143,7 +1147,7 @@ export class WorkflowProjector {
           sourceSession: input.actorSession,
           destinationSession: plan.owner,
           body: workflowHandoffBody({
-            library: this.guidanceLibrary,
+            library: this.guidanceLibrary, repository: this.workspaceRepository,
             spec,
             instance,
             currentStep,
@@ -1779,6 +1783,7 @@ export function compileGate(
 
 function workflowHandoffBody(input: {
   library?: GuidanceInput["library"];
+  repository: WorkspaceRepository;
   spec: WorkflowSpec;
   instance: WorkflowInstance;
   currentStep: WorkflowStepSpec;
@@ -1815,6 +1820,7 @@ function workflowHandoffBody(input: {
     body: lines.join("\n"),
     contextRefs: input.spec.context_refs,
     binding: input.instance.lifecycleBinding,
+    repository: input.repository,
     library: input.library,
     instanceId: input.instance.instanceId,
     packetId: input.packetId,

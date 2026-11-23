@@ -28,6 +28,7 @@ import { recreateProjectRigWorkspace } from "./project-rig.js";
 import type { Session, Binding } from "./types.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
 
 export type LaunchResult =
   | { ok: true; sessionName: SessionName; session: Session; binding: Binding; warnings?: string[] }
@@ -55,6 +56,8 @@ interface LaunchOpts {
 interface NodeLauncherDeps {
   /** The host, for the home of the OpenRig and Codex folders a seat uses when nothing names one. */
   host: Pick<HostEnvironment, "hostKind" | "homeDir">;
+  /** The workspace repository the project rig's workspace folders are made through (the exclude entry) (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
+  workspaceRepository?: WorkspaceRepository;
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
@@ -108,7 +111,10 @@ export class NodeLauncher {
 
   private readonly host: Pick<HostEnvironment, "hostKind" | "homeDir">;
 
+  private readonly workspaceRepository: WorkspaceRepository;
+
   constructor(deps: NodeLauncherDeps) {
+    this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.host = deps.host;
     // Hard runtime invariant: all domain services must share the same db handle.
     // Without this, db.transaction() in launchNode cannot span all writes atomically.
@@ -182,7 +188,7 @@ export class NodeLauncher {
     const seatCwd = opts?.cwd ?? node.cwd ?? undefined;
     // A project rig's own `.workspaces/<seat>` folder is the daemon's to keep: when it is gone (a `git clean -fdx`), the
     // launch makes it again as `rig up` did, then judges it like any other. No other folder is ever created here.
-    if (seatCwd && getSeatCwdFault(seatCwd)?.kind === "missing") recreateProjectRigWorkspace(rig.rig.name, logicalId, seatCwd);
+    if (seatCwd && getSeatCwdFault(seatCwd)?.kind === "missing") recreateProjectRigWorkspace(this.workspaceRepository, rig.rig.name, logicalId, seatCwd);
     const cwdFault = seatCwd ? getSeatCwdFault(seatCwd) : null;
     if (seatCwd && cwdFault) {
       return {

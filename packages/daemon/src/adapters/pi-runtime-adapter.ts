@@ -35,6 +35,7 @@ import {
   type PiModelOverrides,
 } from "./pi-runner-protocol.js";
 import type { SessionName } from "../domain/session-name.js";
+import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh"]);
 
@@ -49,6 +50,8 @@ export interface PiAdapterFsOps {
 }
 
 export interface PiRuntimeAdapterDeps {
+  /** The workspace repository the generated-file hygiene asks git through (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
+  workspaceRepository?: WorkspaceRepository;
   tmux: TmuxAdapter;
   seatLaunchEnvironment?: SeatLaunchEnvironment;
   fsOps: PiAdapterFsOps;
@@ -99,7 +102,10 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
   private linkOperatorModelsFor: (sessionName: SessionName) => boolean;
   private now: () => Date;
 
+  private readonly workspaceRepository: WorkspaceRepository;
+
   constructor(deps: PiRuntimeAdapterDeps) {
+    this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.now = deps.now ?? (() => new Date());
     this.usageFactsEnabled = deps.usageFactsEnabled ?? (() => false);
     this.openRouterChargeEnabled = deps.openRouterChargeEnabled ?? (() => false);
@@ -588,6 +594,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     mergeManagedBlock(this.fs, targetPath, blockId, content, {
       warnings,
       replaceBlockIds: blockId === "openrig-start.md" ? ["using-openrig.md"] : [],
+      repository: this.workspaceRepository,
     });
     return true;
   }

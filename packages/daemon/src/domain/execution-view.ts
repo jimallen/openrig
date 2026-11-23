@@ -31,7 +31,7 @@ import { QueueWakeRepository } from "./queue-wake-repository.js";
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { installedWorkspaceRepository, type WorkspaceRepository } from "./workspace-repository.js";
+import type { WorkspaceRepository } from "./workspace-repository.js";
 import { parse as parseYaml } from "yaml";
 import type Database from "better-sqlite3";
 import { shellQuote } from "./shell-quote.js";
@@ -74,7 +74,8 @@ export interface ExecutionViewDeps {
   now?: () => Date;
   buildInfo?: BuildInfo;
   /** How the repository is asked its commits and ancestry (injectable for tests); default: the installed workspace repository. */
-  repository?: WorkspaceRepository;
+  /** The workspace repository the view asks git through (startup.ts hands it the node adapter). */
+  repository: WorkspaceRepository;
   /** Injectable rigs root for review-artifact scanning (tests). */
   rigsRoot?: () => string;
 }
@@ -665,7 +666,7 @@ async function gitAncestor(repository: WorkspaceRepository, repoCtx: string, sha
 
 export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { mission?: string; rig?: string; project?: string }): Promise<Record<string, unknown>> {
   const now = deps.now ?? (() => new Date());
-  const repository = deps.repository ?? installedWorkspaceRepository();
+  const repository = deps.repository;
   const buildInfo = deps.buildInfo ?? BUILD_INFO;
   const derivedAt = now().toISOString();
   const asof = () => now().toISOString();

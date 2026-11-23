@@ -15,6 +15,7 @@ import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { buildExecutionView } from "../src/domain/execution-view.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
 const PARALLEL_SPEC = `workflow:
   id: route-parallel
@@ -166,7 +167,7 @@ describe("S06 lifecycle HTTP surface", () => {
     });
     expect(first.status).toBe(201);
     const firstBody = await first.json() as { instance: { instanceId: string; workflowName: string; workflowVersion: string }; entryQitemId: string };
-    const execution = await buildExecutionView({
+    const execution = await buildExecutionView({ repository: createNodeWorkspaceRepository(),
       db,
       slicesRoot: () => join(root, "missions"),
       rigsRoot: () => join(root, "rigs"),

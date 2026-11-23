@@ -4,14 +4,16 @@
 // It is a sibling of CatalogRepositoryReads (skill-catalog-repository-reads.ts), which asks git about the managed skill catalog; this one asks about workspaces, the review
 // and the execution view. A question git cannot answer throws, except where the method says it answers null or false.
 //
-// INSTALLED once at startup, like the process table (process-table.ts): the readers that need it (generated-file hygiene, the project rig's exclude entry, the workflow
-// guidance and the Codex git-dir resolver) are free functions with several callers. With none installed every question throws WorkspaceRepositoryUnavailableError, which each
-// reader already treats as "git could not answer": it never reads as "not a repository". The review gather and the execution view take it as a dependency.
+// The composition root (startup.ts) builds the node adapter once and HANDS it to every reader: the review gather and the execution view take it as a dependency, and the free
+// functions (generated-file hygiene, the project rig's exclude entry, the workflow guidance, the Codex git-dir resolver) take it as a parameter. Nothing installs it and no module
+// holds it. A reader that is handed none reads UNAVAILABLE_WORKSPACE_REPOSITORY, which never answers "not a repository", "no such commit" or "not on the tip" for a question git was
+// never asked: a question with no "git cannot answer" shape in its contract throws WorkspaceRepositoryUnavailableError (a promise rejects with it); one whose contract names a
+// failed, null or false answer for "git cannot answer" gives exactly that, and test/workspace-repository-wiring.test.ts proves which.
 
 export class WorkspaceRepositoryUnavailableError extends Error {
   readonly code = "WORKSPACE_REPOSITORY_UNAVAILABLE";
   constructor() {
-    super("no workspace repository is installed");
+    super("no workspace repository was handed to this reader");
     this.name = "WorkspaceRepositoryUnavailableError";
   }
 }
@@ -57,20 +59,10 @@ export interface WorkspaceRepository {
   ancestry(dir: string, sha: string, ref: string): Promise<AncestryAnswer>;
 }
 
-let installed: WorkspaceRepository | null = null;
-
-/** Installed once at startup (null removes it). */
-export function installWorkspaceRepository(repository: WorkspaceRepository | null): void {
-  installed = repository;
-}
-
-/** The installed repository, or one that says it has none. */
-export function installedWorkspaceRepository(): WorkspaceRepository {
-  return installed ?? NO_WORKSPACE_REPOSITORY;
-}
-
 const unavailable = (): never => { throw new WorkspaceRepositoryUnavailableError(); };
-const NO_WORKSPACE_REPOSITORY: WorkspaceRepository = {
+
+/** The repository of a reader that was handed none. See the header: it answers a question only where the contract has a "git cannot answer" shape, and then with that shape. */
+export const UNAVAILABLE_WORKSPACE_REPOSITORY: WorkspaceRepository = {
   topLevel: () => ({ kind: "failed", message: new WorkspaceRepositoryUnavailableError().message }),
   metadataPaths: unavailable,
   ignoresCase: unavailable,
@@ -82,8 +74,8 @@ const NO_WORKSPACE_REPOSITORY: WorkspaceRepository = {
   findMergeCommit: () => null,
   isOnTip: () => false,
   commitsBehindTip: () => null,
-  resolveCommit: () => Promise.resolve(null),
-  isRepository: () => Promise.resolve(false),
+  resolveCommit: () => Promise.reject(new WorkspaceRepositoryUnavailableError()),
+  isRepository: () => Promise.reject(new WorkspaceRepositoryUnavailableError()),
   branchAndHead: () => Promise.reject(new WorkspaceRepositoryUnavailableError()),
   ancestry: () => Promise.resolve({ kind: "failed", message: new WorkspaceRepositoryUnavailableError().message }),
 };

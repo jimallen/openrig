@@ -357,7 +357,7 @@ describe("S03 bound launch across existing paths", () => {
     expect(startup).toContain("new ClaudeManagedLaunch(db, { ...launchSessionEnv, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR },");
     // Native comms step 3 adds the inbox setting beside the same helper.
     expect(startup).toContain("new ClaudeResumeAdapter(tmuxAdapter, { listProcesses: nativeListProcesses, claudeManagedLaunch, seatLaunchEnvironment, nativeInboxEnabled: nativeClaudeEnabled,");
-    expect(startup).toContain("new ClaudeCodeAdapter({ listProcesses: nativeListProcesses, tmux: tmuxAdapter, seatLaunchEnvironment, claudeManagedLaunch,");
+    expect(startup).toContain("new ClaudeCodeAdapter({ workspaceRepository, listProcesses: nativeListProcesses, tmux: tmuxAdapter, seatLaunchEnvironment, claudeManagedLaunch,");
   });
   it("does not submit after a context change following a valid paste; preserves partial-input semantics", async () => {
     const f = fixture(); const commands: string[] = [];

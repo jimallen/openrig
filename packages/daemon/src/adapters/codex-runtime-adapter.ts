@@ -32,7 +32,7 @@ import { assessNativeResumeProbe, buildCodexResumeCore, hasCodexUpdateHeader, ty
 import { unknownDaemonSupportMessage, type CodexDaemonSupportDetector } from "../domain/codex-daemon-support.js";
 import { codexHcPreflight, type CodexVersionDetector } from "./hc-runtime-requirements.js";
 import { CODEX_NETWORK_DEFAULT_OVERRIDE, codexNetworkDefaultArg, type CodexNetworkDefaultReader } from "../domain/codex-network-default.js";
-import { resolveCodexGitAddDirs, type CodexGitAddDirResolver } from "../domain/codex-git-add-dirs.js";
+import { codexGitAddDirResolverOf, type CodexGitAddDirResolver } from "../domain/codex-git-add-dirs.js";
 import { mergeManagedBlock } from "../domain/managed-blocks.js";
 import { CODEX_CONFIG_POLICY, type CredentialFilePolicy, type GuardedRewriteResult } from "../domain/credential-file.js";
 import { excludeNewGeneratedFiles } from "../domain/generated-file-hygiene.js";
@@ -49,6 +49,7 @@ import type { NodeId } from "../domain/node-id.js";
 import { OPENRIG_ACTIVITY_HOOKS_BEGIN, OPENRIG_ACTIVITY_HOOKS_END, OPENRIG_ACTIVITY_HOOK_EVENTS, codexActivityHookTrustRecords, lineStartsAtDocumentLevel, upsertVerifiedCodexHookTrust } from "../domain/codex-hook-trust.js";
 import { type RunningCodexLaunch } from "../domain/running-codex-launch.js";
 import type { SessionName } from "../domain/session-name.js";
+import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
 export { type RunningCodexLaunch } from "../domain/running-codex-launch.js";
 
 export { upsertVerifiedCodexHookTrust, codexHookTrustEditAccepted, upsertCodexHookTrust, lineStartsAtDocumentLevel, findTomlTable, computeCodexHandlerHash, codexActivityHookTrustRecords, computeCodexHookTrust, codexManagedHookGroupIndex, type CodexHookTrustInput } from "../domain/codex-hook-trust.js";
@@ -168,7 +169,11 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
   private configWritePolicy: CodexConfigWritePolicy;
   private refusedConfigWrites = new Set<string>();
 
+  private readonly workspaceRepository: WorkspaceRepository;
+
   constructor(deps: {
+    /** The workspace repository the generated-file hygiene asks git through (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
+    workspaceRepository?: WorkspaceRepository;
     tmux: TmuxAdapter;
     seatLaunchEnvironment?: SeatLaunchEnvironment;
     fsOps: CodexAdapterFsOps;
@@ -201,6 +206,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     prepareTeamWorkspace?: PrepareCodexTeamWorkspace;
     configWritePolicy?: CodexConfigWritePolicy;
   }) {
+    this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.tmux = deps.tmux;
     this.configWritePolicy = deps.configWritePolicy ?? unrestrictedCodexConfigWrites;
     this.prepareTeamWorkspace = deps.prepareTeamWorkspace;
@@ -215,7 +221,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     this.readSeatMcpServers = deps.readSeatMcpServers;
     this.mcpTrustIo = deps.mcpTrustIo;
     this.existingMcpServerNames = deps.existingMcpServerNames;
-    this.resolveGitAddDirs = deps.resolveGitAddDirs ?? resolveCodexGitAddDirs;
+    this.resolveGitAddDirs = deps.resolveGitAddDirs ?? codexGitAddDirResolverOf(this.workspaceRepository);
     this.activityRelayPath = deps.activityRelayPath;
     this.reconcileSeatGate = deps.reconcileSeatGate;
     this.listProcesses = deps.listProcesses ?? (() => listNativeProcessesBestEffort(UNAVAILABLE_PROCESS_TABLE));
@@ -858,7 +864,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
         this.preserveMode(entry.absolutePath, destFile);
       }
     } finally {
-      if (entry.category === "plugin") warnings.push(...excludeNewGeneratedFiles(cwd, createdFiles));
+      if (entry.category === "plugin") warnings.push(...excludeNewGeneratedFiles(this.workspaceRepository, cwd, createdFiles));
     }
     return true;
   }
@@ -948,6 +954,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     mergeManagedBlock(this.fs, targetPath, blockId, content, {
       warnings,
       replaceBlockIds: blockId === "openrig-start.md" ? ["using-openrig.md"] : [],
+      repository: this.workspaceRepository,
     });
     return true;
   }

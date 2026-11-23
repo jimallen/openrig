@@ -16,6 +16,7 @@ import { buildExecutionView } from "../src/domain/execution-view.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
 import { Hono } from "hono";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
 describe("one preserved running graph and recoverable revision decision", () => {
   let db: ReturnType<typeof createDb>, bus: EventBus, queue: QueueRepository, runtime: WorkflowRuntime;
@@ -73,7 +74,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
     expect(view.composition.executableSteps.map(s => s.id)).toEqual(["plan", "build", "finish"]);
     expect(view.composition.explanation).toContain("not automatic nested children");
     expect(inspectGraph(db, run.instanceId)).toBe(view);
-    const execution = await buildExecutionView({ db, slicesRoot: () => join(root, "missions"), rigsRoot: () => join(root, "no-rigs"), buildInfo: { semver: null, commit: null, dirty: null, builtAt: null } }, { mission: "trial" }) as any;
+    const execution = await buildExecutionView({ repository: createNodeWorkspaceRepository(), db, slicesRoot: () => join(root, "missions"), rigsRoot: () => join(root, "no-rigs"), buildInfo: { semver: null, commit: null, dirty: null, builtAt: null } }, { mission: "trial" }) as any;
     expect(execution.lifecycle_instances[0].reconciliation).toEqual(view);
     expect(db.serialize()).toEqual(before);
     const receipt = reviseGraph(db, bus, apply(run.instanceId));

@@ -10,6 +10,8 @@ import { excludeNewGeneratedFiles } from "../src/domain/generated-file-hygiene.j
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { ProjectionEntry } from "../src/domain/projection-planner.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
+import { UNAVAILABLE_WORKSPACE_REPOSITORY } from "../src/domain/workspace-repository.js";
 
 function walk(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory()
@@ -46,8 +48,8 @@ describe("generated file Git hygiene", () => {
       absolutePath, classification: "safe_projection", ...(category === "guidance" ? { mergeStrategy: "managed_block" as const } : { pluginType: "codex" as const }) };
   }
   async function project(entries: ProjectionEntry[], cwd = repo, runtime: "codex" | "claude" = "codex", local = false) {
-    const adapter = runtime === "codex" ? new CodexRuntimeAdapter({ fsOps, tmux: {} as TmuxAdapter })
-      : new ClaudeCodeAdapter({ fsOps, tmux: {} as TmuxAdapter });
+    const adapter = runtime === "codex" ? new CodexRuntimeAdapter({ fsOps, tmux: {} as TmuxAdapter, workspaceRepository: createNodeWorkspaceRepository() })
+      : new ClaudeCodeAdapter({ fsOps, tmux: {} as TmuxAdapter, workspaceRepository: createNodeWorkspaceRepository() });
     const result = await adapter.project({ entries, runtime: adapter.runtime, cwd, startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
       { cwd, ...(local ? { claudeManagedBlockFile: "CLAUDE.local.md" } : {}) } as NodeBinding);
     expect(result.failed).toEqual([]);
@@ -109,24 +111,49 @@ describe("generated file Git hygiene", () => {
     for (const name of names) expect(visible).toContain(name);
   });
 
+  // B8 (the 4b review): a workspace that is not a git work tree is supported, so it is silent; git being unable to answer is a different thing and says so.
+  it("a workspace that is not a git work tree is skipped without a warning", () => {
+    const plain = fs.mkdtempSync(path.join(os.tmpdir(), "hyg-plain-"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const generated = path.join(plain, ".codex", "plugins", "openrig-core", "p.md");
+      fs.mkdirSync(path.dirname(generated), { recursive: true });
+      fs.writeFileSync(generated, "x");
+      expect(excludeNewGeneratedFiles(createNodeWorkspaceRepository(), plain, [generated])).toEqual([]);
+      expect(warn).not.toHaveBeenCalled();
+    } finally { warn.mockRestore(); fs.rmSync(plain, { recursive: true, force: true }); }
+  });
+
+  it("a reader handed no repository warns that git could not answer; it never reads as a non-git workspace", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const generated = write("unwired/.codex/plugins/openrig-core/p.md");
+      const warnings = excludeNewGeneratedFiles(UNAVAILABLE_WORKSPACE_REPOSITORY, path.join(repo, "unwired"), [generated]);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("generated_file_exclude_skipped");
+      expect(warnings[0]).toContain("no workspace repository was handed to this reader");
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally { warn.mockRestore(); }
+  });
+
   it("preserves arbitrary exclude bytes and escapes exact paths from a subdirectory", () => {
     const original = Buffer.from([35, 255, 13, 10, ...Buffer.from("/custom\r\n# no final newline")]);
     fs.writeFileSync(excludePath(repo), original);
     const generated = write("sub/.codex/plugins/openrig-core/a [literal]*?!#.md");
-    excludeNewGeneratedFiles(path.join(repo, "sub"), [generated]);
+    excludeNewGeneratedFiles(createNodeWorkspaceRepository(), path.join(repo, "sub"), [generated]);
     const after = fs.readFileSync(excludePath(repo));
     expect(after.subarray(0, original.length)).toEqual(original);
     expect(git(repo, "check-ignore", "--", generated).trim()).toBe(generated);
     write("sub/.codex/plugins/openrig-core/a lOTHERx!#.md");
     expect(git(repo, "status", "--porcelain", "-uall")).toContain("sub/.codex/plugins/openrig-core/a lOTHERx!#.md");
-    excludeNewGeneratedFiles(path.join(repo, "sub"), [generated]);
+    excludeNewGeneratedFiles(createNodeWorkspaceRepository(), path.join(repo, "sub"), [generated]);
     expect(fs.readFileSync(excludePath(repo))).toEqual(after);
   });
 
   it("keeps later sibling user guidance visible (review F1)", () => {
     const linked = path.join(root, "linked"); git(repo, "worktree", "add", "-q", "-b", "linked", linked);
     expect(fs.statSync(path.join(linked, ".git")).isFile()).toBe(true);
-    mergeManagedBlock(fsOps, path.join(repo, "AGENTS.md"), "core", "Managed");
+    mergeManagedBlock(fsOps, path.join(repo, "AGENTS.md"), "core", "Managed", { repository: createNodeWorkspaceRepository() });
     write("AGENTS.md", "Later user file", linked);
     git(linked, "add", "-A");
     expect(git(linked, "ls-files", "-z")).toBe("AGENTS.md\0");
@@ -136,7 +163,7 @@ describe("generated file Git hygiene", () => {
     git(repo, "config", "core.ignorecase", "true");
     const linked = path.join(root, "linked"); git(repo, "worktree", "add", "-q", "-b", "linked", linked);
     write("agents.md", "User lower-case", linked);
-    mergeManagedBlock(fsOps, path.join(repo, "AGENTS.md"), "core", "Managed");
+    mergeManagedBlock(fsOps, path.join(repo, "AGENTS.md"), "core", "Managed", { repository: createNodeWorkspaceRepository() });
     git(linked, "add", "-A");
     expect(git(linked, "ls-files", "-z")).toBe("agents.md\0");
   });
@@ -150,7 +177,7 @@ describe("generated file Git hygiene", () => {
     const name = `.codex/plugins/${effectiveId}/payload.txt`;
     write(name, "User", linked);
     const generated = write(ignoreCase ? name.replace("payload", "PAYLOAD") : name);
-    const warnings = excludeNewGeneratedFiles(repo, [generated]);
+    const warnings = excludeNewGeneratedFiles(createNodeWorkspaceRepository(), repo, [generated]);
     expect(warnings).toEqual([expect.stringContaining("already exists in worktree")]);
     git(linked, "add", "-A");
     expect(git(linked, "ls-files", "-z")).toBe(name + "\0");
@@ -160,7 +187,7 @@ describe("generated file Git hygiene", () => {
     const bare = path.join(root, "bare.git"); git(root, "clone", "--bare", "-q", repo, bare);
     const linked = path.join(root, "linked"); git(bare, "worktree", "add", "-q", "-b", "linked", linked);
     const file = write(".codex/plugins/openrig-core/payload.txt", "Managed", linked);
-    expect(excludeNewGeneratedFiles(linked, [file])).toEqual([]);
+    expect(excludeNewGeneratedFiles(createNodeWorkspaceRepository(), linked, [file])).toEqual([]);
     expect(git(linked, "check-ignore", "--", file).trim()).toBe(file);
   });
 
@@ -177,11 +204,11 @@ describe("generated file Git hygiene", () => {
     const tracked = write("AGENTS.md"); git(repo, "add", "AGENTS.md");
     git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "tracked");
     fs.unlinkSync(tracked);
-    mergeManagedBlock(fsOps, tracked, "core", "Managed");
+    mergeManagedBlock(fsOps, tracked, "core", "Managed", { repository: createNodeWorkspaceRepository() });
     expect(fs.readFileSync(excludePath(repo), "utf8")).not.toContain("/AGENTS.md");
     expect(git(repo, "diff", "--name-only")).toContain("AGENTS.md");
     const plain = path.join(root, "plain/AGENTS.md");
-    mergeManagedBlock(fsOps, plain, "core", "Managed");
+    mergeManagedBlock(fsOps, plain, "core", "Managed", { repository: createNodeWorkspaceRepository() });
     expect(fs.readFileSync(plain, "utf8")).toContain("Managed");
     expect(fs.existsSync(path.join(root, "plain/.git"))).toBe(false);
   });
@@ -192,7 +219,7 @@ describe("generated file Git hygiene", () => {
     const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
     const before = fs.readFileSync(excludePath(repo));
     const file = write(".codex/plugins/openrig-core/payload.txt", "Managed");
-    const reasons = excludeNewGeneratedFiles(repo, [file]);
+    const reasons = excludeNewGeneratedFiles(createNodeWorkspaceRepository(), repo, [file]);
     expect(reasons.join(" ")).toContain("generated_file_exclude_skipped");
     expect(fs.readFileSync(file, "utf8")).toContain("Managed");
     expect(fs.readFileSync(excludePath(repo))).toEqual(before);
@@ -221,7 +248,7 @@ catch(e) { process.stderr.write(e.stderr||''); process.exit(e.status||1); }
 `, { mode: 0o755 });
     try {
       process.env.PATH = bin + path.delimiter + beforePath;
-      expect(excludeNewGeneratedFiles(repo, files)).toEqual([]);
+      expect(excludeNewGeneratedFiles(createNodeWorkspaceRepository(), repo, files)).toEqual([]);
     } finally { process.env.PATH = beforePath; }
     const calls: string[][] = fs.readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line));
     for (const cwd of [repo, linked]) {
@@ -240,7 +267,7 @@ catch(e) { process.stderr.write(e.stderr||''); process.exit(e.status||1); }
     expect(unbounded.length).toBeGreaterThan(2 * 1024 * 1024);
     const tracked = write("AGENTS.md"); git(repo, "add", "AGENTS.md");
     const generated = write(".codex/plugins/openrig-core/payload.txt");
-    expect(excludeNewGeneratedFiles(repo, [generated, tracked])).toEqual([]);
+    expect(excludeNewGeneratedFiles(createNodeWorkspaceRepository(), repo, [generated, tracked])).toEqual([]);
     expect(git(repo, "check-ignore", "--", generated).trim()).toBe(generated);
     expect(git(repo, "ls-files", "--", "AGENTS.md").trim()).toBe("AGENTS.md");
   });
@@ -251,7 +278,7 @@ catch(e) { process.stderr.write(e.stderr||''); process.exit(e.status||1); }
     const userFile = "SUB [LITERAL]/.CODEX/PLUGINS/OPENRIG-CORE/PAYLOAD.TXT";
     write(userFile, "User", linked);
     const generated = write("sub [literal]/.codex/plugins/openrig-core/payload.txt");
-    expect(excludeNewGeneratedFiles(path.join(repo, "sub [literal]"), [generated]))
+    expect(excludeNewGeneratedFiles(createNodeWorkspaceRepository(), path.join(repo, "sub [literal]"), [generated]))
       .toEqual([expect.stringContaining("already exists in worktree")]);
     git(linked, "add", "-A");
     expect(git(linked, "ls-files", "-z")).toBe(userFile + "\0");
@@ -273,7 +300,7 @@ catch(e) { process.stderr.write(e.stderr||''); process.exit(e.status||1); }
     let warnings: string[] = [];
     try {
       process.env.PATH = bin + path.delimiter + beforePath;
-      warnings = excludeNewGeneratedFiles(repo, [file]);
+      warnings = excludeNewGeneratedFiles(createNodeWorkspaceRepository(), repo, [file]);
     } finally { process.env.PATH = beforePath; }
     expect(performance.now() - start).toBeLessThan(6500);
     expect(warnings.join(" ")).toContain("generated_file_exclude_skipped");

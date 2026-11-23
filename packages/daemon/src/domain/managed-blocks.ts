@@ -1,5 +1,6 @@
 import nodePath from "node:path";
 import { excludeNewGeneratedFiles } from "./generated-file-hygiene.js";
+import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
 
 // Pre-release: projection markers that land in user-managed files
 // (CLAUDE.md / AGENTS.md) carry the canonical product name. New writes
@@ -31,6 +32,8 @@ export interface ManagedBlockCleanupFsOps extends ManagedBlockMergeFsOps {
 export interface MergeManagedBlockOptions {
   replaceBlockIds?: string[];
   warnings?: string[];
+  /** The workspace repository the generated-file hygiene asks git through when a new file is written to disk; none handed: unavailable (an in-memory file system never asks). */
+  repository?: WorkspaceRepository;
 }
 
 export function mergeManagedBlock(
@@ -47,7 +50,7 @@ export function mergeManagedBlock(
   if (!fs.exists(targetPath)) {
     fs.mkdirp?.(nodePath.dirname(targetPath));
     fs.writeFile(targetPath, block);
-    const warnings = excludeNewGeneratedFiles(nodePath.dirname(targetPath), [targetPath]);
+    const warnings = excludeNewGeneratedFiles(options?.repository ?? UNAVAILABLE_WORKSPACE_REPOSITORY, nodePath.dirname(targetPath), [targetPath]);
     options?.warnings?.push(...warnings);
     return;
   }

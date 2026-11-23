@@ -94,6 +94,7 @@ import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 import { isNativeRuntime, type Vendor, vendorOf } from "./runtime.js";
 import { isClosedSessionStatus } from "./session-status.js";
+import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
 export { resolveActiveSnapshotSession } from "./active-occupant.js";
 export type { ActiveSnapshotSessionResolution } from "./active-occupant.js";
 
@@ -182,6 +183,8 @@ interface RestoreOrchestratorDeps {
   /** The daemon's settings, for the startup orchestrator a restore builds (the readiness window); DEFAULT_SETTINGS when absent
    *  (workspaces-6ul). */
   settings?: SettingsReader;
+  /** The workspace repository the restored guidance's generated-file hygiene asks git through (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
+  workspaceRepository?: WorkspaceRepository;
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
@@ -252,7 +255,10 @@ export class RestoreOrchestrator {
   private seatStartupSource: SeatStartupSpecReader | null;
   private appliedLaunchStore: AppliedLaunchObservationStore;
 
+  private readonly workspaceRepository: WorkspaceRepository;
+
   constructor(deps: RestoreOrchestratorDeps) {
+    this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.settings = deps.settings;
     if (deps.db !== deps.rigRepo.db) {
       throw new Error("RestoreOrchestrator: rigRepo must share the same db handle");
@@ -1565,7 +1571,7 @@ export class RestoreOrchestrator {
           readFile: (path) => readFileSync(path, "utf-8"),
           writeFile: (path, content) => writeFileSync(path, content, "utf-8"),
           mkdirp: (path) => mkdirSync(path, { recursive: true }),
-        }, RESTORE_GUARDED_READ);
+        }, RESTORE_GUARDED_READ, this.workspaceRepository);
         // OF-138: a block put back here is the restore working as designed (`rig down` strips every managed block), and
         // the file then holds it. It is not a warning: eight seats of one `rig up --existing` each printed "put back
         // missing blocks" beside a file that carried all five. Only what is STILL missing after the repair is reported,

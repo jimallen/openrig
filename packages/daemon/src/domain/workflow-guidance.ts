@@ -1,6 +1,6 @@
 import { shellQuote as quote } from "./shell-quote.js";
 import { createHash } from "node:crypto";
-import { installedWorkspaceRepository } from "./workspace-repository.js";
+import type { WorkspaceRepository } from "./workspace-repository.js";
 import { readFileSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { parse } from "yaml";
@@ -21,6 +21,8 @@ export interface GuidanceInput {
   component?: string;
   full?: boolean;
   library?: ContextPackLibraryService;
+  /** The workspace repository the catalog root is located through (a work tree's top). */
+  repository: WorkspaceRepository;
 }
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 const mapping = (value: unknown, at: string): Mapping => {
@@ -120,7 +122,7 @@ export function readWorkflowGuidance(input: GuidanceInput) {
       const {ref, headerPath} = parseAddress(string(catalog.address, catalogSource + "#sdlc.catalog.address"));
       if (catalog.root !== undefined && catalog.root !== "repository") throw Error("Unknown SDLC catalog root: " + String(catalog.root));
       if (catalog.root === "repository") {
-        const top = installedWorkspaceRepository().topLevel(dirname(catalogSource), 2000);
+        const top = input.repository.topLevel(dirname(catalogSource), 2000);
         if (top.kind !== "root") throw Error(top.kind === "not_a_repository" ? "not a git repository: " + dirname(catalogSource) : top.message);
         const repository = top.path;
         catalogPath = resolve(repository, ref);

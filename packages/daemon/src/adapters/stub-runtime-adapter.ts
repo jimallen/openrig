@@ -35,6 +35,7 @@ import {
 import { durableLaunchFailureSuffix, paneTailQuote, redactPaneText } from "../domain/launch-failure-report.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import type { SessionName } from "../domain/session-name.js";
+import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh"]);
 
@@ -47,6 +48,8 @@ export interface StubAdapterFsOps {
 }
 
 export interface StubRuntimeAdapterDeps {
+  /** The workspace repository the generated-file hygiene asks git through (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
+  workspaceRepository?: WorkspaceRepository;
   tmux: TmuxAdapter;
   /** Real filesystem operations. Absent in minimal/hermetic test constructions —
    *  the adapter then falls back to an in-memory launch record for readiness and
@@ -87,7 +90,10 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
   private readonly daemonHome: string | undefined;
   private readonly launchRecords = new Map<string, StubLaunchRecord>();
 
+  private readonly workspaceRepository: WorkspaceRepository;
+
   constructor(deps: StubRuntimeAdapterDeps) {
+    this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.tmux = deps.tmux;
     this.fsOps = deps.fsOps;
     this.runtime = deps.runtime ?? "stub";
@@ -376,6 +382,7 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
     mergeManagedBlock(this.fsOps, targetPath, blockId, content, {
       warnings,
       replaceBlockIds: blockId === "openrig-start.md" ? ["using-openrig.md"] : [],
+      repository: this.workspaceRepository,
     });
     return true;
   }

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
 /**
@@ -91,6 +91,21 @@ describe("the work tree", () => {
     } finally { sh(repo, "worktree", "remove", "--force", peer); }
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), "nwr-out-"));
     try { expect(await r.gitDirectories(outside, 5000)).toBeNull(); } finally { fs.rmSync(outside, { recursive: true, force: true }); }
+  });
+
+  // B4 (the 4b review): git names the directories; the adapter keeps only those that exist as directories. A stub git on PATH names a directory, a regular file and a missing
+  // path, in that order, so each half of the filter is observed.
+  it("gitDirectories keeps only what exists as a directory: a file and a missing path git names are dropped", async () => {
+    const stub = fs.mkdtempSync(path.join(os.tmpdir(), "nwr-stub-"));
+    try {
+      const dir = path.join(stub, "gitdir");
+      const file = path.join(stub, "gitfile");
+      fs.mkdirSync(dir);
+      fs.writeFileSync(file, "gitdir: elsewhere\n");
+      fs.writeFileSync(path.join(stub, "git"), `#!/bin/sh\nprintf '%s\\n' '${dir}' '${file}' '${path.join(stub, "missing")}'\n`, { mode: 0o755 });
+      vi.stubEnv("PATH", stub);
+      expect(await createNodeWorkspaceRepository().gitDirectories(repo, 5000)).toEqual([dir]);
+    } finally { vi.unstubAllEnvs(); fs.rmSync(stub, { recursive: true, force: true }); }
   });
 });
 

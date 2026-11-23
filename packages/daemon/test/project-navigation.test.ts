@@ -17,6 +17,7 @@ import { selectCatalogProject } from "../src/domain/workspace/project-catalog.js
 import { workSource, projectMission } from "../src/domain/workspace/project-read.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 let root: string, app: Hono, db: ReturnType<typeof createDb>;
 function file(name: string, text: string) { fs.mkdirSync(path.dirname(name), { recursive: true }); fs.writeFileSync(name, text); }
 function source(text: string) { return `---\nid: same-id\nstatus: active\n---\n# Same name\n\n## Intent\n\n${text}\n`; }
@@ -33,7 +34,7 @@ beforeEach(() => {
   for (const id of ["a", "b", "unscoped"]) db.prepare("INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,priority,tier,tags,body) VALUES(?,?,?,?,?,'in-progress','normal','light',?,?)")
     .run(`qitem-${id}`, "2026-09-10T00:00:00Z", "2026-09-10T00:00:00Z", "root@test", `${id}@test`, JSON.stringify(["mission:release-x", "slice:same-id", ...(id === "unscoped" ? [] : [`project:${id}`])]), `${id} work`);
   const projector = new ViewProjector(db, new EventBus(db, new SqliteRigEventLog(db)));
-  projector.setExecutionDeps({ db, slicesRoot: () => path.join(root, "b/missions") });
+  projector.setExecutionDeps({ repository: createNodeWorkspaceRepository(), db, slicesRoot: () => path.join(root, "b/missions") });
   const indexer = new SliceIndexer({ db, slicesRoot: path.join(root, "b/missions"), dogfoodEvidenceRoot: null });
   const detail = new SliceDetailProjector({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
   app = new Hono();

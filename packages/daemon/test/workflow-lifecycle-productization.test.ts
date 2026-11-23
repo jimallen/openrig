@@ -17,6 +17,7 @@ import { runWorkflowBootSweep } from "../src/domain/workflow-boot-sweep.js";
 import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow-deadline.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
 const PARALLEL_SPEC = `workflow:
   id: lifecycle-parallel
@@ -510,7 +511,7 @@ describe("S06 lifecycle productization", () => {
       },
     });
     const next = await runtime.project({ instanceId: accepted.instance.instanceId, currentPacketId: accepted.entryQitemId, exit: "handoff", actorSession: "producer@rig" });
-    const execution = await buildExecutionView({
+    const execution = await buildExecutionView({ repository: createNodeWorkspaceRepository(),
       db,
       slicesRoot: () => null,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
@@ -595,7 +596,7 @@ describe("S06 lifecycle productization", () => {
       status: "unresolved",
       targetedAction: "none",
     }]);
-    const execution = await buildExecutionView({
+    const execution = await buildExecutionView({ repository: createNodeWorkspaceRepository(),
       db,
       slicesRoot: () => null,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },

@@ -186,7 +186,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     ]);
     // Optional-call: at base the method does not exist — the RED then lands on
     // show("execution") with the pinned view_not_found, not on wiring.
-    (projector as unknown as { setExecutionDeps?: (d: unknown) => void }).setExecutionDeps?.({
+    (projector as unknown as { setExecutionDeps?: (d: unknown) => void }).setExecutionDeps?.({ repository: createNodeWorkspaceRepository(),
       db,
       slicesRoot: () => missionsRoot,
       rigsRoot: () => rigsRoot,
@@ -636,7 +636,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     const unfolded = git(laneWorktree, "rev-parse", "HEAD");
     db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = 'qitem-lane-31'")
       .run(JSON.stringify([`mission:${MISSION}`, "slice:OPR.9.9.31", `candidate:${unfolded}`]));
-    projector.setExecutionDeps({ db, slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
+    projector.setExecutionDeps({ repository: createNodeWorkspaceRepository(), db, slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
       buildInfo: { semver: null, commit: candidateSha, dirty: null, builtAt: null } });
     const before = ((await show()).q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
     expect(before).toMatchObject({ folded: { value: false }, adopted: { value: false } });
@@ -710,7 +710,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     const drop = path.join(proof, "local-review.md");
     fs.writeFileSync(drop, `---\nslice: OPR.9.9.31\nartifact_type: adjudication\nverdict: CLEAR\ncandidate_sha: ${candidateSha}\n---\nProject local.\n`);
     fs.writeFileSync(path.join(rigsRoot, "exec-fixture", "state", "review-fixture", "S31-verdict.md"), `---\nslice: OPR.9.9.31\nartifact_type: rev1-r2\nverdict: BLOCKING\ncandidate_sha: ${candidateSha}\n---\nUnbound global record.\n`);
-    const doc = await buildExecutionView({ db, slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot }, { mission: MISSION, project: "demo" });
+    const doc = await buildExecutionView({ repository: createNodeWorkspaceRepository(), db, slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot }, { mission: MISSION, project: "demo" });
     const local = (doc.q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!.reviewed as Record<string, unknown>;
     expect(local.value).toBe(true);
     expect((local.legs as Record<string, unknown>[]).map(leg => leg.path)).toEqual([drop]);

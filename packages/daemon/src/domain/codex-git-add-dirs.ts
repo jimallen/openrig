@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { installedWorkspaceRepository } from "./workspace-repository.js";
+import type { WorkspaceRepository } from "./workspace-repository.js";
 import nodePath from "node:path";
 
 /** The git metadata directories a Codex workspace-write seat may write, for its fresh-launch `--add-dir`s. */
@@ -19,7 +19,7 @@ const GIT_TIMEOUT_MS = 5000;
  * - Anything unresolvable (unreadable `.git`, malformed gitdir, git missing or failing): `[]`. The seat still
  *   launches; it simply gets no extra git write access, instead of a broken path that fails every command.
  */
-export const resolveCodexGitAddDirs: CodexGitAddDirResolver = async (cwd) => {
+export const codexGitAddDirResolverOf = (repository: WorkspaceRepository): CodexGitAddDirResolver => async (cwd) => {
   const dotGit = nodePath.join(cwd, ".git");
   let stat: fs.Stats;
   try {
@@ -29,7 +29,7 @@ export const resolveCodexGitAddDirs: CodexGitAddDirResolver = async (cwd) => {
   }
   if (stat.isDirectory()) return [dotGit];
   try {
-    return (await installedWorkspaceRepository().gitDirectories(cwd, GIT_TIMEOUT_MS)) ?? [];
+    return (await repository.gitDirectories(cwd, GIT_TIMEOUT_MS)) ?? [];
   } catch {
     return [];
   }

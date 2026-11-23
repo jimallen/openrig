@@ -139,6 +139,7 @@ import { seatGuidance, restoreMissingGuidance } from "../src/domain/restore-guid
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
 // OF-15 (reworked). TRUST BOUNDARY: the daemon API caller is trusted -- whoever can call it can already start a
 // seat in any folder -- so there is NO folder allowlist, and these tests PIN that (an outside regular file is
@@ -515,7 +516,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
       fs.rmSync(nodePath.join(cwd, "CLAUDE.md"), { force: true }); // `rig down` strips the blocks; resume puts them back
       const ops = realOps(cwd);
       const guidance = seatGuidance(snapshot(row) as never, cwd, null, ops.exists, ops.readFile, nodeGuardedReadOps)!;
-      return { guidance, repaired: restoreMissingGuidance(guidance, ops, nodeGuardedReadOps) };
+      return { guidance, repaired: restoreMissingGuidance(guidance, ops, nodeGuardedReadOps, createNodeWorkspaceRepository()) };
     };
 
     it("CONTROL: an unswapped culture file is put back, with the flag carried onto the item", async () => {
@@ -575,7 +576,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
       const ops = { exists: (p: string) => fs.existsSync(p), readFile: (p: string) => fs.readFileSync(p, "utf-8"), writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), cwd: f.addCwd };
       const guidance = seatGuidance(snap as never, f.addCwd, null, ops.exists, ops.readFile, nodeGuardedReadOps)!;
       const item = guidance.items.find((i) => i.sourcePath === real)!;
-      const repaired = restoreMissingGuidance(guidance, ops, nodeGuardedReadOps);
+      const repaired = restoreMissingGuidance(guidance, ops, nodeGuardedReadOps, createNodeWorkspaceRepository());
       f.db.close();
       return { item, repaired };
     };

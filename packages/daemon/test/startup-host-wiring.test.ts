@@ -74,9 +74,6 @@ describe("startup.ts hands the real HostEnvironment to everything that asks the 
     for (const text of texts) expect(text).toContain("workspaceRepository");
   });
 
-  it("startup installs the workspace repository it builds", () => {
-    expect(startup).toContain("installWorkspaceRepository(workspaceRepository);");
-  });
 
   // workspaces-pocg.3 step 4: and the Codex app-server conversation (domain/codex-app-server-conversation.ts) to the two readers that hold one.
   it.each(APP_SERVER_TAKERS)("%s is given codexAppServer, in each of its %i construction(s)", (name, calls) => {

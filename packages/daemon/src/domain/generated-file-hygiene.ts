@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { installedWorkspaceRepository } from "./workspace-repository.js";
+import type { WorkspaceRepository } from "./workspace-repository.js";
 
 const within = (root: string, file: string): boolean => {
   const rel = path.relative(root, file);
@@ -13,7 +13,7 @@ const foldCase = (value: string) => value.replace(/[A-Z]/g, c => c.toLowerCase()
 const corePluginDirectories = [".codex/plugins/openrig-core", ".codex/plugins/shared:openrig-core"];
 
 /** Only pass files this projection created. Existing names/bytes are not ownership. */
-export function excludeNewGeneratedFiles(cwd: string, createdFiles: string[]): string[] {
+export function excludeNewGeneratedFiles(repository: WorkspaceRepository, cwd: string, createdFiles: string[]): string[] {
   const warnings: string[] = [];
   const warn = (file: string, reason: string) => {
     const message = `generated_file_exclude_skipped: ${file}: ${reason}`;
@@ -26,7 +26,6 @@ export function excludeNewGeneratedFiles(cwd: string, createdFiles: string[]): s
     if (ms <= 0) throw new Error("Git hygiene deadline exceeded; exclusions left unapplied");
     return ms;
   };
-  const repository = installedWorkspaceRepository();
   const files = createdFiles.filter(file => fs.existsSync(file));
   if (!files.length) return warnings; // In-memory adapters have no disk projection.
   let root: string;
