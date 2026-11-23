@@ -5,7 +5,6 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { listNativeProcesses, observeClaudeDelivery } from "../src/domain/native-process-lineage.js";
 import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { listNativeProcesses, nativeProcessListerOf, observeClaudeDelivery } from "../src/domain/native-process-lineage.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";

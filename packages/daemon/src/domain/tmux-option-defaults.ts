@@ -1,7 +1,5 @@
-import { spawnSync } from "node:child_process";
 import type { SessionControl } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { SessionName } from "./session-name.js";
 
 export interface TmuxOptionDefaultsDeps {

@@ -18,8 +18,6 @@ import * as lineage from "../src/domain/native-process-lineage.js";
 import { nativeProcessListerOf } from "../src/domain/native-process-lineage.js";
 import { readProcessTable } from "../src/adapters/node-process-table.js";
 import { defaultListProcessesStrict } from "../src/domain/resume-metadata-refresher.js";
-import { defaultResolveHomeDirByPid } from "../src/domain/codex-thread-id.js";
-import { defaultListProcesses as codexDefaultListProcesses } from "../src/adapters/codex-runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
