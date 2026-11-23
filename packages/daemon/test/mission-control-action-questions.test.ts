@@ -31,24 +31,24 @@ afterEach(() => db.close());
 describe("actions on queue items: oldest first and newest first", () => {
   beforeEach(() => {
     insert({ id: "a1", qitem: "q-1", at: "2026-07-01T00:00:00.000Z", reason: "r1" });
-    insert({ id: "a2", qitem: "q-2", at: "2026-07-02T00:00:00.000Z", annotation: "n2", reason: "ignored-here" });
-    insert({ id: "a3", qitem: "q-1", at: "2026-07-02T00:00:00.000Z" }); // same instant as a2: insertion order breaks the tie
+    insert({ id: "a3", qitem: "q-2", at: "2026-07-02T00:00:00.000Z", annotation: "n2", reason: "ignored-here" });
+    insert({ id: "a2", qitem: "q-1", at: "2026-07-02T00:00:00.000Z" }); // same instant as a3, inserted after it, and its id sorts BEFORE a3: insertion order breaks the tie, an action_id order does not
     insert({ id: "a4", qitem: "q-3", at: "2026-07-03T00:00:00.000Z" }); // not asked for
     insert({ id: "a5", qitem: null, at: "2026-07-04T00:00:00.000Z" }); // no qitem: never matched
   });
 
   it("oldest first: by acted_at, then insertion order; only the asked qitems", () => {
-    expect(port.actionsOnQitemsOldestFirst(["q-1", "q-2"]).map((r) => r.actionId)).toEqual(["a1", "a2", "a3"]);
+    expect(port.actionsOnQitemsOldestFirst(["q-1", "q-2"]).map((r) => r.actionId)).toEqual(["a1", "a3", "a2"]);
   });
 
   it("newest first: the exact reverse order, the same rows", () => {
-    expect(port.actionsOnQitemsNewestFirst(["q-1", "q-2"]).map((r) => r.actionId)).toEqual(["a3", "a2", "a1"]);
+    expect(port.actionsOnQitemsNewestFirst(["q-1", "q-2"]).map((r) => r.actionId)).toEqual(["a2", "a3", "a1"]);
   });
 
   it("each row carries the columns the readers use, in the domain's words, with absent fields as null", () => {
     const [first, second] = port.actionsOnQitemsOldestFirst(["q-1", "q-2"]);
     expect(first).toEqual({ actionId: "a1", actedAt: "2026-07-01T00:00:00.000Z", qitemId: "q-1", actionVerb: "annotate", actorSession: "op@host", beforeStateJson: '{"s":"before"}', afterStateJson: '{"s":"after"}', reason: "r1", annotation: null });
-    expect(second).toMatchObject({ actionId: "a2", reason: "ignored-here", annotation: "n2" });
+    expect(second).toMatchObject({ actionId: "a3", reason: "ignored-here", annotation: "n2" });
   });
 
   it("asking for no qitem answers nothing; asking for one with no actions answers nothing", () => {

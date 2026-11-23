@@ -6,9 +6,10 @@ import { belongsToProject } from "../workspace/project-catalog.js";
 // explicitly configured flat roots (`workspace/slices/<slice>`) remain
 // supported for compatibility. The indexer parses each slice's
 // frontmatter + acceptance section markers and exposes a
-// normalized Slice record stitched against already-shipped tables
-// (queue_items, queue_transitions, mission_control_actions) and
-// dogfood-evidence directories.
+// normalized Slice record stitched against the already-shipped queue_items
+// table and dogfood-evidence directories. The queue_transitions and
+// mission_control_actions stitching belongs to slice-detail-projector.ts, not
+// to this indexer.
 //
 // MVP context: single-developer, single-user, single-host. v0 uses the
 // slice folder as the navigable entity. NO new SQLite migrations, NO new
