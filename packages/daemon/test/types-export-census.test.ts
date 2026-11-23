@@ -140,6 +140,8 @@ describe("domain/types.ts export census (pocg.22)", () => {
       "export interface Lonely { c: string }",
       "export interface Parent { kid: Kid }",
       "export interface Kid { k: string }",
+      "export interface Mom { pup: Pup }",
+      "export interface Pup { p: string }",
       "export interface Nobody { d: string }",
       "export interface TypeOnlyUse { e: string }",
       "export interface ByImportType { g: string }",
@@ -148,17 +150,23 @@ describe("domain/types.ts export census (pocg.22)", () => {
       f("domain/one.ts", 'import type { Shared, Outer, Lonely, Inner } from "./types.js";'),
       f("domain/two.ts", 'import { type Shared, type Outer } from "./types.js";'),
       f("domain/group.ts", 'import type { Parent, Kid } from "./types.js";'),
+      f("domain/mom.ts", 'import type { Mom } from "./types.js";'),
+      f("domain/pup.ts", 'import type { Pup } from "./types.js";'),
       f("routes/three.ts", 'let x: import("../domain/types.js").ByImportType; export type { Shared as S } from "../domain/types.js";'),
     ];
     const c = census(T, typesText, others);
     const v = violations(c, (file) => file.startsWith(SRC));
 
     it("flags an export nobody imports and a lone-consumer export, and nothing else", () => {
-      expect(v.map((x) => `${x.rule}:${x.name}`).sort()).toEqual(["single-consumer:ByImportType", "single-consumer:Kid", "single-consumer:Lonely", "single-consumer:Parent", "unimported:Nobody", "unimported:TypeOnlyUse"]);
+      expect(v.map((x) => `${x.rule}:${x.name}`).sort()).toEqual(["single-consumer:ByImportType", "single-consumer:Kid", "single-consumer:Lonely", "single-consumer:Mom", "single-consumer:Parent", "unimported:Nobody", "unimported:TypeOnlyUse"]);
     });
     it("lets a lone-consumer export stay while a declaration bound elsewhere uses it (Inner is used by Outer, which two files import)", () => {
       expect(c.referencers.get("Inner")?.has("Outer")).toBe(true);
       expect(v.some((x) => x.name === "Inner")).toBe(false);
+    });
+    it("keeps a type whose referencer is bound for a DIFFERENT file (Pup is used by Mom, which goes to mom.ts, so Pup stays)", () => {
+      expect(v.some((x) => x.name === "Mom")).toBe(true);
+      expect(v.some((x) => x.name === "Pup")).toBe(false);
     });
     it("flags a group whole: Kid is used only by Parent and Parent has one consumer, so both are bound for group.ts", () => {
       expect(v.filter((x) => x.rule === "single-consumer" && ["Parent", "Kid"].includes(x.name))).toHaveLength(2);
