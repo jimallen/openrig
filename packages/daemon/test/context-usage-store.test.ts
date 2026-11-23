@@ -11,6 +11,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 
 describe("ContextUsageStore", () => {
@@ -22,7 +23,7 @@ describe("ContextUsageStore", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     rigRepo = new RigRepository(db);
-    store = new ContextUsageStore(db, { stateDir: "/tmp/openrig-test" });
+    store = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: "/tmp/openrig-test" });
   });
 
   afterEach(() => { db.close(); });
@@ -121,7 +122,7 @@ describe("ContextUsageStore", () => {
       }),
     ].join("\n"));
 
-    const codexStore = new ContextUsageStore(db, { stateDir: "/tmp/openrig-test", codexHomeDir: codexHome });
+    const codexStore = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: "/tmp/openrig-test", codexHomeDir: codexHome });
     const usage = codexStore.readCodexAndNormalize({
       threadId: "thread-1",
       sessionName: mintSessionName("dev-qa@test-rig"),
@@ -286,7 +287,7 @@ describe("ContextUsageStore", () => {
       context_window: { ...VALID_SIDECAR.context_window, used_percentage: 41 },
     }));
 
-    const bridge = new ContextUsageStore(db, { stateDir: home });
+    const bridge = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home });
     expect(bridge.readAndNormalize(sessionName).usedPercentage).toBe(41);
 
     writeFileSync(canonical, JSON.stringify({
@@ -307,7 +308,7 @@ describe("ContextUsageStore", () => {
     mkdirSync(contextDir, { recursive: true });
     writeFileSync(join(contextDir, "bad-session.json"), "this is not json {{{");
 
-    const tmpStore = new ContextUsageStore(db, { stateDir: tmpDir });
+    const tmpStore = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: tmpDir });
     const result = tmpStore.readSidecar("bad-session");
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.reason).toBe("parse_error");
@@ -328,7 +329,7 @@ describe("ContextUsageStore", () => {
     mkdirSync(contextDir, { recursive: true });
     writeFileSync(join(contextDir, "corrupt.json"), "not valid json!!!");
 
-    const tmpStore = new ContextUsageStore(db, { stateDir: tmpDir });
+    const tmpStore = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: tmpDir });
     const usage = tmpStore.readAndNormalize("corrupt");
     expect(usage.availability).toBe("unknown");
     expect(usage.reason).toBe("parse_error");
@@ -361,7 +362,7 @@ describe("ContextUsageStore", () => {
 
     beforeEach(() => {
       bootAtByNode = new Map();
-      genStore = new ContextUsageStore(db, {
+      genStore = new ContextUsageStore(db, { host: fixedHostEnvironment(),
         stateDir: "/tmp/openrig-test",
         resolveOccupantBootAt: (nodeId) => bootAtByNode.get(nodeId) ?? null,
       });
@@ -426,7 +427,7 @@ describe("ContextUsageStore", () => {
     });
 
     it("never gates when no resolver is wired (opt-in)", () => {
-      const plain = new ContextUsageStore(db, { stateDir: "/tmp/openrig-test" });
+      const plain = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: "/tmp/openrig-test" });
       const { node } = seedNode();
       plain.persist(node.id, plain.normalizeSample({
         ...VALID_SIDECAR, session_name: "dev-impl@test-rig", sampled_at: "2026-08-07T08:00:00.000Z",

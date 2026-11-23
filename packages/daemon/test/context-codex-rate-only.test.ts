@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const stamp = "2026-10-10T12:00:00.000Z";
 const info = { last_token_usage: { input_tokens: 400, output_tokens: 100, total_tokens: 500 }, model_context_window: 1000 };
@@ -19,7 +20,7 @@ function read(events: unknown[]) {
     native.exec("CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL)");
     native.prepare("INSERT INTO threads VALUES (?, ?)").run("thread", rollout);
     writeFileSync(rollout, events.map(event => JSON.stringify(event)).join("\n") + "\n");
-    const store = new ContextUsageStore(db, { stateDir: root, codexHomeDir: root });
+    const store = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: root, codexHomeDir: root });
     return store.readCodexAndNormalize({ threadId: "thread", sessionName: mintSessionName("seat@rig") });
   } finally { native.close(); db.close(); rmSync(root, { recursive: true, force: true }); }
 }

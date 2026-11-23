@@ -1358,6 +1358,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Also threaded through WhoamiService + routes below (same single instance).
   const { ContextUsageStore } = await import("./domain/context-usage-store.js");
   const contextUsageStore = new ContextUsageStore(db, {
+    host: hostEnvironment,
     stateDir: OPENRIG_HOME,
     codexHome: configuredCodexHome,
     // GHOST-STAGE (c-id): reject context readings from before the live occupant booted (prior

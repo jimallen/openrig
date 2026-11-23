@@ -5,6 +5,7 @@ import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { getNodeInventoryWithContext, getNodeDetailWithContext } from "../src/domain/node-inventory.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 describe("Context Usage Projection", () => {
   let db: Database.Database;
@@ -14,7 +15,7 @@ describe("Context Usage Projection", () => {
   beforeEach(() => {
     db = createFullTestDb();
     setup = createTestApp(db);
-    store = new ContextUsageStore(db, { stateDir: "/tmp/openrig-test" });
+    store = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: "/tmp/openrig-test" });
   });
 
   afterEach(() => { db.close(); });

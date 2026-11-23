@@ -17,6 +17,7 @@ import { readFileSync } from "node:fs";
 import { ContextUsageStore } from "../../src/domain/context-usage-store.js";
 import { createRigCliSession, type RigExec } from "./eval-rig-session.js";
 import type { RigSeatSession } from "./eval-rig-provider.js";
+import { fixedHostEnvironment } from "./host-environment.js";
 
 export interface GenerationRecord { generationId: string; content: string }
 export type GenerationRecordReader = (seat: string) => Promise<GenerationRecord>;
@@ -45,7 +46,7 @@ export function defaultRunnerGenerationReader(deps: RunnerReaderDeps = {}): Gene
     };
   }
   const readFile = deps.readFile ?? ((p: string) => readFileSync(p, "utf-8"));
-  const store = new ContextUsageStore(new Database(":memory:"), { stateDir });
+  const store = new ContextUsageStore(new Database(":memory:"), { host: fixedHostEnvironment(), stateDir });
   return async (seat: string): Promise<GenerationRecord> => {
     const usage = store.readAndNormalize(seat);
     if (!usage.sessionId || !usage.transcriptPath) {

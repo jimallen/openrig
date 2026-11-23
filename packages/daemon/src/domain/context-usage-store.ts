@@ -1,6 +1,6 @@
 import Database from "better-sqlite3";
 import { join } from "node:path";
-import os from "node:os";
+import type { HostEnvironment } from "./host-environment.js";
 import { closeSync, existsSync, openSync, readFileSync, readSync, statSync, unlinkSync } from "node:fs";
 import { resolveCodexDbPaths } from "./codex-thread-id.js";
 import type { ContextUsage, ContextUnknownReason } from "./types.js";
@@ -17,6 +17,8 @@ import type { SessionName } from "./session-name.js";
 export const FRESHNESS_THRESHOLD_MS = 600_000; // 10 minutes per PM spec
 
 export interface ContextUsageStoreOpts {
+  /** The host, for the home the Codex logs are read under when `codexHomeDir` is not given. */
+  host: Pick<HostEnvironment, "homeDir">;
   stateDir: string;
   codexHomeDir?: string | null;
   /** Explicit CODEX_HOME. codexHomeDir above is the legacy OS-home input. */
@@ -98,7 +100,7 @@ export class ContextUsageStore {
   constructor(db: Database.Database, opts: ContextUsageStoreOpts) {
     this.db = db;
     this.stateDir = opts.stateDir;
-    this.codexHomeDir = opts.codexHomeDir ?? safeHomeDir();
+    this.codexHomeDir = opts.codexHomeDir ?? safeHomeDir(opts.host);
     this.codexHome = opts.codexHome;
     this.resolveOccupantBootAt = opts.resolveOccupantBootAt;
   }
@@ -512,9 +514,9 @@ function clampPercentage(value: number): number {
   return Math.min(100, Math.max(0, value));
 }
 
-function safeHomeDir(): string | null {
+function safeHomeDir(host: Pick<HostEnvironment, "homeDir">): string | null {
   try {
-    return os.homedir();
+    return host.homeDir();
   } catch {
     return null;
   }

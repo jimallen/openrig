@@ -22,6 +22,7 @@ import type { ReadinessResult } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -49,7 +50,7 @@ describe("Claude statusline collector", () => {
 
 describe("ContextUsageStore reads the estimate", () => {
   it("normalizes the sidecar's cost, and null when absent", () => {
-    const store = new ContextUsageStore(createDb(), { stateDir: scratch() });
+    const store = new ContextUsageStore(createDb(), { host: fixedHostEnvironment(), stateDir: scratch() });
     const raw = { session_id: "s", sampled_at: new Date().toISOString(), context_window: { used_percentage: 3 } };
     expect(store.normalizeSample({ ...raw, cost: { total_cost_usd: 0.5 } }).clientCostEstimateUsd).toBe(0.5);
     expect(store.normalizeSample(raw).clientCostEstimateUsd).toBeNull();
@@ -165,7 +166,7 @@ describe("the poll tick carries the estimate into the series", () => {
       context_window: { context_window_size: 200000, used_percentage: 10, remaining_percentage: 90, total_input_tokens: 1000, total_output_tokens: 100 },
       cost: { total_cost_usd: 0.77 },
     }));
-    const monitor = new ContextMonitor(db, new ContextUsageStore(db, { stateDir: dir, codexHomeDir: dir }),
+    const monitor = new ContextMonitor(db, new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: dir, codexHomeDir: dir }),
       { ensureContextCollector: vi.fn(), checkReady: vi.fn(async (): Promise<ReadinessResult> => ({ ready: true })) },
       undefined, undefined, new UsageSamplesStore(db), () => []);
     await monitor.pollOnce();

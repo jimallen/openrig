@@ -44,7 +44,7 @@ describe("ContextMonitor", () => {
     mkdirSync(join(tmpDir, "state", "context-usage"), { recursive: true });
     codexHomeDir = join(tmpDir, "codex-home");
     mkdirSync(join(codexHomeDir, ".codex"), { recursive: true });
-    store = new ContextUsageStore(db, { stateDir: tmpDir, codexHomeDir });
+    store = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: tmpDir, codexHomeDir });
     ensureContextCollectorSpy = vi.fn();
     checkReadySpy = vi.fn(async (): Promise<ReadinessResult> => ({ ready: false, reason: "not_ready", code: "awaiting_runtime" }));
     monitor = new ContextMonitor(db, store, {

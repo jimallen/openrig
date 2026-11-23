@@ -103,7 +103,7 @@ it("adapter capture and context usage read the selected root", async () => {
   const a = new CodexRuntimeAdapter({ tmux: f.tmux, fsOps: f.fsOps, codexHome: f.selected, resolveHomeDirByPid: () => f.home });
   expect(await a["readThreadIdFromLogs"](42)).toBe('second');
   const db = new Database(':memory:');
-  try { const s = new ContextUsageStore(db, { stateDir: f.root, codexHomeDir: f.home, codexHome: f.selected }); expect(s["resolveCodexStateDbPaths"]()).toEqual([path.join(f.selected, 'state_5.sqlite')]); }
+  try { const s = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: f.root, codexHomeDir: f.home, codexHome: f.selected }); expect(s["resolveCodexStateDbPaths"]()).toEqual([path.join(f.selected, 'state_5.sqlite')]); }
   finally { db.close(); }
 });
 it("seatless startup, disable and projection preserve the other home's bytes; startup readers share the selection", async () => {

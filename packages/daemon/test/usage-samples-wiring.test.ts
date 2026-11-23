@@ -18,6 +18,7 @@ import { UsageSamplesStore, type ProviderWindowSampleInput } from "../src/domain
 import type { ReadinessResult } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 describe("51-08 A1 wiring — the series accrues from the real poll tick", () => {
   let db: Database;
@@ -35,7 +36,7 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
     const sessionRegistry = new SessionRegistry(db);
     tmpDir = mkdtempSync(join(tmpdir(), "usage-samples-wiring-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(join(tmpDir, "state", "context-usage"), { recursive: true });
-    store = new ContextUsageStore(db, { stateDir: tmpDir, codexHomeDir: tmpDir });
+    store = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: tmpDir, codexHomeDir: tmpDir });
     samples = new UsageSamplesStore(db);
     providerRows = [];
 

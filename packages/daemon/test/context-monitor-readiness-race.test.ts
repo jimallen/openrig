@@ -51,7 +51,7 @@ describe("ContextMonitor readiness ownership", () => {
     return { rig, node, session };
   }
   function makeMonitor(runtime: string, checkReady: (binding: NodeBinding) => Promise<ReadinessResult>) {
-    return new ContextMonitor(db, new ContextUsageStore(db, { stateDir: home, codexHomeDir: home }),
+    return new ContextMonitor(db, new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }),
       undefined, undefined, { [runtime]: { checkReady } });
   }
   function state(id: string) {

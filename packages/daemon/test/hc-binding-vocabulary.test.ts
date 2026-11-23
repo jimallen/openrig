@@ -28,6 +28,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const hcName = (seat: string): string => `s-${createHash("sha256").update(seat).digest("hex").slice(0, 24)}`;
 
@@ -245,7 +246,7 @@ describe("ContextMonitor polls hc seats", () => {
     dir = mkdtempSync(join(tmpdir(), "hc-w11-context-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(join(dir, "state", "context-usage"), { recursive: true });
     mkdirSync(join(dir, "codex-home", ".codex"), { recursive: true });
-    store = new ContextUsageStore(db, { stateDir: dir, codexHomeDir: join(dir, "codex-home") });
+    store = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: dir, codexHomeDir: join(dir, "codex-home") });
     checkReady = vi.fn(async (): Promise<ReadinessResult> => ({ ready: false, reason: "not_ready", code: "awaiting_runtime" }));
     monitor = new ContextMonitor(db, store, { ensureContextCollector: vi.fn(), checkReady });
   });

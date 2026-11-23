@@ -400,7 +400,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     stateDir = mkdtempSync(join(tmpdir(), "walk-genrec-"));
     db = createFullTestDb();
     registry = new SessionRegistry(db);
-    const store = new ContextUsageStore(db, { stateDir, codexHomeDir: stateDir });
+    const store = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir, codexHomeDir: stateDir });
     app = new Hono();
     app.use("*", async (c, next) => {
       c.set("contextUsageStore" as never, store as never);
@@ -758,7 +758,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     const stateDir2 = mkdtempSync(join(tmpdir(), "walk-genrec-auth-"));
     try {
       const db2 = createFullTestDb();
-      const store2 = new ContextUsageStore(db2, { stateDir: stateDir2 });
+      const store2 = new ContextUsageStore(db2, { host: fixedHostEnvironment(), stateDir: stateDir2 });
       const authed = new Hono();
       authed.use("*", async (c, next) => {
         c.set("contextUsageStore" as never, store2 as never);
