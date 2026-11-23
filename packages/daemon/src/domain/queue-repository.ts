@@ -40,6 +40,7 @@ import { findDamagedTagRows } from "./damaged-tag-rows.js";
 import { namedRows, nameRowsThrottled } from "./named-rows.js";
 import { armQueueWait, backOffQueueWait, refreshQueueWaits, evaluateQueueWait, retargetQueueWait, isQueueWait } from "./queue-wait-backoff.js";
 import { parseHumanQuestions, unansweredQuestions, describeTypedReplyPlacement, type HumanQuestion, type HumanAnswers, type TypedHumanReply, type RecordHumanAnswerResult } from "./human-questions.js";
+import type { UnmatchedDestinationSeat } from "./seat-destination.js";
 
 /**
  * OF-169: a queue nudge is a system sender whose pane envelope (From/To lines, built from session names the caller
@@ -778,18 +779,13 @@ export function isWakeTimeoutSignal(s: string | undefined): boolean {
   return !!s && /timeout|timed\s*out|etimedout|\b(?:delivery_outcome_unknown|waiting_on_person)\b/i.test(s);
 }
 
-export interface QueueDestinationAdvisory {
-  code: "unmatched_destination_seat";
-  destinationSession: string;
-  availableDestinations: string[];
-  message: string;
-}
 
 export class QueueRepository {
   readonly db: Database.Database;
   readonly transitionLog: QueueTransitionLog;
   private readonly eventBus: EventBus;
-  readonly destinationAdvisory: (sessionRef: string) => QueueDestinationAdvisory | null;
+  /** The typed finding for a destination that names no seat of a locally known rig (domain/seat-destination.ts); the words an operator reads are the route's. */
+  readonly destinationAdvisory: (sessionRef: string) => UnmatchedDestinationSeat | null;
   private readonly validateRig: (sessionRef: string) => boolean;
   private transport: QueueNudgeTransport | undefined;
   /** Absent: the pump is off, and every wake takes the ladder's old path. */
@@ -842,7 +838,7 @@ export class QueueRepository {
     eventBus: EventBus,
     opts?: {
       validateRig?: (sessionRef: string) => boolean;
-      destinationAdvisory?: (sessionRef: string) => QueueDestinationAdvisory | null;
+      destinationAdvisory?: (sessionRef: string) => UnmatchedDestinationSeat | null;
       /**
        * R1 fix (PL-004 Phase A revision): durable+waking-by-default transport
        * for create / handoff / handoff-and-complete. When provided, the

@@ -29,6 +29,7 @@ import type { HumanQuestion } from "../domain/human-questions.js";
 import { queryLimit } from "./query-limit.js";
 import { UnreadableRowError } from "../domain/unreadable-row.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
+import type { UnmatchedDestinationSeat } from "../domain/seat-destination.js";
 
 /**
  * Coordination L3 — Queue HTTP routes (PL-004 Phase A).
@@ -73,6 +74,28 @@ export function isAttentionItem(q: { tier: string | null; destinationSession: st
 }
 
 
+/** The advisory a queue write carries when its destination names no seat of a locally known rig. The wire shape and its sentence are
+ *  said here, once, for the four writes that carry it (create, handoff, handoff-and-complete, a forwarded create); the domain decides
+ *  only that the address is unmatched (domain/seat-destination.ts). */
+export interface QueueDestinationAdvisory {
+  code: "unmatched_destination_seat";
+  destinationSession: string;
+  availableDestinations: string[];
+  message: string;
+}
+
+export function unmatchedDestinationAdvisory(unmatched: UnmatchedDestinationSeat): QueueDestinationAdvisory {
+  const availableDestinations = [...unmatched.availableDestinations];
+  return {
+    code: "unmatched_destination_seat",
+    destinationSession: unmatched.destinationSession,
+    availableDestinations,
+    message: `Suspected seat typo: '${unmatched.destinationSession}' matches no session address of locally known rig '${unmatched.rig}'. `
+      + `Available destinations: ${availableDestinations.join(", ") || "(none)"}. `
+      + "The row keeps the exact destination as typed; this warning does not guarantee pickup or delivery.",
+  };
+}
+
 export function queueRoutes(): Hono {
   const app = new Hono();
 
@@ -82,7 +105,10 @@ export function queueRoutes(): Hono {
   function destinationAdvisory(c: { get: (key: string) => unknown }, sessionRef: string) {
     // This observation runs after the write commits. An unavailable lookup
     // must neither fail that write nor misreport membership as unmatched.
-    try { return getRepo(c).destinationAdvisory(sessionRef); }
+    try {
+      const unmatched = getRepo(c).destinationAdvisory(sessionRef);
+      return unmatched ? unmatchedDestinationAdvisory(unmatched) : null;
+    }
     catch { return null; }
   }
   /** A summary or evidence ref the update asked for but the stored row doesn't carry (a blank one, which isn't stored
