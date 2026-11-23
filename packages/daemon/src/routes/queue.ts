@@ -8,7 +8,8 @@ import type {
 } from "../domain/queue-repository.js";
 import { QueueRepositoryError, newQitemId, deriveCrossHostSuccessorId, stampSelfHostSuffix, classifyNudgeFailure } from "../domain/queue-repository.js";
 import type { QueueItem, QueueCreateInput } from "../domain/queue-repository.js";
-import { parseSessionName, isHumanSeatSessionRef } from "../domain/session-name.js";
+import { isHumanSeatSessionRef } from "../domain/session-name.js";
+import { decideTargetRepo, type SourceWorkspaces } from "../domain/queue-target-repo.js";
 import { requireSenderIdentity, resolveRecordedProvenance, ORIGIN_UNKNOWN_HEADER, transportSenderSession } from "./require-sender-identity.js";
 import { hostname as osHostname } from "node:os";
 import type { InboxHandler } from "../domain/inbox-handler.js";
@@ -112,38 +113,37 @@ export function queueRoutes(): Hono {
     return c.get("eventBus" as never) as EventBus;
   }
 
-  /** PL-007: validate `target_repo` against the source rig's typed
-   *  workspace block. Returns 3-part structured error when the repo name
-   *  does not match the source rig's RigSpec.workspace.repos[]. Sessions
-   *  not associated with a workspace-bearing rig pass-through (target_repo
-   *  is honored as a free-form tag for back-compat). */
-  function validateTargetRepo(
-    c: { get: (key: string) => unknown },
-    sourceSession: string,
-    targetRepo: string,
-  ): { ok: true } | { ok: false; error: string; message: string; meta?: Record<string, unknown> } {
+  /** PL-007: the source rig's declared workspace repos, for the target_repo rule (domain/queue-target-repo.ts). Absent when this daemon has
+   *  no rig records; null for a rig that is unknown here or has no workspace block (the rule then passes the tag through). */
+  function sourceWorkspaces(c: { get: (key: string) => unknown }): SourceWorkspaces | undefined {
     const rigRepo = c.get("rigRepo" as never) as import("../domain/rig-repository.js").RigRepository | undefined;
-    if (!rigRepo) return { ok: true };
-    // OPR.0.4.6.MH1 FR-8: the shared parse contract (this regex WAS the
-    // contract's canonical shape — behavior-identical for every input).
-    const parsedSource = parseSessionName(sourceSession);
-    if (parsedSource.kind !== "canonical") return { ok: true };
-    const rigName = parsedSource.rig;
-    const rigs = rigRepo.findRigsByName(rigName);
-    if (rigs.length === 0) return { ok: true };
-    const rigId = rigs[0]!.id;
-    const ws = rigRepo.getRigWorkspace(rigId);
-    if (!ws) return { ok: true };
-    const known = ws.repos.map((r) => r.name);
-    if (!known.includes(targetRepo)) {
-      return {
-        ok: false,
-        error: "unknown_target_repo",
-        message: `target_repo "${targetRepo}" does not match any repo in rig ${rigName}'s workspace; check rig whoami --full --json | jq .workspace.repos to see declared repos`,
-        meta: { rigName, knownRepos: known },
-      };
-    }
-    return { ok: true };
+    if (!rigRepo) return undefined;
+    return {
+      declaredRepos: (rigName) => {
+        const rigs = rigRepo.findRigsByName(rigName);
+        if (rigs.length === 0) return null;
+        const ws = rigRepo.getRigWorkspace(rigs[0]!.id);
+        return ws ? ws.repos.map((r) => r.name) : null;
+      },
+    };
+  }
+
+  /** The refusal for an EXPLICIT target_repo the source rig's workspace does not declare, or null when the rule allows it. A 3-part structured
+   *  400 (code, message, rig, declared repos). Every path that applies the rule uses this one. */
+  function targetRepoRefusal(
+    c: { get: (key: string) => unknown; json: (body: unknown, status?: number) => Response },
+    sourceSession: string,
+    targetRepo: string | null | undefined,
+  ): Response | null {
+    if (!targetRepo) return null;
+    const decision = decideTargetRepo({ sourceSession, targetRepo }, sourceWorkspaces(c));
+    if (decision.kind === "allowed") return null;
+    return c.json({
+      error: "unknown_target_repo",
+      message: `target_repo "${decision.targetRepo}" does not match any repo in rig ${decision.rigName}'s workspace; check rig whoami --full --json | jq .workspace.repos to see declared repos`,
+      rigName: decision.rigName,
+      knownRepos: decision.knownRepos,
+    }, 400);
   }
 
   /** What the receiving /create checks before it writes, once the sender is
@@ -156,11 +156,7 @@ export function queueRoutes(): Hono {
   ): Response | null {
     if (!body.destinationSession) return c.json({ error: "destinationSession is required" }, 400);
     if (!body.body) return c.json({ error: "body is required" }, 400);
-    if (body.targetRepo) {
-      const validation = validateTargetRepo(c, sourceSession, body.targetRepo);
-      if (!validation.ok) return c.json({ error: validation.error, message: validation.message, ...(validation.meta ?? {}) }, 400);
-    }
-    return null;
+    return targetRepoRefusal(c, sourceSession, body.targetRepo);
   }
 
   function errorResponse(c: { json: (body: unknown, status?: number) => Response }, err: unknown): Response {
@@ -698,10 +694,8 @@ export function queueRoutes(): Hono {
     // against the SOURCE host's authority BEFORE the cross-host branch (see
     // the create-route note). An inherited source.targetRepo (no override)
     // is NOT re-validated — it was already accepted on the source row.
-    if (body.targetRepo) {
-      const validation = validateTargetRepo(c, fromSession, body.targetRepo);
-      if (!validation.ok) return c.json({ error: validation.error, message: validation.message, ...(validation.meta ?? {}) }, 400);
-    }
+    const targetRepoRefused = targetRepoRefusal(c, fromSession, body.targetRepo);
+    if (targetRepoRefused) return targetRepoRefused;
 
     const crossHostBody = {
       fromSession,
@@ -777,10 +771,8 @@ export function queueRoutes(): Hono {
 
     // PL-007 — GUARD FIXBACK (Finding 1): same source-host-authority ordering
     // as handoff — explicit targetRepo validates BEFORE the cross-host branch.
-    if (body.targetRepo) {
-      const validation = validateTargetRepo(c, fromSession, body.targetRepo);
-      if (!validation.ok) return c.json({ error: validation.error, message: validation.message, ...(validation.meta ?? {}) }, 400);
-    }
+    const targetRepoRefused = targetRepoRefusal(c, fromSession, body.targetRepo);
+    if (targetRepoRefused) return targetRepoRefused;
 
     const crossHostBody = {
       fromSession,
