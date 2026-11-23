@@ -1,0 +1,147 @@
+// workspaces-pocg.8 F5: the PL-007 rule "an explicit target_repo must name a repo declared by the SOURCE rig's workspace", pinned through the
+// three route paths that apply it directly (create, handoff, handoff-and-complete) BEFORE it moves into the domain. queue-cross-host-target-repo.test.ts
+// pins the order against the cross-host forward and queue-cross-host-handoff.test.ts the self-forward retry; these rows pin the exact refusal, every
+// pass-through, and which rig governs.
+import { describe, it, expect, afterEach } from "vitest";
+import { Hono } from "hono";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { coreSchema } from "../src/db/migrations/001_core_schema.js";
+import { eventsSchema } from "../src/db/migrations/003_events.js";
+import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
+import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
+import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_repo.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { QueueRepository } from "../src/domain/queue-repository.js";
+import { queueRoutes } from "../src/routes/queue.js";
+
+type Workspaces = Record<string, Array<{ id: string; repos: string[] | null }>>;
+
+function harness(workspaces: Workspaces, opts: { withoutRigRepo?: boolean } = {}) {
+  const db = createDb();
+  migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
+  const bus = new EventBus(db);
+  const repo = new QueueRepository(db, bus, { validateRig: () => true });
+  const app = new Hono();
+  app.use("*", async (c, next) => {
+    const set = c.set.bind(c) as (k: string, v: unknown) => void;
+    set("eventBus", bus);
+    set("queueRepo", repo);
+    if (!opts.withoutRigRepo) {
+      set("rigRepo", {
+        findRigsByName: (name: string) => (workspaces[name] ?? []).map((rig) => ({ id: rig.id })),
+        getRigWorkspace: (rigId: string) => {
+          const rig = Object.values(workspaces).flat().find((entry) => entry.id === rigId);
+          return rig?.repos ? { repos: rig.repos.map((name) => ({ name })) } : null;
+        },
+      });
+    }
+    await next();
+  });
+  app.route("/api/queue", queueRoutes());
+  const post = (path: string, body: { sourceSession?: string; fromSession?: string; [key: string]: unknown }) => {
+    const sender = body.sourceSession ?? body.fromSession;
+    return app.request(path, { method: "POST", headers: { "Content-Type": "application/json", ...(sender ? { "X-OpenRig-Session": sender } : {}) }, body: JSON.stringify(body) });
+  };
+  const rows = () => (db.prepare("SELECT COUNT(*) c FROM queue_items").get() as { c: number }).c;
+  const stateOf = (id: string) => (db.prepare("SELECT state FROM queue_items WHERE qitem_id = ?").get(id) as { state: string }).state;
+  return { db, repo, post, rows, stateOf };
+}
+
+const show = async (r: Response) => ({ status: r.status, body: await r.json() as unknown });
+const REFUSAL = (rigName: string, repos: string[], bad: string) => ({
+  error: "unknown_target_repo",
+  message: `target_repo "${bad}" does not match any repo in rig ${rigName}'s workspace; check rig whoami --full --json | jq .workspace.repos to see declared repos`,
+  rigName, knownRepos: repos,
+});
+
+describe("PL-007 target_repo rule (workspaces-pocg.8 F5 characterization)", () => {
+  let h: ReturnType<typeof harness>;
+  afterEach(() => h?.db.close());
+  const WS: Workspaces = { "rig-a": [{ id: "a1", repos: ["repo-ok", "repo-two"] }] };
+
+  describe("the refusal, on each path that applies the rule", () => {
+    it("create: 400 with the code, the exact message, the rig and its declared repos; nothing is written", async () => {
+      h = harness(WS);
+      expect(await show(await h.post("/api/queue/create", { sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "x", targetRepo: "repo-BOGUS", nudge: false })))
+        .toEqual({ status: 400, body: REFUSAL("rig-a", ["repo-ok", "repo-two"], "repo-BOGUS") });
+      expect(h.rows()).toBe(0);
+    });
+
+    it.each(["handoff", "handoff-and-complete"] as const)("%s: the same 400, the source stays open and no successor is written", async (verb) => {
+      h = harness(WS);
+      await h.repo.create({ qitemId: "src", sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "work", nudge: false });
+      expect(await show(await h.post(`/api/queue/src/${verb}`, { fromSession: "dev@rig-a", toSession: "next@rig-a", targetRepo: "repo-BOGUS", nudge: false })))
+        .toEqual({ status: 400, body: REFUSAL("rig-a", ["repo-ok", "repo-two"], "repo-BOGUS") });
+      expect(h.rows()).toBe(1);
+      expect(h.stateOf("src")).toBe("pending");
+    });
+
+    it("the rule reads the SOURCE session's rig, not the destination's", async () => {
+      h = harness({ ...WS, "rig-b": [{ id: "b1", repos: ["only-b"] }] });
+      expect((await h.post("/api/queue/create", { sourceSession: "orch@rig-a", destinationSession: "dev@rig-b", body: "x", targetRepo: "only-b", nudge: false })).status).toBe(400);
+      expect((await h.post("/api/queue/create", { sourceSession: "orch@rig-a", destinationSession: "dev@rig-b", body: "x", targetRepo: "repo-ok", nudge: false })).status).toBe(201);
+    });
+  });
+
+  describe("a declared repo is accepted on every path", () => {
+    it("create, handoff and handoff-and-complete write the row with that targetRepo", async () => {
+      h = harness(WS);
+      expect((await h.post("/api/queue/create", { sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "x", targetRepo: "repo-two", nudge: false })).status).toBe(201);
+      await h.repo.create({ qitemId: "s1", sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "w1", nudge: false });
+      await h.repo.create({ qitemId: "s2", sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "w2", nudge: false });
+      expect((await h.post("/api/queue/s1/handoff", { fromSession: "dev@rig-a", toSession: "next@rig-a", targetRepo: "repo-ok", nudge: false })).status).toBe(201);
+      expect((await h.post("/api/queue/s2/handoff-and-complete", { fromSession: "dev@rig-a", toSession: "next@rig-a", targetRepo: "repo-ok", nudge: false })).status).toBe(201);
+      const targets = (h.db.prepare("SELECT target_repo AS t FROM queue_items WHERE target_repo IS NOT NULL ORDER BY ts_created, rowid").all() as Array<{ t: string }>).map((r) => r.t);
+      expect(targets).toEqual(["repo-two", "repo-ok", "repo-ok"]);
+    });
+  });
+
+  describe("it passes through, as a free-form tag, when the source has no declared workspace", () => {
+    const cases: Array<[string, Workspaces, string]> = [
+      ["a source session that is not a canonical seat name", { "rig-a": [{ id: "a1", repos: ["repo-ok"] }] }, "plainname"],
+      ["a source rig this daemon does not know", { "rig-a": [{ id: "a1", repos: ["repo-ok"] }] }, "orch@rig-unknown"],
+      ["a source rig with no workspace block", { "rig-a": [{ id: "a1", repos: null }] }, "orch@rig-a"],
+    ];
+    it.each(cases)("%s", async (_why, workspaces, source) => {
+      h = harness(workspaces);
+      expect((await h.post("/api/queue/create", { sourceSession: source, destinationSession: "dev@rig-a", body: "x", targetRepo: "anything-goes", nudge: false })).status).toBe(201);
+    });
+
+    it("a daemon with no rig repository", async () => {
+      h = harness(WS, { withoutRigRepo: true });
+      expect((await h.post("/api/queue/create", { sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "x", targetRepo: "anything-goes", nudge: false })).status).toBe(201);
+    });
+
+    it("an absent or empty targetRepo is never validated", async () => {
+      h = harness(WS);
+      expect((await h.post("/api/queue/create", { sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "x", nudge: false })).status).toBe(201);
+      expect((await h.post("/api/queue/create", { sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "x", targetRepo: "", nudge: false })).status).toBe(201);
+    });
+  });
+
+  it("a workspace that declares no repos refuses every name (it is a declared workspace, not an absent one)", async () => {
+    h = harness({ "rig-a": [{ id: "a1", repos: [] }] });
+    expect(await show(await h.post("/api/queue/create", { sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "x", targetRepo: "anything", nudge: false })))
+      .toEqual({ status: 400, body: REFUSAL("rig-a", [], "anything") });
+  });
+
+  it("when two rigs share a name the FIRST one's workspace governs", async () => {
+    h = harness({ "rig-a": [{ id: "first", repos: ["from-first"] }, { id: "second", repos: ["from-second"] }] });
+    expect((await h.post("/api/queue/create", { sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "x", targetRepo: "from-first", nudge: false })).status).toBe(201);
+    expect(await show(await h.post("/api/queue/create", { sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "x", targetRepo: "from-second", nudge: false })))
+      .toEqual({ status: 400, body: REFUSAL("rig-a", ["from-first"], "from-second") });
+  });
+
+  it("an inherited targetRepo (handoff without an override) is not validated again", async () => {
+    h = harness(WS);
+    await h.repo.create({ qitemId: "src", sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "work", targetRepo: "no-longer-declared", nudge: false });
+    expect((await h.post("/api/queue/src/handoff", { fromSession: "dev@rig-a", toSession: "next@rig-a", nudge: false })).status).toBe(201);
+  });
+
+  it("the required fields are checked before the rule: a missing body is 'body is required' even with a bad targetRepo", async () => {
+    h = harness(WS);
+    expect(await show(await h.post("/api/queue/create", { sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", targetRepo: "repo-BOGUS", nudge: false })))
+      .toEqual({ status: 400, body: { error: "body is required" } });
+  });
+});
