@@ -4630,11 +4630,6 @@
       "count": 2
     }
   },
-  "packages/daemon/src/domain/crash/crash-cart-probes.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
   "packages/daemon/src/domain/current-work.ts": {
     "@typescript-eslint/no-unsafe-argument": {
       "count": 3

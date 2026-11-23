@@ -76,7 +76,7 @@ export async function probeHealthz(url: string, deps: ProbeDeps): Promise<Health
     const res = await deps.fetch(url, { signal: controller.signal });
     return res.ok ? "answered" : "not-openrig";
   } catch (e) {
-    return classifyProbeError((e ?? {}) as { code?: string; name?: string });
+    return classifyProbeError(e ?? {});
   } finally {
     clearTimeout(timer);
   }
