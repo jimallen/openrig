@@ -4,7 +4,9 @@
  * each other.
  *
  * Sources: "spike 3" is spike-hc-3-20261031.md (measured on hc 0.1.15, Linux, stubs); "w14" is what hc-viewer.real.test.ts
- * measured against a private core.
+ * measured against a private core; "0.1.22" is the first paint measured on herdr-core 0.1.22 (workspaces-xquh): `ESC[!p`, an explicit
+ * `?...l` for every mode, the program's own modes (`?1000h ?1006h` for a mouse app), `?1049h`, then a SECOND `ESC[!p` that opens the
+ * alternate screen's own paint, then the mouse modes again. `?1049h` is not stated after that second reset.
  */
 
 /** The private modes the program has on, as far as the stream has said so. */
@@ -22,8 +24,10 @@ const MODE_SEQUENCE = /\x1b(?:\[\?([0-9;]*)([hl])|\[!p|c)/g;
 const INCOMPLETE_ESCAPE = /\x1b(?:\[[?!]?[0-9;]*)?$/;
 const MAX_ESCAPE = 32;
 
-/** Tracks the private modes a program sets, across frame splits. The first paint opens with a soft reset (`ESC[!p`) and then
- *  states the program's own modes (spike 3, w14), so a reset means "none on until stated". */
+/** Tracks the private modes a program sets, across frame splits. A FULL reset (`ESC c`) goes back to the defaults. A SOFT reset (`ESC[!p`,
+ *  DECSTR) does not: it leaves the alternate screen and the mouse reporting as they are, as a terminal's does, and the paint of 0.1.22
+ *  puts one after `?1049h` (see above). Nothing relies on it to clear a stale state: a fresh tracker starts at the defaults (the capture probe
+ *  makes one per read), the viewer calls reset() at each paint, and a 0.1.22 paint states every mode off explicitly (`?1049l ?1000l ...`). */
 export class ModeTracker {
   private alt = false;
   private mouse = false;
@@ -33,9 +37,8 @@ export class ModeTracker {
     const text = this.tail + bytes.toString("latin1");
     this.tail = "";
     for (const match of text.matchAll(MODE_SEQUENCE)) {
-      if (match[1] === undefined) {  // ESC[!p or ESC c: back to the defaults
-        this.alt = false;
-        this.mouse = false;
+      if (match[1] === undefined) {
+        if (match[0] === "\x1bc") { this.alt = false; this.mouse = false; }  // a full reset; a soft reset (ESC[!p) changes neither mode
         continue;
       }
       const on = match[2] === "h";

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { HcClient, resolveHcSocket } from "../src/adapters/hc-client.js";
@@ -12,12 +12,21 @@ export { hcServerUntilUp };
 
 export const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout.trim();
 
+/** What every private core is configured with. herdr-core 0.1.22 holds a send for a person's unfinished draft for `draft_wait` seconds after
+ *  the last key (default 60, hc --skill); 0.1.18 waited only for the ~3 s quiet pause after the last key. These tests drive a "person" that
+ *  types `p` every 400 ms and then stops, and expect a send to land a few seconds after, so each core keeps ONLY the quiet pause: the core's
+ *  own `draft_wait = 0` (measured 2026-11-23: with it the text reaches the program 3.0 s after the person stops; without it, never within the
+ *  test's bound). A longer timeout would hide the hold, not set it; a test that wants the hold writes its own value to `core.configPath`. */
+export const PRIVATE_CORE_CONFIG = "draft_wait = 0\n";
+
 /** A core of the test's own: its own HOME, session and XDG paths, so the host's core and the app are never contacted.
  *  Every pid this signals is read from this core's own `server.status` and checked against its environment first. */
 export class PrivateCore {
   readonly root: string;
   readonly env: NodeJS.ProcessEnv;
   readonly socketPath: string;
+  /** This core's own config.toml (under its XDG_CONFIG_HOME). The core reads it for each delivery, so a test may rewrite it. */
+  readonly configPath: string;
   readonly client: HcClient;
   /** workspaces-o9o.163: reaps this core if the worker dies before stop() (helpers/private-core-guard.ts). */
   private readonly guard: PrivateCoreGuard;
@@ -31,6 +40,7 @@ export class PrivateCore {
       XDG_CONFIG_HOME: join(this.root, "c"), XDG_DATA_HOME: join(this.root, "d"), XDG_STATE_HOME: join(this.root, "s"), XDG_RUNTIME_DIR: join(this.root, "r"),
       ...extraEnv,
     };
+    this.configPath = join(this.root, "c", "herdr-core", "config.toml");
     try {
       this.guard = new PrivateCoreGuard(this.env, this.root, `hc-private-core:${tag}`, this.hc);
     } catch (error) {
@@ -38,6 +48,9 @@ export class PrivateCore {
       throw error;
     }
     for (const d of ["h", "c", "d", "s", "r"]) mkdirSync(join(this.root, d), { recursive: true, mode: 0o700 });
+    // The core's own config (workspaces-xquh), under its own XDG_CONFIG_HOME, never the host's ~/.config/herdr-core.
+    mkdirSync(join(this.root, "c", "herdr-core"), { recursive: true, mode: 0o700 });
+    writeFileSync(this.configPath, PRIVATE_CORE_CONFIG, { mode: 0o600 });
     this.socketPath = resolveHcSocket(this.env, this.env.HOME);
     // Measured as hc measures it (the socket plus HC_SOCKET_PATH_RESERVE), so a root hc would refuse is refused here first.
     if (!hcSocketFits(this.socketPath)) {

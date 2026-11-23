@@ -138,10 +138,34 @@ describe("ModeTracker", () => {
     expect(modes("\x1b[?1049h", "plain text")).toEqual({ altScreen: true, mouse: false });
   });
 
-  it("goes back to the defaults on a soft reset or a full reset, as the first paint opens with one", () => {
-    expect(modes("\x1b[?1049h\x1b[?1000h\x1b[!p")).toEqual({ altScreen: false, mouse: false });
+  // workspaces-xquh: the rule these two pinned ("a soft reset goes back to the defaults, as the first paint opens with one") is disproved on
+  // herdr-core 0.1.22, whose paint puts a second ESC[!p AFTER ?1049h; a soft reset (DECSTR) leaves the alternate screen and the mouse alone.
+  it("a soft reset leaves the alternate screen and the mouse as they are", () => {
+    expect(modes("\x1b[?1049h\x1b[?1000h\x1b[!p")).toEqual({ altScreen: true, mouse: true });
+    expect(modes("\x1b[?1049h\x1b[!p\x1b[?1000h")).toEqual({ altScreen: true, mouse: true });
+  });
+
+  it("goes back to the defaults on a full reset", () => {
     expect(modes("\x1b[?1049h\x1b[?1000h\x1bc")).toEqual({ altScreen: false, mouse: false });
-    expect(modes("\x1b[?1049h\x1b[!p\x1b[?1000h")).toEqual({ altScreen: false, mouse: true });
+    expect(modes("\x1b[?1049h\x1bc\x1b[?1000h")).toEqual({ altScreen: false, mouse: true });
+  });
+
+  // The ordered mode and reset sequences of a first paint, measured on herdr-core 0.1.22 against a private core (cache pocg11-startup-status
+  // probe, 2026-11-23): an alternate-screen app, a full-screen app that reports the mouse, and a plain screen.
+  const OFF = "\x1b[?2026l\x1b[?9l\x1b[?1000l\x1b[?1001l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1005l\x1b[?1006l\x1b[?1015l\x1b[?1016l\x1b[?2004l\x1b[?1l\x1b[?66l\x1b[?2031l\x1b[?2048l\x1b[?1049l\x1b[?1047l\x1b[?47l";
+  const PAINT_ALT = `\x1b[!p${OFF}\x1b[Hbefore\x1b[?1049h\x1b[!p\x1b[HALT-SCREEN row\x1b[?9001l`;
+  const PAINT_MOUSE = `\x1b[!p${OFF}\x1b[?1000h\x1b[?1006h\x1b[?1049h\x1b[!p\x1b[?1000h\x1b[?1006h\x1b[HROW1\x1b[?9001l`;
+  const PAINT_PLAIN = `\x1b[!p${OFF}\x1b[H\x1b[2JL0300\x1b[?9001l`;
+
+  it("reads the alternate screen, and the mouse, from a 0.1.22 first paint whose second soft reset follows ?1049h", () => {
+    expect(modes(PAINT_ALT)).toEqual({ altScreen: true, mouse: false });
+    expect(modes(PAINT_MOUSE)).toEqual({ altScreen: true, mouse: true });
+    expect(modes(PAINT_PLAIN)).toEqual({ altScreen: false, mouse: false });
+  });
+
+  it("a later paint states every mode off explicitly, so a repaint after the program left the alternate screen reads plain", () => {
+    expect(modes(PAINT_MOUSE, PAINT_PLAIN)).toEqual({ altScreen: false, mouse: false });
+    expect(modes(PAINT_MOUSE.slice(0, 40), PAINT_MOUSE.slice(40))).toEqual({ altScreen: true, mouse: true });  // a frame split in the middle of the paint
   });
 
   it("forgets everything on reset()", () => {
