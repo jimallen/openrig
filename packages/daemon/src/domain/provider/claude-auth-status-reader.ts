@@ -11,11 +11,11 @@
 // TMUX, TMUX_PANE or any OpenRig seat variable. It starts a Claude CLI process, not a session; what that
 // process may write in the config dir is open for the native run. The reader never opens a credentials file.
 
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { UsageReadOutcome } from "./usage-windows.js";
 import { programOfNative } from "../runtime.js";
+import type { RunClaudeAuthStatus } from "./claude-auth-status-run.js";
 
 export type ClaudeAuthFailureReason = "binary_not_found" | "auth_status_failed" | "not_logged_in" | "not_subscription_login";
 
@@ -49,7 +49,6 @@ export const GRACE_MS = 1_000;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const stringOrNull = (value: unknown): string | null => (typeof value === "string" && value.length > 0 ? value : null);
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The `claude` executable on the reader's own PATH, as an absolute path, or null. */
 export function resolveClaudeExecutable(env: NodeJS.ProcessEnv): string | null {
@@ -82,82 +81,7 @@ export function claudeAuthReaderEnv(options: ClaudeAuthReaderOptions, base: Node
   return env;
 }
 
-interface Run { code: number | null; signal?: NodeJS.Signals | null; stdout: string; error?: NodeJS.ErrnoException; timedOut: boolean }
-
-/** True once no process of the group remains, waiting up to `withinMs`. */
-async function groupGone(pgid: number, withinMs: number): Promise<boolean> {
-  const until = performance.now() + withinMs;
-  for (;;) {
-    try { process.kill(-pgid, 0); } catch { return true; }
-    if (performance.now() >= until) return false;
-    await sleep(20);
-  }
-}
-
-/** Stop a process group: a moment to leave by itself, then TERM, then KILL, each bounded by `graceMs`. */
-async function stopProcessGroup(pgid: number, graceMs: number): Promise<void> {
-  for (const signal of [null, "SIGTERM", "SIGKILL"] as const) {
-    if (signal) {
-      try { process.kill(-pgid, signal); } catch { return; }
-    }
-    if (await groupGone(pgid, signal ? graceMs : Math.min(graceMs, 200))) return;
-  }
-}
-
-/** `claude auth status --json` in its own process group; the group is stopped however the command ends,
- *  so nothing it started outlives it. Its output is taken once the command exits, not when its pipes close
- *  (a leftover child could hold them open). */
-function runAuthStatus(file: string, env: NodeJS.ProcessEnv, cwd: string | undefined, timeoutMs: number, graceMs: number): Promise<Run> {
-  return new Promise((resolve) => {
-    let child: ReturnType<typeof spawn>;
-    try {
-      child = spawn(file, ["auth", "status", "--json"], { env, cwd, stdio: ["ignore", "pipe", "ignore"], detached: true });
-    } catch (error) {
-      resolve({ code: null, stdout: "", error: error as NodeJS.ErrnoException, timedOut: false });
-      return;
-    }
-    let stdout = "";
-    let timedOut = false;
-    let settled = false;
-    // Node reaps the child on its exit event; until then a killed child is a zombie that still has its pid.
-    const reaped = new Promise<void>((resolveReap) => child.once("exit", () => resolveReap()));
-    child.stdout?.setEncoding("utf8");
-    child.stdout?.on("data", (chunk: string) => {
-      if (stdout.length < 1024 * 1024) stdout += chunk;
-    });
-    const finish = async (result: Omit<Run, "stdout" | "timedOut">) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      if (child.pid !== undefined) {
-        await stopProcessGroup(child.pid, graceMs);
-        // A killed group leaves the group list before Node reaps the child: wait, bounded, for the reap too
-        // (as the Codex reader's stopGroup does), so the read never returns with its own child unreaped.
-        let reapTimer: ReturnType<typeof setTimeout> | undefined;
-        await Promise.race([reaped, new Promise((r) => { reapTimer = setTimeout(r, graceMs); })]);
-        clearTimeout(reapTimer);
-      }
-      child.stdout?.destroy();
-      resolve({ ...result, stdout, timedOut });
-    };
-    const timer = setTimeout(() => {
-      timedOut = true;
-      void finish({ code: null, signal: null });
-    }, Math.max(1, Math.floor(timeoutMs)));
-    child.once("error", (error) => void finish({ code: null, error }));
-    child.once("exit", (code, signal) => {
-      // What it wrote before exiting may still be in the pipe: wait for the end, briefly.
-      const done = () => void finish({ code, signal });
-      if (child.stdout === null || child.stdout.readableEnded) done();
-      else {
-        child.stdout.once("end", done);
-        setTimeout(done, 200);
-      }
-    });
-  });
-}
-
-export function claudeAuthStatusReader(options: ClaudeAuthReaderOptions = {}): ClaudeAuthReader {
+export function claudeAuthStatusReader(run: RunClaudeAuthStatus, options: ClaudeAuthReaderOptions = {}): ClaudeAuthReader {
   const timeoutMs = options.timeoutMs ?? CLAUDE_AUTH_STATUS_TIMEOUT_MS;
   const graceMs = options.graceMs ?? GRACE_MS;
   const now = options.now ?? (() => new Date().toISOString());
@@ -166,7 +90,7 @@ export function claudeAuthStatusReader(options: ClaudeAuthReaderOptions = {}): C
     const fail = (reason: ClaudeAuthFailureReason, detail: string) => ({ ok: false as const, at: now(), reason, detail });
     const claude = resolveClaudeExecutable(env);
     if (claude === null) return fail("binary_not_found", "no claude executable on the daemon's PATH");
-    const r = await runAuthStatus(claude, env, options.home, timeoutMs, graceMs);
+    const r = await run({ file: claude, env, cwd: options.home, timeoutMs, graceMs });
     if (r.error?.code === "ENOENT") return fail("binary_not_found", "no claude executable on the daemon's PATH");
     if (r.timedOut) return fail("auth_status_failed", `claude auth status did not answer within ${Math.round(timeoutMs / 1000)} s`);
     if (r.error) return fail("auth_status_failed", `claude auth status could not run (${r.error.code ?? r.error.message})`);

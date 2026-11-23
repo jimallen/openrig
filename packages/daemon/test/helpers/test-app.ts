@@ -80,6 +80,7 @@ import { queueItemsSchema } from "../../src/db/migrations/024_queue_items.js";
 import { queueTransitionsSchema } from "../../src/db/migrations/025_queue_transitions.js";
 import { scopedOperatingPostureSchema } from "../../src/db/migrations/080_scoped_operating_posture.js";
 import { humanNotificationIntentSchema } from "../../src/db/migrations/081_human_notification_intent.js";
+import { nodeAuthStatusCommand } from "../../src/adapters/node-auth-status-command.js";
 import { fixedHostEnvironment } from "./host-environment.js";
 import { reviewReadIndexesSchema } from "../../src/db/migrations/083_review_read_indexes.js";
 import { inventoryEventIndexesSchema } from "../../src/db/migrations/084_inventory_event_indexes.js";
@@ -89,6 +90,7 @@ import { humanReplyToSchema } from "../../src/db/migrations/090_human_reply_to.j
 import { humanQuestionsSchema } from "../../src/db/migrations/091_human_questions.js";
 import { nodeEffortSchema } from "../../src/db/migrations/092_node_effort.js";
 import { rigPolicySchema } from "../../src/db/migrations/041_rig_policy.js";
+import { createNodePreflightExec } from "../../src/adapters/node-preflight-exec.js";
 import { rigArchiveSchema } from "../../src/db/migrations/042_rig_archive.js";
 import { resumeProvenanceSchema } from "../../src/db/migrations/043_resume_provenance.js";
 import { resumeVerificationSchema } from "../../src/db/migrations/045_resume_verification.js";
@@ -395,7 +397,7 @@ export function createTestApp(
     adapters,
   });
 
-  const bootstrapOrchestrator = new BootstrapOrchestrator({ host: fixedHostEnvironment(), settings: openSettingsStore(),
+  const bootstrapOrchestrator = new BootstrapOrchestrator({ preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
     db, bootstrapRepo, runtimeVerifier, probeRegistry,
     installPlanner: externalInstallPlanner, installExecutor: externalInstallExecutor,
     packageInstallService, rigInstantiator, fsOps: {
@@ -452,6 +454,7 @@ export function createTestApp(
   const hostEnvironment = fixedHostEnvironment();
   const testAppDeps = {
     hostEnvironment,
+    authStatusCommand: nodeAuthStatusCommand,
     rigRepo, sessionRegistry, eventBus, rigRecords: new SqliteRigRecords(db, rigRepo), nodeLauncher, startupOrchestrator, tmuxAdapter: tmux,
     snapshotCapture, snapshotRepo, restoreOrchestrator,
     rigSpecExporter, rigSpecPreflight, rigInstantiator,
@@ -494,7 +497,7 @@ export function createTestApp(
     : { app: createApp(testAppDeps as never) };
   const app = built.app;
   return {
-    app, listenerOptions: built.listenerOptions, hostEnvironment, rigRepo, sessionRegistry, eventBus, nodeLauncher, snapshotRepo,
+    app, listenerOptions: built.listenerOptions, hostEnvironment, authStatusCommand: nodeAuthStatusCommand, rigRepo, sessionRegistry, eventBus, nodeLauncher, snapshotRepo,
     snapshotCapture, checkpointStore, restoreOrchestrator,
     rigSpecExporter, rigSpecPreflight, rigInstantiator,
     packageRepo, installRepo, installEngine, installVerifier,

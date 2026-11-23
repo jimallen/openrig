@@ -18,6 +18,7 @@ import { ACCOUNT_ANSWER, rateLimitsAnswer } from "./helpers/fake-codex-usage.js"
 import { mkTemp } from "./helpers/temp-roots.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
+import { nodeRunClaudeAuthStatus } from "../src/adapters/node-claude-auth-status.js";
 
 const NOW = "2026-10-12T12:00:00.000Z";
 const at = (minutes: number) => new Date(Date.parse(NOW) + minutes * 60_000).toISOString();
@@ -190,7 +191,7 @@ describe("LOW-4: a row a later read superseded ages to stale", () => {
 describe("claudeAuthStatusReader against a fake claude", () => {
   const home = () => mkTemp(path.join(os.tmpdir(), "claude-reader-home-"));
   const reader = (fake: ReturnType<typeof makeFakeClaude>, extra: { timeoutMs?: number; launchPath?: string; graceMs?: number } = {}) =>
-    claudeAuthStatusReader({ launchPath: extra.launchPath ?? `${fake.binDir}${path.delimiter}${process.env.PATH}`, home: home(), claudeConfigDir: fake.configDir,
+    claudeAuthStatusReader(nodeRunClaudeAuthStatus, { launchPath: extra.launchPath ?? `${fake.binDir}${path.delimiter}${process.env.PATH}`, home: home(), claudeConfigDir: fake.configDir,
       timeoutMs: extra.timeoutMs ?? 5_000, graceMs: extra.graceMs ?? 500 });
 
   it("reads identity from auth status only, by absolute path, without TMUX, TMUX_PANE or seat variables", async () => {

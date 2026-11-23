@@ -30,6 +30,7 @@ import type { BootstrapOrchestrator } from "../src/domain/bootstrap-orchestrator
 import type { SessionRegistry } from "../src/domain/session-registry.js";
 import type { EventBus } from "../src/domain/event-bus.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { nodeAuthStatusCommand } from "../src/adapters/node-auth-status-command.js";
 
 function makeRigRepo(existingRigs: Array<{ id?: string; name: string }>): RigRepository {
   return {
@@ -85,6 +86,7 @@ function makeBaseDeps(
 ): KernelBootDeps {
   return {
     host: fixedHostEnvironment(),
+    authStatus: nodeAuthStatusCommand,
     rigRepo: makeRigRepo([]),
     sessionRegistry: makeSessionRegistry(),
     eventBus: makeEventBus().bus,
@@ -453,21 +455,21 @@ describe("defaultProbeRuntimes — claude auth status through a real process (OF
 
   it("logged-out JSON printed with exit 0 reads as unavailable", async () => {
     stub("claude", `echo '{"loggedIn": false, "authMethod": "none"}'`);
-    const probe = await defaultProbeRuntimes(fixedHostEnvironment());
+    const probe = await defaultProbeRuntimes(fixedHostEnvironment(), nodeAuthStatusCommand);
     expect(probe.claudeCode).toBe("unavailable");
     expect(probe.codex).toBe("unavailable");
   });
 
   it("logged-in JSON reads as ok and carries the auth method", async () => {
     stub("claude", `echo '{"loggedIn": true, "authMethod": "api_key"}'`);
-    const probe = await defaultProbeRuntimes(fixedHostEnvironment());
+    const probe = await defaultProbeRuntimes(fixedHostEnvironment(), nodeAuthStatusCommand);
     expect(probe.claudeCode).toBe("ok");
     expect(probe.claudeAuthMethod).toBe("api_key");
   });
 
   it("logged-out JSON with exit 1 stays unavailable", async () => {
     stub("claude", `echo '{"loggedIn": false, "authMethod": "none"}'; exit 1`);
-    const probe = await defaultProbeRuntimes(fixedHostEnvironment());
+    const probe = await defaultProbeRuntimes(fixedHostEnvironment(), nodeAuthStatusCommand);
     expect(probe.claudeCode).toBe("unavailable");
     // exec rejects on a non-zero exit; the output it carried must still reach the classifier.
     expect(probe.claudeAuthMethod).toBe("none");
@@ -475,7 +477,7 @@ describe("defaultProbeRuntimes — claude auth status through a real process (OF
 
   it("a status command that outlives the 5s probe timeout is unavailable, even though it printed logged-in JSON first", async () => {
     stub("claude", `echo '{"loggedIn": true, "authMethod": "claude.ai"}'; exec sleep 30`);
-    expect((await defaultProbeRuntimes(fixedHostEnvironment())).claudeCode).toBe("unavailable");
+    expect((await defaultProbeRuntimes(fixedHostEnvironment(), nodeAuthStatusCommand)).claudeCode).toBe("unavailable");
   }, 20000);
 });
 

@@ -6,6 +6,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { ServiceOrchestrator } from "../src/domain/service-orchestrator.js";
 import { ComposeServicesAdapter } from "../src/adapters/compose-services-adapter.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { createNodePreflightExec } from "../src/adapters/node-preflight-exec.js";
 
 type PrelaunchHook = (rigId: string, replacedRigIds?: readonly string[]) => Promise<{ ok: boolean; code?: string; message?: string }>;
 type ServiceHookAccess = {
@@ -27,7 +28,7 @@ describe("bootstrap Compose project identity", () => {
       });
       const serviceOrchestrator = new ServiceOrchestrator({ rigRepo, composeAdapter: adapter });
       const dbHandle = { db };
-      const orchestrator = new BootstrapOrchestrator({
+      const orchestrator = new BootstrapOrchestrator({ preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
         db, rigRepo, serviceOrchestrator, bootstrapRepo: dbHandle,
         runtimeVerifier: dbHandle, installExecutor: dbHandle, packageInstallService: dbHandle,
       } as ConstructorParameters<typeof BootstrapOrchestrator>[0]);
@@ -132,7 +133,7 @@ edges: []
       const serviceOrchestrator = { boot: vi.fn(async () => ({ ok: true, receipt: {}, health: [] })) };
       // Other stages only participate in constructor DB-handle checks here.
       const dbHandle = { db };
-      const orchestrator = new BootstrapOrchestrator({
+      const orchestrator = new BootstrapOrchestrator({ preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
         db, rigRepo, serviceOrchestrator, bootstrapRepo: dbHandle,
         runtimeVerifier: dbHandle, installExecutor: dbHandle, packageInstallService: dbHandle,
       } as

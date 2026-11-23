@@ -16,6 +16,7 @@ import { mkTemp } from "./helpers/temp-roots.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.js";
+import { nodeRunClaudeAuthStatus } from "../src/adapters/node-claude-auth-status.js";
 
 const ASOF = "2026-10-12T20:00:00.000Z";
 
@@ -150,7 +151,7 @@ describe("usage windows with the Claude reader alongside Codex", () => {
     }
     const claude = new ClaudeUsageWindows({
       now: () => ASOF,
-      readIdentity: claudeAuthStatusReader({ launchPath: `${fakeClaude.binDir}${path.delimiter}${process.env.PATH}`, home, claudeConfigDir: fakeClaude.configDir, now: () => ASOF }),
+      readIdentity: claudeAuthStatusReader(nodeRunClaudeAuthStatus, { launchPath: `${fakeClaude.binDir}${path.delimiter}${process.env.PATH}`, home, claudeConfigDir: fakeClaude.configDir, now: () => ASOF }),
       listSamples: () => new SqliteUsageSamples(db).latestWindowSamples(),
     });
     const codex = new CodexUsageWindows({

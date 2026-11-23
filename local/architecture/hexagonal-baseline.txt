@@ -14,10 +14,8 @@ src/domain/agent-starter-resolver.ts node:fs value upstream
 src/domain/applied-launch-observation-store.ts better-sqlite3 type upstream
 src/domain/binding-pane.ts better-sqlite3 type fork
 src/domain/bootstrap-orchestrator.ts better-sqlite3 type upstream
-src/domain/bootstrap-orchestrator.ts node:child_process value upstream
 src/domain/bootstrap-orchestrator.ts node:fs value upstream
 src/domain/bootstrap-orchestrator.ts src/adapters/non-interruptive.js value upstream
-src/domain/bootstrap-orchestrator.ts src/adapters/preflight-exec.js value upstream
 src/domain/bootstrap-repository.ts better-sqlite3 type upstream
 src/domain/builtin-policy-reference.ts node:fs value upstream
 src/domain/builtin-startup-files.ts node:fs value upstream
@@ -88,7 +86,6 @@ src/domain/history-query.ts node:fs value upstream
 src/domain/hosts/hosts-registry-writer.ts node:fs value upstream
 src/domain/inbox-handler.ts better-sqlite3 type upstream
 src/domain/install-repository.ts better-sqlite3 type upstream
-src/domain/kernel-boot.ts node:child_process value upstream
 src/domain/kernel-boot.ts node:fs value upstream
 src/domain/latest-session-name-match.ts better-sqlite3 type fork
 src/domain/lifecycle-manifest.ts node:fs value upstream
@@ -126,7 +123,6 @@ src/domain/project-rig.ts node:child_process value fork
 src/domain/project-rig.ts node:fs value fork
 src/domain/projection-manifest-store.ts better-sqlite3 type upstream
 src/domain/proof/judgments.ts node:fs value upstream
-src/domain/provider/claude-auth-status-reader.ts node:child_process value upstream
 src/domain/provider/claude-auth-status-reader.ts node:fs value upstream
 src/domain/provider/claude-usage-reader.ts node:fs value upstream
 src/domain/provider/codex-auth-reader.ts node:fs value upstream

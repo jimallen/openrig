@@ -33,6 +33,7 @@ import type { ExecFn } from "../src/adapters/tmux.js";
 import type { FsOps } from "../src/domain/package-resolver.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { createNodePreflightExec } from "../src/adapters/node-preflight-exec.js";
 
 const RIG_YAML = `
 version: "0.2"
@@ -161,7 +162,7 @@ describe("bundle contents are routed before any seat launches", () => {
   });
 
   function orchestrator(route?: (bundlePath: string) => Promise<BundleContentRouting>): BootstrapOrchestrator {
-    return new BootstrapOrchestrator({ host: fixedHostEnvironment(), settings: openSettingsStore(),
+    return new BootstrapOrchestrator({ preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
       db,
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: noExec, db }),

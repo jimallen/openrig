@@ -31,6 +31,7 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { createNodePreflightExec } from "../src/adapters/node-preflight-exec.js";
 
 const POD_SPEC = `version: "0.2"
 name: team
@@ -150,7 +151,7 @@ describe("OF-32 bootstrap chooses the spelling a rig records", () => {
   async function bootstrapWith(sourceRef: string, specSourceRef?: string) {
     const db = createFullTestDb();
     const instantiate = vi.fn(async () => ({ ok: true as const, result: { rigId: "rig-1", specName: "team", specVersion: "0.2", nodes: [] } }));
-    const orch = new BootstrapOrchestrator({
+    const orch = new BootstrapOrchestrator({ preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
       db,
       bootstrapRepo: new BootstrapRepository(db),
       // Only the pod-aware apply path runs; these satisfy the constructor's same-handle checks.

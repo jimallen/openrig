@@ -30,6 +30,7 @@ import { resolveLaunchCwd } from "../src/domain/cwd-resolution.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import type { FsOps } from "../src/domain/package-resolver.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { createNodePreflightExec } from "../src/adapters/node-preflight-exec.js";
 
 const RIG_YAML = `
 version: "0.2"
@@ -140,7 +141,7 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
   });
 
   function orchestrator(): BootstrapOrchestrator {
-    return new BootstrapOrchestrator({ host: fixedHostEnvironment(),
+    return new BootstrapOrchestrator({ preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(),
       db,
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: noExec, db }),

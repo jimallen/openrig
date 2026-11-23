@@ -76,7 +76,7 @@ describe("startup wires each reader of a seat's Claude files to the seat's launc
     ["the continuity transcript lookup", "const claudeRoot = seatClaudeHomes.homeOfSession(sessionId);"],
     ["the shutdown capture and resume probe", "seatClaudeConfigDir: (session) => seatClaudeHomes.launchedHomeOfSession(session.sessionId)"],
     ["rig ask's session search", "seatClaudeProjectsRoots: () => seatClaudeHomes.seatProjectsRoots()"],
-    ["the per-home login read", "readClaudeHomeIdentity: (home: string) => claudeAuthStatusReader({ launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: home })()"],
+    ["the per-home login read", "readClaudeHomeIdentity: (home: string) => claudeAuthStatusReader(nodeRunClaudeAuthStatus, { launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: home })()"],
   ])("%s", (_label, wiring) => {
     expect(startup).toContain(wiring);
   });

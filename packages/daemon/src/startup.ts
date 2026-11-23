@@ -39,6 +39,9 @@ import { createNodeHostEnvironment } from "./adapters/node-host-environment.js";
 import { createNodeProcessTable } from "./adapters/node-process-table.js";
 import { createNodeCliProbe } from "./adapters/node-cli-probe.js";
 import { createNodeCodexAppServer } from "./adapters/node-codex-app-server.js";
+import { nodeAuthStatusCommand } from "./adapters/node-auth-status-command.js";
+import { nodeRunClaudeAuthStatus } from "./adapters/node-claude-auth-status.js";
+import { createNodePreflightExec } from "./adapters/node-preflight-exec.js";
 import { installProcessTable } from "./domain/process-table.js";
 import { describeShimRefresh, refreshGitWorktreeShim } from "./domain/git-worktree-shim.js";
 import { nodeShimFiles } from "./adapters/node-shim-files.js";
@@ -593,6 +596,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   installPathJudgeHost(hostEnvironment);
   const cliProbe = createNodeCliProbe();
   const codexAppServer = createNodeCodexAppServer();
+  const authStatusCommand = nodeAuthStatusCommand;
   installProcessTable(createNodeProcessTable()); // the domain reads the host's process table through this port (domain/process-table.ts)
   // The real tmux runs with this process's environment, so its server is the one $TMUX names.
   // An injected exec has no server of its own: printed attach commands stay in the default form.
@@ -1304,6 +1308,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const podBundleSourceResolver = new PodBundleSourceResolver(hostEnvironment);
 
   const bootstrapOrchestrator = new BootstrapOrchestrator({
+    preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
     settings: daemonSettings,
     host: hostEnvironment,
     db, bootstrapRepo, runtimeVerifier, probeRegistry,
@@ -1344,6 +1349,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       : undefined;
     kernelBootTracker = await bootKernelIfNeeded({
       host: hostEnvironment,
+      authStatus: authStatusCommand,
       rigRepo,
       sessionRegistry,
       eventBus,
@@ -1688,6 +1694,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   });
   const deps: AppDeps = {
     hostEnvironment,
+    authStatusCommand,
     rigRepo,
     sessionRegistry,
     daemonLifecycleStore,
@@ -1725,12 +1732,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         enabled: () => openSettingsStore().resolveOne("provider.usage_windows").value === true,
         windows: new CodexUsageWindows({ read: codexUsageReader(codexAppServer, { launchPath: process.env.PATH, home: daemonHome, codexHome }) }),
         claude: new ClaudeUsageWindows({
-          readIdentity: claudeAuthStatusReader({ launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: process.env.CLAUDE_CONFIG_DIR }),
+          readIdentity: claudeAuthStatusReader(nodeRunClaudeAuthStatus, { launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: process.env.CLAUDE_CONFIG_DIR }),
           listSamples: () => usageSamples.latestWindowSamples(),
         }),
       },
       // A seat on its own Claude config home has its own login: the same bounded read, with that home selected.
-      readClaudeHomeIdentity: (home: string) => claudeAuthStatusReader({ launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: home })(),
+      readClaudeHomeIdentity: (home: string) => claudeAuthStatusReader(nodeRunClaudeAuthStatus, { launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: home })(),
     }),
     restoreOrchestrator,
     resumeMetadataRefresher, // OPR.0.4.3.20 FR-4 — manual snapshot refresh-before-serialize

@@ -161,6 +161,8 @@ import type { SessionName } from "./domain/session-name.js";
 export interface AppDeps {
   /** The host the daemon runs on (routes that probe it read it here). */
   hostEnvironment: import("./domain/host-environment.js").HostEnvironment;
+  /** How an auth-status command line is run (the node adapter in production). */
+  authStatusCommand: import("./domain/auth-status-command.js").AuthStatusCommand;
   proofSourceWatch?: import("./domain/proof/source-watch.js").ProofSourceWatch;
   /** S20 — effective bind plan for the health surface (absent = legacy body). */
   bindPlan?: { mode: "explicit" | "default"; hosts: string[]; tailscaleDetected: boolean; ignoredRoutingHost?: string };
@@ -559,6 +561,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.use("*", async (c, next) => {
     c.set("rigRepo" as never, deps.rigRepo);
     c.set("hostEnvironment" as never, deps.hostEnvironment);
+    c.set("authStatusCommand" as never, deps.authStatusCommand);
     c.set("sessionRegistry" as never, deps.sessionRegistry);
     c.set("eventBus" as never, deps.eventBus);
     c.set("rigRecords" as never, deps.rigRecords);

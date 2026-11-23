@@ -27,8 +27,7 @@ import { parsePodBundleManifest } from "./bundle-types.js";
 import type { HostEnvironment } from "./host-environment.js";
 import fs from "node:fs";
 import { getOpenRigInstallCwdError, resolveLaunchCwd } from "./cwd-resolution.js";
-import { runSyncSite } from "./sync-site-wrap.js";
-import { runtimeVersionProbeCwd } from "../adapters/preflight-exec.js";
+import type { ShellExec } from "./shell-exec.js";
 import { routeBundleContents, routingFailureWarnings, thrownMessage, type BundleContentRouting } from "./bundle-content-routing.js";
 import { bundleInstallContext, bundleInstallContextLines, isExistingBundleTarget, type BundleInstallContext } from "./bundle-install-context.js";
 import { confirmStoppedGenerations } from "./running-name-guard.js";
@@ -88,6 +87,8 @@ interface BootstrapOrchestratorDeps {
   db: Database.Database;
   /** The host's temp directory, where a bundle is unpacked to read its manifest. */
   host: Pick<HostEnvironment, "tempDir" | "homeDir">;
+  /** Runs the preflight's runtime probes (`<runtime> --version`); the node adapter in production. */
+  preflightExec: ShellExec;
   bootstrapRepo: BootstrapRepository;
   runtimeVerifier: RuntimeVerifier;
   probeRegistry: RequirementsProbeRegistry;
@@ -811,10 +812,6 @@ export class BootstrapOrchestrator {
         const spec = PodSchema.normalize(raw as Record<string, unknown>);
         stages.push({ stage: "resolve_spec", status: "ok", detail: { specName: spec.name, specVersion: spec.version } });
 
-        const { execSync } = await import("node:child_process");
-        const execFn = async (cmd: string) => runSyncSite("bootstrap.plan.preflight", () =>
-          execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"], timeout: 10_000, cwd: runtimeVersionProbeCwd(cmd) })
-        );
         const preflight = await rigPreflight({
           host: this.deps.host,
           rigSpecYaml,
@@ -825,7 +822,7 @@ export class BootstrapOrchestrator {
           fsOps: podInstantiator["deps"].fsOps,
           skillsRoot: podInstantiator.resolveSkillsRoot?.(),
           ...podInstantiator.catalogJudge?.(),
-          exec: execFn,
+          exec: this.deps.preflightExec,
           probeSeatRuntime: podInstantiator["deps"].probeSeatRuntime,
         });
 

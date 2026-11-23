@@ -18,6 +18,7 @@
 
 import nodePath from "node:path";
 import type { HostEnvironment } from "./host-environment.js";
+import type { AuthProbeOutput, AuthStatusCommand } from "./auth-status-command.js";
 import { closeSync, constants, existsSync, fchmodSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from "node:fs";
 import { CODEX_CONFIG_POLICY, credentialFileOpsFrom, readCredentialFileWith } from "./credential-file.js";
 import { parse as parseToml } from "smol-toml";
@@ -57,7 +58,9 @@ export interface KernelBootDeps {
    *  callsite passes the resolved workspace.root setting; tests inject
    *  a fixture path. */
   cwdOverride: string;
-  /** Runtime auth probe — defaults to live shellouts; tests inject. */
+  /** How an auth-status command line is run (the node adapter in production). */
+  authStatus: AuthStatusCommand;
+  /** Runtime auth probe — defaults to the live auth-status commands; tests inject. */
   probeRuntimes?: () => Promise<RuntimeProbeResult>;
   /** Logger sink; defaults to console.log/warn so daemon stdout/stderr
    *  carry the boot trace. */
@@ -109,7 +112,7 @@ export async function bootKernelIfNeeded(deps: KernelBootDeps): Promise<KernelBo
   }
 
   // 3. Probe runtime auth state to pick a variant.
-  const probe = await (deps.probeRuntimes ?? (() => defaultProbeRuntimes(deps.host)))();
+  const probe = await (deps.probeRuntimes ?? (() => defaultProbeRuntimes(deps.host, deps.authStatus)))();
 
   if (probe.claudeCode === "unavailable" && probe.codex === "unavailable") {
     const msg = authBlockMessage();
@@ -190,26 +193,7 @@ export function defaultCodexHome(host: Pick<HostEnvironment, "homeDir">, env: No
   return env["CODEX_HOME"] || nodePath.join(host.homeDir(), ".codex");
 }
 
-export async function defaultProbeRuntimes(host: Pick<HostEnvironment, "homeDir">): Promise<RuntimeProbeResult> {
-  const { exec } = await import("node:child_process");
-  const { promisify } = await import("node:util");
-  const execAsync = promisify(exec);
-
-  async function runProbe(cmd: string): Promise<{ stdout: string; stderr: string; exitCode: number | null }> {
-    try {
-      const { stdout, stderr } = await execAsync(cmd, { timeout: 5000 });
-      return { stdout, stderr, exitCode: 0 };
-    } catch (err) {
-      // exec rejects on a non-zero exit, a timeout (killed, no numeric code) or a missing binary (string code).
-      const e = err as { stdout?: unknown; stderr?: unknown; code?: unknown };
-      return {
-        stdout: typeof e.stdout === "string" ? e.stdout : "",
-        stderr: typeof e.stderr === "string" ? e.stderr : "",
-        exitCode: typeof e.code === "number" ? e.code : null,
-      };
-    }
-  }
-
+export async function defaultProbeRuntimes(host: Pick<HostEnvironment, "homeDir">, runProbe: AuthStatusCommand): Promise<RuntimeProbeResult> {
   async function tryProbe(cmd: string): Promise<RuntimeAuthStatus> {
     const result = await runProbe(cmd);
     return classifyTextAuthStatus(result);
@@ -243,12 +227,7 @@ export async function defaultProbeRuntimes(host: Pick<HostEnvironment, "homeDir"
   };
 }
 
-export interface AuthProbeOutput {
-  stdout: string;
-  stderr: string;
-  /** null when the command never produced one (timeout, missing binary). */
-  exitCode: number | null;
-}
+export type { AuthProbeOutput };
 
 export interface ClaudeAuthClassification {
   status: RuntimeAuthStatus;
