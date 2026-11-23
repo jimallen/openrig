@@ -28,8 +28,10 @@ class FakeClient extends HcClient {
   }
 }
 
-/** Wrappers that run a caller's function inside the delivery guard. They touch no tmux, so HcAdapter inherits them. */
-const INHERITED_BY_DESIGN = ["humanInput", "operation"];
+/** Wrappers that run a caller's function inside the delivery guard. They touch no tmux, so HcAdapter inherits them.
+ *  sendMessage and sendKeystrokes are SeatDelivery's domain verbs (domain/seat-terminal.ts): thin delegates to this.sendText and this.sendKeys,
+ *  which HcAdapter overrides, so inheriting them reaches the core and never tmux (the row below pins that). */
+const INHERITED_BY_DESIGN = ["humanInput", "operation", "sendMessage", "sendKeystrokes"];
 
 describe("HcAdapter", () => {
   it("overrides every public method of the tmux adapter that could reach tmux, the viewer's included", () => {
@@ -44,6 +46,18 @@ describe("HcAdapter", () => {
       expect(methods).toContain(name);
       expect(Object.prototype.hasOwnProperty.call(HcAdapter.prototype, name)).toBe(false);
     }
+  });
+
+  it("the domain delivery verbs reach HcAdapter's own senders, not tmux (they delegate to the overridden sendText and sendKeys)", async () => {
+    const adapter = new HcAdapter(new FakeClient());
+    const seen: string[] = [];
+    adapter.sendText = (target, text) => { seen.push(`text:${target}:${text}`); return Promise.resolve({ ok: true }); };
+    adapter.sendKeys = (target, keys) => { seen.push(`keys:${target}:${keys.join("+")}`); return Promise.resolve({ ok: true }); };
+    await adapter.sendMessage("qa@rig", "hello");
+    await adapter.sendKeystrokes("qa@rig", ["Enter"]);
+    expect(seen).toEqual(["text:qa@rig:hello", "keys:qa@rig:Enter"]);
+    expect(Object.prototype.hasOwnProperty.call(HcAdapter.prototype, "sendText")).toBe(true); // positive control: the sender they reach is HcAdapter's own
+    expect(Object.prototype.hasOwnProperty.call(HcAdapter.prototype, "sendKeys")).toBe(true);
   });
 
   it("reaches the core through each area", async () => {
