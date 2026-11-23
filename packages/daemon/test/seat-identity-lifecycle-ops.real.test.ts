@@ -92,7 +92,7 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
       for (let i = 0; i < POLLS; i++) { await outside(() => rec.reconcileAll()); during.push(lost()); }
     };
     const lifecycle = new RigLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, eventBus), tmuxAdapter: hc });
-    const seatService = new SeatLifecycleService({ db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: hc });
+    const seatService = new SeatLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: hc });
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db) });
     const teardown = new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: hc, snapshotCapture, eventBus });
     return { db, rig, pod, seats, kills, during, lost, store, lifecycle, seatService, teardown, rec };

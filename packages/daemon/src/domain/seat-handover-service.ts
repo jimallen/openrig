@@ -171,8 +171,8 @@ interface BindingOwnerRow {
 export type SeatHandoverTerminal = SeatDelivery & Pick<PaneObservation, "capturePaneScreen"> & Pick<SessionLifecycle, "probeSession"> & SuccessorTerminal;
 
 interface SeatHandoverServiceDeps {
-  /** The host, handed to the successor launcher for the home of a Codex seat's folders. */
-  host: Pick<import("./host-environment.js").HostEnvironment, "homeDir">;
+  /** The host: which terminal host the daemon runs on, and its home, which the successor launcher uses for a Codex seat's folders. */
+  host: Pick<HostEnvironment, "hostKind" | "homeDir">;
   /** The daemon's settings, for the successor launcher this service builds (the readiness window); DEFAULT_SETTINGS when absent
    *  (workspaces-6ul). */
   settings?: SettingsReader;
@@ -182,8 +182,6 @@ interface SeatHandoverServiceDeps {
   discoveryRepo: DiscoveryRepository;
   eventBus: EventBus;
   tmuxAdapter: SeatHandoverTerminal;
-  /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
-  host: Pick<HostEnvironment, "hostKind">;
   successorLauncher?: SuccessorSessionLauncher;
   /** workspaces-o9o.93: judges replacing the live retiree (the seat's leases and the agent's children), as a fresh launch that stops it does.
    *  Absent: nothing is judged (as before). */
@@ -286,7 +284,7 @@ export class SeatHandoverService {
   private discoveryRepo: DiscoveryRepository;
   private eventBus: EventBus;
   private tmuxAdapter: SeatHandoverTerminal;
-  private host: Pick<HostEnvironment, "hostKind">;
+  private host: Pick<HostEnvironment, "hostKind" | "homeDir">;
   private successorLauncher: SuccessorSessionLauncher;
   private replacementChecks: OccupantReplacementChecks | null;
   private captureDeps: ResumeTokenCaptureDeps;

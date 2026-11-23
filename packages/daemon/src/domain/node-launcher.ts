@@ -20,7 +20,6 @@ import { SeatIdentityStore } from "./seat-identity-store.js";
 import { ensureCodexSeatHome } from "./codex-seat-home.js";
 import type { CodexConfigWritePolicy } from "./codex-config-write-policy.js";
 import { ensureGitWorktreeShim, withWorktreeShimPath, type ShimFiles } from "./git-worktree-shim.js";
-import type { HostEnvironment } from "./host-environment.js";
 import * as path from "node:path";
 import type { OccupantKind } from "./session-registry.js";
 import { getSeatCwdFault, seatCwdUnusableMessage } from "./cwd-resolution.js";
@@ -55,14 +54,12 @@ interface LaunchOpts {
 
 interface NodeLauncherDeps {
   /** The host, for the home of the OpenRig and Codex folders a seat uses when nothing names one. */
-  host: Pick<HostEnvironment, "homeDir">;
+  host: Pick<HostEnvironment, "hostKind" | "homeDir">;
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   eventBus: EventBus;
   tmuxAdapter: SeatTerminalSurface;
-  /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
-  host: Pick<HostEnvironment, "hostKind">;
   transcriptStore?: TranscriptStore;
   sessionEnv?: Record<string, string | undefined>;
   /** Extra launch env for one runtime only (OMP's provider keys), merged over
@@ -99,7 +96,6 @@ export class NodeLauncher {
   private sessionRegistry: SessionRegistry;
   private eventBus: EventBus;
   private tmuxAdapter: SeatTerminalSurface;
-  private host: Pick<HostEnvironment, "hostKind">;
   private transcriptStore: TranscriptStore | null;
   private sessionEnv: Record<string, string>;
   private runtimeSessionEnv: Record<string, Record<string, string | undefined>>;
@@ -110,7 +106,7 @@ export class NodeLauncher {
   private tmuxOptionDefaults: TmuxOptionDefaultsApplier | null;
   private shimFiles: ShimFiles | undefined;
 
-  private readonly host: Pick<HostEnvironment, "homeDir">;
+  private readonly host: Pick<HostEnvironment, "hostKind" | "homeDir">;
 
   constructor(deps: NodeLauncherDeps) {
     this.host = deps.host;
@@ -131,7 +127,6 @@ export class NodeLauncher {
     this.sessionRegistry = deps.sessionRegistry;
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
-    this.host = deps.host;
     this.transcriptStore = deps.transcriptStore ?? null;
     this.sessionEnv = compactEnv(deps.sessionEnv ?? {});
     this.runtimeSessionEnv = deps.runtimeSessionEnv ?? {};

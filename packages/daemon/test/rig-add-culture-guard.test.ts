@@ -5,7 +5,6 @@ import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import { guardTmpdirHomeFiles } from "./helpers/tmpdir-home-tripwire.js";
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
@@ -139,7 +138,6 @@ import { seatGuidance, restoreMissingGuidance } from "../src/domain/restore-guid
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
-import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // OF-15 (reworked). TRUST BOUNDARY: the daemon API caller is trusted -- whoever can call it can already start a
 // seat in any folder -- so there is NO folder allowlist, and these tests PIN that (an outside regular file is

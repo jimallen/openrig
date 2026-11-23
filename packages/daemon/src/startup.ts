@@ -761,7 +761,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     sessionRegistry,
     eventBus,
     tmuxAdapter,
-    host: hostEnvironment,
     transcriptStore,
     sessionEnv: launchSessionEnv,
     runtimeSessionEnv,

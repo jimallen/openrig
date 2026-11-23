@@ -86,7 +86,7 @@ describe("seat-handover cutover money-proof (private hc core, both retiree-exit 
           },
           async checkReady() { return { ready: true }; },
         };
-        const service = new SeatHandoverService({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
+        const service = new SeatHandoverService({ credentialFiles: TMP_CREDENTIAL_FILES,
           db, rigRepo, sessionRegistry, discoveryRepo, eventBus,
           tmuxAdapter: adapter, host: hostOfAdapter(adapter), runtimeAdapters: { codex: marker as any },
           predecessorRecapResolver: () => ({ recap: [{ role: "user", content: "finish A5" }, { role: "assistant", content: "A5 landed; handing to v2" }], recordPath: "/tmp/pred-record.jsonl" }),

@@ -18,7 +18,6 @@ import type { LegacyRigSpec as RigSpec } from "../src/domain/types.js"; // TODO:
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
-import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 function setupDb(): Database.Database {
   const db = createDb();

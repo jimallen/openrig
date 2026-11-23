@@ -116,7 +116,7 @@ export type SuccessorTerminal = PaneObservation & SessionLifecycle & Pick<Sessio
 
 export class SuccessorSessionLauncher {
   private tmuxAdapter: SuccessorTerminal;
-  private host: Pick<HostEnvironment, "hostKind">;
+  private host: Pick<HostEnvironment, "hostKind" | "homeDir">;
   private discoveryRepo: DiscoveryRepository;
   private sessionEnv: Record<string, string | undefined>;
   private runtimeSessionEnv: Record<string, Record<string, string | undefined>>;
@@ -133,7 +133,6 @@ export class SuccessorSessionLauncher {
   private seatCwdFault: (cwd: string) => SeatCwdFault | null;
   private claudeHomeRead: ClaudeHomeReader | null;
   private shimFiles: ShimFiles | null;
-  private readonly host: Pick<HostEnvironment, "homeDir">;
 
   constructor(
     tmuxAdapter: SuccessorTerminal,
@@ -179,7 +178,6 @@ export class SuccessorSessionLauncher {
     this.host = opts.host;
     this.seatCwdFault = opts.seatCwdFault ?? ((cwd) => getSeatCwdFault(cwd));
     this.tmuxAdapter = tmuxAdapter;
-    this.host = opts.host;
     this.discoveryRepo = discoveryRepo;
     this.sessionEnv = opts.sessionEnv ?? {};
     this.runtimeSessionEnv = opts.runtimeSessionEnv ?? {};

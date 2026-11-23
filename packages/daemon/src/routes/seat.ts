@@ -121,7 +121,6 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
   const rigRepo = c.get("rigRepo" as never) as RigRepository;
   const handoverTmux = c.get("tmuxAdapter" as never) as TmuxAdapter;
   const service = new SeatHandoverService({
-    host: c.get("hostEnvironment" as never) as HostEnvironment,
     settings: openSettingsStore(),
     credentialFiles: nodeCredentialFileReader, // workspaces-o9o.151: judges a codex successor seat's auth.json link
     db: rigRepo.db,

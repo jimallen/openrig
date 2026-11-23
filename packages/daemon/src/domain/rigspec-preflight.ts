@@ -5,7 +5,6 @@ import type { SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { ShellExec } from "./shell-exec.js";
 import { runtimeProbeFailure } from "./runtime-probe-failure.js";
-import type { HostEnvironment } from "./host-environment.js";
 import { piVersionNotice } from "./pi-version-notice.js";
 import type { LegacyRigSpec as RigSpec, PreflightResult, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember } from "./types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { deriveSessionName, validateSessionName, validateSessionComponents, VIRTUAL_DOMAIN_TOKENS } from "./session-name.js";
@@ -22,11 +21,9 @@ export type SeatRuntimeProbe = (name: string) => Promise<{ path: string; output:
 
 interface RigSpecPreflightDeps {
   /** The host, for the home an authored `~` cwd means. */
-  host: Pick<HostEnvironment, "homeDir">;
+  host: Pick<HostEnvironment, "hostKind" | "homeDir">;
   rigRepo: RigRepository;
   tmuxAdapter: SessionLifecycle;
-  /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
-  host: Pick<HostEnvironment, "hostKind">;
   exec: ShellExec;
   /** When given, the Pi version is the one a seat would run; without it, the daemon's own `pi --version` (and the notice says so). */
   probeSeatRuntime?: SeatRuntimeProbe;
@@ -37,17 +34,15 @@ export class RigSpecPreflight {
   readonly db: Database.Database;
   private rigRepo: RigRepository;
   private tmuxAdapter: SessionLifecycle;
-  private host: Pick<HostEnvironment, "hostKind">;
   private exec: ShellExec;
   private probeSeatRuntime?: SeatRuntimeProbe;
-  private readonly host: Pick<HostEnvironment, "homeDir">;
+  private readonly host: Pick<HostEnvironment, "hostKind" | "homeDir">;
 
   constructor(deps: RigSpecPreflightDeps) {
     this.host = deps.host;
     this.db = deps.rigRepo.db;
     this.rigRepo = deps.rigRepo;
     this.tmuxAdapter = deps.tmuxAdapter;
-    this.host = deps.host;
     this.exec = deps.exec;
     this.probeSeatRuntime = deps.probeSeatRuntime;
   }

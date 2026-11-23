@@ -112,7 +112,6 @@ src/domain/native-process-executable.ts node:fs/promises value upstream
 src/domain/native-process-lineage.ts node:child_process value upstream
 src/domain/node-inventory.ts better-sqlite3 type upstream
 src/domain/node-launcher.ts better-sqlite3 type upstream
-src/domain/node-launcher.ts node:os value fork
 src/domain/outbox-handler.ts better-sqlite3 type upstream
 src/domain/own-startup-replay.ts better-sqlite3 type fork
 src/domain/package-install-service.ts better-sqlite3 type upstream
