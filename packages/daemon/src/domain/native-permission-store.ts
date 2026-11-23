@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import type { NodeBinding } from "./runtime-adapter.js";
 import { permissionBindingOverride, type NativePermissionSelection } from "./native-permission-selection.js";
 import { builtinLaunchPosture } from "./permission-policy/policy-ref.js";
+import { RigId } from "./rig-id.js";
 
 export interface StoredNativePermissionSelection extends NativePermissionSelection {
   actor: string;
@@ -102,7 +103,7 @@ export class NativePermissionStore {
     // Query node for member-level policy, resolved posture, and rig_id
     let memberPolicy: string | null = null;
     let nodePosture: string | null = null;
-    let rigId: string | null = null;
+    let rigId: RigId | null = null;
     let rigPolicy: string | null = null;
     let rigPosture: string | null = null;
 
@@ -112,7 +113,7 @@ export class NativePermissionStore {
       ).get(nodeId) as {
         permission_policy?: string | null;
         policy_launch_posture?: string | null;
-        rig_id?: string | null;
+        rig_id?: RigId | null;
       } | undefined;
 
       if (nodeRow) {

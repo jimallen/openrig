@@ -21,6 +21,7 @@ import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/clau
 import type { AgentResolverFsOps } from "../src/domain/agent-resolver.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
@@ -124,7 +125,7 @@ async function runningRig() {
 describe("rig add: the rig's own culture reaches a seat added to a running rig", () => {
   it("without --culture the added seat gets the culture FLOOR only (behaviour unchanged, pinned)", async () => {
     const f = await runningRig();
-    const out = await f.inst.addMemberToPod(f.rigId, "dev", f.member(), f.rigRoot);
+    const out = await f.inst.addMemberToPod(mintRigId(f.rigId), "dev", f.member(), f.rigRoot);
     expect(out.ok, JSON.stringify(out)).toBe(true);
     const guidance = f.read("CLAUDE.md");
     expect(guidance).toContain(BEGIN);       // the floor and startup blocks are there...
@@ -135,7 +136,7 @@ describe("rig add: the rig's own culture reaches a seat added to a running rig",
 
   it("culture relative to rigRoot: the added seat's CLAUDE.md carries the rig-culture managed block", async () => {
     const f = await runningRig();
-    const out = await f.inst.addMemberToPod(f.rigId, "dev", f.member(), f.rigRoot, { cultureFile: "CULTURE.md" });
+    const out = await f.inst.addMemberToPod(mintRigId(f.rigId), "dev", f.member(), f.rigRoot, { cultureFile: "CULTURE.md" });
     expect(out.ok, JSON.stringify(out)).toBe(true);
     const guidance = f.read("CLAUDE.md")!;
     // The marker sits INSIDE a managed block (BEGIN ... marker ... END), not loose in the file.
@@ -147,7 +148,7 @@ describe("rig add: the rig's own culture reaches a seat added to a running rig",
   // workspaces-o9o.52: `rig add --culture shipped:<relative>` takes the culture from the running install's own specs folder.
   it("a shipped: culture resolves in the running install's specs folder and is delivered", async () => {
     const f = await runningRig();
-    const out = await f.inst.addMemberToPod(f.rigId, "dev", f.member(), f.rigRoot, { cultureFile: "shipped:rigs/launch/kernel/culture/CULTURE.md" });
+    const out = await f.inst.addMemberToPod(mintRigId(f.rigId), "dev", f.member(), f.rigRoot, { cultureFile: "shipped:rigs/launch/kernel/culture/CULTURE.md" });
     expect(out.ok, JSON.stringify(out)).toBe(true);
     const shipped = fs.readFileSync(nodePath.resolve(import.meta.dirname, "../specs/rigs/launch/kernel/culture/CULTURE.md"), "utf8");
     const firstLine = shipped.split("\n").find((l) => l.trim().length > 0)!;
@@ -157,7 +158,7 @@ describe("rig add: the rig's own culture reaches a seat added to a running rig",
 
   it("a shipped: culture that climbs out of the install's specs folder is refused before any seat exists", async () => {
     const f = await runningRig();
-    const out = await f.inst.addMemberToPod(f.rigId, "dev", f.member(), f.rigRoot, { cultureFile: "shipped:../../package.json" });
+    const out = await f.inst.addMemberToPod(mintRigId(f.rigId), "dev", f.member(), f.rigRoot, { cultureFile: "shipped:../../package.json" });
     expect(out.ok).toBe(false);
     expect(JSON.stringify(out)).toContain("must stay inside the installed OpenRig's specs folder");
     f.db.close();
@@ -166,7 +167,7 @@ describe("rig add: the rig's own culture reaches a seat added to a running rig",
   it("an absolute culture path resolves as a launch does (path.resolve(rigRoot, p)) and is delivered", async () => {
     const f = await runningRig();
     const abs = nodePath.join(f.root, "elsewhere-culture.md");
-    const out = await f.inst.addMemberToPod(f.rigId, "dev", f.member(), f.rigRoot, { cultureFile: abs });
+    const out = await f.inst.addMemberToPod(mintRigId(f.rigId), "dev", f.member(), f.rigRoot, { cultureFile: abs });
     expect(out.ok, JSON.stringify(out)).toBe(true);
     expect(f.read("CLAUDE.md")).toContain(`${MARKER}-ABS`);
     f.db.close();
@@ -182,7 +183,7 @@ describe("rig add: the rig's own culture reaches a seat added to a running rig",
     const f = await runningRig();
     const nodesBefore = (f.db.prepare("SELECT COUNT(*) AS c FROM nodes").get() as { c: number }).c;
     const sessionsBefore = (f.tmux.createSession as ReturnType<typeof vi.fn>).mock.calls.length;
-    const out = await f.inst.addMemberToPod(f.rigId, "dev", f.member(), f.rigRoot, { cultureFile: culture as string });
+    const out = await f.inst.addMemberToPod(mintRigId(f.rigId), "dev", f.member(), f.rigRoot, { cultureFile: culture as string });
     expect(out).toMatchObject({ ok: false, code: "validation_failed" });
     expect(JSON.stringify(out)).toMatch(message);
     expect((f.db.prepare("SELECT COUNT(*) AS c FROM nodes").get() as { c: number }).c).toBe(nodesBefore);
@@ -200,7 +201,7 @@ describe("rig add: the culture file must be a readable regular file, checked bef
   async function refused(f: Awaited<ReturnType<typeof runningRig>>, culture: string, message: RegExp) {
     const nodesBefore = (f.db.prepare("SELECT COUNT(*) AS c FROM nodes").get() as { c: number }).c;
     const sessionsBefore = (f.tmux.createSession as ReturnType<typeof vi.fn>).mock.calls.length;
-    const out = await f.inst.addMemberToPod(f.rigId, "dev", f.member(), f.rigRoot, { cultureFile: culture });
+    const out = await f.inst.addMemberToPod(mintRigId(f.rigId), "dev", f.member(), f.rigRoot, { cultureFile: culture });
     expect(out).toMatchObject({ ok: false, code: "validation_failed" });
     expect(JSON.stringify(out)).toMatch(message);
     expect((f.db.prepare("SELECT COUNT(*) AS c FROM nodes").get() as { c: number }).c).toBe(nodesBefore);
@@ -275,7 +276,7 @@ describe("rig add: the culture file must be a readable regular file, checked bef
   it("a symlink to a regular file is followed and its content delivered", async () => {
     const f = await runningRig();
     fs.symlinkSync(nodePath.join(f.root, "elsewhere-culture.md"), nodePath.join(f.rigRoot, "LINKED.md"));
-    const out = await f.inst.addMemberToPod(f.rigId, "dev", f.member(), f.rigRoot, { cultureFile: "LINKED.md" });
+    const out = await f.inst.addMemberToPod(mintRigId(f.rigId), "dev", f.member(), f.rigRoot, { cultureFile: "LINKED.md" });
     expect(out.ok, JSON.stringify(out)).toBe(true);
     expect(f.read("CLAUDE.md")).toContain(`${MARKER}-ABS`);
     f.db.close();
@@ -285,7 +286,7 @@ describe("rig add: the culture file must be a readable regular file, checked bef
 describe("rig add: the add fragment carries remote_control", () => {
   it("`remote_control: true` in the fragment persists on the new node and the real launch command carries --remote-control <session name>", async () => {
     const f = await runningRig();
-    const out = await f.inst.addMemberToPod(f.rigId, "dev", f.member({ remote_control: true }), f.rigRoot);
+    const out = await f.inst.addMemberToPod(mintRigId(f.rigId), "dev", f.member({ remote_control: true }), f.rigRoot);
     expect(out.ok, JSON.stringify(out)).toBe(true);
     expect(f.db.prepare("SELECT remote_control FROM nodes WHERE logical_id = 'dev.mgr'").get()).toEqual({ remote_control: 1 });
     const sent = (f.tmux.sendText as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[1] as string).filter((t) => t.includes("claude "));
@@ -303,7 +304,7 @@ describe("rig add: the add fragment carries remote_control", () => {
     ["true on a non-claude runtime", { runtime: "codex", remote_control: true }, /remote_control: only valid when runtime is \\"claude-code\\"/],
   ])("%s is refused by the add fragment's schema", async (_label, over, message) => {
     const f = await runningRig();
-    const out = await f.inst.addMemberToPod(f.rigId, "dev", f.member(over), f.rigRoot);
+    const out = await f.inst.addMemberToPod(mintRigId(f.rigId), "dev", f.member(over), f.rigRoot);
     expect(out).toMatchObject({ ok: false, code: "validation_failed" });
     expect(JSON.stringify(out)).toMatch(message);
     expect(f.db.prepare("SELECT COUNT(*) AS c FROM nodes WHERE logical_id = 'dev.mgr'").get()).toEqual({ c: 0 });

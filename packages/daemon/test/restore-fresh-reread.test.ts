@@ -30,6 +30,7 @@ import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { mergeManagedBlock } from "../src/domain/managed-blocks.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
@@ -214,7 +215,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
   const nodeVersion = (nodeId: string) => (db.prepare("SELECT resolved_spec_version AS v FROM nodes WHERE id = ?").get(nodeId) as { v: string }).v;
   const retarget = (sha: string) => { fs.unlinkSync(current); fs.symlinkSync(path.join(root, "releases", sha), current); };
   const down = async (rigId: string) => {
-    const result = await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus }).teardown(rigId);
+    const result = await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus }).teardown(mintRigId(rigId));
     expect(result.snapshotId, JSON.stringify(result)).toBeTruthy();
     delivered = [];
     return result.snapshotId!;
@@ -527,7 +528,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
     else db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run("{not json", nodeId);
   };
   const storedReads = (nodeId: string) => { const r = readStoredStartupContext(db, nodeId, "."); return r.ok ? "ok" : r.refusal.code; };
-  const launchWithoutFresh = (rigId: string) => restore.launchSingleNode(rigId, mintLogicalId("dev.impl"), { adapters: { "claude-code": adapter }, fsOps: { exists: (p: string) => fs.existsSync(p) } } as never);
+  const launchWithoutFresh = (rigId: string) => restore.launchSingleNode(mintRigId(rigId), mintLogicalId("dev.impl"), { adapters: { "claude-code": adapter }, fsOps: { exists: (p: string) => fs.existsSync(p) } } as never);
 
   // N-C2, review of f55023a1: the advice depends on what the refusal knows. Restated here independently of the source.
   // One row per way the saved context can be unreadable (the five `malformedStartupContext` shape sites, plus not JSON).
@@ -863,7 +864,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
 
   // --- OF-36 Q2 (Jim, 2026-10-20): `--startup-from snapshot:<id>` names a snapshot's copy explicitly ----------------
   const sessionIds = (nodeId: string) => (db.prepare("SELECT id FROM sessions WHERE node_id = ? ORDER BY id").all(nodeId) as Array<{ id: string }>).map((r) => r.id);
-  const snapshotWith = (rigId: string) => snapshotCapture.captureSnapshot(rigId, "manual").id;
+  const snapshotWith = (rigId: string) => snapshotCapture.captureSnapshot(mintRigId(rigId), "manual").id;
 
   it("Q2 rig seat launch --fresh --startup-from snapshot:<id>: replays that snapshot's copy, saves it, reports it", async () => {
     const seat = await launchRig({ record: false });

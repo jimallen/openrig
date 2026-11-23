@@ -24,6 +24,7 @@ import { buildRestorePlanPreview, collectPreviewSessionRows } from "../src/domai
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { deriveRehydrateOccupantsByNode } from "../src/domain/active-occupant.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -277,7 +278,7 @@ describe("SnapshotCapture", () => {
     const { RigNotFoundError } = await import("../src/domain/errors.js");
     let caught: unknown;
     try {
-      capture.captureSnapshot("nonexistent", "manual");
+      capture.captureSnapshot(mintRigId("nonexistent"), "manual");
     } catch (err) {
       caught = err;
     }

@@ -1,4 +1,5 @@
 import type { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 // OF-221: who is a rig's Chief of Staff? No such resolver existed; `defaultResolveOrchestrator` answers a different question (who orchestrates THIS seat).
 // Pure: a database in, an answer out. No adapter, infrastructure or queue import.
 //
@@ -34,7 +35,7 @@ export type RigChiefOfStaff =
 
 interface NodeRef { id: string; logical_id: LogicalId }
 
-export function rigChiefOfStaff(db: TopologyDb, rigId: string): RigChiefOfStaff {
+export function rigChiefOfStaff(db: TopologyDb, rigId: RigId): RigChiefOfStaff {
   const rig = db.prepare("SELECT archived_at FROM rigs WHERE id = ?").get(rigId) as { archived_at: string | null } | undefined;
   if (!rig) return { ok: false, reason: "no_rig" };
   if (rig.archived_at !== null) return { ok: false, reason: "rig_archived" };

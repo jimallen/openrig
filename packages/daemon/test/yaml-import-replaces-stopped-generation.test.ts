@@ -105,7 +105,8 @@ describe("#141 explicit YAML import over a stopped same-name generation", () => 
     const result = await f.inst.instantiate(f.yaml, RIG_ROOT);
 
     expect(result.ok).toBe(true);
-    const newId = result.ok ? result.result.rigId : "";
+    if (!result.ok) throw new Error(`instantiate failed: ${result.code}`);
+    const newId = result.result.rigId;
     expect(f.archivedAt(oldId)).not.toBeNull();
     expect(f.archivedAt(newId)).toBeNull();
     expect(f.rigRepo.getRig(oldId)!.nodes).toHaveLength(1); // old records kept, addressable by ID

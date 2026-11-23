@@ -13,6 +13,7 @@ import {
   type PostRestartDeps,
   type PostRestartOutcome,
 } from "./post-restart-notifier.js";
+import { RigId, rigId as mintRigId } from "./rig-id.js";
 
 export interface PostRestartWiringOptions {
   db: Database.Database;
@@ -71,7 +72,7 @@ export function wirePostRestartPrompt(o: PostRestartWiringOptions): PostRestartW
     ...o.timing,
   });
 
-  const run = (event: { seq: number; rigId: string; result: RestoreResult; createdAt: string; pumpOnly?: boolean }): Promise<PostRestartOutcome[]> =>
+  const run = (event: { seq: number; rigId: RigId; result: RestoreResult; createdAt: string; pumpOnly?: boolean }): Promise<PostRestartOutcome[]> =>
     notifier.onRestoreCompleted({ ...event, createdAt: sqliteUtcToIso(event.createdAt) });
 
   o.eventBus.subscribe((event: PersistedEvent) => {
@@ -88,7 +89,7 @@ export function wirePostRestartPrompt(o: PostRestartWiringOptions): PostRestartW
     rederiveFromLog: async () => {
       const rows = db
         .prepare("SELECT seq, rig_id AS rigId, payload, created_at AS createdAt FROM events WHERE type = 'restore.completed' ORDER BY seq DESC LIMIT 200")
-        .all() as Array<{ seq: number; rigId: string | null; payload: string; createdAt: string }>;
+        .all() as Array<{ seq: number; rigId: RigId | null; payload: string; createdAt: string }>;
       // The window is the ungated loop's. A seat the pump serves has none, so a restore past it is still handled for such a seat (its id is fixed, so
       // a row that exists ends the call), and not for the others. Without this a daemon down across the restore for over 30 minutes never told the seat.
       const open = rows.filter((r) => r.rigId);
@@ -96,7 +97,7 @@ export function wirePostRestartPrompt(o: PostRestartWiringOptions): PostRestartW
         try {
           const payload = JSON.parse(r.payload) as { result?: RestoreResult };
           if (!payload.result || !Array.isArray(payload.result.nodes)) return [];
-          return await run({ seq: r.seq, rigId: r.rigId as string, result: payload.result, createdAt: r.createdAt, pumpOnly: !(nowMs() - Date.parse(sqliteUtcToIso(r.createdAt)) < windowMs) });
+          return await run({ seq: r.seq, rigId: mintRigId(r.rigId as string), result: payload.result, createdAt: r.createdAt, pumpOnly: !(nowMs() - Date.parse(sqliteUtcToIso(r.createdAt)) < windowMs) });
         } catch (err) {
           o.log(`[post-restart] restore.completed seq ${r.seq} not re-derived: ${err instanceof Error ? err.message : String(err)}`);
           return [];

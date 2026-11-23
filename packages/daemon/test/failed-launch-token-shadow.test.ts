@@ -12,6 +12,7 @@ import { buildRestorePlanPreview, collectPreviewSessionRows } from "../src/domai
 import { resolveActiveOccupantRow, resolveActiveSnapshotSession } from "../src/domain/active-occupant.js";
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // OF-30. A harness launch that FAILED (Codex profile preflight) wrote a new sessions row with startup_status
 // 'failed' and no resume token. The earlier rows (exited, startup ready) still held a valid codex_id token, but
@@ -64,9 +65,9 @@ describe("a launch that failed before ready does not hide its predecessor's resu
   }
 
   function livePlan(rigId: string) {
-    const rig = rigRepo.getRig(rigId)!;
+    const rig = rigRepo.getRig(mintRigId(rigId))!;
     // The call shape every production caller uses (rigs.ts, up.ts, startup.ts): the recorded fresh-occupant relation rides along.
-    return buildRestorePlanPreview(rig, null, collectPreviewSessionRows(db, rig, null), undefined, Date.now(), readFreshOccupantRelations(db, rigId)).nodes[0]!;
+    return buildRestorePlanPreview(rig, null, collectPreviewSessionRows(db, rig, null), undefined, Date.now(), readFreshOccupantRelations(db, mintRigId(rigId))).nodes[0]!;
   }
 
   it.each(["detached", "running"] as const)("live plan resumes the predecessor's token behind a %s failed launch", (status) => {

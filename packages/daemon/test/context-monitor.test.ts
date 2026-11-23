@@ -17,6 +17,7 @@ import type { ReadinessResult } from "../src/domain/runtime-adapter.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 /** The provisioner ContextMonitor takes as its third parameter: the slots the spies below fill. */
 type ContextProvisioner = NonNullable<ConstructorParameters<typeof ContextMonitor>[2]>;
 
@@ -311,11 +312,11 @@ describe("ContextMonitor", () => {
     const rigId = (db.prepare("SELECT rig_id FROM nodes WHERE id = ?").get(codexNode.id) as { rig_id: string }).rig_id;
     const samples = new UsageSamplesStore(db);
     const nativeMonitor = new ContextMonitor(db, store, undefined, undefined, undefined, samples);
-    rigRepo.archiveRig(rigId);
+    rigRepo.archiveRig(mintRigId(rigId));
     await nativeMonitor.pollOnce();
     expect(db.prepare("SELECT COUNT(*) AS n FROM context_usage WHERE node_id = ?").get(codexNode.id)).toEqual({ n: 0 });
     expect(db.prepare("SELECT COUNT(*) AS n FROM usage_samples WHERE node_id = ?").get(codexNode.id)).toEqual({ n: 0 });
-    rigRepo.unarchiveRig(rigId);
+    rigRepo.unarchiveRig(mintRigId(rigId));
     await nativeMonitor.pollOnce();
     expect(store.getForNode(codexNode.id, sessionName).availability).toBe("known");
     expect(db.prepare("SELECT COUNT(*) AS n FROM usage_samples WHERE node_id = ?").get(codexNode.id)).toEqual({ n: 1 });

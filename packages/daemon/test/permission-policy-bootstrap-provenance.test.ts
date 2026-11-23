@@ -8,6 +8,7 @@ import type {
   RuntimeAdapter,
 } from "../src/domain/runtime-adapter.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const AGENT_YAML = `name: impl
 version: "1.0.0"
@@ -137,7 +138,7 @@ describe("R2 bootstrap provenance fault probe", () => {
       expect(bindings[0]!.launchPosture, "member override (locked) controls the live launch").toBe("floor");
       const node = db.prepare("SELECT id, rig_id FROM nodes WHERE logical_id = 'dev.impl'").get() as { id: string; rig_id: string };
       expect(setup.rigRepo.getNodePolicyProvenance(node.id)).toMatchObject({ origin: "builtin", launchPosture: "floor" });
-      expect(setup.rigRepo.getRigPolicyProvenance(node.rig_id)).toMatchObject({ origin: "builtin", launchPosture: "full_bypass" });
+      expect(setup.rigRepo.getRigPolicyProvenance(mintRigId(node.rig_id))).toMatchObject({ origin: "builtin", launchPosture: "full_bypass" });
     } finally {
       db.close();
     }

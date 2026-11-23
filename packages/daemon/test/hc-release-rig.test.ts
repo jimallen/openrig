@@ -20,6 +20,7 @@ import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { TmuxAdapter, type SessionProbe, type TmuxPane, type TmuxResult } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 function refuse(): never { throw new Error("hc stand-in: no exec"); }
 
@@ -89,7 +90,7 @@ describe("rig release of a seat that reconcile-session claimed on an hc host (W3
     const { rigId, nodeId } = await claimedSeat(host);
     host.options.length = 0; // what the reconciler set on the way in is not what release is asked about
 
-    const out = await lifecycle(host).releaseRig(rigId);
+    const out = await lifecycle(host).releaseRig(mintRigId(rigId));
 
     expect(out).toMatchObject({ ok: true, status: "ok", deleted: false });
     expect(out.ok && out.released.map((r) => r.sessionName)).toEqual([SESSION]);
@@ -103,7 +104,7 @@ describe("rig release of a seat that reconcile-session claimed on an hc host (W3
     const host = new HcHostStandIn({ ok: false, code: "transport_unavailable", message: "hc core unavailable" });
     const { rigId, nodeId } = await claimedSeat(host);
 
-    const out = await lifecycle(host).releaseRig(rigId);
+    const out = await lifecycle(host).releaseRig(mintRigId(rigId));
 
     expect(out).toMatchObject({ ok: true, status: "ok" });
     expect(latestSession(nodeId).status).toBe("detached");

@@ -3,6 +3,7 @@ import type { RigRepository } from "./rig-repository.js";
 import type { EventBus } from "./event-bus.js";
 import type { PersistedEvent } from "./types.js";
 import { VALID_EDGE_KINDS } from "./rigspec-schema.js";
+import type { RigId } from "./rig-id.js";
 
 /** Only these edge kinds constrain launch order (restore plan). */
 export const LAUNCH_DEPENDENCY_KINDS = new Set(["delegates_to", "spawned_by"]);
@@ -27,14 +28,14 @@ export type AddRigEdgeResult =
 export class RigEdgeService {
   constructor(private readonly deps: { db: Database.Database; rigRepo: RigRepository; eventBus: EventBus }) {}
 
-  list(rigId: string): { ok: true; edges: RigEdgeView[] } | { ok: false; code: "rig_not_found"; message: string } {
+  list(rigId: RigId): { ok: true; edges: RigEdgeView[] } | { ok: false; code: "rig_not_found"; message: string } {
     const rig = this.deps.rigRepo.getRig(rigId);
     if (!rig) return { ok: false, code: "rig_not_found", message: `Rig '${rigId}' not found.` };
     const logical = new Map(rig.nodes.map((n) => [n.id, n.logicalId]));
     return { ok: true, edges: rig.edges.map((e) => ({ id: e.id, from: logical.get(e.sourceId) ?? e.sourceId, to: logical.get(e.targetId) ?? e.targetId, kind: e.kind })) };
   }
 
-  add(input: { rigId: string; from: unknown; to: unknown; kind: unknown; reason?: string | null; operator?: string | null }): AddRigEdgeResult {
+  add(input: { rigId: RigId; from: unknown; to: unknown; kind: unknown; reason?: string | null; operator?: string | null }): AddRigEdgeResult {
     const { from, to, kind } = input;
     if (typeof from !== "string" || typeof to !== "string" || typeof kind !== "string" || !from.trim() || !to.trim() || !kind.trim()) {
       return { ok: false, code: "validation_failed", message: "from, to and kind are required non-empty strings." };

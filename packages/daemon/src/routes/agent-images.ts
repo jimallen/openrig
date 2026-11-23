@@ -27,6 +27,7 @@ import { discoverResumeToken } from "../domain/agent-images/resume-token-discove
 import { convergeOp } from "../domain/topology-converge.js";
 import type { PodRigInstantiator } from "../domain/rigspec-instantiator.js";
 import { AgentImageError, type AgentImageEntry } from "../domain/agent-images/agent-image-types.js";
+import type { RigId } from "../domain/rig-id.js";
 
 interface PruneBody {
   dryRun?: boolean;
@@ -48,7 +49,7 @@ interface DeleteQuery {
 
 interface ForkBody {
   sourceSession?: string;
-  rigId?: string;
+  rigId?: RigId;
   pod?: string;
   /** New member id for the forked successor. */
   member?: string;

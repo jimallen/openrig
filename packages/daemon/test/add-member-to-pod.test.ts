@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import type { ExpansionRequest } from "../src/domain/types.js";
 import { expectCode } from "./helpers/expect-code.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // OPR.0.3.3.24 Chunk 2 — add_member converge op.
 // Focused daemon coverage for PodRigInstantiator.addMemberToPod: the happy path
@@ -146,7 +147,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
   });
 
   it("returns rig_not_found for an unknown rig", async () => {
-    const result = await setup.podInstantiator.addMemberToPod("nonexistent", "infra", terminalMember("x"), ".");
+    const result = await setup.podInstantiator.addMemberToPod(mintRigId("nonexistent"), "infra", terminalMember("x"), ".");
 
     expect(result.ok).toBe(false);
     if (result.ok) return;

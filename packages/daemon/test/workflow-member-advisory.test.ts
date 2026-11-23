@@ -22,6 +22,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { PodRepository } from "../src/domain/pod-repository.js";
 import { rigMemberExists } from "../src/domain/workflow-role-context.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // OPR.0.4.6.FAC3 C2 — the FR-5 member-exists instantiate ADVISORY
 // (plan v1.1 §3 C2; PRD FR-5 ACs + BR-2). The engine bit (B) of the
@@ -244,8 +245,8 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
     opts: { role?: string; runtime?: string; sessionStatus?: string | null } = {},
   ): string {
     const podRec =
-      podRepo.getPodByNamespace(rigId, pod) ?? podRepo.createPod(rigId, pod, pod);
-    const node = rigRepo.addNode(rigId, mintLogicalId(`${pod}.${member}`), {
+      podRepo.getPodByNamespace(mintRigId(rigId), pod) ?? podRepo.createPod(mintRigId(rigId), pod, pod);
+    const node = rigRepo.addNode(mintRigId(rigId), mintLogicalId(`${pod}.${member}`), {
       role: opts.role,
       runtime: opts.runtime ?? "claude-code",
       cwd: "/tmp",

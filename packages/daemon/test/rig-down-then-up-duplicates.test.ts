@@ -20,6 +20,7 @@ import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const SEAT = "dev.impl";
 const ADOPTED = "dev-adopted@team";
@@ -45,11 +46,11 @@ describe("rig up --existing after rig down, for a seat with more than one live r
   }
   /** `rig down`, then the restore `rig up --existing` runs (routes/up.ts selection). */
   async function downThenUp(rigId: string) {
-    const down = await new RigTeardownOrchestrator({ db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db) }).teardown(rigId);
+    const down = await new RigTeardownOrchestrator({ db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db) }).teardown(mintRigId(rigId));
     const afterDown = new Map((h.db.prepare("SELECT id, status, intentionally_stopped AS stopped FROM sessions").all() as Array<{ id: string; status: string; stopped: number }>).map((r) => [r.id, { status: r.status, stopped: r.stopped }]));
-    const rig = h.rigRepo.getRig(rigId)!;
+    const rig = h.rigRepo.getRig(mintRigId(rigId))!;
     const downSnap = h.snapshotRepo.getSnapshot(down.snapshotId!)!;
-    const from = snapshotMatchesCurrentOccupants(h.db, rig, downSnap) ? down.snapshotId! : (h.snapshotCapture.captureSnapshot(rigId, "auto-rehydrate") as { id: string }).id;
+    const from = snapshotMatchesCurrentOccupants(h.db, rig, downSnap) ? down.snapshotId! : (h.snapshotCapture.captureSnapshot(mintRigId(rigId), "auto-rehydrate") as { id: string }).id;
     const up: any = await h.restore.restore(from, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
     return { down, up, afterDown, node: up.result?.nodes.find((n: { logicalId: string }) => n.logicalId === SEAT) };
   }

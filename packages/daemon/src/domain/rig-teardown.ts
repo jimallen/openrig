@@ -13,13 +13,14 @@ import { removeManagedBlocksFromFile, DEFAULT_CLAUDE_MANAGED_BLOCK_FILE } from "
 import { stopTranscriptRotation } from "./transcript-rotation.js";
 import { findOtherSessionOwner } from "./session-owner.js";
 import type { SimulatorLifecycle } from "./simulator-lifecycle.js";
+import type { RigId } from "./rig-id.js";
 import { type SeatDelivery, type SessionLifecycle } from "./seat-terminal.js";
 
 /** What this file needs of a seat's terminal: SeatDelivery, SessionLifecycle (domain/seat-terminal.ts). */
 type SeatTerminal = SeatDelivery & SessionLifecycle;
 
 export interface TeardownResult {
-  rigId: string;
+  rigId: RigId;
   sessionsKilled: number;
   snapshotId: string | null;
   deleted: boolean;
@@ -67,7 +68,7 @@ interface LatestNodeSession {
 
 /** The state one teardown carries from the pre-snapshot duplicate pass into the kill loop. */
 interface TeardownRun {
-  rigId: string;
+  rigId: RigId;
   archived: boolean;
   /** `rig down --delete`: the rig's rows are deleted afterwards, so advice cannot name a row to release. */
   deleting: boolean;
@@ -101,7 +102,7 @@ export class RigTeardownOrchestrator {
     this.deps = deps;
   }
 
-  async teardown(rigId: string, opts?: TeardownOptions): Promise<TeardownResult> {
+  async teardown(rigId: RigId, opts?: TeardownOptions): Promise<TeardownResult> {
     // 1. Validate rig
     const rig = this.deps.rigRepo.getRig(rigId);
     if (!rig) throw new RigNotFoundError(rigId);
@@ -351,7 +352,7 @@ export class RigTeardownOrchestrator {
 
   /** An explicit down also covers already-detached seats, but neither a stale
    * row nor an unavailable probe proves that its session is absent. */
-  private async recordAlreadyStoppedIntent(rigId: string): Promise<void> {
+  private async recordAlreadyStoppedIntent(rigId: RigId): Promise<void> {
     const probe = this.deps.tmuxAdapter.probeSession;
     if (!probe) return;
     const eligible = this.db.prepare(`
@@ -381,7 +382,7 @@ export class RigTeardownOrchestrator {
   }
 
   /** Atomically delete rig + persist rig.deleted event */
-  private atomicDelete(rigId: string): void {
+  private atomicDelete(rigId: RigId): void {
     deleteRigRecord({ transitions: rigRecordTransitions({ unitOfWork: this.db, eventBus: this.deps.eventBus, rigRepo: this.deps.rigRepo }),
       broadcast: broadcastOver(this.deps.eventBus), ...(this.deps.simulatorLifecycle ? { simulators: this.deps.simulatorLifecycle } : {}) }, rigId);
   }
@@ -389,16 +390,16 @@ export class RigTeardownOrchestrator {
   /** Get latest session per node, filtered to live statuses.
    *  OPR.0.4.3.20 FR-4 — delegates to the shared SessionRegistry method so the
    *  teardown pre-down path and the periodic/manual snapshot refresh share ONE query. */
-  private getLatestLiveSessions(rigId: string): LatestNodeSession[] {
+  private getLatestLiveSessions(rigId: RigId): LatestNodeSession[] {
     return this.deps.sessionRegistry.getLatestLiveSessions(rigId);
   }
 
-  private liveGuidanceTargets(rigId: string): Set<string> {
+  private liveGuidanceTargets(rigId: RigId): Set<string> {
     const rows = this.db.prepare(`
       SELECT n.rig_id, n.runtime, n.cwd FROM nodes n
       JOIN rigs r ON r.id = n.rig_id
       WHERE r.archived_at IS NULL AND r.id <> ? AND n.cwd IS NOT NULL
-    `).all(rigId) as Array<{ rig_id: string; runtime: string | null; cwd: string }>;
+    `).all(rigId) as Array<{ rig_id: RigId; runtime: string | null; cwd: string }>;
     const targets = new Set<string>();
     for (const row of rows) {
       const target = this.guidanceTargetPath(row.rig_id, row.runtime, row.cwd);
@@ -413,7 +414,7 @@ export class RigTeardownOrchestrator {
     return targets;
   }
 
-  private cleanupManagedGuidanceFiles(rigId: string, liveGuidanceTargets: ReadonlySet<string>): void {
+  private cleanupManagedGuidanceFiles(rigId: RigId, liveGuidanceTargets: ReadonlySet<string>): void {
     const rows = this.db.prepare(`
       SELECT DISTINCT runtime, cwd
       FROM nodes
@@ -424,7 +425,7 @@ export class RigTeardownOrchestrator {
     }
   }
 
-  private guidanceTargetPath(rigId: string, runtime: string | null, cwd: string | null): string | null {
+  private guidanceTargetPath(rigId: RigId, runtime: string | null, cwd: string | null): string | null {
     if (!runtime || !cwd) {
       return null;
     }
@@ -451,7 +452,7 @@ export class RigTeardownOrchestrator {
     }
   }
 
-  private cleanupManagedGuidanceFileForNode(rigId: string, runtime: string | null, cwd: string | null, liveGuidanceTargets: ReadonlySet<string>): void {
+  private cleanupManagedGuidanceFileForNode(rigId: RigId, runtime: string | null, cwd: string | null, liveGuidanceTargets: ReadonlySet<string>): void {
     const targetPath = this.guidanceTargetPath(rigId, runtime, cwd);
     if (!targetPath) {
       return;

@@ -11,13 +11,14 @@ import { archiveWhereClause, type RigArchiveFilter } from "./rig-repository.js";
 import type { SeatActivityService } from "./seat-activity-service.js";
 import type { AgentActivityStore } from "./agent-activity-store.js";
 import type { ArbitratedSeatState, EvidenceRungId } from "./activity-taxonomy.js";
+import type { RigId } from "./rig-id.js";
 
 /** The rungs that can answer the needs-input signal (the ones `arbitrate` consults,
  *  chrome > self-report while live > hooks; workspaces-bode). Sampling carries no needs-input evidence. */
 const NEEDS_INPUT_RUNGS: readonly EvidenceRungId[] = ["needs-input-chrome", "self-report", "lifecycle-hooks"];
 
 export interface PsEntry {
-  rigId: string;
+  rigId: RigId;
   name: string;
   /**
    * Alias of `name`. Always populated and always equal to `name`.
@@ -268,7 +269,7 @@ export class PsProjectionService {
       ${where}
       ORDER BY r.name
     `).all() as Array<{
-      rig_id: string;
+      rig_id: RigId;
       name: string;
       archived_at: string | null;
       node_count: number;

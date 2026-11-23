@@ -35,6 +35,7 @@ import { messageId } from "./seat-messaging/ports.js";
 import { blockingChecks, describeHeld, RELAUNCH_CHECK_NAMES, type OccupantReplacementChecks, type RelaunchCheckName, type RelaunchChecks } from "./relaunch-checks.js";
 import type { SettingsReader } from "./user-settings/settings-store.js";
 import type { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 
 /**
  * How long a handover waits for the gate to record its packet. Under the pump's pause recheck on purpose: a typed attempt from the pump's
@@ -875,7 +876,7 @@ export class SeatHandoverService {
    * nothing + a redacted skip event. NEVER throws, never logs the token.
    */
   private async captureDiscoveredResumeToken(input: {
-    rigId: string; nodeId: string; sessionId: string; sessionName: string; runtime: string | null;
+    rigId: RigId; nodeId: string; sessionId: string; sessionName: string; runtime: string | null;
   }): Promise<void> {
     try {
       const derived = await deriveResumeToken(
@@ -909,7 +910,7 @@ export class SeatHandoverService {
   }
 
   private emitCaptureSkip(
-    input: { rigId: string; nodeId: string; sessionId: string; sessionName: string },
+    input: { rigId: RigId; nodeId: string; sessionId: string; sessionName: string },
     runtime: string,
     reason: "missing_sidecar" | "parse_error" | "probe_timeout" | "invalid_token" | "stale_sidecar" | "process_table_unavailable",
   ): void {

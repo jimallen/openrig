@@ -1,6 +1,7 @@
 import type { PodRigInstantiator, AddMemberOutcome } from "./rigspec-instantiator.js";
 import type { SessionReconciler, ReconcileSessionOutcome } from "./session-reconciler.js";
 import { LogicalId, qualifyLogicalId } from "./logical-id.js";
+import { RigId, rigId as mintRigId } from "./rig-id.js";
 
 /**
  * Topology-mutation converge spine (OPR.0.3.3.24, AC-6 scaffold).
@@ -29,7 +30,7 @@ export type TopologyOp =
   // An imperative REPAIR op: not derivable from a declarative membership diff
   // (the node already exists; only the live-binding projection is stale), so
   // diffTopology does not classify it — convergeOp applies it directly.
-  | { kind: "reconcile_session"; sessionName: string; rigId?: string; logicalId?: LogicalId }
+  | { kind: "reconcile_session"; sessionName: string; rigId?: RigId; logicalId?: LogicalId }
   | { kind: "remove_member"; logicalId: LogicalId }
   | { kind: "move_member"; logicalId: LogicalId; toPod: string }
   | { kind: "fork_member"; logicalId: LogicalId; toMember: string }
@@ -133,7 +134,7 @@ export async function convergeOp(
 ): Promise<ConvergeResult> {
   switch (op.kind) {
     case "add_member": {
-      const outcome = await deps.instantiator.addMemberToPod(rigId, op.pod, op.member, rigRoot, {
+      const outcome = await deps.instantiator.addMemberToPod(mintRigId(rigId), op.pod, op.member, rigRoot, {
         cwdOverride: opts?.cwdOverride,
         edges: op.edges,
         ...(op.cultureFile !== undefined ? { cultureFile: op.cultureFile } : {}),

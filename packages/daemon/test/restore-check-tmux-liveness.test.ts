@@ -17,6 +17,7 @@ import type { SessionRegistry } from "../src/domain/session-registry.js";
 import type { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 type Probe = "present" | "absent" | "throw" | "hang";
 
@@ -396,7 +397,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     ["records no spec source", null, ["records no spec source, so a seat started fresh replays the startup files saved at its last successful launch"], ["re-reads"]],
   ] as const)("per-seat fresh advice for a rig that %s", async (_label, source, present, absent) => {
     const { app, rigName, rigId } = build(tmuxWith({ "up@partly": "present", "down@partly": "absent" }).adapter);
-    if (source) rigRepo.setRigSpecSource(rigId, source);
+    if (source) rigRepo.setRigSpecSource(mintRigId(rigId), source);
     const reason = (await restoreCheck(app, rigName)).recovery.blocked[0].reason as string;
     expect(reason).toContain(`rig seat launch 'down@partly' --fresh --reason "<why>"`);
     for (const text of present) expect(reason).toContain(text);
@@ -409,7 +410,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     ["records no spec source", null, "Seats it starts fresh (not resumed) come back on the startup files saved at their last successful launch; this rig records no spec source to re-read."],
   ] as const)("rig up --existing advice for a rig that %s says where its fresh seats' startup files come from", async (_label, source, text) => {
     const { app, rigName, rigId } = build(tmuxWith({ "up@partly": "absent", "down@partly": "absent" }).adapter, { up: "exited", down: "exited" });
-    if (source) rigRepo.setRigSpecSource(rigId, source);
+    if (source) rigRepo.setRigSpecSource(mintRigId(rigId), source);
     const action = (await restoreCheck(app, rigName)).recovery.actions[0] as { command: string; reason: string };
     expect(action.command).toBe("rig up --existing partly");
     expect(action.reason).toContain(text);
@@ -422,13 +423,13 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     ["has no saved context (the snapshot's copy is what it replays)", false, "red"],
   ] as const)("restore-preconditions for a fresh seat whose snapshot copy names a missing file, when the seat %s", async (_label, saved, status) => {
     const { app, rigName, rigId } = build(tmuxWith({ "up@partly": "absent", "down@partly": "absent" }).adapter, { up: "exited", down: "exited" });
-    const down = rigRepo.getRig(rigId)!.nodes.find((n) => n.logicalId === "down")!;
+    const down = rigRepo.getRig(mintRigId(rigId))!.nodes.find((n) => n.logicalId === "down")!;
     db.prepare("UPDATE sessions SET restore_policy = 'relaunch_fresh' WHERE node_id = ?").run(down.id);
     if (!saved) db.prepare("DELETE FROM node_startup_context WHERE node_id = ?").run(down.id);
-    const full = rigRepo.getRig(rigId)!;
-    const sessions = sessionRegistry.getSessionsForRig(rigId);
+    const full = rigRepo.getRig(mintRigId(rigId))!;
+    const sessions = sessionRegistry.getSessionsForRig(mintRigId(rigId));
     const missing = "/tmp/of32-gone-release/role.md";
-    snapshotRepo.createSnapshot(rigId, "auto-pre-down", {
+    snapshotRepo.createSnapshot(mintRigId(rigId), "auto-pre-down", {
       rig: full.rig, nodes: full.nodes, edges: full.edges, sessions, checkpoints: {},
       activeSessionIdByNode: Object.fromEntries(sessions.map((s) => [s.nodeId, s.id])),
       nodeStartupContext: { [down.id]: { projectionEntries: [], runtime: "terminal", startupActions: [], resolvedStartupFiles: [
@@ -444,15 +445,15 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
   // checks that setup (here: it names a file that is gone, while the snapshot's copy names none) as restore does.
   it("restore-preconditions checks a fresh seat's own saved setup, which it replays, not the snapshot's copy", async () => {
     const { app, rigName, rigId } = build(tmuxWith({ "up@partly": "absent", "down@partly": "absent" }).adapter, { up: "exited", down: "exited" });
-    const down = rigRepo.getRig(rigId)!.nodes.find((n) => n.logicalId === "down")!;
+    const down = rigRepo.getRig(mintRigId(rigId))!.nodes.find((n) => n.logicalId === "down")!;
     db.prepare("UPDATE sessions SET restore_policy = 'relaunch_fresh' WHERE node_id = ?").run(down.id);
     const missing = "/tmp/of32-gone-release/saved-role.md";
     db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run(JSON.stringify([
       { path: "saved-role.md", absolutePath: missing, ownerRoot: "/tmp/of32-gone-release", deliveryHint: "guidance_merge", required: true, appliesOn: ["fresh_start", "restore"] },
     ]), down.id);
-    const full = rigRepo.getRig(rigId)!;
-    const sessions = sessionRegistry.getSessionsForRig(rigId);
-    snapshotRepo.createSnapshot(rigId, "auto-pre-down", {
+    const full = rigRepo.getRig(mintRigId(rigId))!;
+    const sessions = sessionRegistry.getSessionsForRig(mintRigId(rigId));
+    snapshotRepo.createSnapshot(mintRigId(rigId), "auto-pre-down", {
       rig: full.rig, nodes: full.nodes, edges: full.edges, sessions, checkpoints: {},
       activeSessionIdByNode: Object.fromEntries(sessions.map((s) => [s.nodeId, s.id])),
       nodeStartupContext: { [down.id]: { projectionEntries: [], runtime: "terminal", startupActions: [], resolvedStartupFiles: [] } },
@@ -466,14 +467,14 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
   // back has a new node id, so the snapshot's node id names nothing. The prediction must look the seat up the same way.
   it("restore-preconditions finds a regrown seat's saved context by its current node, as restore does", async () => {
     const { app, rigName, rigId } = build(tmuxWith({ "up@partly": "absent", "down@partly": "absent" }).adapter, { up: "exited", down: "exited" });
-    const down = rigRepo.getRig(rigId)!.nodes.find((n) => n.logicalId === "down")!;
+    const down = rigRepo.getRig(mintRigId(rigId))!.nodes.find((n) => n.logicalId === "down")!;
     db.prepare("UPDATE sessions SET restore_policy = 'relaunch_fresh' WHERE node_id = ?").run(down.id);
-    const full = rigRepo.getRig(rigId)!;
+    const full = rigRepo.getRig(mintRigId(rigId))!;
     const oldId = "snapshot-era-node-id";
     const swap = (id: string) => (id === down.id ? oldId : id);
-    const sessions = sessionRegistry.getSessionsForRig(rigId).map((s) => ({ ...s, nodeId: swap(s.nodeId) }));
+    const sessions = sessionRegistry.getSessionsForRig(mintRigId(rigId)).map((s) => ({ ...s, nodeId: swap(s.nodeId) }));
     const missing = "/tmp/of32-gone-release/role.md";
-    snapshotRepo.createSnapshot(rigId, "auto-pre-down", {
+    snapshotRepo.createSnapshot(mintRigId(rigId), "auto-pre-down", {
       rig: full.rig, nodes: full.nodes.map((n) => ({ ...n, id: swap(n.id) })), edges: full.edges, sessions, checkpoints: {},
       activeSessionIdByNode: Object.fromEntries(sessions.map((s) => [s.nodeId, s.id])),
       nodeStartupContext: { [oldId]: { projectionEntries: [], runtime: "terminal", startupActions: [], resolvedStartupFiles: [

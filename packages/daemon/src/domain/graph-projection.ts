@@ -1,5 +1,6 @@
 import type { RigWithRelations, Session, Binding, Pod, AgentActivity, SeatIdentityVerdict } from "./types.js";
 import type { QitemId } from "./qitem-id.js";
+import type { RigId } from "./rig-id.js";
 
 export interface RigGraphInput extends RigWithRelations {
   sessions: Session[];
@@ -16,7 +17,7 @@ interface RFNodeData {
   logicalId: string;
   podLabel?: string | null;
   podNamespace?: string | null;
-  rigId: string;
+  rigId: RigId;
   role: string | null;
   runtime: string | null;
   model: string | null;

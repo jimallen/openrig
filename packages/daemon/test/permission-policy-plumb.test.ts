@@ -15,6 +15,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { resolvePermissionPolicyAttachment } from "../src/domain/permission-policy/policy-ref.js";
 import { claudePostureFlag, codexPostureArg, piTrust } from "../src/adapters/yolo-mode.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const RIG_ROOT = existingRigRoot("policy-rig");
 const CUSTOM_POLICY = `---
@@ -77,7 +78,7 @@ describe("Seam B R6 — full-thread plumb (materialize → columns → export)",
     const rigId = (outcome as { ok: true; result: { rigId: string } }).result.rigId;
 
     // rig row carries the rig ref
-    expect(setup.rigRepo.getRigPermissionPolicy(rigId)).toBe("builtin:yolo");
+    expect(setup.rigRepo.getRigPermissionPolicy(mintRigId(rigId))).toBe("builtin:yolo");
     // member's OWN ref on its node column; ref-less pod-mate NULL (rig ref lives on the rig)
     const refOf = (lid: string) => (db.prepare("SELECT permission_policy FROM nodes WHERE logical_id = ?").get(lid) as { permission_policy: string | null }).permission_policy;
     expect(refOf("dev.impl")).toBe("builtin:locked");
@@ -98,7 +99,7 @@ describe("Seam B R6 — full-thread plumb (materialize → columns → export)",
     expect(outcome.ok).toBe(true);
     const rigId = (outcome as { ok: true; result: { rigId: string } }).result.rigId;
 
-    const exported = setup.rigSpecExporter.exportRig(rigId) as import("../src/domain/types.js").RigSpec;
+    const exported = setup.rigSpecExporter.exportRig(mintRigId(rigId)) as import("../src/domain/types.js").RigSpec;
     expect(exported.permissionPolicy).toBe("builtin:standard");
     expect(exported.pods[0]!.members[0]!.permissionPolicy).toBe("policies/operator-full.md");
   });

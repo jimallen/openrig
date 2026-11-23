@@ -23,6 +23,7 @@ import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import type { SeatIdentityVerdict } from "../src/domain/types.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -135,7 +136,7 @@ describe("WhoamiService", () => {
     // peer whose binding still names an exited session all carry a session NAME. Handing that name to
     // `rig send` / `rig capture` as a ready example points the agent at a seat that cannot answer.
     function seedPeer(logicalId: string, rigId: string, rows: Array<{ name: string; status: string }>, bindTmux?: string) {
-      const node = rigRepo.addNode(rigId, mintLogicalId(logicalId), { role: "worker", runtime: "claude-code", podId: "pod-dev" });
+      const node = rigRepo.addNode(mintRigId(rigId), mintLogicalId(logicalId), { role: "worker", runtime: "claude-code", podId: "pod-dev" });
       for (const row of rows) {
         const sess = sessionRegistry.registerSession(node.id, row.name);
         sessionRegistry.updateStatus(sess.id, row.status);

@@ -11,6 +11,7 @@ import {
 } from "./helpers/test-app.js";
 import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const INVALID_BUT_READABLE_CONFIG = `---
 source: custom
@@ -109,7 +110,7 @@ describe("review50-r2 independent Seam-B adversarial branches", () => {
       expect(materialized.ok).toBe(true);
       const rigId = (materialized as { ok: true; result: { rigId: string } }).result.rigId;
       const added = await setup.podInstantiator.addMemberToPod(
-        rigId,
+        mintRigId(rigId),
         "dev",
         {
           id: "late",
@@ -162,7 +163,7 @@ describe("review50-r2 independent Seam-B adversarial branches", () => {
       expect(materialized.ok).toBe(true);
       const rigId = (materialized as { ok: true; result: { rigId: string } }).result.rigId;
       const expanded = await setup.rigExpansionService.expand({
-        rigId,
+        rigId: mintRigId(rigId),
         rigRoot: existingRigRoot("different-operation-root"),
         pod: {
           id: "later",

@@ -3,6 +3,7 @@ import { composeRigStatus, type SeatLifecycleInput } from "../src/domain/rig-sta
 import type { RestorePlanPreview, RestorePlanPreviewNode } from "../src/domain/restore-plan-preview.js";
 import type { RecoveryPlan } from "../src/domain/restore-check-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 function planNode(over: Omit<Partial<RestorePlanPreviewNode>, "logicalId"> & { logicalId: string }): RestorePlanPreviewNode {
   return {
@@ -18,7 +19,7 @@ function plan(nodes: RestorePlanPreviewNode[]): RestorePlanPreview {
   return {
     status: "plan",
     mode: "restore",
-    rigId: "rig1",
+    rigId: mintRigId("rig1"),
     rigName: "r1",
     snapshot: null,
     wouldCaptureCurrentState: true,
@@ -43,7 +44,7 @@ describe("composeRigStatus — pure fold of per-seat truths (the LOCK)", () => {
     const snapshotBefore = JSON.stringify(inputPlan.nodes);
 
     const out = composeRigStatus({
-      rigId: "rig1",
+      rigId: mintRigId("rig1"),
       rigName: "r1",
       nodes: [
         seat("a", "recoverable"),
@@ -76,7 +77,7 @@ describe("composeRigStatus — pure fold of per-seat truths (the LOCK)", () => {
 
   it("all seats running → up (composed, with a src provenance line)", () => {
     const out = composeRigStatus({
-      rigId: "rig1",
+      rigId: mintRigId("rig1"),
       rigName: "r1",
       nodes: [seat("a", "running"), seat("b", "running")],
       plan: plan([planNode({ logicalId: "a" }), planNode({ logicalId: "b" })]),
@@ -91,7 +92,7 @@ describe("composeRigStatus — pure fold of per-seat truths (the LOCK)", () => {
 
   it("mixed running + stopped → partial (recoverable)", () => {
     const out = composeRigStatus({
-      rigId: "rig1",
+      rigId: mintRigId("rig1"),
       rigName: "r1",
       nodes: [seat("a", "running"), seat("b", "detached")],
       plan: plan([planNode({ logicalId: "a" }), planNode({ logicalId: "b" })]),
@@ -102,7 +103,7 @@ describe("composeRigStatus — pure fold of per-seat truths (the LOCK)", () => {
 
   it("none running, all recoverable → down (recoverable)", () => {
     const out = composeRigStatus({
-      rigId: "rig1",
+      rigId: mintRigId("rig1"),
       rigName: "r1",
       nodes: [seat("a", "recoverable"), seat("b", "recoverable")],
       plan: plan([planNode({ logicalId: "a" }), planNode({ logicalId: "b" })]),
@@ -113,7 +114,7 @@ describe("composeRigStatus — pure fold of per-seat truths (the LOCK)", () => {
 
   it("restore-original honest: a seat with recorded source + missing token → awaiting-decision (blocked), others independently resume-original", () => {
     const out = composeRigStatus({
-      rigId: "rig1",
+      rigId: mintRigId("rig1"),
       rigName: "r1",
       nodes: [seat("a", "recoverable"), seat("b", "recoverable")],
       plan: plan([
@@ -128,7 +129,7 @@ describe("composeRigStatus — pure fold of per-seat truths (the LOCK)", () => {
 
   it("stale-but-present token is DISTINCT from missing (FR-6) and is not itself a blocker", () => {
     const out = composeRigStatus({
-      rigId: "rig1",
+      rigId: mintRigId("rig1"),
       rigName: "r1",
       nodes: [seat("a", "recoverable")],
       plan: plan([planNode({ logicalId: "a", intendedAction: "resume-original", tokenState: "stale" })]),
@@ -145,11 +146,11 @@ describe("composeRigStatus — pure fold of per-seat truths (the LOCK)", () => {
       status: "blocked",
       summary: "restore-input blockers remain",
       actions: [],
-      blocked: [{ scope: "rig", rigId: "rig1", rigName: "r1", reason: "missing canonical identity" }],
+      blocked: [{ scope: "rig", rigId: mintRigId("rig1"), rigName: "r1", reason: "missing canonical identity" }],
       unknown: [],
     };
     const out = composeRigStatus({
-      rigId: "rig1",
+      rigId: mintRigId("rig1"),
       rigName: "r1",
       nodes: [seat("a", "recoverable")],
       plan: plan([planNode({ logicalId: "a", intendedAction: "resume-original", tokenState: "present" })]),
@@ -169,7 +170,7 @@ describe("composeRigStatus — pure fold of per-seat truths (the LOCK)", () => {
       unknown: [{ scope: "host", reason: "probe error" }],
     };
     const out = composeRigStatus({
-      rigId: "rig1",
+      rigId: mintRigId("rig1"),
       rigName: "r1",
       nodes: [seat("a", "recoverable")],
       plan: plan([planNode({ logicalId: "a", intendedAction: "resume-original", tokenState: "present" })]),
@@ -182,14 +183,14 @@ describe("composeRigStatus — pure fold of per-seat truths (the LOCK)", () => {
     const nodes = [seat("k", "running", "claude-code")];
     const p = plan([planNode({ logicalId: "k" })]);
 
-    const blocked = composeRigStatus({ rigId: "rig1", rigName: "kernel", isKernel: true, nodes, plan: p, kernelState: "auth_blocked" });
+    const blocked = composeRigStatus({ rigId: mintRigId("rig1"), rigName: "kernel", isKernel: true, nodes, plan: p, kernelState: "auth_blocked" });
     expect(blocked.status).toBe("blocked");
     expect(blocked.src.some((s) => s === "kernel-status.kernel_state=auth_blocked")).toBe(true);
 
-    const up = composeRigStatus({ rigId: "rig1", rigName: "kernel", isKernel: true, nodes, plan: p, kernelState: "ready" });
+    const up = composeRigStatus({ rigId: mintRigId("rig1"), rigName: "kernel", isKernel: true, nodes, plan: p, kernelState: "ready" });
     expect(up.status).toBe("up");
 
-    const degraded = composeRigStatus({ rigId: "rig1", rigName: "kernel", isKernel: true, nodes, plan: p, kernelState: "degraded" });
+    const degraded = composeRigStatus({ rigId: mintRigId("rig1"), rigName: "kernel", isKernel: true, nodes, plan: p, kernelState: "degraded" });
     expect(degraded.status).toBe("partial");
   });
 });

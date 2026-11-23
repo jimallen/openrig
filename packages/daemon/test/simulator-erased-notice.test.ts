@@ -14,6 +14,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { BYTES_PER_GB, SimulatorLifecycle, type SimctlExec } from "../src/domain/simulator-lifecycle.js";
 import { makeSimulatorErasedNotifier, simulatorNoticeId, SIMULATOR_NOTICE_SOURCE, type NoticeQueue, type SimulatorErasedNotice } from "../src/domain/simulator-erased-notice.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const GB = BYTES_PER_GB;
 const U = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -143,10 +144,10 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
     const rigId = (db.prepare("SELECT id FROM rigs WHERE name = 'eztrack'").get() as { id: string }).id;
     const notify = makeSimulatorErasedNotifier({ db, queue: recording, log: (l) => log.push(l) });
     const device = { seat: "verify.qa", udid: U(1), name: "qa-duo-1", sizeBytes: GB };
-    await notify({ rigId, reason: "rig_deleted", at: "2026-11-04T17:30:00.000Z", devices: [device] });
-    await notify({ rigId, reason: "over_size_cap", at: "2026-11-04T17:30:00.000Z", devices: [] });
+    await notify({ rigId: mintRigId(rigId), reason: "rig_deleted", at: "2026-11-04T17:30:00.000Z", devices: [device] });
+    await notify({ rigId: mintRigId(rigId), reason: "over_size_cap", at: "2026-11-04T17:30:00.000Z", devices: [] });
     expect(created).toEqual([]);
-    await notify({ rigId, reason: "over_size_cap", at: "2026-11-04T17:30:00.000Z", devices: [device] });  // positive control: the same rig and time, with a device, is sent
+    await notify({ rigId: mintRigId(rigId), reason: "over_size_cap", at: "2026-11-04T17:30:00.000Z", devices: [device] });  // positive control: the same rig and time, with a device, is sent
     expect(created).toHaveLength(1);
   });
 
@@ -166,17 +167,17 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
   });
 
   it("the same run repeated (same rig, devices and minute) is one item: the id is derived, not minted", async () => {
-    const notice: SimulatorErasedNotice = { rigId: "r1", reason: "over_size_cap", at: "2026-11-04T17:30:12.000Z", devices: [
+    const notice: SimulatorErasedNotice = { rigId: mintRigId("r1"), reason: "over_size_cap", at: "2026-11-04T17:30:12.000Z", devices: [
       { seat: "verify.qa", udid: U(2), name: "b", sizeBytes: 1 }, { seat: "verify.qa", udid: U(1), name: "a", sizeBytes: 1 }] };
     expect(simulatorNoticeId(notice)).toBe(simulatorNoticeId({ ...notice, at: "2026-11-04T17:30:59.000Z", devices: [...notice.devices].reverse() }));
     expect(simulatorNoticeId(notice)).not.toBe(simulatorNoticeId({ ...notice, at: "2026-11-04T17:31:00.000Z" }));
-    expect(simulatorNoticeId(notice)).not.toBe(simulatorNoticeId({ ...notice, rigId: "r2" }));
+    expect(simulatorNoticeId(notice)).not.toBe(simulatorNoticeId({ ...notice, rigId: mintRigId("r2") }));
     expect(simulatorNoticeId(notice)).not.toBe(simulatorNoticeId({ ...notice, reason: "seat_removed" }));
     expect(simulatorNoticeId(notice)).not.toBe(simulatorNoticeId({ ...notice, devices: [notice.devices[0]!] }));
     eztrack();
     const notify = makeSimulatorErasedNotifier({ db, queue: recording, log: (l) => log.push(l) });
     const rigId = (db.prepare("SELECT id FROM rigs WHERE name = 'eztrack'").get() as { id: string }).id;
-    const real = { ...notice, rigId };
+    const real = { ...notice, rigId: mintRigId(rigId) };
     await notify(real); await notify(real);
     expect(items()).toHaveLength(1);
   });

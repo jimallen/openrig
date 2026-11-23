@@ -14,6 +14,7 @@ import { HealthProjectionService, type HealthDetectorObservation } from "../src/
 import type { HealthScope } from "../src/domain/health-projection.js";
 import { attentionRoutes } from "../src/routes/attention.js";
 import type { AttentionRead } from "../src/attention-surface.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // verify-sec (9cx review): count the seat-inventory builds the route makes. The wrapper passes every call through unchanged.
 const inventoryBuilds = vi.hoisted(() => ({ count: 0 }));
@@ -72,19 +73,19 @@ async function scopes(...scoped: HealthScope[]): Promise<string[]> {
 }
 
 it("a seat's health scope names the seat by its session, not by its rig and node ids", async () => {
-  expect(await scopes({ type: "seat", rigId: RIG, seatId: WORKER })).toEqual(["instance health · seat work-worker@refused-rig"]);
+  expect(await scopes({ type: "seat", rigId: mintRigId(RIG), seatId: WORKER })).toEqual(["instance health · seat work-worker@refused-rig"]);
 });
 
 it("a rig's health scope names the rig", async () => {
-  expect(await scopes({ type: "rig", rigId: RIG })).toEqual(["instance health · rig refused-rig"]);
+  expect(await scopes({ type: "rig", rigId: mintRigId(RIG) })).toEqual(["instance health · rig refused-rig"]);
 });
 
 it("a seat with no session yet is named by its member id in its rig", async () => {
-  expect(await scopes({ type: "seat", rigId: RIG, seatId: NEVER_LAUNCHED })).toEqual(["instance health · seat work.spare in rig refused-rig"]);
+  expect(await scopes({ type: "seat", rigId: mintRigId(RIG), seatId: NEVER_LAUNCHED })).toEqual(["instance health · seat work.spare in rig refused-rig"]);
 });
 
 it("an id no record names any more is shown, and says so", async () => {
-  expect(await scopes({ type: "seat", rigId: RIG, seatId: REMOVED_SEAT }, { type: "rig", rigId: REMOVED_RIG })).toEqual([
+  expect(await scopes({ type: "seat", rigId: mintRigId(RIG), seatId: REMOVED_SEAT }, { type: "rig", rigId: mintRigId(REMOVED_RIG) })).toEqual([
     `instance health · rig ${REMOVED_RIG} (not in the rig records)`,
     `instance health · seat ${REMOVED_SEAT} (not in the seat records) in rig refused-rig`,
   ]);
@@ -111,10 +112,10 @@ it("verify-sec: the seat names for every rig the scopes name come from one inven
       .run(`s-${rigId}`, `${rigId}-seat`, `work-worker@rig-${i}`);
   });
   inventoryBuilds.count = 0;
-  expect(await scopes({ type: "seat", rigId: RIG, seatId: WORKER })).toEqual(["instance health · seat work-worker@refused-rig"]);
+  expect(await scopes({ type: "seat", rigId: mintRigId(RIG), seatId: WORKER })).toEqual(["instance health · seat work-worker@refused-rig"]);
   const oneRig = inventoryBuilds.count;
   inventoryBuilds.count = 0;
-  expect(await scopes(...rigs.map((rigId): HealthScope => ({ type: "seat", rigId, seatId: `${rigId}-seat` }))))
+  expect(await scopes(...rigs.map((rigId): HealthScope => ({ type: "seat", rigId: mintRigId(rigId), seatId: `${rigId}-seat` }))))
     .toEqual(rigs.map((_, i) => `instance health · seat work-worker@rig-${i}`).sort());
   const sixRigs = inventoryBuilds.count;
   expect([oneRig, sixRigs], "inventory builds for a request naming 1 rig, then 6").toEqual([oneRig, oneRig]);

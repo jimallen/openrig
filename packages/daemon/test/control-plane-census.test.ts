@@ -17,6 +17,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const ROWS = [{ pid: 10, ppid: 1, command: "zsh" }];
 
@@ -31,7 +32,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     // freshness defeated by the advancing clock: only the cycle memo can dedupe.
     const census = new ProcessCensus({ list: underlying, freshnessMs: 0, now: advancingClock() });
     const seats = ["a", "b", "c"].map((id) => ({
-      nodeId: `n-${id}`, rigId: "r", rigName: "rig", runtime: "codex",
+      nodeId: `n-${id}`, rigId: mintRigId("r"), rigName: "rig", runtime: "codex",
       pinnedModel: "gpt-x", sessionName: `${id}@rig`, generation: `gen-${id}`,
     }));
     const monitor = new ModelDivergenceMonitor({

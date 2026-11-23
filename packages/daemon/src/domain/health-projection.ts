@@ -4,6 +4,7 @@ import type { WatchdogHistoryEntry } from "./watchdog-history-log.js";
 import type { ContextUsage, NodeInventoryEntry } from "./types.js";
 import type { OperatingPosture } from "./rig-mode/operating-posture.js";
 import type { QitemId } from "./qitem-id.js";
+import { RigId, rigId as mintRigId } from "./rig-id.js";
 
 export const HEALTH_RECORD_SCHEMA = "openrig.health/v0alpha1" as const;
 export const HEALTH_CATEGORIES = ["behavioral", "process", "governance", "epistemic", "context"] as const;
@@ -18,8 +19,8 @@ export type HealthStatus = (typeof HEALTH_STATUSES)[number];
 
 export type HealthScope =
   | { type: "instance"; instanceId: string }
-  | { type: "rig"; rigId: string }
-  | { type: "seat"; rigId: string; seatId: string }
+  | { type: "rig"; rigId: RigId }
+  | { type: "seat"; rigId: RigId; seatId: string }
   | { type: "mission"; projectId: string; missionId: string }
   | { type: "slice"; projectId: string; missionId: string; sliceId: string };
 
@@ -500,10 +501,10 @@ function cloneScope(scope: HealthScope): HealthScope {
   if (typeof raw !== "object" || raw === null) throw new Error("scope must be an object");
   switch (scope.type) {
     case "instance": return { type: "instance", instanceId: requiredText("scope.instanceId", scope.instanceId) };
-    case "rig": return { type: "rig", rigId: requiredText("scope.rigId", scope.rigId) };
+    case "rig": return { type: "rig", rigId: mintRigId(requiredText("scope.rigId", scope.rigId)) };
     case "seat": return {
       type: "seat",
-      rigId: requiredText("scope.rigId", scope.rigId),
+      rigId: mintRigId(requiredText("scope.rigId", scope.rigId)),
       seatId: requiredText("scope.seatId", scope.seatId),
     };
     case "mission": return {

@@ -6,10 +6,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { parsePodBundleManifest } from "./bundle-types.js";
 import { rigAdviceHandle } from "./rig-ref.js";
+import type { RigId } from "./rig-id.js";
 
 export interface BundleInstallContext {
   offered: { name: string; version: string | null; source: string };
-  existing: Array<{ rigId: string; name: string; state: "running" | "stopped"; source: string | null; version: null }>;
+  existing: Array<{ rigId: RigId; name: string; state: "running" | "stopped"; source: string | null; version: null }>;
   resolutions: string[];
 }
 

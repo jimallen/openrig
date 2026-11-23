@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import type { Checkpoint } from "./types.js";
 import { readStoredJsonStrings } from "./stored-json.js";
+import type { RigId } from "./rig-id.js";
 
 interface CreateCheckpointData {
   summary: string;
@@ -66,7 +67,7 @@ export class CheckpointStore {
     return rows.map((r) => this.rowToCheckpoint(r));
   }
 
-  getCheckpointsForRig(rigId: string): Record<string, Checkpoint | null> {
+  getCheckpointsForRig(rigId: RigId): Record<string, Checkpoint | null> {
     // Get all nodes for this rig
     const nodes = this.db
       .prepare("SELECT id FROM nodes WHERE rig_id = ?")

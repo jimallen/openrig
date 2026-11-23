@@ -25,6 +25,7 @@ import type { ReadinessResult } from "../src/domain/runtime-adapter.js";
 import type { SeatIdentityVerdict } from "../src/domain/types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const hcName = (seat: string): string => `s-${createHash("sha256").update(seat).digest("hex").slice(0, 24)}`;
 
@@ -168,7 +169,7 @@ describe("node inventory for an hc seat", () => {
 
   const bind = (type: string, address: string | null, pane: string | null) =>
     db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, tmux_pane, terminal_address) VALUES ('b1', 'n1', ?, 'dev-a@r', ?, ?)").run(type, pane, address);
-  const entry = () => getNodeInventory(db, "rig-1").find((e) => e.logicalId === "dev.a")!;
+  const entry = () => getNodeInventory(db, mintRigId("rig-1")).find((e) => e.logicalId === "dev.a")!;
   const missingVerdict = (registeredPane: string | null) =>
     db.prepare(`INSERT INTO seat_identity_verdicts (node_id, verdict, evidence_source, reason, registered_pane, session_name, observed_at)
                 VALUES ('n1', 'pane_missing', 'tmux_session', 'session_missing', ?, 'dev-a@r', '2031-01-01T00:00:00.000Z')`).run(registeredPane);
@@ -218,7 +219,7 @@ describe("node inventory on a database that stops before migration 121", () => {
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES ('n1', 'rig-1', 'dev.a', 'claude-code')").run();
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('s1', 'n1', 'dev-a@r', 'running')").run();
     db.prepare("INSERT INTO bindings (id, node_id, tmux_session, tmux_pane) VALUES ('b1', 'n1', 'dev-a@r', '%1')").run();
-    const entry = getNodeInventory(db, "rig-1").find((e) => e.logicalId === "dev.a");
+    const entry = getNodeInventory(db, mintRigId("rig-1")).find((e) => e.logicalId === "dev.a");
     expect(entry?.attachmentType).toBe("tmux");
     expect(entry?.tmuxAttachCommand).toBe("tmux attach -t dev-a@r");
     db.close();

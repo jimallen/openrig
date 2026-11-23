@@ -15,6 +15,7 @@ import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { SeatQuestionHealthSource } from "../src/domain/seat-question-health.js";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // OF-278. A question to the human is named for what it is (question_dialog, not permission_prompt) wherever the seat's state is read,
 // and the messages waiting behind it are counted. All clocks are far from the wall clock.
@@ -144,7 +145,7 @@ describe("SeatQuestionHealthSource", () => {
   beforeEach(() => { db = createFullTestDb(); store = new SeatQuestionStore(db); });
   afterEach(() => db.close());
   const ask = (id: string, seat: string, state: "waiting" | "held", askedAtMs: number, note: string | null = null) =>
-    store.insert({ id, rigId: "r", nodeId: `n-${seat}`, sessionName: seat, generation: null, state, toolInput: {}, askedAt: iso(askedAtMs), dueAt: state === "waiting" ? iso(askedAtMs + 15 * 60_000) : null, note });
+    store.insert({ id, rigId: mintRigId("r"), nodeId: `n-${seat}`, sessionName: seat, generation: null, state, toolInput: {}, askedAt: iso(askedAtMs), dueAt: state === "waiting" ? iso(askedAtMs + 15 * 60_000) : null, note });
   const source = (nowMs: number, held: (s: string) => ReturnType<typeof describeHeld> = () => null) => new SeatQuestionHealthSource(store, (s) => held(s), () => new Date(nowMs));
 
   it("names a held question, why it is held, that only the human can answer, and the messages behind it", () => {

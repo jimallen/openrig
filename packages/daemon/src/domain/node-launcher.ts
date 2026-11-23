@@ -27,6 +27,7 @@ import { recreateProjectRigWorkspace } from "./project-rig.js";
 
 import type { Session, Binding } from "./types.js";
 import type { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 
 export type LaunchResult =
   | { ok: true; sessionName: string; session: Session; binding: Binding; warnings?: string[] }
@@ -133,7 +134,7 @@ export class NodeLauncher {
   }
 
   async launchNode(
-    rigId: string,
+    rigId: RigId,
     logicalId: LogicalId,
     opts?: LaunchOpts
   ): Promise<LaunchResult> {

@@ -35,6 +35,7 @@ import type { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import type { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const TOKEN = "tok-lead";
 
@@ -174,7 +175,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     const runtime = opts.runtime ?? "claude-code";
     const tmux = mockTmux({ noPane: opts.noPane });
     const down = await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus })
-      .teardown(rigId);
+      .teardown(mintRigId(rigId));
     expect(down.snapshotId).toBeTruthy();
     opts.betweenDownAndUp?.();
     const fileAtHarnessStart: Array<string | null> = [];
@@ -245,7 +246,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
   // name is the normal outcome. The warning stays for a seat whose binding is gone without a stop (restore-orchestrator.test.ts).
   it.each([false, true])("OF-138: after a plain rig down the FR-5 derived-name fallback is not warned about (pod-aware: %s)", async (podAware) => {
     const { rigId, guidanceFile } = launchedSeat({ podAware });
-    const nodeId = rigRepo.getRig(rigId)!.nodes[0]!.id;
+    const nodeId = rigRepo.getRig(mintRigId(rigId))!.nodes[0]!.id;
     sessionRegistry.updateBinding(nodeId, { tmuxSession: podAware ? "orch-lead@poc" : "r01-lead" }); // a launched seat is bound
     expect(sessionRegistry.getBindingForNode(nodeId)?.tmuxSession).toBeTruthy();
     const { result } = await downThenUpExisting(rigId, guidanceFile, {
@@ -382,7 +383,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     expect(result.rigResult).toBe("partially_restored");
     expect(result.warnings.join("\n")).toMatch(/would strip together with other text/);
     // And the next rig down leaves the notes alone (on the base this file was never written either).
-    await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(rigId);
+    await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(mintRigId(rigId));
     expect(fs.readFileSync(guidanceFile, "utf-8")).toContain("My own notes, written after that stray marker.");
   });
 
@@ -426,7 +427,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     expect(lead?.status).toBe("resumed");
     expect([...(lead?.guidanceGaps ?? [])].sort()).toEqual(["SOP.md", "lead-role"]);
     expect(result.rigResult).toBe("partially_restored");
-    await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(rigId);
+    await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(mintRigId(rigId));
     expect(fs.readFileSync(guidanceFile, "utf-8")).toContain("My own notes after a marker cut short.");
   });
 
@@ -440,7 +441,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     });
     expect(fileAtHarnessStart).toContain(MANAGED_BLOCK_START("lead-role"));
     expect(result.rigResult).toBe("fully_restored");
-    await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(rigId);
+    await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(mintRigId(rigId));
     const after = fs.readFileSync(guidanceFile, "utf-8");
     expect(after).toContain("My own notes after a legacy marker cut short.");
     expect(after).not.toContain(MANAGED_BLOCK_START("lead-role"));
@@ -457,7 +458,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     expect(lead?.status).toBe("resumed");
     expect([...(lead?.guidanceGaps ?? [])].sort()).toEqual(["SOP.md", "lead-role"]);
     expect(result.rigResult).toBe("partially_restored");
-    await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(rigId);
+    await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(mintRigId(rigId));
     expect(fs.readFileSync(guidanceFile, "utf-8")).toContain("My own notes below it.");
   });
 

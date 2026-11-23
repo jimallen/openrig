@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import type { Pod } from "./types.js";
+import type { RigId } from "./rig-id.js";
 
 interface PodOptions {
   summary?: string;
@@ -9,7 +10,7 @@ interface PodOptions {
 
 interface PodRow {
   id: string;
-  rig_id: string;
+  rig_id: RigId;
   namespace: string;
   label: string;
   summary: string | null;
@@ -35,7 +36,7 @@ export class PodRepository {
    * @param opts - optional summary and continuity policy JSON
    * @returns the created Pod
    */
-  createPod(rigId: string, namespace: string, label: string, opts?: PodOptions): Pod {
+  createPod(rigId: RigId, namespace: string, label: string, opts?: PodOptions): Pod {
     const id = ulid();
     this.db
       .prepare(
@@ -59,7 +60,7 @@ export class PodRepository {
   }
 
   /** Get a pod by rig and authored namespace. Returns null if not found. */
-  getPodByNamespace(rigId: string, namespace: string): Pod | null {
+  getPodByNamespace(rigId: RigId, namespace: string): Pod | null {
     const row = this.db.prepare("SELECT * FROM pods WHERE rig_id = ? AND namespace = ?").get(rigId, namespace) as PodRow | undefined;
     return row ? this.rowToPod(row) : null;
   }
@@ -69,7 +70,7 @@ export class PodRepository {
    * @param rigId - rig id
    * @returns array of Pods ordered by creation time
    */
-  getPodsForRig(rigId: string): Pod[] {
+  getPodsForRig(rigId: RigId): Pod[] {
     const rows = this.db
       .prepare("SELECT * FROM pods WHERE rig_id = ? ORDER BY created_at")
       .all(rigId) as PodRow[];
@@ -87,7 +88,7 @@ export class PodRepository {
 
   // -- Continuity state operations --
 
-  getContinuityStatesForRig(rigId: string): import("./types.js").ContinuityState[] {
+  getContinuityStatesForRig(rigId: RigId): import("./types.js").ContinuityState[] {
     const podIds = this.db.prepare("SELECT id FROM pods WHERE rig_id = ?").all(rigId) as { id: string }[];
     if (podIds.length === 0) return [];
     const rows = this.db.prepare(

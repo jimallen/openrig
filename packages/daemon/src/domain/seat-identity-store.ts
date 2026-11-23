@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import type { SeatIdentityVerdict } from "./types.js";
+import type { RigId } from "./rig-id.js";
 
 interface VerdictRow {
   node_id: string;
@@ -77,7 +78,7 @@ export class SeatIdentityStore {
   }
 
   /** Read all verdicts for the nodes of a rig, keyed by node_id. Defensive. */
-  getForRig(rigId: string): Map<string, SeatIdentityVerdict> {
+  getForRig(rigId: RigId): Map<string, SeatIdentityVerdict> {
     const out = new Map<string, SeatIdentityVerdict>();
     try {
       const rows = this.db.prepare(`

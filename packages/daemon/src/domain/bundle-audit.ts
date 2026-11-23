@@ -17,6 +17,7 @@
  */
 
 import nodePath from "node:path";
+import type { RigId } from "./rig-id.js";
 
 /** A single bundle install audit row. */
 export interface BundleAuditRecord {
@@ -27,7 +28,7 @@ export interface BundleAuditRecord {
   /** SHA-256 archive hash (when available from bundle's sibling digest). */
   archiveHash?: string;
   /** ULID of the rig the install targeted (when applicable). */
-  targetRigId?: string;
+  targetRigId?: RigId;
   /** Name of the rig the install targeted (when applicable). */
   targetRigName?: string;
   /** Hostname recorded in the bundle's provenance (Item 1), when present. */

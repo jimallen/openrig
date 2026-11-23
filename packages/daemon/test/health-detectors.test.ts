@@ -23,6 +23,7 @@ import { UsageSamplesStore } from "../src/domain/usage-samples-store.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 interface ReplayCorpus {
   cases: {
@@ -325,7 +326,7 @@ describe("deterministic health detectors", () => {
   });
 
   it("reports fresh pressure, a natural clear, and stale pressure honestly", () => {
-    const scope = { type: "seat", rigId: "rig-a", seatId: "seat-a" } as const;
+    const scope = { type: "seat", rigId: mintRigId("rig-a"), seatId: "seat-a" } as const;
     const freshPressure = adaptContextUsageEvidence("seat-a", {
       availability: "known", reason: null, source: "codex_token_count_jsonl",
       usedPercentage: 96, remainingPercentage: 4, contextWindowSize: 250_000,
@@ -418,7 +419,7 @@ describe("deterministic health detectors", () => {
   it("keeps the replay's ordinary productive, rescue, stale, and unavailable controls non-active", () => {
     const controls = new Map(corpus.cases.ordinaryControls.map((item) => [item.id, item]));
     const mission = { type: "mission", projectId: "openrig", missionId: "ordinary-controls" } as const;
-    const seat = { type: "seat", rigId: "rig-a", seatId: "seat-a" } as const;
+    const seat = { type: "seat", rigId: mintRigId("rig-a"), seatId: "seat-a" } as const;
     const queue = controls.get("single-proportional-review")!;
     const queueEvidenceItems = queue.events.map((event) => queueEvidence({
       sourceOrder: event.sourceOrder,

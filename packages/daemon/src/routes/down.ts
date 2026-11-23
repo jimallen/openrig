@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import type { RigTeardownOrchestrator } from "../domain/rig-teardown.js";
 import type { RigRepository } from "../domain/rig-repository.js";
 import { RigNotFoundError } from "../domain/errors.js";
+import { rigId as mintRigId } from "../domain/rig-id.js";
 
 export const downRoutes = new Hono();
 
@@ -23,14 +24,15 @@ function getDeps(c: { get: (key: string) => unknown }) {
 downRoutes.post("/", async (c) => {
   const { teardownOrchestrator } = getDeps(c);
   const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
-  const rigId = typeof body["rigId"] === "string" ? body["rigId"] : "";
+  const rigIdText = typeof body["rigId"] === "string" ? body["rigId"] : "";
   const deleteRig = body["delete"] === true;
   const force = body["force"] === true;
   const snapshot = body["snapshot"] === true;
 
-  if (!rigId) {
+  if (!rigIdText) {
     return c.json({ error: "rigId is required" }, 400);
   }
+  const rigId = mintRigId(rigIdText);
 
   try {
     const result = await teardownOrchestrator.teardown(rigId, {

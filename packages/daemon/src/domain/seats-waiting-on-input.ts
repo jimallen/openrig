@@ -10,6 +10,7 @@ import { identityVerdictConfirmsSessionMissing, type AgentActivity, type NodeInv
 import type { ArbitratedSeatState } from "./activity-taxonomy.js";
 import { arbitratedNeedsInputSignal, seatWaitsOnInput } from "./ps-projection.js";
 import type { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 
 export interface SeatWaitingOnInput {
   /** The seat's state as the rig table ranks it (verify-screen F1, CoS ruling: the Feed agrees with the table). A state the table
@@ -22,7 +23,7 @@ export interface SeatWaitingOnInput {
   /** The daemon's latest launch error, verbatim (cause and fix); null when none was recorded or the kind is needs-input. */
   latestError: string | null;
   nodeId: string;
-  rigId: string;
+  rigId: RigId;
   rigName: string;
   logicalId: LogicalId;
   sessionName: string;

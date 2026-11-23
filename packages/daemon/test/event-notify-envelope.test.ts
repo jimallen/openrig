@@ -4,6 +4,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import type { PersistedEvent } from "../src/domain/types.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 describe("W2b exact-set notify envelope", () => {
   let db: Database.Database;
@@ -255,7 +256,7 @@ describe("W2b exact-set notify envelope", () => {
       register(
         bus.persistWithinTransaction({
           type: "rig.deleted",
-          rigId: "rig-that-does-not-exist",
+          rigId: mintRigId("rig-that-does-not-exist"),
         }),
       );
     });

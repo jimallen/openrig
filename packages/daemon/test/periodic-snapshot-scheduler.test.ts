@@ -11,6 +11,7 @@ import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { PeriodicSnapshotScheduler } from "../src/domain/periodic-snapshot-scheduler.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 describe("PeriodicSnapshotScheduler", () => {
   let db: Database.Database;
@@ -48,16 +49,16 @@ describe("PeriodicSnapshotScheduler", () => {
   it("tick captures an auto-periodic snapshot for a running rig", async () => {
     const rigId = seedRunningRig("r1");
     await scheduler.tick();
-    const snaps = snapshotRepo.listSnapshots(rigId, { kind: "auto-periodic" });
+    const snaps = snapshotRepo.listSnapshots(mintRigId(rigId), { kind: "auto-periodic" });
     expect(snaps).toHaveLength(1);
     expect(snaps[0]!.kind).toBe("auto-periodic");
   });
 
   it("tick skips archived rigs", async () => {
     const rigId = seedRunningRig("r-archived");
-    rigRepo.archiveRig(rigId);
+    rigRepo.archiveRig(mintRigId(rigId));
     await scheduler.tick();
-    const snaps = snapshotRepo.listSnapshots(rigId, { kind: "auto-periodic" });
+    const snaps = snapshotRepo.listSnapshots(mintRigId(rigId), { kind: "auto-periodic" });
     expect(snaps).toHaveLength(0);
   });
 
@@ -71,30 +72,30 @@ describe("PeriodicSnapshotScheduler", () => {
 
   it("kind-scoped retention prunes only auto-periodic, preserves other kinds", async () => {
     const rigId = seedRunningRig("r-prune");
-    snapshotCapture.captureSnapshot(rigId, "manual");
-    snapshotCapture.captureSnapshot(rigId, "auto-pre-down");
+    snapshotCapture.captureSnapshot(mintRigId(rigId), "manual");
+    snapshotCapture.captureSnapshot(mintRigId(rigId), "auto-pre-down");
     scheduler.start(100000, 2);
     scheduler.stop();
     // Run 5 ticks with retention_keep=2
     for (let i = 0; i < 5; i++) {
-      snapshotCapture.captureSnapshot(rigId, "auto-periodic");
+      snapshotCapture.captureSnapshot(mintRigId(rigId), "auto-periodic");
     }
-    snapshotRepo.pruneSnapshotsByKind(rigId, "auto-periodic", 2);
+    snapshotRepo.pruneSnapshotsByKind(mintRigId(rigId), "auto-periodic", 2);
 
-    const periodic = snapshotRepo.listSnapshots(rigId, { kind: "auto-periodic" });
+    const periodic = snapshotRepo.listSnapshots(mintRigId(rigId), { kind: "auto-periodic" });
     expect(periodic).toHaveLength(2);
-    const manual = snapshotRepo.listSnapshots(rigId, { kind: "manual" });
+    const manual = snapshotRepo.listSnapshots(mintRigId(rigId), { kind: "manual" });
     expect(manual).toHaveLength(1);
-    const preDown = snapshotRepo.listSnapshots(rigId, { kind: "auto-pre-down" });
+    const preDown = snapshotRepo.listSnapshots(mintRigId(rigId), { kind: "auto-pre-down" });
     expect(preDown).toHaveLength(1);
   });
 
   it("retention_keep floor: keepCount < 1 still leaves at least 1", () => {
     const rigId = seedRunningRig("r-floor");
-    snapshotCapture.captureSnapshot(rigId, "auto-periodic");
-    snapshotCapture.captureSnapshot(rigId, "auto-periodic");
-    snapshotRepo.pruneSnapshotsByKind(rigId, "auto-periodic", 0);
-    const remaining = snapshotRepo.listSnapshots(rigId, { kind: "auto-periodic" });
+    snapshotCapture.captureSnapshot(mintRigId(rigId), "auto-periodic");
+    snapshotCapture.captureSnapshot(mintRigId(rigId), "auto-periodic");
+    snapshotRepo.pruneSnapshotsByKind(mintRigId(rigId), "auto-periodic", 0);
+    const remaining = snapshotRepo.listSnapshots(mintRigId(rigId), { kind: "auto-periodic" });
     expect(remaining.length).toBeGreaterThanOrEqual(1);
   });
 
@@ -109,9 +110,9 @@ describe("PeriodicSnapshotScheduler", () => {
 
     await scheduler.tick();
 
-    const snaps1 = snapshotRepo.listSnapshots(rigId1, { kind: "auto-periodic" });
+    const snaps1 = snapshotRepo.listSnapshots(mintRigId(rigId1), { kind: "auto-periodic" });
     expect(snaps1).toHaveLength(1);
-    const snaps2 = snapshotRepo.listSnapshots(rigId2, { kind: "auto-periodic" });
+    const snaps2 = snapshotRepo.listSnapshots(mintRigId(rigId2), { kind: "auto-periodic" });
     expect(snaps2).toHaveLength(0);
     captureSpy.mockRestore();
   });
@@ -168,7 +169,7 @@ describe("PeriodicSnapshotScheduler", () => {
     const opts = refresh.mock.calls[0]![1] as { fillNullOnly?: boolean } | undefined;
     expect(opts?.fillNullOnly).toBe(true);
     // and the snapshot was still captured (refresh precedes serialize, not replaces it).
-    expect(snapshotRepo.listSnapshots(rigId, { kind: "auto-periodic" })).toHaveLength(1);
+    expect(snapshotRepo.listSnapshots(mintRigId(rigId), { kind: "auto-periodic" })).toHaveLength(1);
   });
 
   it("FR-4: a refresh that THROWS does not skip the snapshot (best-effort, own try/catch)", async () => {
@@ -178,7 +179,7 @@ describe("PeriodicSnapshotScheduler", () => {
       resumeMetadataRefresher: { refresh: vi.fn(async () => { throw new Error("refresh boom"); }) } as unknown as Refresher,
     });
     await fr4.tick();
-    expect(snapshotRepo.listSnapshots(rigId, { kind: "auto-periodic" })).toHaveLength(1);
+    expect(snapshotRepo.listSnapshots(mintRigId(rigId), { kind: "auto-periodic" })).toHaveLength(1);
   });
 });
 
@@ -344,7 +345,7 @@ describe("findLatestRestoreUsable Option Y", () => {
   it("stale auto-pre-down + newer auto-periodic -> auto-periodic wins (the crash fix)", () => {
     insertRaw("snap-old-apd", "rig-1", "auto-pre-down", "2026-06-10T00:00:00Z");
     insertRaw("snap-new-periodic", "rig-1", "auto-periodic", "2026-06-14T12:00:00Z");
-    const result = snapshotRepo.findLatestRestoreUsable("rig-1");
+    const result = snapshotRepo.findLatestRestoreUsable(mintRigId("rig-1"));
     expect(result!.id).toBe("snap-new-periodic");
     expect(result!.kind).toBe("auto-periodic");
   });
@@ -352,7 +353,7 @@ describe("findLatestRestoreUsable Option Y", () => {
   it("fresher auto-pre-down + older auto-periodic -> auto-pre-down wins (graceful-cycle preserved)", () => {
     insertRaw("snap-new-apd", "rig-1", "auto-pre-down", "2026-06-14T18:00:00Z");
     insertRaw("snap-old-periodic", "rig-1", "auto-periodic", "2026-06-14T12:00:00Z");
-    const result = snapshotRepo.findLatestRestoreUsable("rig-1");
+    const result = snapshotRepo.findLatestRestoreUsable(mintRigId("rig-1"));
     expect(result!.id).toBe("snap-new-apd");
     expect(result!.kind).toBe("auto-pre-down");
   });
@@ -360,14 +361,14 @@ describe("findLatestRestoreUsable Option Y", () => {
   it("manual unchanged: Apr-27 auto-pre-down beats Apr-28 manual (manual below tier)", () => {
     insertRaw("snap-apd", "rig-1", "auto-pre-down", "2026-04-27T00:00:00Z");
     insertRaw("snap-manual", "rig-1", "manual", "2026-04-28T00:00:00Z");
-    const result = snapshotRepo.findLatestRestoreUsable("rig-1");
+    const result = snapshotRepo.findLatestRestoreUsable(mintRigId("rig-1"));
     expect(result!.id).toBe("snap-apd");
     expect(result!.kind).toBe("auto-pre-down");
   });
 
   it("only auto-periodic present -> returned", () => {
     insertRaw("snap-periodic-only", "rig-1", "auto-periodic", "2026-06-14T12:00:00Z");
-    const result = snapshotRepo.findLatestRestoreUsable("rig-1");
+    const result = snapshotRepo.findLatestRestoreUsable(mintRigId("rig-1"));
     expect(result!.id).toBe("snap-periodic-only");
   });
 });

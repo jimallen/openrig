@@ -12,6 +12,7 @@ import { getNodeInventory, getNodeInventoryForRigs } from '../src/domain/node-in
 import { sessionAdminRoutes } from '../src/routes/sessions.js';
 import { SeatStatusService } from '../src/domain/seat-status-service.js';
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: string | null = null) {
@@ -124,7 +125,7 @@ describe('restore proof binding in the inventory batch', () => {
   it.each(['zero','missing','wrong-rig','wrong-node','superseded','wrong-from','missing-completion','wrong-snapshot','wrong-column'] as const)(
     'does not infer continuity from an unbound receipt: %s', kind => {
       const f=fixture('subset');
-      const id=receipt(f,kind==='wrong-rig'?'other-rig':f.rig.id,kind==='wrong-node'?'other-node':f.node.id);
+      const id=receipt(f,kind==='wrong-rig'?mintRigId('other-rig'):f.rig.id,kind==='wrong-node'?'other-node':f.node.id);
       if (kind==='superseded') f.bus.emit({type:'restore.started',rigId:f.rig.id,snapshotId:'s2'});
       if (kind==='missing-completion') f.db.prepare("DELETE FROM events WHERE type='restore.completed'").run();
       if (kind==='wrong-snapshot') f.db.prepare("UPDATE events SET payload=json_set(payload,'$.snapshotId','other') WHERE type='restore.completed'").run();
@@ -136,7 +137,7 @@ describe('restore proof binding in the inventory batch', () => {
   it('does not let another rig overwrite this node or donate proof in the fleet batch', () => {
     const f=fixture('subset');
     reconcile(f,receipt(f));
-    f.bus.emit({type:'restore.outcome_reconciled',rigId:'other-rig',nodeId:f.node.id,attemptId:0,from:'failed',to:'operator_recovered',evidence:{source:'operator_attestation'}});
+    f.bus.emit({type:'restore.outcome_reconciled',rigId:mintRigId('other-rig'),nodeId:f.node.id,attemptId:0,from:'failed',to:'operator_recovered',evidence:{source:'operator_attestation'}});
     expect(both(f).continuityOutcome).toBe('resumed');
   });
   it('never borrows an older strict proof when a newer acknowledgment wins', () => {

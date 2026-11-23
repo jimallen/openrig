@@ -1,11 +1,12 @@
+import type { RigId } from "./rig-id.js";
 export interface DemoRigSummaryLike {
-  rigId: string;
+  rigId: RigId;
   name: string;
   status?: string;
 }
 
 export interface DemoNodeLike {
-  rigId: string;
+  rigId: RigId;
 }
 
 export function selectCurrentRigSummary<T extends DemoRigSummaryLike>(
@@ -35,7 +36,7 @@ export function selectCurrentRigSummary<T extends DemoRigSummaryLike>(
 
 export function filterNodesForRigId<T extends DemoNodeLike>(
   nodes: T[],
-  rigId: string
+  rigId: RigId
 ): T[] {
   return nodes.filter((entry) => entry.rigId === rigId);
 }

@@ -20,6 +20,7 @@ import { defaultProbeRuntimes } from "../src/domain/kernel-boot.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(async () => ({ codex: "ok", claudeCode: "ok" })) }));
 
 const NOT_JSON = "{not json";
@@ -37,7 +38,7 @@ describe("rig down and the periodic capture skip a seat whose saved startup cont
     h.db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run(NOT_JSON, seat.nodeId);
 
     const result = await new RigTeardownOrchestrator({ db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db) })
-      .teardown(seat.rigId).catch((err: Error) => ({ thrown: err.message }) as never);
+      .teardown(mintRigId(seat.rigId)).catch((err: Error) => ({ thrown: err.message }) as never);
 
     expect(result.snapshotId, JSON.stringify(result)).toBeTruthy();
     expect(copyOf(h.db, result.snapshotId!, seat.nodeId)).toBeNull();
@@ -62,7 +63,7 @@ describe("rig down and the periodic capture skip a seat whose saved startup cont
 
     await new PeriodicSnapshotScheduler({ db: h.db, snapshotCapture: h.snapshotCapture, snapshotRepo: h.snapshotRepo }).tick();
 
-    const snaps = h.snapshotRepo.listSnapshots(seat.rigId, { kind: "auto-periodic" });
+    const snaps = h.snapshotRepo.listSnapshots(mintRigId(seat.rigId), { kind: "auto-periodic" });
     expect(snaps).toHaveLength(1);
     expect(copyOf(h.db, snaps[0]!.id, seat.nodeId)).toBeNull();
     expect(warn.mock.calls.flat().join("\n")).toContain(WARNING("auto-periodic", "dev.impl"));
@@ -148,7 +149,7 @@ describe("the startup route's other auto-rehydrate captures skip a seat whose sa
     setup = createTestApp(db, { podInstantiatorFsOps: { exists: fs.existsSync, readFile: (p: string) => fs.readFileSync(p, "utf8") } });
     vi.mocked(defaultProbeRuntimes).mockResolvedValue({ codex: "ok", claudeCode: "ok" });
     const kernel = await (await setup.app.request("/api/startup/kernel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runtime: "codex" }) })).json() as { rigId: string };
-    const rig = setup.rigRepo.getRig(kernel.rigId)!;
+    const rig = setup.rigRepo.getRig(mintRigId(kernel.rigId))!;
     const other = rig.nodes.find((n) => n.logicalId === "operator.human")!;
     const seat = rig.nodes.find((n) => n.logicalId === "advisor.lead")!;
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', ?, '[]', ?)").run(other.id, NOT_JSON, other.runtime ?? "codex");

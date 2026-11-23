@@ -9,6 +9,7 @@ import { nodeSpecFieldsSchema } from "../src/db/migrations/007_node_spec_fields.
 import { externalCliAttachmentSchema } from "../src/db/migrations/019_external_cli_attachment.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -88,7 +89,7 @@ describe("SessionRegistry", () => {
     const session = registry.registerSession("node-1", "r01-dev1-impl");
     registry.updateResumeToken(session.id, "claude_id", "abc-123-def");
 
-    const sessions = registry.getSessionsForRig("rig-1");
+    const sessions = registry.getSessionsForRig(mintRigId("rig-1"));
     const updated = sessions.find((s) => s.id === session.id);
     expect(updated!.resumeType).toBe("claude_id");
     expect(updated!.resumeToken).toBe("abc-123-def");
@@ -99,7 +100,7 @@ describe("SessionRegistry", () => {
 
     expect(registry.recordResumeAttempt(session.id, " claude_id ", " attempted-token ")).toBe(true);
 
-    const updated = registry.getSessionsForRig("rig-1").find((s) => s.id === session.id)!;
+    const updated = registry.getSessionsForRig(mintRigId("rig-1")).find((s) => s.id === session.id)!;
     expect(updated.resumeType).toBe("claude_id");
     expect(updated.resumeToken).toBe("attempted-token");
     expect(updated.resumeProvenance).toBeNull();
@@ -113,7 +114,7 @@ describe("SessionRegistry", () => {
 
     expect(registry.recordResumeAttempt(session.id, "codex_id", "attempted-token")).toBe(false);
 
-    const updated = registry.getSessionsForRig("rig-1").find((s) => s.id === session.id)!;
+    const updated = registry.getSessionsForRig(mintRigId("rig-1")).find((s) => s.id === session.id)!;
     expect(updated.resumeToken).toBe("hook-token");
     expect(updated.resumeProvenance).toBe("hook");
     expect(updated.resumeLastVerified).not.toBeNull();
@@ -318,7 +319,7 @@ describe("SessionRegistry", () => {
 
     registry.clearResumeToken(session.id);
 
-    const sessions = registry.getSessionsForRig("rig-1");
+    const sessions = registry.getSessionsForRig(mintRigId("rig-1"));
     const updated = sessions.find((s) => s.id === session.id);
     expect(updated!.resumeType).toBeNull();
     expect(updated!.resumeToken).toBeNull();
@@ -355,7 +356,7 @@ describe("SessionRegistry", () => {
     registry.registerSession("node-1", "r01-dev1-impl");
     registry.registerSession("node-2", "r01-dev1-qa");
 
-    const sessions = registry.getSessionsForRig("rig-1");
+    const sessions = registry.getSessionsForRig(mintRigId("rig-1"));
     expect(sessions).toHaveLength(2);
     const names = sessions.map((s) => s.sessionName);
     expect(names).toContain("r01-dev1-impl");
@@ -434,7 +435,7 @@ describe("SessionRegistry", () => {
       "UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?"
     ).run("claude_name", "my-session", "checkpoint_only", session.id);
 
-    const sessions = registry.getSessionsForRig("rig-1");
+    const sessions = registry.getSessionsForRig(mintRigId("rig-1"));
     expect(sessions).toHaveLength(1);
     expect(sessions[0]!.resumeType).toBe("claude_name");
     expect(sessions[0]!.resumeToken).toBe("my-session");
@@ -457,7 +458,7 @@ describe("SessionRegistry", () => {
 
     registry.markSuperseded(session.id);
 
-    const sessions = registry.getSessionsForRig("rig-1");
+    const sessions = registry.getSessionsForRig(mintRigId("rig-1"));
     expect(sessions[0]!.status).toBe("superseded");
   });
 });
@@ -582,7 +583,7 @@ describe("SessionRegistry — W2c live-seat watchdog mint seam", () => {
 
     expect(() => registry.registerSession("node-1", "dev-impl@test-rig")).not.toThrow();
     expect(() => registry.registerClaimedSession("node-2", "dev-qa@test-rig")).not.toThrow();
-    expect(registry.getSessionsForRig("rig-1")).toHaveLength(2);
+    expect(registry.getSessionsForRig(mintRigId("rig-1"))).toHaveLength(2);
     expect(ensure).toHaveBeenCalledTimes(2);
     expect(assertCoverage).toHaveBeenCalledTimes(2);
 

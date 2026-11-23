@@ -1,3 +1,4 @@
+import type { RigId } from "./rig-id.js";
 /** Bootstrap run status lifecycle */
 export type BootstrapStatus = "planned" | "running" | "completed" | "failed" | "partial";
 
@@ -22,7 +23,7 @@ export interface BootstrapRun {
   sourceKind: string;
   sourceRef: string;
   status: BootstrapStatus;
-  rigId: string | null;
+  rigId: RigId | null;
   createdAt: string;
   appliedAt: string | null;
 }

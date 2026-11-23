@@ -12,6 +12,7 @@ import { checkRunningNameGuard } from "../src/domain/running-name-guard.js";
 import type { PodRigSpec } from "../src/domain/types.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 function rigCount(db: Database.Database, name: string): number {
   return (db.prepare("SELECT COUNT(*) AS c FROM rigs WHERE name = ?").get(name) as { c: number }).c;
@@ -206,7 +207,7 @@ describe("running-name guard (S5b floor)", () => {
 
   it("checkRunningNameGuard: verdict carries the running rig identity; all-stopped names pass", () => {
     const deps = {
-      findRigsByName: (name: string) => name === "x" ? [{ id: "RIG1", name: "x" }, { id: "RIG2", name: "x" }] : [],
+      findRigsByName: (name: string) => name === "x" ? [{ id: mintRigId("RIG1"), name: "x" }, { id: mintRigId("RIG2"), name: "x" }] : [],
       countRunningSessions: (rigId: string) => (rigId === "RIG2" ? 2 : 0),
     };
 

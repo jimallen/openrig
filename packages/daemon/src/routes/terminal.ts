@@ -20,6 +20,7 @@
 import { Hono } from "hono";
 import type { TerminalService } from "../domain/terminal/terminal-service.js";
 import { terminalAuthGuard } from "../middleware/terminal-auth-guard.js";
+import { rigId as mintRigId } from "../domain/rig-id.js";
 
 function getService(c: { get(key: string): unknown }): TerminalService | null {
   return (c.get("terminalService" as never) as TerminalService | undefined) ?? null;
@@ -99,8 +100,9 @@ export const rigTerminalRoutes = new Hono();
 rigTerminalRoutes.post("/open", terminalAuthGuard(), async (c) => {
   const svc = getService(c);
   if (!svc) return c.json({ error: "terminal_service_unavailable" }, 503);
-  const rigId = c.req.param("rigId");
-  if (!rigId) return c.json({ error: "rig_id_required" }, 400);
+  const rigText = c.req.param("rigId");
+  if (!rigText) return c.json({ error: "rig_id_required" }, 400);
+  const rigId = mintRigId(rigText);
   let provider: string | undefined;
   try {
     const raw = (await c.req.json()) as unknown;

@@ -206,7 +206,7 @@ export type RestartInPlaceResult = InPlaceRestartReport | InPlaceRestartRefusal 
 export type VerifyRestartInPlaceResult = InPlaceVerifyResult | SeatRefusal;
 
 export interface SeatDescriptor {
-  rigId: string;
+  rigId: RigId;
   rigName: string;
   logicalId: LogicalId;
   nodeId: string;
@@ -369,6 +369,7 @@ import type { FreshStartupSource } from "./seat-startup-source.js";
 import { getSeatCwdFault, seatCwdFixAdvice, seatCwdUnusableMessage } from "./cwd-resolution.js";
 import { registeredPaneOf } from "./binding-pane.js";
 import { qualifyLogicalId, type LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 import { type PaneObservation, type SeatDelivery, type SessionControl, type SessionLifecycle, type SessionPresence } from "./seat-terminal.js";
 
 /** What this file needs of a seat's terminal: SeatDelivery, PaneObservation, SessionLifecycle, SessionControl (domain/seat-terminal.ts). */

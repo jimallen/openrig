@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import type { EventBus } from "./event-bus.js";
 import type { AgentActivityStore } from "./agent-activity-store.js";
 import type { NodeOriented } from "./types.js";
+import type { RigId } from "./rig-id.js";
 
 // OPR.0.4.3.06 — startup proof (challenge-verified orientation).
 //
@@ -89,7 +90,7 @@ function buildPromptBlock(challengeId: string, expectedAnswer: string): string {
  */
 export function issueStartupChallenge(
   eventBus: EventBus,
-  input: { rigId: string; nodeId: string; contractSource: string },
+  input: { rigId: RigId; nodeId: string; contractSource: string },
 ): IssuedChallenge {
   const challengeId = randomBytes(16).toString("hex");
   const contractHash = computeContractHash(input.contractSource);
@@ -115,7 +116,7 @@ export interface StartupProofInput {
 }
 
 export type StartupProofResult =
-  | { ok: true; nodeId: string; rigId: string; challengeId: string }
+  | { ok: true; nodeId: string; rigId: RigId; challengeId: string }
   | { ok: false; code: ProofRejectReason; error: string };
 
 interface ChallengeRow {

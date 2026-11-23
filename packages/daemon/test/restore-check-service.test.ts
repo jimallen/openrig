@@ -12,6 +12,7 @@ import {
   type NodeInventoryEntry,
   type StartupContextProbeResult,
 } from "../src/domain/restore-check-service.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const RELAY_PATH = "/custom-instance/state/claude-activity-hooks/activity-relay.cjs";
 
@@ -97,7 +98,7 @@ function mockDeps(overrides?: Partial<RestoreCheckDeps & {
 }>): RestoreCheckDeps {
   return {
     stateDir: "/custom-instance",
-    listRigs: () => [{ rigId: "rig-1", name: "test-rig" }],
+    listRigs: () => [{ rigId: mintRigId("rig-1"), name: "test-rig" }],
     getNodeInventory: () => [
       {
         nodeId: "node-1",
@@ -1301,8 +1302,8 @@ describe("RestoreCheckService", () => {
   // OF-135: `rig up --existing` now takes a rig id, so advice names a rig whose name another unarchived rig shares by id
   // (or whose name is another rig's id, which would win); a unique name is still given as the name (row above).
   it.each([
-    ["shares its name with another rig", [{ rigId: "rig-1", name: "test-rig" }, { rigId: "rig-2", name: "test-rig" }]],
-    ["is named like another rig's id", [{ rigId: "rig-1", name: "test-rig" }, { rigId: "test-rig", name: "other" }]],
+    ["shares its name with another rig", [{ rigId: mintRigId("rig-1"), name: "test-rig" }, { rigId: mintRigId("rig-2"), name: "test-rig" }]],
+    ["is named like another rig's id", [{ rigId: mintRigId("rig-1"), name: "test-rig" }, { rigId: mintRigId("test-rig"), name: "other" }]],
   ])("a rig that %s is restored by its id in the advised command", (_label, rigs) => {
     const service = new RestoreCheckService(mockDeps({
       listRigs: () => rigs,
@@ -1326,9 +1327,9 @@ describe("RestoreCheckService", () => {
 
   // OF-152: with the rig lookup wired, an ARCHIVED rig's id counts too (listRigs alone knows only unarchived rigs).
   it("a rig named like an archived rig's id is restored by its id in the advised command", () => {
-    const rig = (id: string, name: string) => ({ id, name, createdAt: "", updatedAt: "" });
+    const rig = (id: string, name: string) => ({ id: mintRigId(id), name, createdAt: "", updatedAt: "" });
     const service = new RestoreCheckService(mockDeps({
-      listRigs: () => [{ rigId: "rig-1", name: "test-rig" }],
+      listRigs: () => [{ rigId: mintRigId("rig-1"), name: "test-rig" }],
       rigRefs: {
         findRigById: (id) => id === "test-rig" ? { rig: rig("test-rig", "other"), archived: true } : id === "rig-1" ? { rig: rig("rig-1", "test-rig"), archived: false } : null,
         findUnarchivedRigsByName: (name) => name === "test-rig" ? [rig("rig-1", "test-rig")] : [],
@@ -1746,8 +1747,8 @@ describe("RestoreCheckService", () => {
   it("--rig filters to named rig only", () => {
     const service = new RestoreCheckService(mockDeps({
       listRigs: () => [
-        { rigId: "rig-1", name: "rig-a" },
-        { rigId: "rig-2", name: "rig-b" },
+        { rigId: mintRigId("rig-1"), name: "rig-a" },
+        { rigId: mintRigId("rig-2"), name: "rig-b" },
       ],
     }));
     const result = service.check({ rig: "rig-a" });

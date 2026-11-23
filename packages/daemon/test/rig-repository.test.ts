@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -46,7 +47,7 @@ describe("RigRepository", () => {
   });
 
   it("addNode to nonexistent rig throws", () => {
-    expect(() => repo.addNode("nonexistent", mintLogicalId("worker"))).toThrow();
+    expect(() => repo.addNode(mintRigId("nonexistent"), mintLogicalId("worker"))).toThrow();
   });
 
   it("addNode with duplicate logical_id in same rig throws", () => {

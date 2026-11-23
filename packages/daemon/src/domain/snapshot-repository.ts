@@ -3,11 +3,12 @@ import { ulid } from "ulid";
 import type { RestoreSnapshotSelection, RestoreSnapshotSummary, Snapshot, SnapshotData } from "./types.js";
 import { parseSqliteUtcMs } from "./sqlite-time.js";
 import { readStoredJson } from "./stored-json.js";
+import type { RigId } from "./rig-id.js";
 
 /** OF-51: one row of a snapshot listing whose saved data cannot be read: named, flagged, never hidden and never a 500. */
 export interface UnreadableSnapshot {
   id: string;
-  rigId: string;
+  rigId: RigId;
   kind: string;
   status: string;
   createdAt: string;
@@ -45,7 +46,7 @@ export class SnapshotRepository {
     this.db = db;
   }
 
-  createSnapshot(rigId: string, kind: string, data: SnapshotData): Snapshot {
+  createSnapshot(rigId: RigId, kind: string, data: SnapshotData): Snapshot {
     const id = ulid();
     this.db
       .prepare(
@@ -67,7 +68,7 @@ export class SnapshotRepository {
   }
 
   /** The newest readable auto-pre-down snapshot; a damaged row is skipped. */
-  findLatestAutoPreDown(rigId: string): Snapshot | null {
+  findLatestAutoPreDown(rigId: RigId): Snapshot | null {
     const rows = this.db
       .prepare(
         "SELECT * FROM snapshots WHERE rig_id = ? AND kind = 'auto-pre-down' ORDER BY created_at DESC"
@@ -97,7 +98,7 @@ export class SnapshotRepository {
    * `RestoreOrchestrator.restore` actually inspects, so terminal-only or
    * resume-tokenless rigs still resolve.
    */
-  findLatestRestoreUsable(rigId: string): Snapshot | null {
+  findLatestRestoreUsable(rigId: RigId): Snapshot | null {
     const rows = this.db
       .prepare(
         "SELECT * FROM snapshots WHERE rig_id = ? ORDER BY (kind IN ('auto-pre-down', 'auto-periodic')) DESC, created_at DESC, rowid DESC"
@@ -114,7 +115,7 @@ export class SnapshotRepository {
 
   /** Resolve an exact or policy-ranked restore source and return the evidence
    * needed to make that decision legible before any restore mutation. */
-  selectRestoreUsable(rigId: string, snapshotId?: string, nowMs: number = Date.now()): RestoreSnapshotSelectionOutcome {
+  selectRestoreUsable(rigId: RigId, snapshotId?: string, nowMs: number = Date.now()): RestoreSnapshotSelectionOutcome {
     let snapshot: Snapshot | null;
     if (snapshotId) {
       const row = this.db.prepare("SELECT * FROM snapshots WHERE id = ?").get(snapshotId) as SnapshotRow | undefined;
@@ -162,7 +163,7 @@ export class SnapshotRepository {
   }
 
   /** The newest readable snapshot of the rig; a damaged row is skipped, never a 500 for the rows beside it. */
-  getLatestSnapshot(rigId: string): Snapshot | null {
+  getLatestSnapshot(rigId: RigId): Snapshot | null {
     const rows = this.db
       .prepare(
         "SELECT * FROM snapshots WHERE rig_id = ? ORDER BY created_at DESC, rowid DESC"
@@ -173,7 +174,7 @@ export class SnapshotRepository {
 
   /** Every snapshot of the rig, newest first. A row whose saved data is damaged is listed too, flagged `unreadable`
    *  with `data: null` (it is not restorable, and it is not hidden either). */
-  listSnapshots(rigId: string, opts?: ListOptions): Array<Snapshot | UnreadableSnapshot> {
+  listSnapshots(rigId: RigId, opts?: ListOptions): Array<Snapshot | UnreadableSnapshot> {
     let sql = "SELECT * FROM snapshots WHERE rig_id = ?";
     const params: unknown[] = [rigId];
 
@@ -196,7 +197,7 @@ export class SnapshotRepository {
     });
   }
 
-  pruneSnapshots(rigId: string, keepCount: number): number {
+  pruneSnapshots(rigId: RigId, keepCount: number): number {
     // Select the small keeper set in SQLite: expanding every discarded ID into
     // a parameter makes retention fail above SQLite's variable-number limit.
     return this.db.prepare(`DELETE FROM snapshots
@@ -209,7 +210,7 @@ export class SnapshotRepository {
   /** OPR.0.3.4.9 — kind-scoped retention. Keeps the newest `keepCount` rows
    *  of the given kind and deletes only older rows of THAT kind. Never touches
    *  other kinds. Hard floor: keepCount >= 1 (never prune to zero). */
-  pruneSnapshotsByKind(rigId: string, kind: string, keepCount: number): number {
+  pruneSnapshotsByKind(rigId: RigId, kind: string, keepCount: number): number {
     const effectiveKeep = Math.max(1, keepCount);
     return this.db.prepare(`DELETE FROM snapshots
       WHERE rig_id = ? AND kind = ? AND id NOT IN (
@@ -263,7 +264,7 @@ export function summarizeSnapshot(snapshot: Snapshot, nowMs: number = Date.now()
 
 interface SnapshotRow {
   id: string;
-  rig_id: string;
+  rig_id: RigId;
   kind: string;
   status: string;
   data: string;

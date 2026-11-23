@@ -1,13 +1,14 @@
 import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import type { BootstrapRun, BootstrapAction, BootstrapStatus, ActionKind, ActionStatus } from "./bootstrap-types.js";
+import type { RigId } from "./rig-id.js";
 
 interface BootstrapRunRow {
   id: string;
   source_kind: string;
   source_ref: string;
   status: string;
-  rig_id: string | null;
+  rig_id: RigId | null;
   created_at: string;
   applied_at: string | null;
 }
@@ -53,7 +54,7 @@ export class BootstrapRepository {
     return rows.map((r) => this.rowToRun(r));
   }
 
-  updateRunStatus(id: string, status: BootstrapStatus, opts?: { rigId?: string; appliedAt?: string }): void {
+  updateRunStatus(id: string, status: BootstrapStatus, opts?: { rigId?: RigId; appliedAt?: string }): void {
     if (opts?.rigId) {
       this.db.prepare("UPDATE bootstrap_runs SET status = ?, rig_id = ?, applied_at = ? WHERE id = ?")
         .run(status, opts.rigId, opts.appliedAt ?? new Date().toISOString(), id);

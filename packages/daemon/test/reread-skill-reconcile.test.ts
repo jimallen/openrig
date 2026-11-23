@@ -32,6 +32,7 @@ import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const RIG = `version: "0.2"
@@ -224,7 +225,7 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
     return { rigId: outcome.result.rigId, nodeId: node.id };
   }
   const down = async (rigId: string) => {
-    const result = await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(db) }).teardown(rigId);
+    const result = await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(db) }).teardown(mintRigId(rigId));
     expect(result.snapshotId, JSON.stringify(result)).toBeTruthy();
     return result.snapshotId!;
   };

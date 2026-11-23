@@ -9,11 +9,12 @@ import { identityVerdictConfirmsSessionMissing, type BindingAttachmentType, type
 import { resolveWorkspaceContext, type WhoamiWorkspaceBlock } from "./workspace/workspace-resolver.js";
 import { hasTerminalAddress } from "./binding-pane.js";
 import type { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 
 export interface WhoamiResult {
   resolvedBy: "node_id" | "session_name";
   identity: {
-    rigId: string;
+    rigId: RigId;
     rigName: string;
     nodeId: string;
     logicalId: LogicalId;
@@ -112,7 +113,7 @@ export class WhoamiAmbiguousError extends Error {
 
 interface NodeRow {
   id: string;
-  rig_id: string;
+  rig_id: RigId;
   logical_id: LogicalId;
   role: string | null;
   runtime: string | null;
@@ -469,7 +470,7 @@ export class WhoamiService {
     return row === undefined || row.status === "running";
   }
 
-  private getCurrentSessionName(nodeId: string, rigId: string): string | null {
+  private getCurrentSessionName(nodeId: string, rigId: RigId): string | null {
     // Prefer binding's current transport/session anchor
     const binding = this.db
       .prepare("SELECT tmux_session, external_session_name FROM bindings WHERE node_id = ?")

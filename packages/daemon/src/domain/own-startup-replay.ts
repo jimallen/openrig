@@ -19,6 +19,7 @@ import { startupContextShapeProblem, untrustedSpecSourceRemedy } from "./seat-st
 import type { NodeStartupSnapshot } from "./types.js";
 import { namedRows } from "./named-rows.js";
 import type { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 
 export type OwnStartupForRestore =
   /** The seat has no saved context. */
@@ -69,7 +70,7 @@ export interface UsableSnapshotCopy {
  * then insertion). Reads only the node list and the startup-context map of each snapshot, newest first, and stops at
  * the first usable copy; a snapshot whose data is not JSON is skipped and NAMED (`skippedUnreadable`) when a usable copy is found past it.
  */
-export function newestUsableSnapshotCopy(db: Database.Database, rigId: string, logicalId: LogicalId, runtime: string | null): UsableSnapshotCopy | null {
+export function newestUsableSnapshotCopy(db: Database.Database, rigId: RigId, logicalId: LogicalId, runtime: string | null): UsableSnapshotCopy | null {
   const rows = db.prepare(
     `SELECT id, kind, created_at,
             NOT json_valid(data) AS damaged,
@@ -117,7 +118,7 @@ export type SeatStartupForRestore =
  */
 export function seatStartupForRestore(
   db: Database.Database,
-  seat: { rigId: string; nodeId: string; logicalId: LogicalId; runtime: string | null },
+  seat: { rigId: RigId; nodeId: string; logicalId: LogicalId; runtime: string | null },
   selectedCopy: NodeStartupSnapshot | null | undefined,
 ): SeatStartupForRestore {
   const own = readOwnStartupForRestore(db, seat.nodeId, seat.runtime);
@@ -164,7 +165,7 @@ export function noUsableCopyMessage(logicalId: LogicalId, why: string): string {
  */
 export function noUsableCopyRemedy(how: { scope: "restore" | "seat"; rigName: string; logicalId: LogicalId; specRecorded: boolean; ownRow: boolean;
   /** OF-107: the recorded spec is refused as untrusted, so "start it from the recorded spec" is not offered (the rig's id, for the fix). */
-  specUntrusted?: { rigId: string } }): string {
+  specUntrusted?: { rigId: RigId } }): string {
   const quote = (value: string) => `'${value.replace(/'/g, `'"'"'`)}'`;
   // Review F2 (4728c079): a seat with no saved row has nothing to repair.
   const repair = how.ownRow ? "the saved row has to be repaired outside restore"

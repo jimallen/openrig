@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import { RigId } from "../rig-id.js";
 
 /**
  * Whether a rig ever had this seat, read from that rig's own history (OF-209). `deleteNode` takes the node, its sessions, bindings and tenures with it
@@ -8,7 +9,7 @@ import type Database from "better-sqlite3";
  * never launched (and so never named in an event) and was then removed has no record; such a seat reads as one the rig never had, which is right
  * for messages (nothing was ever sent to a seat that never ran). Rows of other rigs, archived ones with the same name included, are never read.
  */
-export function rigHadSeat(db: Database.Database, rigId: string, seat: string): boolean {
+export function rigHadSeat(db: Database.Database, rigId: RigId, seat: string): boolean {
   try {
     return db.prepare(`
       SELECT 1 FROM events removed
@@ -27,7 +28,7 @@ export function rigHadSeat(db: Database.Database, rigId: string, seat: string): 
 }
 
 /** The unarchived rigs a seat name's rig part (after the last `@`) names. */
-export function liveRigsNamedBy(db: Database.Database, seat: string): Array<{ id: string; name: string }> {
+export function liveRigsNamedBy(db: Database.Database, seat: string): Array<{ id: RigId; name: string }> {
   if (!seat.includes("@")) return [];
-  return db.prepare("SELECT id, name FROM rigs WHERE name = ? AND archived_at IS NULL").all(seat.slice(seat.lastIndexOf("@") + 1)) as Array<{ id: string; name: string }>;
+  return db.prepare("SELECT id, name FROM rigs WHERE name = ? AND archived_at IS NULL").all(seat.slice(seat.lastIndexOf("@") + 1)) as Array<{ id: RigId; name: string }>;
 }

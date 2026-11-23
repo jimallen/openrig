@@ -1,10 +1,11 @@
 import type Database from "better-sqlite3";
 import { questionKeyOf, turnEndAbandons, type SeatQuestionRepository, type SeatQuestionRow, type SeatQuestionState } from "../domain/seat-question-policy.js";
+import type { RigId } from "../domain/rig-id.js";
 
 // OF-278 — the SQLite side of the record of questions seats put to the human (migration 128). Every move is a compare-and-set on `state`.
 
 interface Row {
-  id: string; rig_id: string; node_id: string; session_name: string; generation: string | null; state: string; tool_input: string;
+  id: string; rig_id: RigId; node_id: string; session_name: string; generation: string | null; state: string; tool_input: string;
   asked_at: string; due_at: string | null; settled_at: string | null; logged_at: string | null; noted_at: string | null; answers: string | null; note: string | null;
 }
 
@@ -26,7 +27,7 @@ export class SqliteSeatQuestionStore implements SeatQuestionRepository {
     return row ? toRow(row) : null;
   }
 
-  insert(row: { id: string; rigId: string; nodeId: string; sessionName: string; generation: string | null; state: "waiting" | "held"; toolInput: unknown; askedAt: string; dueAt: string | null; note: string | null }): boolean {
+  insert(row: { id: string; rigId: RigId; nodeId: string; sessionName: string; generation: string | null; state: "waiting" | "held"; toolInput: unknown; askedAt: string; dueAt: string | null; note: string | null }): boolean {
     return this.db.prepare(`INSERT OR IGNORE INTO seat_questions (id, rig_id, node_id, session_name, generation, state, tool_input, asked_at, due_at, note)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(row.id, row.rigId, row.nodeId, row.sessionName, row.generation, row.state, JSON.stringify(row.toolInput), row.askedAt, row.dueAt, row.note).changes === 1;
   }
@@ -103,7 +104,7 @@ export class SqliteSeatQuestionStore implements SeatQuestionRepository {
   }
 
   /** The rig's stored wait: null is the default, 0 is off. */
-  rigWaitMinutes(rigId: string): number | null {
+  rigWaitMinutes(rigId: RigId): number | null {
     const row = this.db.prepare("SELECT question_auto_answer_minutes AS m FROM rigs WHERE id = ?").get(rigId) as { m: number | null } | undefined;
     return row?.m ?? null;
   }

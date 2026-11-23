@@ -16,6 +16,7 @@ import { projectRigToGraph, type InventoryOverlay } from "../src/domain/graph-pr
 import type { SeatIdentityVerdict, SeatIdentityVerdictKind } from "../src/domain/types.js";
 import { identityVerdictDownranksRunning } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 function seedRunningSeat(db: Database.Database): void {
   db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1','test-rig')").run();
@@ -73,19 +74,19 @@ describe("getNodeInventory identity gating", () => {
       const identities = new SeatIdentityStore(db);
       for (const kind of ["mismatch", "pane_missing"] as const) {
         identities.upsert(verdict(kind));
-        expect(getNodeInventory(db, "rig-1")[0]!.startupStatus).toBe("attention_required");
-        expect(getNodeDetail(db, "rig-1", mintLogicalId("dev.impl"))?.startupStatus).toBe("attention_required");
+        expect(getNodeInventory(db, mintRigId("rig-1"))[0]!.startupStatus).toBe("attention_required");
+        expect(getNodeDetail(db, mintRigId("rig-1"), mintLogicalId("dev.impl"))?.startupStatus).toBe("attention_required");
         expect(db.prepare("SELECT startup_status FROM sessions WHERE id = 'sess1'").get())
           .toEqual({ startup_status: "ready" });
       }
       identities.upsert(verdict("verified"));
-      expect(getNodeInventory(db, "rig-1")[0]!.startupStatus).toBe("ready");
+      expect(getNodeInventory(db, mintRigId("rig-1"))[0]!.startupStatus).toBe("ready");
       // Process identity alone cannot erase a real startup/context-delivery failure.
       db.prepare("UPDATE sessions SET startup_status = 'failed' WHERE id = 'sess1'").run();
-      expect(getNodeInventory(db, "rig-1")[0]!.startupStatus).toBe("failed");
+      expect(getNodeInventory(db, mintRigId("rig-1"))[0]!.startupStatus).toBe("failed");
       db.prepare("UPDATE sessions SET status = 'stopped' WHERE id = 'sess1'").run();
       identities.upsert(verdict("pane_missing"));
-      expect(getNodeInventory(db, "rig-1")[0]!.startupStatus).toBe("failed");
+      expect(getNodeInventory(db, mintRigId("rig-1"))[0]!.startupStatus).toBe("failed");
     } finally {
       db.close();
     }
@@ -94,7 +95,7 @@ describe("getNodeInventory identity gating", () => {
   it("no verdict → running/active + null identityVerdict (no-regression)", () => {
     const db = createFullTestDb();
     seedRunningSeat(db);
-    const [n] = getNodeInventory(db, "rig-1");
+    const [n] = getNodeInventory(db, mintRigId("rig-1"));
     expect(n!.lifecycleState).toBe("running");
     expect(n!.occupantLifecycle).toBe("active");
     expect(n!.identityVerdict).toBeNull();
@@ -106,7 +107,7 @@ describe("getNodeInventory identity gating", () => {
     const db = createFullTestDb();
     seedRunningSeat(db);
     new SeatIdentityStore(db).upsert(verdict("verified"));
-    const [n] = getNodeInventory(db, "rig-1");
+    const [n] = getNodeInventory(db, mintRigId("rig-1"));
     expect(n!.lifecycleState).toBe("running");
     expect(n!.occupantLifecycle).toBe("active");
     expect(n!.identityVerdict?.verdict).toBe("verified");
@@ -118,7 +119,7 @@ describe("getNodeInventory identity gating", () => {
     const db = createFullTestDb();
     seedRunningSeat(db);
     new SeatIdentityStore(db).upsert(verdict("mismatch", "process_identity_mismatch"));
-    const [n] = getNodeInventory(db, "rig-1");
+    const [n] = getNodeInventory(db, mintRigId("rig-1"));
     expect(n!.lifecycleState).toBe("attention_required");
     expect(n!.occupantLifecycle).toBe("unknown");
     expect(n!.sessionStatus).toBe("running"); // raw session row unchanged
@@ -133,13 +134,13 @@ describe("getNodeInventory identity gating", () => {
     db.prepare("UPDATE nodes SET occupant_lifecycle = 'active' WHERE id = 'n1'").run();
     const stored = db.prepare("SELECT * FROM sessions WHERE id = 'sess1'").get();
     new SeatIdentityStore(db).upsert(verdict("pane_missing", "session_missing"));
-    const [n] = getNodeInventory(db, "rig-1");
+    const [n] = getNodeInventory(db, mintRigId("rig-1"));
     expect(n!.lifecycleState).toBe("detached");
     expect(n!.sessionStatus).toBe("detached");
     expect(n!.storedSessionStatus).toBe("running");
     expect(n!.startupStatus).toBe("ready");
     expect(n!.storedStartupStatus).toBe("ready");
-    expect(getNodeDetail(db, "rig-1", mintLogicalId("dev.impl"))).toMatchObject({
+    expect(getNodeDetail(db, mintRigId("rig-1"), mintLogicalId("dev.impl"))).toMatchObject({
       sessionStatus: "detached", storedSessionStatus: "running",
       lifecycleState: "detached", occupantLifecycle: "unknown",
       identityVerdict: n!.identityVerdict,
@@ -161,7 +162,7 @@ describe("getNodeInventory identity gating", () => {
       ...verdict("binding_absent", "binding_pane_missing"),
       evidence: { registeredPane: null, observedPid: null, observedCommand: null, matchedLayer: null },
     });
-    const [n] = getNodeInventory(db, "rig-1");
+    const [n] = getNodeInventory(db, mintRigId("rig-1"));
     expect(n!.identityVerdict?.verdict).toBe("binding_absent");
     expect(n!.identityVerdict?.reason).toBe("binding_pane_missing");
     expect(n!.lifecycleState).toBe("running");
@@ -178,7 +179,7 @@ describe("getNodeInventory identity gating", () => {
       ...verdict("pane_missing", "session_missing"),
       evidence: { registeredPane: null, observedPid: null, observedCommand: null, matchedLayer: null },
     });
-    const [n] = getNodeInventory(db, "rig-1");
+    const [n] = getNodeInventory(db, mintRigId("rig-1"));
     expect(n!.identityVerdict?.verdict).toBe("pane_missing");
     expect(n!.lifecycleState).toBe("detached");
     expect(n!.sessionStatus).toBe("detached");
@@ -195,7 +196,7 @@ describe("getNodeInventory identity gating", () => {
       "INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body) VALUES (?, ?, ?, ?, ?, ?, ?)",
     ).run("q1", "2026-07-02T12:00:00Z", "2026-07-02T12:00:00Z", "op@rig", "dev-impl@rig", "pending", "work");
     new SeatIdentityStore(db).upsert(verdict("mismatch", "process_identity_mismatch"));
-    const [n] = getNodeInventory(db, "rig-1");
+    const [n] = getNodeInventory(db, mintRigId("rig-1"));
     expect(n!.lifecycleState).toBe("attention_required");
     db.close();
   });
@@ -209,7 +210,7 @@ describe("getNodeInventory identity gating", () => {
     try {
       seedRunningSeat(db);
       new SeatIdentityStore(db).upsert(verdict(kind, reason));
-      const [entry] = getNodeInventory(db, "rig-1");
+      const [entry] = getNodeInventory(db, mintRigId("rig-1"));
       expect(entry!.sessionStatus).toBe("running");
       expect(entry!.storedSessionStatus).toBe("running");
       if (kind === "tmux_unavailable") expect(entry!.lifecycleState).toBe("running");
@@ -226,7 +227,7 @@ describe("getNodeInventory identity gating", () => {
         getSeatActivity: () => ({ isActiveWithinWindow: true, lastActivityAt: "2026-07-02T12:00:00.000Z", silenceWindowSeconds: 60 }),
         getSeatStateBySession: () => ({ activity: "working", needsInput: { count: 0, reason: null } }),
       };
-      const entries = await attachAgentActivity(getNodeInventory(db, "rig-1"), {
+      const entries = await attachAgentActivity(getNodeInventory(db, mintRigId("rig-1")), {
         tmuxAdapter: { capturePaneContent: () => { throw new Error("missing session must not be captured"); } } as never,
         activityStore: { getLatestForNode: () => ({ state: "running", reason: "hook" }) } as never,
         structuralActivity: { getStructuralActivity: () => ({ state: "mid_work" }) } as never,
@@ -255,7 +256,7 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
       if (changed === "registration") db.prepare("UPDATE sessions SET created_at = '2026-07-02 12:00:01' WHERE id = 'sess1'").run();
       if (changed === "handover") db.prepare("UPDATE nodes SET handover_at = '2026-07-02T12:00:00.000Z' WHERE id = 'n1'").run();
       if (changed === "ulid") db.prepare("UPDATE sessions SET id = ? WHERE id = 'sess1'").run(ulid(Date.parse("2026-07-02T12:00:00.000Z")));
-      expect(getNodeInventory(db, "rig-1")[0]).toMatchObject({
+      expect(getNodeInventory(db, mintRigId("rig-1"))[0]).toMatchObject({
         identityVerdict: null, sessionStatus: "running", lifecycleState: "running", occupantLifecycle: "active",
       });
     } finally { db.close(); }
@@ -274,13 +275,13 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES ('sess2','n1','dev-impl@rig','running','ready','2026-07-02 12:00:00')").run();
       db.prepare("UPDATE nodes SET handover_at = '2026-07-02T12:00:00.200Z' WHERE id = 'n1'").run();
       if (timing === "finishes after cutover") store.upsert(old);
-      for (const node of [getNodeInventory(db, "rig-1")[0], getNodeDetail(db, "rig-1", mintLogicalId("dev.impl"))!]) {
+      for (const node of [getNodeInventory(db, mintRigId("rig-1"))[0], getNodeDetail(db, mintRigId("rig-1"), mintLogicalId("dev.impl"))!]) {
         expect(node!.identityVerdict).toBeNull();
         expect(node!.startupStatus).toBe("ready");
         expect(node!.lifecycleState).toBe("running");
         expect(node!.occupantLifecycle).toBe("active");
       }
-      const overlay = getNodeInventory(db, "rig-1");
+      const overlay = getNodeInventory(db, mintRigId("rig-1"));
       const graph = projectRigToGraph({
         rig: { id: "rig-1", name: "test-rig" } as never,
         nodes: [{ id: "n1", rigId: "rig-1", logicalId: "dev.impl", runtime: "claude-code" } as never],
@@ -290,10 +291,10 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
       expect(graph.nodes[0]!.data.startupStatus).toBe("ready");
       // A later observation of THIS occupant still down-ranks it.
       store.upsert({ ...old, observedAt: "2026-07-02T12:00:00.300Z" });
-      expect(getNodeInventory(db, "rig-1")[0]!.startupStatus).toBe("attention_required");
+      expect(getNodeInventory(db, mintRigId("rig-1"))[0]!.startupStatus).toBe("attention_required");
       db.prepare("UPDATE sessions SET startup_status = 'failed' WHERE id = 'sess2'").run();
       store.upsert({ ...verdict("verified"), observedAt: "2026-07-02T12:00:00.400Z" });
-      expect(getNodeInventory(db, "rig-1")[0]!.startupStatus).toBe("failed");
+      expect(getNodeInventory(db, mintRigId("rig-1"))[0]!.startupStatus).toBe("failed");
     } finally { db.close(); }
   });
 
@@ -303,8 +304,8 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
       seedRunningSeat(db);
       db.prepare("UPDATE sessions SET created_at = '2026-07-02 12:00:01' WHERE id = 'sess1'").run();
       new SeatIdentityStore(db).upsert(verdict("pane_missing", "session_missing"));
-      expect(getNodeInventory(db, "rig-1")[0]!.identityVerdict).toBeNull();
-      expect(getNodeInventory(db, "rig-1")[0]!.startupStatus).toBe("ready");
+      expect(getNodeInventory(db, mintRigId("rig-1"))[0]!.identityVerdict).toBeNull();
+      expect(getNodeInventory(db, mintRigId("rig-1"))[0]!.startupStatus).toBe("ready");
     } finally { db.close(); }
   });
 
@@ -315,9 +316,9 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
       db.prepare("UPDATE nodes SET handover_at = ? WHERE id = 'n1'").run(verdict("mismatch").observedAt);
       const store = new SeatIdentityStore(db);
       store.upsert(verdict("mismatch"));
-      expect(getNodeInventory(db, "rig-1")[0]!.identityVerdict).toBeNull();
+      expect(getNodeInventory(db, mintRigId("rig-1"))[0]!.identityVerdict).toBeNull();
       store.upsert({ ...verdict("pane_missing", "session_missing"), observedAt: "2026-07-02T12:00:00.001Z" });
-      expect(getNodeInventory(db, "rig-1")[0]!.sessionStatus).toBe("detached");
+      expect(getNodeInventory(db, mintRigId("rig-1"))[0]!.sessionStatus).toBe("detached");
     } finally { db.close(); }
   });
 
@@ -330,10 +331,10 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
       const store = new SeatIdentityStore(db);
       for (const offset of [-1, 0]) {
         store.upsert({ ...verdict("mismatch"), observedAt: new Date(createdAt + offset).toISOString() });
-        expect(getNodeInventory(db, "rig-1")[0]!.identityVerdict).toBeNull();
+        expect(getNodeInventory(db, mintRigId("rig-1"))[0]!.identityVerdict).toBeNull();
       }
       store.upsert({ ...verdict("mismatch"), observedAt: new Date(createdAt + 1).toISOString() });
-      expect(getNodeInventory(db, "rig-1")[0]!.startupStatus).toBe("attention_required");
+      expect(getNodeInventory(db, mintRigId("rig-1"))[0]!.startupStatus).toBe("attention_required");
     } finally { db.close(); }
   });
 
@@ -360,7 +361,7 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
     const db = createFullTestDb();
     seedRunningSeat(db); // current session dev-impl@rig, pane %1
     new SeatIdentityStore(db).upsert(staleVerdict("verified"));
-    const [n] = getNodeInventory(db, "rig-1");
+    const [n] = getNodeInventory(db, mintRigId("rig-1"));
     // Fail-open + the stale `verified` is NOT surfaced (it would be a false
     // "verified" badge on a pane it was never computed against).
     expect(n!.identityVerdict).toBeNull();
@@ -372,7 +373,7 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
     const db = createFullTestDb();
     seedRunningSeat(db);
     new SeatIdentityStore(db).upsert(staleVerdict("mismatch", "process_identity_mismatch"));
-    const [n] = getNodeInventory(db, "rig-1");
+    const [n] = getNodeInventory(db, mintRigId("rig-1"));
     expect(n!.identityVerdict).toBeNull();
     expect(n!.lifecycleState).toBe("running"); // stale verdict does not apply
     expect(n!.startupStatus).toBe("ready");
@@ -387,7 +388,7 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
       ...verdict("mismatch", "process_identity_mismatch"), // sessionName matches (dev-impl@rig)
       evidence: { registeredPane: "%OLD", observedPid: 9, observedCommand: "zsh", matchedLayer: 1 }, // ...but pane does not
     });
-    const [n] = getNodeInventory(db, "rig-1");
+    const [n] = getNodeInventory(db, mintRigId("rig-1"));
     expect(n!.identityVerdict).toBeNull();
     expect(n!.lifecycleState).toBe("running");
     expect(n!.startupStatus).toBe("ready");
@@ -398,7 +399,7 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
     const db = createFullTestDb();
     seedRunningSeat(db);
     new SeatIdentityStore(db).upsert(verdict("mismatch", "process_identity_mismatch")); // session dev-impl@rig + pane %1 both match
-    const [n] = getNodeInventory(db, "rig-1");
+    const [n] = getNodeInventory(db, mintRigId("rig-1"));
     expect(n!.identityVerdict?.verdict).toBe("mismatch");
     expect(n!.lifecycleState).toBe("attention_required");
     db.close();
@@ -408,7 +409,7 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
     const db = createFullTestDb();
     seedRunningSeat(db);
     new SeatIdentityStore(db).upsert(verdict("pane_missing", "session_missing"));
-    const [n] = getNodeInventory(db, "rig-1");
+    const [n] = getNodeInventory(db, mintRigId("rig-1"));
     expect(n!.identityVerdict?.reason).toBe("session_missing");
     expect(n!.lifecycleState).toBe("detached");
     db.close();
@@ -438,7 +439,7 @@ describe("graph projection consumes the identity verdict (no false-green)", () =
     try {
       seedRunningSeat(db);
       if (v) new SeatIdentityStore(db).upsert(v);
-      const inventory = getNodeInventory(db, "rig-1");
+      const inventory = getNodeInventory(db, mintRigId("rig-1"));
       return { entry: inventory[0]!, graph: graphOf(inventory) };
     } finally { db.close(); }
   }

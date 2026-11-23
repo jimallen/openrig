@@ -30,6 +30,7 @@ export function readNodeStartupSnapshot(db: Database.Database, nodeId: string): 
 import { markDeliberateStops, readDeliberateStopIds, readFreshOccupantRelations } from "./fresh-occupant-relation.js";
 import { savedRowDamage, savedRowDamageMessage } from "./node-row-damage.js";
 import type { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 
 interface SnapshotCaptureDeps {
   db: Database.Database;
@@ -73,7 +74,7 @@ export class SnapshotCapture {
     this.checkpointStore = deps.checkpointStore;
   }
 
-  captureSnapshot(rigId: string, kind: string, opts?: {
+  captureSnapshot(rigId: RigId, kind: string, opts?: {
     intendedNodeIds?: string[];
     /** N-C3: with this, a seat whose saved startup context has a column that is not JSON is captured with no copy
      *  (null) and reported here, instead of failing the whole capture. Every automatic capture passes it, through
@@ -145,7 +146,7 @@ export class SnapshotCapture {
 
     // 4. Get pods + continuity state + startup context
     const podRows = this.db.prepare("SELECT * FROM pods WHERE rig_id = ?")
-      .all(rigId) as Array<{ id: string; rig_id: string; namespace: string; label: string; summary: string | null; continuity_policy_json: string | null; created_at: string }>;
+      .all(rigId) as Array<{ id: string; rig_id: RigId; namespace: string; label: string; summary: string | null; continuity_policy_json: string | null; created_at: string }>;
     const podIds = podRows.map((p) => p.id);
     const continuityRows = podIds.length > 0
       ? this.db.prepare(`SELECT * FROM continuity_state WHERE pod_id IN (${podIds.map(() => "?").join(",")})`)
@@ -220,7 +221,7 @@ export class SnapshotCapture {
     return snapshot;
   }
 
-  private materializedRoster(rigId: string): string[] | null {
+  private materializedRoster(rigId: RigId): string[] | null {
     const row = this.db.prepare(
       "SELECT payload FROM events WHERE rig_id = ? AND type = 'topology.roster_recorded' ORDER BY seq DESC LIMIT 1",
     ).get(rigId) as { payload: string } | undefined;
@@ -246,7 +247,7 @@ export class SnapshotCapture {
  */
 export function captureSkippingUnreadable(
   capture: Pick<SnapshotCapture, "captureSnapshot"> & { db?: Database.Database },
-  rigId: string,
+  rigId: RigId,
   kind: string,
   opts?: { intendedNodeIds?: string[] },
 ): { snapshot: Snapshot; warnings: string[] } {

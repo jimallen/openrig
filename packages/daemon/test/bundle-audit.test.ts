@@ -5,6 +5,7 @@ import {
   type BundleAuditFsOps,
   type BundleAuditRecord,
 } from "../src/domain/bundle-audit.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // Item 4 / slice-05 Checkpoint 5.1: bundle-audit unit tests.
 // Discriminator pattern: any test asserting append + read round-trip must
@@ -42,7 +43,7 @@ function record(overrides?: Partial<BundleAuditRecord>): BundleAuditRecord {
     installedAt: "2026-05-18T12:00:00Z",
     bundlePath: "/tmp/test.rigbundle",
     archiveHash: "a".repeat(64),
-    targetRigId: "01H000000000000000000001",
+    targetRigId: mintRigId("01H000000000000000000001"),
     targetRigName: "test-rig",
     sourceHost: "test-host.local",
     daemonVersion: "0.3.2",

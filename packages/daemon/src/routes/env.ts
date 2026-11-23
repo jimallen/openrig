@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { RigRepository } from "../domain/rig-repository.js";
 import type { ServiceOrchestrator } from "../domain/service-orchestrator.js";
 import type { ComposeServicesAdapter } from "../adapters/compose-services-adapter.js";
+import { rigId as mintRigId } from "../domain/rig-id.js";
 
 function getDeps(c: { get: (key: string) => unknown }) {
   return {
@@ -16,8 +17,9 @@ export function envRoutes(): Hono {
 
   // GET /api/rigs/:rigId/env — env status with fresh receipt
   app.get("/", async (c) => {
-    const rigId = c.req.param("rigId");
-    if (!rigId) return c.json({ error: "Missing rigId" }, 400);
+    const rigText = c.req.param("rigId");
+    if (!rigText) return c.json({ error: "Missing rigId" }, 400);
+    const rigId = mintRigId(rigText);
 
     const { rigRepo, serviceOrchestrator } = getDeps(c);
     const record = rigRepo.getServicesRecord(rigId);
@@ -72,8 +74,9 @@ export function envRoutes(): Hono {
 
   // GET /api/rigs/:rigId/env/logs — service logs
   app.get("/logs", async (c) => {
-    const rigId = c.req.param("rigId");
-    if (!rigId) return c.json({ error: "Missing rigId" }, 400);
+    const rigText = c.req.param("rigId");
+    if (!rigText) return c.json({ error: "Missing rigId" }, 400);
+    const rigId = mintRigId(rigText);
 
     const { rigRepo, composeAdapter } = getDeps(c);
     const record = rigRepo.getServicesRecord(rigId);
@@ -109,8 +112,9 @@ export function envRoutes(): Hono {
 
   // POST /api/rigs/:rigId/env/down — tear down services
   app.post("/down", async (c) => {
-    const rigId = c.req.param("rigId");
-    if (!rigId) return c.json({ error: "Missing rigId" }, 400);
+    const rigText = c.req.param("rigId");
+    if (!rigText) return c.json({ error: "Missing rigId" }, 400);
+    const rigId = mintRigId(rigText);
 
     const { rigRepo, serviceOrchestrator } = getDeps(c);
     const record = rigRepo.getServicesRecord(rigId);

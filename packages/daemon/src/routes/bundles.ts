@@ -212,13 +212,14 @@ function provenanceFromRequestBody(raw: unknown): BundleProvenance | undefined {
   if (source) result.source = source;
   if (typeof p["sourceHost"] === "string") result.sourceHost = p["sourceHost"];
   if (typeof p["authorSession"] === "string") result.authorSession = p["authorSession"];
-  if (typeof p["sourceRigId"] === "string") result.sourceRigId = p["sourceRigId"];
+  if (typeof p["sourceRigId"] === "string") result.sourceRigId = mintRigId(p["sourceRigId"]);
   if (typeof p["sourceRigName"] === "string") result.sourceRigName = p["sourceRigName"];
   if (typeof p["cliVersion"] === "string") result.cliVersion = p["cliVersion"];
   if (typeof p["notes"] === "string") result.notes = p["notes"];
   return Object.keys(result).length > 0 ? result : undefined;
 }
 import type { FsOps } from "../domain/package-resolver.js";
+import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
 import { qualifyLogicalId } from "../domain/logical-id.js";
 
 export const bundleRoutes = new Hono();
@@ -352,7 +353,7 @@ function bundleAuditPath(): string {
 function writeInstallAudit(opts: {
   bundlePath: string;
   outcome: "success" | "failed" | "partial";
-  targetRigId?: string;
+  targetRigId?: RigId;
   targetRigName?: string;
   cliVersion?: string;
   bundleManifest?: Record<string, unknown>;

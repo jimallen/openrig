@@ -20,6 +20,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { PERMISSIVE_JUDGE_IO } from "./helpers/spec-source-trust.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // ---------------------------------------------------------------------------------------------------------------- fake reader
 
@@ -252,7 +253,7 @@ describe("workspaces-yx6: RigSpecSourceService reads a spec source through SpecS
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
     rigId = rigRepo.createRig("team").id;
-    rigRepo.addNode(rigId, mintLogicalId("dev.impl"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
+    rigRepo.addNode(mintRigId(rigId), mintLogicalId("dev.impl"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
   });
   afterEach(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });
 
@@ -268,10 +269,10 @@ describe("workspaces-yx6: RigSpecSourceService reads a spec source through SpecS
       readText: (p) => { asked.push(`read ${p}`); return SPEC; },
     };
     const service = new RigSpecSourceService({ rigRepo, eventBus: new EventBus(db), trust: { files: specFiles, roots: () => [root], io: PERMISSIVE_JUDGE_IO } });
-    const set = service.set({ rigId, path: file, operator: "op", operatorIdentity: "claimed:v1", authorizedBy: "trusted_spec_root" });
+    const set = service.set({ rigId: mintRigId(rigId), path: file, operator: "op", operatorIdentity: "claimed:v1", authorizedBy: "trusted_spec_root" });
     expect(set).toMatchObject({ ok: true, to: file, resolvedPath: `${file}#via-port`, changed: true });
     expect(asked).toEqual([`realpath ${file}`, `read ${file}#via-port`]);
-    const shown = service.show(rigId);
+    const shown = service.show(mintRigId(rigId));
     expect(shown).toMatchObject({ ok: true, specSource: file, resolvedPath: `${file}#via-port`, unavailable: null });
   });
 
@@ -285,7 +286,7 @@ describe("workspaces-yx6: RigSpecSourceService reads a spec source through SpecS
     });
     for (const [code, expected] of [["ENOENT", `${file} does not exist (or a link on its path leads nowhere).`], ["EACCES", `${file} could not be read (EACCES).`]] as const) {
       const service = new RigSpecSourceService({ rigRepo, eventBus: new EventBus(db), trust: { files: failing(code), roots: () => [root], io: PERMISSIVE_JUDGE_IO } });
-      expect(service.set({ rigId, path: file, operator: "op", operatorIdentity: "claimed:v1", authorizedBy: "trusted_spec_root" }))
+      expect(service.set({ rigId: mintRigId(rigId), path: file, operator: "op", operatorIdentity: "claimed:v1", authorizedBy: "trusted_spec_root" }))
         .toEqual({ ok: false, code: "spec_unreadable", message: expected });
     }
   });

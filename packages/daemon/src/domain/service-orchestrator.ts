@@ -2,6 +2,7 @@ import type { RigRepository } from "./rig-repository.js";
 import type { ComposeServicesPort } from "./compose-services-port.js";
 import type { RigServicesSpec, RigServicesRecord, EnvReceipt } from "./types.js";
 import { evaluateWaitTargets, deriveEnvHealth } from "./services-readiness.js";
+import type { RigId } from "./rig-id.js";
 
 export type ServiceBootResult =
   | { ok: true; receipt: EnvReceipt; health: "healthy" | "degraded" }
@@ -36,7 +37,7 @@ export class ServiceOrchestrator {
    * 3. Evaluate wait targets
    * 4. Persist receipt
    */
-  async boot(rigId: string, opts?: { waitTimeoutMs?: number; waitPollIntervalMs?: number }): Promise<ServiceBootResult> {
+  async boot(rigId: RigId, opts?: { waitTimeoutMs?: number; waitPollIntervalMs?: number }): Promise<ServiceBootResult> {
     const record = this.rigRepo.getServicesRecord(rigId);
     if (!record) {
       return { ok: false, code: "no_services", error: "No services record found for this rig" };
@@ -137,7 +138,7 @@ export class ServiceOrchestrator {
    * Tear down services for a rig. Called by teardown orchestrator during rig down.
    * Honors down_policy from the persisted spec.
    */
-  async teardown(rigId: string, opts?: { policyOverride?: "down" | "down_and_volumes" | "leave_running" }): Promise<ServiceTeardownResult> {
+  async teardown(rigId: RigId, opts?: { policyOverride?: "down" | "down_and_volumes" | "leave_running" }): Promise<ServiceTeardownResult> {
     const record = this.rigRepo.getServicesRecord(rigId);
     if (!record) {
       return { ok: true }; // No services — nothing to tear down
@@ -169,7 +170,7 @@ export class ServiceOrchestrator {
   /**
    * Capture a fresh receipt from current compose state. Called by snapshot capture.
    */
-  async captureReceipt(rigId: string): Promise<EnvReceipt | null> {
+  async captureReceipt(rigId: RigId): Promise<EnvReceipt | null> {
     const record = this.rigRepo.getServicesRecord(rigId);
     if (!record) return null;
 

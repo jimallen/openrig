@@ -16,6 +16,7 @@ import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const RIG = "bodies-in-motion";
 const SEAT = `lead-planner@${RIG}`;
@@ -53,17 +54,17 @@ describe("#174 archived duplicate rig vs the live seat with the same name", () =
     });
     // The reported shape: the stale record was archived; the live rig re-created the same seat name.
     stale = seat(RIG, "exited");
-    rigRepo.archiveRig(stale.rigId);
+    rigRepo.archiveRig(mintRigId(stale.rigId));
     live = seat(RIG, "running");
   });
   afterEach(() => db.close());
 
   it("(b) removing the archived rig's node keeps the live seat's session and names its owner", async () => {
-    const result = await lifecycle.removeNode(stale.rigId, "lead.planner");
+    const result = await lifecycle.removeNode(mintRigId(stale.rigId), "lead.planner");
 
     expect(result).toMatchObject({ ok: true, sessionsKilled: 0, sessionKeptFor: `lead.planner@${RIG}` });
     expect(killSession).not.toHaveBeenCalled();
-    expect(rigRepo.getRig(stale.rigId)!.nodes).toHaveLength(0);
+    expect(rigRepo.getRig(mintRigId(stale.rigId))!.nodes).toHaveLength(0);
     const liveRow = db.prepare("SELECT status FROM sessions WHERE id = ?").get(live.sessionId) as { status: string };
     expect(liveRow.status).toBe("running");
     const liveBinding = db.prepare("SELECT tmux_session FROM bindings WHERE node_id = ?").get(live.nodeId) as { tmux_session: string };
@@ -75,14 +76,14 @@ describe("#174 archived duplicate rig vs the live seat with the same name", () =
   it("(b) the live seat's open queue work neither blocks the removal nor moves", async () => {
     const work = await queueRepo.create({ sourceSession: `orch@${RIG}`, destinationSession: SEAT, body: "live seat's work" });
 
-    const result = await lifecycle.removeNode(stale.rigId, "lead.planner");
+    const result = await lifecycle.removeNode(mintRigId(stale.rigId), "lead.planner");
 
     expect(result).toMatchObject({ ok: true, reroutedQitemIds: [] });
     expect(queueRepo.getById(work.qitemId)).toMatchObject({ destinationSession: SEAT, state: "pending" });
   });
 
   it("(b) removing the LIVE node still kills its own session once; the archived twin's stale binding is not an owner", async () => {
-    const result = await lifecycle.removeNode(live.rigId, "lead.planner");
+    const result = await lifecycle.removeNode(mintRigId(live.rigId), "lead.planner");
 
     expect(result).toMatchObject({ ok: true, sessionsKilled: 1 });
     expect(result.ok && "sessionKeptFor" in result).toBe(false);
@@ -92,7 +93,7 @@ describe("#174 archived duplicate rig vs the live seat with the same name", () =
   it("(b) removing the LIVE node still refuses its open work without --fallback", async () => {
     const work = await queueRepo.create({ sourceSession: `orch@${RIG}`, destinationSession: SEAT, body: "live seat's work" });
 
-    const result = await lifecycle.removeNode(live.rigId, "lead.planner");
+    const result = await lifecycle.removeNode(mintRigId(live.rigId), "lead.planner");
 
     expect(result).toMatchObject({ ok: false, code: "active_qitems" });
     expect(killSession).not.toHaveBeenCalled();

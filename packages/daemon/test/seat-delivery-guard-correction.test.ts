@@ -11,6 +11,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // Real services and private SQLite; terminal/file effects are injected, never executed.
 function fixture(hooks: { file?: () => Promise<void>; exec?: (command: string) => Promise<string>; realPanes?: boolean } = {}) {
@@ -44,14 +45,14 @@ function signal() { let release!: () => void; const ready = new Promise<void>(r 
 describe("guard-wired teardown", () => {
   it("cleans positively missing session through actual exec-to-listPanes", async () => {
     const f = fixture({ realPanes: true, exec: async () => { throw Error("can't find session: worker@fixture"); } });
-    expect(await f.teardown.teardown("r")).toMatchObject({ sessionsKilled: 0, errors: [] });
+    expect(await f.teardown.teardown(mintRigId("r"))).toMatchObject({ sessionsKilled: 0, errors: [] });
     expect(f.sessionRegistry.getBindingForNode("a")).toBeNull();
     expect(f.db.prepare("SELECT status FROM sessions WHERE id='sa'").get()).toEqual({ status: "exited" });
     expect(f.commands).toHaveLength(1); expect(f.commands[0]).toContain("tmux list-panes"); f.db.close();
   });
   it.each(["no server running on /inert/socket", "permission denied", "operation not permitted: can't find session", "error connecting to /inert/socket (Connection refused)", "error connecting to /inert/socket (No such file or directory)", "probe timed out"])("preserves custody for uncertain failure: %s", async message => {
     const f = fixture({ realPanes: true, exec: async () => { throw Error(message); } });
-    const result = await f.teardown.teardown("r");
+    const result = await f.teardown.teardown(mintRigId("r"));
     expect(result.sessionsKilled).toBe(0); expect(result.errors).toHaveLength(1);
     expect(f.sessionRegistry.getBindingForNode("a")?.tmuxPane).toBe("%1");
     expect(f.db.prepare("SELECT status FROM sessions WHERE id='sa'").get()).toEqual({ status: "running" });
@@ -60,11 +61,11 @@ describe("guard-wired teardown", () => {
   it("refuses before probing when on, and terminates the present immutable session when off", async () => {
     const f = fixture({ realPanes: true });
     await f.guard.set("a", true, "person", "draft");
-    await expect(f.teardown.teardown("r")).rejects.toMatchObject({ code: "typing_guard_enabled" });
+    await expect(f.teardown.teardown(mintRigId("r"))).rejects.toMatchObject({ code: "typing_guard_enabled" });
     expect(f.commands).toEqual([]);
     expect(f.sessionRegistry.getBindingForNode("a")?.tmuxPane).toBe("%1");
     await f.guard.set("a", false, "person", "stop");
-    expect(await f.teardown.teardown("r")).toMatchObject({ sessionsKilled: 1, errors: [] });
+    expect(await f.teardown.teardown(mintRigId("r"))).toMatchObject({ sessionsKilled: 1, errors: [] });
     expect(f.commands).toContain("tmux kill-session -t '$1'");
     expect(f.commands.filter(c => c.includes("list-panes"))).toHaveLength(1);
     expect(f.db.prepare("SELECT status FROM sessions WHERE id='sa'").get()).toEqual({ status: "exited" });

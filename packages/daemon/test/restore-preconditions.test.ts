@@ -3,6 +3,7 @@ import { validatePreRestore, freshSeatReplaysSnapshotStartup } from "../src/doma
 import { RestoreCheckService, type RestoreCheckDeps, type NodeInventoryEntry } from "../src/domain/restore-check-service.js";
 import type { SnapshotData, RigServicesRecord, NodeStartupSnapshot } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 function data(): SnapshotData {
   return {
@@ -17,12 +18,12 @@ function data(): SnapshotData {
 }
 
 function services(): RigServicesRecord {
-  return { rigId: "rig-1", kind: "compose", specJson: "{}", rigRoot: "/services", composeFile: "/services/compose.yaml", projectName: "test", latestReceiptJson: null, createdAt: "", updatedAt: "" };
+  return { rigId: mintRigId("rig-1"), kind: "compose", specJson: "{}", rigRoot: "/services", composeFile: "/services/compose.yaml", projectName: "test", latestReceiptJson: null, createdAt: "", updatedAt: "" };
 }
 
 function node(rigId = "rig-1", running = false): NodeInventoryEntry {
   return {
-    nodeId: "node-1", logicalId: mintLogicalId("seat"), rigId, rigName: rigId,
+    nodeId: "node-1", logicalId: mintLogicalId("seat"), rigId: mintRigId(rigId), rigName: rigId,
     podId: null, canonicalSessionName: `seat@${rigId}`, nodeKind: "infrastructure", runtime: "terminal",
     sessionStatus: running ? "running" : "exited", startupStatus: "ready", tmuxAttachCommand: null, latestError: null,
   };
@@ -30,7 +31,7 @@ function node(rigId = "rig-1", running = false): NodeInventoryEntry {
 
 function deps(overrides: Partial<RestoreCheckDeps> = {}): RestoreCheckDeps {
   return {
-    listRigs: () => [{ rigId: "rig-1", name: "test-rig" }],
+    listRigs: () => [{ rigId: mintRigId("rig-1"), name: "test-rig" }],
     getNodeInventory: () => [node()],
     getStartupContext: () => ({ status: "ok", runtime: "terminal", resolvedStartupFiles: [], projectionEntries: [] }),
     hasSnapshot: () => true,
@@ -121,7 +122,7 @@ describe("restore-check consumes the shared snapshot validation", () => {
       return { snapshot: { id: "other-snapshot", kind: "manual", data: data() }, servicesRecord: null };
     });
     const result = new RestoreCheckService(deps({
-      listRigs: () => [{ rigId: "rig-1", name: "broken" }, { rigId: "rig-2", name: "healthy" }],
+      listRigs: () => [{ rigId: mintRigId("rig-1"), name: "broken" }, { rigId: mintRigId("rig-2"), name: "healthy" }],
       getNodeInventory: (id) => [node(id)], getRestoreInputs,
     })).check({ noQueue: true, noHooks: true });
     expect(getRestoreInputs).toHaveBeenCalledTimes(2);

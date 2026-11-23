@@ -19,6 +19,7 @@ import { addHumanFragment, writeProjection, projectionPath, type HumanFragment }
 import { makeEnsureStuckExceptionItem } from "../src/domain/workflow-exception-escalation.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 /** The send QueueRepository takes in its transport option: the slot `terminal` below fills. */
 type TransportSend = NonNullable<NonNullable<ConstructorParameters<typeof QueueRepository>[2]>["transport"]>["send"];
 
@@ -174,8 +175,8 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
   it.each(["project", "overdue"] as const)("%s preserves capability, preferred and no-match routing while exposing read faults", async (channel) => {
     add("owner-one");
     const rigs = new RigRepository(db);
-    const pod = new PodRepository(db).createPod("r", "dev", "dev");
-    const node = rigs.addNode("r", mintLogicalId("dev.orch"), { role: "orch", runtime: "codex", cwd: dir,
+    const pod = new PodRepository(db).createPod(mintRigId("r"), "dev", "dev");
+    const node = rigs.addNode(mintRigId("r"), mintLogicalId("dev.orch"), { role: "orch", runtime: "codex", cwd: dir,
       podId: pod.id, agentRef: "local:agents/fixture", profile: "default" });
     db.prepare("INSERT INTO sessions(id,node_id,session_name,status) VALUES('orch-session',?,'dev-orch@rig','running')").run(node.id);
     const boundSpec = spec.replace("  roles:", "  target: { rig: rig }\n  roles:\n    orch: {}")
@@ -242,8 +243,8 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
 
   it("reports the selected owner, no-match, and read faults without converting an unknown to human fallback", async () => {
     add("owner-one");
-    const pod = new PodRepository(db).createPod("r", "dev", "dev");
-    const node = new RigRepository(db).addNode("r", mintLogicalId("dev.orch"), { role: "orch", runtime: "codex", cwd: dir,
+    const pod = new PodRepository(db).createPod(mintRigId("r"), "dev", "dev");
+    const node = new RigRepository(db).addNode(mintRigId("r"), mintLogicalId("dev.orch"), { role: "orch", runtime: "codex", cwd: dir,
       podId: pod.id, agentRef: "local:agents/fixture", profile: "default" });
     db.prepare("INSERT INTO sessions(id,node_id,session_name,status) VALUES('reader-orch',?,'dev-orch@rig','running')").run(node.id);
     writeFileSync(specPath, spec.replace("  roles:", "  target: { rig: rig }\n  roles:\n    orch: {}") + "  exception_routing: { orchestrator_role: orch }\n");

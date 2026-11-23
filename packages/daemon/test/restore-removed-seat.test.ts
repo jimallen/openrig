@@ -15,6 +15,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const SEAT = "dev.impl";
 
@@ -33,8 +34,8 @@ describe("restoring a rig whose only seat was removed (OF-128 N6)", () => {
       queueRepo: new QueueRepository(h.db, eventBus, { validateRig: () => true }),
       tmuxAdapter: { killSession: vi.fn(async () => ({ ok: true as const })), hasSession: vi.fn(async () => true) } as never,
     });
-    expect(await lifecycle.removeNode(seat.rigId, SEAT)).toMatchObject({ ok: true });
-    expect(h.rigRepo.getRig(seat.rigId)!.nodes, "the population: the rig has no seat left").toHaveLength(0);
+    expect(await lifecycle.removeNode(mintRigId(seat.rigId), SEAT)).toMatchObject({ ok: true });
+    expect(h.rigRepo.getRig(mintRigId(seat.rigId))!.nodes, "the population: the rig has no seat left").toHaveLength(0);
 
     const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
 

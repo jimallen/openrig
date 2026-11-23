@@ -8,11 +8,12 @@ import type {
 } from "./types.js";
 import { rollupRestoreRigResult } from "./restore-orchestrator.js";
 import type { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 
 export interface RestoreAttemptReceipt {
   ok: true;
   attemptId: number;
-  rigId: string;
+  rigId: RigId;
   snapshotSelection: RestoreSnapshotSelection | null;
   intendedRoster: Array<{ nodeId: string; logicalId: LogicalId }>;
   excludedNodes: RestoreExcludedNode[];
@@ -36,13 +37,13 @@ export type RestoreAttemptReceiptOutcome = RestoreAttemptReceipt | {
   message: string;
 };
 
-interface EventRow { seq: number; rig_id: string | null; type: string; payload: string; created_at: string }
+interface EventRow { seq: number; rig_id: RigId | null; type: string; payload: string; created_at: string }
 
 /** Fold append-only restore events into the current attempt view. No row is
  * written and the original restore.completed payload is returned untouched. */
 export function deriveRestoreAttemptReceipt(
   db: Database.Database,
-  rigId: string,
+  rigId: RigId,
   attemptId: number,
 ): RestoreAttemptReceiptOutcome {
   const startedRow = db.prepare(

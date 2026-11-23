@@ -7,6 +7,7 @@ import { RigExpansionService } from "../src/domain/rig-expansion-service.js";
 import type { ExpansionRequest } from "../src/domain/types.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 describe("RigExpansionService", () => {
   let db: Database.Database;
@@ -103,7 +104,7 @@ describe("RigExpansionService", () => {
 
   // T2: Nonexistent rig -> error
   it("returns error for nonexistent rig", async () => {
-    const result = await service.expand({ rigId: "nonexistent", pod: terminalPodFragment() });
+    const result = await service.expand({ rigId: mintRigId("nonexistent"), pod: terminalPodFragment() });
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.code).toBe("rig_not_found");

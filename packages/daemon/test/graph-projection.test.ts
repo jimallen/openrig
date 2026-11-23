@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { projectRigToGraph } from "../src/domain/graph-projection.js";
 import type { RigGraphInput } from "../src/domain/graph-projection.js";
 import type { Pod, RigWithRelations, Session } from "../src/domain/types.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 function makeRig(
   nodes: { id: string; logicalId: string; role?: string; runtime?: string; bindingTmux?: string }[],
@@ -10,10 +11,10 @@ function makeRig(
   pods: Pod[] = []
 ): RigGraphInput {
   const rig: RigWithRelations = {
-    rig: { id: "rig-1", name: "r01", createdAt: "2026-03-23", updatedAt: "2026-03-23" },
+    rig: { id: mintRigId("rig-1"), name: "r01", createdAt: "2026-03-23", updatedAt: "2026-03-23" },
     nodes: nodes.map((n) => ({
       id: n.id,
-      rigId: "rig-1",
+      rigId: mintRigId("rig-1"),
       logicalId: n.logicalId,
       role: n.role ?? null,
       runtime: n.runtime ?? null,
@@ -33,7 +34,7 @@ function makeRig(
     })),
     edges: edges.map((e) => ({
       id: e.id,
-      rigId: "rig-1",
+      rigId: mintRigId("rig-1"),
       sourceId: e.sourceId,
       targetId: e.targetId,
       kind: e.kind,
@@ -251,7 +252,7 @@ describe("projectRigToGraph", () => {
       {
         id: "dev",
         namespace: "dev",
-        rigId: "rig-1",
+        rigId: mintRigId("rig-1"),
         label: "Implementation",
         summary: null,
         continuityPolicyJson: null,

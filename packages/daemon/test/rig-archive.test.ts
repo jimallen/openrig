@@ -21,6 +21,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import type { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 function mockTmux(): TmuxAdapter {
   return {
@@ -93,13 +94,13 @@ describe("rig archive affordance (OPR.0.3.3.19)", () => {
     const orch = createOrchestrator();
     const archiveRig = seedRigWithTopology("archive-me");
     const deleteRig = seedRigWithTopology("delete-me");
-    const snapA = snapshotCapture.captureSnapshot(archiveRig, "manual");
-    const snapB = snapshotCapture.captureSnapshot(deleteRig, "manual");
+    const snapA = snapshotCapture.captureSnapshot(mintRigId(archiveRig), "manual");
+    const snapB = snapshotCapture.captureSnapshot(mintRigId(deleteRig), "manual");
 
     // --- ARCHIVE PATH: non-destructive ---
-    expect(rigRepo.archiveRig(archiveRig)).toBe(true);
+    expect(rigRepo.archiveRig(mintRigId(archiveRig))).toBe(true);
     // rigs row + topology rows + snapshot all retained on disk.
-    expect(rigRepo.getRig(archiveRig)).not.toBeNull();
+    expect(rigRepo.getRig(mintRigId(archiveRig))).not.toBeNull();
     expect(rowCount("rigs", "id", archiveRig)).toBe(1);
     expect(rowCount("nodes", "rig_id", archiveRig)).toBe(2);
     expect(rowCount("edges", "rig_id", archiveRig)).toBe(1);
@@ -108,12 +109,12 @@ describe("rig archive affordance (OPR.0.3.3.19)", () => {
     const restoreArchived = await orch.restore(snapA.id);
     expect(restoreArchived.ok === false && restoreArchived.code === "rig_not_found").toBe(false);
     // unarchive returns it to the default view; still non-destructive.
-    expect(rigRepo.unarchiveRig(archiveRig)).toBe(true);
-    expect(rigRepo.getRig(archiveRig)).not.toBeNull();
+    expect(rigRepo.unarchiveRig(mintRigId(archiveRig))).toBe(true);
+    expect(rigRepo.getRig(mintRigId(archiveRig))).not.toBeNull();
 
     // --- DELETE PATH (the contrast): destructive ---
-    rigRepo.deleteRig(deleteRig);
-    expect(rigRepo.getRig(deleteRig)).toBeNull();
+    rigRepo.deleteRig(mintRigId(deleteRig));
+    expect(rigRepo.getRig(mintRigId(deleteRig))).toBeNull();
     expect(rowCount("rigs", "id", deleteRig)).toBe(0);
     // restore now breaks with rig_not_found - the row is gone.
     const restoreDeleted = await orch.restore(snapB.id);

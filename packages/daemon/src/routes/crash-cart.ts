@@ -26,6 +26,7 @@ import {
   type ConductorRigResult,
 } from "../domain/crash-cart-conductor.js";
 import type { LogicalId } from "../domain/logical-id.js";
+import type { RigId } from "../domain/rig-id.js";
 
 export const crashCartRoutes = new Hono();
 
@@ -121,7 +122,7 @@ crashCartRoutes.post("/restore-fleet", (c) => {
       {
         findLatestRestoreUsable: (rigId) => snapshotRepo.findLatestRestoreUsable(rigId),
         ...(typeof snapshotRepo.selectRestoreUsable === "function"
-          ? { selectRestoreUsable: (rigId: string) => snapshotRepo.selectRestoreUsable(rigId) }
+          ? { selectRestoreUsable: (rigId: RigId) => snapshotRepo.selectRestoreUsable(rigId) }
           : {}),
         // H1 — thread the app's adapters + fsOps into the shipped restore.
         restore: (snapshotId, opts) =>

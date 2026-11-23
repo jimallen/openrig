@@ -25,6 +25,7 @@ import type { MessageHandOff } from "./seat-messaging/hand-off.js";
 import { messageId } from "./seat-messaging/ports.js";
 import type { ObligedMessage } from "./seat-messaging/pump-ports.js";
 import type { RestoreNodeResult, RestoreResult } from "./types.js";
+import type { RigId } from "./rig-id.js";
 
 export const POST_RESTART_SENDER = "restore@system";
 
@@ -51,7 +52,7 @@ export interface PostRestartDeps {
   /** The running session of a node (latest), or null. */
   sessionOf: (nodeId: string) => PostRestartSession | null;
   /** The rig's name, for the prompt. */
-  rigNameOf: (rigId: string) => string | null;
+  rigNameOf: (rigId: RigId) => string | null;
   send: (sessionName: string, text: string, opts: { deliveryId: string; actorSession: string; auditPointer: string; waitForIdleMs: number; keepRowOpenOnRefusal: boolean; freezeBody: boolean; occupantGeneration?: string | null }) => Promise<PostRestartSendResult>;
   outbox: {
     getById: (outboxId: string) => OutboxEntry | null;
@@ -125,7 +126,7 @@ export class PostRestartNotifier {
    * judged replaced. `pumpOnly`: the restore is past the window (a daemon booting late). Only a seat the pump serves is handled, because the
    * pump has no window and carries the row until the gate records it; a seat with no gate keeps the loop and its window, so it is left alone.
    */
-  async onRestoreCompleted(event: { seq: number; rigId: string; result: RestoreResult; createdAt?: string; pumpOnly?: boolean }): Promise<PostRestartOutcome[]> {
+  async onRestoreCompleted(event: { seq: number; rigId: RigId; result: RestoreResult; createdAt?: string; pumpOnly?: boolean }): Promise<PostRestartOutcome[]> {
     if (!this.deps.enabled()) return [];
     const nodes = event.result.nodes.filter(needsPostRestartPrompt);
     if (nodes.length === 0) return [];

@@ -7,12 +7,13 @@ import { NativePermissionStore, type StoredNativePermissionSelection, type Resol
 import { AppliedLaunchObservationStore, type StoredAppliedLaunchObservation } from "./applied-launch-observation-store.js";
 import { readSeatSkillDrift, type SeatSkillDriftStatus } from "./seat-skill-drift.js";
 import type { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 
 const SEAT_LOOKUP_GUIDANCE = "List seats with: rig ps --nodes";
 
 export interface SeatStatus {
   seat_ref: string;
-  rig_id: string;
+  rig_id: RigId;
   rig_name: string;
   /** OF-135: the rig as advice names it in `rig up <rig> --existing` and `<seat>@<rig>`: its name while that reaches it
    *  alone, else its id (rigAdviceHandle). */
@@ -120,7 +121,7 @@ export class SeatStatusService {
     );
   }
 
-  private entriesForRig(rigId: string): NodeInventoryEntry[] {
+  private entriesForRig(rigId: RigId): NodeInventoryEntry[] {
     return getNodeInventory(this.rigRepo.db, rigId);
   }
 

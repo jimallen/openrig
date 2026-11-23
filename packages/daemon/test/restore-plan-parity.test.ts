@@ -18,6 +18,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 describe("rig up --plan and restore agree on the pre-launch gates", () => {
   let h: RestoreHarness;
@@ -60,7 +61,7 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
       db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, discoveryRepo: new DiscoveryRepository(h.db), eventBus: bus,
       queueRepo: new QueueRepository(h.db, bus, { validateRig: () => true }), tmuxAdapter: h.tmux,
     });
-    const removed = await lifecycle.removeNode(seat.rigId, SEAT);
+    const removed = await lifecycle.removeNode(mintRigId(seat.rigId), SEAT);
     expect(removed.ok, JSON.stringify(removed)).toBe(true);
   };
 
@@ -76,7 +77,7 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
   }
 
   function planFor(snapshotId: string, rigId: string, listed: boolean) {
-    const rig = h.rigRepo.getRig(rigId)!;
+    const rig = h.rigRepo.getRig(mintRigId(rigId))!;
     const snapshot = h.snapshotRepo.getSnapshot(snapshotId)!;
     const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), listed ? [mintLogicalId(SEAT)] : undefined, Date.now(), {}, new Map(), readPreviewContinuity(h.db, rig));
     return plan.nodes.filter((n) => n.logicalId === SEAT);
@@ -176,10 +177,10 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
     const seat = await h.launchRig();
     row.prepare(seat);
     // The plan, from live rows (no snapshot), as `rig up --plan` computes it.
-    const rig = h.rigRepo.getRig(seat.rigId)!;
+    const rig = h.rigRepo.getRig(mintRigId(seat.rigId))!;
     const node = buildRestorePlanPreview(rig, null, collectPreviewSessionRows(h.db, rig, null), undefined, Date.now(), {}, new Map(), readPreviewContinuity(h.db, rig)).nodes.find((n) => n.logicalId === SEAT)!;
     // Apply: capture the current state, take the seat down in tmux (restore refuses a live rig), restore that capture.
-    const captured = h.snapshotCapture.captureSnapshot(seat.rigId, "auto-rehydrate");
+    const captured = h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-rehydrate");
     await h.tmux.killSession(seat.sessionName);
     const restore = await runRestore(captured.id, false);
 

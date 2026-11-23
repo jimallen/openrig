@@ -16,14 +16,15 @@ import {
   type ConductorRigResult,
 } from "../src/domain/crash-cart-conductor.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // kernel FIRST, then the rest — the founder's order the conductor must honor.
 // workspaces-vvpq: each rig's name differs from its id, as a real rig's does (its id is a ULID), so a row that carries the id where
 // the name belongs reads wrong here.
 const rigsInOrder = () => [
-  { rigId: "kernel", rigName: "kernel", isKernel: true },
-  { rigId: "alpha", rigName: "Alpha Rig", isKernel: false },
-  { rigId: "beta", rigName: "Beta Rig", isKernel: false },
+  { rigId: mintRigId("kernel"), rigName: "kernel", isKernel: true },
+  { rigId: mintRigId("alpha"), rigName: "Alpha Rig", isKernel: false },
+  { rigId: mintRigId("beta"), rigName: "Beta Rig", isKernel: false },
 ];
 
 describe("RestoreConductor — Atom B core", () => {
@@ -85,7 +86,7 @@ describe("RestoreConductor — Atom B core", () => {
 
   it("carries the receiptRef (ledger lineage) through per rig", async () => {
     const c = new RestoreConductor({
-      listRigsInOrder: () => [{ rigId: "kernel", rigName: "kernel", isKernel: true }],
+      listRigsInOrder: () => [{ rigId: mintRigId("kernel"), rigName: "kernel", isKernel: true }],
       restoreRig: async () => ({ outcome: "fully_restored" as PerRigOutcome, receiptRef: 4242 }),
     });
     const results = await c.restoreFleet();
@@ -135,8 +136,8 @@ describe("RestoreConductor carries each rig's name beside its id (workspaces-vvp
     });
     const rollup = aggregateFleetRollup(await c.restoreFleet());
     expect(rollup.attention_required).toEqual([
-      { rigId: "alpha", rigName: "Alpha Rig", seat: "dev.driver", need: "codex auth" },
-      { rigId: "beta", rigName: "Beta Rig", seat: "dev.driver", need: "codex auth" },
+      { rigId: mintRigId("alpha"), rigName: "Alpha Rig", seat: "dev.driver", need: "codex auth" },
+      { rigId: mintRigId("beta"), rigName: "Beta Rig", seat: "dev.driver", need: "codex auth" },
     ]);
   });
 
@@ -158,7 +159,7 @@ describe("createDefaultRestoreRig — composes findLatestRestoreUsable + restore
         return { ok: true, result: { rigResult: "fully_restored" } };
       },
     });
-    const r = await restoreRig("alpha");
+    const r = await restoreRig(mintRigId("alpha"));
     expect(r.outcome).toBe("not_attempted");
     expect(restoreCalled).toBe(false);
   });
@@ -173,7 +174,7 @@ describe("createDefaultRestoreRig — composes findLatestRestoreUsable + restore
         return { ok: true, result: { rigResult: "partially_restored" } };
       },
     });
-    const r = await restoreRig("alpha");
+    const r = await restoreRig(mintRigId("alpha"));
     expect(usedSnapshotId).toBe("snap-7");
     expect(r.outcome).toBe("partially_restored");
     expect(r.receiptRef).toBe(99);
@@ -199,7 +200,7 @@ describe("createDefaultRestoreRig — composes findLatestRestoreUsable + restore
       },
     });
 
-    await restoreRig("alpha");
+    await restoreRig(mintRigId("alpha"));
 
     expect(observed).toEqual(selection);
   });
@@ -209,7 +210,7 @@ describe("createDefaultRestoreRig — composes findLatestRestoreUsable + restore
       findLatestRestoreUsable: () => null,
       restore: async () => ({ ok: true, result: { rigResult: "fully_restored" } }),
     });
-    const r = await restoreRig("alpha");
+    const r = await restoreRig(mintRigId("alpha"));
     expect(r.outcome).toBe("not_attempted");
     expect(r.reason).toMatch(/no restore-usable snapshot/i);
     expect(r.remediation).toContain("rig snapshot alpha");
@@ -220,7 +221,7 @@ describe("createDefaultRestoreRig — composes findLatestRestoreUsable + restore
       findLatestRestoreUsable: () => ({ id: "snap-1" }),
       restore: async () => ({ ok: false }),
     });
-    const r = await restoreRig("alpha");
+    const r = await restoreRig(mintRigId("alpha"));
     expect(r.outcome).toBe("failed");
   });
 
@@ -238,7 +239,7 @@ describe("createDefaultRestoreRig — composes findLatestRestoreUsable + restore
         },
       }),
     });
-    const r = await restoreRig("myrig");
+    const r = await restoreRig(mintRigId("myrig"));
     expect(r.attention).toEqual([
       { rigId: "myrig", seat: "dev.guard", need: "live runtime prompt — pick a conversation" },
     ]);
@@ -277,7 +278,7 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
         launchNodeSubset: async () => { throw new Error("no remaining seats — must not be called"); },
       },
     );
-    const r = await restoreRig("rig-1");
+    const r = await restoreRig(mintRigId("rig-1"));
     expect(restoreCalled).toBe(false); // adopt branch, never the 409
     expect(r.outcome).toBe("fully_restored"); // all seats re-attached
     expect(r.attention ?? []).toEqual([]);
@@ -301,7 +302,7 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
         };
       },
     });
-    const r = await restoreRig("rig-1");
+    const r = await restoreRig(mintRigId("rig-1"));
     expect(subsetCalls).toEqual([["dev.qa"]]); // only the not-adopted seat is verified
     expect(r.outcome).toBe("partially_restored");
     expect(r.attention).toEqual([
@@ -317,7 +318,7 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
       listRigSeats: () => [mintLogicalId("dev.planner"), mintLogicalId("dev.qa")],
       launchNodeSubset: async () => { subsetCalled = true; return { ok: true, launched: [] }; },
     });
-    const r = await restoreRig("rig-1");
+    const r = await restoreRig(mintRigId("rig-1"));
     expect(r.outcome).toBe("not_attempted"); // adopt fails EMPTY (honest) — the stamped mis-probe analysis
     expect(subsetCalled).toBe(false);
     expect(r.reason).toBeTruthy();
@@ -338,14 +339,14 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
         launchNodeSubset: async () => { throw new Error("must not launch on the dead path"); },
       },
     );
-    const r = await restoreRig("rig-1");
+    const r = await restoreRig(mintRigId("rig-1"));
     expect(restored).toBe("snap-9");
     expect(r.outcome).toBe("fully_restored");
   });
 
   it("no adopt deps wired (today's callers): behavior is byte-identical to the existing composition", async () => {
     const restoreRig = createDefaultRestoreRig(restoreDeps());
-    const r = await restoreRig("rig-1");
+    const r = await restoreRig(mintRigId("rig-1"));
     expect(r.outcome).toBe("failed"); // the pre-amendment reading of a 409 — unchanged when no adopt deps exist
   });
 
@@ -356,7 +357,7 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
       listRigSeats: () => [mintLogicalId("dev.planner"), mintLogicalId("dev.qa"), mintLogicalId("dev.guard")],
       launchNodeSubset: async () => ({ ok: false, code: "no_usable_snapshot", message: "No usable snapshot for rig rig-1" }),
     });
-    const r = await restoreRig("rig-1");
+    const r = await restoreRig(mintRigId("rig-1"));
     expect(r.outcome).toBe("partially_restored"); // the adopted seat is real; the unverified ones are named
     const seats = (r.attention ?? []).map((a) => a.seat).sort();
     expect(seats).toEqual(["dev.guard", "dev.qa"]);
@@ -380,7 +381,7 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
         return { ok: true, launched: [], alreadyRunning: [{ logicalId: mintLogicalId("dev.qa") }] };
       },
     });
-    const r = await restoreRig("rig-1");
+    const r = await restoreRig(mintRigId("rig-1"));
     expect(r.attention ?? []).toEqual([]); // no triage row for a seat that is RUNNING
     expect(r.outcome).toBe("fully_restored");
   });
@@ -397,7 +398,7 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
         failedTargets: [{ logicalId: mintLogicalId("dev.guard"), reason: "tmux probe failed (fail-closed)" }],
       }),
     });
-    const r = await restoreRig("rig-1");
+    const r = await restoreRig(mintRigId("rig-1"));
     expect(r.outcome).toBe("partially_restored");
     const bySeat = Object.fromEntries((r.attention ?? []).map((a) => [a.seat, a.need]));
     expect(bySeat["dev.qa"]).toContain("held");
@@ -410,9 +411,9 @@ describe("listRigsInKernelFirstOrder (R2 — kernel supervisor first)", () => {
   it("puts the kernel rig first, then the rest in listRigs order", () => {
     const ordered = listRigsInKernelFirstOrder({
       listRigs: () => [
-        { id: "r-alpha", name: "alpha" },
-        { id: "r-kernel", name: "kernel" },
-        { id: "r-beta", name: "beta" },
+        { id: mintRigId("r-alpha"), name: "alpha" },
+        { id: mintRigId("r-kernel"), name: "kernel" },
+        { id: mintRigId("r-beta"), name: "beta" },
       ],
     });
     expect(ordered.map((r) => r.rigId)).toEqual(["r-kernel", "r-alpha", "r-beta"]);
@@ -423,17 +424,17 @@ describe("listRigsInKernelFirstOrder (R2 — kernel supervisor first)", () => {
   });
 
   it("no kernel rig → all rigs, none flagged kernel (honest, not fabricated)", () => {
-    const ordered = listRigsInKernelFirstOrder({ listRigs: () => [{ id: "r-a", name: "a" }] });
+    const ordered = listRigsInKernelFirstOrder({ listRigs: () => [{ id: mintRigId("r-a"), name: "a" }] });
     expect(ordered).toEqual([{ rigId: "r-a", rigName: "a", isKernel: false }]);
   });
 });
 
 describe("aggregateFleetRollup + deriveFleetVerdict (R6 / ARCH-RULING Q2 — pure aggregation)", () => {
   const seq: ConductorRigResult[] = [
-    { rigId: "kernel", rigName: "kernel", outcome: "fully_restored", receiptRef: 1 },
-    { rigId: "alpha", rigName: "Alpha Rig", outcome: "failed" },
-    { rigId: "beta", rigName: "Beta Rig", outcome: "not_attempted" },
-    { rigId: "gamma", rigName: "Gamma Rig", outcome: "partially_restored", receiptRef: 4 },
+    { rigId: mintRigId("kernel"), rigName: "kernel", outcome: "fully_restored", receiptRef: 1 },
+    { rigId: mintRigId("alpha"), rigName: "Alpha Rig", outcome: "failed" },
+    { rigId: mintRigId("beta"), rigName: "Beta Rig", outcome: "not_attempted" },
+    { rigId: mintRigId("gamma"), rigName: "Gamma Rig", outcome: "partially_restored", receiptRef: 4 },
   ];
 
   it("counts by the CLOSED union; not_attempted is first-class (never folded into failed)", () => {
@@ -450,12 +451,12 @@ describe("aggregateFleetRollup + deriveFleetVerdict (R6 / ARCH-RULING Q2 — pur
 
   it("attention_required is the UNION of per-rig triage rows carried in the sequence", () => {
     const seqWithAttention: ConductorRigResult[] = [
-      { rigId: "kernel", rigName: "kernel", outcome: "fully_restored" },
-      { rigId: "alpha", rigName: "Alpha Rig", outcome: "failed", attention: [{ rigId: "alpha", rigName: "Alpha Rig", seat: "dev.driver", need: "codex auth" }] },
-      { rigId: "beta", rigName: "Beta Rig", outcome: "not_attempted" },
+      { rigId: mintRigId("kernel"), rigName: "kernel", outcome: "fully_restored" },
+      { rigId: mintRigId("alpha"), rigName: "Alpha Rig", outcome: "failed", attention: [{ rigId: mintRigId("alpha"), rigName: "Alpha Rig", seat: "dev.driver", need: "codex auth" }] },
+      { rigId: mintRigId("beta"), rigName: "Beta Rig", outcome: "not_attempted" },
     ];
     expect(aggregateFleetRollup(seqWithAttention).attention_required).toEqual([
-      { rigId: "alpha", rigName: "Alpha Rig", seat: "dev.driver", need: "codex auth" },
+      { rigId: mintRigId("alpha"), rigName: "Alpha Rig", seat: "dev.driver", need: "codex auth" },
     ]);
     expect(aggregateFleetRollup(seq).attention_required).toEqual([]); // no per-rig attention → empty
   });
@@ -471,7 +472,7 @@ describe("aggregateFleetRollup + deriveFleetVerdict (R6 / ARCH-RULING Q2 — pur
 
 describe("attentionRowsFromNodes (R5 — triage: seat + exact need)", () => {
   it("maps attention_required / awaiting-decision / failed nodes to triage rows; running nodes are excluded", () => {
-    const rows = attentionRowsFromNodes("kernel", [
+    const rows = attentionRowsFromNodes(mintRigId("kernel"), [
       { logicalId: mintLogicalId("dev.driver"), status: "resumed" }, // running — no triage
       { logicalId: mintLogicalId("dev.guard"), status: "attention_required", attentionEvidence: "select a conversation to resume" },
       { logicalId: mintLogicalId("dev.qa"), status: "awaiting-decision" },
@@ -486,7 +487,7 @@ describe("attentionRowsFromNodes (R5 — triage: seat + exact need)", () => {
 
   it("BLOCKER 3: awaiting-decision PRESERVES the exact node error/remediation (the --fresh command), not a generic sentence", () => {
     const exact = "session for dev.qa not resumable (resume_token expired); run: rig restore snap-7 --fresh dev.qa — or skip this seat";
-    const rows = attentionRowsFromNodes("myrig", [{ logicalId: mintLogicalId("dev.qa"), status: "awaiting-decision", error: exact }]);
+    const rows = attentionRowsFromNodes(mintRigId("myrig"), [{ logicalId: mintLogicalId("dev.qa"), status: "awaiting-decision", error: exact }]);
     expect(rows).toHaveLength(1);
     expect(rows[0]!.need).toBe(exact); // the EXACT evidence reaches the operator (the door's acceptance sentence)
     expect(rows[0]!.need).toContain("--fresh dev.qa");
@@ -494,17 +495,17 @@ describe("attentionRowsFromNodes (R5 — triage: seat + exact need)", () => {
 
   it("attention_required with no evidence carries the node's own error, such as an exited agent, not a live-prompt label", () => {
     const exited = "Session alive, agent not running for 'dev.driver': tmux session 'dev-driver@r' holds an idle shell";
-    const rows = attentionRowsFromNodes("r", [{ logicalId: mintLogicalId("dev.driver"), status: "attention_required", error: exited }]);
+    const rows = attentionRowsFromNodes(mintRigId("r"), [{ logicalId: mintLogicalId("dev.driver"), status: "attention_required", error: exited }]);
     expect(rows[0]!.need).toBe(exited);
-    expect(attentionRowsFromNodes("r", [{ logicalId: mintLogicalId("dev.y"), status: "attention_required" }])[0]!.need).toContain("live runtime prompt");
+    expect(attentionRowsFromNodes(mintRigId("r"), [{ logicalId: mintLogicalId("dev.y"), status: "attention_required" }])[0]!.need).toContain("live runtime prompt");
   });
 
   it("awaiting-decision with NO node error falls back to the generic sentence (never blank)", () => {
-    const rows = attentionRowsFromNodes("r", [{ logicalId: mintLogicalId("dev.x"), status: "awaiting-decision" }]);
+    const rows = attentionRowsFromNodes(mintRigId("r"), [{ logicalId: mintLogicalId("dev.x"), status: "awaiting-decision" }]);
     expect(rows[0]!.need).toContain("choose fresh-prime or skip");
   });
 
   it("no attention-needing nodes → empty (never fabricated)", () => {
-    expect(attentionRowsFromNodes("r", [{ logicalId: mintLogicalId("a"), status: "resumed" }, { logicalId: mintLogicalId("b"), status: "fresh-primed" }])).toEqual([]);
+    expect(attentionRowsFromNodes(mintRigId("r"), [{ logicalId: mintLogicalId("a"), status: "resumed" }, { logicalId: mintLogicalId("b"), status: "fresh-primed" }])).toEqual([]);
   });
 });

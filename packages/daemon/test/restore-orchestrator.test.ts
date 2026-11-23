@@ -50,6 +50,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 import { GUARD_FLAG } from "./helpers/claude-guard.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORK_DIR = existingRigRoot("work");
 
@@ -6002,7 +6003,7 @@ describe("RestoreOrchestrator", () => {
         if (e.type === "restore.subset_completed") subsetEvents.push(e);
       });
 
-      const result = await orch.launchNodeSubset(rigId, [mintLogicalId("worker-a")]);
+      const result = await orch.launchNodeSubset(mintRigId(rigId), [mintLogicalId("worker-a")]);
       unsub();
 
       expect(result.ok).toBe(true);
@@ -6440,7 +6441,7 @@ describe("RestoreOrchestrator", () => {
       const realRead = sessionRegistry.getSessionsForRig.bind(sessionRegistry);
       vi.spyOn(sessionRegistry, "getSessionsForRig").mockImplementation((rigId: string) => {
         if (armed) { armed = false; throw new Error("evidence read exploded"); }
-        return realRead(rigId);
+        return realRead(mintRigId(rigId));
       });
       return { arm: () => { armed = true; } };
     }

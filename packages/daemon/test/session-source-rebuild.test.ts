@@ -18,6 +18,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { RigSpec, SessionSourceRebuildSpec } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // ============================================================================
 // Fixtures
@@ -318,7 +319,7 @@ describe("StartupOrchestrator rebuild integration", () => {
 
   function makeInput(s: { rigId: string; nodeId: string; sessionId: string }, overrides?: Partial<StartupInput>): StartupInput {
     return {
-      rigId: s.rigId,
+      rigId: mintRigId(s.rigId),
       nodeId: s.nodeId,
       sessionId: s.sessionId,
       binding: { id: "b1", nodeId: s.nodeId, tmuxSession: "r01-writer", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." },

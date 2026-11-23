@@ -19,6 +19,7 @@ import { PREVIOUS_OCCUPANT_LABEL } from "../src/domain/seat-messaging/message-la
 import { messageId, type GateLookup, type LastHop, type LastHopResult, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // "Deliver, labelled" is about the CONVERSATION: a message is labelled when the agent that reads it is not the one it was sent to. A generation
 // is minted at every launch (a restart still supersedes lifecycle text), but a launch that resumes the saved conversation continues it: the
@@ -133,7 +134,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
     /** A relaunch: the seat's binding is released (it went down) and launched again, the way restore and `rig seat launch --fresh` do it. */
     const relaunch = async (opts: { continuesConversation?: boolean; freshStart?: boolean; occupantKind?: "fresh" } = {}) => {
       registry.clearBinding(nodeId);
-      const result = await launcher().launchNode(rigId, mintLogicalId("dev.impl"), { ...opts, sessionName: SEAT });
+      const result = await launcher().launchNode(mintRigId(rigId), mintLogicalId("dev.impl"), { ...opts, sessionName: SEAT });
       expect(result.ok).toBe(true);
     };
     const send = (id: string) => store.accept({ id: messageId(id), seat: SEAT, sender: "lead@r01", body: `body of ${id}` });
@@ -142,7 +143,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
       const rig = rigRepo.createRig("r01");
       rigId = rig.id;
       nodeId = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime }).id;
-      expect((await launcher().launchNode(rigId, mintLogicalId("dev.impl"), { sessionName: SEAT })).ok).toBe(true);
+      expect((await launcher().launchNode(mintRigId(rigId), mintLogicalId("dev.impl"), { sessionName: SEAT })).ok).toBe(true);
       store = new MessageStore(db);
       hop = new StubHop();
       now = 7_000_000;

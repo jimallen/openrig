@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
 import type { StartupFrom } from "../src/domain/seat-startup-source.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const SEAT = "dev.impl";
 let h: RestoreHarness;
@@ -17,7 +18,7 @@ afterEach(() => h.cleanup());
 const exists = (p: string) => fs.existsSync(p);
 const setCol = (nodeId: string, col: string, value: string) => h.db.prepare(`UPDATE node_startup_context SET ${col} = ? WHERE node_id = ?`).run(value, nodeId);
 const policyFresh = (nodeId: string) => h.db.prepare("UPDATE sessions SET restore_policy = 'checkpoint_only' WHERE node_id = ?").run(nodeId);
-const capture = (rigId: string, kind = "auto-pre-down") => h.snapshotCapture.captureSnapshot(rigId, kind).id;
+const capture = (rigId: string, kind = "auto-pre-down") => h.snapshotCapture.captureSnapshot(mintRigId(rigId), kind).id;
 const breakCopies = () => {
   for (const row of h.db.prepare("SELECT id, data FROM snapshots").all() as Array<{ id: string; data: string }>) {
     const data = JSON.parse(row.data);
@@ -128,7 +129,7 @@ describe("F4: the copy pre-restore validation chose is the copy the seat starts 
     sc.captureSnapshot = (rigId: unknown, kind: unknown, opts?: unknown) => {
       if (kind === "pre_restore") {
         orig(rigId, "auto-periodic");
-        h.snapshotRepo.pruneSnapshotsByKind(rigId as string, "auto-periodic", 1);
+        h.snapshotRepo.pruneSnapshotsByKind(mintRigId(rigId as string), "auto-periodic", 1);
       }
       return orig(rigId, kind, opts);
     };

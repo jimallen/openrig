@@ -3,17 +3,18 @@ import { AskService, type AskDeps } from "../src/domain/ask-service.js";
 import type { PsEntry } from "../src/domain/ps-projection.js";
 import type { Rig } from "../src/domain/types.js";
 import type { SearchResult, SeatSearchResult } from "../src/domain/history-query.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 function makeDeps(seatResult: SeatSearchResult, overrides?: Partial<AskDeps>): AskDeps {
   return {
     psProjectionService: {
       getEntries: vi.fn((): PsEntry[] => [
-        { rigId: "rig-1", name: "my-rig", nodeCount: 2, runningCount: 2, status: "running", uptime: "1h", latestSnapshot: "5m ago" },
+        { rigId: mintRigId("rig-1"), name: "my-rig", nodeCount: 2, runningCount: 2, status: "running", uptime: "1h", latestSnapshot: "5m ago" },
       ]),
     },
     rigRepo: {
       findRigsByName: vi.fn((_n: string): Rig[] => [
-        { id: "rig-1", name: "my-rig", createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" },
+        { id: mintRigId("rig-1"), name: "my-rig", createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" },
       ]),
       getRig: vi.fn(() => null),
     },

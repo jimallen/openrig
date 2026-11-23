@@ -23,6 +23,7 @@ import { migrate } from "../src/db/migrate.js";
 import { classifierLeasesSchema } from "../src/db/migrations/029_classifier_leases.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // The monitor's dependency bag is what startup.ts hands the constructor; capture it, run the real class.
 const captured = vi.hoisted(() => ({ deps: null as null | { resolveOversightSeat(): string | null } }));
@@ -189,7 +190,7 @@ describe("classifier lease across a relaunch of the classifier seat (OF-22 lease
     } as unknown as TmuxAdapter;
     launcher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: registry, eventBus, tmuxAdapter: tmux });
     // The classifier seat is up and holds the lease.
-    const first = await launcher.launchNode(rigId, mintLogicalId("dev.impl"));
+    const first = await launcher.launchNode(mintRigId(rigId), mintLogicalId("dev.impl"));
     if (!first.ok) throw new Error("first launch failed");
     NAME = first.sessionName; // whatever name the launcher derives; the relaunch reuses it
     manager.acquire(NAME);
@@ -201,7 +202,7 @@ describe("classifier lease across a relaunch of the classifier seat (OF-22 lease
   afterEach(() => db.close());
 
   async function relaunch(): Promise<void> {
-    const result = await launcher.launchNode(rigId, mintLogicalId("dev.impl"));
+    const result = await launcher.launchNode(mintRigId(rigId), mintLogicalId("dev.impl"));
     if (!result.ok) throw new Error(`relaunch failed: ${JSON.stringify(result)}`);
   }
 

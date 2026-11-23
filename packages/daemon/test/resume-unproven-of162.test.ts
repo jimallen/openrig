@@ -15,6 +15,7 @@ import type { RuntimeAdapter, NodeBinding } from "../src/domain/runtime-adapter.
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const CLAUDE_ID = "fe08b428-e2c5-49da-ad48-ea8d604e99c3";
 const probeOf = (db: Database.Database, sessionId: string) =>
@@ -66,7 +67,7 @@ describe("OF-162: SessionRegistry resume proof", () => {
 });
 
 describe("OF-162: a fresh launch with an unverified first message", () => {
-  let db: Database.Database; let reg: SessionRegistry; let bus: EventBus; let seed: { rigId: string; nodeId: string; sessionId: string };
+  let db: Database.Database; let reg: SessionRegistry; let bus: EventBus; let seed: { rigId: ReturnType<typeof mintRigId>; nodeId: string; sessionId: string };
   beforeEach(() => {
     db = createFullTestDb(); reg = new SessionRegistry(db); bus = new EventBus(db);
     const repo = new RigRepository(db);

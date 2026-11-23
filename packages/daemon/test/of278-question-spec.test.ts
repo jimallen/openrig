@@ -13,6 +13,7 @@ import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { MAX_AUTO_ANSWER_MINUTES } from "../src/domain/seat-question-policy.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // OF-278: `question_policy: { auto_answer_after: <minutes> }` is a top-level rig key (default 15, 0 = off). It persists on the rig row, like
 // non_interruptive, and it is not a rig-mode field.
@@ -86,8 +87,8 @@ describe("question_policy on the rig row", () => {
       const result = await setup.podInstantiator.instantiate(spec, existingRigRoot("work-fixture"));
       expect(result.ok, JSON.stringify(result)).toBe(true);
       const rigId = (result as { ok: true; result: { rigId: string } }).result.rigId;
-      expect(setup.rigRepo.getRigQuestionAutoAnswerMinutes(rigId)).toBe(stored);
-      const exported = setup.rigSpecExporter.exportRig(rigId) as import("../src/domain/types.js").RigSpec;
+      expect(setup.rigRepo.getRigQuestionAutoAnswerMinutes(mintRigId(rigId))).toBe(stored);
+      const exported = setup.rigSpecExporter.exportRig(mintRigId(rigId)) as import("../src/domain/types.js").RigSpec;
       if (stored === null) expect(exported).not.toHaveProperty("questionPolicy");
       else expect(exported.questionPolicy).toEqual({ autoAnswerAfter: stored });
       expect(RigSpecCodec.serialize(exported).includes("question_policy")).toBe(stored !== null);

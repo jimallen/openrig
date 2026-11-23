@@ -37,6 +37,7 @@ import { join as joinPath, resolve as resolvePath } from "node:path";
 import type Database from "better-sqlite3";
 import type { EventBus } from "./event-bus.js";
 import type { LogicalId } from "./logical-id.js";
+import { RigId, rigId as mintRigId } from "./rig-id.js";
 
 /** Runs `xcrun simctl <args>` and resolves with stdout; rejects on any failure (absent xcrun, non-zero exit, timeout). */
 export type SimctlExec = (args: string[]) => Promise<string>;
@@ -63,7 +64,7 @@ export type SimulatorEraseReason = "seat_removed" | "rig_deleted" | "over_size_c
 
 /** A seat whose row is being, or has just been, deleted. Read BEFORE the delete. */
 export interface RemovedSeat {
-  rigId: string;
+  rigId: RigId;
   nodeId: string;
   logicalId: LogicalId;
 }
@@ -92,7 +93,7 @@ export interface SimulatorPlanRow {
   verdict: string;
   /** The seat the device is attributed to (also when the verdict is a skip for state or size); absent when unattributed or ambiguous. */
   seat?: string;
-  rigId?: string;
+  rigId?: RigId;
 }
 
 export interface SimulatorRunResult {
@@ -103,7 +104,7 @@ export interface SimulatorRunResult {
 
 interface NodeRow {
   nodeId: string;
-  rigId: string;
+  rigId: RigId;
   logicalId: LogicalId;
 }
 
@@ -194,7 +195,7 @@ export interface SimulatorLifecycleDeps {
 
 /** What one erase run did for one rig (simulator-erased-notice.ts builds the Chief of Staff's notice from it). */
 export interface SimulatorErasedRun {
-  rigId: string;
+  rigId: RigId;
   reason: SimulatorEraseReason;
   capBytes?: number;
   at: string;
@@ -266,7 +267,7 @@ export class SimulatorLifecycle {
 
   /** The seats of one rig, or one node of it, read before a delete so the erase can run after the delete committed.
    *  The kernel rig's seats are never returned: their generic tokens must not claim a hand-made device. */
-  seatsForRemoval(rigId: string, nodeId?: string): RemovedSeat[] {
+  seatsForRemoval(rigId: RigId, nodeId?: string): RemovedSeat[] {
     const rig = this.db.prepare("SELECT name FROM rigs WHERE id = ?").get(rigId) as { name: string } | undefined;
     if (!rig || rig.name === KERNEL_RIG_NAME) return [];
     const rows = (nodeId === undefined
@@ -512,7 +513,7 @@ export class SimulatorLifecycle {
       const at = new Date().toISOString();
       for (const [rigId, devices] of erasedByRig) {
         try {
-          await this.notifyErased({ rigId, reason, ...(trigger.kind === "cap" ? { capBytes: trigger.capBytes } : {}), at, devices });
+          await this.notifyErased({ rigId: mintRigId(rigId), reason, ...(trigger.kind === "cap" ? { capBytes: trigger.capBytes } : {}), at, devices });
         } catch (err) {
           this.log(`[simulators] the erase notice for rig ${rigId} could not be sent: ${err instanceof Error ? err.message : String(err)}`);
         }

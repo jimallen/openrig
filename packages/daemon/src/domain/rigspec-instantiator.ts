@@ -108,7 +108,7 @@ export class RigInstantiator {
     }
 
     // 4. Atomic DB materialization: rig + nodes + edges
-    let rigId: string;
+    let rigId: RigId;
     const nodeIdMap: Record<string, string> = {}; // logicalId -> DB id
     try {
       const txn = this.db.transaction(() => {
@@ -336,6 +336,7 @@ import { isKeptPluginSkill, type CatalogRepositoryReads, type ReconcileSkillLoad
 import type { SystemWorldResolution } from "./system-world.js";
 import { daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./claude-config-dir.js";
 import { logicalId as mintLogicalId, type LogicalId, qualifyLogicalId } from "./logical-id.js";
+import { RigId } from "./rig-id.js";
 import type { SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
 
 /** What this file needs of a seat's terminal: SeatDelivery, SessionLifecycle (domain/seat-terminal.ts). */
@@ -416,7 +417,7 @@ interface PodInstantiatorDeps {
 }
 
 export interface MaterializeResult {
-  rigId: string;
+  rigId: RigId;
   specName: string;
   specVersion: string;
   nodes: Array<{ logicalId: LogicalId; status: "materialized" }>;
@@ -432,7 +433,7 @@ export type MaterializeOutcome =
   | { ok: false; code: "materialize_error"; message: string }
   // S5b (OPR.0.5.4.11) — running-name guard refusal on the CREATE branch only
   // (expand/add_member pass targetRigId and are never guarded here).
-  | { ok: false; code: "rig_name_running"; message: string; runningRig: { id: string; name: string; runningSessionCount: number } };
+  | { ok: false; code: "rig_name_running"; message: string; runningRig: { id: RigId; name: string; runningSessionCount: number } };
 
 export interface LaunchMaterializedNodeResult {
   logicalId: LogicalId;
@@ -565,7 +566,7 @@ export class PodRigInstantiator {
     return { systemSkills: resolution.manifest?.skills ?? [] };
   }
 
-  private inheritedPermissionPolicy(targetRigId: string | undefined): PreflightSpecContext["inheritedPermissionPolicy"] {
+  private inheritedPermissionPolicy(targetRigId: RigId | undefined): PreflightSpecContext["inheritedPermissionPolicy"] {
     if (!targetRigId) return undefined;
     const provenance = this.deps.rigRepo.getRigPolicyProvenance(targetRigId);
     if (!provenance?.rigRef) return undefined;
@@ -581,7 +582,7 @@ export class PodRigInstantiator {
   async materialize(
     rigSpecYaml: string,
     rigRoot: string,
-    opts?: { targetRigId?: string; suppressSummaryEvent?: boolean; cwdOverride?: string },
+    opts?: { targetRigId?: RigId; suppressSummaryEvent?: boolean; cwdOverride?: string },
   ): Promise<MaterializeOutcome> {
     let raw: unknown;
     try {
@@ -643,7 +644,7 @@ export class PodRigInstantiator {
   async materializeStructured(
     raw: unknown,
     rigRoot: string,
-    opts?: { targetRigId?: string; suppressSummaryEvent?: boolean; cwdOverride?: string },
+    opts?: { targetRigId?: RigId; suppressSummaryEvent?: boolean; cwdOverride?: string },
   ): Promise<MaterializeOutcome> {
     const unprojected = unprojectedProjectRigError(raw);
     if (unprojected) return { ok: false, code: "validation_failed", errors: [unprojected] };
@@ -693,7 +694,7 @@ export class PodRigInstantiator {
     rigRoot: string,
     preflightWarnings: string[],
     opts?: {
-      targetRigId?: string;
+      targetRigId?: RigId;
       suppressSummaryEvent?: boolean;
       cwdOverride?: string;
       /** S9: ordinary member growth targets this already-persisted pod. */
@@ -715,7 +716,7 @@ export class PodRigInstantiator {
     }
 
     try {
-      let materializedRigId = opts?.targetRigId ?? "";
+      let materializedRigId: RigId | null = opts?.targetRigId ?? null;
       const tx = this.db.transaction(() => {
         if (!materializedRigId) {
           const rig = this.deps.rigRepo.createRig(rigSpec.name);
@@ -893,6 +894,7 @@ export class PodRigInstantiator {
         }
       }
 
+      if (!materializedRigId) throw new Error("materialize: the transaction left no rig id");
       return {
         ok: true,
         result: {
@@ -917,7 +919,7 @@ export class PodRigInstantiator {
   async launchMaterialized(
     rigSpecYaml: string,
     rigRoot: string,
-    targetRigId: string,
+    targetRigId: RigId,
   ): Promise<LaunchMaterializedOutcome> {
     let raw: unknown;
     try {
@@ -955,7 +957,7 @@ export class PodRigInstantiator {
   async launchValidatedSpec(
     rigSpec: PodRigSpec,
     rigRoot: string,
-    targetRigId: string,
+    targetRigId: RigId,
     cwdOverride?: string,
   ): Promise<LaunchMaterializedOutcome> {
     const launchOrder = this.computePodLaunchOrder(rigSpec);
@@ -1037,7 +1039,7 @@ export class PodRigInstantiator {
    * id guard is KEPT (AC-3).
    */
   async addMemberToPod(
-    rigId: string,
+    rigId: RigId,
     podNamespace: string,
     memberFragment: Record<string, unknown>,
     rigRoot: string,
@@ -1253,9 +1255,9 @@ export class PodRigInstantiator {
    * The operator supplies the original member source after exiting and cleaning
    * the failed shell. Existing validation, projection and startup delivery own all
    * effects; no node, history, token or startup-context row is fabricated here. */
-  async retryFirstStart(rigId: string, nodeId: string, memberFragment: Record<string, unknown>, rigRoot: string): Promise<
+  async retryFirstStart(rigId: RigId, nodeId: string, memberFragment: Record<string, unknown>, rigRoot: string): Promise<
     { ok: false; code: string; message: string } |
-    { ok: true; rigId: string; nodeId: string; logicalId: LogicalId; status: "launched"; sessionName?: string; warnings?: string[] }
+    { ok: true; rigId: RigId; nodeId: string; logicalId: LogicalId; status: "launched"; sessionName?: string; warnings?: string[] }
   > {
     const guard = this.deps.tmuxAdapter?.deliveryGuard;
     if (guard && !guard.ownsLifecycle(nodeId)) {
@@ -1357,7 +1359,7 @@ export class PodRigInstantiator {
     return { ok: true, rigId, nodeId, logicalId: node.logicalId, status: "launched", sessionName: result.sessionName, warnings: result.warnings };
   }
 
-  async instantiate(rigSpecYaml: string, rigRoot: string, opts?: { nonInterruptive?: boolean; cwdOverride?: string; installRoot?: string; specSourcePath?: string; force?: boolean; replaceGoneGeneration?: boolean; prelaunchHook?: (rigId: string, replacedRigIds: readonly string[]) => Promise<{ ok: true; rollback?: () => Promise<void> } | { ok: false; code: string; message: string; retainRig?: boolean }> }): Promise<InstantiateOutcome> {
+  async instantiate(rigSpecYaml: string, rigRoot: string, opts?: { nonInterruptive?: boolean; cwdOverride?: string; installRoot?: string; specSourcePath?: string; force?: boolean; replaceGoneGeneration?: boolean; prelaunchHook?: (rigId: RigId, replacedRigIds: readonly RigId[]) => Promise<{ ok: true; rollback?: () => Promise<void> } | { ok: false; code: string; message: string; retainRig?: boolean }> }): Promise<InstantiateOutcome> {
     // #141: while an import may archive a stopped same-name generation, allow one import per rig name at
     // a time on this daemon. Otherwise two imports could each replace it, or one could archive the other's
     // in-progress replacement. Unrelated names are unaffected; an adapter that cannot probe keeps today's
@@ -1383,7 +1385,7 @@ export class PodRigInstantiator {
     }
   }
 
-  private async instantiateOnce(rigSpecYaml: string, rigRoot: string, opts?: { nonInterruptive?: boolean; cwdOverride?: string; installRoot?: string; specSourcePath?: string; force?: boolean; replaceGoneGeneration?: boolean; prelaunchHook?: (rigId: string, replacedRigIds: readonly string[]) => Promise<{ ok: true; rollback?: () => Promise<void> } | { ok: false; code: string; message: string; retainRig?: boolean }> }): Promise<InstantiateOutcome> {
+  private async instantiateOnce(rigSpecYaml: string, rigRoot: string, opts?: { nonInterruptive?: boolean; cwdOverride?: string; installRoot?: string; specSourcePath?: string; force?: boolean; replaceGoneGeneration?: boolean; prelaunchHook?: (rigId: RigId, replacedRigIds: readonly RigId[]) => Promise<{ ok: true; rollback?: () => Promise<void> } | { ok: false; code: string; message: string; retainRig?: boolean }> }): Promise<InstantiateOutcome> {
     // 1. Parse + validate
     let rigSpec: PodRigSpec;
     try {
@@ -1444,7 +1446,7 @@ export class PodRigInstantiator {
     // #141: an explicit YAML import replacing a same-name rig archives the prior generations once they
     // are confirmed stopped, atomically with creating the replacement, so they stop claiming its seat
     // names. A same-name generation that can't be confirmed stopped is kept, and nothing is created.
-    let archivedGenerations: string[] = [];
+    let archivedGenerations: RigId[] = [];
     const tmuxProbe = this.deps.tmuxAdapter?.probeSession?.bind(this.deps.tmuxAdapter);
     const priorGenerations = tmuxProbe ? this.deps.rigRepo.findUnarchivedRigsByName(rigSpec.name).map((rig) => rig.id) : [];
     if (priorGenerations.length > 0 && !opts?.replaceGoneGeneration) {
@@ -1483,8 +1485,8 @@ export class PodRigInstantiator {
       return notes.length > 0 ? ` ${notes.join(" ")}` : "";
     };
 
-    let rigId: string;
-    let createdRigId: string | null = null;
+    let rigId: RigId;
+    let createdRigId: RigId | null = null;
     try {
       const create = this.db.transaction(() => {
         if (tmuxProbe) {
@@ -1965,7 +1967,7 @@ export class PodRigInstantiator {
   }
 
   private async processTerminalMember(
-    rigId: string,
+    rigId: RigId,
     rigSpec: PodRigSpec,
     rigRoot: string,
     pod: PodRigSpec["pods"][0],
@@ -2042,7 +2044,7 @@ export class PodRigInstantiator {
    * returned `event` into its transaction's persisted-events list.
    */
   createMemberNode(input: {
-    rigId: string;
+    rigId: RigId;
     qualifiedId: LogicalId;
     member: RigSpecPodMember;
     podId: string;
@@ -2100,7 +2102,7 @@ export class PodRigInstantiator {
    * Behaviour is identical to the prior inline dispatch.
    */
   async launchBinding(input: {
-    rigId: string;
+    rigId: RigId;
     rigSpec: PodRigSpec;
     rigRoot: string;
     pod: RigSpecPod;
@@ -2201,7 +2203,7 @@ export class PodRigInstantiator {
   }
 
   private async launchExistingAgentMember(input: {
-    rigId: string;
+    rigId: RigId;
     rigSpec: PodRigSpec;
     rigRoot: string;
     pod: RigSpecPod;
@@ -2512,7 +2514,7 @@ export class PodRigInstantiator {
   }
 
   private async launchExistingTerminalMember(input: {
-    rigId: string;
+    rigId: RigId;
     rigSpec: PodRigSpec;
     rigRoot: string;
     pod: RigSpecPod;
@@ -2739,7 +2741,7 @@ export class PodRigInstantiator {
    * the caller resolves them where its launch order requires.
    */
   buildMemberStartup(input: {
-    rigId: string;
+    rigId: RigId;
     rigSpec: PodRigSpec;
     rigRoot: string;
     pod: RigSpecPod;
@@ -2824,7 +2826,7 @@ export class PodRigInstantiator {
   }
 
   /** OF-107: the `rig up` warning for a spec source a later fresh launch will refuse, or null when it is trusted. */
-  private untrustedSpecSourceWarning(rigId: string, specSource: string): string | null {
+  private untrustedSpecSourceWarning(rigId: RigId, specSource: string): string | null {
     const rig = this.deps.rigRepo.getRig(rigId);
     if (!rig) return null;
     const judged = this.judgeRecordedSpec(specSource, rig);
@@ -2845,7 +2847,7 @@ export class PodRigInstantiator {
    * (`startup_source_untrusted`). False when none is recorded, when it is trusted, or when it cannot be judged because
    * its file is missing (that is "unavailable", a different refusal). Reads only.
    */
-  recordedSpecSourceUntrusted(rigId: string): boolean {
+  recordedSpecSourceUntrusted(rigId: RigId): boolean {
     const specSource = this.deps.rigRepo.getRigSpecSource(rigId);
     const rig = specSource ? this.deps.rigRepo.getRig(rigId) : null;
     if (!specSource || !rig || !nodePath.isAbsolute(specSource)) return false;
@@ -2897,7 +2899,7 @@ export class PodRigInstantiator {
    * must still match the spec (a mismatch is refused, never adopted), and its recorded cwd and rig name are used.
    * Reads only; writes nothing and launches nothing.
    */
-  async readSeatStartupFromSpec(input: { rigId: string; nodeId: string; adapter: RuntimeAdapter; sessionName: string }): Promise<SeatStartupRead> {
+  async readSeatStartupFromSpec(input: { rigId: RigId; nodeId: string; adapter: RuntimeAdapter; sessionName: string }): Promise<SeatStartupRead> {
     const specSource = this.deps.rigRepo.getRigSpecSource(input.rigId);
     if (!specSource) return { kind: "unrecorded" };
     const unavailable = (detail: string): SeatStartupRead => ({

@@ -8,6 +8,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import type { RigEvent, PersistedEvent } from "../src/domain/types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 function setupDb(): Database.Database {
   const db = createFullTestDb();
@@ -32,8 +33,8 @@ describe("EventBus", () => {
   });
 
   it("emit persists event to DB with monotonic seq", () => {
-    const e1 = bus.emit({ type: "rig.created", rigId: "rig-1" });
-    const e2 = bus.emit({ type: "node.added", rigId: "rig-1", nodeId: "n1", logicalId: mintLogicalId("worker") });
+    const e1 = bus.emit({ type: "rig.created", rigId: mintRigId("rig-1") });
+    const e2 = bus.emit({ type: "node.added", rigId: mintRigId("rig-1"), nodeId: "n1", logicalId: mintLogicalId("worker") });
 
     expect(typeof e1.seq).toBe("number");
     expect(typeof e2.seq).toBe("number");
@@ -47,7 +48,7 @@ describe("EventBus", () => {
   });
 
   it("emit returns PersistedEvent with seq and createdAt", () => {
-    const persisted = bus.emit({ type: "rig.created", rigId: "rig-1" });
+    const persisted = bus.emit({ type: "rig.created", rigId: mintRigId("rig-1") });
 
     expect(persisted.seq).toBeDefined();
     expect(persisted.createdAt).toBeDefined();
@@ -59,7 +60,7 @@ describe("EventBus", () => {
     const received: PersistedEvent[] = [];
     bus.subscribe((event) => received.push(event));
 
-    const emitted = bus.emit({ type: "rig.created", rigId: "rig-1" });
+    const emitted = bus.emit({ type: "rig.created", rigId: mintRigId("rig-1") });
 
     expect(received).toHaveLength(1);
     expect(received[0]!.seq).toBe(emitted.seq);
@@ -73,7 +74,7 @@ describe("EventBus", () => {
     bus.subscribe((event) => received1.push(event));
     bus.subscribe((event) => received2.push(event));
 
-    bus.emit({ type: "rig.created", rigId: "rig-1" });
+    bus.emit({ type: "rig.created", rigId: mintRigId("rig-1") });
 
     expect(received1).toHaveLength(1);
     expect(received2).toHaveLength(1);
@@ -84,11 +85,11 @@ describe("EventBus", () => {
     const received: PersistedEvent[] = [];
     const unsubscribe = bus.subscribe((event) => received.push(event));
 
-    bus.emit({ type: "rig.created", rigId: "rig-1" });
+    bus.emit({ type: "rig.created", rigId: mintRigId("rig-1") });
     expect(received).toHaveLength(1);
 
     unsubscribe();
-    bus.emit({ type: "rig.deleted", rigId: "rig-1" });
+    bus.emit({ type: "rig.deleted", rigId: mintRigId("rig-1") });
     expect(received).toHaveLength(1); // no new events
   });
 
@@ -103,7 +104,7 @@ describe("EventBus", () => {
 
     // Should not throw despite first subscriber erroring
     expect(() =>
-      bus.emit({ type: "rig.created", rigId: "rig-1" })
+      bus.emit({ type: "rig.created", rigId: mintRigId("rig-1") })
     ).not.toThrow();
 
     // Second subscriber still received the event
@@ -116,7 +117,7 @@ describe("EventBus", () => {
     const received: PersistedEvent[] = [];
     bus.subscribe((event) => received.push(event));
 
-    bus.emit({ type: "node.added", rigId: "rig-1", nodeId: "n1", logicalId: mintLogicalId("worker") });
+    bus.emit({ type: "node.added", rigId: mintRigId("rig-1"), nodeId: "n1", logicalId: mintLogicalId("worker") });
 
     const event = received[0]!;
     if (event.type === "node.added") {
@@ -138,17 +139,17 @@ describe("EventBus", () => {
       seqFoundInDb = row?.seq === event.seq;
     });
 
-    bus.emit({ type: "rig.created", rigId: "rig-1" });
+    bus.emit({ type: "rig.created", rigId: mintRigId("rig-1") });
 
     expect(seqFoundInDb).toBe(true);
   });
 
   it("replaySince returns events after given seq in order", () => {
-    const e1 = bus.emit({ type: "rig.created", rigId: "rig-1" });
-    const e2 = bus.emit({ type: "node.added", rigId: "rig-1", nodeId: "n1", logicalId: mintLogicalId("a") });
-    const e3 = bus.emit({ type: "node.added", rigId: "rig-1", nodeId: "n2", logicalId: mintLogicalId("b") });
+    const e1 = bus.emit({ type: "rig.created", rigId: mintRigId("rig-1") });
+    const e2 = bus.emit({ type: "node.added", rigId: mintRigId("rig-1"), nodeId: "n1", logicalId: mintLogicalId("a") });
+    const e3 = bus.emit({ type: "node.added", rigId: mintRigId("rig-1"), nodeId: "n2", logicalId: mintLogicalId("b") });
 
-    const replay = bus.replaySince(e1.seq, "rig-1");
+    const replay = bus.replaySince(e1.seq, mintRigId("rig-1"));
     expect(replay).toHaveLength(2);
     expect(replay[0]!.seq).toBe(e2.seq);
     expect(replay[1]!.seq).toBe(e3.seq);
@@ -161,11 +162,11 @@ describe("EventBus", () => {
       "other-rig"
     );
 
-    bus.emit({ type: "rig.created", rigId: "rig-1" });
-    bus.emit({ type: "rig.created", rigId: "rig-2" });
-    bus.emit({ type: "node.added", rigId: "rig-1", nodeId: "n1", logicalId: mintLogicalId("worker") });
+    bus.emit({ type: "rig.created", rigId: mintRigId("rig-1") });
+    bus.emit({ type: "rig.created", rigId: mintRigId("rig-2") });
+    bus.emit({ type: "node.added", rigId: mintRigId("rig-1"), nodeId: "n1", logicalId: mintLogicalId("worker") });
 
-    const replay = bus.replaySince(0, "rig-1");
+    const replay = bus.replaySince(0, mintRigId("rig-1"));
     expect(replay).toHaveLength(2); // rig.created + node.added for rig-1 only
     expect(replay.every((e) => e.rigId === "rig-1")).toBe(true);
   });
@@ -173,7 +174,7 @@ describe("EventBus", () => {
   it("persistWithinTransaction inserts row, returns PersistedEvent with seq", () => {
     const persisted = bus.persistWithinTransaction({
       type: "rig.created",
-      rigId: "rig-1",
+      rigId: mintRigId("rig-1"),
     });
 
     expect(persisted.seq).toBeDefined();
@@ -192,13 +193,13 @@ describe("EventBus", () => {
   // T12: AgentSpec reboot event types persist and round-trip
   it("new AgentSpec reboot event types persist via EventBus", () => {
     const events: RigEvent[] = [
-      { type: "pod.created", rigId: "rig-1", podId: "p1", namespace: "dev", label: "Dev" },
-      { type: "pod.deleted", rigId: "rig-1", podId: "p1" },
-      { type: "node.startup_pending", rigId: "rig-1", nodeId: "n1" },
-      { type: "node.startup_ready", rigId: "rig-1", nodeId: "n1" },
-      { type: "node.startup_failed", rigId: "rig-1", nodeId: "n1", error: "timeout" },
-      { type: "continuity.sync", rigId: "rig-1", podId: "p1", nodeId: "n1" },
-      { type: "continuity.degraded", rigId: "rig-1", podId: "p1", nodeId: "n1", reason: "stale artifacts" },
+      { type: "pod.created", rigId: mintRigId("rig-1"), podId: "p1", namespace: "dev", label: "Dev" },
+      { type: "pod.deleted", rigId: mintRigId("rig-1"), podId: "p1" },
+      { type: "node.startup_pending", rigId: mintRigId("rig-1"), nodeId: "n1" },
+      { type: "node.startup_ready", rigId: mintRigId("rig-1"), nodeId: "n1" },
+      { type: "node.startup_failed", rigId: mintRigId("rig-1"), nodeId: "n1", error: "timeout" },
+      { type: "continuity.sync", rigId: mintRigId("rig-1"), podId: "p1", nodeId: "n1" },
+      { type: "continuity.degraded", rigId: mintRigId("rig-1"), podId: "p1", nodeId: "n1", reason: "stale artifacts" },
     ];
 
     for (const event of events) {
@@ -230,7 +231,7 @@ describe("EventBus", () => {
     // Create a fake persisted event (not from DB)
     const fakeEvent: PersistedEvent = {
       type: "rig.created",
-      rigId: "rig-1",
+      rigId: mintRigId("rig-1"),
       seq: 9999,
       createdAt: "2026-03-23T00:00:00",
     };

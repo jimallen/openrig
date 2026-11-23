@@ -11,6 +11,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { buildAttentionResponse } from "../src/routes/up.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const VALID_SPEC = `
 schema_version: 1
@@ -1110,10 +1111,10 @@ edges: []
   describe("OPR.0.3.2.CT BLOCKER-2: HG-4 3-part error shape", () => {
     it("returns null when no import_rig stage is blocked/attention_required (normal partial path)", () => {
       const result = {
-        rigId: "rig-1",
+        rigId: mintRigId("rig-1"),
         stages: [
           { stage: "resolve_spec", status: "ok" },
-          { stage: "import_rig", status: "ok", detail: { rigId: "rig-1", nodes: [] } },
+          { stage: "import_rig", status: "ok", detail: { rigId: mintRigId("rig-1"), nodes: [] } },
         ],
       };
       expect(buildAttentionResponse(result)).toBeNull();
@@ -1121,7 +1122,7 @@ edges: []
 
     it("returns null on a 'failed' import_rig stage (no attention_required code)", () => {
       const result = {
-        rigId: "rig-1",
+        rigId: mintRigId("rig-1"),
         stages: [
           { stage: "import_rig", status: "failed", detail: { code: "instantiate_error" } },
         ],
@@ -1131,7 +1132,7 @@ edges: []
 
     it("HG-4: blocked + attention_required stage → fact/consequence/action with attentionNodes", () => {
       const result = {
-        rigId: "rig-conveyor-1",
+        rigId: mintRigId("rig-conveyor-1"),
         stages: [
           {
             stage: "import_rig",
@@ -1162,7 +1163,7 @@ edges: []
 
     it("HG-4: multi-node action message uses plural phrasing + lists multiple tmux attach hints", () => {
       const result = {
-        rigId: "rig-conveyor-2",
+        rigId: mintRigId("rig-conveyor-2"),
         stages: [
           {
             stage: "import_rig",
@@ -1192,7 +1193,7 @@ edges: []
 
     it("HG-4: the attach hint comes from the caller's resolver, so an hc seat is not told to use tmux", () => {
       const result = {
-        rigId: "rig-hc-1",
+        rigId: mintRigId("rig-hc-1"),
         stages: [{
           stage: "import_rig",
           status: "blocked",
@@ -1217,7 +1218,7 @@ edges: []
 
     it("HG-4: multi-node action message points to attentionNodes when attach hints are abbreviated", () => {
       const result = {
-        rigId: "rig-conveyor-4",
+        rigId: mintRigId("rig-conveyor-4"),
         stages: [
           {
             stage: "import_rig",
@@ -1248,7 +1249,7 @@ edges: []
 
     it("HG-4: when no sessionName is present on any node, action falls back to 'see rig ps' (defense)", () => {
       const result = {
-        rigId: "rig-conveyor-3",
+        rigId: mintRigId("rig-conveyor-3"),
         stages: [
           {
             stage: "import_rig",
@@ -1396,7 +1397,7 @@ edges: []
       const stubResult = {
         runId: "run-stub-1",
         status: "partial" as const,
-        rigId: "rig-stub-1",
+        rigId: mintRigId("rig-stub-1"),
         stages: [
           { stage: "resolve_spec" as const, status: "ok" as const, detail: {} },
           {

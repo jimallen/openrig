@@ -13,19 +13,20 @@ import { probePresence, type SessionPresence } from "./session-liveness.js";
 import type { SimulatorLifecycle } from "./simulator-lifecycle.js";
 import type { QitemId } from "./qitem-id.js";
 import { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 
 type ClaimedSessionRow = {
   session_id: string;
   session_name: string;
   node_id: string;
-  rig_id: string;
+  rig_id: RigId;
   logical_id: LogicalId;
   tmux_session: string | null;
 };
 
 type NodeLifecycleRow = {
   node_id: string;
-  rig_id: string;
+  rig_id: RigId;
   logical_id: LogicalId;
   pod_id: string | null;
   tmux_session: string | null;
@@ -52,7 +53,7 @@ type FallbackValidationFailure = {
 export type UnclaimSessionResult =
   | {
       ok: true;
-      rigId: string;
+      rigId: RigId;
       nodeId: string;
       logicalId: LogicalId;
       sessionId: string;
@@ -69,7 +70,7 @@ export type UnclaimSessionResult =
 export type RemoveNodeResult =
   | {
       ok: true;
-      rigId: string;
+      rigId: RigId;
       nodeId: string;
       logicalId: LogicalId;
       sessionsKilled: number;
@@ -98,7 +99,7 @@ export type ReleaseRigResult =
   | {
       ok: true;
       status: "ok" | "partial";
-      rigId: string;
+      rigId: RigId;
       deleted: boolean;
       released: Array<{
         nodeId: string;
@@ -131,7 +132,7 @@ export type ShrinkPodResult =
   | {
       ok: true;
       status: "ok" | "partial";
-      rigId: string;
+      rigId: RigId;
       podId: string;
       namespace: string;
       removedLogicalIds: LogicalId[];
@@ -305,7 +306,7 @@ export class RigLifecycleService {
     };
   }
 
-  async releaseRig(rigId: string, opts?: { delete?: boolean }): Promise<ReleaseRigResult> {
+  async releaseRig(rigId: RigId, opts?: { delete?: boolean }): Promise<ReleaseRigResult> {
     const rig = this.rigRepo.getRig(rigId);
     if (!rig) {
       return { ok: false, code: "rig_not_found", error: `Rig '${rigId}' not found.` };
@@ -406,7 +407,7 @@ export class RigLifecycleService {
   }
 
   async removeNode(
-    rigId: string,
+    rigId: RigId,
     nodeRef: string,
     opts?: { fallbackDestination?: string },
   ): Promise<RemoveNodeResult> {
@@ -599,7 +600,7 @@ export class RigLifecycleService {
   }
 
   async shrinkPod(
-    rigId: string,
+    rigId: RigId,
     podRef: string,
     opts?: { fallbackDestination?: string },
   ): Promise<ShrinkPodResult> {
@@ -876,7 +877,7 @@ export class RigLifecycleService {
     return names;
   }
 
-  private resolveNodeRef(rigId: string, nodeRef: string): NodeLifecycleRow | null {
+  private resolveNodeRef(rigId: RigId, nodeRef: string): NodeLifecycleRow | null {
     const exactId = this.db.prepare(`
       SELECT n.id AS node_id, n.rig_id, n.logical_id, n.pod_id, b.tmux_session,
         s.id AS latest_session_id,
@@ -910,7 +911,7 @@ export class RigLifecycleService {
     return byLogicalId ?? null;
   }
 
-  private resolvePodRef(rigId: string, podRef: string): { id: string; namespace: string } | null {
+  private resolvePodRef(rigId: RigId, podRef: string): { id: string; namespace: string } | null {
     const exactId = this.db.prepare(`
       SELECT id, namespace
       FROM pods

@@ -3,14 +3,15 @@ import {
   filterNodesForRigId,
   selectCurrentRigSummary,
 } from "../src/domain/demo-rig-selector.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 describe("demo rig selector", () => {
   it("returns the unique current rig summary for a given name", () => {
     expect(
       selectCurrentRigSummary(
         [
-          { rigId: "rig-1", name: "demo-rig" },
-          { rigId: "rig-2", name: "other-rig" },
+          { rigId: mintRigId("rig-1"), name: "demo-rig" },
+          { rigId: mintRigId("rig-2"), name: "other-rig" },
         ],
         "demo-rig"
       )
@@ -18,15 +19,15 @@ describe("demo rig selector", () => {
   });
 
   it("returns null when the rig name is absent", () => {
-    expect(selectCurrentRigSummary([{ rigId: "rig-1", name: "demo-rig" }], "missing")).toBeNull();
+    expect(selectCurrentRigSummary([{ rigId: mintRigId("rig-1"), name: "demo-rig" }], "missing")).toBeNull();
   });
 
   it("fails loudly when multiple running rigs share the same name", () => {
     expect(() =>
       selectCurrentRigSummary(
         [
-          { rigId: "rig-1", name: "demo-rig" },
-          { rigId: "rig-2", name: "demo-rig" },
+          { rigId: mintRigId("rig-1"), name: "demo-rig" },
+          { rigId: mintRigId("rig-2"), name: "demo-rig" },
         ],
         "demo-rig"
       )
@@ -37,8 +38,8 @@ describe("demo rig selector", () => {
     expect(
       selectCurrentRigSummary(
         [
-          { rigId: "old", name: "demo-rig", status: "stopped" },
-          { rigId: "new", name: "demo-rig", status: "running" },
+          { rigId: mintRigId("old"), name: "demo-rig", status: "stopped" },
+          { rigId: mintRigId("new"), name: "demo-rig", status: "running" },
         ],
         "demo-rig"
       )
@@ -49,11 +50,11 @@ describe("demo rig selector", () => {
     expect(
       filterNodesForRigId(
         [
-          { rigId: "old", logicalId: "dev.impl" },
-          { rigId: "new", logicalId: "dev.impl" },
-          { rigId: "new", logicalId: "dev.qa" },
+          { rigId: mintRigId("old"), logicalId: "dev.impl" },
+          { rigId: mintRigId("new"), logicalId: "dev.impl" },
+          { rigId: mintRigId("new"), logicalId: "dev.qa" },
         ],
-        "new"
+        mintRigId("new")
       )
     ).toEqual([
       { rigId: "new", logicalId: "dev.impl" },

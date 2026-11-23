@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
 import { buildRestorePlanPreview, collectPreviewSessionRows, readPreviewContinuity } from "../src/domain/restore-plan-preview.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 describe("restore, restore-check and --plan agree on a seat whose folder is gone (OF-69)", () => {
   let h: RestoreHarness;
@@ -25,7 +26,7 @@ describe("restore, restore-check and --plan agree on a seat whose folder is gone
     return { result, cwd: result.checks.find((c) => c.check.endsWith(".cwd")) };
   }
   function plan(rigId: string, snapshotId: string | null) {
-    const rig = h.rigRepo.getRig(rigId)!;
+    const rig = h.rigRepo.getRig(mintRigId(rigId))!;
     const snapshot = snapshotId ? h.snapshotRepo.getSnapshot(snapshotId)! : null;
     return buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), undefined, Date.now(), {}, new Map(), readPreviewContinuity(h.db, rig))
       .nodes.find((n) => n.logicalId === SEAT)!;
@@ -191,7 +192,7 @@ describe("restore recreates a project rig's own missing workspace, and only that
     return result.checks.find((c) => c.check.endsWith(".cwd"));
   }
   function plan(rigId: string, snapshotId: string) {
-    const rig = h.rigRepo.getRig(rigId)!;
+    const rig = h.rigRepo.getRig(mintRigId(rigId))!;
     const snapshot = h.snapshotRepo.getSnapshot(snapshotId)!;
     return buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), undefined, Date.now(), {}, new Map(), readPreviewContinuity(h.db, rig))
       .nodes.find((n) => n.logicalId === SEAT)!;

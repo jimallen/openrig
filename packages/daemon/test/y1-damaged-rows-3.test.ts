@@ -43,6 +43,7 @@ import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow-de
 import { findSliceWorkflowBinding } from "../src/domain/workflow/slice-workflow-binding.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const NOT_JSON = "{not json";
 
@@ -315,13 +316,13 @@ describe("OF-143: one damaged reconciliation event of another attempt does not r
   });
   const roster = [{ nodeId: "n1", logicalId: mintLogicalId("lead") }, { nodeId: "n2", logicalId: mintLogicalId("worker") }];
   function attempt(snapshotId: string): number {
-    const started = events.emit({ type: "restore.started", rigId: "rig-1", snapshotId, intendedRoster: roster });
-    events.emit({ type: "restore.completed", rigId: "rig-1", snapshotId, result: result(snapshotId, "attention_required") });
+    const started = events.emit({ type: "restore.started", rigId: mintRigId("rig-1"), snapshotId, intendedRoster: roster });
+    events.emit({ type: "restore.completed", rigId: mintRigId("rig-1"), snapshotId, result: result(snapshotId, "attention_required") });
     return started.seq;
   }
   function reconcile(attemptId: number): number {
     return events.emit({
-      type: "restore.outcome_reconciled", rigId: "rig-1", nodeId: "n2", attemptId,
+      type: "restore.outcome_reconciled", rigId: mintRigId("rig-1"), nodeId: "n2", attemptId,
       from: "attention_required", to: "operator_recovered",
       evidence: { tmux: true, fgProcess: "codex", resumeTokenUsed: true, paneState: "usable" },
     }).seq;
@@ -333,10 +334,10 @@ describe("OF-143: one damaged reconciliation event of another attempt does not r
     const firstReconciled = reconcile(first);
     const second = attempt("s2");
     reconcile(second);
-    expect(deriveRestoreAttemptReceipt(db, "rig-1", second), "control: nothing damaged").toMatchObject({ ok: true });
+    expect(deriveRestoreAttemptReceipt(db, mintRigId("rig-1"), second), "control: nothing damaged").toMatchObject({ ok: true });
 
     damage(firstReconciled);
-    const receipt = deriveRestoreAttemptReceipt(db, "rig-1", second);
+    const receipt = deriveRestoreAttemptReceipt(db, mintRigId("rig-1"), second);
 
     expect(receipt.ok, JSON.stringify(receipt)).toBe(true);
     if (!receipt.ok) return;
@@ -351,7 +352,7 @@ describe("OF-143: one damaged reconciliation event of another attempt does not r
     const secondReconciled = reconcile(second);
 
     damage(secondReconciled);
-    const receipt = deriveRestoreAttemptReceipt(db, "rig-1", first);
+    const receipt = deriveRestoreAttemptReceipt(db, mintRigId("rig-1"), first);
 
     expect(receipt.ok, JSON.stringify(receipt)).toBe(true);
     if (!receipt.ok) return;
@@ -363,7 +364,7 @@ describe("OF-143: one damaged reconciliation event of another attempt does not r
     const reconciled = reconcile(first);
     damage(reconciled);
 
-    const receipt = deriveRestoreAttemptReceipt(db, "rig-1", first);
+    const receipt = deriveRestoreAttemptReceipt(db, mintRigId("rig-1"), first);
 
     expect(receipt.ok).toBe(false);
     if (receipt.ok) return;

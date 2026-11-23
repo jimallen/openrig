@@ -28,11 +28,12 @@ import type {
   ProviderSwitchResult,
 } from "./provider-service.js";
 import type { ClaudeHomeLogin, FourBlockReadModel, PrecheckResult, ProviderSignal } from "./provider-types.js";
+import type { RigId } from "../rig-id.js";
 
 export interface ProviderServiceImplDeps {
   db: Database.Database;
   /** The rig universe (rigRepo.listRigs()) — each rig's node-inventory contributes seats. */
-  listRigs: () => Array<{ id: string }>;
+  listRigs: () => Array<{ id: RigId }>;
   /** Slice-04 C3: the Claude statusline provider_usage signal source (undefined → signals []). */
   collectClaudeSignals?: () => ProviderSignal[];
   /** Slice-04 C4: the shipped structured activity detector. Undefined keeps the reactive lane empty. */

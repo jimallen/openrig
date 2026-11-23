@@ -4,15 +4,16 @@ import type { SearchResult, ChatSearchResult, SeatSearchResult, SeatHit, Session
 import type { RigWithRelations } from "./types.js";
 import type { WhoamiResult } from "./whoami-service.js";
 import type { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 
 export type { ChatSearchResult };
 
 export interface AskDeps {
   psProjectionService: { getEntries(): PsEntry[] };
-  rigRepo: { findRigsByName(name: string): Rig[]; getRig(rigId: string): RigWithRelations | null };
+  rigRepo: { findRigsByName(name: string): Rig[]; getRig(rigId: RigId): RigWithRelations | null };
   historyQuery: {
     search(rigName: string, question: string): Promise<SearchResult>;
-    searchChat(rigId: string, question: string): ChatSearchResult[];
+    searchChat(rigId: RigId, question: string): ChatSearchResult[];
     searchSeat(rigName: string, seatSessionName: string, question: string): Promise<SeatSearchResult>;
     searchSession(sessionToken: string, question: string): Promise<SessionSearchResult>;
   };
@@ -245,7 +246,7 @@ export class AskService {
   }
 
   private answerStructuredQuestion(
-    rigId: string,
+    rigId: RigId,
     rigName: string,
     question: string,
     context?: { nodeId?: string; sessionName?: string },

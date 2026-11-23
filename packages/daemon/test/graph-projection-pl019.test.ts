@@ -7,6 +7,7 @@ import { projectRigToGraph } from "../src/domain/graph-projection.js";
 import type { InventoryOverlay, RigGraphInput } from "../src/domain/graph-projection.js";
 import type { Pod, RigWithRelations, Session, AgentActivity } from "../src/domain/types.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 function makeRig(
   nodes: { id: string; logicalId: string; role?: string; runtime?: string }[],
@@ -15,10 +16,10 @@ function makeRig(
   pods: Pod[] = []
 ): RigGraphInput {
   const rig: RigWithRelations = {
-    rig: { id: "rig-1", name: "r01", createdAt: "2026-05-04", updatedAt: "2026-05-04" },
+    rig: { id: mintRigId("rig-1"), name: "r01", createdAt: "2026-05-04", updatedAt: "2026-05-04" },
     nodes: nodes.map((n) => ({
       id: n.id,
-      rigId: "rig-1",
+      rigId: mintRigId("rig-1"),
       logicalId: n.logicalId,
       role: n.role ?? null,
       runtime: n.runtime ?? null,
@@ -29,7 +30,7 @@ function makeRig(
     })),
     edges: edges.map((e) => ({
       id: e.id,
-      rigId: "rig-1",
+      rigId: mintRigId("rig-1"),
       sourceId: e.sourceId,
       targetId: e.targetId,
       kind: e.kind,
@@ -185,7 +186,7 @@ describe("PL-019 projectRigToGraph: agentActivity + currentQitems", () => {
   it("pod group nodes carry null/empty defaults (no inventory mapping)", () => {
     const pod: Pod = {
       id: "pod-1",
-      rigId: "rig-1",
+      rigId: mintRigId("rig-1"),
       namespace: "demo-ns",
       label: "demo",
       summary: null,

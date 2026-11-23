@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
 import type { PersistedEvent } from "../domain/types.js";
+import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
 
 export const eventsRoute = new Hono();
 
@@ -33,7 +34,7 @@ eventsRoute.get("/", (c) => {
     const unsubscribe = eventBus.subscribe((event) => {
       // Rig-scoped: filter by rigId. Global: accept all events.
       if (rigId) {
-        const eventRigId = "rigId" in event ? (event as { rigId: string }).rigId : null;
+        const eventRigId = "rigId" in event ? (event as { rigId: RigId }).rigId : null;
         if (eventRigId !== rigId) return;
       }
       if (replaying) {
@@ -57,7 +58,7 @@ eventsRoute.get("/", (c) => {
       }
       // 2. Replay missed events from DB
       const missed = fromLatest ? [] : rigId
-        ? eventBus.replaySince(lastSeq, rigId)
+        ? eventBus.replaySince(lastSeq, mintRigId(rigId))
         : eventBus.replayAll(lastSeq);
       for (const event of missed) {
         await stream.writeSSE({ id: String(event.seq), data: JSON.stringify(event) });

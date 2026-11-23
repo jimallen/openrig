@@ -39,6 +39,7 @@ import { durableLaunchFailureSuffix, LAUNCH_LINE_PENDING, paneTailQuote, redactP
 import type { LaunchLineObservation } from "./launch-line-observation.js";
 import { startupTextId } from "./seat-messaging/long-message.js";
 import { messageId, type MessageId } from "./seat-messaging/ports.js";
+import type { RigId } from "./rig-id.js";
 
 // Expanded startup text can put the current input marker above 50 scrollback lines.
 const STARTUP_SUBMIT_CAPTURE_LINES = 200;
@@ -79,7 +80,7 @@ export function hasPendingFreshStartup(db: Database.Database, nodeId: string, se
 // -- Types --
 
 export interface StartupInput {
-  rigId: string;
+  rigId: RigId;
   nodeId: string;
   sessionId: string;
   binding: NodeBinding;

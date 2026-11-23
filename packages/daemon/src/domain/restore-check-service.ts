@@ -17,6 +17,7 @@ import { projectRigWorkspaceRecreatable } from "./project-rig.js";
 import type { CurrentStateRehydrateEligibility } from "./rehydrate-eligibility.js";
 import type { Snapshot, RigServicesRecord, SeatIdentityVerdict, NodeStartupSnapshot } from "./types.js";
 import { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 
 // --- Types ---
 
@@ -76,7 +77,7 @@ export interface ReadinessClassCounts {
 }
 
 export interface RigRestoreRollup {
-  rigId: string;
+  rigId: RigId;
   rigName: string;
   status: ReadinessStatus;
   verdict: Verdict;
@@ -98,7 +99,7 @@ export type RecoveryStatus = "not_needed" | "actionable" | "blocked" | "unknown"
 
 export interface RecoveryAction {
   scope: "rig";
-  rigId: string;
+  rigId: RigId;
   rigName: string;
   action: "restore_from_latest_snapshot";
   command: string;
@@ -109,7 +110,7 @@ export interface RecoveryAction {
 
 export interface RecoveryIssue {
   scope: "host" | "rig";
-  rigId?: string;
+  rigId?: RigId;
   rigName?: string;
   reason: string;
 }
@@ -192,18 +193,18 @@ export interface RestoreCheckOpts {
 export interface RestoreParityDeps {
   /** startupToValidateForSeat, for this seat and these listed seats; `selectedCopy` is the checked snapshot's copy of
    *  the seat's startup context. Its `{ refuse }` is restore's own pre-restore refusal (OF-36). */
-  startupToValidate(rigId: string, logicalId: LogicalId, listed: { freshLogicalIds?: LogicalId[]; startupFrom?: import("./seat-startup-source.js").StartupFrom }, selectedCopy: NodeStartupSnapshot | null):
+  startupToValidate(rigId: RigId, logicalId: LogicalId, listed: { freshLogicalIds?: LogicalId[]; startupFrom?: import("./seat-startup-source.js").StartupFrom }, selectedCopy: NodeStartupSnapshot | null):
     import("./restore-preconditions.js").FreshSeatStartupOverride;
   /** predictListedSeatRefusals: logical id -> the text restore reports after "Fresh start refused: ". */
-  predictListedSeatRefusals(rigId: string, snapshotData: Snapshot["data"] | null, listed: { freshLogicalIds: LogicalId[]; startupFrom: import("./seat-startup-source.js").StartupFrom }): Promise<Map<LogicalId, string>>;
+  predictListedSeatRefusals(rigId: RigId, snapshotData: Snapshot["data"] | null, listed: { freshLogicalIds: LogicalId[]; startupFrom: import("./seat-startup-source.js").StartupFrom }): Promise<Map<LogicalId, string>>;
   /** Review F1: the remediation for a listed seat restore would refuse (listedRefusalRemedy); optional for older wiring. */
-  listedRefusalRemedy?(rigId: string, logicalId: LogicalId, snapshotData: Snapshot["data"] | null, listed: { freshLogicalIds: LogicalId[]; startupFrom: import("./seat-startup-source.js").StartupFrom }): string;
+  listedRefusalRemedy?(rigId: RigId, logicalId: LogicalId, snapshotData: Snapshot["data"] | null, listed: { freshLogicalIds: LogicalId[]; startupFrom: import("./seat-startup-source.js").StartupFrom }): string;
   /** predictSeatStops (restore-seat-gates.ts): logical id -> why restore stops that seat before its startup files are
    *  looked at (removed seat, runtime differs from the snapshot's, resumable seat with no token, ...). */
-  predictSeatStops(rigId: string, snapshotData: Snapshot["data"], listed: { freshLogicalIds?: LogicalId[]; startupFrom?: import("./seat-startup-source.js").StartupFrom }): Map<LogicalId, SeatStop>;
+  predictSeatStops(rigId: RigId, snapshotData: Snapshot["data"], listed: { freshLogicalIds?: LogicalId[]; startupFrom?: import("./seat-startup-source.js").StartupFrom }): Map<LogicalId, SeatStop>;
   /** The live seat facts restore validates with (liveSeatGateInputs), so pre-restore validation here skips and checks the
    *  seats restore does. Optional for older wiring: without it only the snapshot-only gates apply. */
-  seatGateInputs?(rigId: string, snapshotData: Snapshot["data"]): (node: { id: string; logicalId: LogicalId }) => import("./restore-seat-gates.js").SeatGateInputs;
+  seatGateInputs?(rigId: RigId, snapshotData: Snapshot["data"]): (node: { id: string; logicalId: LogicalId }) => import("./restore-seat-gates.js").SeatGateInputs;
 }
 
 /** What the checked snapshot says about which seats restore starts and where (OF-125, OF-128 L7). */
@@ -218,7 +219,7 @@ interface LaunchRule {
 
 export interface NodeInventoryEntry {
   nodeId?: string | null;
-  rigId: string;
+  rigId: RigId;
   rigName: string;
   logicalId: LogicalId;
   podId: string | null;
@@ -251,22 +252,22 @@ export interface RestoreCheckDeps {
    *  session probe). Optional: without it checkWithLiveness() behaves like check(). */
   probeSeatLiveness?: (sessionName: string) => Promise<SeatLiveness>;
   /** Get all rigs as summaries */
-  listRigs: () => Array<{ rigId: string; name: string; hasServices?: boolean }>;
+  listRigs: () => Array<{ rigId: RigId; name: string; hasServices?: boolean }>;
   /** OF-152: the rig lookup advice names rigs by (ids across every rig, archived included; names among unarchived ones).
    *  Absent: advice reads `listRigs`, which knows no archived rig. */
   rigRefs?: RigRefLookup;
   /** Get node inventory for a rig (ADR-0002: NodeInventory projection) */
-  getNodeInventory: (rigId: string) => NodeInventoryEntry[];
+  getNodeInventory: (rigId: RigId) => NodeInventoryEntry[];
   /** Get persisted startup context for a node */
   getStartupContext: (nodeId: string) => StartupContextProbeResult;
   /** Check if a snapshot exists for a rig */
-  hasSnapshot: (rigId: string) => boolean;
+  hasSnapshot: (rigId: RigId) => boolean;
   /** OF-117: how many of the rig's saved snapshots are damaged (listed, but their data is not JSON). Absent: unknown (0). */
-  countDamagedSnapshots?: (rigId: string) => number;
+  countDamagedSnapshots?: (rigId: RigId) => number;
   /** Get the newest snapshot for exact restore planning when available */
-  getLatestSnapshot?: (rigId: string) => { id: string; kind: string } | null;
+  getLatestSnapshot?: (rigId: RigId) => { id: string; kind: string } | null;
   /** Exact ordinary-restore input; never captures an auto-rehydrate snapshot. */
-  getRestoreInputs: (rigId: string) =>
+  getRestoreInputs: (rigId: RigId) =>
     | { snapshot: Pick<Snapshot, "id" | "kind" | "data">; servicesRecord: RigServicesRecord | null }
     | { currentStateRehydrate: CurrentStateRehydrateEligibility & { occupantStops?: string[] }; reason: string }
     | { unavailable: string };
@@ -285,29 +286,29 @@ export interface RestoreCheckDeps {
   /** Relay-backed Claude hook events derived from the shipped hook manifest. */
   getClaudeActivityHookEvents?: () => string[];
   /** OF-32: the spec source a rig records (null: none). A seat started fresh re-reads it; advice says so. */
-  getRigSpecSource?: (rigId: string) => string | null;
+  getRigSpecSource?: (rigId: RigId) => string | null;
   /** OF-62: the seats whose saved node row is damaged (session source / package list not what was written), with the
    *  reasons (node-row-damage.ts, the predicate restore's pre-restore snapshot refuses on). Optional so the service
    *  stays framework-free; production wires it (routes/restore-check.ts). Without it damage is not judged. */
-  getSavedRowDamage?: (rigId: string) => Array<{ logicalId: LogicalId; damage: string[] }>;
+  getSavedRowDamage?: (rigId: RigId) => Array<{ logicalId: LogicalId; damage: string[] }>;
   /** OF-32 follow-up: restore's own decisions about saved startup contexts and listed seats. */
   restoreParity?: RestoreParityDeps;
   /** OF-40 review: restore's own classification of the rig's DB-running session rows against tmux
    *  (restore-running-sessions.ts classifyRunningSessions, over every running row, with a liveness probe). Without it
    *  (no tmux) whether restore would run is UNKNOWN for a rig with a running row, and the gate prediction says so. */
-  classifyRunningSessions?: (rigId: string, probe: (sessionName: string) => Promise<SeatLiveness>) => Promise<NamedRunningClassification>;
+  classifyRunningSessions?: (rigId: RigId, probe: (sessionName: string) => Promise<SeatLiveness>) => Promise<NamedRunningClassification>;
 }
 
 interface RigRollupInput {
   liveness: Map<string, SeatLiveness>;
-  rig: { rigId: string; name: string };
+  rig: { rigId: RigId; name: string };
   nodes: NodeInventoryEntry[];
   checks: CheckEntry[];
   preconditionError?: string;
 }
 
 interface RecoveryRigInput {
-  rigId: string;
+  rigId: RigId;
   rigName: string;
   expectedNodes: number;
   runningReadyNodes: number;
@@ -398,7 +399,7 @@ export class RestoreCheckService {
     const classify = this.deps.classifyRunningSessions;
     const probe = this.deps.probeSeatLiveness;
     if (!classify || !probe) return byRig;
-    let rigs: Array<{ rigId: string; name: string }> = [];
+    let rigs: Array<{ rigId: RigId; name: string }> = [];
     try { rigs = this.deps.listRigs(); } catch { return byRig; }
     for (const rig of rigs) {
       if (opts.rig && rig.name !== opts.rig) continue;
@@ -419,7 +420,7 @@ export class RestoreCheckService {
     const parity = this.deps.restoreParity;
     const listed = opts.freshLogicalIds ?? [];
     if (!parity || listed.length === 0) return byRig;
-    let rigs: Array<{ rigId: string; name: string }> = [];
+    let rigs: Array<{ rigId: RigId; name: string }> = [];
     try { rigs = this.deps.listRigs(); } catch { return byRig; /* check() reports the same read failure as unknown */ }
     for (const rig of rigs) {
       if (opts.rig && rig.name !== opts.rig) continue;
@@ -473,7 +474,7 @@ export class RestoreCheckService {
     checks.push(hostInfraCheck.check);
 
     // Get rigs — probe error produces unknown, not not_restorable
-    let rigs: Array<{ rigId: string; name: string; hasServices?: boolean }>;
+    let rigs: Array<{ rigId: RigId; name: string; hasServices?: boolean }>;
     try {
       rigs = this.deps.listRigs();
     } catch (err) {
@@ -657,7 +658,7 @@ export class RestoreCheckService {
   }
 
   /** OF-62: red naming each seat whose saved row is damaged; null when none is (or the check cannot be asked). */
-  private checkSavedRows(rig: { rigId: string; name: string }): CheckEntry | null {
+  private checkSavedRows(rig: { rigId: RigId; name: string }): CheckEntry | null {
     if (!this.deps.getSavedRowDamage) return null;
     const check = `rig.${rig.name}.saved-rows`;
     let damaged: Array<{ logicalId: LogicalId; damage: string[] }>;
@@ -680,7 +681,7 @@ export class RestoreCheckService {
     };
   }
 
-  private checkRestorePreconditions(rig: { rigId: string; name: string }, opts: RestoreCheckOpts = {}, listedRefusals?: Map<LogicalId, string> | Error, restoreRuns: RestoreRuns = "would_run"): {
+  private checkRestorePreconditions(rig: { rigId: RigId; name: string }, opts: RestoreCheckOpts = {}, listedRefusals?: Map<LogicalId, string> | Error, restoreRuns: RestoreRuns = "would_run"): {
     check: CheckEntry;
     snapshot: { id: string; kind: string } | null;
     error?: string;
@@ -1127,7 +1128,7 @@ export class RestoreCheckService {
     return { path: rawPath };
   }
 
-  private checkSnapshot(rig: { rigId: string; name: string }): CheckEntry {
+  private checkSnapshot(rig: { rigId: RigId; name: string }): CheckEntry {
     try {
       const has = this.deps.hasSnapshot(rig.rigId);
       if (has) {
@@ -1553,7 +1554,7 @@ export class RestoreCheckService {
     }));
   }
 
-  private checkSpecPresent(rig: { rigId: string; name: string }): CheckEntry {
+  private checkSpecPresent(rig: { rigId: RigId; name: string }): CheckEntry {
     // OPR.0.3.2.14 — subpath scrubbed (internal-team layout → generic placeholder).
     // workspaces-o9o.46: this daemon's own tree (OPENRIG_SHARED_DOCS_ROOT, else <its home>/shared-docs), not the account's.
     const substrateRoot = this.deps.substrateRoot ?? sharedDocsRoot({ env: process.env, openrigHome: this.deps.stateDir ?? getOpenRigHome() });
@@ -1581,7 +1582,7 @@ export class RestoreCheckService {
     return { check: `rig.${rig.name}.spec-present`, status: "green", evidence: `Spec present at ${rigYaml}`, remediation: "" };
   }
 
-  private inspectLatestSnapshot(rigId: string): { snapshot: { id: string; kind: string } | null; error?: string } {
+  private inspectLatestSnapshot(rigId: RigId): { snapshot: { id: string; kind: string } | null; error?: string } {
     if (!this.deps.getLatestSnapshot) {
       return { snapshot: null };
     }
@@ -1995,7 +1996,7 @@ export class RestoreCheckService {
 
   /** What to type after `rig down`: the rig's name while exactly one rig carries it, its id when two or more do (rig names
    *  are not unique; `rig down <name>` halts as ambiguous) or when the rig list cannot be read (an id is always exact). */
-  private rigDownHandle(rigId: string, rigName: string): string {
+  private rigDownHandle(rigId: RigId, rigName: string): string {
     return shellQuote(this.rigHandle(rigId, rigName));
   }
 
@@ -2003,7 +2004,7 @@ export class RestoreCheckService {
    *  reaches it and only it, else its id (rigAdviceHandle). OF-152: over every rig's id, archived ones included (an id wins,
    *  so a name that is an archived rig's id reaches that rig), when the lookup is wired; else over the unarchived rigs
    *  `listRigs` gives. Unreadable gives the id. Not quoted. */
-  private rigHandle(rigId: string, rigName: string): string {
+  private rigHandle(rigId: RigId, rigName: string): string {
     if (this.deps.rigRefs) return rigAdviceHandle(this.deps.rigRefs, rigId, rigName);
     return rigAdviceHandle({
       findRigById: (id) => {
@@ -2019,7 +2020,7 @@ export class RestoreCheckService {
    *  seat listed with `rig up --existing --fresh <seat>`) re-reads the rig's recorded spec as it is now, with
    *  `--startup-from stored` as the escape. Any other seat `rig up --existing` starts fresh comes back on its saved
    *  files. A rig that records no source always replays those. Empty when the daemon cannot say (no reader wired). */
-  private freshStartupNote(rigId: string, advice: "seat" | "restore", rigName: string): string {
+  private freshStartupNote(rigId: RigId, advice: "seat" | "restore", rigName: string): string {
     if (!this.deps.getRigSpecSource) return "";
     let source: string | null;
     try {

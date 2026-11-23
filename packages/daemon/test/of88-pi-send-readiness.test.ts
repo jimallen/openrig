@@ -32,6 +32,7 @@ import { MessageObligations } from "../src/domain/seat-messaging/pump-ports.js";
 import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
 import { piSeatRunner } from "../src/adapters/runner-seat-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const SEAT = "dev-pi@my-rig";
 // A reply ending in a question: the pane classifier reads it as a permission prompt.
@@ -280,7 +281,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     const { transport, sendText, sendKeys, tmux } = setup("node");
     const { pump, hopInput, rows } = pumpOn(tmux);
     const monitor = new ModelDivergenceMonitor({
-      listPinnedSeats: () => [{ nodeId: "n-x", sessionName: "dev-x@other", rigId: "rig-x", rigName: "other", runtime: "codex", pinnedModel: "gpt-a", generation: "g-1" }],
+      listPinnedSeats: () => [{ nodeId: "n-x", sessionName: "dev-x@other", rigId: mintRigId("rig-x"), rigName: "other", runtime: "codex", pinnedModel: "gpt-a", generation: "g-1" }],
       readEffectiveModel: () => ({ ok: true as const, model: "gpt-b" }),
       // As startup.ts wires it.
       sendToSession: async (to, message, deliveryId) => {

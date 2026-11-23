@@ -11,6 +11,7 @@
 
 import { setOff, shellWord } from "./active-occupant.js";
 import { LogicalId } from "./logical-id.js";
+import { RigId } from "./rig-id.js";
 
 /** The shipped closed per-rig union (never widened at the fleet layer). `not_attempted`
  *  is first-class — a rig the conductor did not reach (no usable snapshot, or cancelled). */
@@ -19,7 +20,7 @@ export type PerRigOutcome = "fully_restored" | "partially_restored" | "failed" |
 /** One rig's conductor result. `receiptRef` references the durable restore event/attempt
  *  seq (the ledger lineage) — the conductor RENDERS receipts, it never re-authors them. */
 export interface ConductorRigResult {
-  rigId: string;
+  rigId: RigId;
   /** workspaces-vvpq: the rig's name beside its id, so an operator reads a name, never a ULID. The conductor takes it from the rig
    *  list it restores from (the daemon builds names, the TUI does not resolve them); rigId stays for every consumer that keys on it. */
   rigName: string;
@@ -36,12 +37,12 @@ export interface ConductorRigResult {
 
 export interface RestoreConductorDeps {
   /** Rigs in restore order — KERNEL FIRST (the supervisor), then the rest. */
-  listRigsInOrder: () => Array<{ rigId: string; rigName: string; isKernel: boolean }>;
+  listRigsInOrder: () => Array<{ rigId: RigId; rigName: string; isKernel: boolean }>;
   /** Restore ONE rig. Default (wired at the route) = findLatestRestoreUsable(rigId) →
    *  RestoreOrchestrator.restore(snapshotId) → rollupRestoreRigResult; a rig with no
    *  usable snapshot returns `not_attempted` (never a silent older/partial substitute). */
   restoreRig: (
-    rigId: string,
+    rigId: RigId,
   ) => Promise<{ outcome: PerRigOutcome; receiptRef?: string | number; attention?: AttentionRow[]; reason?: string; remediation?: string }>;
   /** Cancel signal, polled at each rig BOUNDARY (stop-before-next-rig). Optional. */
   isCancelled?: () => boolean;
@@ -104,11 +105,11 @@ export class RestoreConductor {
  *  RestoreOutcome satisfies this shape). */
 export interface RestoreRigDeps {
   /** Newest restore-usable snapshot for the rig, or null (→ `not_attempted`; never a silent substitute). */
-  findLatestRestoreUsable: (rigId: string) => { id: string } | null;
+  findLatestRestoreUsable: (rigId: RigId) => { id: string } | null;
   /** Optional richer selector. Production supplies it so the restore attempt
    * records why crash-cart chose this source; legacy test/integration callers
    * may keep the historical finder-only shape. */
-  selectRestoreUsable?: (rigId: string) =>
+  selectRestoreUsable?: (rigId: RigId) =>
     | { ok: true; snapshot: { id: string }; selection: import("./types.js").RestoreSnapshotSelection }
     | { ok: false };
   /** The shipped per-rig restore. `onAttemptStarted` yields the restore-started event seq = the receipt ref. */
@@ -152,15 +153,15 @@ export interface AdoptRigDeps {
   /** The rig's DB-running sessions whose tmux panes are ALIVE — the same
    *  classification restore's 409 guard runs (sessionRegistry rows ×
    *  tmuxAdapter.hasSession); the conductor never invents a probe. */
-  probeLiveSessions: (rigId: string) => Promise<Array<{ sessionName: string; logicalId: LogicalId }>>;
+  probeLiveSessions: (rigId: RigId) => Promise<Array<{ sessionName: string; logicalId: LogicalId }>>;
   /** The shipped no-launch adopt (SessionReconciler.reconcileSession — the
    *  `rig reconcile-session` precedent): session state only, never input. */
   reconcileSession: (sessionName: string) => Promise<{ ok: boolean; code?: string; message?: string }>;
   /** The rig's full seat roster (logical ids) — adoption's complement is what
    *  per-seat resume verification must cover. */
-  listRigSeats: (rigId: string) => LogicalId[];
+  listRigSeats: (rigId: RigId) => LogicalId[];
   /** The shipped subset launcher over the NOT-adopted seats. */
-  launchNodeSubset: (rigId: string, logicalIds: LogicalId[]) => Promise<AdoptSubsetResult>;
+  launchNodeSubset: (rigId: RigId, logicalIds: LogicalId[]) => Promise<AdoptSubsetResult>;
 }
 
 /** LIVE-panes branch: adopt every surviving session, then per-seat resume
@@ -168,7 +169,7 @@ export interface AdoptRigDeps {
  *  OK iff it yields no triage row (attentionRowsFromNodes is the single non-OK
  *  authority, so the fold cannot invent a fifth outcome or a second mapping). */
 async function adoptLivePanesRig(
-  rigId: string,
+  rigId: RigId,
   live: Array<{ sessionName: string; logicalId: LogicalId }>,
   deps: AdoptRigDeps,
 ): Promise<{ outcome: PerRigOutcome; attention?: AttentionRow[]; reason?: string; remediation?: string }> {
@@ -239,7 +240,7 @@ async function adoptLivePanesRig(
 export function createDefaultRestoreRig(
   _deps: RestoreRigDeps,
   adoptDeps?: AdoptRigDeps,
-): (rigId: string) => Promise<{ outcome: PerRigOutcome; receiptRef?: number; attention?: AttentionRow[]; reason?: string; remediation?: string }> {
+): (rigId: RigId) => Promise<{ outcome: PerRigOutcome; receiptRef?: number; attention?: AttentionRow[]; reason?: string; remediation?: string }> {
   return async (rigId) => {
     if (adoptDeps) {
       const live = await adoptDeps.probeLiveSessions(rigId);
@@ -276,7 +277,7 @@ export function createDefaultRestoreRig(
 
 export interface RigOrderDeps {
   /** All (non-archived) rigs on this host — the conductor's fleet scope, v1. */
-  listRigs: () => Array<{ id: string; name: string }>;
+  listRigs: () => Array<{ id: RigId; name: string }>;
 }
 
 /** R2 — the founder's order: the KERNEL rig (the supervisor, name "kernel") restores
@@ -285,7 +286,7 @@ export interface RigOrderDeps {
  *  conductor consumes. */
 export function listRigsInKernelFirstOrder(
   deps: RigOrderDeps,
-): Array<{ rigId: string; rigName: string; isKernel: boolean }> {
+): Array<{ rigId: RigId; rigName: string; isKernel: boolean }> {
   const all = deps.listRigs();
   const kernel = all.filter((r) => r.name === "kernel");
   const rest = all.filter((r) => r.name !== "kernel");
@@ -298,7 +299,7 @@ export function listRigsInKernelFirstOrder(
  *  from the shipped per-rig restore-check attention projection. The fleet
  *  `attention_required` is the UNION of these across rigs — a VIEW, not a parallel record. */
 export interface AttentionRow {
-  rigId: string;
+  rigId: RigId;
   /** workspaces-vvpq: the rig's name, stamped by the conductor (the per-rig restore that builds the row knows only the id). */
   rigName?: string;
   seat: string;
@@ -330,7 +331,7 @@ export interface RestoreNodeLite {
 /** R5 — map a rig's restore nodes → triage rows: the seats needing operator action
  *  (a LIVE runtime prompt, an unresumable session, or a hard failure), each with its
  *  EXACT need. Running/resumed nodes are excluded. Never fabricates a need. */
-export function attentionRowsFromNodes(rigId: string, nodes: RestoreNodeLite[]): AttentionRow[] {
+export function attentionRowsFromNodes(rigId: RigId, nodes: RestoreNodeLite[]): AttentionRow[] {
   const rows: AttentionRow[] = [];
   for (const n of nodes) {
     if (n.status === "attention_required") {

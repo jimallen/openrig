@@ -27,6 +27,7 @@ import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 type Status = "ok" | "awaiting-decision" | "failed" | "restore-ended";
 
@@ -111,7 +112,7 @@ describe("restore-check and restore agree on the gates restore runs before a sea
       db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, discoveryRepo: new DiscoveryRepository(h.db), eventBus: bus,
       queueRepo: new QueueRepository(h.db, bus, { validateRig: () => true }), tmuxAdapter: h.tmux,
     });
-    const removed = await lifecycle.removeNode(seat.rigId, SEAT);
+    const removed = await lifecycle.removeNode(mintRigId(seat.rigId), SEAT);
     expect(removed.ok, JSON.stringify(removed)).toBe(true);
   };
 
@@ -211,7 +212,7 @@ describe("restore-check and restore agree on the gates restore runs before a sea
       h = createRestoreHarness();
       const seat = await h.launchRig();
       shape(seat);
-      h.snapshotCapture.captureSnapshot(seat.rigId, "auto-pre-down");
+      h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-pre-down");
       return seat;
     }
     async function downRig(shape: (seat: { rigId: string; nodeId: string }) => void) {

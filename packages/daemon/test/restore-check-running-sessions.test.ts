@@ -19,6 +19,7 @@ import { snapshotMatchesCurrentOccupants } from "../src/domain/rehydrate-eligibi
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const SEAT = "dev.impl";
 
@@ -126,7 +127,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       dropToken(s.nodeId);
       const newer = h.sessionRegistry.registerSession(s.nodeId, "dev-impl-newer@team");
       h.sessionRegistry.updateStatus(newer.id, "exited");
-      const peer = h.rigRepo.addNode(s.rigId, mintLogicalId("dev.peer"), { runtime: "claude-code", cwd: "/" });
+      const peer = h.rigRepo.addNode(mintRigId(s.rigId), mintLogicalId("dev.peer"), { runtime: "claude-code", cwd: "/" });
       h.db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(peer.id);
       h.sessionRegistry.updateStatus(h.sessionRegistry.registerSession(peer.id, s.sessionName).id, "running");
       h.sessionRegistry.updateStatus(h.sessionRegistry.registerSession(peer.id, "dev-peer-newer@team").id, "exited");
@@ -202,7 +203,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
     h = createRestoreHarness();
     const seat = await h.launchRig();
     row.pre?.(seat);
-    const snapshotId = (h.snapshotCapture.captureSnapshot(seat.rigId, "auto-pre-down") as { id: string }).id;
+    const snapshotId = (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-pre-down") as { id: string }).id;
     await row.tmux(seat);
 
     const service = createRestoreCheckService(h.rigRepo, h.snapshotRepo, h.tmux, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst });
@@ -240,7 +241,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       h = createRestoreHarness();
       const seat = await h.launchRig();
       row.pre?.(seat);
-      const snapshotId = (h.snapshotCapture.captureSnapshot(seat.rigId, "auto-pre-down") as { id: string }).id;
+      const snapshotId = (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-pre-down") as { id: string }).id;
       await row.tmux(seat);
       const service = createRestoreCheckService(h.rigRepo, h.snapshotRepo, h.tmux, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst });
       const before = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true } as never);
@@ -254,9 +255,9 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       tmuxSays({});
       // ... and restore no longer refuses. The restore is the one rig up --existing runs: the pre-down snapshot when it still
       // names the current occupants, else a capture of the current state (routes/up.ts).
-      const rig = h.rigRepo.getRig(seat.rigId)!;
+      const rig = h.rigRepo.getRig(mintRigId(seat.rigId))!;
       const pre = h.snapshotRepo.getSnapshot(snapshotId)!;
-      const restoreFrom = snapshotMatchesCurrentOccupants(h.db, rig, pre) ? snapshotId : (h.snapshotCapture.captureSnapshot(seat.rigId, "auto-rehydrate") as { id: string }).id;
+      const restoreFrom = snapshotMatchesCurrentOccupants(h.db, rig, pre) ? snapshotId : (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-rehydrate") as { id: string }).id;
       const out: any = await h.restore.restore(restoreFrom, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
       expect(out.ok ? "ran" : out.code, JSON.stringify(out.ok ? "" : out.message)).not.toBe("rig_not_stopped");
       const node = out.result.nodes.find((n: { logicalId: string }) => n.logicalId === SEAT);
@@ -278,9 +279,9 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       h = createRestoreHarness();
       const seat = await h.launchRig();
       row.pre?.(seat);
-      const snapshotId = (h.snapshotCapture.captureSnapshot(seat.rigId, "auto-pre-down") as { id: string }).id;
+      const snapshotId = (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-pre-down") as { id: string }).id;
       await row.tmux(seat);
-      const down = await new RigTeardownOrchestrator({ db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db) }).teardown(seat.rigId);
+      const down = await new RigTeardownOrchestrator({ db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db) }).teardown(mintRigId(seat.rigId));
       // The tmux double reads a fixed table, so teardown's kill is mirrored into it (as the advice test does after its kill).
       expect(down, "teardown killed the one live older session and reported no error").toMatchObject({ sessionsKilled: 1, errors: [] });
       expect(h.db.prepare("SELECT COUNT(*) AS c FROM sessions WHERE status = 'running'").get(), "no DB-running row is left").toEqual({ c: 0 });
@@ -291,9 +292,9 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       // selection). rig down now ends a seat's older duplicate live row BEFORE it takes that snapshot, so a T6 seat's snapshot
       // records ONE running occupant (its newer row) and restore no longer fails the seat as an active-occupant ambiguity: both
       // shapes reach the seat's own no-token gate, which asks for a decision (rig seat launch --fresh).
-      const rig = h.rigRepo.getRig(seat.rigId)!;
+      const rig = h.rigRepo.getRig(mintRigId(seat.rigId))!;
       const downSnap = h.snapshotRepo.getSnapshot(down.snapshotId!)!;
-      const from = snapshotMatchesCurrentOccupants(h.db, rig, downSnap) ? down.snapshotId! : (h.snapshotCapture.captureSnapshot(seat.rigId, "auto-rehydrate") as { id: string }).id;
+      const from = snapshotMatchesCurrentOccupants(h.db, rig, downSnap) ? down.snapshotId! : (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-rehydrate") as { id: string }).id;
       const up: any = await h.restore.restore(from, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
       const upNode = up.result.nodes.find((n: { logicalId: string }) => n.logicalId === SEAT);
       expect(upNode.status, JSON.stringify(upNode)).toBe("awaiting-decision");
@@ -309,7 +310,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       h = createRestoreHarness();
       const seat = await h.launchRig();
       before?.();
-      h.snapshotCapture.captureSnapshot(seat.rigId, "auto-pre-down");
+      h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-pre-down");
       await h.tmux.killSession(seat.sessionName);
       tmuxSays({});
       const service = createRestoreCheckService(h.rigRepo, h.snapshotRepo, h.tmux, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst });

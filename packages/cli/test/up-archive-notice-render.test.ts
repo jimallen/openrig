@@ -7,6 +7,7 @@ import { upCommand } from "../src/commands/up.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { DaemonClient } from "../src/client.js";
 import { buildAttentionResponse } from "../../daemon/src/routes/up.js";
+import { rigId as mintRigId } from "../../daemon/src/domain/rig-id.js";
 
 const OLD = "01OLDGENERATION00000000000";
 const NOTICE = `Archived the stopped earlier "first-project" rig ${OLD}; its records are kept. Restore it with 'rig unarchive ${OLD}'.`;
@@ -37,7 +38,7 @@ async function render(data: Record<string, unknown>, status: number, json = fals
 
 function attentionWithNotice() {
   const attentionNodes = [{ logicalId: "dev.owner", sessionName: "dev-owner@first-project", reason: "trust_gate", evidence: "trust" }];
-  const result = { rigId: "NEWRIG", warnings: [NOTICE], stages: [{ stage: "import_rig", status: "blocked",
+  const result = { rigId: mintRigId("NEWRIG"), warnings: [NOTICE], stages: [{ stage: "import_rig", status: "blocked",
     detail: { code: "attention_required", message: "1 member needs attention.", attentionNodes } }] };
   return { ...result, ...buildAttentionResponse(result)! };
 }

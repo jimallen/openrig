@@ -29,6 +29,7 @@ import type { PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
 import { fifoWithWriter, judgeSeesRegularFile } from "./helpers/spec-fifo-swap.js";
 import type { ChildProcess } from "node:child_process";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const RIG = (name = "team", agentRef = "local:agents/impl", extra = "") => `version: "0.2"
@@ -493,10 +494,10 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     async function addSurge(rigId: string, agentRef: string, label?: string) {
       const surgeDir = path.join(root, "work-impl2");
       fs.mkdirSync(surgeDir);
-      const added = await inst.addMemberToPod(rigId, "dev", { id: "impl2", agent_ref: agentRef, profile: "default", runtime: "claude-code", cwd: ".", model: "claude-sonnet-5", ...(label ? { label } : {}) },
+      const added = await inst.addMemberToPod(mintRigId(rigId), "dev", { id: "impl2", agent_ref: agentRef, profile: "default", runtime: "claude-code", cwd: ".", model: "claude-sonnet-5", ...(label ? { label } : {}) },
         path.dirname(fs.realpathSync(linkSpec)), { cwdOverride: surgeDir });
       expect(added.ok, JSON.stringify(added)).toBe(true);
-      const node = rigRepo.getRig(rigId)!.nodes.find((n) => n.logicalId === "dev.impl2")!;
+      const node = rigRepo.getRig(mintRigId(rigId))!.nodes.find((n) => n.logicalId === "dev.impl2")!;
       return { node, surgeDir, sessionName: "dev-impl2@team" };
     }
     const identityAction = (nodeId: string) => (JSON.parse((db.prepare("SELECT startup_actions_json FROM node_startup_context WHERE node_id = ?").get(nodeId) as { startup_actions_json: string }).startup_actions_json) as Array<{ builtin?: string; value: string }>)

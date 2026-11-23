@@ -30,6 +30,7 @@ import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { expectCode } from "./helpers/expect-code.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 /** What the instantiator hands its skill reconciler (its constructor dependency), so a mock records typed calls. */
@@ -1224,7 +1225,7 @@ profiles:
       const composeAdapter = new ComposeServicesAdapter(async cmd => {
         commands.push(cmd);
         if (cmd.includes("down")) {
-          expect(rigRepo.getServicesRecord(currentId!)).not.toBeNull();
+          expect(rigRepo.getServicesRecord(mintRigId(currentId!))).not.toBeNull();
           if (scenario.includes("cleanup-failure")) throw new Error("Docker unavailable during cleanup");
         }
         if (cmd.includes("ps --format json") && (scenario.startsWith("boot-") || scenario === "inherited-boot-failure")) throw new Error("status failed after Compose up succeeded");
@@ -1255,10 +1256,10 @@ profiles:
       expect(down).toHaveLength(predecessor ? 0 : 1);
       expect(down.every(cmd => !cmd.includes("--volumes"))).toBe(true);
       if (scenario.includes("cleanup-failure")) {
-        expect(rigRepo.getServicesRecord(currentId!)).not.toBeNull();
+        expect(rigRepo.getServicesRecord(mintRigId(currentId!))).not.toBeNull();
         expect(result).toMatchObject({ ok: false, message: expect.stringContaining("retained for recovery") });
       } else {
-        expect(rigRepo.getRig(currentId!)).toBeNull();
+        expect(rigRepo.getRig(mintRigId(currentId!))).toBeNull();
       }
       if (predecessor) {
         expect(rigRepo.findUnarchivedRigsByName("test-rig").map(rig => rig.id)).toContain(predecessor.id);

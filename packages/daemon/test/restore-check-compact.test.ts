@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { RestoreCheckService, type RestoreCheckDeps, type NodeInventoryEntry, type RestoreCheckResult } from "../src/domain/restore-check-service.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 function makeReadyNode(logicalId: string): NodeInventoryEntry {
   return {
@@ -26,7 +27,7 @@ function makeNotReadyNode(logicalId: string): NodeInventoryEntry {
 
 function makeDeps(nodes: NodeInventoryEntry[]): RestoreCheckDeps {
   return {
-    listRigs: () => [{ rigId: "rig-1", name: "test-rig" }],
+    listRigs: () => [{ rigId: mintRigId("rig-1"), name: "test-rig" }],
     getNodeInventory: () => nodes,
     getStartupContext: () => ({ status: "missing" as const, evidence: "no context" }),
     hasSnapshot: () => true,

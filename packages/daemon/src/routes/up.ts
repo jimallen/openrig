@@ -29,6 +29,7 @@ import { rigAdviceHandle, rigAdviceHandleIn } from "../domain/rig-ref.js";
 import { setOff } from "../domain/running-name-guard.js";
 import { shellWord } from "../domain/active-occupant.js";
 import { LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
+import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
 
 export const upRoutes = new Hono();
 
@@ -43,7 +44,7 @@ export const upRoutes = new Hono();
  * needing the full daemon harness. Pure on the result shape.
  */
 export function buildAttentionResponse(result: {
-  rigId?: string;
+  rigId?: RigId;
   stages: Array<{ stage: string; status: string; detail?: unknown }>;
 }, attachCommandFor: (sessionName: string) => string | null = tmuxAttachCommand): {
   error: { fact: string; consequence: string; action: string };
@@ -112,7 +113,7 @@ function getDeps(c: { get: (key: string) => unknown }) {
  *
  * Shared helper used by both /api/up (rig_name) and /api/rigs/:rigId/up (Explorer).
  */
-async function restoreByRigId(rigId: string, rigName: string | null, deps: ReturnType<typeof getDeps>, c: { json: (data: unknown, status?: number) => Response }, freshLogicalIds?: LogicalId[], plan?: boolean, nonInterruptive?: boolean, startupFrom?: StartupFrom) {
+async function restoreByRigId(rigId: RigId, rigName: string | null, deps: ReturnType<typeof getDeps>, c: { json: (data: unknown, status?: number) => Response }, freshLogicalIds?: LogicalId[], plan?: boolean, nonInterruptive?: boolean, startupFrom?: StartupFrom) {
   const { snapshotRepo, restoreOrchestrator } = deps;
 
   const rig = deps.rigRepo.getRig(rigId);
@@ -277,7 +278,7 @@ upRoutes.post("/", async (c) => {
         : undefined;
       // OF-135: a rig id first (ids are unique, so two rigs sharing a name stay reachable), then a name, as `rig down` and
       // `rig add` resolve (cli/src/rig-handle.ts). An archived rig's id is refused: a restore never wakes an archived rig.
-      const byId = rigRepo.findRigById(sourceRef);
+      const byId = rigRepo.findRigById(mintRigId(sourceRef));
       if (byId?.archived) {
         return c.json({ error: `Rig ${sourceRef} ("${byId.rig.name}") is archived. Bring it back first with ${setOff(`rig unarchive ${shellWord(sourceRef)}`)}, then run ${setOff(`rig up ${shellWord(sourceRef)} --existing`)}.`, code: "rig_archived" }, 409);
       }

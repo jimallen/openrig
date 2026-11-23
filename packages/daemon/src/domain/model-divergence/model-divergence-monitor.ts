@@ -24,11 +24,12 @@ import { createHash } from "node:crypto";
 import { inertStartupText } from "../packet-text.js";
 import { markableIdPart } from "../seat-messaging/ports.js";
 import { CANONICAL_MODEL_PINS } from "../spec-validation-advisory.js";
+import type { RigId } from "../rig-id.js";
 
 export interface PinnedSeat {
   nodeId: string;
   sessionName: string;
-  rigId: string;
+  rigId: RigId;
   rigName: string;
   runtime: string | null;
   pinnedModel: string;
@@ -46,7 +47,7 @@ export interface ChannelOutcome {
 export interface ModelDivergenceProclamation {
   nodeId: string;
   sessionName: string;
-  rigId: string;
+  rigId: RigId;
   rigName: string;
   runtime: string | null;
   pinnedModel: string;

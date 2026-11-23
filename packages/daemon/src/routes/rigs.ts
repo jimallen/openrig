@@ -51,6 +51,7 @@ import { RigEdgeService } from "../domain/rig-edge-service.js";
 import { transportSenderSession } from "./require-sender-identity.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
+import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
 
 export const rigsRoutes = new Hono();
 
@@ -313,7 +314,7 @@ rigsRoutes.get("/summary", (c) => {
 // preserves per-seat truth — a rig never globally flips to fresh (the LOCK).
 rigsRoutes.get("/:id/status", async (c) => {
   const repo = getRepo(c);
-  const rig = repo.getRig(c.req.param("id"));
+  const rig = repo.getRig(mintRigId(c.req.param("id")));
   if (!rig) return c.json({ error: `Rig "${c.req.param("id")}" not found` }, 404);
 
   const snapshotRepo = c.get("snapshotRepo" as never) as SnapshotRepository;
@@ -364,7 +365,7 @@ rigsRoutes.get("/:id/status", async (c) => {
 // choice (the LOCK: fresh is only ever a per-seat list, never a global flip).
 rigsRoutes.post("/:id/launch-plan", async (c) => {
   const repo = getRepo(c);
-  const rig = repo.getRig(c.req.param("id"));
+  const rig = repo.getRig(mintRigId(c.req.param("id")));
   if (!rig) return c.json({ error: `Rig "${c.req.param("id")}" not found` }, 404);
 
   const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
@@ -423,7 +424,7 @@ rigsRoutes.get("/", observeInventoryHandler, (c) => {
 });
 
 rigsRoutes.get("/:id", (c) => {
-  const rig = getRepo(c).getRig(c.req.param("id"));
+  const rig = getRepo(c).getRig(mintRigId(c.req.param("id")));
   if (!rig) {
     return c.json({ error: "rig not found" }, 404);
   }
@@ -431,11 +432,11 @@ rigsRoutes.get("/:id", (c) => {
 });
 
 rigsRoutes.get("/:id/graph", async (c) => {
-  const rig = getRepo(c).getRig(c.req.param("id"));
+  const rig = getRepo(c).getRig(mintRigId(c.req.param("id")));
   if (!rig) {
     return c.json({ error: "rig not found" }, 404);
   }
-  const rigId = c.req.param("id");
+  const rigId = mintRigId(c.req.param("id"));
   const sessions = getSessionRegistry(c).getSessionsForRig(rigId);
   // Overlay inventory data for enriched graph fields.
   const ctxStore = c.get("contextUsageStore" as never) as ContextUsageStore | undefined;
@@ -484,7 +485,7 @@ rigsRoutes.get("/:id/graph", async (c) => {
 
   const pods = getRepo(c).db
     .prepare("SELECT id, rig_id, namespace, label, summary, continuity_policy_json, created_at FROM pods WHERE rig_id = ? ORDER BY created_at")
-    .all(rigId) as Array<{ id: string; rig_id: string; namespace: string; label: string; summary: string | null; continuity_policy_json: string | null; created_at: string }>;
+    .all(rigId) as Array<{ id: string; rig_id: RigId; namespace: string; label: string; summary: string | null; continuity_policy_json: string | null; created_at: string }>;
   const overlay: InventoryOverlay[] = inventoryWithActivity.map((n) => ({
     logicalId: n.logicalId,
     sessionStatus: n.sessionStatus,
@@ -542,7 +543,7 @@ function recordPorts(c: { get: (key: string) => unknown }) {
 }
 
 rigsRoutes.delete("/:id", async (c) => {
-  const rigId = c.req.param("id");
+  const rigId = mintRigId(c.req.param("id"));
   const rig = getRepo(c).getRig(rigId);
   // Only delete if the rig exists
   if (!rig) {
@@ -568,7 +569,7 @@ rigsRoutes.delete("/:id", async (c) => {
 // OPR.0.3.3.19 - POST /api/rigs/:id/archive - soft, reversible archive (NOT delete).
 // The rigs row + topology rows + snapshots are RETAINED; only `archived_at` is set.
 rigsRoutes.post("/:id/archive", async (c) => {
-  const rigId = c.req.param("id");
+  const rigId = mintRigId(c.req.param("id"));
   const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
   const outcome = await archiveRigRecord(recordPorts(c), rigId, { force: body["force"] === true });
   switch (outcome.kind) {
@@ -587,7 +588,7 @@ rigsRoutes.post("/:id/archive", async (c) => {
 
 // OPR.0.3.3.19 - POST /api/rigs/:id/unarchive - reverse the archive flag.
 rigsRoutes.post("/:id/unarchive", (c) => {
-  const rigId = c.req.param("id");
+  const rigId = mintRigId(c.req.param("id"));
   const outcome = unarchiveRigRecord(recordPorts(c), rigId);
   switch (outcome.kind) {
     case "not_found": return c.json({ error: "rig not found" }, 404);
@@ -604,7 +605,7 @@ rigsRoutes.post("/:id/unarchive", (c) => {
 
 // POST /api/rigs/:id/release — non-destructive release of claimed sessions
 rigsRoutes.post("/:id/release", async (c) => {
-  const rigId = c.req.param("id")!;
+  const rigId = mintRigId(c.req.param("id")!);
   const rigLifecycleService = getRigLifecycleService(c);
   if (!rigLifecycleService) {
     return c.json({ error: "Rig lifecycle service not available" }, 500);
@@ -634,7 +635,7 @@ rigsRoutes.post("/:id/release", async (c) => {
 // snapshot whose structural metadata satisfies pre-validation. Echoes
 // `snapshotKind` so operators see which snapshot was used.
 rigsRoutes.post("/:id/up", async (c) => {
-  const rigId = c.req.param("id")!;
+  const rigId = mintRigId(c.req.param("id")!);
   const repo = getRepo(c);
   const rig = repo.getRig(rigId);
   if (!rig) return c.json({ error: `Rig "${rigId}" not found. List rigs with: rig ps` }, 404);
@@ -754,7 +755,7 @@ rigsRoutes.post("/:id/up", async (c) => {
 
 // POST /api/rigs/:rigId/expand — dynamic rig expansion
 rigsRoutes.post("/:rigId/expand", async (c) => {
-  const rigId = c.req.param("rigId")!;
+  const rigId = mintRigId(c.req.param("rigId")!);
   const expansionService = c.get("rigExpansionService" as never) as RigExpansionService | undefined;
   if (!expansionService) {
     return c.json({ error: "Expansion service not available" }, 500);
@@ -798,7 +799,7 @@ rigsRoutes.post("/:rigId/expand", async (c) => {
 // the converge interface; identity-migration-free. The member fragment uses the
 // spec snake_case field names (id, runtime, agent_ref, profile, cwd, ...).
 rigsRoutes.post("/:rigId/pods/:podNamespace/members", async (c) => {
-  const rigId = c.req.param("rigId")!;
+  const rigId = mintRigId(c.req.param("rigId")!);
   const podNamespace = c.req.param("podNamespace")!;
   const podInstantiator = c.get("podInstantiator" as never) as PodRigInstantiator | undefined;
   if (!podInstantiator) {
@@ -876,7 +877,7 @@ function edgeService(c: { get: (key: string) => unknown }): RigEdgeService {
 }
 
 rigsRoutes.get("/:rigId/edges", (c) => {
-  const result = edgeService(c).list(c.req.param("rigId")!);
+  const result = edgeService(c).list(mintRigId(c.req.param("rigId")!));
   return c.json(result, result.ok ? 200 : 404);
 });
 
@@ -884,7 +885,7 @@ rigsRoutes.post("/:rigId/edges", async (c) => {
   const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
   const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
   const result = edgeService(c).add({
-    rigId: c.req.param("rigId")!, from: body["from"], to: body["to"], kind: body["kind"],
+    rigId: mintRigId(c.req.param("rigId")!), from: body["from"], to: body["to"], kind: body["kind"],
     reason: str(body["reason"]), operator: transportSenderSession(c) ?? str(body["operator"]),
   });
   if (result.ok) return c.json(result, result.created ? 201 : 200);
@@ -894,7 +895,7 @@ rigsRoutes.post("/:rigId/edges", async (c) => {
 
 // DELETE /api/rigs/:rigId/pods/:podRef
 rigsRoutes.delete("/:rigId/pods/:podRef", async (c) => {
-  const rigId = c.req.param("rigId")!;
+  const rigId = mintRigId(c.req.param("rigId")!);
   const podRef = c.req.param("podRef")!;
   const fallbackDestination = c.req.query("fallback");
   const lifecycleService = c.get("rigLifecycleService" as never) as RigLifecycleService | undefined;

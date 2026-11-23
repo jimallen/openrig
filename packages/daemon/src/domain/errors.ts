@@ -1,5 +1,6 @@
+import type { RigId } from "./rig-id.js";
 export class RigNotFoundError extends Error {
-  constructor(rigId: string) {
+  constructor(rigId: RigId) {
     super(`Rig ${rigId} not found`);
     this.name = "RigNotFoundError";
   }

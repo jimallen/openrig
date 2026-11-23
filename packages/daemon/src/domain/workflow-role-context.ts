@@ -30,6 +30,7 @@ import {
   getNodeInventory,
 } from "./node-inventory.js";
 import { selectRoleSeat, type RoleSeatCandidateFacts } from "./workflow-role-resolver.js";
+import { RigId } from "./rig-id.js";
 
 export interface RoleResolutionContext {
   /** The instance's bound rig NAME (never null — an unbound instance
@@ -59,7 +60,7 @@ export function roleResolutionContext(
     candidatesForRig: () => {
       const rig = db
         .prepare(`SELECT id FROM rigs WHERE name = ? ORDER BY created_at LIMIT 1`)
-        .get(boundRig) as { id: string } | undefined;
+        .get(boundRig) as { id: RigId } | undefined;
       if (!rig) return null;
       const entries = attachTerminalActivityAndWork(getNodeInventory(db, rig.id), { db });
       return entries.map((e) => ({
@@ -140,7 +141,7 @@ export function rigMemberExists(
 ): boolean {
   const rig = db
     .prepare(`SELECT id FROM rigs WHERE name = ? ORDER BY created_at LIMIT 1`)
-    .get(rigName) as { id: string } | undefined;
+    .get(rigName) as { id: RigId } | undefined;
   if (!rig) return false;
   return getNodeInventory(db, rig.id).some(
     (e) => deriveCanonicalFromEntry(e) === sessionRef,

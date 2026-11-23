@@ -5,12 +5,13 @@
 import { describe, expect, it } from "vitest";
 import { noUsableCopyRemedy } from "../src/domain/own-startup-replay.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const base = { rigName: "team", logicalId: mintLogicalId("dev.impl"), ownRow: true } as const;
 
 describe("noUsableCopyRemedy with an untrusted recorded spec (OF-107)", () => {
   it.each(["restore", "seat"] as const)("%s scope: names rig spec-source set with the rig id and the command to run after it, and never offers the refused route", (scope) => {
-    const text = noUsableCopyRemedy({ ...base, scope, specRecorded: true, specUntrusted: { rigId: "rig-42" } });
+    const text = noUsableCopyRemedy({ ...base, scope, specRecorded: true, specUntrusted: { rigId: mintRigId("rig-42") } });
     expect(text).toContain("recorded spec source is not trusted");
     expect(text).toContain("startup_source_untrusted");
     expect(text).toContain("rig spec-source set rig-42 <path-to-rig.yaml> --operator <address>");
@@ -29,7 +30,7 @@ describe("noUsableCopyRemedy with an untrusted recorded spec (OF-107)", () => {
   });
 
   it("an untrusted flag without a recorded spec changes nothing (there is no spec to be untrusted)", () => {
-    const text = noUsableCopyRemedy({ ...base, scope: "seat", specRecorded: false, specUntrusted: { rigId: "rig-42" } });
+    const text = noUsableCopyRemedy({ ...base, scope: "seat", specRecorded: false, specUntrusted: { rigId: mintRigId("rig-42") } });
     expect(text).toBe(noUsableCopyRemedy({ ...base, scope: "seat", specRecorded: false }));
   });
 });

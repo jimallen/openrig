@@ -22,6 +22,7 @@ import { createRestoreCheckService } from "../src/routes/restore-check.js";
 import { parseStartupFrom, readStoredStartupContext } from "../src/domain/seat-startup-source.js";
 import type { StartupFrom } from "../src/domain/seat-startup-source.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 type Outcome = "ok" | "seat-refused" | "pre-restore-refused" | "failed-after-launch" | "restore-ended" | "awaiting" | "attention";
 
@@ -69,7 +70,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
     return Object.values(data.nodeStartupContext)[0] as { resolvedStartupFiles: Array<{ absolutePath: string }> };
   };
   /** What `rig down` writes for the rig as it is now (the teardown's own capture), without tmux in the way. */
-  const downCapture = (rigId: string) => h.snapshotCapture.captureSnapshot(rigId, "auto-pre-down").id;
+  const downCapture = (rigId: string) => h.snapshotCapture.captureSnapshot(mintRigId(rigId), "auto-pre-down").id;
   const tmuxSessions = async () => (await h.tmux.listSessions()).map((s) => s.name);
 
   async function runCheck(opts: { listed: boolean; startupFrom?: StartupFrom }) {
@@ -356,7 +357,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
   it("Q2 listed with --startup-from snapshot:<id>: a usable copy comes up and the check is not red; a foreign snapshot is refused and the check says so", async () => {
     h = createRestoreHarness();
     const seat = await h.launchRig({ record: false });
-    const s1 = h.snapshotCapture.captureSnapshot(seat.rigId, "manual").id;
+    const s1 = h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "manual").id;
     setCol(seat.nodeId, "projection_entries_json", "{}");
     const s2 = await h.down(seat.rigId);
     const foreign = h.snapshotCapture.captureSnapshot(h.rigRepo.createRig("other").id, "manual").id;
@@ -379,7 +380,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
   it("Q2 listed with --startup-from snapshot:<id>, no own row, the restored copy names a missing file: not refused", async () => {
     h = createRestoreHarness();
     const seat = await h.launchRig({ record: false });
-    const s1 = h.snapshotCapture.captureSnapshot(seat.rigId, "manual").id;
+    const s1 = h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "manual").id;
     const s2 = await h.down(seat.rigId);
     const data = JSON.parse((h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(s2) as { data: string }).data);
     for (const key of Object.keys(data.nodeStartupContext)) {
@@ -400,7 +401,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
   });
 
   // --- a `rig launch` target (launchSingleNode): no pre-restore validation, so the seat itself is refused -------------
-  const launchSeat = (rigId: string) => h.restore.launchSingleNode(rigId, mintLogicalId(SEAT), { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
+  const launchSeat = (rigId: string) => h.restore.launchSingleNode(mintRigId(rigId), mintLogicalId(SEAT), { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
   const breakOnlyCopy = (snapshotId: string) => {
     const row = h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapshotId) as { data: string };
     const data = JSON.parse(row.data);

@@ -17,6 +17,7 @@ import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fre
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
 import { buildRestorePlanPreview, collectPreviewSessionRows, readPreviewContinuity } from "../src/domain/restore-plan-preview.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 describe("restore-check and --plan say restore refuses a damaged saved row", () => {
   let h: RestoreHarness;
@@ -39,7 +40,7 @@ describe("restore-check and --plan say restore refuses a damaged saved row", () 
   }
 
   function planWhole(rigId: string, snapshotId: string | null) {
-    const rig = h.rigRepo.getRig(rigId)!;
+    const rig = h.rigRepo.getRig(mintRigId(rigId))!;
     const snapshot = snapshotId ? h.snapshotRepo.getSnapshot(snapshotId)! : null;
     return buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), undefined, Date.now(), {}, new Map(), readPreviewContinuity(h.db, rig));
   }
@@ -111,7 +112,7 @@ describe("restore-check and --plan say restore refuses a damaged saved row", () 
   it("a multi-seat rig: the plan refuses the whole rig and names the seat, while the undamaged seat keeps its own forecast", async () => {
     h = createRestoreHarness();
     const seat = await h.launchRig();
-    const second = h.rigRepo.addNode(seat.rigId, mintLogicalId("dev.second"), { runtime: "claude-code" });
+    const second = h.rigRepo.addNode(mintRigId(seat.rigId), mintLogicalId("dev.second"), { runtime: "claude-code" });
     const snapshotId = await h.down(seat.rigId);
     h.db.prepare("UPDATE nodes SET package_refs = ? WHERE id = ?").run("{not json", seat.nodeId);
     for (const from of [snapshotId, null]) {

@@ -16,6 +16,7 @@ import Database from "better-sqlite3";
 import { basename, isAbsolute, join } from "node:path";
 import { formatDaemonHostForUrl } from "./daemon-url.js";
 import type { QitemId } from "./qitem-id.js";
+import type { RigId } from "./rig-id.js";
 
 /** Refusal: a live daemon holds the DB, so the direct read is unsafe (route to the live read API). */
 export class DaemonLiveError extends Error {
@@ -187,7 +188,7 @@ export interface CrashCartHeader {
 
 /** One rig found on this host, with the recovery-relevant counts. */
 export interface RigFound {
-  rigId: string;
+  rigId: RigId;
   rigName: string;
   seatCount: number;
   runningCount: number;
@@ -272,7 +273,7 @@ function readFoundOnHost(db: Database.Database): RigFound[] {
        ORDER BY r.name ASC`,
     )
     .all() as Array<{
-    rigId: string;
+    rigId: RigId;
     rigName: string;
     seatCount: number;
     runningCount: number;

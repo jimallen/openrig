@@ -22,6 +22,7 @@ import { newestUsableSnapshotCopy, startupContextUnusable, unreadableSnapshotsNo
 import { rigAdviceHandleIn } from "./rig-ref.js";
 import { compareSeatSkillSelection, seatSkillDriftFix, seatSkillDriftUncheckedWarning, seatSkillDriftWarning, type ReplayedStartup, type SeatSkillDriftObservation, type SkillsAfterLaunch } from "./seat-skill-drift.js";
 import type { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 
 /** What the operator asked a fresh launch to start from. `snapshot:<id>` (OF-36 Q2, Jim 2026-10-20): that snapshot's
  *  copy of the seat's startup context, held to the same rule as the seat's own row before anything is stopped. */
@@ -91,7 +92,7 @@ export interface SeatTopologySelection { owner: string; recorded: string[]; plan
  * never reconciles.
  */
 export interface SeatStartupSpecReader {
-  readSeatStartupFromSpec(input: { rigId: string; nodeId: string; adapter: RuntimeAdapter; sessionName: string }): Promise<SeatStartupRead>;
+  readSeatStartupFromSpec(input: { rigId: RigId; nodeId: string; adapter: RuntimeAdapter; sessionName: string }): Promise<SeatStartupRead>;
   projectSeatSkills(skills: SeatSkillProjection): SeatSkillProjectionResult;
   /**
    * OF-122: the agent provenance (name, version, hash) of the persona a seat's `path:`, `shipped:` or `agents-release:` agent_ref reaches
@@ -104,16 +105,16 @@ export interface SeatStartupSpecReader {
    * offers "start it from the recorded spec" asks this first, so it never names a route that is refused. False when no
    * source is recorded, when it is trusted, or when it cannot be judged (a missing file is "unavailable", not untrusted).
    */
-  recordedSpecSourceUntrusted?(rigId: string): boolean;
+  recordedSpecSourceUntrusted?(rigId: RigId): boolean;
 }
 
 /** OF-107: `SeatStartupSpecReader.recordedSpecSourceUntrusted`, false when the daemon has no reader. */
-export function specSourceUntrusted(reader: SeatStartupSpecReader | null | undefined, rigId: string): boolean {
+export function specSourceUntrusted(reader: SeatStartupSpecReader | null | undefined, rigId: RigId): boolean {
   return reader?.recordedSpecSourceUntrusted?.(rigId) ?? false;
 }
 
 /** OF-107: how to get past a refused (untrusted) recorded spec source: record a reviewed copy from a trusted spec root. */
-export function untrustedSpecSourceRemedy(rigId: string): string {
+export function untrustedSpecSourceRemedy(rigId: RigId): string {
   return `Fixing or restoring the file at the recorded path does not help; record a reviewed copy from a trusted spec root instead: ${setOff(`rig spec-source set ${shellWord(rigId)} <path-to-rig.yaml> --operator <address>`)} (${setOff(`rig spec-source show ${shellWord(rigId)}`)} says whether a launch would refuse the recorded one).`;
 }
 
@@ -211,12 +212,12 @@ export function notInSpecWarning(logicalId: LogicalId, specSource: string): stri
 export async function resolveFreshSeatStartup(
   deps: {
     db: Database.Database;
-    rigRepo: { getRigSpecSource(rigId: string): string | null };
+    rigRepo: { getRigSpecSource(rigId: RigId): string | null };
     specReader: SeatStartupSpecReader | null;
     runtimeAdapters: Record<string, RuntimeAdapter | undefined>;
   },
   input: {
-    rigId: string;
+    rigId: RigId;
     nodeId: string;
     logicalId: LogicalId;
     runtime: string | null;
@@ -347,8 +348,8 @@ export async function resolveFreshSeatStartup(
  * No recorded source, a seat the spec does not declare, or no skills to reconcile: nothing to compare, nothing said.
  */
 async function checkReplayedSkillDrift(
-  deps: { db: Database.Database; rigRepo: { getRigSpecSource(rigId: string): string | null }; specReader: SeatStartupSpecReader | null; runtimeAdapters: Record<string, RuntimeAdapter | undefined> },
-  input: { rigId: string; nodeId: string; logicalId: LogicalId; runtime: string | null; sessionName: string },
+  deps: { db: Database.Database; rigRepo: { getRigSpecSource(rigId: RigId): string | null }; specReader: SeatStartupSpecReader | null; runtimeAdapters: Record<string, RuntimeAdapter | undefined> },
+  input: { rigId: RigId; nodeId: string; logicalId: LogicalId; runtime: string | null; sessionName: string },
   context: FreshStartupContext,
   replayed: ReplayedStartup,
 ): Promise<void> {
@@ -391,7 +392,7 @@ async function checkReplayedSkillDrift(
  *    - Not JSON (OF-36 Q1): `rig down` snapshots the rig with no copy for this seat, so the same route applies.
  */
 function malformedContextGuidance(
-  input: { rigId: string; logicalId: LogicalId; sessionName: string },
+  input: { rigId: RigId; logicalId: LogicalId; sessionName: string },
   how: { notJson: boolean; specRoute: boolean; rigName: string; snapshotRoute: UsableSnapshotCopy | null },
 ): string {
   const quote = (value: string) => `'${value.replace(/'/g, `'"'"'`)}'`;
@@ -488,7 +489,7 @@ function startupContextOf(
  */
 export function readSnapshotStartupCopy(
   db: Database.Database,
-  seat: { rigId: string; logicalId: LogicalId; runtime: string | null; cwd: string },
+  seat: { rigId: RigId; logicalId: LogicalId; runtime: string | null; cwd: string },
   snapshotId: string,
 ): { ok: true; context: FreshStartupContext } | { ok: false; message: string; guidance: string } {
   const refuse = (message: string) => {
@@ -502,7 +503,7 @@ export function readSnapshotStartupCopy(
     };
   };
   if (!seat.runtime) return refuse(`Seat ${seat.logicalId} has no runtime, so no snapshot copy can be checked against it.`);
-  const row = db.prepare("SELECT rig_id, data FROM snapshots WHERE id = ?").get(snapshotId) as { rig_id: string; data: string } | undefined;
+  const row = db.prepare("SELECT rig_id, data FROM snapshots WHERE id = ?").get(snapshotId) as { rig_id: RigId; data: string } | undefined;
   if (!row) return refuse(`Snapshot ${snapshotId} does not exist.`);
   if (row.rig_id !== seat.rigId) return refuse(`Snapshot ${snapshotId} belongs to another rig, not this seat's.`);
   let data: { nodes?: unknown; nodeStartupContext?: Record<string, unknown> };

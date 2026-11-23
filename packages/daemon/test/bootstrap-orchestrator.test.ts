@@ -30,6 +30,7 @@ import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 
@@ -356,11 +357,11 @@ describe("BootstrapOrchestrator", () => {
 
     it.each([
       ["no seats", (_repo: RigRepository, _id: string, _project: string) => undefined],
-      ["a seat with no folder", (repo: RigRepository, id: string, _project: string) => { repo.addNode(id, mintLogicalId("dev.shell"), {}); }],
-      ["a look-alike .workspaces-old folder", (repo: RigRepository, id: string, project: string) => { repo.addNode(id, mintLogicalId("dev.shell"), { cwd: path.join(project, ".workspaces-old", "dev-shell") }); }],
+      ["a seat with no folder", (repo: RigRepository, id: string, _project: string) => { repo.addNode(mintRigId(id), mintLogicalId("dev.shell"), {}); }],
+      ["a look-alike .workspaces-old folder", (repo: RigRepository, id: string, project: string) => { repo.addNode(mintRigId(id), mintLogicalId("dev.shell"), { cwd: path.join(project, ".workspaces-old", "dev-shell") }); }],
       ["one own seat and one elsewhere", (repo: RigRepository, id: string, project: string) => {
-        repo.addNode(id, mintLogicalId("dev.shell"), { cwd: path.join(project, ".workspaces", "dev-shell") });
-        repo.addNode(id, mintLogicalId("dev.two"), { cwd: path.join(tmpDir, "else", "dev-two") });
+        repo.addNode(mintRigId(id), mintLogicalId("dev.shell"), { cwd: path.join(project, ".workspaces", "dev-shell") });
+        repo.addNode(mintRigId(id), mintLogicalId("dev.two"), { cwd: path.join(tmpDir, "else", "dev-two") });
       }],
     ] as const)("treats a stopped rig with %s as not this project's", async (_label, seed) => {
       const repo = new RigRepository(db);

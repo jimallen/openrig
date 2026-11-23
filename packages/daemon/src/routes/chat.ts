@@ -4,6 +4,7 @@ import type { EventBus } from "../domain/event-bus.js";
 import type { ChatRepository } from "../domain/chat-repository.js";
 import { requireSenderIdentity } from "./require-sender-identity.js";
 import { queryLimit } from "./query-limit.js";
+import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
 
 /** Render control characters (newline, ESC, DEL and the C1 range, whose U+009B
  *  is a single-byte CSI) as visible \x0a / \x1b / \x9b text so a rejected value
@@ -26,8 +27,9 @@ export function chatRoutes(): Hono {
 
   // POST /send — persist message + emit event
   app.post("/send", async (c) => {
-    const rigId = c.req.param("rigId");
-    if (!rigId) return c.json({ error: "Missing rigId" }, 400);
+    const rigText = c.req.param("rigId");
+    if (!rigText) return c.json({ error: "Missing rigId" }, 400);
+    const rigId = mintRigId(rigText);
 
     const payload: unknown = await c.req.json().catch(() => null);
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
@@ -63,8 +65,9 @@ export function chatRoutes(): Hono {
 
   // GET /history — query messages
   app.get("/history", (c) => {
-    const rigId = c.req.param("rigId");
-    if (!rigId) return c.json({ error: "Missing rigId" }, 400);
+    const rigText = c.req.param("rigId");
+    if (!rigText) return c.json({ error: "Missing rigId" }, 400);
+    const rigId = mintRigId(rigText);
 
     const topic = c.req.query("topic");
     const after = c.req.query("after");
@@ -89,8 +92,9 @@ export function chatRoutes(): Hono {
 
   // GET /watch — SSE stream of chat messages
   app.get("/watch", (c) => {
-    const rigId = c.req.param("rigId");
-    if (!rigId) return c.json({ error: "Missing rigId" }, 400);
+    const rigText = c.req.param("rigId");
+    if (!rigText) return c.json({ error: "Missing rigId" }, 400);
+    const rigId = mintRigId(rigText);
 
     const chatRepo = getChatRepo(c);
     const eventBus = getEventBus(c);
@@ -100,8 +104,8 @@ export function chatRoutes(): Hono {
       const pendingMessages: Array<{ id: string; data: string }> = [];
       let initialDone = false;
       const unsubscribe = eventBus.subscribe((event) => {
-        if (event.type === "chat.message" && "rigId" in event && (event as { rigId: string }).rigId === rigId) {
-          const chatEvent = event as { messageId: string; sender: string; kind: string; body: string; topic?: string; rigId: string };
+        if (event.type === "chat.message" && "rigId" in event && (event as { rigId: RigId }).rigId === rigId) {
+          const chatEvent = event as { messageId: string; sender: string; kind: string; body: string; topic?: string; rigId: RigId };
           const msg = {
             id: chatEvent.messageId,
             rigId: chatEvent.rigId,
@@ -152,8 +156,9 @@ export function chatRoutes(): Hono {
 
   // POST /topic — create topic marker
   app.post("/topic", async (c) => {
-    const rigId = c.req.param("rigId");
-    if (!rigId) return c.json({ error: "Missing rigId" }, 400);
+    const rigText = c.req.param("rigId");
+    if (!rigText) return c.json({ error: "Missing rigId" }, 400);
+    const rigId = mintRigId(rigText);
 
     const payload: unknown = await c.req.json().catch(() => null);
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
@@ -193,8 +198,9 @@ export function chatRoutes(): Hono {
 
   // POST /clear — delete all messages for this rig
   app.post("/clear", (c) => {
-    const rigId = c.req.param("rigId");
-    if (!rigId) return c.json({ error: "Missing rigId" }, 400);
+    const rigText = c.req.param("rigId");
+    if (!rigText) return c.json({ error: "Missing rigId" }, 400);
+    const rigId = mintRigId(rigText);
 
     const chatRepo = getChatRepo(c);
     const result = chatRepo.clear(rigId);

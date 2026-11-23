@@ -8,6 +8,7 @@ import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCo
 import { parseSqliteUtcMs } from "../sqlite-time.js";
 import { RSI_ARCHIVED_RIG_LIVE_SESSION } from "./detector-ids.js";
 import { rsiFingerprint } from "./fingerprint.js";
+import { RigId, rigId as mintRigId } from "../rig-id.js";
 
 /** Most supporting rows one read examines. better-sqlite3 cannot interrupt a running
  * statement, so the bound is a row cap, not a time budget. Rows past it are reported as
@@ -29,7 +30,7 @@ export function openRsiReadOnlyDatabase(dbPath: string): Database.Database {
   return db;
 }
 
-interface StaleSessionRow { rig_id: string; rig_name: string; seq: number; created_at: string }
+interface StaleSessionRow { rig_id: RigId; rig_name: string; seq: number; created_at: string }
 interface ControlRow { population: number | null; control: number | null; stale_total: number | null }
 
 // "Latest session per node" is the same definition SessionRegistry.getLatestLiveSessions uses.
@@ -124,7 +125,7 @@ export class TelemetryHealthSource implements HealthObservationSource {
         detectorId: RSI_ARCHIVED_RIG_LIVE_SESSION,
         fingerprint,
         episodeKey: fingerprint,
-        scope: { type: "rig", rigId },
+        scope: { type: "rig", rigId: mintRigId(rigId) },
         episodeStartedAt: firstSeen,
         lastObservedAt: evaluatedAt,
         source: boundHealthEvidence([evidence], {

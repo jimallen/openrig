@@ -24,6 +24,7 @@ import { deriveNodeLifecycleState } from "../src/domain/node-inventory.js";
 import type { Snapshot, SnapshotData, Session } from "../src/domain/types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // ULIDs where lexical order is the trap: OLD sorts before NEW, so the retired
 // "latest = max id" selection picks NEW.
@@ -111,7 +112,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
   }
 
   function makeSnapshot(rigId: string, data: SnapshotData): Snapshot {
-    return { id: "snap-test-1", rigId, kind: "manual", status: "ok", data, createdAt: "2026-08-29 00:00:00" };
+    return { id: "snap-test-1", rigId: mintRigId(rigId), kind: "manual", status: "ok", data, createdAt: "2026-08-29 00:00:00" };
   }
 
   function previewNode(rigW: ReturnType<RigRepository["getRig"]> & object, snapshot: Snapshot | null, freshLogicalIds?: string[]) {

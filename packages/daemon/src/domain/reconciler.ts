@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import type { SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
+import type { RigId } from "./rig-id.js";
 import { type SessionLifecycle } from "./seat-terminal.js";
 
 /** What this file needs of a seat's terminal: SessionLifecycle (domain/seat-terminal.ts). */
@@ -44,7 +45,7 @@ export class Reconciler {
     this.tmuxAdapter = deps.tmuxAdapter;
   }
 
-  async reconcile(rigId: string): Promise<ReconcileResult> {
+  async reconcile(rigId: RigId): Promise<ReconcileResult> {
     const sessions = this.sessionRegistry.getSessionsForRig(rigId);
 
     let checked = 0;
@@ -112,14 +113,14 @@ export class Reconciler {
    * re-checks inside the transaction that the rig is still archived and the row still active.
    * Pass `rigId` to scope it to one rig (the archive route); omit it to cover every archived rig.
    */
-  async reconcileArchivedRigs(rigId?: string): Promise<ReconcileResult> {
+  async reconcileArchivedRigs(rigId?: RigId): Promise<ReconcileResult> {
     const rows = this.db.prepare(
       `SELECT s.id AS id, s.node_id AS node_id, s.session_name AS session_name, n.rig_id AS rig_id
          FROM sessions s JOIN nodes n ON n.id = s.node_id JOIN rigs r ON r.id = n.rig_id
         WHERE r.archived_at IS NOT NULL AND s.status NOT IN ('detached', 'exited', 'superseded')
           AND (? IS NULL OR r.id = ?)
         ORDER BY s.created_at, s.id`,
-    ).all(rigId ?? null, rigId ?? null) as { id: string; node_id: string; session_name: string; rig_id: string }[];
+    ).all(rigId ?? null, rigId ?? null) as { id: string; node_id: string; session_name: string; rig_id: RigId }[];
 
     let checked = 0;
     let detached = 0;

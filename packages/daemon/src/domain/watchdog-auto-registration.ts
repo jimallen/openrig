@@ -5,6 +5,7 @@ import {
   type WatchdogJob,
   type WatchdogJobsRepository,
 } from "./watchdog-jobs-repository.js";
+import type { RigId } from "./rig-id.js";
 
 const POLICY = "idle-gate-qitem";
 const REGISTRAR = "daemon@kernel";
@@ -23,13 +24,13 @@ export class WatchdogAutoRegistrationError extends Error {
 
 interface TopologyRow {
   node_id: string;
-  rig_id: string;
+  rig_id: RigId;
   rig_name: string;
 }
 
 interface RawTopologyRow {
   node_id: string;
-  rig_id: string;
+  rig_id: RigId;
   rig_name: string | null;
 }
 

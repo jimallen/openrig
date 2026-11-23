@@ -7,6 +7,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
   let db: Database.Database;
@@ -185,7 +186,7 @@ describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
   it("#729: launch route forwards the explicit fresh/stop/reason contract and warnings", async () => {
     const launchFresh = vi.spyOn(SeatLifecycleService.prototype, "launchFresh").mockResolvedValue({
       ok: true,
-      seat: { ref: "dev-impl@seat-rig", rigId: "rig-1", rigName: "seat-rig", logicalId: mintLogicalId("dev.impl"), podId: null, podNamespace: null, runtime: "codex" },
+      seat: { ref: "dev-impl@seat-rig", rigId: mintRigId("rig-1"), rigName: "seat-rig", logicalId: mintLogicalId("dev.impl"), podId: null, podNamespace: null, runtime: "codex" },
       status: "ready",
       sessionName: "dev-impl@seat-rig",
       sessionId: "sess-fresh",

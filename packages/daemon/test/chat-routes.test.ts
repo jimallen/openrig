@@ -13,6 +13,7 @@ import { ChatRepository } from "../src/domain/chat-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { chatRoutes } from "../src/routes/chat.js";
 import { expectLimitParsing } from "./helpers/limit-query-cases.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 function setupDb(): Database.Database {
   const db = createDb();
@@ -67,7 +68,7 @@ describe("chat routes", () => {
       body: JSON.stringify(payload),
     });
     expect(response.status).toBe(400);
-    expect(chatRepo.history(rigId)).toEqual([]);
+    expect(chatRepo.history(mintRigId(rigId))).toEqual([]);
     expect(emit).not.toHaveBeenCalled();
   });
 
@@ -103,7 +104,7 @@ describe("chat routes", () => {
       expect(response.status).toBe(201);
       const returned = await response.json();
       expect(returned).toMatchObject({ ...expected, sender: "wire@rig" });
-      const stored = chatRepo.history(rigId);
+      const stored = chatRepo.history(mintRigId(rigId));
       expect(stored).toEqual([expect.objectContaining({ ...expected, sender: "wire@rig" })]);
       expect(returned).toEqual(stored[0]);
       expect(emitted).toEqual([expect.objectContaining({
@@ -122,16 +123,16 @@ describe("chat routes", () => {
       body: JSON.stringify(payload),
     });
     expect(response.status).toBe(400);
-    expect(chatRepo.history(rigId)).toEqual([]);
+    expect(chatRepo.history(mintRigId(rigId))).toEqual([]);
   });
 
   it.each([false, true])("watch drains buffered messages before switching to live delivery (late arrival: %s)", async lateArrival => {
-    const history = [chatRepo.send(rigId, "alice", "history one"), chatRepo.send(rigId, "alice", "history two")];
+    const history = [chatRepo.send(mintRigId(rigId), "alice", "history one"), chatRepo.send(mintRigId(rigId), "alice", "history two")];
     const expected = [...history];
     const send = (body: string) => {
-      const message = chatRepo.send(rigId, "bob", body);
+      const message = chatRepo.send(mintRigId(rigId), "bob", body);
       expected.push(message);
-      eventBus.emit({ type: "chat.message", rigId, messageId: message.id, sender: message.sender,
+      eventBus.emit({ type: "chat.message", rigId: mintRigId(rigId), messageId: message.id, sender: message.sender,
         kind: message.kind, body: message.body });
     };
     const original = SSEStreamingApi.prototype.writeSSE;
@@ -172,7 +173,7 @@ describe("chat routes", () => {
       }
       expect(observed).toEqual(expected.map(message => message.id));
       expect(new Set(observed).size).toBe(observed.length);
-      expect(chatRepo.history(rigId).map(message => message.id)).toEqual(observed);
+      expect(chatRepo.history(mintRigId(rigId)).map(message => message.id)).toEqual(observed);
     } finally {
       await reader.cancel();
       reader.releaseLock();
@@ -182,7 +183,7 @@ describe("chat routes", () => {
   });
 
   it("watch disconnect during history releases the subscription", async () => {
-    chatRepo.send(rigId, "alice", "existing history");
+    chatRepo.send(mintRigId(rigId), "alice", "existing history");
     const before = eventBus.subscriberCount;
     const res = await app.request(`/api/rigs/${rigId}/chat/watch`);
     expect(eventBus.subscriberCount).toBe(before + 1);
@@ -191,7 +192,7 @@ describe("chat routes", () => {
   });
 
   it("history returns same-day rows after an ISO UTC cutoff", async () => {
-    const message = chatRepo.send(rigId, "alice", "same day");
+    const message = chatRepo.send(mintRigId(rigId), "alice", "same day");
     db.prepare("UPDATE chat_messages SET created_at = '2026-09-30 12:00:00' WHERE id = ?").run(message.id);
     const response = await app.request(`/api/rigs/${rigId}/chat/history?since=${encodeURIComponent("2026-09-30T11:00:00Z")}`);
     expect(response.status).toBe(200);
@@ -246,8 +247,8 @@ describe("chat routes", () => {
   });
 
   it("GET /history returns messages", async () => {
-    chatRepo.send(rigId, "alice", "msg1");
-    chatRepo.send(rigId, "bob", "msg2");
+    chatRepo.send(mintRigId(rigId), "alice", "msg1");
+    chatRepo.send(mintRigId(rigId), "bob", "msg2");
 
     const res = await app.request(`/api/rigs/${rigId}/chat/history`);
     expect(res.status).toBe(200);
@@ -258,23 +259,23 @@ describe("chat routes", () => {
   });
 
   it("GET /history refuses only a non-numeric or unbindable limit (#586)", async () => {
-    for (const body of ["one", "two", "three"]) chatRepo.send(rigId, "alice", body);
+    for (const body of ["one", "two", "three"]) chatRepo.send(mintRigId(rigId), "alice", body);
     await expectLimitParsing(app, `/api/rigs/${rigId}/chat/history`);
   });
 
   it("GET /history?topic= keeps answering [] for a topic that hasn't started, whatever the limit (#586)", async () => {
-    chatRepo.send(rigId, "alice", "no topic yet");
+    chatRepo.send(mintRigId(rigId), "alice", "no topic yet");
     const res = await app.request(`/api/rigs/${rigId}/chat/history?topic=later&limit=abc`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual([]);
-    chatRepo.sendTopic(rigId, "alice", "later");
+    chatRepo.sendTopic(mintRigId(rigId), "alice", "later");
     expect((await app.request(`/api/rigs/${rigId}/chat/history?topic=later&limit=abc`)).status).toBe(400);
   });
 
   it("GET /history?topic=X filters", async () => {
-    chatRepo.send(rigId, "alice", "before topic");
-    chatRepo.sendTopic(rigId, "alice", "deploy");
-    chatRepo.send(rigId, "bob", "deploy msg");
+    chatRepo.send(mintRigId(rigId), "alice", "before topic");
+    chatRepo.sendTopic(mintRigId(rigId), "alice", "deploy");
+    chatRepo.send(mintRigId(rigId), "bob", "deploy msg");
 
     const res = await app.request(`/api/rigs/${rigId}/chat/history?topic=deploy`);
     expect(res.status).toBe(200);
@@ -329,8 +330,8 @@ describe("chat routes", () => {
 
   it("GET /watch SSE stream delivers initial batch + new messages", async () => {
     // Seed some messages
-    chatRepo.send(rigId, "alice", "msg1");
-    chatRepo.send(rigId, "bob", "msg2");
+    chatRepo.send(mintRigId(rigId), "alice", "msg1");
+    chatRepo.send(mintRigId(rigId), "bob", "msg2");
 
     const res = await app.request(`/api/rigs/${rigId}/chat/watch`);
     expect(res.status).toBe(200);
@@ -357,8 +358,8 @@ describe("chat routes", () => {
   });
 
   it("GET /history?sender=X filters by sender", async () => {
-    chatRepo.send(rigId, "alice", "alice msg");
-    chatRepo.send(rigId, "bob", "bob msg");
+    chatRepo.send(mintRigId(rigId), "alice", "alice msg");
+    chatRepo.send(mintRigId(rigId), "bob", "bob msg");
 
     const res = await app.request(`/api/rigs/${rigId}/chat/history?sender=alice`);
     expect(res.status).toBe(200);
@@ -368,8 +369,8 @@ describe("chat routes", () => {
   });
 
   it("GET /history?since=X filters by timestamp", async () => {
-    chatRepo.send(rigId, "alice", "msg1");
-    chatRepo.send(rigId, "bob", "msg2");
+    chatRepo.send(mintRigId(rigId), "alice", "msg1");
+    chatRepo.send(mintRigId(rigId), "bob", "msg2");
 
     // Future cutoff — no messages
     const res = await app.request(`/api/rigs/${rigId}/chat/history?since=${encodeURIComponent("2099-01-01T00:00:00Z")}`);
@@ -384,7 +385,7 @@ describe("chat routes", () => {
   });
 
   it("GET /history?since refuses an unparseable cutoff instead of silently returning no rows", async () => {
-    chatRepo.send(rigId, "alice", "msg1");
+    chatRepo.send(mintRigId(rigId), "alice", "msg1");
 
     // julianday('garbage') is NULL, so this used to report success with zero
     // rows — indistinguishable from a genuinely empty room.
@@ -398,8 +399,8 @@ describe("chat routes", () => {
   });
 
   it("GET /history?since keeps an empty value as no filter and refuses whitespace", async () => {
-    chatRepo.send(rigId, "alice", "msg1");
-    chatRepo.send(rigId, "bob", "msg2");
+    chatRepo.send(mintRigId(rigId), "alice", "msg1");
+    chatRepo.send(mintRigId(rigId), "bob", "msg2");
 
     // An empty value never filtered (the repository skips a falsy since), so it
     // must keep returning the whole history rather than becoming a 400.
@@ -432,7 +433,7 @@ describe("chat routes", () => {
   });
 
   it("GET /history?since still accepts the cutoff formats SQLite parses", async () => {
-    chatRepo.send(rigId, "alice", "msg1");
+    chatRepo.send(mintRigId(rigId), "alice", "msg1");
 
     // A past cutoff deterministically includes the just-sent row.
     for (const since of ["2020-01-01", "2020-01-01 00:00:00"]) {
@@ -450,8 +451,8 @@ describe("chat routes", () => {
   });
 
   it("POST /clear removes messages and returns count", async () => {
-    chatRepo.send(rigId, "alice", "msg1");
-    chatRepo.send(rigId, "bob", "msg2");
+    chatRepo.send(mintRigId(rigId), "alice", "msg1");
+    chatRepo.send(mintRigId(rigId), "bob", "msg2");
 
     const res = await app.request(`/api/rigs/${rigId}/chat/clear`, { method: "POST" });
     expect(res.status).toBe(200);
@@ -475,7 +476,7 @@ describe("chat routes", () => {
 
   it("POST /clear leaves other rigs' messages intact", async () => {
     const otherRig = rigRepo.createRig("other-rig");
-    chatRepo.send(rigId, "alice", "target msg");
+    chatRepo.send(mintRigId(rigId), "alice", "target msg");
     chatRepo.send(otherRig.id, "bob", "other msg");
 
     await app.request(`/api/rigs/${rigId}/chat/clear`, { method: "POST" });

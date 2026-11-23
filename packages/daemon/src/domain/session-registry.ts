@@ -10,6 +10,7 @@ import type { Session, Binding, BindingAttachmentType } from "./types.js";
 import { validateSessionName, validateClaimedSessionName, MAX_CLAIMED_SESSION_NAME_LENGTH } from "./session-name.js";
 import { formatWatchdogRegistrationError } from "./watchdog-auto-registration.js";
 import type { ClaudeLaunchedProcess, ClaudeResumeRotation } from "./native-process-lineage.js";
+import type { RigId } from "./rig-id.js";
 
 // GHOST-STAGE atom-B (P12 3548d8eb) — the occupant-generation tenure.
 /** How a Claude session began, as its SessionStart hook reports it (recordHookSessionIdentity). */
@@ -1017,7 +1018,7 @@ export class SessionRegistry {
   findResumeContextByName(sessionName: string): {
     sessionId: string;
     nodeId: string;
-    rigId: string;
+    rigId: RigId;
     runtime: string | null;
     currentProvenance: string | null;
   } | null {
@@ -1030,7 +1031,7 @@ export class SessionRegistry {
     ).get(latest.id) as {
       session_id: string;
       node_id: string;
-      rig_id: string;
+      rig_id: RigId;
       runtime: string | null;
       resume_provenance: string | null;
     } | undefined : undefined;
@@ -1104,7 +1105,7 @@ export class SessionRegistry {
     return row?.runtime ?? null;
   }
 
-  getSessionsForRig(rigId: string): Session[] {
+  getSessionsForRig(rigId: RigId): Session[] {
     const rows = this.db
       .prepare(
         `SELECT s.* FROM sessions s
@@ -1121,7 +1122,7 @@ export class SessionRegistry {
    *  (running / idle / unknown), with the fields the resume-metadata refresher
    *  needs. Lifted from rig-teardown so both the teardown pre-down path and the
    *  FR-4 periodic/manual snapshot refresh call ONE query (no duplication). */
-  getLatestLiveSessions(rigId: string): LatestLiveSession[] {
+  getLatestLiveSessions(rigId: RigId): LatestLiveSession[] {
     const rows = this.db.prepare(`
       SELECT n.id as node_id, s.id as session_id, s.session_name, s.status, n.runtime, n.cwd, s.resume_type, s.resume_token, s.origin
       FROM nodes n
@@ -1149,7 +1150,7 @@ export class SessionRegistry {
    *  that outlived a newer row (the newer row exited, or is a dead running row). `getLatestLiveSessions` cannot
    *  see them, so `rig down` left them running and restore kept refusing `rig_not_stopped`. "Latest" is the same
    *  definition `getLatestLiveSessions` uses (created_at, then id). */
-  getOlderLiveSessions(rigId: string): LatestLiveSession[] {
+  getOlderLiveSessions(rigId: RigId): LatestLiveSession[] {
     const rows = this.db.prepare(`
       SELECT n.id as node_id, s.id as session_id, s.session_name, s.status, n.runtime, n.cwd, s.resume_type, s.resume_token, s.origin
       FROM nodes n
@@ -1177,7 +1178,7 @@ export class SessionRegistry {
    *  duplicate occupants. Unlike `getOlderLiveSessions`, a seat's only live row is never in this set, even when it is not
    *  the node's newest row (a newer row exited), so ending these leaves exactly one live occupant per seat. "Later" is
    *  the order `getLatestLiveSessions` uses (created_at, then id). */
-  getSupersededLiveSessions(rigId: string): LatestLiveSession[] {
+  getSupersededLiveSessions(rigId: RigId): LatestLiveSession[] {
     const rows = this.db.prepare(`
       SELECT n.id as node_id, s.id as session_id, s.session_name, s.status, n.runtime, n.cwd, s.resume_type, s.resume_token, s.origin
       FROM nodes n
@@ -1205,7 +1206,7 @@ export class SessionRegistry {
   }
 
   /** OF-116 N3 — per node of the rig, the tmux names of its live adopted (`claimed`) rows, whichever row is newest. */
-  getClaimedLiveSessionNames(rigId: string): Map<string, Set<string>> {
+  getClaimedLiveSessionNames(rigId: RigId): Map<string, Set<string>> {
     const rows = this.db.prepare(`
       SELECT s.node_id, s.session_name FROM sessions s JOIN nodes n ON n.id = s.node_id
       WHERE n.rig_id = ? AND s.origin = 'claimed' AND s.status IN ('running', 'idle', 'unknown')

@@ -132,6 +132,7 @@ import { StubRuntimeAdapter } from "../src/adapters/stub-runtime-adapter.js";
 import type { ResolvedStartupFile } from "../src/domain/runtime-adapter.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { seatGuidance, restoreMissingGuidance } from "../src/domain/restore-guidance.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
@@ -144,7 +145,7 @@ import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-read
 async function refused(f: Awaited<ReturnType<typeof runningRig>>, culture: string, message: RegExp) {
   const nodesBefore = (f.db.prepare("SELECT COUNT(*) AS c FROM nodes").get() as { c: number }).c;
   const sessionsBefore = (f.tmux.createSession as ReturnType<typeof vi.fn>).mock.calls.length;
-  const out = await f.inst.addMemberToPod(f.rigId, "dev", f.member(), f.rigRoot, { cultureFile: culture });
+  const out = await f.inst.addMemberToPod(mintRigId(f.rigId), "dev", f.member(), f.rigRoot, { cultureFile: culture });
   expect(out).toMatchObject({ ok: false, code: "validation_failed" });
   expect(JSON.stringify(out)).toMatch(message);
   expect((f.db.prepare("SELECT COUNT(*) AS c FROM nodes").get() as { c: number }).c).toBe(nodesBefore);
@@ -157,7 +158,7 @@ describe("rig add --culture: no folder allowlist (the API caller is trusted)", (
     const f = await runningRig();
     const elsewhere = nodePath.join(f.outside, "CULTURE.md");
     fs.writeFileSync(elsewhere, `# elsewhere\n${MARKER}-OUTSIDE\n`);
-    const out = await f.inst.addMemberToPod(f.rigId, "dev", f.member(), f.rigRoot, { cultureFile: elsewhere });
+    const out = await f.inst.addMemberToPod(mintRigId(f.rigId), "dev", f.member(), f.rigRoot, { cultureFile: elsewhere });
     expect(out.ok, JSON.stringify(out)).toBe(true);
     expect(f.read("CLAUDE.md")).toContain(`${MARKER}-OUTSIDE`);
     f.db.close();
@@ -170,7 +171,7 @@ describe("rig add --culture: no folder allowlist (the API caller is trusted)", (
     fs.writeFileSync(nodePath.join(pkg, "CULTURE.md"), `${MARKER}-KERNEL\n`);
     fs.symlinkSync(pkg, nodePath.join(f.outside, "release-culture"));
     fs.symlinkSync(nodePath.join(f.outside, "release-culture"), nodePath.join(f.rigRoot, "culture"));
-    const out = await f.inst.addMemberToPod(f.rigId, "dev", f.member(), f.rigRoot, { cultureFile: "culture/CULTURE.md" });
+    const out = await f.inst.addMemberToPod(mintRigId(f.rigId), "dev", f.member(), f.rigRoot, { cultureFile: "culture/CULTURE.md" });
     expect(out.ok, JSON.stringify(out)).toBe(true);
     expect(f.read("CLAUDE.md")).toContain(`${MARKER}-KERNEL`);
     f.db.close();
@@ -181,7 +182,7 @@ describe("rig add --culture: no folder allowlist (the API caller is trusted)", (
     const real = nodePath.join(f.outside, "real-culture.md");
     fs.writeFileSync(real, `${MARKER}-REAL\n`);
     fs.symlinkSync(real, nodePath.join(f.rigRoot, "LINK.md"));
-    const out = await f.inst.addMemberToPod(f.rigId, "dev", f.member(), f.rigRoot, { cultureFile: "LINK.md" });
+    const out = await f.inst.addMemberToPod(mintRigId(f.rigId), "dev", f.member(), f.rigRoot, { cultureFile: "LINK.md" });
     expect(out.ok, JSON.stringify(out)).toBe(true);
     const nodeId = (f.db.prepare("SELECT id FROM nodes WHERE logical_id = ?").get("dev.mgr") as { id: string }).id;
     const row = f.db.prepare("SELECT resolved_files_json FROM node_startup_context WHERE node_id = ?").get(nodeId) as { resolved_files_json: string };
@@ -198,7 +199,7 @@ describe("the terminal-seat startup builder persists the resolved path and the g
     const real = nodePath.join(f.outside, "term-culture.md");
     fs.writeFileSync(real, `${MARKER}-TERM\n`);
     fs.symlinkSync(real, nodePath.join(f.rigRoot, "TLINK.md"));
-    const out = await f.inst.addMemberToPod(f.rigId, "dev", { id: "term", agent_ref: "builtin:terminal", runtime: "terminal", profile: "none", cwd: f.addCwd }, f.rigRoot, { cultureFile: "TLINK.md" });
+    const out = await f.inst.addMemberToPod(mintRigId(f.rigId), "dev", { id: "term", agent_ref: "builtin:terminal", runtime: "terminal", profile: "none", cwd: f.addCwd }, f.rigRoot, { cultureFile: "TLINK.md" });
     expect(out.ok, JSON.stringify(out)).toBe(true);
     const nodeId = (f.db.prepare("SELECT id FROM nodes WHERE logical_id = ?").get("dev.term") as { id: string }).id;
     const row = f.db.prepare("SELECT resolved_files_json FROM node_startup_context WHERE node_id = ?").get(nodeId) as { resolved_files_json: string };
@@ -215,7 +216,7 @@ describe("rig add --culture: file hardening (each refusal before any seat exists
     fs.writeFileSync(nodePath.join(f.rigRoot, "BIG.md"), "x".repeat(CULTURE_FILE_MAX_BYTES + 1));
     await refused(f, "BIG.md", /is \d+ bytes, over the 262144-byte limit/);
     fs.writeFileSync(nodePath.join(f.rigRoot, "EXACT.md"), `${MARKER}-EXACT\n`.padEnd(CULTURE_FILE_MAX_BYTES, "y"));
-    const out = await f.inst.addMemberToPod(f.rigId, "dev", f.member(), f.rigRoot, { cultureFile: "EXACT.md" });
+    const out = await f.inst.addMemberToPod(mintRigId(f.rigId), "dev", f.member(), f.rigRoot, { cultureFile: "EXACT.md" });
     expect(out.ok, JSON.stringify(out)).toBe(true);
     expect(f.read("CLAUDE.md")).toContain(`${MARKER}-EXACT`);
     f.db.close();
@@ -240,7 +241,7 @@ describe("rig add --culture: file hardening (each refusal before any seat exists
     const f = await runningRig();
     const orig = nodePath.join(f.rigRoot, "ORIG.md");
     fs.writeFileSync(orig, `${MARKER}-ORIG\n`);
-    const out = await f.inst.addMemberToPod(f.rigId, "dev", f.member(), f.rigRoot, { cultureFile: "ORIG.md" });
+    const out = await f.inst.addMemberToPod(mintRigId(f.rigId), "dev", f.member(), f.rigRoot, { cultureFile: "ORIG.md" });
     expect(out.ok, JSON.stringify(out)).toBe(true); // CONTROL: one link
     f.db.close();
     const g = await runningRig();
@@ -463,7 +464,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
     const real = nodePath.join(f.outside, cultureName);
     fs.writeFileSync(real, `# culture\n${MARKER}-ADDED\n`);
     f.readLog.length = 0;
-    const out = await f.inst.addMemberToPod(f.rigId, "dev", f.member(member), f.rigRoot, { cultureFile: real });
+    const out = await f.inst.addMemberToPod(mintRigId(f.rigId), "dev", f.member(member), f.rigRoot, { cultureFile: real });
     expect(out.ok, JSON.stringify(out)).toBe(true);
     const logical = `dev.${(f.member(member) as { id: string }).id}`;
     const nodeId = (f.db.prepare("SELECT id FROM nodes WHERE logical_id = ?").get(logical) as { id: string }).id;

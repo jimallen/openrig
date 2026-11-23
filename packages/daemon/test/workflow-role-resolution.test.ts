@@ -25,6 +25,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { PodRepository } from "../src/domain/pod-repository.js";
 import { selectRoleSeat, type RoleSeatCandidateFacts } from "../src/domain/workflow-role-resolver.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // OPR.0.4.6.FAC1 commit 3 — the capability resolver (AC-2 core; BR-1/2/
 // 3/5; ARCH Q1/Q2/Q3/Q5; GUARD B1-B4). Two layers here:
@@ -196,8 +197,8 @@ describe("FAC-1 C3: the six owner-resolution call sites on a bound rig", () => {
     opts: { role?: string; runtime?: string; sessionStatus?: string | null; rawName?: string },
   ): string {
     const podRec =
-      podRepo.getPodByNamespace(rigId, pod) ?? podRepo.createPod(rigId, pod, pod);
-    const node = rigRepo.addNode(rigId, mintLogicalId(`${pod}.${member}`), {
+      podRepo.getPodByNamespace(mintRigId(rigId), pod) ?? podRepo.createPod(mintRigId(rigId), pod, pod);
+    const node = rigRepo.addNode(mintRigId(rigId), mintLogicalId(`${pod}.${member}`), {
       role: opts.role,
       runtime: opts.runtime ?? "claude-code",
       cwd: "/tmp",

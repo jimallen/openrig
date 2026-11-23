@@ -19,6 +19,7 @@
 
 import { setOff } from "./running-name-guard.js";
 import { shellWord } from "./active-occupant.js";
+import type { RigId } from "./rig-id.js";
 
 /** A rig-name collision: bundle declares a rig name that a currently-running rig already uses. */
 
@@ -27,7 +28,7 @@ export interface RigNameCollision {
   /** Name declared by the bundle's rig spec. */
   bundleRigName: string;
   /** Identity of the running rig that holds the same name. */
-  collisionWith: { rigId: string; rigName: string };
+  collisionWith: { rigId: RigId; rigName: string };
   /** Human-readable summary suitable for the 3-part error description line. */
   description: string;
   /** Operator-actionable resolutions (3-part error what-to-do line). */
@@ -48,7 +49,7 @@ export interface DetectConflictsInput {
   /** Rig name declared in the bundle's rig spec (rig.yaml `name:` field). */
   bundleRigName: string;
   /** Snapshot of currently-running rigs from rigRepo.listRigs(). */
-  runningRigs: Array<{ rigId: string; name: string }>;
+  runningRigs: Array<{ rigId: RigId; name: string }>;
 }
 
 /**

@@ -22,6 +22,7 @@ import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import type { RuntimeAdapter, NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { RigSpec } from "../src/domain/types.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 vi.mock("../src/domain/rigspec-preflight.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/domain/rigspec-preflight.js")>()),
@@ -85,7 +86,7 @@ describe("OF-95: a pda agent held only by another seat's resume token is refused
 
   it("control: the holder is token-only (its saved binding names another agent), so the binding check alone does not see it", async () => {
     const { rigId } = await tokenOnlyHolder("rig-one");
-    expect(setup.rigRepo.getRig(rigId)!.nodes[0]!.pda).toEqual({ agent: "parked", baseUrl: PORT });
+    expect(setup.rigRepo.getRig(mintRigId(rigId))!.nodes[0]!.pda).toEqual({ agent: "parked", baseUrl: PORT });
     expect(setup.rigRepo.findPdaBindingHolders({ agent: "research", baseUrl: PORT })).toEqual([]);
     expect(setup.rigRepo.findPdaResumeTokenHolders({ agent: "research", baseUrl: PORT })).toHaveLength(1);
   });
@@ -114,10 +115,10 @@ describe("OF-95: a pda agent held only by another seat's resume token is refused
     const other = await setup.podInstantiator.materializeStructured(rawSpec([rawMember("seed", { pda: { agent: "seed-agent" } })], "rig-two"), RIG_ROOT);
     const rigId = (other as { ok: true; result: { rigId: string } }).result.rigId;
     const before = nodeCount();
-    const dup = await setup.podInstantiator.addMemberToPod(rigId, "dev", rawMember("dup"), RIG_ROOT);
+    const dup = await setup.podInstantiator.addMemberToPod(mintRigId(rigId), "dev", rawMember("dup"), RIG_ROOT);
     expect(dup).toMatchObject({ ok: false, code: "member_conflict" });
     expect(nodeCount()).toBe(before);
-    expect((await setup.podInstantiator.addMemberToPod(rigId, "dev", rawMember("free", { pda: { agent: "free-one" } }), RIG_ROOT)).ok).toBe(true);
+    expect((await setup.podInstantiator.addMemberToPod(mintRigId(rigId), "dev", rawMember("free", { pda: { agent: "free-one" } }), RIG_ROOT)).ok).toBe(true);
   });
 
   it("D3 expand: materialize_conflict, nothing added", async () => {
@@ -146,7 +147,7 @@ describe("OF-95: a pda agent held only by another seat's resume token is refused
   it("D5 unarchive: 409 naming the token holder, the rig stays archived, no event", async () => {
     const first = await setup.podInstantiator.materializeStructured(rawSpec([rawMember("research")], "rig-a"), RIG_ROOT);
     const aId = (first as { ok: true; result: { rigId: string } }).result.rigId;
-    expect(setup.rigRepo.archiveRig(aId)).toBe(true);
+    expect(setup.rigRepo.archiveRig(mintRigId(aId))).toBe(true);
     await tokenOnlyHolder("rig-b");
     const res = await setup.app.request(`/api/rigs/${aId}/unarchive`, { method: "POST" });
     const body = await res.json() as { error: string; conflicts: Array<Record<string, unknown>> };
@@ -164,7 +165,7 @@ describe("OF-95: a pda agent held only by another seat's resume token is refused
     const nodeId = (db.prepare("SELECT id FROM nodes WHERE rig_id = ?").get(aId) as { id: string }).id;
     const session = setup.sessionRegistry.registerSession(nodeId, "dev-research@rig-a");
     setup.sessionRegistry.updateResumeToken(session.id, "pda_agent", `${PORT}/agents/research`, "scrape");
-    setup.rigRepo.archiveRig(aId);
+    setup.rigRepo.archiveRig(mintRigId(aId));
     expect((await setup.app.request(`/api/rigs/${aId}/unarchive`, { method: "POST" })).status).toBe(200);
   });
 

@@ -8,6 +8,7 @@ import { createRestoreCheckService } from "../src/routes/restore-check.js";
 import * as eligibility from "../src/domain/rehydrate-eligibility.js";
 import * as preconditions from "../src/domain/restore-preconditions.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 describe("restore-check current-state eligibility correction", () => {
   let setup: ReturnType<typeof createTestApp>;
@@ -41,9 +42,9 @@ describe("restore-check current-state eligibility correction", () => {
   }
 
   function snapshot(rigId: string, stale = false) {
-    const rig = setup.rigRepo.getRig(rigId)!;
-    const sessions = setup.sessionRegistry.getSessionsForRig(rigId).map((s) => stale ? { ...s, id: `older-${s.id}` } : s);
-    return setup.snapshotRepo.createSnapshot(rigId, "auto-pre-down", {
+    const rig = setup.rigRepo.getRig(mintRigId(rigId))!;
+    const sessions = setup.sessionRegistry.getSessionsForRig(mintRigId(rigId)).map((s) => stale ? { ...s, id: `older-${s.id}` } : s);
+    return setup.snapshotRepo.createSnapshot(mintRigId(rigId), "auto-pre-down", {
       rig: rig.rig, nodes: rig.nodes, edges: rig.edges, sessions, checkpoints: {},
       activeSessionIdByNode: Object.fromEntries(sessions.map((s) => [s.nodeId, s.id])),
     });

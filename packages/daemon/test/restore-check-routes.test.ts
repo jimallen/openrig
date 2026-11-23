@@ -15,6 +15,7 @@ import {
   RestoreCheckService,
 } from "../src/domain/restore-check-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const VALID_HOST_INFRA_DECLARATION = JSON.stringify({
   schemaVersion: 1,
@@ -120,9 +121,9 @@ describe("Restore check routes", () => {
 
   // These fixtures isolate other diagnostics from snapshot-availability/occupant failures.
   function seedCurrentSnapshot(rigId: string) {
-    const rig = rigRepo.getRig(rigId)!;
-    const sessions = sessionRegistry.getSessionsForRig(rigId);
-    return snapshotRepo.createSnapshot(rigId, "auto-pre-down", {
+    const rig = rigRepo.getRig(mintRigId(rigId))!;
+    const sessions = sessionRegistry.getSessionsForRig(mintRigId(rigId));
+    return snapshotRepo.createSnapshot(mintRigId(rigId), "auto-pre-down", {
       rig: rig.rig, nodes: rig.nodes, edges: rig.edges, sessions, checkpoints: {},
       activeSessionIdByNode: Object.fromEntries(sessions.map((s) => [s.nodeId, s.id])),
     });

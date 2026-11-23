@@ -22,6 +22,7 @@ import { savedRowDamage, savedRowDamageMessage } from "./node-row-damage.js";
 import { getSeatCwdFault, seatCwdUnusableMessage } from "./cwd-resolution.js";
 import { projectRigWorkspaceRecreatable } from "./project-rig.js";
 import { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 
 /** OPR.0.4.3.20 FR-6 — a present token whose last verification is older than this
  *  is surfaced as `stale` (age-based staleness — the "stale while running" signal
@@ -78,7 +79,7 @@ export interface RestorePlanPreviewNode {
 export interface RestorePlanPreview {
   status: "plan";
   mode: "restore";
-  rigId: string;
+  rigId: RigId;
   rigName: string;
   /** The snapshot apply mode would restore from (null when it would capture
    *  a current-state auto-rehydrate snapshot instead). */
@@ -222,7 +223,7 @@ export function collectPreviewSessionRows(
  * (read-only: it re-reads each listed seat's spec and checks the files it names; it starts, stops and writes nothing).
  */
 export function predictedPlanRefusals(
-  deps: ListedSeatDecisionDeps & { rigRepo: ListedSeatDecisionDeps["rigRepo"] & { getRig(rigId: string): RigWithRelations | null }; exists: (path: string) => boolean },
+  deps: ListedSeatDecisionDeps & { rigRepo: ListedSeatDecisionDeps["rigRepo"] & { getRig(rigId: RigId): RigWithRelations | null }; exists: (path: string) => boolean },
   rig: RigWithRelations,
   snapshot: Snapshot | null,
   freshLogicalIds: LogicalId[] | undefined,

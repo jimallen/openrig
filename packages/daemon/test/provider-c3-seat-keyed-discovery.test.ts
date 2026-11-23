@@ -18,6 +18,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { ProviderServiceImpl } from "../src/domain/provider/provider-service-impl.js";
 import { collectClaudeSignalsFromProviderUsageDirectory } from "../src/domain/provider/claude-usage-reader.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const ASOF = "2026-08-04T00:00:00.000Z";
 
@@ -49,7 +50,7 @@ describe("Slice-04 C3 — seat-keyed Claude provider_usage discovery (production
     seedClaudeSeat(db);
     // collectClaudeSignals (the cache lane) is intentionally NOT provided — cache absent. Discovery
     // must still emit the seat-keyed unknown from node-inventory. Real getReadModel, C1 surface unchanged.
-    const svc = new ProviderServiceImpl({ db, listRigs: () => [{ id: "rig-1" }], env: emptyCodexHomeEnv(), now: () => ASOF });
+    const svc = new ProviderServiceImpl({ db, listRigs: () => [{ id: mintRigId("rig-1") }], env: emptyCodexHomeEnv(), now: () => ASOF });
     const model = await svc.getReadModel();
 
     const claude = model.signals.filter((s) => s.provider === "claude");
@@ -96,7 +97,7 @@ describe("Slice-04 C3 — seat-keyed Claude provider_usage discovery (production
       seedClaudeSeat(db, seatSession);
       const svc = new ProviderServiceImpl({
         db,
-        listRigs: () => [{ id: "rig-1" }],
+        listRigs: () => [{ id: mintRigId("rig-1") }],
         env: emptyCodexHomeEnv(),
         now: () => ASOF,
         collectClaudeSignals: () => collectClaudeSignalsFromProviderUsageDirectory(usageDir, () => ASOF),
@@ -138,7 +139,7 @@ describe("Slice-04 C3 — seat-keyed Claude provider_usage discovery (production
       seedClaudeSeat(db, seatSession, "exited");
       const svc = new ProviderServiceImpl({
         db,
-        listRigs: () => [{ id: "rig-1" }],
+        listRigs: () => [{ id: mintRigId("rig-1") }],
         env: emptyCodexHomeEnv(),
         now: () => ASOF,
         collectClaudeSignals: () => collectClaudeSignalsFromProviderUsageDirectory(usageDir, () => ASOF),

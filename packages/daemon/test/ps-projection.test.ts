@@ -10,6 +10,7 @@ import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import type { AgentActivity, NodeInventoryEntry } from "../src/domain/types.js";
 import type { EvidenceRungId } from "../src/domain/activity-taxonomy.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const sessionId = monotonicFactory();
 
@@ -239,7 +240,7 @@ describe("PsProjectionService", () => {
       seedSnapshotForRig(rigId, [{ nodeId: stopped, resumeToken: "qa-resume-token" }]);
       registry.markIntentionallyStopped(stoppedSession);
 
-      expect(getNodeInventory(db, rigId).find((entry) => entry.nodeId === stopped)).toMatchObject({
+      expect(getNodeInventory(db, mintRigId(rigId)).find((entry) => entry.nodeId === stopped)).toMatchObject({
         lifecycleState: "recoverable", intentionallyStopped: true, sessionStatus: "exited",
       });
       expect(ps.getEntries()[0]).toMatchObject({

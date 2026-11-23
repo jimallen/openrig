@@ -14,6 +14,7 @@ import { snapshotMatchesCurrentOccupants } from "../src/domain/rehydrate-eligibi
 import { buildRestorePlanPreview, collectPreviewSessionRows } from "../src/domain/restore-plan-preview.js";
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 type Seat = "cos" | "arch" | "screen";
 
@@ -39,7 +40,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
   /** One seat with an earlier occupant (exited) and a live occupant carrying `liveToken`. `fresh` records the
    *  deliberate `rig seat launch --fresh` effect (its seat.fresh_launched event) exactly as the launch writes it. */
   function seedSeat(rigId: string, name: Seat, fresh: boolean) {
-    const node = rigRepo.addNode(rigId, mintLogicalId(name), { runtime: "claude-code" });
+    const node = rigRepo.addNode(mintRigId(rigId), mintLogicalId(name), { runtime: "claude-code" });
     const earlier = sessionRegistry.registerSession(node.id, `${name}@eztrack`);
     sessionRegistry.updateResumeToken(earlier.id, "claude_name", `${name}-earlier-native`, "hook");
     sessionRegistry.updateStatus(earlier.id, "running");
@@ -188,7 +189,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
       return { rig, node, rows };
     }
     const occupantIn = (rigId: string, kind: string, nodeId: string) =>
-      snapshotCapture.captureSnapshot(rigId, kind).data.activeOccupantsByNode?.[nodeId];
+      snapshotCapture.captureSnapshot(mintRigId(rigId), kind).data.activeOccupantsByNode?.[nodeId];
 
     it("names a detached occupant when the rig is being stopped", () => {
       const { rig, node, rows } = seatWith("detached-only", ["detached"]);
@@ -319,7 +320,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
   // accepted. `S` is the seat's fresh successor, stopped; the snapshot below was captured while it was stopped.
   describe("snapshotMatchesCurrentOccupants refuses every stale snapshot the new rules could admit", () => {
     const match = (rigId: string, snapshot: Parameters<typeof snapshotMatchesCurrentOccupants>[2]) =>
-      snapshotMatchesCurrentOccupants(db, rigRepo.getRig(rigId)!, snapshot);
+      snapshotMatchesCurrentOccupants(db, rigRepo.getRig(mintRigId(rigId))!, snapshot);
     const withSessions = (snapshot: ReturnType<SnapshotCapture["captureSnapshot"]>, edit: (rows: Array<{ id: string; status: string }>) => unknown[]) =>
       ({ ...snapshot, data: { ...snapshot.data, sessions: edit(snapshot.data.sessions as Array<{ id: string; status: string }>) } }) as typeof snapshot;
 

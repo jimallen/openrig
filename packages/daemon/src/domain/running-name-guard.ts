@@ -3,6 +3,7 @@ import { getNodeInventory } from "./node-inventory.js";
 import { identityVerdictConfirmsSessionMissing } from "./types.js";
 import { rigAdviceHandle, type RigRefLookup } from "./rig-ref.js";
 import { setOff, shellPath, shellWord } from "./active-occupant.js";
+import { RigId } from "./rig-id.js";
 
 /** `setOff` lives beside `shellWord` (OF-288) so the pda-runner can use it without loading this module's imports, and `shellPath` with them
  *  (OF-289) so the CLI's command-text surface loads none of them either; importers here keep both. */
@@ -33,7 +34,7 @@ export { setOff, shellPath };
  */
 
 export interface RunningRigIdentity {
-  id: string;
+  id: RigId;
   name: string;
   runningSessionCount: number;
 }
@@ -44,9 +45,9 @@ export type RunningNameGuardVerdict =
 
 export interface RunningNameGuardDeps {
   /** The repo's existing plural-aware name lookup (ORDER BY created_at). */
-  findRigsByName(name: string): Array<{ id: string; name: string }>;
+  findRigsByName(name: string): Array<{ id: RigId; name: string }>;
   /** Count of sessions rows with status='running' belonging to the rig's nodes. */
-  countRunningSessions(rigId: string): number;
+  countRunningSessions(rigId: RigId): number;
 }
 
 /** A lifecycle-lease reader (the delivery guard's `lifecycleHeld`): true while a relaunch, handover, restore, restart or
@@ -60,7 +61,7 @@ export function lifecycleHeldOf(tmux: { deliveryGuard?: { lifecycleHeld(nodeId: 
 }
 
 /** Every `running` sessions row of the rig, raw: the read this module used before OF-287. */
-export function countStoredRunningSessions(db: Database.Database, rigId: string): number {
+export function countStoredRunningSessions(db: Database.Database, rigId: RigId): number {
   return (db.prepare(
     "SELECT COUNT(*) AS c FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ? AND s.status = 'running'",
   ).get(rigId) as { c: number }).c;
@@ -72,16 +73,16 @@ export function countStoredRunningSessions(db: Database.Database, rigId: string)
  *  BEFORE anything is written: the instantiator calls it before creating or archiving, the bundle orchestrator before it
  *  replaces the install folder. One predicate and one text for both, so the refusal's "nothing was created" holds on every route. */
 export function goneGenerationRefusal(
-  db: Database.Database, rigs: RigRefLookup, rigName: string, rigIds: readonly string[],
+  db: Database.Database, rigs: RigRefLookup, rigName: string, rigIds: readonly RigId[],
   /** A bundle install names its install folder: archiving the team does NOT let the same folder be reinstalled (the archived
    *  team no longer owns its files, so they block it with target_conflict), so a bundle's ways forward differ from a spec's. */
   bundle?: {
     targetRoot?: string; /** the attempted target as the filesystem names it (realpath), for comparison with the recorded root */ canonicalTargetRoot?: string;
     /** The install folder recorded for a bundle-installed rig (rigs.install_root; null for a rig that was not bundle-installed or predates the
      *  binding): RigRepository.getRigInstallRoot, passed in so this module keeps its one db dependency and does not read the table a second way. */
-    installRootOf(rigId: string): string | null;
+    installRootOf(rigId: RigId): string | null;
   },
-): { rigId: string; message: string; resolutions: string[] } | null {
+): { rigId: RigId; message: string; resolutions: string[] } | null {
   const gone = rigIds.find((id) => countStoredRunningSessions(db, id) > 0);
   if (!gone) return null;
   const handle = rigAdviceHandle(rigs, gone, rigName);
@@ -152,8 +153,8 @@ export function goneGenerationRefusal(
  *  window is exactly a lifecycle lease, so a held node keeps counting here.
  *  No verdict, `tmux_unavailable`, a verdict about another pane or an earlier
  *  occupant, or any other reason: the row still counts. Never writes. */
-export function makeRunningSessionCounter(db: Database.Database, lifecycleHeld?: LifecycleHeld): (rigId: string) => number {
-  return (rigId: string): number => {
+export function makeRunningSessionCounter(db: Database.Database, lifecycleHeld?: LifecycleHeld): (rigId: RigId) => number {
+  return (rigId: RigId): number => {
     const rows = db.prepare(
       `SELECT s.id AS id, s.node_id AS nodeId,
               (SELECT s2.id FROM sessions s2 WHERE s2.node_id = s.node_id ORDER BY s2.id DESC LIMIT 1) AS newestId
@@ -195,8 +196,8 @@ export function checkRunningNameGuard(deps: RunningNameGuardDeps, name: string):
 }
 
 export type StoppedGenerationsVerdict =
-  | { ok: true; rigIds: string[] }
-  | { ok: false; rigId: string; reason: string };
+  | { ok: true; rigIds: RigId[] }
+  | { ok: false; rigId: RigId; reason: string };
 
 /**
  * #141: before an explicit YAML import creates a replacement generation, find the unarchived same-name
@@ -208,7 +209,7 @@ export type StoppedGenerationsVerdict =
  */
 export async function confirmStoppedGenerations(
   db: Database.Database,
-  unarchivedRigIds: string[],
+  unarchivedRigIds: RigId[],
   probe: (sessionName: string) => Promise<{ state: string; cause?: string }>,
   lifecycleHeld?: LifecycleHeld,
 ): Promise<StoppedGenerationsVerdict> {

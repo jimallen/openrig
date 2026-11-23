@@ -1,12 +1,13 @@
 import type Database from "better-sqlite3";
 import type { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 
 export interface SessionOwnerRow {
   node_id: string;
   logical_id: LogicalId;
   rig_name: string;
   /** The owner's rig by id: rig names are not unique, so "same rig" is decided on this. */
-  rig_id: string;
+  rig_id: RigId;
 }
 
 /**

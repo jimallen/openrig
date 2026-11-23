@@ -26,6 +26,7 @@ import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 describe("agent pane activity classifier", () => {
   it("classifies active Working pane as agent_active", () => {
@@ -2497,7 +2498,7 @@ describe("SessionTransport", () => {
   // ref (cli/src/rig-handle.ts); a name keeps reaching every rig that carries it, as before.
   describe("--rig by id (OF-156)", () => {
     function runningSeat(rigId: string, logicalId: string, sessionName: string) {
-      const node = rigRepo.addNode(rigId, mintLogicalId(logicalId), { role: "worker", runtime: "claude-code" });
+      const node = rigRepo.addNode(mintRigId(rigId), mintLogicalId(logicalId), { role: "worker", runtime: "claude-code" });
       const session = sessionRegistry.registerSession(node.id, sessionName);
       sessionRegistry.updateStatus(session.id, "running");
       sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName });

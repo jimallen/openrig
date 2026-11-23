@@ -23,6 +23,7 @@ import { mcpSpecRoots, type PathJudgeIo } from "../src/domain/codex-mcp-servers.
 import { execFileSync } from "node:child_process";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const fakeTmux = () => ({ probeSession: async () => ({ state: "absent" }) } as unknown as TmuxAdapter);
 
@@ -460,7 +461,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
   });
 
   describe("a seat that is not full_bypass: allowed, with a warning (Jim, 2026-10-20)", () => {
-    const fullBypass = (rigId: string) => rigRepo.setRigPolicyProvenance(rigId,
+    const fullBypass = (rigId: string) => rigRepo.setRigPolicyProvenance(mintRigId(rigId),
       { origin: "builtin", resolvedTarget: "policies/builtin/yolo.policy.md", declaringDir: null, launchPosture: "full_bypass" });
     const WARN = 'Codex MCP server "lsp" runs outside Codex\'s sandbox with your full user rights';
 

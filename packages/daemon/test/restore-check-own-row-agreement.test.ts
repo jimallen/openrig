@@ -21,6 +21,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 type Outcome = "ok" | "awaiting-decision" | "failed" | "restore-ended";
 
@@ -117,7 +118,7 @@ describe("restore-check and restore agree about a seat's own saved startup row (
 
   // The snapshot the check reads is the one an unnamed restore uses (the latest restore-usable one), so the row restores that one.
   const chosenSnapshotId = (rigId: string) => {
-    const selected = h.snapshotRepo.selectRestoreUsable(rigId);
+    const selected = h.snapshotRepo.selectRestoreUsable(mintRigId(rigId));
     if (!selected.ok) throw new Error(`no usable snapshot: ${selected.message}`);
     return selected.snapshot.id;
   };
@@ -191,7 +192,7 @@ describe("restore-check and restore agree about a seat's own saved startup row (
       damage: () => setCol(seat.nodeId, "startup_actions_json", "{}"),
       heal: () => setCol(seat.nodeId, "startup_actions_json", original.v),
       dropRow: () => { h.db.prepare("DELETE FROM node_startup_context WHERE node_id = ?").run(seat.nodeId); },
-      capture: () => h.snapshotCapture.captureSnapshot(seat.rigId, "manual").id,
+      capture: () => h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "manual").id,
       down: () => h.down(seat.rigId),
       goneFile: (snapshotId) => { h.db.prepare("UPDATE snapshots SET data = json_set(data, ?, ?) WHERE id = ?")
         .run(`$.nodeStartupContext.${seat.nodeId}.resolvedStartupFiles[0].absolutePath`, "/gone/guidance/role.md", snapshotId); },
@@ -278,7 +279,7 @@ describe("restore-check and restore agree about a seat's own saved startup row (
     const { listedRefusalRemedy } = await import("../src/domain/fresh-seat-restore-decision.js");
     const remedy = listedRefusalRemedy(
       { db: h.db, rigRepo: h.rigRepo, runtimeAdapters: { "claude-code": h.adapter } },
-      { rigId: seat.rigId, logicalId: mintLogicalId(SEAT), snapshot, freshLogicalIds: [mintLogicalId(SEAT)], startupFrom: "spec", exists },
+      { rigId: mintRigId(seat.rigId), logicalId: mintLogicalId(SEAT), snapshot, freshLogicalIds: [mintLogicalId(SEAT)], startupFrom: "spec", exists },
     );
 
     expect(remedy).toContain(`leave ${SEAT} out of --fresh`);

@@ -36,6 +36,7 @@ import { messageId, type GateLookup, type GateRecord, type LastHop, type Message
 import type { HeldMessages, SenderReturn } from "../src/domain/seat-messaging/pump-ports.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const T0 = 7_000_000;
 const MIN = 60_000;
@@ -103,7 +104,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
   };
   /** The successor: `rig add` of the same logical id, bound to the same session name, a new occupant. */
   const addSuccessor = () => {
-    const node = rigs.addNode(liveRigId, mintLogicalId("verify.ops"), { runtime: "pi" });
+    const node = rigs.addNode(mintRigId(liveRigId), mintLogicalId("verify.ops"), { runtime: "pi" });
     const successorGeneration = registry.mintOccupantTenure(node.id, "initial", "native-B").generationUuid;
     registry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT });
     return successorGeneration;
@@ -125,7 +126,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       db.prepare("UPDATE rigs SET archived_at = '2026-10-09 07:35:58' WHERE id = ?").run(old.id);
     }
     liveRigId = rigs.createRig("eztrack").id;
-    const node = rigs.addNode(liveRigId, mintLogicalId("verify.ops"), { runtime: "codex" });
+    const node = rigs.addNode(mintRigId(liveRigId), mintLogicalId("verify.ops"), { runtime: "codex" });
     nodeId = node.id;
     registry.registerSession(nodeId, SEAT);
     registry.updateBinding(nodeId, { attachmentType: "hc", tmuxSession: SEAT });
@@ -163,14 +164,14 @@ describe("a seat removed from a live rig (OF-209)", () => {
       expect(new DbSeatDirectory(db).fate("typo-seat@eztrack")).toEqual({ kind: "gone", reason: "no seat typo-seat@eztrack in rig eztrack" });
     });
     it("is vacant when the seat's removal is recorded only by its logical id (a node.added event, no session name)", () => {
-      const node = rigs.addNode(liveRigId, mintLogicalId("dev.byid"), { runtime: "codex" });
+      const node = rigs.addNode(mintRigId(liveRigId), mintLogicalId("dev.byid"), { runtime: "codex" });
       db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.added', ?)").run(liveRigId, node.id, JSON.stringify({ type: "node.added", rigId: liveRigId, nodeId: node.id, logicalId: "dev.byid" }));
       db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.removed', ?)").run(liveRigId, node.id, JSON.stringify({ type: "node.removed", rigId: liveRigId, nodeId: node.id }));
       rigs.deleteNode(node.id);
       expect(new DbSeatDirectory(db).fate("dev-byid@eztrack").kind).toBe("vacant");
     });
     it("is vacant when the seat's session name is not what its logical id composes to (recorded by the session name alone)", () => {
-      const node = rigs.addNode(liveRigId, mintLogicalId("dev.aliased"), { runtime: "codex" });
+      const node = rigs.addNode(mintRigId(liveRigId), mintLogicalId("dev.aliased"), { runtime: "codex" });
       recordHistory(liveRigId, node.id, "dev.aliased", "other-name@eztrack");
       rigs.deleteNode(node.id);
       expect(new DbSeatDirectory(db).fate("other-name@eztrack").kind).toBe("vacant");
@@ -253,7 +254,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
   describe("a schema with no event log", () => {
     it("reads as 'the rig never had the seat' instead of throwing (a curated schema keeps no history)", () => {
       const bare = createDb();  // no migrations: no events table
-      try { expect(rigHadSeat(bare, "r1", "dev@r")).toBe(false); } finally { bare.close(); }
+      try { expect(rigHadSeat(bare, mintRigId("r1"), "dev@r")).toBe(false); } finally { bare.close(); }
     });
   });
 
@@ -261,18 +262,18 @@ describe("a seat removed from a live rig (OF-209)", () => {
     it("reports the messages still waiting for the seat it removed, and does not close them", async () => {
       send("m1"); send("m2");
       db.prepare("UPDATE outbox_entries SET message_state = 'received' WHERE outbox_id = 'm2'").run();
-      const result = await lifecycle.removeNode(liveRigId, "verify.ops");
+      const result = await lifecycle.removeNode(mintRigId(liveRigId), "verify.ops");
       expect(result).toMatchObject({ ok: true, pendingMessageIds: ["m1"], reroutedQitemIds: [] });
       expect(row(db, "m1")).toMatchObject({ message_state: "accepted", message_closed_reason: null });
     });
     it("finds them by the seat's logical address when the node has no session row, and by its session name when that differs", async () => {
-      const bare = rigs.addNode(liveRigId, mintLogicalId("dev.bare"), { runtime: "codex" });
+      const bare = rigs.addNode(mintRigId(liveRigId), mintLogicalId("dev.bare"), { runtime: "codex" });
       store.accept({ id: messageId("b1"), seat: "dev-bare@eztrack", sender: "exec-cos@eztrack", body: "x" });
-      expect(await lifecycle.removeNode(liveRigId, bare.id)).toMatchObject({ ok: true, pendingMessageIds: ["b1"] });
-      const named = rigs.addNode(liveRigId, mintLogicalId("dev.named"), { runtime: "codex" });
+      expect(await lifecycle.removeNode(mintRigId(liveRigId), bare.id)).toMatchObject({ ok: true, pendingMessageIds: ["b1"] });
+      const named = rigs.addNode(mintRigId(liveRigId), mintLogicalId("dev.named"), { runtime: "codex" });
       registry.registerSession(named.id, "dev-alias@eztrack");
       store.accept({ id: messageId("n1"), seat: "dev-alias@eztrack", sender: "exec-cos@eztrack", body: "x" });
-      expect(await lifecycle.removeNode(liveRigId, named.id)).toMatchObject({ ok: true, pendingMessageIds: ["n1"] });
+      expect(await lifecycle.removeNode(mintRigId(liveRigId), named.id)).toMatchObject({ ok: true, pendingMessageIds: ["n1"] });
     });
     it("reports the messages the typing guard holds for the seat separately, and they wait too", async () => {
       new OutboxHandler(db).retain({ outboxId: "h1", senderSession: "exec-cos@eztrack", destinationSession: SEAT, body: "held" }, { nodeId, session: SEAT, occupant: first, pane: null });
@@ -281,13 +282,13 @@ describe("a seat removed from a live rig (OF-209)", () => {
       new OutboxHandler(db).retain({ outboxId: "h3", senderSession: "exec-cos@eztrack", destinationSession: SEAT, body: "/compact" }, { nodeId, session: SEAT, occupant: first, pane: null });
       db.prepare("UPDATE outbox_entries SET class = 'command' WHERE outbox_id = 'h3'").run();  // a command is the guard owner's own, not a message
       send("m1");
-      const result = await lifecycle.removeNode(liveRigId, "verify.ops");
+      const result = await lifecycle.removeNode(mintRigId(liveRigId), "verify.ops");
       expect(result).toMatchObject({ ok: true, pendingMessageIds: ["m1"], heldMessageIds: ["h1"] });
       await pumpWith(true).tick();
       expect(returned).toEqual([]);
     });
     it("reports none when nothing waits", async () => {
-      const result = await lifecycle.removeNode(liveRigId, "verify.ops");
+      const result = await lifecycle.removeNode(mintRigId(liveRigId), "verify.ops");
       expect(result).toMatchObject({ ok: true, pendingMessageIds: [] });
     });
   });
@@ -299,9 +300,9 @@ describe("a seat removed from a live rig (OF-209)", () => {
   describe("rig shrink", () => {
     const POD_SEATS = ["dev-a@eztrack", "dev-b@eztrack"];
     const shrinkFixture = () => {
-      const pod = new PodRepository(db).createPod(liveRigId, "crew", "Crew");
+      const pod = new PodRepository(db).createPod(mintRigId(liveRigId), "crew", "Crew");
       for (const member of ["a", "b"]) {
-        const node = rigs.addNode(liveRigId, mintLogicalId(`dev.${member}`), { runtime: "codex", podId: pod.id });
+        const node = rigs.addNode(mintRigId(liveRigId), mintLogicalId(`dev.${member}`), { runtime: "codex", podId: pod.id });
         // What the launch left in the event log (the removal itself is written by shrinkPod, through removeNode).
         db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.launched', ?)").run(liveRigId, node.id, JSON.stringify({ type: "node.launched", rigId: liveRigId, nodeId: node.id, logicalId: `dev.${member}`, sessionName: `dev-${member}@eztrack` }));
       }
@@ -312,7 +313,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       for (const [id, seat] of [["a1", POD_SEATS[0]!], ["b1", POD_SEATS[1]!], ["a2", POD_SEATS[0]!]] as const) store.accept({ id: messageId(id), seat, sender: "exec-cos@eztrack", body: id });
       db.prepare("UPDATE outbox_entries SET message_state = 'received' WHERE outbox_id = 'a2'").run();  // delivered: not waiting
       send("keep");  // verify.ops is not in the pod
-      const result = await lifecycle.shrinkPod(liveRigId, pod.id);
+      const result = await lifecycle.shrinkPod(mintRigId(liveRigId), pod.id);
       expect(result).toMatchObject({ ok: true, status: "ok", removedLogicalIds: ["dev.a", "dev.b"], pendingMessageIds: ["a1", "b1"], heldMessageIds: [] });
       expect(row(db, "a1")).toMatchObject({ message_state: "accepted", message_closed_reason: null });
       expect(new DbSeatDirectory(db).fate(POD_SEATS[0]!).kind).toBe("vacant");
@@ -323,7 +324,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const pod = shrinkFixture();
       const member = db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.a'").get() as { id: string };
       new OutboxHandler(db).retain({ outboxId: "h1", senderSession: "exec-cos@eztrack", destinationSession: POD_SEATS[0]!, body: "held" }, { nodeId: member.id, session: POD_SEATS[0]!, occupant: first, pane: null });
-      const result = await lifecycle.shrinkPod(liveRigId, pod.id);
+      const result = await lifecycle.shrinkPod(mintRigId(liveRigId), pod.id);
       expect(result).toMatchObject({ ok: true, pendingMessageIds: [], heldMessageIds: ["h1"] });
     });
     it("a partial shrink still reports what waits for the members it did remove", async () => {
@@ -336,12 +337,12 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const eventBus = new EventBus(db);
       const partial = new RigLifecycleService({ db, rigRepo: rigs, sessionRegistry: registry, discoveryRepo: new DiscoveryRepository(db), eventBus,
         queueRepo: new QueueRepository(db, eventBus, { validateRig: () => true }), tmuxAdapter: stuck });
-      const result = await partial.shrinkPod(liveRigId, pod.id);
+      const result = await partial.shrinkPod(mintRigId(liveRigId), pod.id);
       expect(result).toMatchObject({ ok: true, status: "partial", removedLogicalIds: ["dev.a"], pendingMessageIds: ["a1"], heldMessageIds: [] });
     });
     it("reports none when nothing waits", async () => {
       const pod = shrinkFixture();
-      expect(await lifecycle.shrinkPod(liveRigId, pod.id)).toMatchObject({ ok: true, pendingMessageIds: [], heldMessageIds: [] });
+      expect(await lifecycle.shrinkPod(mintRigId(liveRigId), pod.id)).toMatchObject({ ok: true, pendingMessageIds: [], heldMessageIds: [] });
     });
   });
 

@@ -1,11 +1,12 @@
 import type Database from "better-sqlite3";
 import { monotonicFactory } from "ulid";
+import type { RigId } from "./rig-id.js";
 
 const ulid = monotonicFactory();
 
 export interface ChatMessage {
   id: string;
-  rigId: string;
+  rigId: RigId;
   sender: string;
   kind: string;
   body: string;
@@ -15,7 +16,7 @@ export interface ChatMessage {
 
 interface ChatMessageRow {
   id: string;
-  rig_id: string;
+  rig_id: RigId;
   sender: string;
   kind: string;
   body: string;
@@ -38,7 +39,7 @@ export class ChatRepository {
     this.db = db;
   }
 
-  send(rigId: string, sender: string, body: string): ChatMessage {
+  send(rigId: RigId, sender: string, body: string): ChatMessage {
     const id = ulid();
     this.db
       .prepare(
@@ -51,7 +52,7 @@ export class ChatRepository {
     );
   }
 
-  sendTopic(rigId: string, sender: string, topic: string, body?: string): ChatMessage {
+  sendTopic(rigId: RigId, sender: string, topic: string, body?: string): ChatMessage {
     const id = ulid();
     this.db
       .prepare(
@@ -65,11 +66,11 @@ export class ChatRepository {
   }
 
   /** Whether a topic marker exists for this rig, i.e. history for it can return rows. */
-  topicStarted(rigId: string, topic: string): boolean {
+  topicStarted(rigId: RigId, topic: string): boolean {
     return this.topicMarker(rigId, topic) !== undefined;
   }
 
-  private topicMarker(rigId: string, topic: string): { id: string } | undefined {
+  private topicMarker(rigId: RigId, topic: string): { id: string } | undefined {
     return this.db
       .prepare(
         "SELECT id FROM chat_messages WHERE rig_id = ? AND kind = 'topic' AND topic = ? ORDER BY id DESC LIMIT 1"
@@ -77,7 +78,7 @@ export class ChatRepository {
       .get(rigId, topic) as { id: string } | undefined;
   }
 
-  history(rigId: string, opts?: HistoryOptions): ChatMessage[] {
+  history(rigId: RigId, opts?: HistoryOptions): ChatMessage[] {
     const limit = opts?.limit ?? 100;
     const after = opts?.after;
     const topic = opts?.topic;
@@ -147,7 +148,7 @@ export class ChatRepository {
     return row.j != null;
   }
 
-  latest(rigId: string, count: number): ChatMessage[] {
+  latest(rigId: RigId, count: number): ChatMessage[] {
     const rows = this.db
       .prepare(
         "SELECT * FROM chat_messages WHERE rig_id = ? ORDER BY id DESC LIMIT ?"
@@ -158,7 +159,7 @@ export class ChatRepository {
     return rows.reverse().map((r) => this.rowToMessage(r));
   }
 
-  searchChat(rigId: string, pattern: string): ChatMessage[] {
+  searchChat(rigId: RigId, pattern: string): ChatMessage[] {
     // Split pipe-joined keywords into OR conditions for SQL LIKE
     const keywords = pattern.split("|").map((k) => k.trim()).filter(Boolean);
     if (keywords.length === 0) return [];
@@ -175,7 +176,7 @@ export class ChatRepository {
     return rows.map((r) => this.rowToMessage(r));
   }
 
-  clear(rigId: string): { deleted: number } {
+  clear(rigId: RigId): { deleted: number } {
     const result = this.db
       .prepare("DELETE FROM chat_messages WHERE rig_id = ?")
       .run(rigId);

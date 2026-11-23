@@ -12,6 +12,7 @@ import { registeredPaneOf, registeredPaneSql } from "./binding-pane.js";
 import { SeatIdentityStore } from "./seat-identity-store.js";
 import { verifyClaudePaneProcess, verifyClaudePaneRuntime, verifyCodexPaneProcess, type NativeProcessRow, type NativeProcessLister, type ClaudeResumeRotation, findExactNativeResumeProcess, listNativeProcesses } from "./native-process-lineage.js";
 import { isShellForeground } from "./shell-classifier.js";
+import type { RigId } from "./rig-id.js";
 import { type SeatTerminalSurface } from "./seat-terminal.js";
 
 type PaneIdentityTmux = Pick<SeatTerminalSurface, "listPanes" | "getPanePid" | "getPaneCommand">;
@@ -246,7 +247,7 @@ interface ClearAttentionDeps {
   db?: Database.Database;
   tmux?: PaneIdentityTmux;
   listProcesses?: NativeProcessLister;
-  reconcileRestoreOutcome?: (rigId: string, nodeId: string) => Promise<
+  reconcileRestoreOutcome?: (rigId: RigId, nodeId: string) => Promise<
     | {
         ok: true;
         attemptId: number;
@@ -506,7 +507,7 @@ export class SeatAttentionReconciler {
   }
 
   private performEvidenceClear(
-    session: { id: string; nodeId: string; rigId: string; startupStatus: string },
+    session: { id: string; nodeId: string; rigId: RigId; startupStatus: string },
     sessionName: string,
     startupClassActive: boolean,
     subsetOutcome: "failed" | "attention_required" | null,
@@ -566,7 +567,7 @@ export class SeatAttentionReconciler {
   private findLatestSessionByName(sessionName: string): {
     id: string;
     nodeId: string;
-    rigId: string;
+    rigId: RigId;
     startupStatus: string;
     sessionStatus: string;
     runtime: string | null;
@@ -585,7 +586,7 @@ export class SeatAttentionReconciler {
     ).get(latest.id) as {
       id: string;
       node_id: string;
-      rig_id: string;
+      rig_id: RigId;
       startup_status: string;
       status: string;
       runtime: string | null;
@@ -632,7 +633,7 @@ export class SeatAttentionReconciler {
     return verdict.verdict === "mismatch" || verdict.verdict === "pane_missing" ? verdict : null;
   }
 
-  private getDerivedAttentionOutcome(session: { nodeId: string; rigId: string; sessionStatus: string }): DerivedAttentionOutcome | null {
+  private getDerivedAttentionOutcome(session: { nodeId: string; rigId: RigId; sessionStatus: string }): DerivedAttentionOutcome | null {
     if (!this.deps.db) return null;
 
     const rows = this.deps.db.prepare(

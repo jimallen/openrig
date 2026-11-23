@@ -18,6 +18,7 @@ import type { RigEvent } from "../src/domain/types.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { getNodeInventory } from "../src/domain/node-inventory.js";
 import { seatsWaitingOnInput } from "../src/domain/seats-waiting-on-input.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 type SeatStateDouble = {
   getSeatActivity: () => null;
@@ -74,7 +75,7 @@ describe("GET /api/attention: seats waiting on input", () => {
 
   function hook(s: { rigId: string; nodeId: string; session: string }, state: "needs_input" | "running" | "idle", reason: string, eventAt = new Date().toISOString(), runtime = "stub"): void {
     const event: RigEvent = {
-      type: "agent.activity", rigId: s.rigId, nodeId: s.nodeId, sessionName: s.session, runtime,
+      type: "agent.activity", rigId: mintRigId(s.rigId), nodeId: s.nodeId, sessionName: s.session, runtime,
       activity: { state, reason, evidenceSource: "runtime_hook", sampledAt: eventAt, eventAt, evidence: reason, fallback: false, stale: false },
     };
     eventBus.emit(event);
@@ -183,7 +184,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     // startup status that does not outrank the identity check.
     const odd = seat("acme-team", "verify.qa");
     verdict(odd, "pane_missing", "process_identity_mismatch");
-    const entry = getNodeInventory(db, odd.rigId).find((n) => n.nodeId === odd.nodeId);
+    const entry = getNodeInventory(db, mintRigId(odd.rigId)).find((n) => n.nodeId === odd.nodeId);
     expect(entry?.identityVerdict?.verdict, "premise: the inventory serves the verdict").toBe("pane_missing");
     const [waiting] = seatsWaitingOnInput([{ ...entry!, startupStatus: "ready" }], {}, new Date());
     expect([waiting?.kind, waiting?.reason]).toEqual(["attention-required", "its identity check reads pane missing (process identity mismatch)"]);
@@ -194,7 +195,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     const stopped = seat("acme-team", "verify.qa", "exited");
     db.prepare("UPDATE sessions SET intentionally_stopped = 1 WHERE node_id = ?").run(stopped.nodeId);
     hook(stopped, "needs_input", "permission_prompt");
-    expect(getNodeInventory(db, stopped.rigId).find((n) => n.nodeId === stopped.nodeId)?.intentionallyStopped, "premise: the daemon serves the stop mark").toBe(true);
+    expect(getNodeInventory(db, mintRigId(stopped.rigId)).find((n) => n.nodeId === stopped.nodeId)?.intentionallyStopped, "premise: the daemon serves the stop mark").toBe(true);
     const read = await app()();
     expect(seatItems(read)).toEqual([]);
     expect(seatsSourceAvailable(read), "not listed because it ranks first, not because the source failed").toBe(true);
@@ -206,7 +207,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES (?, ?, 'node.startup_failed', ?, datetime('now'))")
       .run(stopped.rigId, stopped.nodeId, JSON.stringify({ error: "the runner never reported ready" }));
     hook(stopped, "needs_input", "permission_prompt");
-    const node = getNodeInventory(db, stopped.rigId).find((n) => n.nodeId === stopped.nodeId);
+    const node = getNodeInventory(db, mintRigId(stopped.rigId)).find((n) => n.nodeId === stopped.nodeId);
     expect([node?.intentionallyStopped, node?.startupStatus], "premise: stopped and held at once").toEqual([true, "attention_required"]);
     const read = await app()();
     expect(seatItems(read)).toEqual([]);
@@ -283,7 +284,7 @@ describe("GET /api/attention: seats waiting on input", () => {
   it("5pis: a held seat (node.held, non-running) is listed as held with its reason, the row the table counts but the Feed dropped", async () => {
     const held = seat("acme-team", "lab.research", "exited");
     hold(held, "waiting for operator");
-    expect(getNodeInventory(db, held.rigId).find((n) => n.nodeId === held.nodeId)?.heldReason, "premise: the daemon serves the held reason").toBe("waiting for operator");
+    expect(getNodeInventory(db, mintRigId(held.rigId)).find((n) => n.nodeId === held.nodeId)?.heldReason, "premise: the daemon serves the held reason").toBe("waiting for operator");
     const read = await app()();
     const items = seatItems(read);
     expect(items.map((i) => [i.id, i.urgency, i.summary])).toEqual([[`seat:${held.nodeId}`, "held", "lab-research@acme-team is held: waiting for operator"]]);
@@ -297,7 +298,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     const held = seat("acme-team", "lab.research");
     verdict(held, "pane_missing", "session_missing");
     hold(held, "waiting for operator");
-    const node = getNodeInventory(db, held.rigId).find((n) => n.nodeId === held.nodeId);
+    const node = getNodeInventory(db, mintRigId(held.rigId)).find((n) => n.nodeId === held.nodeId);
     expect([node?.sessionStatus, node?.heldReason], "premise: detached AND held at once").toEqual(["detached", "waiting for operator"]);
     const items = seatItems(await app()());
     expect(items.map((i) => [i.id, i.urgency])).toEqual([[`seat:${held.nodeId}`, "held"]]);
@@ -307,7 +308,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     const stopped = seat("acme-team", "lab.research", "exited");
     db.prepare("UPDATE sessions SET intentionally_stopped = 1 WHERE node_id = ?").run(stopped.nodeId);
     hold(stopped, "waiting for operator");
-    const node = getNodeInventory(db, stopped.rigId).find((n) => n.nodeId === stopped.nodeId);
+    const node = getNodeInventory(db, mintRigId(stopped.rigId)).find((n) => n.nodeId === stopped.nodeId);
     expect([node?.intentionallyStopped, node?.heldReason], "premise: stopped and held at once").toEqual([true, "waiting for operator"]);
     const read = await app()();
     expect(seatItems(read)).toEqual([]);

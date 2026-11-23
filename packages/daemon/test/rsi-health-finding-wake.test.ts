@@ -28,6 +28,7 @@ import {
   RSI_DAILY_REPORT_MESSAGE, RSI_SOURCE_BLIND, RSI_WAKE_ANCHOR, RSI_WAKE_BUDGET_EXHAUSTED, ensureRsiStewardJobs,
   makeHealthFindingWakePolicy, parseWakeReceipt, scanFindingState, type HealthFindingWakePolicy,
 } from "../src/domain/rsi/health-finding-wake.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // The clock is injected far from wall clock: a wall-clock reversion would land every bucket and
 // every UTC day in 2026, not 2031.
@@ -45,7 +46,7 @@ function finding(rig: string, nowIso: string, detector: string = D): HealthDetec
   const seen = "2031-01-01T00:00:00.000Z";
   return {
     kind: "telemetry-finding", detectorId: detector, fingerprint, episodeKey: fingerprint,
-    scope: { type: "rig", rigId: rig }, episodeStartedAt: seen, lastObservedAt: nowIso,
+    scope: { type: "rig", rigId: mintRigId(rig) }, episodeStartedAt: seen, lastObservedAt: nowIso,
     source: boundHealthEvidence([{
       type: "telemetry-span", sourceOrder: 0, observedAt: seen, detectorId: detector, class: "live-session-on-archived-rig",
       fingerprint, count: 1, controlTotal: 0, population: 1, firstSeq: 1, lastSeq: 1, firstSeen: seen, lastSeen: seen,

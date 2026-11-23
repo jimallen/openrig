@@ -6,6 +6,7 @@ import os from "node:os";
 import { LegacyBundleAssembler as BundleAssembler, type AssemblerFsOps } from "../src/domain/bundle-assembler.js";
 // TODO: AS-T12 — migrate to pod-aware bundle types
 import { parseLegacyBundleManifest as parseBundleManifest, validateLegacyBundleManifest as validateBundleManifest, normalizeLegacyBundleManifest as normalizeBundleManifest, type BundleProvenance, type BundleCompatibility } from "../src/domain/bundle-types.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const VALID_SPEC = `
 schema_version: 1
@@ -252,7 +253,7 @@ describe("BundleAssembler", () => {
     const provenance: BundleProvenance = {
       sourceHost: "test-host.local",
       authorSession: "velocity-driver@openrig-velocity",
-      sourceRigId: "01KQEQPN4MQJN0DHBM5CQ0N8D7",
+      sourceRigId: mintRigId("01KQEQPN4MQJN0DHBM5CQ0N8D7"),
       sourceRigName: "openrig-velocity",
       daemonVersion: "0.3.2",
       cliVersion: "0.3.2",

@@ -16,6 +16,7 @@ import { parsePending, sweepHcUnsettled } from "../src/domain/hc-unsettled-sweep
 import type { HcDeliveryOutcome, HcPendingSend } from "../src/adapters/hc-delivery.js";
 import type { RestoreResult } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const PENDING: HcPendingSend = { version: 1, seat: "reviewer@rig", address: "t4", token: "tok-9", sendStartedAtMs: 4_100_000_000_000, preTurn: 2, preStatus: "idle", preReported: true, commandLed: false, preScreen: null, pasteEchoes: false };
 
@@ -126,7 +127,7 @@ describe("the post-restart prompt to an hc seat", () => {
       outbox, now: () => new Date(clock.t), sleep: async (ms) => { clock.t += ms; },
       firstDelayMs: 20_000, retryEveryMs: 60_000, windowMs: 30 * 60_000, waitForIdleMs: 60_000,
     });
-    const out = await notifier.onRestoreCompleted({ seq: 7, rigId: "rig-1", result: restore });
+    const out = await notifier.onRestoreCompleted({ seq: 7, rigId: mintRigId("rig-1"), result: restore });
     return { db, outbox, sent, out };
   }
 

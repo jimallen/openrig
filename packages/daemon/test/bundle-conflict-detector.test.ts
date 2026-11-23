@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { detectBundleConflicts, type DetectConflictsInput } from "../src/domain/bundle-conflict-detector.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // Item 3 / slice-05 Checkpoint 4.1: bundle-conflict-detector pure-function tests.
 // Discriminator pattern: any test that asserts a conflict was reported must
@@ -19,8 +20,8 @@ describe("bundle-conflict-detector — rig name collision", () => {
     const input: DetectConflictsInput = {
       bundleRigName: "alpha",
       runningRigs: [
-        { rigId: "01H000000000000000000001", name: "beta" },
-        { rigId: "01H000000000000000000002", name: "gamma" },
+        { rigId: mintRigId("01H000000000000000000001"), name: "beta" },
+        { rigId: mintRigId("01H000000000000000000002"), name: "gamma" },
       ],
     };
     const report = detectBundleConflicts(input);
@@ -32,7 +33,7 @@ describe("bundle-conflict-detector — rig name collision", () => {
     const input: DetectConflictsInput = {
       bundleRigName: "alpha",
       runningRigs: [
-        { rigId: "01H000000000000000000003", name: "alpha" },
+        { rigId: mintRigId("01H000000000000000000003"), name: "alpha" },
       ],
     };
     const report = detectBundleConflicts(input);
@@ -58,10 +59,10 @@ describe("bundle-conflict-detector — rig name collision", () => {
     const input: DetectConflictsInput = {
       bundleRigName: "alpha",
       runningRigs: [
-        { rigId: "01H000000000000000000004", name: "beta" },
-        { rigId: "01H000000000000000000005", name: "gamma" },
-        { rigId: "01H000000000000000000006", name: "alpha" },
-        { rigId: "01H000000000000000000007", name: "delta" },
+        { rigId: mintRigId("01H000000000000000000004"), name: "beta" },
+        { rigId: mintRigId("01H000000000000000000005"), name: "gamma" },
+        { rigId: mintRigId("01H000000000000000000006"), name: "alpha" },
+        { rigId: mintRigId("01H000000000000000000007"), name: "delta" },
       ],
     };
     const report = detectBundleConflicts(input);
@@ -75,7 +76,7 @@ describe("bundle-conflict-detector — rig name collision", () => {
   it("empty bundleRigName produces no conflict (no rig name = nothing to compare)", () => {
     const input: DetectConflictsInput = {
       bundleRigName: "",
-      runningRigs: [{ rigId: "01H000000000000000000008", name: "alpha" }],
+      runningRigs: [{ rigId: mintRigId("01H000000000000000000008"), name: "alpha" }],
     };
     const report = detectBundleConflicts(input);
     expect(report.hasConflicts).toBe(false);
@@ -85,7 +86,7 @@ describe("bundle-conflict-detector — rig name collision", () => {
   it("name match is case-sensitive (case mismatch = no collision)", () => {
     const input: DetectConflictsInput = {
       bundleRigName: "alpha",
-      runningRigs: [{ rigId: "01H000000000000000000009", name: "Alpha" }],
+      runningRigs: [{ rigId: mintRigId("01H000000000000000000009"), name: "Alpha" }],
     };
     const report = detectBundleConflicts(input);
     expect(report.hasConflicts).toBe(false);

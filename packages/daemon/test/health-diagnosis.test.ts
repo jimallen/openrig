@@ -18,6 +18,7 @@ import { healthDiagnosisRoutes } from "../src/routes/health-diagnosis.js";
 import { healthAuthority } from "../src/domain/health-context.js";
 import { healthRoutes } from "../src/routes/health.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => { vi.useRealTimers(); cleanup.splice(0).reverse().forEach((f) => f()); });
@@ -36,7 +37,7 @@ function setup() {
   const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }));
   const evidence = [adaptQueueTransitionEvidence({ transitionId: 1, qitemId: mintQitemId("lineage"), ts: now, state: "in-progress", actorSession: "owner@rig", identityProvenance: "transport:v1" }, 0)];
   const observation = {
-    kind: "coordination-lineage" as const, scope: { type: "rig" as const, rigId: "rig" },
+    kind: "coordination-lineage" as const, scope: { type: "rig" as const, rigId: mintRigId("rig") },
     episodeStartedAt: now, lastObservedAt: now, lineageId: mintQitemId("lineage"),
     coordinationTransitions: 257, productStateChanges: 0, boundedAuthority: false,
     reviewReturns: 0, candidateChanges: 0, newRiskClasses: 0,
@@ -163,7 +164,7 @@ it("policy changes are versioned and audited, invalid or replayed changes write 
 async function checkpointSetup() {
   const t = setup(); let now = "2026-09-04T04:51:31.138Z";
   // Synthetic lifecycle mechanics, not a historical product-outcome calibration.
-  const subject = { lineage: "synthetic-reminder-lineage", scope: { type: "rig" as const, rigId: "fixture" },
+  const subject = { lineage: "synthetic-reminder-lineage", scope: { type: "rig" as const, rigId: mintRigId("fixture") },
     window: { startedAt: "2026-09-04T04:00:00.000Z" },
     autoUnparks: Array.from({ length: 52 }, (_, i) => ({ transitionId: 100000 + i, observedAt: new Date(Date.parse("2026-09-04T04:00:00.000Z") + i * 60000).toISOString() })) };
   const row = await t.queue.create({ qitemId: mintQitemId(subject.lineage), sourceSession: "actor@rig", destinationSession: "owner@rig", body: "synthetic replay lineage", nudge: false });
@@ -250,7 +251,7 @@ it("a hundred context episodes remain low-priority and opt-in admission is still
   const t = setup(); let cleared = false; const at = "2026-09-05T21:00:00.000Z";
   const source = { read: (): HealthDetectorObservation[] => Array.from({ length: 100 }, (_, i) => {
     const sample = { type: "context-usage" as const, nodeId: `seat-${i}`, sessionId: `occupant-${i}`, observedAt: at, sourceOrder: 0, usedPercentage: 96, available: true, fresh: true };
-    return { kind: "context-pressure", sourceName: "native", continuity: "same-occupant", scope: { type: "seat", rigId: "rig", seatId: `seat-${i}` }, episodeStartedAt: at, lastObservedAt: at,
+    return { kind: "context-pressure", sourceName: "native", continuity: "same-occupant", scope: { type: "seat", rigId: mintRigId("rig"), seatId: `seat-${i}` }, episodeStartedAt: at, lastObservedAt: at,
       source: boundHealthEvidence(cleared ? [sample, { ...sample, sourceOrder: 1, usedPercentage: 30 }] : [sample], { source: "context-usage", startedAt: at, endedAt: at, limit: 3, retentionSeconds: 86400 }, deriveHealthSourceFreshness({ evaluatedAt: at, newestSourceAt: at, maxAgeSeconds: 600, available: true })) };
   }) };
   const projection = new HealthProjectionService(source, () => t.policy.read(), delegatedPostureFixture);
@@ -434,6 +435,6 @@ it("binds authority categories and slice IDs to the finding scope", async () => 
   const changed = healthAuthority(workspace, t.source, finding);
   expect(changed.find((a) => a.path === yaml)).toMatchObject({ state: "unavailable" });
   expect(JSON.stringify(changed)).not.toContain("Changed identity marker");
-  const unscoped = healthAuthority(workspace, t.source, { ...finding, scope: { type: "rig", rigId: "rig" } });
+  const unscoped = healthAuthority(workspace, t.source, { ...finding, scope: { type: "rig", rigId: mintRigId("rig") } });
   expect(unscoped.filter((a) => (a as { level?: string }).level !== "project").every((a) => a.state === "unavailable")).toBe(true);
 });

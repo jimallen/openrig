@@ -6,9 +6,10 @@ import { parse } from "yaml";
 import { workSource, insideProject, type ProjectRead } from "./workspace/project-read.js";
 import { isMissionDotId, isSliceDotId } from "./scope/dot-id.js";
 import type { StreamStore } from "./stream-store.js";
+import type { RigId } from "./rig-id.js";
 
 export const sourceHash = (value: string) => `sha256:${createHash("sha256").update(value).digest("hex")}`;
-export interface ClassifierOccupant { nodeId: string; rigId: string; session: string; generation: string }
+export interface ClassifierOccupant { nodeId: string; rigId: RigId; session: string; generation: string }
 
 // Same real running-session/tenure sources as startup liveness. No daemon pseudo-session.
 export function classifierOccupant(db: Database.Database, session: string): ClassifierOccupant | null {

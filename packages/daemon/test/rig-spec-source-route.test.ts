@@ -20,6 +20,7 @@ import { runningShippedSpecsRoot } from "../src/domain/builtin-startup-files.js"
 import { SPEC_FILE_MAX_BYTES } from "../src/domain/culture-file-guard.js";
 import { spawnSync } from "node:child_process";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const SPEC = (name: string, members: Record<string, string[]>) => `version: "0.2"
 name: ${name}
@@ -84,8 +85,8 @@ describe("OF-102 rig spec-source route", () => {
     // real-location rules are the real ones. `realJudge` (below) is the production judge, used where a row needs it.
     app = mount({ bearerToken: OPERATOR_TOKEN, io: PERMISSIVE_IO });
     rigId = rigRepo.createRig("team").id;
-    const impl = rigRepo.addNode(rigId, mintLogicalId("dev.impl"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
-    rigRepo.addNode(rigId, mintLogicalId("dev.qa"), { runtime: "claude-code", agentRef: "local:agents/qa", profile: "default" });
+    const impl = rigRepo.addNode(mintRigId(rigId), mintLogicalId("dev.impl"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
+    rigRepo.addNode(mintRigId(rigId), mintLogicalId("dev.qa"), { runtime: "claude-code", agentRef: "local:agents/qa", profile: "default" });
     // A seat with a saved startup context and a session: the rows the command must leave alone.
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', ?, '[]', 'claude-code')")
       .run(impl.id, JSON.stringify([{ path: "guidance/role.md", absolutePath: "/rel/a/agents/impl/guidance/role.md" }]));
@@ -117,7 +118,7 @@ describe("OF-102 rig spec-source route", () => {
     expect(res.status).toBe(200);
     const body = await res.json() as Record<string, unknown>;
     expect(body).toMatchObject({ ok: true, from: null, to: typed, changed: true, resolvedPath: real });
-    expect(rigRepo.getRigSpecSource(rigId)).toBe(typed);
+    expect(rigRepo.getRigSpecSource(mintRigId(rigId))).toBe(typed);
     // The audit says the write passed the operator token, and that the operator name was only claimed (no session header).
     expect(events()).toEqual([{ type: "rig.spec_source_changed", rigId, from: null, to: typed, operator: "jim@ops", operatorIdentity: "claimed:v1", authorizedBy: "operator_bearer" }]);
     // The message names what changes for the operator: plain --fresh launches and --fresh restores now re-read the spec.
@@ -147,7 +148,7 @@ describe("OF-102 rig spec-source route", () => {
     const b = write("b/rig.yaml", GOOD);
     await set({ path: a, operator: "jim@ops" });
     expect((await set({ path: b, operator: "orch@ops" })).status).toBe(200);
-    expect(rigRepo.getRigSpecSource(rigId)).toBe(b);
+    expect(rigRepo.getRigSpecSource(mintRigId(rigId))).toBe(b);
     expect(events().map((e) => [e.from, e.to, e.operator])).toEqual([[null, a, "jim@ops"], [a, b, "orch@ops"]]);
   });
 
@@ -168,7 +169,7 @@ describe("OF-102 rig spec-source route", () => {
   // F1 of the review of 27ffebc8: what is recorded decides which startup files, culture and local: personas a later
   // plain --fresh launch or --fresh restore delivers into a live seat, so only the operator bearer may record it.
   describe("the write needs the operator bearer token", () => {
-    const nothingRecorded = () => { expect(rigRepo.getRigSpecSource(rigId)).toBeNull(); expect(events()).toEqual([]); };
+    const nothingRecorded = () => { expect(rigRepo.getRigSpecSource(mintRigId(rigId))).toBeNull(); expect(events()).toEqual([]); };
 
     it("a seat session header with no token is refused when the daemon has a token, nothing is recorded", async () => {
       const res = await set({ path: write("a/rig.yaml", GOOD), operator: "dev-impl@team" }, rigId, { "x-openrig-session": "dev-impl@team" });
@@ -211,7 +212,7 @@ describe("OF-102 rig spec-source route", () => {
   // spec's REAL location under a trusted root; the same check `rig seat set-mcp --spec` applies, plus this route's own
   // root <OPENRIG_HOME>/shared-docs/rigs. Whoever asks, a spec outside the roots is refused.
   describe("the spec must lie under a trusted spec root", () => {
-    const nothingRecorded = () => { expect(rigRepo.getRigSpecSource(rigId)).toBeNull(); expect(events()).toEqual([]); };
+    const nothingRecorded = () => { expect(rigRepo.getRigSpecSource(mintRigId(rigId))).toBeNull(); expect(events()).toEqual([]); };
     const KERNEL = (name: string) => `version: "0.2"
 name: ${name}
 permission_policy: builtin:yolo
@@ -331,7 +332,7 @@ edges:
       const typed = path.join(home, ".agents-release", "current", "rigs", "team", "rig.yaml");
       const res = await set({ path: typed, operator: "jim@ops" });
       expect(res.status).toBe(200);
-      expect(rigRepo.getRigSpecSource(rigId)).toBe(typed);
+      expect(rigRepo.getRigSpecSource(mintRigId(rigId))).toBe(typed);
     });
 
     // Review L1: the recorded value is the TYPED spelling, read again at every launch, restore and MCP read with no re-check.
@@ -370,7 +371,7 @@ edges:
         fs.symlinkSync(real, link);
         const res = await set({ path: link, operator: "jim@ops" });
         expect(res.status, JSON.stringify(await res.clone().json())).toBe(200);
-        expect(rigRepo.getRigSpecSource(rigId)).toBe(link);
+        expect(rigRepo.getRigSpecSource(mintRigId(rigId))).toBe(link);
       });
       it("the typed path's own folders get the ownership and mode checks too: a link kept in a group-writable folder is refused", async () => {
         const real = write("a/rig.yaml", GOOD);
@@ -433,7 +434,7 @@ edges:
         const typed = write("team/rig.yaml", GOOD, sharedDocsRigs);
         const res = await set({ path: typed, operator: "jim@ops" });
         expect(res.status, JSON.stringify(await res.clone().json())).toBe(200);
-        expect(rigRepo.getRigSpecSource(rigId)).toBe(typed);
+        expect(rigRepo.getRigSpecSource(mintRigId(rigId))).toBe(typed);
       });
       it("a link inside the root typed as <root>/current/rig.yaml is refused: the typed folder must be this rig's or its spec's name", async () => {
         write("team/rig.yaml", GOOD, sharedDocsRigs);
@@ -494,7 +495,7 @@ edges:
           const io: PathJudgeIo = { ...PERMISSIVE_IO, lstat: spy(PERMISSIVE_IO.lstat) as never, stat: spy(PERMISSIVE_IO.stat) as never, realpath: spy(PERMISSIVE_IO.realpath) as never };
           const res = await set({ path: typed, operator: "jim@ops" }, rigId, undefined, mount({ bearerToken: null, io }));
           expect(res.status, JSON.stringify(await res.clone().json())).toBe(200);
-          expect(rigRepo.getRigSpecSource(rigId)).toBe(typed);
+          expect(rigRepo.getRigSpecSource(mintRigId(rigId))).toBe(typed);
           expect(seen.size).toBeGreaterThan(0);   // the instrument saw the judged file
           expect([...seen].filter((p) => p !== typed && p !== fs.realpathSync(typed))).toEqual([]);
           db.prepare("UPDATE rigs SET spec_source_path = NULL WHERE id = ?").run(rigId);
@@ -526,10 +527,10 @@ edges:
     describe("OF-103 show judges the recorded value as a launch will", () => {
       it("a recorded source under no trusted root is shown as unavailable, with the launch's reason; one under a root is shown as resolved", async () => {
         const outside = write("outside/rig.yaml", GOOD, root);
-        rigRepo.setRigSpecSource(rigId, outside);
+        rigRepo.setRigSpecSource(mintRigId(rigId), outside);
         expect(await (await show()).json()).toMatchObject({ ok: true, specSource: outside, resolvedPath: null, unavailable: expect.stringContaining("A launch would refuse this source") });
         const inside = write("inside/rig.yaml", GOOD);
-        rigRepo.setRigSpecSource(rigId, inside);
+        rigRepo.setRigSpecSource(mintRigId(rigId), inside);
         expect(await (await show()).json()).toMatchObject({ ok: true, specSource: inside, resolvedPath: inside, unavailable: null });
       });
     });
@@ -598,7 +599,7 @@ edges:
       expect(body.warnings).toHaveLength(1);
       expect(body.warnings[0]).toContain("dev.qa");
       expect(body.warnings[0]).toContain("agent_ref local:agents/qa-v2 (seat: local:agents/qa)");
-      expect(rigRepo.getRigSpecSource(rigId)).toBe(a);
+      expect(rigRepo.getRigSpecSource(mintRigId(rigId))).toBe(a);
     });
 
     it("a seat whose runtime or profile differs is named with each difference", async () => {
@@ -614,7 +615,7 @@ edges:
       expect(res.status).toBe(status);
       const body = await res.json() as { ok: boolean; code: string; message: string; mismatches?: string[] };
       expect(body).toMatchObject({ ok: false, code });
-      expect(rigRepo.getRigSpecSource(rigId)).toBeNull();
+      expect(rigRepo.getRigSpecSource(mintRigId(rigId))).toBeNull();
       expect(events()).toEqual([]);
       return body;
     };
@@ -644,8 +645,8 @@ edges:
     });
 
     it("a spec that does not declare every live seat: each missing seat is reported", async () => {
-      rigRepo.addNode(rigId, mintLogicalId("ops.extra"), { runtime: "claude-code" });
-      rigRepo.addNode(rigId, mintLogicalId("ops.more"), { runtime: "claude-code" });
+      rigRepo.addNode(mintRigId(rigId), mintLogicalId("ops.extra"), { runtime: "claude-code" });
+      rigRepo.addNode(mintRigId(rigId), mintLogicalId("ops.more"), { runtime: "claude-code" });
       const body = await refused(await set({ path: write("y/rig.yaml", SPEC("team", { dev: ["impl"] })), operator: "jim@ops" }), 409, "spec_mismatch");
       expect(body.mismatches).toEqual([
         "seat dev.qa is not declared in the spec's pods",
@@ -685,30 +686,30 @@ edges:
       expect(res.status).toBe(409);
       const body = await res.json() as { code: string; mismatches: string[] };
       expect(body.code).toBe("spec_mismatch");
-      expect(rigRepo.getRigSpecSource(rigId)).toBeNull();
+      expect(rigRepo.getRigSpecSource(mintRigId(rigId))).toBeNull();
       return body.mismatches;
     };
 
     it("a surge seat passes set, with no warning when it matches its base member", async () => {
-      rigRepo.addNode(rigId, mintLogicalId("dev.impl2"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
-      rigRepo.addNode(rigId, mintLogicalId("dev.qa10"), { runtime: "claude-code", agentRef: "local:agents/qa", profile: "default" });
+      rigRepo.addNode(mintRigId(rigId), mintLogicalId("dev.impl2"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
+      rigRepo.addNode(mintRigId(rigId), mintLogicalId("dev.qa10"), { runtime: "claude-code", agentRef: "local:agents/qa", profile: "default" });
       const a = write("a/rig.yaml", GOOD);
       const res = await set({ path: a, operator: "jim@ops" });
       expect(res.status).toBe(200);
       expect((await res.json() as { warnings: string[] }).warnings).toEqual([]);
-      expect(rigRepo.getRigSpecSource(rigId)).toBe(a);
+      expect(rigRepo.getRigSpecSource(mintRigId(rigId))).toBe(a);
     });
 
     it("a non-surge extra seat is still refused, beside an accepted surge seat", async () => {
-      rigRepo.addNode(rigId, mintLogicalId("dev.impl2"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
-      rigRepo.addNode(rigId, mintLogicalId("dev.foo"), { runtime: "claude-code" });
+      rigRepo.addNode(mintRigId(rigId), mintLogicalId("dev.impl2"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
+      rigRepo.addNode(mintRigId(rigId), mintLogicalId("dev.foo"), { runtime: "claude-code" });
       expect(await refusedSeats(await set({ path: write("a/rig.yaml", GOOD), operator: "jim@ops" })))
         .toEqual(["seat dev.foo is not declared in the spec's pods"]);
     });
 
     it("impl1 and impl02 are not surge seats", async () => {
-      rigRepo.addNode(rigId, mintLogicalId("dev.impl1"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
-      rigRepo.addNode(rigId, mintLogicalId("dev.impl02"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
+      rigRepo.addNode(mintRigId(rigId), mintLogicalId("dev.impl1"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
+      rigRepo.addNode(mintRigId(rigId), mintLogicalId("dev.impl02"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
       expect((await refusedSeats(await set({ path: write("a/rig.yaml", GOOD), operator: "jim@ops" }))).sort()).toEqual([
         "seat dev.impl02 is not declared in the spec's pods",
         "seat dev.impl1 is not declared in the spec's pods",
@@ -716,20 +717,20 @@ edges:
     });
 
     it("a surge seat's base member must be in its own pod", async () => {
-      rigRepo.addNode(rigId, mintLogicalId("ops.impl2"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
+      rigRepo.addNode(mintRigId(rigId), mintLogicalId("ops.impl2"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
       expect(await refusedSeats(await set({ path: write("a/rig.yaml", GOOD), operator: "jim@ops" })))
         .toEqual(["seat ops.impl2 is not declared in the spec's pods"]);
     });
 
     it("a spec member literally named impl2 takes precedence: the seat is compared with it, not with impl", async () => {
-      rigRepo.addNode(rigId, mintLogicalId("dev.impl2"), { runtime: "claude-code", agentRef: "local:agents/impl2", profile: "default" });
+      rigRepo.addNode(mintRigId(rigId), mintLogicalId("dev.impl2"), { runtime: "claude-code", agentRef: "local:agents/impl2", profile: "default" });
       const body = await (await set({ path: write("a/rig.yaml", SPEC("team", { dev: ["impl", "impl2", "qa"] })), operator: "jim@ops" })).json() as { ok: boolean; warnings: string[] };
       expect(body.ok).toBe(true);
       expect(body.warnings).toEqual([]);
     });
 
     it("the drift check compares a surge seat with its base member", async () => {
-      rigRepo.addNode(rigId, mintLogicalId("dev.impl2"), { runtime: "codex", agentRef: "path:/rel/agents/impl", profile: "other" });
+      rigRepo.addNode(mintRigId(rigId), mintLogicalId("dev.impl2"), { runtime: "codex", agentRef: "path:/rel/agents/impl", profile: "other" });
       const body = await (await set({ path: write("a/rig.yaml", GOOD), operator: "jim@ops" })).json() as { ok: boolean; warnings: string[] };
       expect(body.ok).toBe(true);
       expect(body.warnings).toHaveLength(1);
@@ -764,7 +765,7 @@ edges:
   // guard's reason, and nothing is recorded. Census of the live spec trees on Sparky before landing: nothing a spec source points at is
   // refused (reported to the CoS 2026-11-19).
   describe("workspaces-ah4: the spec source is read through the guarded reader", () => {
-    const nothingRecorded = () => { expect(rigRepo.getRigSpecSource(rigId)).toBeNull(); expect(events()).toEqual([]); };
+    const nothingRecorded = () => { expect(rigRepo.getRigSpecSource(mintRigId(rigId))).toBeNull(); expect(events()).toEqual([]); };
     const refused = async (file: string) => {
       const res = await set({ path: file, operator: "jim@ops" });
       const body = await res.json() as { code?: string; message?: string };

@@ -11665,11 +11665,6 @@
       "count": 1
     }
   },
-  "packages/daemon/test/refusal-command-delimiting.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
   "packages/daemon/test/relaunch-check-settings-ingress.test.ts": {
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 2
@@ -11962,9 +11957,6 @@
     }
   },
   "packages/daemon/test/restore-check-routes.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 4
-    },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 1
     },
@@ -12378,7 +12370,7 @@
   },
   "packages/daemon/test/rig-add-culture-guard.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 16
+      "count": 15
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 7

@@ -13,6 +13,7 @@ import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import type { RuntimeAdapter, NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { RigSpec } from "../src/domain/types.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 vi.mock("../src/domain/rigspec-preflight.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/domain/rigspec-preflight.js")>()),
@@ -87,7 +88,7 @@ describe("pda binding: persisted on every node-creation path, carried onto the l
     const outcome = await setup.podInstantiator.materializeStructured(rawSpec([rawMember("research")]), RIG_ROOT);
     expect(outcome.ok).toBe(true);
     const rigId = (outcome as { ok: true; result: { rigId: string } }).result.rigId;
-    expect(setup.rigRepo.getRig(rigId)!.nodes[0]!.pda).toEqual({ agent: "research", baseUrl: "http://127.0.0.1:8150" });
+    expect(setup.rigRepo.getRig(mintRigId(rigId))!.nodes[0]!.pda).toEqual({ agent: "research", baseUrl: "http://127.0.0.1:8150" });
   });
 
   describe("one pda agent, one seat, across the daemon", () => {
@@ -111,7 +112,7 @@ describe("pda binding: persisted on every node-creation path, carried onto the l
     it("an archived rig holds nothing, so its agent can be driven again", async () => {
       const first = await setup.podInstantiator.materializeStructured(rawSpec([rawMember("research")], "rig-one"), RIG_ROOT);
       const rigId = (first as { ok: true; result: { rigId: string } }).result.rigId;
-      expect(setup.rigRepo.archiveRig(rigId)).toBe(true);
+      expect(setup.rigRepo.archiveRig(mintRigId(rigId))).toBe(true);
       expect((await setup.podInstantiator.materializeStructured(rawSpec([rawMember("copy")], "rig-two"), RIG_ROOT)).ok).toBe(true);
     });
 
@@ -131,7 +132,7 @@ describe("pda binding: persisted on every node-creation path, carried onto the l
       const rigId = (first as { ok: true; result: { rigId: string } }).result.rigId;
       const before = nodeCount();
       const expanded = await setup.rigExpansionService.expand({
-        rigId, rigRoot: RIG_ROOT,
+        rigId: mintRigId(rigId), rigRoot: RIG_ROOT,
         pod: { id: "qa", label: "QA", members: [{ id: "dup", runtime: "pda", agentRef: "local:agents/pda-seat", profile: "default", cwd: ".", pda: { agent: "research" } }], edges: [] },
       });
       expect(expanded).toMatchObject({ ok: false, code: "materialize_conflict" });
@@ -141,10 +142,10 @@ describe("pda binding: persisted on every node-creation path, carried onto the l
     it("PATH 3 - add_member of a seat that names a driven agent is a member_conflict; a free agent is added", async () => {
       const first = await setup.podInstantiator.materializeStructured(rawSpec([rawMember("research")], "rig-one"), RIG_ROOT);
       const rigId = (first as { ok: true; result: { rigId: string } }).result.rigId;
-      const dup = await setup.podInstantiator.addMemberToPod(rigId, "dev", rawMember("dup"), RIG_ROOT);
+      const dup = await setup.podInstantiator.addMemberToPod(mintRigId(rigId), "dev", rawMember("dup"), RIG_ROOT);
       expect(dup).toMatchObject({ ok: false, code: "member_conflict" });
       expect(nodeCount()).toBe(1);
-      const free = await setup.podInstantiator.addMemberToPod(rigId, "dev", rawMember("free", { pda: { agent: "free-one" } }), RIG_ROOT);
+      const free = await setup.podInstantiator.addMemberToPod(mintRigId(rigId), "dev", rawMember("free", { pda: { agent: "free-one" } }), RIG_ROOT);
       expect(free.ok, JSON.stringify(free)).toBe(true);
       expect(column("dev.free")).toBe('{"agent":"free-one","base_url":"http://127.0.0.1:8150"}');
       expect(launchedWith("dev.free").pda).toEqual({ agent: "free-one", baseUrl: "http://127.0.0.1:8150" });
@@ -218,7 +219,7 @@ describe("pda binding: persisted on every node-creation path, carried onto the l
     const archivedRigHoldingResearch = async (name: string) => {
       const first = await setup.podInstantiator.materializeStructured(rawSpec([rawMember("research")], name), RIG_ROOT);
       const id = (first as { ok: true; result: { rigId: string } }).result.rigId;
-      expect(setup.rigRepo.archiveRig(id)).toBe(true);
+      expect(setup.rigRepo.archiveRig(mintRigId(id))).toBe(true);
       return id;
     };
 
@@ -248,7 +249,7 @@ describe("pda binding: persisted on every node-creation path, carried onto the l
     it("P2 - a rig with no pda seat unarchives as before, even while pda agents are held elsewhere", async () => {
       const plain = await setup.podInstantiator.materializeStructured(rawSpec([rawMember("p", { runtime: "terminal", agent_ref: "builtin:terminal", profile: "none", pda: undefined })], "rig-plain"), RIG_ROOT);
       const plainId = (plain as { ok: true; result: { rigId: string } }).result.rigId;
-      setup.rigRepo.archiveRig(plainId);
+      setup.rigRepo.archiveRig(mintRigId(plainId));
       await setup.podInstantiator.materializeStructured(rawSpec([rawMember("research")], "rig-holder"), RIG_ROOT);
       const res = await setup.app.request(`/api/rigs/${plainId}/unarchive`, { method: "POST" });
       expect(res.status).toBe(200);
@@ -305,7 +306,7 @@ describe("pda binding: persisted on every node-creation path, carried onto the l
       expect(refused.status).toBe(409);
       expect(JSON.stringify(await refused.json())).toContain("has an unreadable pda binding (pda_binding is not JSON)");
       const bId = (db.prepare("SELECT id FROM rigs WHERE name = 'rig-b'").get() as { id: string }).id;
-      setup.rigRepo.archiveRig(bId);
+      setup.rigRepo.archiveRig(mintRigId(bId));
       expect((await setup.app.request(`/api/rigs/${aId}/unarchive`, { method: "POST" })).status).toBe(200);
     });
 

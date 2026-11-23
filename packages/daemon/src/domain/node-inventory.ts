@@ -24,12 +24,13 @@ import { deriveCanonicalSessionName } from "./session-name.js";
 import { buildNativeResumeCommand, buildClaudeResumePickerCommand, buildCodexResumeCore } from "./native-resume-probe.js";
 import { hcAttachCommand, tmuxAttachCommand } from "./attach-commands.js";
 import type { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 
 // -- Row types for SQL results --
 
 interface InventoryRow {
   node_id: string;
-  rig_id: string;
+  rig_id: RigId;
   rig_name: string;
   logical_id: LogicalId;
   pod_id: string | null;
@@ -72,7 +73,7 @@ interface InventoryRow {
 
 interface EventRow {
   seq: number;
-  rig_id: string;
+  rig_id: RigId;
   node_id: string;
   type: string;
   payload: string;
@@ -324,7 +325,7 @@ interface RestoreProjection {
   resumedRuntime?: "claude-code" | "codex";
 }
 
-function restoreKey(rigId: string, nodeId: string): string {
+function restoreKey(rigId: RigId, nodeId: string): string {
   return JSON.stringify([rigId, nodeId]);
 }
 
@@ -340,7 +341,7 @@ function eventObject(value: unknown): Record<string, any> | undefined {
 // Ascending seq with overwrites preserves the former newest-node, first-wins
 // fold. Evidence is never borrowed
 // from an older reconciliation when a newer acknowledgment wins.
-function buildRestoreOutcomeMap(db: Database.Database, rigId?: string): Map<string, RestoreProjection> {
+function buildRestoreOutcomeMap(db: Database.Database, rigId?: RigId): Map<string, RestoreProjection> {
   const filter = rigId ? " AND rig_id = ?" : "";
   const startsFilter = rigId ? " AND +rig_id = ?" : "";
   const rows = db.prepare(`
@@ -351,7 +352,7 @@ function buildRestoreOutcomeMap(db: Database.Database, rigId?: string): Map<stri
       WHERE node_id IS NULL AND type = 'restore.started'${startsFilter}
     ORDER BY seq ASC
   `).all(...(rigId ? [rigId, rigId] : [])) as {
-    type: string; payload: string; seq: number; rig_id: string; node_id: string | null;
+    type: string; payload: string; seq: number; rig_id: RigId; node_id: string | null;
   }[];
   const map = new Map<string, RestoreProjection>();
   const attempts = new Map<string, {
@@ -427,7 +428,7 @@ function mapStatus(status: string): NodeRestoreOutcome {
   return "n-a";
 }
 
-function deriveHeldReason(db: Database.Database, rigId: string, nodeId: string, sessionStatus: string | null): string | null {
+function deriveHeldReason(db: Database.Database, rigId: RigId, nodeId: string, sessionStatus: string | null): string | null {
   if (sessionStatus === "running") return null;
 
   const heldRow = db.prepare(
@@ -456,7 +457,7 @@ function deriveHeldReason(db: Database.Database, rigId: string, nodeId: string, 
   }
 }
 
-function getLatestError(db: Database.Database, rigId: string, nodeId: string): string | null {
+function getLatestError(db: Database.Database, rigId: RigId, nodeId: string): string | null {
   const row = db.prepare(
     "SELECT payload FROM events WHERE rig_id = ? AND node_id = ? AND type = 'node.startup_failed' ORDER BY seq DESC LIMIT 1"
   ).get(rigId, nodeId) as { payload: string } | undefined;
@@ -542,7 +543,7 @@ export function applicableVerdict(
  * Get the canonical node inventory for a rig.
  * Single source of truth consumed by CLI, UI, and MCP.
  */
-export function getNodeInventory(db: Database.Database, rigId: string): NodeInventoryEntry[] {
+export function getNodeInventory(db: Database.Database, rigId: RigId): NodeInventoryEntry[] {
   // Resolve the rig's latest usable snapshot once for the whole projection so per-node
   // recoverability checks share the same source of truth without N extra queries.
   const usableSnapshot = findLatestUsableSnapshot(db, rigId);
@@ -647,7 +648,7 @@ function runInventoryRowQuery(db: Database.Database, whereClause: string, orderC
 
 // Single-rig (WHERE n.rig_id=?) or ALL-rigs (no WHERE). Byte-identical SQL/order to
 // the prior inline read; existing single-rig callers are unchanged.
-function queryInventoryRows(db: Database.Database, rigId?: string): InventoryRow[] {
+function queryInventoryRows(db: Database.Database, rigId?: RigId): InventoryRow[] {
   return runInventoryRowQuery(
     db,
     rigId ? "WHERE n.rig_id = ?" : "",
@@ -871,7 +872,7 @@ export function getNodeInventoryForRigs(db: Database.Database, rigIds: ReadonlyS
  *  defensively. Migration 038 may not yet be applied in older test fixtures
  *  that bypass the canonical migration list, so a missing column returns
  *  null cleanly. */
-function readRigWorkspaceJson(db: Database.Database, rigId: string): WorkspaceSpec | null {
+function readRigWorkspaceJson(db: Database.Database, rigId: RigId): WorkspaceSpec | null {
   try {
     const row = db.prepare("SELECT workspace_json FROM rigs WHERE id = ?")
       .get(rigId) as { workspace_json: string | null } | undefined;
@@ -913,7 +914,7 @@ function readSavedStartupColumns(row: StartupContextRow):
  */
 export function getNodeDetail(
   db: Database.Database,
-  rigId: string,
+  rigId: RigId,
   logicalId: LogicalId,
   opts?: {
     adapters?: Record<string, RuntimeAdapter>;
@@ -1101,7 +1102,7 @@ export function getNodeDetail(
  */
 export function getNodeInventoryWithContext(
   db: Database.Database,
-  rigId: string,
+  rigId: RigId,
   contextUsageStore: ContextUsageStore,
   transcriptStore?: Pick<TranscriptStore, "getIngestHealth">,
 ): NodeInventoryEntry[] {
@@ -1147,7 +1148,7 @@ export function getNodeInventoryWithContext(
  */
 export function getNodeDetailWithContext(
   db: Database.Database,
-  rigId: string,
+  rigId: RigId,
   logicalId: LogicalId,
   contextUsageStore: ContextUsageStore,
   opts?: Parameters<typeof getNodeDetail>[3],

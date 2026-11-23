@@ -9,6 +9,7 @@ import { createTestApp } from "./helpers/test-app.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 
 const VALID_MANIFEST_YAML = `
@@ -1019,7 +1020,7 @@ requirements:
     writePkg(pkgDir, VALID_MANIFEST_YAML, { "skills/helper/SKILL.md": SKILL_CONTENT });
 
     // Emit a rig event first
-    setup.eventBus.emit({ type: "rig.created", rigId: "test-rig" });
+    setup.eventBus.emit({ type: "rig.created", rigId: mintRigId("test-rig") });
 
     // Trigger a package event
     await app.request("/api/packages/validate", {

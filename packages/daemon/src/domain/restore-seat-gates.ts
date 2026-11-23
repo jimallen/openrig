@@ -17,6 +17,7 @@ import type { SnapshotData } from "./types.js";
 import { RUNTIMES_WITHOUT_FRESH_START } from "./runtime-adapter.js";
 import { rigAdviceHandleIn } from "./rig-ref.js";
 import { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 
 /** pda L2a (design T29b): what a stop-for-decision tells the operator to do about a seat whose runtime has no fresh
  *  start, instead of a `--fresh` command that would then be refused. Its resume token is its binding (no secret), so
@@ -157,8 +158,8 @@ export interface SeatGateInputs {
  * this, so what they validate is what restore will do.
  */
 export function liveSeatGateInputs(
-  deps: { db: Database.Database; rigRepo: { getRig(rigId: string): { rig: { name: string }; nodes: Array<{ id: string; logicalId: LogicalId; podId?: string | null; runtime?: string | null; cwd?: string | null }> } | null } },
-  input: { rigId: string; fallbackRigName: string },
+  deps: { db: Database.Database; rigRepo: { getRig(rigId: RigId): { rig: { name: string }; nodes: Array<{ id: string; logicalId: LogicalId; podId?: string | null; runtime?: string | null; cwd?: string | null }> } | null } },
+  input: { rigId: RigId; fallbackRigName: string },
 ): (node: { id: string; logicalId: LogicalId }) => SeatGateInputs {
   return (node) => {
     const rig = deps.rigRepo.getRig(input.rigId);
@@ -178,8 +179,8 @@ export function liveSeatGateInputs(
  * rig and the continuity table exactly where restore does.
  */
 export function predictSeatStops(
-  deps: { db: Database.Database; rigRepo: { getRig(rigId: string): { rig: { name: string }; nodes: Array<{ id: string; logicalId: LogicalId; podId?: string | null; runtime?: string | null }> } | null } },
-  input: { rigId: string; data: SnapshotData; freshLogicalIds?: readonly LogicalId[]; startupFrom?: StartupFrom },
+  deps: { db: Database.Database; rigRepo: { getRig(rigId: RigId): { rig: { name: string }; nodes: Array<{ id: string; logicalId: LogicalId; podId?: string | null; runtime?: string | null }> } | null } },
+  input: { rigId: RigId; data: SnapshotData; freshLogicalIds?: readonly LogicalId[]; startupFrom?: StartupFrom },
 ): Map<LogicalId, SeatStop> {
   const stops = new Map<LogicalId, SeatStop>();
   const rig = deps.rigRepo.getRig(input.rigId);

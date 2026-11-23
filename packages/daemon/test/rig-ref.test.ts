@@ -9,6 +9,7 @@ import { dbRigLookup, rigAdviceHandle, rigAdviceHandleIn, seatRefRigs } from "..
 import { liveSeatGateInputs } from "../src/domain/restore-seat-gates.js";
 import { bundleInstallContext } from "../src/domain/bundle-install-context.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 describe("rig refs and the rig advice names (OF-135)", () => {
   let db: Database.Database;
@@ -17,7 +18,7 @@ describe("rig refs and the rig advice names (OF-135)", () => {
   afterEach(() => db.close());
 
   it.each(["repository", "database"] as const)("advice by %s: the name while it reaches this rig alone, else the id", (via) => {
-    const handle = (rigId: string, name: string) => via === "repository" ? rigAdviceHandle(rigRepo, rigId, name) : rigAdviceHandleIn(db, rigId, name);
+    const handle = (rigId: string, name: string) => via === "repository" ? rigAdviceHandle(rigRepo, mintRigId(rigId), name) : rigAdviceHandleIn(db, mintRigId(rigId), name);
     const solo = rigRepo.createRig("solo");
     expect(handle(solo.id, "solo")).toBe("solo");
 
@@ -40,7 +41,7 @@ describe("rig refs and the rig advice names (OF-135)", () => {
 
   it("advice gives the id when the rigs cannot be read", () => {
     const broken = { findRigById: () => { throw new Error("db gone"); }, findUnarchivedRigsByName: () => [] };
-    expect(rigAdviceHandle(broken, "rig-id-1", "solo")).toBe("rig-id-1");
+    expect(rigAdviceHandle(broken, mintRigId("rig-id-1"), "solo")).toBe("rig-id-1");
   });
 
   it("dbRigLookup reads ids across archived rigs and names among unarchived ones, as the repository does", () => {

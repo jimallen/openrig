@@ -17,6 +17,7 @@ import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const OLD = "dev-impl-old@team";
 const NEW = "dev-impl-new@team";
@@ -46,7 +47,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
 
   /** A seat whose OLDER row (created first) is live and whose newest row has the given status. */
   function seat(rig: { id: string }, logicalId: string, opts: { olderName?: string; newerName?: string; newerStatus?: string; olderOrigin?: "claimed" | "launched"; podId?: string } = {}) {
-    const node = rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "claude-code", cwd: "/" });
+    const node = rigRepo.addNode(mintRigId(rig.id), mintLogicalId(logicalId), { runtime: "claude-code", cwd: "/" });
     const older = sessionRegistry.registerSession(node.id, opts.olderName ?? OLD);
     sessionRegistry.updateStatus(older.id, "running");
     const newer = sessionRegistry.registerSession(node.id, opts.newerName ?? NEW);

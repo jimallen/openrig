@@ -25,6 +25,7 @@ import { GUARD_FLAG, GUARD_JSON } from "./helpers/claude-guard.js";
 
 // OF-250: the non-interruptive launch's one --settings now also carries the rig-body guard group.
 import { shellQuote } from "../src/adapters/shell-quote.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 const NI_JSON = JSON.stringify({ skipDangerousModePermissionPrompt: true, hooks: JSON.parse(GUARD_JSON).hooks });
 
 const roots: string[] = [];
@@ -251,23 +252,23 @@ edges: []
       expect(bindings).toHaveLength(2);
       expect(bindings.map(b => [b.nonInterruptive, b.launchPosture])).toEqual([[expected, "full_bypass"], [expected, "floor"]]);
       const rigId = (result as { ok: true; result: { rigId: string } }).result.rigId;
-      expect(setup.rigRepo.getRigNonInterruptive(rigId)).toBe(expected);
-      const exported = setup.rigSpecExporter.exportRig(rigId);
+      expect(setup.rigRepo.getRigNonInterruptive(mintRigId(rigId))).toBe(expected);
+      const exported = setup.rigSpecExporter.exportRig(mintRigId(rigId));
       if (expected) expect(exported).toMatchObject({ nonInterruptive: true });
       else expect(exported).not.toHaveProperty("nonInterruptive");
       const exportedYaml = RigSpecCodec.serialize(exported as import("../src/domain/types.js").RigSpec);
       if (expected) expect(exportedYaml).toContain("non_interruptive: true");
       else expect(exportedYaml).not.toContain("non_interruptive:");
       expect(nonInterruptiveArgs("claude-code", bindings[1]!)).toEqual([]);
-      const rig = setup.rigRepo.getRig(rigId)!;
+      const rig = setup.rigRepo.getRig(mintRigId(rigId))!;
       const node = rig.nodes.find(n => n.logicalId === "dev.impl")!;
-      const session = setup.sessionRegistry.getSessionsForRig(rigId).find(s => s.nodeId === node.id)!;
-      const replay = { rigId, nodeId: node.id, sessionId: session.id, binding: { ...bindings[0]!, nonInterruptive: false },
+      const session = setup.sessionRegistry.getSessionsForRig(mintRigId(rigId)).find(s => s.nodeId === node.id)!;
+      const replay = { rigId: mintRigId(rigId), nodeId: node.id, sessionId: session.id, binding: { ...bindings[0]!, nonInterruptive: false },
         adapter, plan: { runtime: "claude-code", cwd: existingRigRoot("work-fixture"), entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
         resolvedStartupFiles: [], startupActions: [], isRestore: true, resumeToken: "retained-history" };
       await setup.startupOrchestrator.startNode(replay);
       expect(bindings.at(-1)!.nonInterruptive).toBe(expected);
-      setup.rigRepo.setRigNonInterruptive(rigId, false);
+      setup.rigRepo.setRigNonInterruptive(mintRigId(rigId), false);
       await setup.startupOrchestrator.startNode({ ...replay, binding: { ...replay.binding, nonInterruptive: true } });
       expect(bindings.at(-1)!.nonInterruptive).toBe(false);
     } finally { db.close(); }

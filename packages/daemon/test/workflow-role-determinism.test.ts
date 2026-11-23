@@ -25,6 +25,7 @@ import { resolveDefaultOwner } from "../src/domain/workflow-projector.js";
 import { selectRoleSeat, type RoleSeatCandidateFacts } from "../src/domain/workflow-role-resolver.js";
 import type { WorkflowSpec } from "../src/domain/workflow-types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // OPR.0.4.6.FAC1 commit 4 — determinism + zero-regression + handover
 // pins (ARCH F1/F2; QA-3/QA-6; GUARD B1; planner2 §4.8). Tests only.
@@ -238,8 +239,8 @@ describe("FAC-1 C4: replay pins — zero role-resolution inventory reads on BOTH
   let sessionSeq = 0;
 
   function seedSeat(pod: string, member: string, opts: { role?: string; sessionStatus?: string }): string {
-    const podRec = podRepo.getPodByNamespace(rigAId, pod) ?? podRepo.createPod(rigAId, pod, pod);
-    const node = rigRepo.addNode(rigAId, mintLogicalId(`${pod}.${member}`), {
+    const podRec = podRepo.getPodByNamespace(mintRigId(rigAId), pod) ?? podRepo.createPod(mintRigId(rigAId), pod, pod);
+    const node = rigRepo.addNode(mintRigId(rigAId), mintLogicalId(`${pod}.${member}`), {
       role: opts.role,
       runtime: "claude-code",
       cwd: "/tmp",

@@ -19,6 +19,7 @@ import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fre
 import { listedRefusalRemedy } from "../src/domain/fresh-seat-restore-decision.js";
 import { readSnapshotStartupCopy, resolveFreshSeatStartup } from "../src/domain/seat-startup-source.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const SEAT = "dev.impl";
 const NOTE = "Newer snapshot snap-bad-new could not be read (saved data is not JSON) and was passed over; repair or remove it.";
@@ -28,7 +29,7 @@ afterEach(() => h.cleanup());
 const exists = (p: string) => fs.existsSync(p);
 const setCol = (nodeId: string, col: string, value: string) => h.db.prepare(`UPDATE node_startup_context SET ${col} = ? WHERE node_id = ?`).run(value, nodeId);
 const policyFresh = (nodeId: string) => h.db.prepare("UPDATE sessions SET restore_policy = 'checkpoint_only' WHERE node_id = ?").run(nodeId);
-const capture = (rigId: string, kind = "manual") => h.snapshotCapture.captureSnapshot(rigId, kind).id;
+const capture = (rigId: string, kind = "manual") => h.snapshotCapture.captureSnapshot(mintRigId(rigId), kind).id;
 /** A snapshot newer than every other one whose data is not JSON (a truncated save). */
 const damagedNewer = (rigId: string) => h.db.prepare("INSERT INTO snapshots (id, rig_id, kind, status, data, created_at) VALUES ('snap-bad-new', ?, 'auto-periodic', 'active', '{not json', datetime('now', '+1 day'))").run(rigId);
 
@@ -39,7 +40,7 @@ describe("a named snapshot that cannot be used: the refusal offers the newest us
     const s0 = capture(seat.rigId);
     damagedNewer(seat.rigId);
 
-    const refused = readSnapshotStartupCopy(h.db, { rigId: seat.rigId, logicalId: mintLogicalId(SEAT), runtime: "claude-code", cwd: h.workdir }, "no-such-snapshot");
+    const refused = readSnapshotStartupCopy(h.db, { rigId: mintRigId(seat.rigId), logicalId: mintLogicalId(SEAT), runtime: "claude-code", cwd: h.workdir }, "no-such-snapshot");
 
     expect(refused.ok).toBe(false);
     if (refused.ok) return;
@@ -52,7 +53,7 @@ describe("a named snapshot that cannot be used: the refusal offers the newest us
     const seat = await h.launchRig({ record: false });
     capture(seat.rigId);
 
-    const refused = readSnapshotStartupCopy(h.db, { rigId: seat.rigId, logicalId: mintLogicalId(SEAT), runtime: "claude-code", cwd: h.workdir }, "no-such-snapshot");
+    const refused = readSnapshotStartupCopy(h.db, { rigId: mintRigId(seat.rigId), logicalId: mintLogicalId(SEAT), runtime: "claude-code", cwd: h.workdir }, "no-such-snapshot");
 
     expect(!refused.ok && refused.guidance).not.toContain("could not be read");
   });
@@ -68,7 +69,7 @@ describe("listed remedy: listedRefusalRemedy (restore-check)", () => {
     const snapshot = h.snapshotRepo.getSnapshot(s0)!.data;
     return { s0, remedy: listedRefusalRemedy(
       { db: h.db, rigRepo: h.rigRepo, runtimeAdapters: { "claude-code": h.adapter } },
-      { rigId: seat.rigId, logicalId: mintLogicalId(SEAT), snapshot, freshLogicalIds: [mintLogicalId(SEAT)], startupFrom: "stored", exists },
+      { rigId: mintRigId(seat.rigId), logicalId: mintLogicalId(SEAT), snapshot, freshLogicalIds: [mintLogicalId(SEAT)], startupFrom: "stored", exists },
     ) };
   }
 
@@ -96,7 +97,7 @@ describe("malformed stored context: resolveFreshSeatStartup guidance", () => {
     if (withDamaged) damagedNewer(seat.rigId);
     const result = await resolveFreshSeatStartup(
       { db: h.db, rigRepo: h.rigRepo, specReader: null, runtimeAdapters: { "claude-code": h.adapter } },
-      { rigId: seat.rigId, nodeId: seat.nodeId, logicalId: mintLogicalId(SEAT), runtime: "claude-code", cwd: h.workdir, sessionName: seat.sessionName, startupFrom: "stored", refusalGuidance: "" },
+      { rigId: mintRigId(seat.rigId), nodeId: seat.nodeId, logicalId: mintLogicalId(SEAT), runtime: "claude-code", cwd: h.workdir, sessionName: seat.sessionName, startupFrom: "stored", refusalGuidance: "" },
     );
     return { s0, result };
   }

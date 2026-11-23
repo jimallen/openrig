@@ -14,11 +14,12 @@ import {
 } from "../src/domain/model-divergence/model-divergence-monitor.js";
 import { SPEC_VALIDATION_CAPABILITIES } from "../src/domain/rigspec-schema.js";
 import { ProcessCensus } from "../src/domain/process-census.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const SEAT: PinnedSeat = {
   nodeId: "n1",
   sessionName: "dev-impl@r",
-  rigId: "rig-1",
+  rigId: mintRigId("rig-1"),
   rigName: "r",
   runtime: "codex",
   pinnedModel: "gpt-5.1-codex-mini",

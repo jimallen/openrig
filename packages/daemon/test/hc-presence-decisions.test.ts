@@ -18,6 +18,7 @@ import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { HcClient } from "../src/adapters/hc-client.js";
 import { TmuxAdapter, type SessionProbe, type TmuxPane } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 function refuse(): never { throw new Error("stand-in: no exec"); }
 
@@ -74,7 +75,7 @@ describe("SessionReconciler.reconcileSession (rig reconcile-session)", () => {
     return { rigId: rig.id, nodeId: node.id };
   }
   const reconcile = (host: TmuxAdapter, rigId: string) => new SessionReconciler({ db, rigRepo, sessionRegistry: registry, eventBus: new EventBus(db), tmuxAdapter: host })
-    .reconcileSession({ sessionName: "dev-impl@hc-rig", rigId, logicalId: mintLogicalId("dev.impl") });
+    .reconcileSession({ sessionName: "dev-impl@hc-rig", rigId: mintRigId(rigId), logicalId: mintLogicalId("dev.impl") });
   const rowCount = (table: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
 
   it("a core that does not answer is not 'No live tmux session': the refusal says so and nothing is written", async () => {

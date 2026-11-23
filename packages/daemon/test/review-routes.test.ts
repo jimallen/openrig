@@ -32,6 +32,7 @@ import {
   writeProofArtifact,
   type FixtureWorkspace,
 } from "./review-fixtures.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const NOW = "2026-07-04T12:00:00.000Z";
 
@@ -438,7 +439,7 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
     const eventBus = new EventBus(db);
     eventBus.emit({
       type: "agent.activity",
-      rigId: "rig-1",
+      rigId: mintRigId("rig-1"),
       nodeId: "node-1",
       sessionName: "driver@r",
       runtime: "codex",

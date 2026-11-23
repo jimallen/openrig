@@ -9,6 +9,7 @@ import type { SnapshotRepository } from "./snapshot-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { ResumeMetadataRefresher } from "./resume-metadata-refresher.js";
 import type { ProcessCensus } from "./process-census.js";
+import { RigId } from "./rig-id.js";
 
 export interface PeriodicSnapshotSchedulerDeps {
   db: Database.Database;
@@ -115,7 +116,7 @@ export class PeriodicSnapshotScheduler {
     }
   }
 
-  private getRunningNonArchivedRigs(): string[] {
+  private getRunningNonArchivedRigs(): RigId[] {
     // Latest-session-per-node semantics: a node is running only when its
     // NEWEST session (by created_at DESC, id DESC) has status='running'.
     // Mirrors ps-projection.ts:116-118. An older running + newer exited
@@ -126,7 +127,7 @@ export class PeriodicSnapshotScheduler {
        WHERE r.archived_at IS NULL
          AND (SELECT s.status FROM sessions s WHERE s.node_id = n.id
               ORDER BY s.created_at DESC, s.id DESC LIMIT 1) = 'running'`
-    ).all() as Array<{ id: string }>;
+    ).all() as Array<{ id: RigId }>;
     return rows.map((r) => r.id);
   }
 }

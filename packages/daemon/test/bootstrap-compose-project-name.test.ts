@@ -5,6 +5,7 @@ import { deriveComposeProjectName } from "../src/domain/compose-project-name.js"
 import { createFullTestDb } from "./helpers/test-app.js";
 import { ServiceOrchestrator } from "../src/domain/service-orchestrator.js";
 import { ComposeServicesAdapter } from "../src/adapters/compose-services-adapter.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 type PrelaunchHook = (rigId: string, replacedRigIds?: readonly string[]) => Promise<{ ok: boolean; code?: string; message?: string }>;
 type ServiceHookAccess = {
@@ -30,7 +31,7 @@ describe("bootstrap Compose project identity", () => {
         db, rigRepo, serviceOrchestrator, bootstrapRepo: dbHandle,
         runtimeVerifier: dbHandle, installExecutor: dbHandle, packageInstallService: dbHandle,
       } as ConstructorParameters<typeof BootstrapOrchestrator>[0]);
-      const store = (id: string, projectName: string) => rigRepo.setServicesRecord(id, {
+      const store = (id: string, projectName: string) => rigRepo.setServicesRecord(mintRigId(id), {
         kind: "compose", specJson: JSON.stringify({ kind: "compose", composeFile: "compose.yaml", projectName }),
         rigRoot: process.cwd(), composeFile: "compose.yaml", projectName,
       });

@@ -250,6 +250,7 @@ import {
 } from "./openrig-compat.js";
 import type { QitemId } from "./domain/qitem-id.js";
 import type { LogicalId } from "./domain/logical-id.js";
+import type { RigId } from "./domain/rig-id.js";
 
 interface DaemonOptions {
   dbPath?: string;
@@ -1811,7 +1812,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         exec: execDep,
         // Seats on their own Claude config home keep their conversations under <home>/projects.
         seatClaudeProjectsRoots: () => seatClaudeHomes.seatProjectsRoots(),
-        chatSearchFn: (rigId: string, pattern: string) =>
+        chatSearchFn: (rigId: RigId, pattern: string) =>
           chatRepoForAsk.searchChat(rigId, pattern).map((m) => ({
             sender: m.sender,
             body: m.body,
@@ -2806,7 +2807,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
                      ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS sessionName
               FROM nodes n JOIN rigs r ON r.id = n.rig_id
              WHERE n.model IS NOT NULL AND n.model <> ''
-          `).all() as Array<{ nodeId: string; rigId: string; rigName: string; runtime: string | null; pinnedModel: string; sessionName: string | null }>;
+          `).all() as Array<{ nodeId: string; rigId: RigId; rigName: string; runtime: string | null; pinnedModel: string; sessionName: string | null }>;
           return rows
             .filter((row): row is typeof row & { sessionName: string } => row.sessionName !== null)
             .map((row) => ({ ...row, generation: sessionRegistry.currentOccupantGenerationForSession(row.sessionName) }));

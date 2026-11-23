@@ -7,6 +7,7 @@ import { BYTES_PER_GB, type SimulatorEraseReason } from "./simulator-lifecycle.j
 import { rigChiefOfStaff, type TopologyDb } from "./rig-chief-of-staff.js";
 import type { QueueCreateInput } from "./queue-repository.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
+import type { RigId } from "./rig-id.js";
 
 /** The daemon's own author for system-origin queue items (as the returned-message items use). */
 export const SIMULATOR_NOTICE_SOURCE = "daemon@kernel";
@@ -15,7 +16,7 @@ export interface ErasedDevice { seat: string; udid: string; name: string; sizeBy
 
 /** What one erase run did for one rig. */
 export interface SimulatorErasedNotice {
-  rigId: string;
+  rigId: RigId;
   reason: SimulatorEraseReason;
   capBytes?: number;
   /** ISO time of the run. */

@@ -28,6 +28,7 @@ import type { RuntimeAdapter, NodeBinding } from "../src/domain/runtime-adapter.
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { SnapshotData, StartupAction } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const withholding = (over: Partial<RuntimeAdapter> = {}): RuntimeAdapter => ({
   runtime: "pda",
@@ -113,7 +114,7 @@ describe("A4: --fresh is refused at the one shared fresh decision", () => {
     const specReader = { readSeatStartupFromSpec: vi.fn(async () => ({ kind: "unrecorded" as const })) };
     const fullDb = createFullTestDb(); // in memory; the stored-context read of the control row needs real tables
     const deps = (adapter: RuntimeAdapter) => ({ db: fullDb, rigRepo: { getRigSpecSource: () => "/spec" }, specReader: specReader as never, runtimeAdapters: { pda: adapter } });
-    const input = { rigId: "r", nodeId: "n", logicalId: mintLogicalId("dev.research"), runtime: "pda", cwd: ".", sessionName: "s", startupFrom: "spec" as const, refusalGuidance: "g" };
+    const input = { rigId: mintRigId("r"), nodeId: "n", logicalId: mintLogicalId("dev.research"), runtime: "pda", cwd: ".", sessionName: "s", startupFrom: "spec" as const, refusalGuidance: "g" };
     const refused = await resolveFreshSeatStartup(deps(withholding()), input);
     expect(refused).toMatchObject({ ok: false, code: "fresh_start_unsupported" });
     expect(JSON.stringify(refused)).not.toContain("--fresh");
@@ -126,10 +127,10 @@ describe("A4: --fresh is refused at the one shared fresh decision", () => {
     const rig = { rig: { name: "team" }, nodes: [{ id: "n1", logicalId: mintLogicalId("dev.research"), podId: "p", runtime: "pda", cwd: "." }] };
     const deps = { db: {} as never, rigRepo: { getRig: () => rig, getRigSpecSource: () => "/spec" }, specReader: null, runtimeAdapters: { pda: withholding() } };
     const restoreSays = await decideListedFreshSeat(deps, {
-      rigId: "r", nodeId: "n1", logicalId: mintLogicalId("dev.research"), rigName: "team", runtime: "pda", cwd: ".", sessionName: "dev-research@team",
+      rigId: mintRigId("r"), nodeId: "n1", logicalId: mintLogicalId("dev.research"), rigName: "team", runtime: "pda", cwd: ".", sessionName: "dev-research@team",
       startupFrom: "spec", snapshotCopy: null, exists: () => true,
     });
-    const predicted = await predictListedSeatRefusals(deps, { rigId: "r", freshLogicalIds: [mintLogicalId("dev.research")], startupFrom: "spec", snapshot: null, exists: () => true });
+    const predicted = await predictListedSeatRefusals(deps, { rigId: mintRigId("r"), freshLogicalIds: [mintLogicalId("dev.research")], startupFrom: "spec", snapshot: null, exists: () => true });
     expect(restoreSays.refusal).toContain("has no fresh start");
     expect(predicted.get(mintLogicalId("dev.research"))).toBe(restoreSays.refusal);
   });

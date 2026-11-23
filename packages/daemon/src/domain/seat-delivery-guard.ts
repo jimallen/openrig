@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type Database from "better-sqlite3";
 import { registeredPaneSql } from "./binding-pane.js";
+import type { RigId } from "./rig-id.js";
 
 /** A binding is captured before waiting. Never rebind an old operation to a new occupant. */
 export interface GuardTarget {
@@ -330,7 +331,7 @@ export function resolveGuardTarget(db: Database.Database, name: string): GuardTa
       OR (b.tmux_session IS NULL AND replace(n.logical_id,'.','-') || '@' || r.name=?)
     ORDER BY (CASE WHEN b.tmux_session = ? AND s.id IS NOT NULL THEN 0 ELSE 1 END),
              (b.tmux_session IS NOT NULL) DESC, r.created_at DESC`)
-    .all(name, name, name, name, name, name) as Array<GuardTarget & { rigId: string; liveSessionId: string | null; archivedAt: string | null }>;
+    .all(name, name, name, name, name, name) as Array<GuardTarget & { rigId: RigId; liveSessionId: string | null; archivedAt: string | null }>;
   const strip = (row: (typeof rows)[number]): GuardTarget => {
     const { archivedAt: _archivedAt, liveSessionId: _liveSessionId, rigId: _rigId, ...target } = row;
     return target;

@@ -12,6 +12,7 @@ import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { getNodeInventory } from "../src/domain/node-inventory.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 describe("SeatAttentionReconciler", () => {
   let db: Database.Database;
@@ -45,7 +46,7 @@ describe("SeatAttentionReconciler", () => {
     const eventAt = opts?.eventAt ?? (opts?.stale ? new Date(now.getTime() - 10 * 60 * 1000).toISOString() : now.toISOString());
     eventBus.emit({
       type: "agent.activity",
-      rigId,
+      rigId: mintRigId(rigId),
       nodeId,
       sessionName,
       runtime: "claude-code",

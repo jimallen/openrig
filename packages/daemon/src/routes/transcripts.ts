@@ -7,13 +7,14 @@ import type { TranscriptIngestHealth, TranscriptStore } from "../domain/transcri
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import { startTmuxTranscriptCapture } from "../domain/transcript-capture.js";
 import { isTerminalAttachment } from "../domain/binding-pane.js";
+import type { RigId } from "../domain/rig-id.js";
 
 interface SessionRow {
   node_id: string;
 }
 
 interface NodeRow {
-  rig_id: string;
+  rig_id: RigId;
   runtime: string | null;
 }
 

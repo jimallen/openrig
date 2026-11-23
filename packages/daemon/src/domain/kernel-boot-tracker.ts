@@ -24,6 +24,7 @@ import type { SessionRegistry } from "./session-registry.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { BootstrapResult } from "./bootstrap-orchestrator.js";
 import type { Session } from "./types.js";
+import type { RigId } from "./rig-id.js";
 
 export type KernelState =
   | "skipped"           // OPENRIG_NO_KERNEL=1 / VITEST auto-skip / kernel already managed
@@ -253,7 +254,7 @@ export class KernelBootTracker {
 
   /** A relaunch or `rig seat continue` adds a session row for the same node, so only each node's
    *  newest row is the seat's current startup status. */
-  private latestSessionByNode(rigId: string): Map<string, Session> {
+  private latestSessionByNode(rigId: RigId): Map<string, Session> {
     const latestByNode = new Map<string, Session>();
     for (const s of this.deps.sessionRegistry.getSessionsForRig(rigId)) {
       const prior = latestByNode.get(s.nodeId);

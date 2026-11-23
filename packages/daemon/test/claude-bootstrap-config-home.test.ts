@@ -16,6 +16,7 @@ import type { EventBus } from "../src/domain/event-bus.js";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => { for (const close of cleanup.splice(0).reverse()) close(); });
@@ -141,7 +142,7 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
     const orchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db: f.db, sessionRegistry: registry, eventBus, tmuxAdapter: f.tmux });
     const binding = { ...f.binding };
     delete (binding as Partial<NodeBinding>).cwd;
-    const result = await orchestrator.startNode({ rigId: "rig", nodeId: "node", sessionId: "session",
+    const result = await orchestrator.startNode({ rigId: mintRigId("rig"), nodeId: "node", sessionId: "session",
       binding, adapter: f.adapter,
       plan: { runtime: "claude-code", cwd: f.cwd, entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
       resolvedStartupFiles: [], startupActions: [], isRestore: false });
@@ -181,7 +182,7 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
     f.adapter.checkReady = async () => ({ ready: true });
     const launchSpy = vi.spyOn(f.adapter, "launchHarness");
     const orchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db: f.db, sessionRegistry: registry, eventBus, tmuxAdapter: f.tmux });
-    const result = await orchestrator.startNode({ rigId: "rig", nodeId: "node", sessionId: "session",
+    const result = await orchestrator.startNode({ rigId: mintRigId("rig"), nodeId: "node", sessionId: "session",
       binding: f.binding, adapter: f.adapter,
       plan: { runtime: "claude-code", cwd: f.cwd, entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
       resolvedStartupFiles: [], startupActions: [], isRestore: false });

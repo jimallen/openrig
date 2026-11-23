@@ -16,6 +16,7 @@ import type { RuntimeAdapter } from "./runtime-adapter.js";
 import type { NodeStartupSnapshot, SnapshotData } from "./types.js";
 import { rigAdviceHandleIn } from "./rig-ref.js";
 import { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 
 /** A fresh seat's chosen startup policy in the shape restore replays (the snapshot's startup-context shape). */
 export function asReplayContext(context: FreshStartupContext): NodeStartupSnapshot {
@@ -43,8 +44,8 @@ type LiveRig = { rig: { name: string }; nodes: Array<{ id: string; logicalId: Lo
  * `selectedCopy`: the restored snapshot's copy of this seat's context.
  */
 export function startupToValidateForSeat(
-  deps: { db: Database.Database; rigRepo: { getRig(rigId: string): LiveRig | null; getRigSpecSource(rigId: string): string | null }; specReader?: SeatStartupSpecReader | null },
-  input: { rigId: string; logicalId: LogicalId; adapters: Record<string, RuntimeAdapter | undefined> | undefined; freshLogicalIds?: LogicalId[]; startupFrom?: StartupFrom; selectedCopy?: NodeStartupSnapshot | null },
+  deps: { db: Database.Database; rigRepo: { getRig(rigId: RigId): LiveRig | null; getRigSpecSource(rigId: RigId): string | null }; specReader?: SeatStartupSpecReader | null },
+  input: { rigId: RigId; logicalId: LogicalId; adapters: Record<string, RuntimeAdapter | undefined> | undefined; freshLogicalIds?: LogicalId[]; startupFrom?: StartupFrom; selectedCopy?: NodeStartupSnapshot | null },
 ): FreshSeatStartupOverride {
   const rig = deps.rigRepo.getRig(input.rigId);
   const live = rig?.nodes.find((candidate) => candidate.logicalId === input.logicalId);
@@ -85,13 +86,13 @@ export function startupToValidateForSeat(
 
 export interface ListedSeatDecisionDeps {
   db: Database.Database;
-  rigRepo: { getRigSpecSource(rigId: string): string | null };
+  rigRepo: { getRigSpecSource(rigId: RigId): string | null };
   specReader: SeatStartupSpecReader | null;
   runtimeAdapters: Record<string, RuntimeAdapter | undefined>;
 }
 
 export interface ListedSeatDecisionInput {
-  rigId: string;
+  rigId: RigId;
   nodeId: string;
   logicalId: LogicalId;
   rigName: string;
@@ -186,8 +187,8 @@ export async function decideListedFreshSeat(deps: ListedSeatDecisionDeps, input:
  *  - otherwise say that leaving it out does not help, and that the listed restore still restores the other seats.
  */
 export function listedRefusalRemedy(
-  deps: { db: Database.Database; rigRepo: { getRig(rigId: string): LiveRig | null; getRigSpecSource(rigId: string): string | null }; runtimeAdapters: Record<string, RuntimeAdapter | undefined> },
-  input: { rigId: string; logicalId: LogicalId; snapshot: SnapshotData | null; freshLogicalIds: LogicalId[]; startupFrom: StartupFrom; exists: (path: string) => boolean },
+  deps: { db: Database.Database; rigRepo: { getRig(rigId: RigId): LiveRig | null; getRigSpecSource(rigId: RigId): string | null }; runtimeAdapters: Record<string, RuntimeAdapter | undefined> },
+  input: { rigId: RigId; logicalId: LogicalId; snapshot: SnapshotData | null; freshLogicalIds: LogicalId[]; startupFrom: StartupFrom; exists: (path: string) => boolean },
 ): string {
   const quote = (value: string) => `'${value.replace(/'/g, `'"'"'`)}'`;
   const rig = deps.rigRepo.getRig(input.rigId);
@@ -230,8 +231,8 @@ export function listedRefusalRemedy(
  * decides nothing there, and neither does this.
  */
 export async function predictListedSeatRefusals(
-  deps: ListedSeatDecisionDeps & { rigRepo: ListedSeatDecisionDeps["rigRepo"] & { getRig(rigId: string): LiveRig | null } },
-  input: { rigId: string; freshLogicalIds: LogicalId[]; startupFrom: StartupFrom; snapshot: SnapshotData | null; exists: (path: string) => boolean },
+  deps: ListedSeatDecisionDeps & { rigRepo: ListedSeatDecisionDeps["rigRepo"] & { getRig(rigId: RigId): LiveRig | null } },
+  input: { rigId: RigId; freshLogicalIds: LogicalId[]; startupFrom: StartupFrom; snapshot: SnapshotData | null; exists: (path: string) => boolean },
 ): Promise<Map<LogicalId, string>> {
   const refusals = new Map<LogicalId, string>();
   const rig = deps.rigRepo.getRig(input.rigId);

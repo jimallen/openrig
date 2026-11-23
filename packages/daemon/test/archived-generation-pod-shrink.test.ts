@@ -14,6 +14,7 @@ import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const RIG = "first-project";
 const SEAT = `crew-lead@${RIG}`;
@@ -56,7 +57,7 @@ describe("#141 shrinking an archived generation's pod vs the live replacement's 
     });
     // The P1 shape: the stopped generation was archived and the replacement re-created the same seat.
     stale = generation("exited");
-    rigRepo.archiveRig(stale.rigId);
+    rigRepo.archiveRig(mintRigId(stale.rigId));
     live = generation("running");
     // A running seat elsewhere that can take explicitly rerouted work.
     const ops = rigRepo.createRig("ops-rig");
@@ -68,7 +69,7 @@ describe("#141 shrinking an archived generation's pod vs the live replacement's 
   it("shrinking the archived pod is not blocked by the replacement's open work and keeps its session", async () => {
     const work = await openWork();
 
-    const result = await lifecycle.shrinkPod(stale.rigId, stale.podId);
+    const result = await lifecycle.shrinkPod(mintRigId(stale.rigId), stale.podId);
 
     expect(result).toMatchObject({ ok: true, status: "ok", sessionsKilled: 0, reroutedQitemIds: [] });
     expect(result.ok && result.nodes[0]).toMatchObject({ status: "removed", sessionKeptFor: `crew.lead@${RIG}` });
@@ -80,7 +81,7 @@ describe("#141 shrinking an archived generation's pod vs the live replacement's 
   it("with --fallback, the replacement's open work does not move", async () => {
     const work = await openWork();
 
-    const result = await lifecycle.shrinkPod(stale.rigId, stale.podId, { fallbackDestination: FALLBACK });
+    const result = await lifecycle.shrinkPod(mintRigId(stale.rigId), stale.podId, { fallbackDestination: FALLBACK });
 
     expect(result).toMatchObject({ ok: true, status: "ok", reroutedQitemIds: [] });
     expect(queueRepo.getById(work.qitemId)).toMatchObject({ destinationSession: SEAT, state: "pending" });
@@ -91,7 +92,7 @@ describe("#141 shrinking an archived generation's pod vs the live replacement's 
   it("control: shrinking the live pod still refuses its own open work without --fallback", async () => {
     const work = await openWork();
 
-    const result = await lifecycle.shrinkPod(live.rigId, live.podId);
+    const result = await lifecycle.shrinkPod(mintRigId(live.rigId), live.podId);
 
     expect(result).toMatchObject({ ok: false, code: "active_qitems", activeQitemIds: [work.qitemId] });
     expect(queueRepo.getById(work.qitemId)).toMatchObject({ destinationSession: SEAT, state: "pending" });
@@ -101,7 +102,7 @@ describe("#141 shrinking an archived generation's pod vs the live replacement's 
   it("control: shrinking the live pod with --fallback reroutes its own work and kills its session once", async () => {
     const work = await openWork();
 
-    const result = await lifecycle.shrinkPod(live.rigId, live.podId, { fallbackDestination: FALLBACK });
+    const result = await lifecycle.shrinkPod(mintRigId(live.rigId), live.podId, { fallbackDestination: FALLBACK });
 
     expect(result).toMatchObject({ ok: true, status: "ok", sessionsKilled: 1, reroutedQitemIds: [work.qitemId] });
     expect(queueRepo.getById(work.qitemId)).toMatchObject({ destinationSession: FALLBACK });
@@ -148,12 +149,12 @@ describe("#141 shrink target members sharing a session name", () => {
   afterEach(() => db.close());
 
   const openWork = () => queueRepo.create({ sourceSession: FALLBACK, destinationSession: SHARED, body: "target's work" });
-  const membersLeft = () => rigRepo.getRig(target.rigId)!.nodes.length;
+  const membersLeft = () => rigRepo.getRig(mintRigId(target.rigId))!.nodes.length;
 
   it("without --fallback the shrink refuses up front; every member and the work stay", async () => {
     const work = await openWork();
 
-    const result = await lifecycle.shrinkPod(target.rigId, target.podId);
+    const result = await lifecycle.shrinkPod(mintRigId(target.rigId), target.podId);
 
     expect(result).toMatchObject({ ok: false, code: "active_qitems", activeQitemIds: [work.qitemId] });
     expect(membersLeft()).toBe(2);
@@ -164,7 +165,7 @@ describe("#141 shrink target members sharing a session name", () => {
   it("with --fallback the work is rerouted once and the shrink completes", async () => {
     const work = await openWork();
 
-    const result = await lifecycle.shrinkPod(target.rigId, target.podId, { fallbackDestination: FALLBACK });
+    const result = await lifecycle.shrinkPod(mintRigId(target.rigId), target.podId, { fallbackDestination: FALLBACK });
 
     expect(result).toMatchObject({ ok: true, status: "ok", reroutedQitemIds: [work.qitemId] });
     expect(membersLeft()).toBe(0);
@@ -179,7 +180,7 @@ describe("#141 shrink target members sharing a session name", () => {
     else sessionRegistry.updateStatus(sessionRegistry.registerSession(other.id, SHARED).id, "running");
     const work = await openWork();
 
-    const result = await lifecycle.shrinkPod(target.rigId, target.podId);
+    const result = await lifecycle.shrinkPod(mintRigId(target.rigId), target.podId);
 
     expect(result).toMatchObject({ ok: true, status: "ok", sessionsKilled: 0, reroutedQitemIds: [] });
     expect(queueRepo.getById(work.qitemId)).toMatchObject({ destinationSession: SHARED, state: "pending" });

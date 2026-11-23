@@ -11,6 +11,7 @@ import { buildRestorePlanPreview, collectPreviewSessionRows } from "../src/domai
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { assessCurrentStateRehydrateEligibility } from "../src/domain/rehydrate-eligibility.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 type Row = "running" | "detached" | "exited" | "exited*" | "superseded";
 
@@ -46,8 +47,8 @@ describe("seats whose occupant of record has ended: every reader of the current 
   }
 
   const planOf = (rigId: string) => {
-    const rig = setup.rigRepo.getRig(rigId)!;
-    return buildRestorePlanPreview(rig, null, collectPreviewSessionRows(db, rig, null), undefined, Date.now(), readFreshOccupantRelations(db, rigId)).nodes.find((n) => n.logicalId === "seat")!;
+    const rig = setup.rigRepo.getRig(mintRigId(rigId))!;
+    return buildRestorePlanPreview(rig, null, collectPreviewSessionRows(db, rig, null), undefined, Date.now(), readFreshOccupantRelations(db, mintRigId(rigId))).nodes.find((n) => n.logicalId === "seat")!;
   };
 
   // Shapes whose occupant of record ended: no live occupant, history holds a token.

@@ -148,6 +148,7 @@ import { seatRoutes } from "./routes/seat.js";
 import { createRouteTimingMiddleware } from "./domain/route-timing-recorder.js";
 import { installNativeNonceRedaction } from "./middleware/native-nonce-redaction.js";
 import { browserBoundary, type BrowserBoundaryOptions } from "./middleware/browser-boundary.js";
+import type { RigId } from "./domain/rig-id.js";
 
 export interface AppDeps {
   proofSourceWatch?: import("./domain/proof/source-watch.js").ProofSourceWatch;
@@ -553,7 +554,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("gatewaySubsystem" as never, deps.gatewaySubsystem);
     c.set(
       "nodeInventoryFn" as never,
-      (rigId: string) => getNodeInventory(deps.rigRepo.db, rigId),
+      (rigId: RigId) => getNodeInventory(deps.rigRepo.db, rigId),
     );
     c.set("snapshotCapture" as never, deps.snapshotCapture);
     c.set("snapshotRepo" as never, deps.snapshotRepo);

@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import { createHash } from "node:crypto";
 import type { RigEvent, PersistedEvent } from "./types.js";
+import type { RigId } from "./rig-id.js";
 
 type Subscriber = (event: PersistedEvent) => void;
 
@@ -68,7 +69,7 @@ export class EventBus {
    * legacy single-event callers retain their explicit post-commit notify.
    */
   persistWithinTransaction(event: RigEvent): NotifyToken {
-    const rigId = "rigId" in event ? (event as { rigId: string }).rigId : null;
+    const rigId = "rigId" in event ? (event as { rigId: RigId }).rigId : null;
     const nodeId = "nodeId" in event ? event.nodeId : null;
 
     const result = this.db
@@ -193,7 +194,7 @@ export class EventBus {
     };
   }
 
-  replaySince(seq: number, rigId: string): PersistedEvent[] {
+  replaySince(seq: number, rigId: RigId): PersistedEvent[] {
     const rows = this.db
       .prepare(
         "SELECT seq, rig_id, node_id, type, payload, created_at FROM events WHERE rig_id = ? AND seq > ? ORDER BY seq"
@@ -305,7 +306,7 @@ export class EventBus {
 
 interface EventRow {
   seq: number;
-  rig_id: string | null;
+  rig_id: RigId | null;
   node_id: string | null;
   type: string;
   payload: string;

@@ -9,6 +9,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { ProviderServiceImpl } from "../src/domain/provider/provider-service-impl.js";
 import { collectReactiveEventSignals } from "../src/domain/provider/reactive-tap.js";
 import type { AgentActivity } from "../src/domain/types.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const NOW = "2026-08-04T12:00:00.000Z";
 const EVENT_AT = "2026-08-04T11:59:00.000Z";
@@ -85,7 +86,7 @@ function fixture(options: FixtureOptions = {}): Fixture {
   // startup also supplies this singleton, preventing the C3-style "test-only injection" false green.
   const serviceDeps = {
     db,
-    listRigs: () => [{ id: "rig-1" }],
+    listRigs: () => [{ id: mintRigId("rig-1") }],
     env: { CODEX_HOME: codexHome } as NodeJS.ProcessEnv,
     now: () => now,
     agentActivityStore: store,
@@ -109,7 +110,7 @@ function recordToken(fx: Fixture, token: string, source: "rawSubtype" | "rawEven
 function emitActivity(fx: Fixture, activity: AgentActivity): void {
   fx.bus.emit({
     type: "agent.activity",
-    rigId: fx.rigId,
+    rigId: mintRigId(fx.rigId),
     nodeId: fx.nodeId,
     sessionName: fx.sessionName,
     runtime: "codex",
@@ -452,7 +453,7 @@ describe("Slice-04 C4 correction — public-altitude eligibility gate + producer
     const warnings: string[] = [];
     const service = new ProviderServiceImpl({
       db,
-      listRigs: () => [{ id: "rig-1" }],
+      listRigs: () => [{ id: mintRigId("rig-1") }],
       env: { CODEX_HOME: codexHome } as NodeJS.ProcessEnv,
       now: () => options.now ?? NOW,
       agentActivityStore: testApp.agentActivityStore,

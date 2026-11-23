@@ -7,6 +7,7 @@ import type { SessionRegistry } from "../domain/session-registry.js";
 import type { ResumeMetadataRefresher } from "../domain/resume-metadata-refresher.js";
 import type { RigRepository } from "../domain/rig-repository.js";
 import { deriveRestoreAttemptReceipt } from "../domain/restore-attempt-receipt.js";
+import { rigId as mintRigId } from "../domain/rig-id.js";
 
 export const snapshotsRoutes = new Hono();
 export const restoreRoutes = new Hono();
@@ -25,7 +26,7 @@ function getDeps(c: { get: (key: string) => unknown }) {
 
 // POST /api/rigs/:rigId/snapshots
 snapshotsRoutes.post("/", async (c) => {
-  const rigId = c.req.param("rigId")!;
+  const rigId = mintRigId(c.req.param("rigId")!);
   const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
   const kind = typeof body["kind"] === "string" ? body["kind"] : "manual";
   const { snapshotCapture, resumeMetadataRefresher, sessionRegistry, rigRepo } = getDeps(c);
@@ -75,7 +76,7 @@ snapshotsRoutes.post("/", async (c) => {
 
 // GET /api/rigs/:rigId/restore/status/:attemptId — derived, read-only receipt.
 restoreRoutes.get("/status/:attemptId", (c) => {
-  const rigId = c.req.param("rigId")!;
+  const rigId = mintRigId(c.req.param("rigId")!);
   const attemptId = Number(c.req.param("attemptId"));
   if (!Number.isSafeInteger(attemptId) || attemptId < 1) {
     return c.json({ error: "attemptId must be a positive integer", code: "invalid_attempt_id" }, 400);
@@ -93,14 +94,14 @@ restoreRoutes.get("/status/:attemptId", (c) => {
 
 // GET /api/rigs/:rigId/snapshots
 snapshotsRoutes.get("/", (c) => {
-  const rigId = c.req.param("rigId")!;
+  const rigId = mintRigId(c.req.param("rigId")!);
   const { snapshotRepo } = getDeps(c);
   return c.json(snapshotRepo.listSnapshots(rigId));
 });
 
 // GET /api/rigs/:rigId/snapshots/:id
 snapshotsRoutes.get("/:id", (c) => {
-  const rigId = c.req.param("rigId")!;
+  const rigId = mintRigId(c.req.param("rigId")!);
   const id = c.req.param("id")!;
   const { snapshotRepo } = getDeps(c);
 
@@ -131,7 +132,7 @@ snapshotsRoutes.get("/:id", (c) => {
 // the original error payloads with appropriate HTTP status codes (404/409/500),
 // because in those cases no `restore.started` event was emitted.
 restoreRoutes.post("/:snapshotId", async (c) => {
-  const rigId = c.req.param("rigId")!;
+  const rigId = mintRigId(c.req.param("rigId")!);
   const snapshotId = c.req.param("snapshotId")!;
   const { snapshotRepo, restoreOrchestrator } = getDeps(c);
 

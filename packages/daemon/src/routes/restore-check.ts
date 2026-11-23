@@ -23,6 +23,7 @@ import type { RigRepository } from "../domain/rig-repository.js";
 import { isUnreadableSnapshot, type SnapshotRepository } from "../domain/snapshot-repository.js";
 import { assessCurrentStateRehydrateEligibility, snapshotMatchesCurrentOccupants } from "../domain/rehydrate-eligibility.js";
 import { LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
+import type { RigId } from "../domain/rig-id.js";
 
 function getDeps(c: { get(key: never): unknown }): {
   rigRepo: RigRepository;
@@ -36,7 +37,7 @@ function getDeps(c: { get(key: never): unknown }): {
 
 export const restoreCheckRoutes = new Hono();
 
-function getNodeIdMap(db: Database.Database, rigId: string): Map<string, string> {
+function getNodeIdMap(db: Database.Database, rigId: RigId): Map<string, string> {
   const rows = db.prepare(
     "SELECT id, logical_id FROM nodes WHERE rig_id = ?"
   ).all(rigId) as Array<{ id: string; logical_id: LogicalId }>;
@@ -227,7 +228,7 @@ export function createRestoreCheckService(
       const rigs = rigRepo.listRigs();
       return rigs.map((r) => ({ rigId: r.id, name: r.name }));
     },
-    getNodeInventory: (rigId: string) => {
+    getNodeInventory: (rigId: RigId) => {
       const nodeIdByLogicalId = getNodeIdMap(rigRepo.db, rigId);
       return getNodeInventory(rigRepo.db, rigId).map((entry) => ({
         ...entry,
@@ -238,21 +239,21 @@ export function createRestoreCheckService(
       return getStartupContext(rigRepo.db, nodeId);
     },
     // OF-32: a seat started fresh re-reads this recorded spec; the advice and the restore prediction say so.
-    getRigSpecSource: (rigId: string) => rigRepo.getRigSpecSource(rigId),
+    getRigSpecSource: (rigId: RigId) => rigRepo.getRigSpecSource(rigId),
     // OF-62: the same predicate restore's pre-restore snapshot refuses on.
-    getSavedRowDamage: (rigId: string) => (rigRepo.getRig(rigId)?.nodes ?? []).flatMap((node) => {
+    getSavedRowDamage: (rigId: RigId) => (rigRepo.getRig(rigId)?.nodes ?? []).flatMap((node) => {
       const damage = savedRowDamage(node);
       return damage.length > 0 ? [{ logicalId: node.logicalId, damage }] : [];
     }),
-    hasSnapshot: (rigId: string) => {
+    hasSnapshot: (rigId: RigId) => {
       return snapshotRepo.listSnapshots(rigId).some((snapshot) => !isUnreadableSnapshot(snapshot));
     },
-    countDamagedSnapshots: (rigId: string) => snapshotRepo.listSnapshots(rigId).filter((snapshot) => isUnreadableSnapshot(snapshot)).length,
-    getLatestSnapshot: (rigId: string) => {
+    countDamagedSnapshots: (rigId: RigId) => snapshotRepo.listSnapshots(rigId).filter((snapshot) => isUnreadableSnapshot(snapshot)).length,
+    getLatestSnapshot: (rigId: RigId) => {
       const snapshot = snapshotRepo.getLatestSnapshot(rigId);
       return snapshot ? { id: snapshot.id, kind: snapshot.kind } : null;
     },
-    getRestoreInputs: (rigId: string) => {
+    getRestoreInputs: (rigId: RigId) => {
       const rig = rigRepo.getRig(rigId);
       if (!rig) return { unavailable: `Rig ${rigId} no longer exists` };
       const selected = snapshotRepo.selectRestoreUsable(rigId);

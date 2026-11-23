@@ -4,6 +4,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { PodRepository } from "../src/domain/pod-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
   let db: Database.Database;
@@ -101,7 +102,7 @@ describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
   // T4: FK behavior between rig/pod/node matches design
   it("FK behavior: pod with nonexistent rig throws, cross-rig pod_id throws, same-rig succeeds", () => {
     // Pod FK on rig: nonexistent rig_id throws
-    expect(() => podRepo.createPod("nonexistent-rig", "bad", "Bad")).toThrow();
+    expect(() => podRepo.createPod(mintRigId("nonexistent-rig"), "bad", "Bad")).toThrow();
 
     // Create two rigs and a pod on rig A
     const rigA = rigRepo.createRig("rig-a");

@@ -13,6 +13,7 @@ import type { NodeBinding, ResolvedStartupFile } from "../../src/domain/runtime-
 import { messageId, type GateLookup, type LastHop, type SeatGate } from "../../src/domain/seat-messaging/ports.js";
 import { StartupOrchestrator } from "../../src/domain/startup-orchestrator.js";
 import { createDaemon } from "../../src/startup.js";
+import { rigId as mintRigId } from "../../src/domain/rig-id.js";
 
 const { SPD_DB: db, SPD_DIR: dir, SPD_SEAT: seat, SPD_SEAT_COMMAND: seatCommand, SPD_NODE: nodeId, SPD_RIG: rigId, SPD_SESSION: sessionId } = process.env;
 if (!db || !dir || !seat || !seatCommand || !nodeId || !rigId || !sessionId) throw new Error("SPD_DB, SPD_DIR, SPD_SEAT, SPD_SEAT_COMMAND, SPD_NODE, SPD_RIG and SPD_SESSION are required");
@@ -76,7 +77,7 @@ const orchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, 
 
 note("booted");
 const result = await orchestrator.startNode({
-  rigId, nodeId, sessionId, adapter, isRestore: false, startupActions: [],
+  rigId: mintRigId(rigId), nodeId, sessionId, adapter, isRestore: false, startupActions: [],
   binding: { id: "b", nodeId, tmuxSession: seat, tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: dir },
   plan: { runtime: "stub", cwd: dir, entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
   resolvedStartupFiles: [file("one.txt"), file("two.txt")],

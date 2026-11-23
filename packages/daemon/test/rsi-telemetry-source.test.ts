@@ -17,6 +17,7 @@ import { DEFAULT_HEALTH_POLICY, HEALTH_DETECTORS, validateHealthPolicy } from ".
 import { boundHealthEvidence, deriveHealthSourceFreshness, type HealthRecord } from "../src/domain/health-projection.js";
 import { RSI_ARCHIVED_RIG_LIVE_SESSION } from "../src/domain/rsi/detector-ids.js";
 import { TelemetryHealthSource } from "../src/domain/rsi/telemetry-source.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // The clock is injected far from wall clock (2026): a wall-clock reversion would put every
 // fixture session in the future of "now" and break the window.
@@ -253,7 +254,7 @@ describe("category and severity keep RSI findings out of the Attention view", ()
     const at = NOW.toISOString();
     // Positive control: a real warning-or-higher record travels the same route.
     const control: HealthObservationSource = { read: () => [{
-      kind: "context-pressure", scope: { type: "seat", rigId: "r", seatId: "s" }, episodeKey: "control", episodeStartedAt: at, lastObservedAt: at,
+      kind: "context-pressure", scope: { type: "seat", rigId: mintRigId("r"), seatId: "s" }, episodeKey: "control", episodeStartedAt: at, lastObservedAt: at,
       sourceName: "fixture", continuity: null,
       source: boundHealthEvidence([{ type: "context-usage", sourceOrder: 0, observedAt: at, nodeId: "s", sessionId: "s", usedPercentage: 99, available: true, fresh: true }],
         { source: "context-usage", startedAt: at, endedAt: at, limit: 1, retentionSeconds: 600 },
@@ -279,7 +280,7 @@ describe("telemetry-finding evaluation", () => {
   it("refuses a finding whose span evidence does not carry its own fingerprint", () => {
     const at = NOW.toISOString();
     const observation = (fingerprint: string): HealthDetectorObservation => ({
-      kind: "telemetry-finding", detectorId: RSI_ARCHIVED_RIG_LIVE_SESSION, fingerprint, scope: { type: "rig", rigId: "r" },
+      kind: "telemetry-finding", detectorId: RSI_ARCHIVED_RIG_LIVE_SESSION, fingerprint, scope: { type: "rig", rigId: mintRigId("r") },
       episodeStartedAt: at, lastObservedAt: at, summary: "s", threshold: "t", explanation: "e", suggestedInspection: "i",
       source: boundHealthEvidence([{ type: "telemetry-span", sourceOrder: 0, observedAt: at, detectorId: RSI_ARCHIVED_RIG_LIVE_SESSION, class: "c",
         fingerprint: `${RSI_ARCHIVED_RIG_LIVE_SESSION}/rig:r`, count: 1, controlTotal: 0, population: 1, firstSeq: 1, lastSeq: 1, firstSeen: at, lastSeen: at }],

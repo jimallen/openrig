@@ -7,6 +7,7 @@ import { eventsNodeTypeIndexSchema } from "../src/db/migrations/047_events_node_
 import { inventoryEventIndexesSchema } from "../src/db/migrations/084_inventory_event_indexes.js";
 import { sessionStopIntentSchema } from "../src/db/migrations/103_session_stop_intent.js";
 import { getNodeInventory, getNodeInventoryForRigs } from "../src/domain/node-inventory.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // Current readers need the stop-intent column; only the index under test differs.
 const THROUGH = [...ALL_MIGRATIONS.filter(m => m.name <= inventoryEventIndexesSchema.name), sessionStopIntentSchema];
@@ -39,7 +40,7 @@ function seed(db: Database.Database) {
 }
 function rows(db: Database.Database) { return db.prepare("SELECT * FROM events ORDER BY seq").all(); }
 function projection(db: Database.Database) {
-  return { all: [...getNodeInventoryForRigs(db, new Set(["a", "b"]))], selected: getNodeInventory(db, "a") };
+  return { all: [...getNodeInventoryForRigs(db, new Set(["a", "b"]))], selected: getNodeInventory(db, mintRigId("a")) };
 }
 function plansFromActualReads(db: Database.Database) {
   const original = db.prepare;
@@ -105,7 +106,7 @@ describe("084 inventory event read indexes", () => {
     expect(added).toEqual(["idx_events_restore_rig_seq", "idx_events_restore_seq", "idx_events_startup_node_seq"]);
     // Later real writes still change the projection; the indexes are not a cache.
     emit(db, "a", null, "restore.completed", { result: { nodes: [{ nodeId: "a", status: "rebuilt" }] } });
-    expect(getNodeInventory(db, "a")[0]?.restoreOutcome).toBe("rebuilt");
+    expect(getNodeInventory(db, mintRigId("a"))[0]?.restoreOutcome).toBe("rebuilt");
     expect(rows(db).slice(0, history.length)).toEqual(history);
   });
 

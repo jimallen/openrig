@@ -20,6 +20,7 @@ import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { RigSpec, SessionSourceSpec } from "../src/domain/types.js";
 import { GUARD_FLAG, GUARD_ARGV } from "./helpers/claude-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // ============================================================================
 // Fixtures
@@ -757,7 +758,7 @@ describe("StartupOrchestrator forkSource integration", () => {
 
   function makeInput(s: { rigId: string; nodeId: string; sessionId: string }, overrides?: Partial<StartupInput>): StartupInput {
     return {
-      rigId: s.rigId,
+      rigId: mintRigId(s.rigId),
       nodeId: s.nodeId,
       sessionId: s.sessionId,
       binding: { id: "b1", nodeId: s.nodeId, tmuxSession: "r01-impl", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." },
@@ -908,7 +909,7 @@ describe("rig-expansion session_source pass-through (structured spec)", () => {
       sessionRegistry: {} as never,
     });
     const result = await svc.expand({
-      rigId: "rig-x",
+      rigId: mintRigId("rig-x"),
       pod: {
         id: "dev",
         label: "Dev",

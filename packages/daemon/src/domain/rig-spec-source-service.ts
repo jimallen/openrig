@@ -13,13 +13,14 @@ import { judgeSpecSource, SPEC_SOURCE_REFUSED, type SpecSourceFiles, type SpecSo
 export type { SpecSourceFiles } from "./recorded-spec-source-judge.js";
 import { specMemberForSeat } from "./surge-seat.js";
 import type { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 
 export type SpecSourceRefusalCode =
   | "rig_not_found" | "missing_operator" | "missing_path" | "path_not_absolute"
   | "spec_untrusted" | "spec_unreadable" | "spec_invalid" | "spec_mismatch" | "spec_packaged_elsewhere";
 
 export type SpecSourceShow = {
-  ok: true; rigId: string; rigName: string;
+  ok: true; rigId: RigId; rigName: string;
   /** As recorded, spelling kept (a link stays a link); null when none was recorded. */
   specSource: string | null;
   /** Where the recorded spelling leads now, or null when nothing is recorded or it cannot be read. */
@@ -29,7 +30,7 @@ export type SpecSourceShow = {
 };
 
 export type SpecSourceSetResult =
-  | { ok: true; rigId: string; rigName: string; from: string | null; to: string; changed: boolean; resolvedPath: string; effect: string;
+  | { ok: true; rigId: RigId; rigName: string; from: string | null; to: string; changed: boolean; resolvedPath: string; effect: string;
       /** Seats whose runtime, agent_ref or profile differ from this spec: a fresh launch of each would be refused. */
       warnings: string[] }
   | { ok: false; code: SpecSourceRefusalCode; message: string; mismatches?: string[] };
@@ -90,7 +91,7 @@ export class RigSpecSourceService {
     if (deps.rigRepo.db !== deps.eventBus.db) throw new Error("RigSpecSourceService: eventBus must share the rig repository's db handle");
   }
 
-  show(rigId: string): SpecSourceShow | { ok: false; code: "rig_not_found"; message: string } {
+  show(rigId: RigId): SpecSourceShow | { ok: false; code: "rig_not_found"; message: string } {
     const rig = this.deps.rigRepo.getRig(rigId);
     if (!rig) return { ok: false, code: "rig_not_found", message: `Rig ${rigId} not found.` };
     const specSource = this.deps.rigRepo.getRigSpecSource(rigId);
@@ -111,7 +112,7 @@ export class RigSpecSourceService {
     return { ok: true, rigId, rigName: rig.rig.name, specSource, resolvedPath, unavailable };
   }
 
-  set(input: { rigId: string; path: string; operator: string; operatorIdentity: OperatorIdentity; authorizedBy: "operator_bearer" | "trusted_spec_root" }): SpecSourceSetResult {
+  set(input: { rigId: RigId; path: string; operator: string; operatorIdentity: OperatorIdentity; authorizedBy: "operator_bearer" | "trusted_spec_root" }): SpecSourceSetResult {
     const operator = input.operator.trim();
     if (!operator) return { ok: false, code: "missing_operator", message: "An operator is required so the change can be audited." };
     const typed = input.path.trim();

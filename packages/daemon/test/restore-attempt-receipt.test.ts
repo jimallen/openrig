@@ -4,6 +4,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { deriveRestoreAttemptReceipt } from "../src/domain/restore-attempt-receipt.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 describe("deriveRestoreAttemptReceipt", () => {
   let db: Database.Database;
@@ -19,7 +20,7 @@ describe("deriveRestoreAttemptReceipt", () => {
   it("preserves the original partial result while deriving operator-completed intended-set truth", () => {
     const started = events.emit({
       type: "restore.started",
-      rigId: "rig-1",
+      rigId: mintRigId("rig-1"),
       snapshotId: "snap-manual",
       snapshotSelection: {
         snapshotId: "snap-manual",
@@ -38,7 +39,7 @@ describe("deriveRestoreAttemptReceipt", () => {
     });
     events.emit({
       type: "restore.completed",
-      rigId: "rig-1",
+      rigId: mintRigId("rig-1"),
       snapshotId: "snap-manual",
       result: {
         snapshotId: "snap-manual",
@@ -53,7 +54,7 @@ describe("deriveRestoreAttemptReceipt", () => {
     });
     events.emit({
       type: "restore.outcome_reconciled",
-      rigId: "rig-1",
+      rigId: mintRigId("rig-1"),
       nodeId: "n2",
       attemptId: started.seq,
       from: "attention_required",
@@ -61,7 +62,7 @@ describe("deriveRestoreAttemptReceipt", () => {
       evidence: { tmux: true, fgProcess: "codex", resumeTokenUsed: true, paneState: "usable" },
     });
 
-    const receipt = deriveRestoreAttemptReceipt(db, "rig-1", started.seq);
+    const receipt = deriveRestoreAttemptReceipt(db, mintRigId("rig-1"), started.seq);
 
     expect(receipt.ok).toBe(true);
     if (!receipt.ok) return;
@@ -76,33 +77,33 @@ describe("deriveRestoreAttemptReceipt", () => {
   });
 
   it("does not let a later attempt supply this attempt's completion", () => {
-    const first = events.emit({ type: "restore.started", rigId: "rig-1", snapshotId: "s1" });
-    events.emit({ type: "restore.started", rigId: "rig-1", snapshotId: "s2" });
+    const first = events.emit({ type: "restore.started", rigId: mintRigId("rig-1"), snapshotId: "s1" });
+    events.emit({ type: "restore.started", rigId: mintRigId("rig-1"), snapshotId: "s2" });
     events.emit({
       type: "restore.completed",
-      rigId: "rig-1",
+      rigId: mintRigId("rig-1"),
       snapshotId: "s2",
       result: { snapshotId: "s2", preRestoreSnapshotId: null, rigResult: "fully_restored", nodes: [], warnings: [] },
     });
 
-    expect(deriveRestoreAttemptReceipt(db, "rig-1", first.seq)).toMatchObject({ ok: false, code: "attempt_incomplete" });
+    expect(deriveRestoreAttemptReceipt(db, mintRigId("rig-1"), first.seq)).toMatchObject({ ok: false, code: "attempt_incomplete" });
   });
 
   it("keeps an intended seat with no node result visible as unresolved", () => {
     const started = events.emit({
       type: "restore.started",
-      rigId: "rig-1",
+      rigId: mintRigId("rig-1"),
       snapshotId: "s1",
       intendedRoster: [{ nodeId: "n1", logicalId: mintLogicalId("lead") }],
     });
     events.emit({
       type: "restore.completed",
-      rigId: "rig-1",
+      rigId: mintRigId("rig-1"),
       snapshotId: "s1",
       result: { snapshotId: "s1", preRestoreSnapshotId: null, rigResult: "fully_restored", nodes: [], warnings: [] },
     });
 
-    const receipt = deriveRestoreAttemptReceipt(db, "rig-1", started.seq);
+    const receipt = deriveRestoreAttemptReceipt(db, mintRigId("rig-1"), started.seq);
 
     expect(receipt.ok).toBe(true);
     if (!receipt.ok) return;

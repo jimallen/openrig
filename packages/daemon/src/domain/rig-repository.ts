@@ -21,6 +21,7 @@ import { PdaLaunchReservations, type PdaClaimPhase, type PdaLaunchReservation } 
 import { PDA_RESUME_TYPE, PDA_RUNTIME, parsePdaResumeToken, parsePdaSpecBlock, type PdaBinding } from "./runner-vocabulary.js";
 import { piEnvPassthroughRefusal, PI_ENV_PASSTHROUGH_MAX, normalizePiModelOverrides, piModelOverridesErrors, type PiModelOverrides } from "./runner-vocabulary.js";
 import type { LogicalId } from "./logical-id.js";
+import { RigId, rigId as mintRigId } from "./rig-id.js";
 
 /**
  * Free helper: returns the latest snapshot for a rig whose data carries non-null
@@ -29,7 +30,7 @@ import type { LogicalId } from "./logical-id.js";
  * Used by node-inventory and ps-projection to derive `lifecycleState=recoverable`
  * post-L1 cold-start. Distinct from `findLatestAutoPreDown`, which filters by kind.
  */
-interface SnapshotRow { id: string; rig_id: string; kind: string; status: string; data: string; created_at: string }
+interface SnapshotRow { id: string; rig_id: RigId; kind: string; status: string; data: string; created_at: string }
 
 /** Shared row → usable-Snapshot mapping (single source of truth for the parse +
  *  the ≥1-resume-token usability rule), used by both the single-rig and the
@@ -67,7 +68,7 @@ function snapshotFromRowIfUsable(row: SnapshotRow): Snapshot | null {
   };
 }
 
-export function findLatestUsableSnapshot(db: Database.Database, rigId: string): Snapshot | null {
+export function findLatestUsableSnapshot(db: Database.Database, rigId: RigId): Snapshot | null {
   const row = db.prepare(
     "SELECT * FROM snapshots WHERE rig_id = ? ORDER BY created_at DESC, id DESC LIMIT 1"
   ).get(rigId) as SnapshotRow | undefined;
@@ -214,7 +215,7 @@ export function readSavedPdaBinding(text: string | null | undefined): { value?: 
  *  EVERY agent (fail closed) and the reason says what to repair. */
 export interface PdaBindingHolder {
   nodeId: string;
-  rigId: string;
+  rigId: RigId;
   rigName: string;
   logicalId: LogicalId;
   unreadable?: string;
@@ -280,7 +281,7 @@ export class RigRepository {
   }
 
   createRig(name: string, installRoot?: string): Rig {
-    const id = ulid();
+    const id = mintRigId(ulid());
     if (installRoot !== undefined) {
       this.db.prepare("INSERT INTO rigs (id, name, install_root) VALUES (?, ?, ?)")
         .run(id, name, installRoot);
@@ -296,7 +297,7 @@ export class RigRepository {
   }
 
   /** Canonical bundle materialization folder, independent of seats' working directories. */
-  getRigInstallRoot(rigId: string): string | null {
+  getRigInstallRoot(rigId: RigId): string | null {
     const row = this.db.prepare("SELECT * FROM rigs WHERE id = ?").get(rigId) as
       { install_root?: string | null } | undefined;
     return row?.install_root ?? null;
@@ -304,12 +305,12 @@ export class RigRepository {
 
   /** OF-32: record where this rig's spec came from, as the operator named it (a library link keeps its
    *  link spelling). Resolved again at each use; never a substitute for the startup context itself. */
-  setRigSpecSource(rigId: string, specSourcePath: string): void {
+  setRigSpecSource(rigId: RigId, specSourcePath: string): void {
     this.db.prepare("UPDATE rigs SET spec_source_path = ? WHERE id = ?").run(specSourcePath, rigId);
   }
 
   /** OF-32: the recorded spec source, or null when none was recorded (older rigs, specs without a file). */
-  getRigSpecSource(rigId: string): string | null {
+  getRigSpecSource(rigId: RigId): string | null {
     const row = this.db.prepare("SELECT spec_source_path FROM rigs WHERE id = ?").get(rigId) as
       { spec_source_path: string | null } | undefined;
     return row?.spec_source_path ?? null;
@@ -323,7 +324,7 @@ export class RigRepository {
    * caller's contract is "best-effort persistence"). Whoami / node-inventory
    * read this column to surface the rig's workspace block alongside cwd.
    */
-  setRigWorkspace(rigId: string, workspace: import("./types.js").WorkspaceSpec | null): void {
+  setRigWorkspace(rigId: RigId, workspace: import("./types.js").WorkspaceSpec | null): void {
     if (!this.hasRigColumn("workspace_json")) return;
     const json = workspace ? JSON.stringify(workspace) : null;
     this.db.prepare("UPDATE rigs SET workspace_json = ?, updated_at = ? WHERE id = ?")
@@ -331,7 +332,7 @@ export class RigRepository {
   }
 
   /** PL-007 — read the persisted workspace block for a rig. */
-  getRigWorkspace(rigId: string): import("./types.js").WorkspaceSpec | null {
+  getRigWorkspace(rigId: RigId): import("./types.js").WorkspaceSpec | null {
     if (!this.hasRigColumn("workspace_json")) return null;
     const row = this.db.prepare("SELECT workspace_json FROM rigs WHERE id = ?")
       .get(rigId) as { workspace_json: string | null } | undefined;
@@ -344,19 +345,19 @@ export class RigRepository {
   }
 
   /** OF-278: the rig's `question_policy.auto_answer_after`, in minutes (0 = off). null clears it back to the default wait. */
-  setRigQuestionAutoAnswerMinutes(rigId: string, minutes: number | null): void {
+  setRigQuestionAutoAnswerMinutes(rigId: RigId, minutes: number | null): void {
     if (!this.hasRigColumn("question_auto_answer_minutes")) return;
     this.db.prepare("UPDATE rigs SET question_auto_answer_minutes = ?, updated_at = ? WHERE id = ?").run(minutes, new Date().toISOString(), rigId);
   }
 
   /** The stored wait in minutes, or null for the default. */
-  getRigQuestionAutoAnswerMinutes(rigId: string): number | null {
+  getRigQuestionAutoAnswerMinutes(rigId: RigId): number | null {
     if (!this.hasRigColumn("question_auto_answer_minutes")) return null;
     const row = this.db.prepare("SELECT question_auto_answer_minutes AS m FROM rigs WHERE id = ?").get(rigId) as { m: number | null } | undefined;
     return row?.m ?? null;
   }
 
-  setRigNonInterruptive(rigId: string, enabled: boolean): void {
+  setRigNonInterruptive(rigId: RigId, enabled: boolean): void {
     if (!this.hasRigColumn("non_interruptive")) return;
     this.db.prepare("UPDATE rigs SET non_interruptive = ?, updated_at = ? WHERE id = ?")
       .run(enabled ? 1 : 0, new Date().toISOString(), rigId);
@@ -370,7 +371,7 @@ export class RigRepository {
     this.db.prepare("UPDATE nodes SET continuity_outcome = ? WHERE id = ?").run(outcome, nodeId);
   }
 
-  getRigNonInterruptive(rigId: string): boolean {
+  getRigNonInterruptive(rigId: RigId): boolean {
     if (!this.hasRigColumn("non_interruptive")) return false;
     const row = this.db.prepare("SELECT non_interruptive FROM rigs WHERE id = ?")
       .get(rigId) as { non_interruptive: number } | undefined;
@@ -379,14 +380,14 @@ export class RigRepository {
 
   /** OPR.0.4.8.3 Seam B — persist a rig's attached permission_policy REF (builtin:<name> or a
    *  spec-relative custom path), or null to clear. Mirrors setRigWorkspace (migration 056). */
-  setRigPermissionPolicy(rigId: string, permissionPolicy: string | null): void {
+  setRigPermissionPolicy(rigId: RigId, permissionPolicy: string | null): void {
     if (!this.hasRigColumn("permission_policy")) return;
     this.db.prepare("UPDATE rigs SET permission_policy = ?, updated_at = ? WHERE id = ?")
       .run(permissionPolicy ?? null, new Date().toISOString(), rigId);
   }
 
   /** OPR.0.4.8.3 Seam B — read the persisted rig-level permission_policy REF (null when none). */
-  getRigPermissionPolicy(rigId: string): string | null {
+  getRigPermissionPolicy(rigId: RigId): string | null {
     if (!this.hasRigColumn("permission_policy")) return null;
     const row = this.db.prepare("SELECT permission_policy FROM rigs WHERE id = ?")
       .get(rigId) as { permission_policy: string | null } | undefined;
@@ -395,14 +396,14 @@ export class RigRepository {
 
   /** #25 — persist the rig's selected Claude managed-block file (migration 085), or null for
    *  the CLAUDE.md default. Mirrors setRigPermissionPolicy. */
-  setRigClaudeManagedBlockFile(rigId: string, file: ClaudeManagedBlockFile | null): void {
+  setRigClaudeManagedBlockFile(rigId: RigId, file: ClaudeManagedBlockFile | null): void {
     if (!this.hasRigColumn("claude_managed_block_file")) return;
     this.db.prepare("UPDATE rigs SET claude_managed_block_file = ?, updated_at = ? WHERE id = ?")
       .run(file ?? null, new Date().toISOString(), rigId);
   }
 
   /** #25 — the rig's selected Claude managed-block file, or null when it uses the default. */
-  getRigClaudeManagedBlockFile(rigId: string): ClaudeManagedBlockFile | null {
+  getRigClaudeManagedBlockFile(rigId: RigId): ClaudeManagedBlockFile | null {
     if (!this.hasRigColumn("claude_managed_block_file")) return null;
     const row = this.db.prepare("SELECT claude_managed_block_file FROM rigs WHERE id = ?")
       .get(rigId) as { claude_managed_block_file: ClaudeManagedBlockFile | null } | undefined;
@@ -413,7 +414,7 @@ export class RigRepository {
    *  declaringDir = the ORIGINAL declaring RigSpec dir; consumers must never re-resolve the
    *  raw relative ref against an unrelated operation root. No-op on pre-058 fixture DBs. */
   setRigPolicyProvenance(
-    rigId: string,
+    rigId: RigId,
     provenance: {
       origin: "builtin" | "custom" | "deliberate_none";
       resolvedTarget: string | null;
@@ -428,7 +429,7 @@ export class RigRepository {
   }
 
   /** Seam B Guard-F1 — read the rig-level resolved attachment provenance (null when none). */
-  getRigPolicyProvenance(rigId: string): {
+  getRigPolicyProvenance(rigId: RigId): {
     origin: "builtin" | "custom" | "deliberate_none";
     resolvedTarget: string | null;
     declaringDir: string | null;
@@ -516,10 +517,10 @@ export class RigRepository {
     }
   }
 
-  addNode(rigId: string, logicalId: LogicalId, opts?: NodeOptions): Node {
+  addNode(rigId: RigId, logicalId: LogicalId, opts?: NodeOptions): Node {
     // Same-rig guard for podId
     if (opts?.podId) {
-      const pod = this.db.prepare("SELECT rig_id FROM pods WHERE id = ?").get(opts.podId) as { rig_id: string } | undefined;
+      const pod = this.db.prepare("SELECT rig_id FROM pods WHERE id = ?").get(opts.podId) as { rig_id: RigId } | undefined;
       if (!pod) throw new Error(`Pod not found: ${opts.podId}`);
       if (pod.rig_id !== rigId) throw new Error("Pod belongs to a different rig");
     }
@@ -686,7 +687,7 @@ export class RigRepository {
   findPdaLaunchConflicts(binding: PdaBinding, nodeId: string): string[] {
     const own = this.db.prepare(
       "SELECT n.rig_id AS rig_id, n.logical_id AS logical_id, r.name AS rig_name FROM nodes n JOIN rigs r ON r.id = n.rig_id WHERE n.id = ?",
-    ).get(nodeId) as { rig_id: string; logical_id: LogicalId; rig_name: string } | undefined;
+    ).get(nodeId) as { rig_id: RigId; logical_id: LogicalId; rig_name: string } | undefined;
     const holders = this.findPdaDrivers(binding, { excludeNodeId: nodeId, ...(own ? { ignoreDamagedInRigId: own.rig_id } : {}) });
     const who = own ? `seat "${own.logical_id}" in rig "${own.rig_name}" cannot take it: ` : "";
     return holders.map((holder) => who + describePdaHolder(binding, holder));
@@ -706,7 +707,7 @@ export class RigRepository {
   /** Every seat that drives, or may drive, this pda agent: those whose saved binding names it (or is damaged), those whose
    *  resume token names it (OF-92), and any seat whose launch holds a claim on it right now (OF-96). A seat appears once.
    *  `excludeRigIds` are rigs about to be archived by the same operation; `excludeNodeId` is the seat being re-checked. */
-  findPdaDrivers(binding: PdaBinding, opts?: { excludeRigIds?: readonly string[]; excludeNodeId?: string; ignoreDamagedInRigId?: string }): PdaBindingHolder[] {
+  findPdaDrivers(binding: PdaBinding, opts?: { excludeRigIds?: readonly string[]; excludeNodeId?: string; ignoreDamagedInRigId?: RigId }): PdaBindingHolder[] {
     const seen = new Set<string>();
     const out: PdaBindingHolder[] = [];
     const add = (holders: PdaBindingHolder[]) => {
@@ -742,7 +743,7 @@ export class RigRepository {
       "SELECT n.id AS node_id, n.rig_id AS rig_id, r.name AS rig_name, n.logical_id AS logical_id, b.tmux_session AS tmux_session " +
       "FROM nodes n JOIN rigs r ON r.id = n.rig_id JOIN bindings b ON b.node_id = n.id " +
       "WHERE n.runtime = ? AND b.tmux_session IS NOT NULL AND r.archived_at IS NULL ORDER BY n.id",
-    ).all(PDA_RUNTIME) as Array<{ node_id: string; rig_id: string; rig_name: string; logical_id: LogicalId; tmux_session: string }>;
+    ).all(PDA_RUNTIME) as Array<{ node_id: string; rig_id: RigId; rig_name: string; logical_id: LogicalId; tmux_session: string }>;
     const excludedRigs = new Set(opts?.excludeRigIds ?? []);
     const holders: PdaBindingHolder[] = [];
     for (const row of rows) {
@@ -768,7 +769,7 @@ export class RigRepository {
       if (claim.nodeId === opts?.excludeNodeId) continue;
       const row = this.db.prepare(
         "SELECT n.id AS node_id, n.rig_id AS rig_id, r.name AS rig_name, n.logical_id AS logical_id FROM nodes n JOIN rigs r ON r.id = n.rig_id WHERE n.id = ? AND r.archived_at IS NULL",
-      ).get(claim.nodeId) as { node_id: string; rig_id: string; rig_name: string; logical_id: LogicalId } | undefined;
+      ).get(claim.nodeId) as { node_id: string; rig_id: RigId; rig_name: string; logical_id: LogicalId } | undefined;
       if (!row || excludedRigs.has(row.rig_id)) continue;
       holders.push({ nodeId: row.node_id, rigId: row.rig_id, rigName: row.rig_name, logicalId: row.logical_id, viaLaunch: true, launchPhase: claim.phase });
     }
@@ -784,7 +785,7 @@ export class RigRepository {
       "FROM sessions s JOIN nodes n ON n.id = s.node_id JOIN rigs r ON r.id = n.rig_id " +
       "WHERE s.resume_type = ? AND s.resume_token IS NOT NULL AND TRIM(s.resume_token) != '' AND r.archived_at IS NULL " +
       "ORDER BY s.created_at DESC, s.id DESC",
-    ).all(PDA_RESUME_TYPE) as Array<{ node_id: string; resume_token: string; rig_id: string; rig_name: string; logical_id: LogicalId }>;
+    ).all(PDA_RESUME_TYPE) as Array<{ node_id: string; resume_token: string; rig_id: RigId; rig_name: string; logical_id: LogicalId }>;
     const latest = new Map<string, (typeof rows)[number]>();
     for (const row of rows) if (!latest.has(row.node_id)) latest.set(row.node_id, row);
     const holders: PdaBindingHolder[] = [];
@@ -809,7 +810,7 @@ export class RigRepository {
     const rows = this.db.prepare(
       "SELECT n.id AS node_id, n.rig_id AS rig_id, r.name AS rig_name, n.logical_id AS logical_id, n.pda_binding AS pda_binding " +
       "FROM nodes n JOIN rigs r ON r.id = n.rig_id WHERE n.pda_binding IS NOT NULL AND r.archived_at IS NULL ORDER BY n.id",
-    ).all() as Array<{ node_id: string; rig_id: string; rig_name: string; logical_id: LogicalId; pda_binding: string }>;
+    ).all() as Array<{ node_id: string; rig_id: RigId; rig_name: string; logical_id: LogicalId; pda_binding: string }>;
     const excludedRigs = new Set(opts?.excludeRigIds ?? []);
     return rows
       .filter((row) => row.node_id !== opts?.excludeNodeId && !excludedRigs.has(row.rig_id))
@@ -824,7 +825,7 @@ export class RigRepository {
   /** Would bringing this (archived) rig back create a second holder? Every readable binding of the rig's own seats is
    *  checked against the other live rigs (the rig itself is excluded). A damaged binding of the rig's OWN seat names no
    *  agent and so cannot be checked here; a damaged binding in ANOTHER live rig counts against every binding. */
-  findPdaBindingConflictsForRig(rigId: string): PdaBindingConflict[] {
+  findPdaBindingConflictsForRig(rigId: RigId): PdaBindingConflict[] {
     if (!this.hasNodeColumn("pda_binding")) return [];
     const own = this.db.prepare("SELECT logical_id, pda_binding FROM nodes WHERE rig_id = ? AND pda_binding IS NOT NULL ORDER BY id")
       .all(rigId) as Array<{ logical_id: LogicalId; pda_binding: string }>;
@@ -850,7 +851,7 @@ export class RigRepository {
 
   /** The agent each seat of this rig would resume onto: its current resume token (that of its most recent session that has
    *  one, as findPdaResumeTokenHolders reads it), when that token names a pda agent. The rig may be archived. */
-  private findPdaResumeTokenBindingsForRig(rigId: string): Array<{ logicalId: LogicalId; binding: PdaBinding }> {
+  private findPdaResumeTokenBindingsForRig(rigId: RigId): Array<{ logicalId: LogicalId; binding: PdaBinding }> {
     const rows = this.db.prepare(
       "SELECT s.node_id AS node_id, s.resume_token AS resume_token, n.logical_id AS logical_id " +
       "FROM sessions s JOIN nodes n ON n.id = s.node_id " +
@@ -869,7 +870,7 @@ export class RigRepository {
 
   /** `unarchiveRig`, unless that would leave one pda agent driven by two seats. Synchronous, so the check and the
    *  write are one step. The plain `unarchiveRig` stays the bare primitive. */
-  unarchiveRigUnlessPdaConflict(rigId: string): { ok: true; changed: boolean } | { ok: false; conflicts: PdaBindingConflict[] } {
+  unarchiveRigUnlessPdaConflict(rigId: RigId): { ok: true; changed: boolean } | { ok: false; conflicts: PdaBindingConflict[] } {
     const conflicts = this.findPdaBindingConflictsForRig(rigId);
     if (conflicts.length > 0) return { ok: false, conflicts };
     return { ok: true, changed: this.unarchiveRig(rigId) };
@@ -1036,7 +1037,7 @@ export class RigRepository {
     return result.changes > 0;
   }
 
-  addEdge(rigId: string, sourceId: string, targetId: string, kind: string): Edge {
+  addEdge(rigId: RigId, sourceId: string, targetId: string, kind: string): Edge {
     const id = ulid();
     this.db
       .prepare(
@@ -1049,7 +1050,7 @@ export class RigRepository {
     );
   }
 
-  getRig(rigId: string): RigWithRelations | null {
+  getRig(rigId: RigId): RigWithRelations | null {
     const rigRow = this.db
       .prepare("SELECT * FROM rigs WHERE id = ?")
       .get(rigId) as RigRow | undefined;
@@ -1102,7 +1103,7 @@ export class RigRepository {
    * or null if no usable snapshot exists. Used by the lifecycle projection to derive
    * `recoverable` state.
    */
-  findLatestUsableSnapshot(rigId: string): Snapshot | null {
+  findLatestUsableSnapshot(rigId: RigId): Snapshot | null {
     return findLatestUsableSnapshot(this.db, rigId);
   }
 
@@ -1115,7 +1116,7 @@ export class RigRepository {
 
   /** OF-135: the rig whose id is exactly `id`, archived or not, or null. Ids are unique, so a command that takes a rig id or
    *  a name tries this first (the precedence of the CLI's rig-handle.ts). */
-  findRigById(id: string): { rig: Rig; archived: boolean } | null {
+  findRigById(id: RigId): { rig: Rig; archived: boolean } | null {
     const row = this.db.prepare("SELECT * FROM rigs WHERE id = ?").get(id) as (RigRow & { archived_at?: string | null }) | undefined;
     if (!row) return null;
     return { rig: this.rowToRig(row), archived: this.hasRigColumn("archived_at") && row.archived_at != null };
@@ -1130,7 +1131,7 @@ export class RigRepository {
     return rows.map((r) => this.rowToRig(r));
   }
 
-  getRigSummaries(filter?: RigArchiveFilter): Array<{ id: string; name: string; nodeCount: number; latestSnapshotAt: string | null; latestSnapshotId: string | null; hasServices: boolean; archivedAt: string | null }> {
+  getRigSummaries(filter?: RigArchiveFilter): Array<{ id: RigId; name: string; nodeCount: number; latestSnapshotAt: string | null; latestSnapshotId: string | null; hasServices: boolean; archivedAt: string | null }> {
     const cond = archiveWhereClause("r.archived_at", filter);
     const where = cond ? `WHERE ${cond}` : "";
     const rows = this.db.prepare(`
@@ -1151,7 +1152,7 @@ export class RigRepository {
       )
       ${where}
       ORDER BY r.created_at
-    `).all() as Array<{ id: string; name: string; archived_at: string | null; node_count: number; has_services: number; latest_snapshot_id: string | null; latest_snapshot_at: string | null }>;
+    `).all() as Array<{ id: RigId; name: string; archived_at: string | null; node_count: number; has_services: number; latest_snapshot_id: string | null; latest_snapshot_at: string | null }>;
 
     return rows.map((r) => ({
       id: r.id,
@@ -1169,7 +1170,7 @@ export class RigRepository {
    * topology rows, and snapshots are all RETAINED (this is NOT the delete
    * path - contrast deleteRig). Returns false if the rig was already archived.
    */
-  archiveRig(rigId: string): boolean {
+  archiveRig(rigId: RigId): boolean {
     const result = this.db
       .prepare("UPDATE rigs SET archived_at = datetime('now'), updated_at = datetime('now') WHERE id = ? AND archived_at IS NULL")
       .run(rigId);
@@ -1177,14 +1178,14 @@ export class RigRepository {
   }
 
   /** OPR.0.3.3.19 - reverse archive: clears `archived_at`. Returns false if not archived. */
-  unarchiveRig(rigId: string): boolean {
+  unarchiveRig(rigId: RigId): boolean {
     const result = this.db
       .prepare("UPDATE rigs SET archived_at = NULL, updated_at = datetime('now') WHERE id = ? AND archived_at IS NOT NULL")
       .run(rigId);
     return result.changes > 0;
   }
 
-  deleteRig(rigId: string): void {
+  deleteRig(rigId: RigId): void {
     this.db.prepare("DELETE FROM rigs WHERE id = ?").run(rigId);
   }
 
@@ -1192,7 +1193,7 @@ export class RigRepository {
     this.db.prepare("DELETE FROM nodes WHERE id = ?").run(nodeId);
   }
 
-  setServicesRecord(rigId: string, record: RigServicesRecordInput): RigServicesRecord {
+  setServicesRecord(rigId: RigId, record: RigServicesRecordInput): RigServicesRecord {
     const now = new Date().toISOString();
     const composeFile = resolve(record.rigRoot, record.composeFile);
     const rig = this.db.prepare("SELECT 1 AS present FROM rigs WHERE id = ?").get(rigId);
@@ -1237,7 +1238,7 @@ export class RigRepository {
   }
 
   /** A retained generation must not tear down a live generation's project. */
-  getLiveServicesSuccessor(rigId: string, projectName: string): { id: string; name: string } | null {
+  getLiveServicesSuccessor(rigId: RigId, projectName: string): { id: RigId; name: string } | null {
     if (!this.hasRigColumn("archived_at")) return null;
     return this.db.prepare(`
       SELECT r.id, r.name FROM rig_services s JOIN rigs r ON r.id = s.rig_id
@@ -1246,15 +1247,15 @@ export class RigRepository {
         AND predecessor.archived_at IS NOT NULL AND r.archived_at IS NULL
         AND r.name = predecessor.name
       ORDER BY r.created_at DESC LIMIT 1
-    `).get(rigId, projectName) as { id: string; name: string } | undefined ?? null;
+    `).get(rigId, projectName) as { id: RigId; name: string } | undefined ?? null;
   }
 
-  getServicesRecord(rigId: string): RigServicesRecord | null {
+  getServicesRecord(rigId: RigId): RigServicesRecord | null {
     const row = this.db.prepare("SELECT * FROM rig_services WHERE rig_id = ?").get(rigId) as RigServicesRow | undefined;
     return row ? this.rowToServicesRecord(row) : null;
   }
 
-  updateServicesReceipt(rigId: string, latestReceiptJson: string | null): RigServicesRecord | null {
+  updateServicesReceipt(rigId: RigId, latestReceiptJson: string | null): RigServicesRecord | null {
     const now = new Date().toISOString();
     const result = this.db.prepare(`
       UPDATE rig_services
@@ -1373,7 +1374,7 @@ export class RigRepository {
 // -- Raw DB row types (snake_case) --
 
 interface RigRow {
-  id: string;
+  id: RigId;
   name: string;
   created_at: string;
   updated_at: string;
@@ -1381,7 +1382,7 @@ interface RigRow {
 
 interface NodeRow {
   id: string;
-  rig_id: string;
+  rig_id: RigId;
   logical_id: LogicalId;
   role: string | null;
   runtime: string | null;
@@ -1418,7 +1419,7 @@ interface NodeRow {
 
 interface EdgeRow {
   id: string;
-  rig_id: string;
+  rig_id: RigId;
   source_id: string;
   target_id: string;
   kind: string;
@@ -1439,7 +1440,7 @@ interface BindingRow {
 }
 
 interface RigServicesRow {
-  rig_id: string;
+  rig_id: RigId;
   kind: string;
   spec_json: string;
   rig_root: string;

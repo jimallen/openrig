@@ -100,6 +100,7 @@ import { redactPaneText } from "./launch-failure-report.js";
 import { freshSeatLeaseRefusal, type RelaunchCheckPort } from "./relaunch-checks.js";
 import type { SettingsReader } from "./user-settings/settings-store.js";
 import { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 export { resolveActiveSnapshotSession } from "./active-occupant.js";
 export type { ActiveSnapshotSessionResolution } from "./active-occupant.js";
 
@@ -546,7 +547,7 @@ export class RestoreOrchestrator {
     }
   }
 
-  async launchNodeSubset(rigId: string, logicalIds: LogicalId[], opts?: {
+  async launchNodeSubset(rigId: RigId, logicalIds: LogicalId[], opts?: {
     adapters?: Record<string, import("./runtime-adapter.js").RuntimeAdapter>;
     fsOps?: { exists(path: string): boolean };
     holdReason?: string;
@@ -555,7 +556,7 @@ export class RestoreOrchestrator {
     return this.launchNodeTargets(rigId, logicalIds, { ...opts, nonTargetMode: "detach_and_hold" });
   }
 
-  planNodeSubset(rigId: string, logicalIds: LogicalId[], opts?: {
+  planNodeSubset(rigId: RigId, logicalIds: LogicalId[], opts?: {
     holdReason?: string;
     snapshotId?: string;
     nonTargetMode?: "unchanged" | "detach_and_hold";
@@ -596,7 +597,7 @@ export class RestoreOrchestrator {
     };
   }
 
-  async launchSingleNode(rigId: string, logicalId: LogicalId, opts?: {
+  async launchSingleNode(rigId: RigId, logicalId: LogicalId, opts?: {
     adapters?: Record<string, import("./runtime-adapter.js").RuntimeAdapter>;
     fsOps?: { exists(path: string): boolean };
     snapshotId?: string;
@@ -604,7 +605,7 @@ export class RestoreOrchestrator {
     return this.launchNodeTargets(rigId, [logicalId], { ...opts, nonTargetMode: "unchanged" });
   }
 
-  private async launchNodeTargets(rigId: string, logicalIds: LogicalId[], opts: {
+  private async launchNodeTargets(rigId: RigId, logicalIds: LogicalId[], opts: {
     adapters?: Record<string, import("./runtime-adapter.js").RuntimeAdapter>;
     fsOps?: { exists(path: string): boolean };
     holdReason?: string;
@@ -807,7 +808,7 @@ export class RestoreOrchestrator {
     };
   }
 
-  private captureNodeState(nodeId: string, rigId: string): { binding: import("./types.js").Binding | null; sessions: { id: string; status: string }[] } {
+  private captureNodeState(nodeId: string, rigId: RigId): { binding: import("./types.js").Binding | null; sessions: { id: string; status: string }[] } {
     const binding = this.sessionRegistry.getBindingForNode(nodeId);
     const sessions = this.sessionRegistry.getSessionsForRig(rigId)
       .filter((s) => s.nodeId === nodeId && s.status !== "superseded" && s.status !== "exited")
@@ -820,7 +821,7 @@ export class RestoreOrchestrator {
    * restore-check): live sessions block restore, stale sessions get marked detached AFTER the pre_restore snapshot is
    * captured, unknown sessions fail closed.
    */
-  private classifyRunningSessions(rigId: string, emptyShellNames: Set<string>): Promise<RunningSessionClassification> {
+  private classifyRunningSessions(rigId: RigId, emptyShellNames: Set<string>): Promise<RunningSessionClassification> {
     // The probe is shared with restore-check's advice (classifySessionLiveness) so the two cannot drift.
     return classifyRunningSessions(this.sessionRegistry.getSessionsForRig(rigId), (sessionName) => classifySessionLiveness(this.tmuxAdapter, sessionName, undefined, this.seatLivenessContext(emptyShellNames)));
   }
@@ -834,7 +835,7 @@ export class RestoreOrchestrator {
    *  name. It would hold the name against the launch (`duplicate_session`), so it is ended, but only on positive evidence read again
    *  now: the terminal answers with a shell foreground, runs no program, and belongs to an agent runtime. `rig down` does the same
    *  by hand today. A stale row the host said was gone is not asked about again. */
-  private async endEmptySeatShells(rigId: string, staleSessionIds: string[], emptyShellNames: ReadonlySet<string>, warnings: string[]): Promise<void> {
+  private async endEmptySeatShells(rigId: RigId, staleSessionIds: string[], emptyShellNames: ReadonlySet<string>, warnings: string[]): Promise<void> {
     const context = this.seatLivenessContext();
     const sessions = this.sessionRegistry.getSessionsForRig(rigId);
     for (const sessionId of staleSessionIds) {
@@ -850,7 +851,7 @@ export class RestoreOrchestrator {
     }
   }
 
-  private clearStaleState(nodeId: string, rigId: string): void {
+  private clearStaleState(nodeId: string, rigId: RigId): void {
     this.sessionRegistry.clearBinding(nodeId);
     const sessions = this.sessionRegistry.getSessionsForRig(rigId);
     for (const sess of sessions) {
@@ -971,7 +972,7 @@ export class RestoreOrchestrator {
    */
   private async restoreNodeWithCompensation(
     entry: PlanEntry,
-    rigId: string,
+    rigId: RigId,
     snapshotId: string,
     data: SnapshotData,
     opts?: RestoreSeatOpts,
@@ -1040,7 +1041,7 @@ export class RestoreOrchestrator {
 
   /** OF-32: what pre-restore validation checks for a seat this restore starts fresh, read as restoreNodeUnisolated
    *  will act (see validatePreRestore's `freshSeatStartup`). */
-  private freshSeatStartupToValidate(rigId: string, logicalId: LogicalId, opts: RestoreSeatOpts | undefined, selectedCopy: NodeStartupSnapshot | null): FreshSeatStartupOverride {
+  private freshSeatStartupToValidate(rigId: RigId, logicalId: LogicalId, opts: RestoreSeatOpts | undefined, selectedCopy: NodeStartupSnapshot | null): FreshSeatStartupOverride {
     // Shared with restore-check (startupToValidateForSeat), so the check validates what restore validates.
     return startupToValidateForSeat({ db: this.db, rigRepo: this.rigRepo, specReader: this.seatStartupSource }, {
       rigId, logicalId, adapters: opts?.adapters, freshLogicalIds: opts?.freshLogicalIds, startupFrom: opts?.startupFrom, selectedCopy,
@@ -1050,7 +1051,7 @@ export class RestoreOrchestrator {
   /** pda L2a round 2 (review N5): the fresh-start advice a stop-for-decision message gives, by the seat's runtime. A seat
    *  whose runtime has no fresh start (pda) is never told to run a `--fresh` command that would then be refused; it gets
    *  the same remedy the shared seat gates give (record the binding's token, then resume). */
-  private freshStartAdvice(rigId: string, data: SnapshotData, logicalId: LogicalId, startupFrom?: StartupFrom, lead = "To start only this seat fresh, run: "): string {
+  private freshStartAdvice(rigId: RigId, data: SnapshotData, logicalId: LogicalId, startupFrom?: StartupFrom, lead = "To start only this seat fresh, run: "): string {
     // OF-135: advice names the rig by its name while that reaches it alone, else by its id.
     const rigName = rigAdviceHandleIn(this.db, rigId, this.rigRepo.getRig(rigId)?.rig.name ?? data.rig.name);
     const runtime = this.rigRepo.getRig(rigId)?.nodes.find((n) => n.logicalId === logicalId)?.runtime ?? null;
@@ -1059,14 +1060,14 @@ export class RestoreOrchestrator {
   }
 
   /** The fresh-start command a stop-for-decision message names for this seat (see `freshSeatLaunchCommand`). */
-  private freshStartCommand(rigId: string, data: SnapshotData, logicalId: LogicalId, startupFrom?: StartupFrom): string {
+  private freshStartCommand(rigId: RigId, data: SnapshotData, logicalId: LogicalId, startupFrom?: StartupFrom): string {
     return freshSeatLaunchCommand(logicalId, rigAdviceHandleIn(this.db, rigId, this.rigRepo.getRig(rigId)?.rig.name ?? data.rig.name), this.adviceStartupFrom(rigId, logicalId, startupFrom));
   }
 
   /** Re-check G1 (5ffd9b97): the restore's `--startup-from` as advice for THIS seat. `snapshot:<id>` was named for the
    *  listed seats; it is repeated for a seat only when that snapshot holds a copy this seat can use (the check its
    *  launch runs, readSnapshotStartupCopy); otherwise the advice names the default (the rig's spec as it is now). */
-  private adviceStartupFrom(rigId: string, logicalId: LogicalId, startupFrom?: StartupFrom): StartupFrom | undefined {
+  private adviceStartupFrom(rigId: RigId, logicalId: LogicalId, startupFrom?: StartupFrom): StartupFrom | undefined {
     const snapshotId = startupFromSnapshotId(startupFrom);
     if (!snapshotId) return startupFrom;
     const live = this.rigRepo.getRig(rigId)?.nodes.find((node) => node.logicalId === logicalId);
@@ -1075,7 +1076,7 @@ export class RestoreOrchestrator {
 
   private async restoreNodeUnisolated(
     entry: PlanEntry,
-    rigId: string,
+    rigId: RigId,
     snapshotId: string,
     data: SnapshotData,
     opts: RestoreSeatOpts | undefined,
@@ -1387,7 +1388,7 @@ export class RestoreOrchestrator {
   private checkRestoredGuidance(
     result: RestoreNodeResult,
     node: SnapshotData["nodes"][number],
-    rigId: string,
+    rigId: RigId,
     data: SnapshotData,
     warnings?: string[],
     /** OF-32: the startup policy a fresh seat was actually given, when it was not the snapshot's copy. */
@@ -1444,7 +1445,7 @@ export class RestoreOrchestrator {
   private async postLaunchRestore(
     entry: PlanEntry,
     liveNodeId: string,
-    rigId: string,
+    rigId: RigId,
     data: SnapshotData,
     sessionName: string,
     launchResult?: { ok: true; sessionName: string; session: import("./types.js").Session; binding: import("./types.js").Binding },
@@ -2053,7 +2054,7 @@ export class RestoreOrchestrator {
    *   3. Nothing attached (or a resolution error) → EXPLICIT "floor" — the locked
    *      minimum-floor absence contract; never undefined/env-delegation for managed seats.
    */
-  private resolveRestorePosture(nodeId: string, rigId: string): "floor" | "full_bypass" | "auto" {
+  private resolveRestorePosture(nodeId: string, rigId: RigId): "floor" | "full_bypass" | "auto" {
     try {
       const prov = this.rigRepo.getNodePolicyProvenance(nodeId);
       if (prov) {
@@ -2128,7 +2129,7 @@ export class RestoreOrchestrator {
     | { kind: "attention_required"; message: string; evidence?: string }
   > {
     const launchGeneration = this.sessionRegistry.currentOccupantTenure(nodeId)?.generationUuid;
-    const node = this.db.prepare("SELECT rig_id FROM nodes WHERE id = ?").get(nodeId) as { rig_id: string } | undefined;
+    const node = this.db.prepare("SELECT rig_id FROM nodes WHERE id = ?").get(nodeId) as { rig_id: RigId } | undefined;
     const nonInterruptive = node ? this.rigRepo.getRigNonInterruptive(node.rig_id) : false;
     let kernelAuthority = false;
     let teamPermissionDefault = false;
@@ -2274,7 +2275,7 @@ export class RestoreOrchestrator {
    * to reconcile).
    */
   async reconcileNodeRuntimeTruth(
-    rigId: string,
+    rigId: RigId,
     nodeId: string,
   ): Promise<ReconcileNodeResult> {
     // Locate the latest restore attempt for this rig.

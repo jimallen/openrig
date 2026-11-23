@@ -31,6 +31,7 @@ import type { RelaunchCheckPort, SeatLeaseObservation } from "../src/domain/rela
 import { mockTmuxAdapter } from "./helpers/test-app.js";
 import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const SEAT = "dev-impl@checks-rig";
 const PANE_PID = 4242;
@@ -380,7 +381,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
     const specPath = nodePath.join(trust.dir, "spec", "rig.yaml");
     fs.writeFileSync(specPath, `version: "0.2"\nname: checks-rig\npods:\n  - id: dev\n    label: Dev\n    members:\n      - id: impl\n        runtime: claude-code\n`
       + `        agent_ref: local:agents/impl\n        profile: default\n        cwd: .\n${relaunch}`);
-    deps.rigRepo.setRigSpecSource(rigId, specPath);
+    deps.rigRepo.setRigSpecSource(mintRigId(rigId), specPath);
     const seatService = new SeatLifecycleService({ ...deps, mcpTrust: { io: trust.io, specRoots: () => [nodePath.join(trust.dir, "spec")] } });
     return { service: seatService, specPath, cleanup: () => fs.rmSync(trust.dir, { recursive: true, force: true }) };
   }

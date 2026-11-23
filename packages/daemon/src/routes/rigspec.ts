@@ -18,6 +18,7 @@ import { runSyncSite } from "../domain/sync-site-wrap.js";
 import { runtimeVersionProbeCwd } from "../adapters/preflight-exec.js";
 import { RigSpecParseError, validateRigSpecImport } from "../domain/spec-validation-service.js";
 import { guardedAgentRefFsOps } from "../adapters/node-guarded-file-reader.js";
+import { rigId as mintRigId } from "../domain/rig-id.js";
 
 export const rigspecImportRoutes = new Hono();
 
@@ -33,7 +34,7 @@ function getDeps(c: { get: (key: string) => unknown }) {
 
 // GET /api/rigs/:rigId/spec -> YAML
 export function handleExportYaml(c: Context): Response {
-  const rigId = c.req.param("rigId")!;
+  const rigId = mintRigId(c.req.param("rigId")!);
   const { exporter } = getDeps(c);
 
   try {
@@ -60,7 +61,7 @@ export function handleExportYaml(c: Context): Response {
 
 // GET /api/rigs/:rigId/spec.json -> JSON
 export function handleExportJson(c: Context): Response {
-  const rigId = c.req.param("rigId")!;
+  const rigId = mintRigId(c.req.param("rigId")!);
   const { exporter } = getDeps(c);
 
   try {
@@ -146,10 +147,11 @@ rigspecImportRoutes.post("/", async (c) => {
 // POST /api/rigs/import/workspace -> apply only a validated workspace declaration
 rigspecImportRoutes.post("/workspace", async (c) => {
   const { rigRepo } = getDeps(c);
-  const targetRigId = c.req.header("X-Target-Rig-Id");
-  if (!targetRigId) {
+  const targetRigText = c.req.header("X-Target-Rig-Id");
+  if (!targetRigText) {
     return c.json({ ok: false, code: "target_rig_required", error: "X-Target-Rig-Id header required for workspace-only apply" }, 400);
   }
+  const targetRigId = mintRigId(targetRigText);
 
   const body = await c.req.text();
   let raw: unknown;
@@ -205,7 +207,8 @@ rigspecImportRoutes.post("/materialize", async (c) => {
   const rigRoot = c.req.header("X-Rig-Root");
   if (!rigRoot) return c.json({ error: "X-Rig-Root header required for pod-aware specs", code: "missing_rig_root" }, 400);
 
-  const targetRigId = c.req.header("X-Target-Rig-Id") ?? undefined;
+  const targetRigText = c.req.header("X-Target-Rig-Id");
+  const targetRigId = targetRigText === undefined ? undefined : mintRigId(targetRigText);
   const cwdOverride = c.req.header("X-Cwd-Override") ?? undefined;
   const outcome = await podInstantiator.materialize(body, rigRoot, { targetRigId, cwdOverride });
   if (!outcome.ok) {

@@ -18,6 +18,7 @@ import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
 import type { PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const NEW_ENV = ["OPENAI_API_KEY"];
 const wins = (w: number) => ({ "openai-codex": { "gpt-6-luna": { contextWindow: w } } });
@@ -382,7 +383,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     const claudeOf = (nodeId: string) => rigRepo.getNodeClaudeRetainedFields(nodeId);
     /** What every launch other than `rig up` reads: the node as the repository hands it to seat launch and restore. */
     const launchView = (rigId: string, nodeId: string) => {
-      const n = rigRepo.getRig(rigId)!.nodes.find((x) => x.id === nodeId)!;
+      const n = rigRepo.getRig(mintRigId(rigId))!.nodes.find((x) => x.id === nodeId)!;
       return { remoteControl: n.remoteControl === true, askInModal: n.askInModal === true, codeMode: n.codeMode === true };
     };
 

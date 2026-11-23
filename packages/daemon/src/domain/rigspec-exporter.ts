@@ -6,6 +6,7 @@ import type {
   RigSpec, RigSpecPod, RigSpecPodMember, RigSpecPodEdge, RigSpecCrossPodEdge,
 } from "./types.js";
 import { RigNotFoundError, UnreadableNodeRowError } from "./errors.js";
+import type { RigId } from "./rig-id.js";
 
 interface RigSpecExporterDeps {
   rigRepo: RigRepository;
@@ -32,7 +33,7 @@ export class RigSpecExporter {
     this.podRepo = deps.podRepo ?? null;
   }
 
-  exportRig(rigId: string): LegacyRigSpec | RigSpec {
+  exportRig(rigId: RigId): LegacyRigSpec | RigSpec {
     const rig = this.rigRepo.getRig(rigId);
     if (!rig) {
       throw new RigNotFoundError(rigId);
@@ -59,7 +60,7 @@ export class RigSpecExporter {
     return this.exportLegacy(rigId, rig);
   }
 
-  private exportLegacy(rigId: string, rig: import("./types.js").RigWithRelations): LegacyRigSpec {
+  private exportLegacy(rigId: RigId, rig: import("./types.js").RigWithRelations): LegacyRigSpec {
     // Get all sessions for restorePolicy lookup
     const sessions = this.sessionRegistry.getSessionsForRig(rigId);
 
@@ -121,7 +122,7 @@ export class RigSpecExporter {
     };
   }
 
-  private exportPodAware(rigId: string, rig: import("./types.js").RigWithRelations): RigSpec {
+  private exportPodAware(rigId: RigId, rig: import("./types.js").RigWithRelations): RigSpec {
     const pods = this.podRepo!.getPodsForRig(rigId);
     const sessions = this.sessionRegistry.getSessionsForRig(rigId);
 

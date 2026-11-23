@@ -34,6 +34,7 @@ import {
 } from "../src/adapters/pda-runner-protocol.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const PORT = "http://127.0.0.1:8150";
 const X = { agent: "research", baseUrl: PORT };
@@ -261,7 +262,7 @@ describe("OF-112: a failed launch whose runner may still be retrying keeps its c
   });
 
   it("the three claim phases say three different true things (OF-96 review F2)", () => {
-    const holder = { nodeId: "n", rigId: "r", rigName: "rig-a", logicalId: mintLogicalId("dev.a"), viaLaunch: true as const };
+    const holder = { nodeId: "n", rigId: mintRigId("r"), rigName: "rig-a", logicalId: mintLogicalId("dev.a"), viaLaunch: true as const };
     const inFlight = describePdaHolder(X, { ...holder, launchPhase: "in_flight" });
     const returned = describePdaHolder(X, { ...holder, launchPhase: "returned" });
     const retrying = describePdaHolder(X, { ...holder, launchPhase: "runner_may_live" });

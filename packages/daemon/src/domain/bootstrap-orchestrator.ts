@@ -69,7 +69,7 @@ export interface BootstrapResult {
   runId: string;
   status: BootstrapStatus;
   stages: BootstrapStageResult[];
-  rigId?: string;
+  rigId?: RigId;
   errors: string[];
   warnings: string[];
   /** Plan-mode action keys for reviewed approval */
@@ -81,6 +81,7 @@ export interface BootstrapResult {
 
 import type { PodRigInstantiator } from "./rigspec-instantiator.js";
 import { rigAdviceHandle } from "./rig-ref.js";
+import { RigId } from "./rig-id.js";
 
 interface BootstrapOrchestratorDeps {
   db: Database.Database;
@@ -865,7 +866,7 @@ export class BootstrapOrchestrator {
         }
       : undefined;
     const prelaunchHook = serviceHook && bundleHook
-      ? async (rigId: string) => {
+      ? async (rigId: RigId) => {
           const serviceResult = await serviceHook(rigId);
           return serviceResult.ok ? bundleHook() : serviceResult;
         }
@@ -903,12 +904,12 @@ export class BootstrapOrchestrator {
             ...(attentionPaneTails?.length ? { paneTails: attentionPaneTails } : {}),
           },
         });
-        this.deps.bootstrapRepo.updateRunStatus(run.id, "partial", { rigId: (outcome as { rigId: string }).rigId });
+        this.deps.bootstrapRepo.updateRunStatus(run.id, "partial", { rigId: (outcome as { rigId: RigId }).rigId });
         return withRouting({
           runId: run.id,
           status: "partial",
           stages,
-          rigId: (outcome as { rigId: string }).rigId,
+          rigId: (outcome as { rigId: RigId }).rigId,
           errors: [attentionMsg],
           warnings: [...warnings, ...((outcome as { warnings?: string[] }).warnings ?? [])],
         });
@@ -994,7 +995,7 @@ export class BootstrapOrchestrator {
     rigRoot: string,
     stages: BootstrapStageResult[],
     errors: string[],
-  ): Promise<((rigId: string, replacedRigIds?: readonly string[]) => Promise<{ ok: true; rollback?: () => Promise<void> } | { ok: false; code: string; message: string; retainRig?: boolean }>) | undefined> {
+  ): Promise<((rigId: RigId, replacedRigIds?: readonly RigId[]) => Promise<{ ok: true; rollback?: () => Promise<void> } | { ok: false; code: string; message: string; retainRig?: boolean }>) | undefined> {
     if (!this.deps.serviceOrchestrator || !this.deps.rigRepo) return undefined;
 
     // Parse and normalize via the canonical pod-aware codec/schema path
@@ -1022,7 +1023,7 @@ export class BootstrapOrchestrator {
     const rigRepo = this.deps.rigRepo;
     const services = normalizedSpec.services;
 
-    return async (rigId: string, replacedRigIds: readonly string[] = []) => {
+    return async (rigId: RigId, replacedRigIds: readonly RigId[] = []) => {
       // Persist services record for the now-created rig
       const { deriveComposeProjectName } = await import("./compose-project-name.js");
       const composeFile = nodePath.resolve(rigRoot, services.composeFile);

@@ -25,6 +25,7 @@ import { hostCodexWithTrustedHook, secondDaemonPolicyFor, type HostCodexFixture 
 import type { CodexConfigWritePolicy } from "../src/domain/codex-config-write-policy.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -898,7 +899,7 @@ describe("NodeLauncher", () => {
         return rig;
       }
       const launch = async (rigId: string, createSpy: ReturnType<typeof vi.fn>) =>
-        createLauncher(mockTmuxAdapter({ createSession: createSpy as never })).launchNode(rigId, mintLogicalId("dev.impl"));
+        createLauncher(mockTmuxAdapter({ createSession: createSpy as never })).launchNode(mintRigId(rigId), mintLogicalId("dev.impl"));
 
       it("a missing workspace folder is made again, then the seat starts in it", async () => {
         const project = path.join(scratch, "myproj");

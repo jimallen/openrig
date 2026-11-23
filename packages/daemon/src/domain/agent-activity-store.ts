@@ -5,6 +5,7 @@ import type { EventBus } from "./event-bus.js";
 import type { AgentActivity, PersistedEvent } from "./types.js";
 import { describeModelErrorLoop } from "./seat-model-error-loop.js";
 import { PDA_RUNTIME, isPdaHeldCode } from "./runner-vocabulary.js";
+import type { RigId } from "./rig-id.js";
 
 export const AGENT_ACTIVITY_FRESHNESS_MS = 5 * 60 * 1000;
 
@@ -59,13 +60,13 @@ interface AgentActivityStoreDeps {
   /** OF-286: the model-error flag a Pi or OMP seat's runner publishes (its sidecar), or null. Best effort: a failure reads as no flag. */
   modelErrorLoop?: (sessionName: string, runtime: string | null) => import("./seat-model-error-loop.js").PublishedModelErrorLoop | null;
   /** OF-278: told of every activity this store records, after it is emitted (the seat's open questions settle from it). Never throws into ingest. */
-  onActivityRecorded?: (activity: AgentActivity, session: { rigId: string; nodeId: string; sessionName: string }) => void;
+  onActivityRecorded?: (activity: AgentActivity, session: { rigId: RigId; nodeId: string; sessionName: string }) => void;
 }
 
 interface SessionLookupRow {
   /** The session row this lookup landed on, from the SAME node as `node_id`. */
   session_id: string;
-  rig_id: string;
+  rig_id: RigId;
   node_id: string;
   session_name: string;
   runtime: string | null;
@@ -85,7 +86,7 @@ export class AgentActivityStore {
   private readonly isRegisteredOccupantGeneration?: (nodeId: string, generation: string) => boolean;
   private readonly heldMessages?: (sessionName: string, now: Date) => import("./seat-messaging/held-messages.js").HeldMessages | null;
   private readonly modelErrorLoop?: (sessionName: string, runtime: string | null) => import("./seat-model-error-loop.js").PublishedModelErrorLoop | null;
-  private readonly onActivityRecorded?: (activity: AgentActivity, session: { rigId: string; nodeId: string; sessionName: string }) => void;
+  private readonly onActivityRecorded?: (activity: AgentActivity, session: { rigId: RigId; nodeId: string; sessionName: string }) => void;
 
   constructor(deps: AgentActivityStoreDeps) {
     this.db = deps.db;
@@ -438,7 +439,7 @@ export class AgentActivityStore {
     };
   }
 
-  resolveSession(input: { sessionName?: string | null; nodeId?: string | null; runtime?: string | null }): { sessionId: string; rigId: string; nodeId: string; sessionName: string; runtime: string | null } | null {
+  resolveSession(input: { sessionName?: string | null; nodeId?: string | null; runtime?: string | null }): { sessionId: string; rigId: RigId; nodeId: string; sessionName: string; runtime: string | null } | null {
     const row = this._resolveSession(input);
     if (!row) return null;
     // OMP identity is node-scoped so a reused session name on another node can

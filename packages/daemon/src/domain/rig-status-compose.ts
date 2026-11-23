@@ -28,6 +28,7 @@ import type { RecoveryPlan } from "./restore-check-service.js";
 import type { KernelState } from "./kernel-boot-tracker.js";
 import { deriveRigLifecycleState } from "./ps-projection.js";
 import type { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 
 /** The composed rig-level aggregate. A pure fold — never a verdict that
  *  overwrites per-seat truth. */
@@ -52,7 +53,7 @@ export interface RigStatusSeat {
 }
 
 export interface RigStatusObject {
-  rigId: string;
+  rigId: RigId;
   rigName: string;
   isKernel: boolean;
   status: RigAggStatus;
@@ -74,7 +75,7 @@ export interface SeatLifecycleInput {
 }
 
 export interface ComposeRigStatusInput {
-  rigId: string;
+  rigId: RigId;
   rigName: string;
   isKernel?: boolean;
   /** Per-node ps-lifecycle truth (from node-inventory). */

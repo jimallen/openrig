@@ -12,6 +12,7 @@ import {
 } from "../src/domain/post-restart-notifier.js";
 import type { RestoreNodeResult, RestoreResult } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -74,7 +75,7 @@ describe("who gets the prompt", () => {
 
   it("a restore with mixed outcomes sends exactly once, to each resumed seat", async () => {
     const f = make();
-    const out = await f.notifier.onRestoreCompleted({ seq: 41, rigId: "rig-1", result: result([
+    const out = await f.notifier.onRestoreCompleted({ seq: 41, rigId: mintRigId("rig-1"), result: result([
       node("node-a", "resumed"), node("node-b", "fresh-primed"),
       node("node-d", "rebuilt"),
     ]) });
@@ -98,7 +99,7 @@ describe("the prompt", () => {
 
   it("the text handed to the transport carries no C0/C1 control (OF-169), whatever the rig name holds", async () => {
     const f = make({ over: { rigNameOf: () => "ez\u001b[201~\u0007\u009b2Jtrack\u0000" } });
-    await f.notifier.onRestoreCompleted({ seq: 7, rigId: "rig-1", result: result([node("node-a", "resumed")]) });
+    await f.notifier.onRestoreCompleted({ seq: 7, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
     expect(f.sent).toHaveLength(1);
     expect(f.sent[0]!.text).not.toMatch(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/);
     expect(f.sent[0]!.text).toContain("rig ez[201~2Jtrack was restored");
@@ -106,7 +107,7 @@ describe("the prompt", () => {
 
   it("goes out after the first delay, with an idle wait, as restore@system", async () => {
     const f = make();
-    await f.notifier.onRestoreCompleted({ seq: 7, rigId: "rig-1", result: result([node("node-a", "resumed")]) });
+    await f.notifier.onRestoreCompleted({ seq: 7, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
     expect(f.sleeps[0]).toBe(20_000);
     expect(f.sent[0]).toMatchObject({ waitForIdleMs: 60_000, actorSession: "restore@system" });
     expect(f.sent[0]!.text).toBe(postRestartText({ rigName: "rig1", restartedAt: SEAT_START }));
@@ -114,7 +115,7 @@ describe("the prompt", () => {
 
   it("OF-184: 'restarted at' is the seat's session start, not the handling time (the clock is 20 s past T0 when it is sent)", async () => {
     const f = make({ startedAt: { "node-a": "2026-10-30T17:58:12.000Z" } });
-    await f.notifier.onRestoreCompleted({ seq: 7, rigId: "rig-1", result: result([node("node-a", "resumed")]) });
+    await f.notifier.onRestoreCompleted({ seq: 7, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
     expect(f.sent[0]!.text).toContain("restarted at 2026-10-30T17:58:12.000Z");
     expect(f.sent[0]!.text).not.toContain(new Date(T0 + 20_000).toISOString());
   });
@@ -125,7 +126,7 @@ describe("OF-184: a seat replaced inside the window", () => {
 
   it("a session started after the restore completed gets no 'resumed' prompt and no row", async () => {
     const f = make({ startedAt: { "node-a": "2026-10-30T18:05:00.000Z" } });
-    const out = await f.notifier.onRestoreCompleted({ seq: 7, rigId: "rig-1", result: result([node("node-a", "resumed")]), createdAt: RESTORED_AT });
+    const out = await f.notifier.onRestoreCompleted({ seq: 7, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]), createdAt: RESTORED_AT });
     expect(out[0]).toMatchObject({ outcome: "replaced", attempts: 0 });
     expect(f.sent).toHaveLength(0);
     expect(f.outbox.getById("post-restart-7-node-a")).toBeNull();
@@ -141,7 +142,7 @@ describe("OF-184: a seat replaced inside the window", () => {
         send: async (sessionName) => { sends.push(sessionName); startedAt["node-a"] = "2026-10-30T18:03:00.000Z"; return { ok: false, reason: "not_idle" }; },
       },
     });
-    const out = await f.notifier.onRestoreCompleted({ seq: 7, rigId: "rig-1", result: result([node("node-a", "resumed")]), createdAt: RESTORED_AT });
+    const out = await f.notifier.onRestoreCompleted({ seq: 7, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]), createdAt: RESTORED_AT });
     expect(sends).toHaveLength(1);
     expect(out[0]).toMatchObject({ outcome: "replaced", attempts: 1 });
     expect(f.outbox.getById("post-restart-7-node-a")).toBeNull();
@@ -149,14 +150,14 @@ describe("OF-184: a seat replaced inside the window", () => {
 
   it("a session that started before (or at) the restore is the resumed seat and is sent to", async () => {
     const f = make({ startedAt: { "node-a": RESTORED_AT } });
-    const out = await f.notifier.onRestoreCompleted({ seq: 7, rigId: "rig-1", result: result([node("node-a", "resumed")]), createdAt: RESTORED_AT });
+    const out = await f.notifier.onRestoreCompleted({ seq: 7, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]), createdAt: RESTORED_AT });
     expect(out[0]).toMatchObject({ outcome: "delivered" });
   });
 
   it("the window runs from the restore, not from when a re-derived event is handled", async () => {
     const f = make({ startedAt: { "node-a": "2026-10-30T17:30:00.000Z" }, script: Array.from({ length: 100 }, () => ({ ok: false, reason: "not_idle" })) });
     // restored 25 minutes before T0: 5 minutes of window left
-    const out = await f.notifier.onRestoreCompleted({ seq: 7, rigId: "rig-1", result: result([node("node-a", "resumed")]), createdAt: new Date(T0 - 25 * 60_000).toISOString() });
+    const out = await f.notifier.onRestoreCompleted({ seq: 7, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]), createdAt: new Date(T0 - 25 * 60_000).toISOString() });
     expect(out[0]).toMatchObject({ outcome: "undelivered" });
     expect(f.sent.length).toBe(5);
   });
@@ -165,7 +166,7 @@ describe("OF-184: a seat replaced inside the window", () => {
 describe("OF-184: retry log noise", () => {
   it("a seat busy for the whole window logs the refusal once, plus the window-closed line", async () => {
     const f = make({ script: Array.from({ length: 100 }, () => ({ ok: false, reason: "target_needs_input" })) });
-    await f.notifier.onRestoreCompleted({ seq: 9, rigId: "rig-1", result: result([node("node-a", "resumed")]) });
+    await f.notifier.onRestoreCompleted({ seq: 9, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
     expect(f.sent.length).toBe(30);
     expect(f.logs.filter((l) => l.includes("not delivered (target_needs_input)"))).toHaveLength(1);
     expect(f.logs.filter((l) => l.includes("not delivered within the window"))).toHaveLength(1);
@@ -173,7 +174,7 @@ describe("OF-184: retry log noise", () => {
 
   it("a different refusal reason is logged again", async () => {
     const f = make({ script: [{ ok: false, reason: "not_idle" }, { ok: false, reason: "target_needs_input" }, { ok: false, reason: "target_needs_input" }, { ok: true }] });
-    await f.notifier.onRestoreCompleted({ seq: 9, rigId: "rig-1", result: result([node("node-a", "resumed")]) });
+    await f.notifier.onRestoreCompleted({ seq: 9, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
     expect(f.logs).toHaveLength(2);
   });
 });
@@ -181,7 +182,7 @@ describe("OF-184: retry log noise", () => {
 describe("delivery and the outbox", () => {
   it("tmux: the row is recorded under the delivery id and settled delivered with the send's label", async () => {
     const f = make({ script: [{ ok: true, verified: true }] });
-    await f.notifier.onRestoreCompleted({ seq: 7, rigId: "rig-1", result: result([node("node-a", "resumed")]) });
+    await f.notifier.onRestoreCompleted({ seq: 7, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
     const row = f.outbox.getById(postRestartDeliveryId(7, "node-a"));
     expect(row).toMatchObject({ senderSession: "restore@system", destinationSession: "dev-a@rig1", deliveryState: "delivered" });
     expect(f.db.prepare("SELECT delivery_path AS p, ack_evidence AS e FROM outbox_entries WHERE outbox_id = ?").get("post-restart-7-node-a")).toEqual({ p: "tmux", e: "render_verified" });
@@ -189,14 +190,14 @@ describe("delivery and the outbox", () => {
 
   it("native: the transport's own row is the record; nothing more is written", async () => {
     const f = make({ script: [{ ok: true, path: "native" }] });
-    const out = await f.notifier.onRestoreCompleted({ seq: 7, rigId: "rig-1", result: result([node("node-a", "resumed")]) });
+    const out = await f.notifier.onRestoreCompleted({ seq: 7, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
     expect(out[0]).toMatchObject({ outcome: "native_written", attempts: 1 });
     expect(f.outbox.getById("post-restart-7-node-a")).toBeNull(); // the fake transport wrote none
   });
 
   it("a seat that is busy or at a prompt is not interrupted: the attempt repeats until it moves on, then lands once", async () => {
     const f = make({ script: [{ ok: false, reason: "target_needs_input" }, { ok: false, reason: "not_idle" }, { ok: true, verified: false }] });
-    const out = await f.notifier.onRestoreCompleted({ seq: 9, rigId: "rig-1", result: result([node("node-a", "resumed")]) });
+    const out = await f.notifier.onRestoreCompleted({ seq: 9, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
     expect(out[0]).toMatchObject({ outcome: "delivered", attempts: 3 });
     expect(f.sleeps).toEqual([20_000, 60_000, 60_000]);
     expect(new Set(f.sent.map((s) => s.deliveryId))).toEqual(new Set(["post-restart-9-node-a"]));
@@ -205,14 +206,14 @@ describe("delivery and the outbox", () => {
 
   it("held by the typing guard: left as the guard's held row, not retried", async () => {
     const f = make({ script: [{ ok: true, outcome: "retained", reason: "typing_guard_enabled" }] });
-    const out = await f.notifier.onRestoreCompleted({ seq: 9, rigId: "rig-1", result: result([node("node-a", "resumed")]) });
+    const out = await f.notifier.onRestoreCompleted({ seq: 9, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
     expect(out[0]).toMatchObject({ outcome: "retained", attempts: 1 });
     expect(f.sent).toHaveLength(1);
   });
 
   it("past the window: recorded failed with the last reason, and not tried again", async () => {
     const f = make({ script: Array.from({ length: 100 }, () => ({ ok: false, reason: "target_needs_input" })) });
-    const out = await f.notifier.onRestoreCompleted({ seq: 9, rigId: "rig-1", result: result([node("node-a", "resumed")]) });
+    const out = await f.notifier.onRestoreCompleted({ seq: 9, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
     expect(out[0]).toMatchObject({ outcome: "undelivered", detail: "target_needs_input" });
     expect(f.sent.length).toBe(30); // 20 s, then one attempt a minute inside 30 minutes
     expect(f.db.prepare("SELECT delivery_state AS s, ack_detail AS d FROM outbox_entries WHERE outbox_id = 'post-restart-9-node-a'").get())
@@ -221,7 +222,7 @@ describe("delivery and the outbox", () => {
 
   it("no running session for the node within the window: nothing sent, no row", async () => {
     const f = make({ sessions: {} });
-    const out = await f.notifier.onRestoreCompleted({ seq: 9, rigId: "rig-1", result: result([node("node-a", "resumed")]) });
+    const out = await f.notifier.onRestoreCompleted({ seq: 9, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
     expect(out[0]).toMatchObject({ outcome: "no_session", attempts: 0 });
     expect(f.sent).toHaveLength(0);
     expect(f.outbox.getById("post-restart-9-node-a")).toBeNull();
@@ -231,7 +232,7 @@ describe("delivery and the outbox", () => {
 describe("idempotent per restore; an off switch", () => {
   it("the same restore event again sends nothing (the row exists)", async () => {
     const f = make();
-    const ev = { seq: 12, rigId: "rig-1", result: result([node("node-a", "resumed")]) };
+    const ev = { seq: 12, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) };
     await f.notifier.onRestoreCompleted(ev);
     const sleepsBefore = f.sleeps.length;
     const again = await f.notifier.onRestoreCompleted(ev);
@@ -242,7 +243,7 @@ describe("idempotent per restore; an off switch", () => {
 
   it("the same restore delivered twice at once (a retry while the first still waits): one send", async () => {
     const f = make();
-    const ev = { seq: 12, rigId: "rig-1", result: result([node("node-a", "resumed")]) };
+    const ev = { seq: 12, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) };
     const [a, b] = await Promise.all([f.notifier.onRestoreCompleted(ev), f.notifier.onRestoreCompleted(ev)]);
     expect(f.sent).toHaveLength(1);
     expect([a[0]!.outcome, b[0]!.outcome].sort()).toEqual(["already_sent", "delivered"]);
@@ -250,14 +251,14 @@ describe("idempotent per restore; an off switch", () => {
 
   it("a later restore of the same seat is a new prompt", async () => {
     const f = make();
-    await f.notifier.onRestoreCompleted({ seq: 12, rigId: "rig-1", result: result([node("node-a", "resumed")]) });
-    await f.notifier.onRestoreCompleted({ seq: 30, rigId: "rig-1", result: result([node("node-a", "resumed")]) });
+    await f.notifier.onRestoreCompleted({ seq: 12, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
+    await f.notifier.onRestoreCompleted({ seq: 30, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
     expect(f.sent.map((s) => s.deliveryId)).toEqual(["post-restart-12-node-a", "post-restart-30-node-a"]);
   });
 
   it("recovery.post_restart_prompt off: nothing is sent", async () => {
     const f = make({ enabled: false });
-    expect(await f.notifier.onRestoreCompleted({ seq: 12, rigId: "rig-1", result: result([node("node-a", "resumed")]) })).toEqual([]);
+    expect(await f.notifier.onRestoreCompleted({ seq: 12, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) })).toEqual([]);
     expect(f.sent).toHaveLength(0);
   });
 });
@@ -279,7 +280,7 @@ describe("OF-192: a crash between the tmux send and the outbox record resends th
       },
       now: () => new Date(f.clock.t), sleep: async (ms) => { f.clock.t += ms; },
     });
-    const ev = { seq: 77, rigId: "rig-1", result: result([node("node-a", "resumed")]) };
+    const ev = { seq: 77, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) };
     await expect(crashing.onRestoreCompleted(ev)).rejects.toThrow("process died");
     expect(f.sent).toHaveLength(1);
     expect(f.outbox.getById("post-restart-77-node-a")).toBeNull(); // the premise: the send happened, no row

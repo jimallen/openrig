@@ -25,6 +25,7 @@ import { getSeatCwdFault, seatCwdFaultReason, seatCwdFixAdvice, type SeatCwdFaul
 import { registeredPaneOf, registeredPaneSql } from "./binding-pane.js";
 import { sameProcessIdentity } from "./process-start-clock.js";
 import type { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 import { isStagedSendScriptPath } from "./staged-send-script.js";
 import { type SeatTerminalSurface } from "./seat-terminal.js";
 
@@ -95,7 +96,7 @@ export interface InPlaceRestartDeps {
 
 /** The seat as the caller resolved it, under its lifecycle lease. */
 export interface InPlaceRestartTarget {
-  seat: { rigId: string; rigName: string; logicalId: LogicalId; nodeId: string };
+  seat: { rigId: RigId; rigName: string; logicalId: LogicalId; nodeId: string };
   sessionId: string;
   sessionName: string;
   /** Saved choices for the seat's next managed launch. The restart keeps EFFECTIVE settings, except effort,

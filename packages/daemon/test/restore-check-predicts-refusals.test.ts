@@ -19,6 +19,7 @@ import { buildRestorePlanPreview, collectPreviewSessionRows, predictedPlanRefusa
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import type { StartupFrom } from "../src/domain/seat-startup-source.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 type Outcome = "ok" | "seat-refused" | "pre-restore-refused" | "failed-after-launch" | "restore-ended";
 
@@ -212,7 +213,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
     h = createRestoreHarness();
     const seat = await h.launchRig();
     const snapshotId = await h.down(seat.rigId);
-    const rig = h.rigRepo.getRig(seat.rigId)!;
+    const rig = h.rigRepo.getRig(mintRigId(seat.rigId))!;
     const snapshot = h.snapshotRepo.getSnapshot(snapshotId)!;
     const refusals = new Map([[SEAT, "boom"]]);
 
@@ -229,7 +230,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
     const snapshotId = await h.down(seat.rigId);
     h.retarget("bbbbbbb");
     fs.rmSync(path.join(h.root, "releases", "bbbbbbb", "rigs", "team", "agents", "impl", "guidance", "role.md"));
-    const rig = h.rigRepo.getRig(seat.rigId)!;
+    const rig = h.rigRepo.getRig(mintRigId(seat.rigId))!;
     const snapshot = h.snapshotRepo.getSnapshot(snapshotId)!;
 
     const refusals = await predictedPlanRefusals(
@@ -248,7 +249,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
     h = createRestoreHarness();
     const seat = await h.launchRig();
     const snapshotId = await h.down(seat.rigId);
-    const rig = h.rigRepo.getRig(seat.rigId)!;
+    const rig = h.rigRepo.getRig(mintRigId(seat.rigId))!;
     const snapshot = h.snapshotRepo.getSnapshot(snapshotId)!;
 
     const refusals = await predictedPlanRefusals(
@@ -266,7 +267,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
     const seat = await h.launchRig();
     const snapshotId = await h.down(seat.rigId);
     fs.unlinkSync(path.join(h.root, "library", "team"));
-    const rig = h.rigRepo.getRig(seat.rigId)!;
+    const rig = h.rigRepo.getRig(mintRigId(seat.rigId))!;
     const snapshot = h.snapshotRepo.getSnapshot(snapshotId)!;
 
     const refusals = await predictedPlanRefusals(

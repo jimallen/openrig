@@ -8,6 +8,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { agentRefSegment, rigChiefOfStaff } from "../src/domain/rig-chief-of-staff.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 describe("rigChiefOfStaff", () => {
   let db: Database.Database;
@@ -114,7 +115,7 @@ describe("rigChiefOfStaff", () => {
     const r = rig("old", ["exec.cos", "build.impl"], [["exec.cos", "build.impl"]]);
     db.prepare("UPDATE rigs SET archived_at = '2026-11-01 10:00:00' WHERE id = ?").run(r.id);
     expect(rigChiefOfStaff(db, r.id)).toEqual({ ok: false, reason: "rig_archived" });
-    expect(rigChiefOfStaff(db, "no-such-rig")).toEqual({ ok: false, reason: "no_rig" });
+    expect(rigChiefOfStaff(db, mintRigId("no-such-rig"))).toEqual({ ok: false, reason: "no_rig" });
   });
 
   it("a same-named archived twin's seats are another rig's: the live rig's answer is its own", () => {

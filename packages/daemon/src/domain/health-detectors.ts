@@ -25,6 +25,7 @@ import { freshSeatLaunchCommand, shellWord } from "./active-occupant.js";
 import { MODEL_ERROR_LOOP_THRESHOLD, MODEL_ERROR_LOOP_WINDOW_MS, MODEL_ERROR_FAILED_TURNS_THRESHOLD, MODEL_ERROR_LOOP_RULE_TEXT, providerRejectedText } from "./model-error-loop-rule.js";
 import type { QitemId } from "./qitem-id.js";
 import type { LogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 
 const CONTEXT_PRESSURE_PERCENT = 95;
 const CONTEXT_CRITICAL_PERCENT = 99;
@@ -92,7 +93,7 @@ export type HealthDetectorObservation =
    *  crash ends the terminal and leaves no pane to look at). `waiting` is what the message pump holds for it. */
   | (ObservationBase & {
       kind: "seat-lost";
-      rigId: string;
+      rigId: RigId;
       rigName: string;
       logicalId: LogicalId;
       sessionName: string;
@@ -102,7 +103,7 @@ export type HealthDetectorObservation =
    *  text, and when the runtime gave up (its retries ran out), if it did. `episodeStartedAt` is the first failure of the flagging window. */
   | (ObservationBase & {
       kind: "seat-model-error-loop";
-      rigId: string;
+      rigId: RigId;
       rigName: string;
       logicalId: LogicalId;
       sessionName: string;

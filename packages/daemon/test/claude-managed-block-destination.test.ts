@@ -29,6 +29,7 @@ import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import type { AgentResolverFsOps } from "../src/domain/agent-resolver.js";
 import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -256,7 +257,7 @@ describe("#25 selected-file semantics — preservation, idempotence, the other f
     const f = fixture(LOCAL, { claudeLocalMd: "user line\n" });
     const rigId = await launched(f);
     const first = f.read("CLAUDE.local.md");
-    const node = f.rigRepo.getRig(rigId)!.nodes[0]!;
+    const node = f.rigRepo.getRig(mintRigId(rigId))!.nodes[0]!;
     const ctx = f.db.prepare("SELECT projection_entries_json, resolved_files_json FROM node_startup_context WHERE node_id = ?")
       .get(node.id) as { projection_entries_json: string; resolved_files_json: string };
     const binding = { cwd: f.cwd } as NodeBinding; // no destination on the binding: the rig row decides
@@ -321,14 +322,14 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
   async function restoreAfterRestart(withResumeToken: boolean) {
     const f = fixture(LOCAL, { claudeMd: OLD_BLOCKS_CLAUDE_MD });
     const rigId = await launched(f);
-    const node = f.rigRepo.getRig(rigId)!.nodes[0]!;
-    const session = f.sessionRegistry.getSessionsForRig(rigId).find((s) => s.nodeId === node.id)!;
+    const node = f.rigRepo.getRig(mintRigId(rigId))!.nodes[0]!;
+    const session = f.sessionRegistry.getSessionsForRig(mintRigId(rigId)).find((s) => s.nodeId === node.id)!;
     f.sessionRegistry.updateStatus(session.id, "running");
     if (!withResumeToken) f.db.prepare("UPDATE sessions SET resume_type = NULL, resume_token = NULL WHERE node_id = ?").run(node.id);
     const snapshotRepo = new SnapshotRepository(f.db);
     const checkpointStore = new CheckpointStore(f.db);
     const snap = new SnapshotCapture({ db: f.db, rigRepo: f.rigRepo, sessionRegistry: f.sessionRegistry, eventBus: f.eventBus, snapshotRepo, checkpointStore })
-      .captureSnapshot(rigId, "manual");
+      .captureSnapshot(mintRigId(rigId), "manual");
     f.sessionRegistry.updateStatus(session.id, "exited"); // the rig is down before restore
     f.db.close();
     fs.rmSync(nodePath.join(f.cwd, "CLAUDE.local.md"));
@@ -373,13 +374,13 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
     const f = fixture(LOCAL, { claudeMd: OLD_BLOCKS_CLAUDE_MD });
     const rigId = await launched(f);
     fs.rmSync(nodePath.join(f.cwd, "CLAUDE.local.md"));
-    const node = f.rigRepo.getRig(rigId)!.nodes[0]!;
-    const session = f.sessionRegistry.getSessionsForRig(rigId).find((s) => s.nodeId === node.id)!;
+    const node = f.rigRepo.getRig(mintRigId(rigId))!.nodes[0]!;
+    const session = f.sessionRegistry.getSessionsForRig(mintRigId(rigId)).find((s) => s.nodeId === node.id)!;
     const ctx = f.db.prepare("SELECT projection_entries_json, resolved_files_json, startup_actions_json FROM node_startup_context WHERE node_id = ?")
       .get(node.id) as { projection_entries_json: string; resolved_files_json: string; startup_actions_json: string };
     // Same startNode inputs seat-lifecycle-service builds for launchFresh/continueFreshStartup.
     const result = await f.startupOrchestrator.startNode({
-      rigId, nodeId: node.id, sessionId: session.id,
+      rigId: mintRigId(rigId), nodeId: node.id, sessionId: session.id,
       binding: { cwd: f.cwd, tmuxSession: session.sessionName } as NodeBinding,
       adapter: f.claude,
       plan: { runtime: "claude-code", cwd: f.cwd, entries: JSON.parse(ctx.projection_entries_json), startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
@@ -399,7 +400,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
     const cwd2 = nodePath.join(f.root, "repo2");
     fs.mkdirSync(cwd2);
     fs.writeFileSync(nodePath.join(cwd2, "CLAUDE.md"), OLD_BLOCKS_CLAUDE_MD);
-    const outcome = await f.inst.addMemberToPod(rigId, "dev",
+    const outcome = await f.inst.addMemberToPod(mintRigId(rigId), "dev",
       { id: "helper", agent_ref: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: cwd2 }, f.rigRoot);
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
     expect(f.read("CLAUDE.local.md", cwd2)).toContain(BEGIN);
@@ -410,7 +411,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
   it("export → YAML → import round trip keeps the selection (and the default exports nothing)", async () => {
     const f = fixture(LOCAL);
     const rigId = await launched(f);
-    const exported = new RigSpecExporter({ rigRepo: f.rigRepo, sessionRegistry: f.sessionRegistry, podRepo: f.podRepo }).exportRig(rigId);
+    const exported = new RigSpecExporter({ rigRepo: f.rigRepo, sessionRegistry: f.sessionRegistry, podRepo: f.podRepo }).exportRig(mintRigId(rigId));
     const yaml = RigSpecCodec.serialize(exported as never);
     expect(yaml).toContain("managed_blocks:\n  claude-code: CLAUDE.local.md");
     const reparsed = RigSpecSchema.normalize(RigSpecCodec.parse(yaml) as Record<string, unknown>);
@@ -418,7 +419,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
 
     const g = fixture("");
     const defaultRig = await launched(g);
-    const defaultYaml = RigSpecCodec.serialize(new RigSpecExporter({ rigRepo: g.rigRepo, sessionRegistry: g.sessionRegistry, podRepo: g.podRepo }).exportRig(defaultRig) as never);
+    const defaultYaml = RigSpecCodec.serialize(new RigSpecExporter({ rigRepo: g.rigRepo, sessionRegistry: g.sessionRegistry, podRepo: g.podRepo }).exportRig(mintRigId(defaultRig)) as never);
     expect(defaultYaml).not.toContain("managed_blocks");
     f.db.close();
     g.db.close();
@@ -444,8 +445,8 @@ describe("#25 teardown — cleans the selected file only", () => {
   it("strips blocks from CLAUDE.local.md, keeps its user text, and leaves CLAUDE.md with old blocks byte-identical", async () => {
     const f = fixture(LOCAL, { claudeMd: OLD_BLOCKS_CLAUDE_MD, claudeLocalMd: "my local line\n" });
     const rigId = await launched(f);
-    for (const s of f.sessionRegistry.getSessionsForRig(rigId)) f.sessionRegistry.updateStatus(s.id, "running");
-    await teardown(f).teardown(rigId);
+    for (const s of f.sessionRegistry.getSessionsForRig(mintRigId(rigId))) f.sessionRegistry.updateStatus(s.id, "running");
+    await teardown(f).teardown(mintRigId(rigId));
     expect(f.read("CLAUDE.local.md")).toBe("my local line\n");
     expect(f.read("CLAUDE.md")).toBe(OLD_BLOCKS_CLAUDE_MD);
     f.db.close();
@@ -454,7 +455,7 @@ describe("#25 teardown — cleans the selected file only", () => {
   it("removes a CLAUDE.local.md that held only managed blocks", async () => {
     const f = fixture(LOCAL, { claudeMd: OLD_BLOCKS_CLAUDE_MD });
     const rigId = await launched(f);
-    await teardown(f).teardown(rigId);
+    await teardown(f).teardown(mintRigId(rigId));
     expect(f.read("CLAUDE.local.md")).toBeNull();
     expect(f.read("CLAUDE.md")).toBe(OLD_BLOCKS_CLAUDE_MD);
     f.db.close();
@@ -464,7 +465,7 @@ describe("#25 teardown — cleans the selected file only", () => {
     const f = fixture("", { claudeLocalMd: OLD_BLOCKS_CLAUDE_MD });
     const rigId = await launched(f);
     expect(f.read("CLAUDE.md")).toContain(BEGIN);
-    await teardown(f).teardown(rigId);
+    await teardown(f).teardown(mintRigId(rigId));
     expect(f.read("CLAUDE.md")).toBeNull();
     expect(f.read("CLAUDE.local.md")).toBe(OLD_BLOCKS_CLAUDE_MD);
     f.db.close();

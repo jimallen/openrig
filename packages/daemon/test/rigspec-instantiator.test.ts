@@ -23,6 +23,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { expectCode } from "./helpers/expect-code.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -427,7 +428,7 @@ describe("RigInstantiator", () => {
 
     // Sabotage sessions table after launch so restorePolicy UPDATE fails
     const origLaunchNode = inst["nodeLauncher"].launchNode.bind(inst["nodeLauncher"]);
-    vi.spyOn(inst["nodeLauncher"], "launchNode").mockImplementation(async (...args: [string, ReturnType<typeof mintLogicalId>, unknown?]) => {
+    vi.spyOn(inst["nodeLauncher"], "launchNode").mockImplementation(async (...args: [ReturnType<typeof mintRigId>, ReturnType<typeof mintLogicalId>, unknown?]) => {
       const result = await origLaunchNode(...args);
       // Sabotage after successful launch
       if (result.ok) {

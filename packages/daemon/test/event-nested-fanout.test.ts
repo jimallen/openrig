@@ -5,6 +5,7 @@ import { createDb } from "../src/db/connection.js";
 import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { eventsRoute } from "../src/routes/events.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 describe("subscriber-generated events", () => {
   let db: Database.Database;
@@ -22,12 +23,12 @@ describe("subscriber-generated events", () => {
     bus.subscribe((event) => {
       first.push(event.seq);
       if (event.type !== "rig.created") return;
-      const child = { type: "rig.deleted" as const, rigId: "rig-1" };
+      const child = { type: "rig.deleted" as const, rigId: mintRigId("rig-1") };
       if (writer === "emit") bus.emit(child);
       else bus.withNotifyEnvelope((register) => register(bus.persistWithinTransaction(child)));
     });
     bus.subscribe((event) => second.push(event.seq));
-    bus.emit({ type: "rig.created", rigId: "rig-1" });
+    bus.emit({ type: "rig.created", rigId: mintRigId("rig-1") });
     const persisted = bus.replayAll(0).map((event) => event.seq);
     expect(persisted).toEqual([1, 2]);
     expect(first).toEqual(persisted);
@@ -37,7 +38,7 @@ describe("subscriber-generated events", () => {
 
   it("streams nested live events in the same order as durable replay", async () => {
     bus.subscribe((event) => {
-      if (event.type === "rig.created") bus.emit({ type: "rig.deleted", rigId: "rig-1" });
+      if (event.type === "rig.created") bus.emit({ type: "rig.deleted", rigId: mintRigId("rig-1") });
     });
     const app = new Hono();
     app.use("*", async (c, next) => { c.set("eventBus" as never, bus as never); await next(); });
@@ -48,7 +49,7 @@ describe("subscriber-generated events", () => {
     let pending = "";
     try {
       expect(bus.subscriberCount).toBe(2);
-      bus.emit({ type: "rig.created", rigId: "rig-1" });
+      bus.emit({ type: "rig.created", rigId: mintRigId("rig-1") });
       bus.emit({ type: "view.changed", viewName: "end", cause: "test" });
       const decoder = new TextDecoder();
       while (!received.includes(3)) {

@@ -1,6 +1,7 @@
 import type { DiscoveryRepository } from "../../src/domain/discovery-repository.js";
 import type { RigRepository } from "../../src/domain/rig-repository.js";
 import type { SessionRegistry } from "../../src/domain/session-registry.js";
+import { rigId as mintRigId } from "../../src/domain/rig-id.js";
 
 /**
  * Test seam: leave a seat holding a session OpenRig did not launch (session row `origin=claimed`, binding naming the
@@ -13,7 +14,7 @@ export function seedClaimedSession(
 ): { ok: true; nodeId: string; sessionId: string } {
   const discovered = deps.discoveryRepo.getDiscoveredSession(opts.discoveredId);
   if (!discovered) throw new Error(`no discovery record ${opts.discoveredId}`);
-  const node = deps.rigRepo.getRig(opts.rigId)?.nodes.find((candidate) => candidate.logicalId === opts.logicalId);
+  const node = deps.rigRepo.getRig(mintRigId(opts.rigId))?.nodes.find((candidate) => candidate.logicalId === opts.logicalId);
   if (!node) throw new Error(`no node ${opts.logicalId} in rig ${opts.rigId}`);
   const session = deps.sessionRegistry.registerClaimedSession(node.id, discovered.tmuxSession);
   deps.sessionRegistry.updateBinding(node.id, {

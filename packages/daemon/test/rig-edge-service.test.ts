@@ -20,6 +20,7 @@ import { rigsRoutes } from "../src/routes/rigs.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const WORK_DIR = existingRigRoot("work");
 
@@ -43,15 +44,15 @@ describe("rig edge add / list", () => {
   });
   afterEach(() => db.close());
 
-  const edgeCount = () => rigRepo.getRig(rigId)!.edges.length;
+  const edgeCount = () => rigRepo.getRig(mintRigId(rigId))!.edges.length;
   const auditEvents = () => db.prepare("SELECT payload FROM events WHERE type = 'rig.edge_added' ORDER BY seq").pluck().all().map((p) => JSON.parse(String(p)));
-  const add = (from: string, to: string, kind: string) => service.add({ rigId, from, to, kind });
+  const add = (from: string, to: string, kind: string) => service.add({ rigId: mintRigId(rigId), from, to, kind });
 
   it("restores the three edges a seat move lost, and the read-back lists exactly them by seat logical id", () => {
     expect(add("advisor.lead", "operator.agent", "delegates_to").ok).toBe(true);
     expect(add("advisor.lead", "queue.worker", "delegates_to").ok).toBe(true);
     expect(add("queue.worker", "advisor.lead", "escalates_to").ok).toBe(true);
-    const listed = service.list(rigId);
+    const listed = service.list(mintRigId(rigId));
     expect(listed.ok && listed.edges.map((e) => `${e.from} ${e.kind} ${e.to}`).sort()).toEqual([
       "advisor.lead delegates_to operator.agent",
       "advisor.lead delegates_to queue.worker",
@@ -74,7 +75,7 @@ describe("rig edge add / list", () => {
   });
 
   it("takes node ids as well as logical ids", () => {
-    const [lead, worker] = [rigRepo.getRig(rigId)!.nodes.find((n) => n.logicalId === "advisor.lead")!, rigRepo.getRig(rigId)!.nodes.find((n) => n.logicalId === "queue.worker")!];
+    const [lead, worker] = [rigRepo.getRig(mintRigId(rigId))!.nodes.find((n) => n.logicalId === "advisor.lead")!, rigRepo.getRig(mintRigId(rigId))!.nodes.find((n) => n.logicalId === "queue.worker")!];
     const r = add(lead.id, worker.id, "delegates_to");
     expect(r.ok && r.edge).toMatchObject({ from: "advisor.lead", to: "queue.worker" });
   });
@@ -102,7 +103,7 @@ describe("rig edge add / list", () => {
   });
 
   it("refuses an unknown rig and a bad kind, and names the kinds that exist", () => {
-    const rig = service.add({ rigId: "nope", from: "a", to: "b", kind: "delegates_to" });
+    const rig = service.add({ rigId: mintRigId("nope"), from: "a", to: "b", kind: "delegates_to" });
     expect(!rig.ok && rig.code).toBe("rig_not_found");
     const bad = add("advisor.lead", "queue.worker", "friends_with");
     expect(!bad.ok && bad.code).toBe("invalid_kind");
@@ -111,7 +112,7 @@ describe("rig edge add / list", () => {
   });
 
   it.each([[{ from: "", to: "queue.worker", kind: "delegates_to" }], [{ from: "advisor.lead", to: 7, kind: "delegates_to" }], [{ from: "advisor.lead", to: "queue.worker", kind: undefined }]])("refuses a malformed request %j", (body) => {
-    const r = service.add({ rigId, ...body });
+    const r = service.add({ rigId: mintRigId(rigId), ...body });
     expect(!r.ok && r.code).toBe("validation_failed");
     expect(edgeCount()).toBe(0);
   });
@@ -143,7 +144,7 @@ describe("rig edge add / list", () => {
   });
 
   it("audits the add once, with the rig, the seats, the kind, the reason and the operator, and not for a refusal", () => {
-    service.add({ rigId, from: "advisor.lead", to: "queue.worker", kind: "delegates_to", reason: "restore after pi move", operator: "engineer@kernel" });
+    service.add({ rigId: mintRigId(rigId), from: "advisor.lead", to: "queue.worker", kind: "delegates_to", reason: "restore after pi move", operator: "engineer@kernel" });
     add("queue.worker", "queue.worker", "delegates_to");
     expect(auditEvents()).toEqual([{
       type: "rig.edge_added", rigId, edgeId: expect.any(String), from: "advisor.lead", to: "queue.worker", kind: "delegates_to",
@@ -153,7 +154,7 @@ describe("rig edge add / list", () => {
 
   describe("what reads edges sees the added one", () => {
     it("stuck-item escalation: the destination's orchestrator is the delegating seat's session once the edge is back", () => {
-      const nodes = rigRepo.getRig(rigId)!.nodes;
+      const nodes = rigRepo.getRig(mintRigId(rigId))!.nodes;
       const bind = (logicalId: string, session: string) => db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES (?, ?, ?, 'running')").run(`s-${logicalId}`, nodes.find((n) => n.logicalId === logicalId)!.id, session);
       bind("advisor.lead", "advisor-lead@kernel");
       bind("queue.worker", "queue-worker@kernel");

@@ -8,6 +8,7 @@ import {
   RsiFindingSource, hoursBefore, partitionText, sortedParts, sqliteUtcStamp, toIso,
   type FindingSpec, type RsiFindingSourceDeps, type SourceContext, type SourceResult,
 } from "./finding-builder.js";
+import type { RigId } from "../rig-id.js";
 
 /**
  * The event-counted detectors: D5 compaction storm, D9 permission-prompt stalls, D12 watchdog
@@ -55,7 +56,7 @@ interface EventThresholdConfig {
   /** What a reader of the coverage must know about what this detector did NOT judge (seats exempt or invisible to it), read with the
    *  window's `since`. A `note` rides the source's coverage row; a `notice` is its own coverage row (status `notice`, never partial). */
   coverageNotes?(db: Database.Database, since: string): CoverageNote[];
-  scope(row: { rigId: string | null; nodeId: string | null }, instanceId: string): HealthScope;
+  scope(row: { rigId: RigId | null; nodeId: string | null }, instanceId: string): HealthScope;
   describe(subject: string, n: number): { summary: string; thresholdText: string; suggestedInspection: string; fixHint: string };
 }
 
@@ -63,14 +64,14 @@ interface CoverageNote { text: string; kind: "note" | "notice" }
 
 interface GroupRow {
   k: string; cls: string; hit: number; n: number; first_seq: number; last_seq: number;
-  first_seen: string; last_seen: string; rig_id: string | null; node_id: string | null;
+  first_seen: string; last_seen: string; rig_id: RigId | null; node_id: string | null;
 }
 interface Subject {
   events: number; hits: number; firstSeq: number; lastSeq: number; firstSeen: string; lastSeen: string;
-  rigId: string | null; nodeId: string | null;
+  rigId: RigId | null; nodeId: string | null;
 }
 
-const seatScope = (row: { rigId: string | null; nodeId: string | null }, instanceId: string): HealthScope =>
+const seatScope = (row: { rigId: RigId | null; nodeId: string | null }, instanceId: string): HealthScope =>
   row.rigId && row.nodeId ? { type: "seat", rigId: row.rigId, seatId: row.nodeId } : { type: "instance", instanceId };
 
 class EventThresholdSource extends RsiFindingSource {

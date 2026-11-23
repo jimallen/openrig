@@ -40,6 +40,7 @@ import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const SEAT_DIR = existingRigRoot("seat");
 
@@ -121,14 +122,14 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
     expect(outcome.ok).toBe(true);
     const rigId = (outcome as { ok: true; result: { rigId: string } }).result.rigId;
     // ORGANIC seat: claim/self-attach shape — direct addNode, NO member spec, NO node provenance
-    const organic = setup1.rigRepo.addNode(rigId, mintLogicalId("dev.organic"), { runtime: "claude-code", cwd: SEAT_DIR });
+    const organic = setup1.rigRepo.addNode(mintRigId(rigId), mintLogicalId("dev.organic"), { runtime: "claude-code", cwd: SEAT_DIR });
     // a resumable session for the organic seat (legacy restore path)
     const session = setup1.sessionRegistry.registerSession(organic.id, "dev-organic@lifecycle-rig");
     setup1.sessionRegistry.updateStatus(session.id, "running");
     db1.prepare("UPDATE sessions SET resume_type = 'claude_id', resume_token = 'tok-123' WHERE id = ?").run(session.id);
-    const intendedNodeIds = setup1.rigRepo.getRig(rigId)!.nodes.map((node) => node.id);
-    const snap = setup1.snapshotCapture.captureSnapshot(rigId, "manual", { intendedNodeIds });
-    setup1.rigRepo.setRigNonInterruptive(rigId, true);
+    const intendedNodeIds = setup1.rigRepo.getRig(mintRigId(rigId))!.nodes.map((node) => node.id);
+    const snap = setup1.snapshotCapture.captureSnapshot(mintRigId(rigId), "manual", { intendedNodeIds });
+    setup1.rigRepo.setRigNonInterruptive(mintRigId(rigId), true);
     db1.close(); // ── restart boundary ──
 
     const db2 = createDb(dbFile);
@@ -187,7 +188,7 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
     // add_member through the STRUCTURED path with a DIFFERENT operation root
     const OTHER_ROOT = existingRigRoot("somewhere-else-entirely");
     const addOutcome = await setup.podInstantiator.addMemberToPod(
-      rigId, "dev",
+      mintRigId(rigId), "dev",
       { id: "late", runtime: "claude-code", agent_ref: "local:agents/impl", profile: "default", cwd: "." },
       OTHER_ROOT,
     );
@@ -205,7 +206,7 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
     });
     // member override still wins
     const addOverride = await setup.podInstantiator.addMemberToPod(
-      rigId, "dev",
+      mintRigId(rigId), "dev",
       { id: "locked1", runtime: "claude-code", agent_ref: "local:agents/impl", profile: "default", cwd: ".", permission_policy: "builtin:locked" },
       OTHER_ROOT,
     );
@@ -222,10 +223,10 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
     const outcome = await setup.podInstantiator.materializeStructured(rigLevelSpec(), DECLARING_ROOT);
     expect(outcome.ok).toBe(true);
     const rigId = (outcome as { ok: true; result: { rigId: string } }).result.rigId;
-    const organic = setup.rigRepo.addNode(rigId, mintLogicalId("dev.organic2"), { runtime: "claude-code", cwd: SEAT_DIR });
+    const organic = setup.rigRepo.addNode(mintRigId(rigId), mintLogicalId("dev.organic2"), { runtime: "claude-code", cwd: SEAT_DIR });
     // the same read the seat-handover successor path performs:
     const nodeProv = setup.rigRepo.getNodePolicyProvenance(organic.id);
-    const rigProv = setup.rigRepo.getRigPolicyProvenance(rigId);
+    const rigProv = setup.rigRepo.getRigPolicyProvenance(mintRigId(rigId));
     const successorPosture = nodeProv?.launchPosture ?? rigProv?.launchPosture;
     expect(successorPosture).toBe("full_bypass"); // inherited rig policy carries to the successor
     db.close();
@@ -491,7 +492,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
       const session = setup1.sessionRegistry.registerSession(implNode.id, "dev-impl@lifecycle-rig");
       setup1.sessionRegistry.updateStatus(session.id, "running");
       db1.prepare("UPDATE sessions SET resume_type = 'claude_id', resume_token = 'tok-pod' WHERE id = ?").run(session.id);
-      const snap = setup1.snapshotCapture.captureSnapshot(rigId, "manual");
+      const snap = setup1.snapshotCapture.captureSnapshot(mintRigId(rigId), "manual");
       // pod-aware startup replay requires nodeStartupContext (captured at original launch;
       // seeded here the same way the shipped restore tests do)
       {
@@ -538,7 +539,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
       expect(restored).toMatchObject({ ok: true, result: { nodes: [
         { nodeId: implNode.id, status: "resumed" },
       ] } });
-      expect(sessionRegistry2.getSessionsForRig(rigId).find((s) => s.nodeId === implNode.id && s.status === "running")?.startupStatus, JSON.stringify(restored)).toBe("ready");
+      expect(sessionRegistry2.getSessionsForRig(mintRigId(rigId)).find((s) => s.nodeId === implNode.id && s.status === "running")?.startupStatus, JSON.stringify(restored)).toBe("ready");
       const cmds = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[1]));
       const launchCmd = cmds.find((c) => c.includes("claude"));
       expect(launchCmd, `expected a claude harness launch among: ${cmds.join(" | ")}`).toBeDefined();
@@ -641,7 +642,7 @@ describe("ABSENCE = locked floor at every lifecycle surface (R2 HIGH at 954d97a0
       const outcome = await setup.podInstantiator.materializeStructured(bare, existingRigRoot("rig"));
       expect(outcome.ok).toBe(true);
       const rigId = (outcome as { ok: true; result: { rigId: string } }).result.rigId;
-      const added = await setup.podInstantiator.addMemberToPod(rigId, "dev", { id: "late", runtime: "claude-code", agent_ref: "local:agents/impl", profile: "default", cwd: "." }, existingRigRoot("rig"));
+      const added = await setup.podInstantiator.addMemberToPod(mintRigId(rigId), "dev", { id: "late", runtime: "claude-code", agent_ref: "local:agents/impl", profile: "default", cwd: "." }, existingRigRoot("rig"));
       expect(added.ok).toBe(true);
       expect(bindings).toHaveLength(1);
       expect(bindings[0]!.launchPosture).toBe("floor"); // explicit, not undefined

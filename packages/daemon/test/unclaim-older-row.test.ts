@@ -12,6 +12,7 @@ import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const ADOPTED = "dev-adopted@team";
 
@@ -123,7 +124,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
 
   it("rig down's warning for the older adopted row names no command, and releasing it (rig release's engine) once the seat is relaunched leaves the new occupant bound", async () => {
     const { seat, olderId, adoptedRecord } = await seatWithOlderAdoptedRow();
-    const down = await new RigTeardownOrchestrator({ db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db) }).teardown(seat.rigId);
+    const down = await new RigTeardownOrchestrator({ db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db) }).teardown(mintRigId(seat.rigId));
     expect(down.warnings?.join(" ")).toContain("its tmux session was left running");
     expect(down.warnings?.join(" ")).not.toContain("rig unclaim");
     expect(h.db.prepare("SELECT status FROM sessions WHERE id = ?").get(olderId)).toEqual({ status: "detached" });

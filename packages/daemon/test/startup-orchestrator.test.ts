@@ -21,6 +21,7 @@ import type { NativeProcessLister, NativeProcessRow } from "../src/domain/native
 import { LAUNCH_LINE_PENDING } from "../src/domain/launch-failure-report.js";
 import type { LaunchLineObservation } from "../src/domain/launch-line-observation.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // The pane is pid 100. A launcher shell (101) runs Claude (102) WITHOUT exec, so the pane's foreground name is a shell.
 const T0 = "Wed Oct 28 08:00:00 2026";
@@ -134,7 +135,7 @@ describe("StartupOrchestrator", () => {
     });
   }
 
-  function seedSession(): { rigId: string; nodeId: string; sessionId: string } {
+  function seedSession(): { rigId: ReturnType<typeof mintRigId>; nodeId: string; sessionId: string } {
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "r01-impl");
@@ -142,9 +143,9 @@ describe("StartupOrchestrator", () => {
     return { rigId: rig.id, nodeId: node.id, sessionId: session.id };
   }
 
-  function makeInput(seed: { rigId: string; nodeId: string; sessionId: string }, overrides?: Partial<StartupInput>): StartupInput {
+  function makeInput(seed: { rigId: ReturnType<typeof mintRigId>; nodeId: string; sessionId: string }, overrides?: Partial<StartupInput>): StartupInput {
     return {
-      rigId: seed.rigId,
+      rigId: mintRigId(seed.rigId),
       nodeId: seed.nodeId,
       sessionId: seed.sessionId,
       binding: makeBinding(),
@@ -288,7 +289,7 @@ describe("StartupOrchestrator", () => {
     expect(JSON.parse((db.prepare("SELECT startup_actions_json FROM node_startup_context WHERE node_id=?").get(seed.nodeId) as {startup_actions_json:string}).startup_actions_json)).toEqual([action]);
     expect(orch.canContinueFresh(seed.nodeId, seed.sessionId)).toBe(true);
     expect(orch.canContinueFresh(seed.nodeId, "other-occupant")).toBe(false);
-    eventBus.emit({ type: "node.startup_pending", rigId: seed.rigId, nodeId: seed.nodeId });
+    eventBus.emit({ type: "node.startup_pending", rigId: mintRigId(seed.rigId), nodeId: seed.nodeId });
     expect(orch.canContinueFresh(seed.nodeId, seed.sessionId)).toBe(false);
   });
 
@@ -743,7 +744,7 @@ describe("StartupOrchestrator", () => {
     await orch.startNode(makeInput(seed, { adapter, readinessTimeoutMs: 100 }));
 
     // Session should show failed startup
-    const sessions = sessionRegistry.getSessionsForRig(seed.rigId);
+    const sessions = sessionRegistry.getSessionsForRig(mintRigId(seed.rigId));
     const session = sessions.find((s) => s.id === seed.sessionId);
     expect(session).toBeDefined();
     expect(session!.startupStatus).toBe("failed");
@@ -1327,7 +1328,7 @@ describe("StartupOrchestrator", () => {
     const orch = createOrchestrator();
     await orch.startNode(makeInput(seed, { adapter }));
 
-    const sessions = sessionRegistry.getSessionsForRig(seed.rigId);
+    const sessions = sessionRegistry.getSessionsForRig(mintRigId(seed.rigId));
     const session = sessions.find((s) => s.id === seed.sessionId);
     expect(session!.resumeToken).toBe("sess-xyz");
     expect(session!.resumeType).toBe("claude_id");
@@ -1341,7 +1342,7 @@ describe("StartupOrchestrator", () => {
     const orch = createOrchestrator();
     await orch.startNode(makeInput(seed, { adapter }));
 
-    const sessions = sessionRegistry.getSessionsForRig(seed.rigId);
+    const sessions = sessionRegistry.getSessionsForRig(mintRigId(seed.rigId));
     const session = sessions.find((s) => s.id === seed.sessionId);
     expect(session!.resumeToken).toBeNull();
     expect(session!.resumeType).toBeNull();
@@ -1380,7 +1381,7 @@ describe("StartupOrchestrator", () => {
       resumeToken: undefined,
     });
 
-    const sessions = sessionRegistry.getSessionsForRig(seed.rigId);
+    const sessions = sessionRegistry.getSessionsForRig(mintRigId(seed.rigId));
     const session = sessions.find((s) => s.id === seed.sessionId);
     expect(session!.resumeToken).toBe("fresh-token");
     expect(session!.resumeType).toBe("codex_id");
@@ -1448,7 +1449,7 @@ describe("StartupOrchestrator", () => {
     // Auth-refusal is operator-recoverable, not a stale-token signal.
     expect(launchHarness).toHaveBeenCalledTimes(1);
 
-    const sessions = sessionRegistry.getSessionsForRig(seed.rigId);
+    const sessions = sessionRegistry.getSessionsForRig(mintRigId(seed.rigId));
     const session = sessions.find((s) => s.id === seed.sessionId);
     expect(session!.startupStatus).toBe("attention_required");
     expect(session!.resumeType).toBe("codex_id");
@@ -1481,7 +1482,7 @@ describe("StartupOrchestrator", () => {
 
     expect(result.ok).toBe(false);
     expect(result.startupStatus).toBe("attention_required");
-    const session = sessionRegistry.getSessionsForRig(seed.rigId).find((s) => s.id === seed.sessionId)!;
+    const session = sessionRegistry.getSessionsForRig(mintRigId(seed.rigId)).find((s) => s.id === seed.sessionId)!;
     expect(session.resumeType).toBe("pi_session_file");
     expect(session.resumeToken).toBe("attempted-pi-token");
     expect(session.resumeProvenance).toBeNull();
@@ -1544,7 +1545,7 @@ describe("StartupOrchestrator", () => {
       await vi.advanceTimersByTimeAsync(1);
 
       expect(await pending).toMatchObject({ ok: true, startupStatus: "ready" });
-      expect(sessionRegistry.getSessionsForRig(seed.rigId).find((s) => s.id === seed.sessionId)?.startupStatus).toBe("ready");
+      expect(sessionRegistry.getSessionsForRig(mintRigId(seed.rigId)).find((s) => s.id === seed.sessionId)?.startupStatus).toBe("ready");
     });
 
     it.each([500, 30_000])("does not time out before the %i ms budget expires", async (timeoutMs) => {

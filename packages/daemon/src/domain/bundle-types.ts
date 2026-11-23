@@ -1,4 +1,5 @@
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { RigId, rigId as mintRigId } from "./rig-id.js";
 
 // -- Shared types --
 
@@ -63,7 +64,7 @@ export interface BundleProvenance {
   /** Canonical session name of the creator (e.g. dev-build@starter). */
   authorSession?: string;
   /** ULID of the source rig, if creating from a live rig. */
-  sourceRigId?: string;
+  sourceRigId?: RigId;
   /** Name of the source rig, if creating from a live rig. */
   sourceRigName?: string;
   /** Daemon version at create time (e.g. 0.3.2). */
@@ -397,7 +398,7 @@ export function normalizeProvenanceBlock(raw: unknown): BundleProvenance | undef
   if (typeof p["created_at"] === "string") result.createdAt = p["created_at"];
   if (typeof p["source_host"] === "string") result.sourceHost = p["source_host"];
   if (typeof p["author_session"] === "string") result.authorSession = p["author_session"];
-  if (typeof p["source_rig_id"] === "string") result.sourceRigId = p["source_rig_id"];
+  if (typeof p["source_rig_id"] === "string") result.sourceRigId = mintRigId(p["source_rig_id"]);
   if (typeof p["source_rig_name"] === "string") result.sourceRigName = p["source_rig_name"];
   if (typeof p["daemon_version"] === "string") result.daemonVersion = p["daemon_version"];
   if (typeof p["cli_version"] === "string") result.cliVersion = p["cli_version"];

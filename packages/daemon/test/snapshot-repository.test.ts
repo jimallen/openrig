@@ -9,6 +9,7 @@ import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { snapshotsSchema } from "../src/db/migrations/004_snapshots.js";
 import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import type { SnapshotData } from "../src/domain/types.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 function setupDb(): Database.Database {
   const db = createDb();
@@ -18,7 +19,7 @@ function setupDb(): Database.Database {
 
 function sampleData(): SnapshotData {
   return {
-    rig: { id: "rig-1", name: "r01", createdAt: "2026-03-23", updatedAt: "2026-03-23" },
+    rig: { id: mintRigId("rig-1"), name: "r01", createdAt: "2026-03-23", updatedAt: "2026-03-23" },
     nodes: [],
     edges: [],
     sessions: [],
@@ -40,7 +41,7 @@ describe("SnapshotRepository", () => {
   });
 
   it("createSnapshot persists and returns Snapshot with parsed data, status, createdAt", () => {
-    const snap = repo.createSnapshot("rig-1", "manual", sampleData());
+    const snap = repo.createSnapshot(mintRigId("rig-1"), "manual", sampleData());
 
     expect(snap.id).toBeDefined();
     expect(snap.rigId).toBe("rig-1");
@@ -52,7 +53,7 @@ describe("SnapshotRepository", () => {
   });
 
   it("getSnapshot returns snapshot with parsed SnapshotData + status + createdAt", () => {
-    const created = repo.createSnapshot("rig-1", "manual", sampleData());
+    const created = repo.createSnapshot(mintRigId("rig-1"), "manual", sampleData());
     const fetched = repo.getSnapshot(created.id);
 
     expect(fetched).not.toBeNull();
@@ -77,7 +78,7 @@ describe("SnapshotRepository", () => {
       "INSERT INTO snapshots (id, rig_id, kind, data, created_at) VALUES (?, ?, ?, ?, ?)"
     ).run("snap-mid", "rig-1", "manual", JSON.stringify(sampleData()), "2026-03-23 02:00:00");
 
-    const latest = repo.getLatestSnapshot("rig-1");
+    const latest = repo.getLatestSnapshot(mintRigId("rig-1"));
     expect(latest).not.toBeNull();
     expect(latest!.id).toBe("snap-new");
   });
@@ -86,11 +87,11 @@ describe("SnapshotRepository", () => {
     const insert = db.prepare("INSERT INTO snapshots (id, rig_id, kind, data, created_at) VALUES (?, 'rig-1', 'auto-pre-down', ?, '2026-09-30 01:00:00')");
     insert.run("snap-z-first", JSON.stringify(sampleData()));
     insert.run("snap-a-second", JSON.stringify(sampleData()));
-    expect(repo.getLatestSnapshot("rig-1")?.id).toBe("snap-a-second");
-    expect(repo.findLatestAutoPreDown("rig-1")?.id).toBe("snap-a-second");
-    expect(repo.findLatestRestoreUsable("rig-1")?.id).toBe("snap-a-second");
-    expect(repo.listSnapshots("rig-1").map(s => s.id)).toEqual(["snap-a-second", "snap-z-first"]);
-    expect(repo.pruneSnapshotsByKind("rig-1", "auto-pre-down", 1)).toBe(1);
+    expect(repo.getLatestSnapshot(mintRigId("rig-1"))?.id).toBe("snap-a-second");
+    expect(repo.findLatestAutoPreDown(mintRigId("rig-1"))?.id).toBe("snap-a-second");
+    expect(repo.findLatestRestoreUsable(mintRigId("rig-1"))?.id).toBe("snap-a-second");
+    expect(repo.listSnapshots(mintRigId("rig-1")).map(s => s.id)).toEqual(["snap-a-second", "snap-z-first"]);
+    expect(repo.pruneSnapshotsByKind(mintRigId("rig-1"), "auto-pre-down", 1)).toBe(1);
     expect(repo.getSnapshot("snap-a-second")).not.toBeNull();
   });
 
@@ -98,7 +99,7 @@ describe("SnapshotRepository", () => {
     const insert = db.prepare("INSERT INTO snapshots (id, rig_id, kind, data, created_at) VALUES (?, 'rig-1', 'manual', ?, '2026-09-30 01:00:00')");
     insert.run("snap-z-first", JSON.stringify(sampleData()));
     insert.run("snap-a-second", JSON.stringify(sampleData()));
-    const outcome = repo.selectRestoreUsable("rig-1", "snap-z-first");
+    const outcome = repo.selectRestoreUsable(mintRigId("rig-1"), "snap-z-first");
     expect(outcome.ok && outcome.selection.newerUsableAlternative?.snapshotId).toBe("snap-a-second");
   });
 
@@ -106,31 +107,31 @@ describe("SnapshotRepository", () => {
     const insert = db.prepare("INSERT INTO snapshots (id, rig_id, kind, data, created_at) VALUES (?, 'rig-1', 'manual', ?, '2026-09-30 01:00:00')");
     insert.run("snap-z-first", JSON.stringify(sampleData()));
     insert.run("snap-a-second", JSON.stringify(sampleData()));
-    expect(repo.pruneSnapshots("rig-1", 1)).toBe(1);
+    expect(repo.pruneSnapshots(mintRigId("rig-1"), 1)).toBe(1);
     expect(repo.getSnapshot("snap-a-second")).not.toBeNull();
   });
 
   it("restore selection skips malformed JSON without hiding corrupt generic reads", () => {
-    const good = repo.createSnapshot("rig-1", "auto-pre-down", sampleData());
+    const good = repo.createSnapshot(mintRigId("rig-1"), "auto-pre-down", sampleData());
     db.prepare("INSERT INTO snapshots (id, rig_id, kind, data, created_at) VALUES ('corrupt', 'rig-1', 'manual', '{broken', '2099-01-01 00:00:00')").run();
-    const selection = repo.selectRestoreUsable("rig-1");
+    const selection = repo.selectRestoreUsable(mintRigId("rig-1"));
     expect(selection.ok && selection.snapshot.id).toBe(good.id);
     expect(selection.ok && selection.selection.newerUsableAlternative).toBeNull();
-    expect(repo.selectRestoreUsable("rig-1", "corrupt")).toEqual(expect.objectContaining({ ok: false, code: "snapshot_unusable" }));
+    expect(repo.selectRestoreUsable(mintRigId("rig-1"), "corrupt")).toEqual(expect.objectContaining({ ok: false, code: "snapshot_unusable" }));
     // OF-51: the generic listing does not hide the corrupt row (this row's original point) and does not throw for it either:
     // it names it, flagged unreadable, beside the readable one.
-    const listed = repo.listSnapshots("rig-1");
+    const listed = repo.listSnapshots(mintRigId("rig-1"));
     expect(listed.map((s) => [s.id, "unreadable" in s])).toEqual([["corrupt", true], [good.id, false]]);
     expect(() => repo.getSnapshot("corrupt")).toThrow(/damaged/);
   });
 
   it("malformed nested roster data cannot throw or block a healthy fallback", () => {
-    const good = repo.createSnapshot("rig-1", "manual", sampleData());
+    const good = repo.createSnapshot(mintRigId("rig-1"), "manual", sampleData());
     db.prepare("UPDATE snapshots SET created_at = '2026-01-01 00:00:00' WHERE id = ?").run(good.id);
-    const bad = repo.createSnapshot("rig-1", "auto-pre-down", { ...sampleData(), topologyRoster: null } as unknown as SnapshotData);
-    expect(repo.findLatestRestoreUsable("rig-1")?.id).toBe(good.id);
-    expect(repo.selectRestoreUsable("rig-1", bad.id)).toEqual(expect.objectContaining({ ok: false, code: "snapshot_unusable" }));
-    expect(repo.selectRestoreUsable("rig-1").ok).toBe(true);
+    const bad = repo.createSnapshot(mintRigId("rig-1"), "auto-pre-down", { ...sampleData(), topologyRoster: null } as unknown as SnapshotData);
+    expect(repo.findLatestRestoreUsable(mintRigId("rig-1"))?.id).toBe(good.id);
+    expect(repo.selectRestoreUsable(mintRigId("rig-1"), bad.id)).toEqual(expect.objectContaining({ ok: false, code: "snapshot_unusable" }));
+    expect(repo.selectRestoreUsable(mintRigId("rig-1")).ok).toBe(true);
   });
 
   it("same-second alternative discovery skips damaged rows before and after the newest usable insertion", () => {
@@ -140,13 +141,13 @@ describe("SnapshotRepository", () => {
     insert.run("bad-roster-middle", JSON.stringify({ ...sampleData(), topologyRoster: null }));
     insert.run("snap-a-second", JSON.stringify(sampleData()));
     insert.run("broken-json-last", "{broken");
-    const explicit = repo.selectRestoreUsable("rig-1", "snap-z-first");
+    const explicit = repo.selectRestoreUsable(mintRigId("rig-1"), "snap-z-first");
     expect(explicit.ok && explicit.selection.newerUsableAlternative?.snapshotId).toBe("snap-a-second");
-    const automatic = repo.selectRestoreUsable("rig-1");
+    const automatic = repo.selectRestoreUsable(mintRigId("rig-1"));
     expect(automatic.ok && automatic.snapshot.id).toBe("snap-a-second");
     expect(automatic.ok && automatic.selection.newerUsableAlternative).toBeNull();
     // OF-51: both damaged JSON rows are named in the listing, flagged; the well-formed-but-unusable one is a normal row.
-    const listed = repo.listSnapshots("rig-1");
+    const listed = repo.listSnapshots(mintRigId("rig-1"));
     expect(listed.filter((s) => "unreadable" in s).map((s) => s.id).sort()).toEqual(["broken-json-last", "broken-json-middle"]);
     expect(listed).toHaveLength(5);
   });
@@ -175,7 +176,7 @@ describe("SnapshotRepository", () => {
         return actual;
       });
       restorePhase = () => { phase.mockRestore(); };
-      const outcome = selectionRepo.selectRestoreUsable("rig-1");
+      const outcome = selectionRepo.selectRestoreUsable(mintRigId("rig-1"));
       expect(outcome.ok && outcome.snapshot.id).toBe("selected");
       expect(outcome.ok && outcome.selection.newerUsableAlternative?.snapshotId).toBe(hasNewer ? "strictly-newer" : undefined);
       expect(outcome.ok && outcome.selection.newerUsableAlternative).toEqual(hasNewer ? expect.objectContaining({ snapshotId: "strictly-newer" }) : null);
@@ -189,7 +190,7 @@ describe("SnapshotRepository", () => {
   });
 
   it("getLatestSnapshot with no snapshots -> null", () => {
-    expect(repo.getLatestSnapshot("rig-1")).toBeNull();
+    expect(repo.getLatestSnapshot(mintRigId("rig-1"))).toBeNull();
   });
 
   it("listSnapshots returns in created_at DESC order (newest first)", () => {
@@ -203,7 +204,7 @@ describe("SnapshotRepository", () => {
       "INSERT INTO snapshots (id, rig_id, kind, data, created_at) VALUES (?, ?, ?, ?, ?)"
     ).run("s3", "rig-1", "manual", "{}", "2026-03-23 03:00:00");
 
-    const all = repo.listSnapshots("rig-1");
+    const all = repo.listSnapshots(mintRigId("rig-1"));
     expect(all.map((s) => s.id)).toEqual(["s3", "s2", "s1"]);
   });
 
@@ -218,10 +219,10 @@ describe("SnapshotRepository", () => {
       "INSERT INTO snapshots (id, rig_id, kind, data, created_at) VALUES (?, ?, ?, ?, ?)"
     ).run("s3", "rig-1", "manual", "{}", "2026-03-23 03:00:00");
 
-    const manualOnly = repo.listSnapshots("rig-1", { kind: "manual" });
+    const manualOnly = repo.listSnapshots(mintRigId("rig-1"), { kind: "manual" });
     expect(manualOnly.map((s) => s.id)).toEqual(["s3", "s1"]);
 
-    const preRestore = repo.listSnapshots("rig-1", { kind: "pre_restore" });
+    const preRestore = repo.listSnapshots(mintRigId("rig-1"), { kind: "pre_restore" });
     expect(preRestore).toHaveLength(1);
     expect(preRestore[0]!.id).toBe("s2");
   });
@@ -237,7 +238,7 @@ describe("SnapshotRepository", () => {
       "INSERT INTO snapshots (id, rig_id, kind, data, created_at) VALUES (?, ?, ?, ?, ?)"
     ).run("s3", "rig-1", "manual", "{}", "2026-03-23 03:00:00");
 
-    const limited = repo.listSnapshots("rig-1", { limit: 2 });
+    const limited = repo.listSnapshots(mintRigId("rig-1"), { limit: 2 });
     expect(limited).toHaveLength(2);
     expect(limited.map((s) => s.id)).toEqual(["s3", "s2"]); // newest 2
   });
@@ -249,10 +250,10 @@ describe("SnapshotRepository", () => {
       ).run(`s${i}`, "rig-1", "manual", "{}", `2026-03-23 0${i}:00:00`);
     }
 
-    const deleted = repo.pruneSnapshots("rig-1", 2);
+    const deleted = repo.pruneSnapshots(mintRigId("rig-1"), 2);
     expect(deleted).toBe(3);
 
-    const remaining = repo.listSnapshots("rig-1");
+    const remaining = repo.listSnapshots(mintRigId("rig-1"));
     expect(remaining).toHaveLength(2);
     expect(remaining.map((s) => s.id)).toEqual(["s5", "s4"]); // newest 2 survive
   });
@@ -261,7 +262,7 @@ describe("SnapshotRepository", () => {
   describe("findLatestRestoreUsable (L3b)", () => {
     function dataWithSession(opts?: { sessionName?: string; nodeId?: string; rigId?: string }): SnapshotData {
       return {
-        rig: { id: opts?.rigId ?? "rig-1", name: "r01", createdAt: "2026-04-28", updatedAt: "2026-04-28" },
+        rig: { id: mintRigId(opts?.rigId ?? "rig-1"), name: "r01", createdAt: "2026-04-28", updatedAt: "2026-04-28" },
         nodes: [],
         edges: [],
         sessions: [{
@@ -288,19 +289,19 @@ describe("SnapshotRepository", () => {
     }
 
     it("returns auto-pre-down when one exists (preference signal)", () => {
-      repo.createSnapshot("rig-1", "manual", dataWithSession());
-      const auto = repo.createSnapshot("rig-1", "auto-pre-down", dataWithSession());
+      repo.createSnapshot(mintRigId("rig-1"), "manual", dataWithSession());
+      const auto = repo.createSnapshot(mintRigId("rig-1"), "auto-pre-down", dataWithSession());
 
-      const result = repo.findLatestRestoreUsable("rig-1");
+      const result = repo.findLatestRestoreUsable(mintRigId("rig-1"));
       expect(result).not.toBeNull();
       expect(result!.id).toBe(auto.id);
       expect(result!.kind).toBe("auto-pre-down");
     });
 
     it("returns latest manual when no auto-pre-down exists", () => {
-      const m = repo.createSnapshot("rig-1", "manual", dataWithSession());
+      const m = repo.createSnapshot(mintRigId("rig-1"), "manual", dataWithSession());
 
-      const result = repo.findLatestRestoreUsable("rig-1");
+      const result = repo.findLatestRestoreUsable(mintRigId("rig-1"));
       expect(result).not.toBeNull();
       expect(result!.id).toBe(m.id);
       expect(result!.kind).toBe("manual");
@@ -311,7 +312,7 @@ describe("SnapshotRepository", () => {
       insertRaw("s2", "rig-1", "manual", JSON.stringify(dataWithSession()), "2026-04-28 10:00:00");
       insertRaw("s3", "rig-1", "manual", JSON.stringify(dataWithSession()), "2026-04-28 09:00:00");
 
-      const result = repo.findLatestRestoreUsable("rig-1");
+      const result = repo.findLatestRestoreUsable(mintRigId("rig-1"));
       expect(result!.id).toBe("s2"); // newest by created_at
     });
 
@@ -319,7 +320,7 @@ describe("SnapshotRepository", () => {
       insertRaw("auto-old", "rig-1", "auto-pre-down", JSON.stringify(dataWithSession()), "2026-04-27 10:00:00");
       insertRaw("manual-new", "rig-1", "manual", JSON.stringify(dataWithSession()), "2026-04-28 10:00:00");
 
-      const result = repo.findLatestRestoreUsable("rig-1");
+      const result = repo.findLatestRestoreUsable(mintRigId("rig-1"));
       expect(result!.id).toBe("auto-old");
       expect(result!.kind).toBe("auto-pre-down");
     });
@@ -328,7 +329,7 @@ describe("SnapshotRepository", () => {
       insertRaw("auto-old", "rig-1", "auto-pre-down", JSON.stringify(dataWithSession()), "2026-04-27 10:00:00");
       insertRaw("manual-new", "rig-1", "manual", JSON.stringify(dataWithSession()), "2026-04-28 10:00:00");
 
-      const result = repo.selectRestoreUsable("rig-1", "manual-new", Date.parse("2026-04-29T10:00:00Z"));
+      const result = repo.selectRestoreUsable(mintRigId("rig-1"), "manual-new", Date.parse("2026-04-29T10:00:00Z"));
 
       expect(result.ok).toBe(true);
       if (!result.ok) return;
@@ -346,7 +347,7 @@ describe("SnapshotRepository", () => {
       insertRaw("auto-old", "rig-1", "auto-pre-down", JSON.stringify(dataWithSession()), "2026-04-27 10:00:00");
       insertRaw("manual-new", "rig-1", "manual", JSON.stringify(dataWithSession()), "2026-04-28 10:00:00");
 
-      const result = repo.selectRestoreUsable("rig-1", undefined, Date.parse("2026-04-29T10:00:00Z"));
+      const result = repo.selectRestoreUsable(mintRigId("rig-1"), undefined, Date.parse("2026-04-29T10:00:00Z"));
 
       expect(result.ok).toBe(true);
       if (!result.ok) return;
@@ -360,8 +361,8 @@ describe("SnapshotRepository", () => {
       insertRaw("other-rig", "rig-2", "manual", JSON.stringify(dataWithSession({ rigId: "rig-2" })), "2026-04-28 10:00:00");
       insertRaw("broken", "rig-1", "manual", "{}", "2026-04-28 11:00:00");
 
-      expect(repo.selectRestoreUsable("rig-1", "other-rig")).toMatchObject({ ok: false, code: "snapshot_wrong_rig" });
-      expect(repo.selectRestoreUsable("rig-1", "broken")).toMatchObject({ ok: false, code: "snapshot_unusable" });
+      expect(repo.selectRestoreUsable(mintRigId("rig-1"), "other-rig")).toMatchObject({ ok: false, code: "snapshot_wrong_rig" });
+      expect(repo.selectRestoreUsable(mintRigId("rig-1"), "broken")).toMatchObject({ ok: false, code: "snapshot_unusable" });
     });
 
     it("refuses malformed explicit roster and occupant metadata", () => {
@@ -374,8 +375,8 @@ describe("SnapshotRepository", () => {
         activeOccupantsByNode: { "node-1": { kind: "resolved", sessionId: "" } },
       }), "2026-04-28 11:00:00");
 
-      expect(repo.selectRestoreUsable("rig-1", "bad-roster")).toMatchObject({ ok: false, code: "snapshot_unusable" });
-      expect(repo.selectRestoreUsable("rig-1", "bad-occupant")).toMatchObject({ ok: false, code: "snapshot_unusable" });
+      expect(repo.selectRestoreUsable(mintRigId("rig-1"), "bad-roster")).toMatchObject({ ok: false, code: "snapshot_unusable" });
+      expect(repo.selectRestoreUsable(mintRigId("rig-1"), "bad-occupant")).toMatchObject({ ok: false, code: "snapshot_unusable" });
     });
 
     it("refuses explicit occupant metadata with missing or cross-node session evidence", () => {
@@ -390,22 +391,22 @@ describe("SnapshotRepository", () => {
         activeOccupantsByNode: { "node-a": { kind: "resolved", sessionId: "missing-session" } },
       }), "2026-04-28 11:00:00");
 
-      expect(repo.selectRestoreUsable("rig-1", "missing-occupant")).toMatchObject({ ok: false, code: "snapshot_unusable" });
-      expect(repo.selectRestoreUsable("rig-1", "cross-node-occupant")).toMatchObject({ ok: false, code: "snapshot_unusable" });
+      expect(repo.selectRestoreUsable(mintRigId("rig-1"), "missing-occupant")).toMatchObject({ ok: false, code: "snapshot_unusable" });
+      expect(repo.selectRestoreUsable(mintRigId("rig-1"), "cross-node-occupant")).toMatchObject({ ok: false, code: "snapshot_unusable" });
     });
 
     it("returns null when no snapshot exists", () => {
-      expect(repo.findLatestRestoreUsable("rig-1")).toBeNull();
+      expect(repo.findLatestRestoreUsable(mintRigId("rig-1"))).toBeNull();
     });
 
     it("skips a corrupted-JSON snapshot and considers next candidate", () => {
       insertRaw("s-broken", "rig-1", "manual", "{ this is not valid json", "2026-04-28 11:00:00");
-      const good = repo.createSnapshot("rig-1", "manual", dataWithSession());
+      const good = repo.createSnapshot(mintRigId("rig-1"), "manual", dataWithSession());
       // Force ordering: re-insert good with older created_at so corrupt is "newest"
       db.prepare("UPDATE snapshots SET created_at = ? WHERE id = ?").run("2026-04-28 10:00:00", good.id);
       db.prepare("UPDATE snapshots SET created_at = ? WHERE id = ?").run("2026-04-28 11:00:00", "s-broken");
 
-      const result = repo.findLatestRestoreUsable("rig-1");
+      const result = repo.findLatestRestoreUsable(mintRigId("rig-1"));
       expect(result).not.toBeNull();
       expect(result!.id).toBe(good.id);
     });
@@ -414,10 +415,10 @@ describe("SnapshotRepository", () => {
       const broken = JSON.parse(JSON.stringify(dataWithSession()));
       broken.sessions[0].sessionName = "";
       insertRaw("s-no-session-name", "rig-1", "manual", JSON.stringify(broken), "2026-04-28 11:00:00");
-      const good = repo.createSnapshot("rig-1", "manual", dataWithSession());
+      const good = repo.createSnapshot(mintRigId("rig-1"), "manual", dataWithSession());
       db.prepare("UPDATE snapshots SET created_at = ? WHERE id = ?").run("2026-04-28 10:00:00", good.id);
 
-      const result = repo.findLatestRestoreUsable("rig-1");
+      const result = repo.findLatestRestoreUsable(mintRigId("rig-1"));
       expect(result!.id).toBe(good.id);
     });
 
@@ -425,10 +426,10 @@ describe("SnapshotRepository", () => {
       const broken = JSON.parse(JSON.stringify(dataWithSession()));
       delete broken.sessions[0].nodeId;
       insertRaw("s-no-node-id", "rig-1", "manual", JSON.stringify(broken), "2026-04-28 11:00:00");
-      const good = repo.createSnapshot("rig-1", "manual", dataWithSession());
+      const good = repo.createSnapshot(mintRigId("rig-1"), "manual", dataWithSession());
       db.prepare("UPDATE snapshots SET created_at = ? WHERE id = ?").run("2026-04-28 10:00:00", good.id);
 
-      const result = repo.findLatestRestoreUsable("rig-1");
+      const result = repo.findLatestRestoreUsable(mintRigId("rig-1"));
       expect(result!.id).toBe(good.id);
     });
 
@@ -438,7 +439,7 @@ describe("SnapshotRepository", () => {
       insertRaw("s-no-rig", "rig-1", "manual", noRig, "2026-04-28 11:00:00");
       insertRaw("s-no-nodes", "rig-1", "manual", noNodes, "2026-04-28 12:00:00");
 
-      const result = repo.findLatestRestoreUsable("rig-1");
+      const result = repo.findLatestRestoreUsable(mintRigId("rig-1"));
       expect(result).toBeNull();
     });
 
@@ -446,19 +447,19 @@ describe("SnapshotRepository", () => {
       // RestoreOrchestrator.validatePreRestore allows an empty sessions array
       // (only missing/non-array is rejected). The helper must match.
       const empty = sampleData();
-      const s = repo.createSnapshot("rig-1", "manual", empty);
+      const s = repo.createSnapshot(mintRigId("rig-1"), "manual", empty);
 
-      const result = repo.findLatestRestoreUsable("rig-1");
+      const result = repo.findLatestRestoreUsable(mintRigId("rig-1"));
       expect(result).not.toBeNull();
       expect(result!.id).toBe(s.id);
     });
 
     it("regression: findLatestAutoPreDown unchanged (still returns auto-pre-down only, no kind fallback)", () => {
-      repo.createSnapshot("rig-1", "manual", dataWithSession());
+      repo.createSnapshot(mintRigId("rig-1"), "manual", dataWithSession());
       // No auto-pre-down: findLatestAutoPreDown returns null even though a
       // valid manual exists. findLatestRestoreUsable would return the manual.
-      expect(repo.findLatestAutoPreDown("rig-1")).toBeNull();
-      expect(repo.findLatestRestoreUsable("rig-1")).not.toBeNull();
+      expect(repo.findLatestAutoPreDown(mintRigId("rig-1"))).toBeNull();
+      expect(repo.findLatestRestoreUsable(mintRigId("rig-1"))).not.toBeNull();
     });
   });
 });
@@ -477,8 +478,8 @@ describe("snapshot pruning above SQLite's parameter limit", () => {
         insert.run("other-rig-control", "other-rig", "auto-periodic", data, "2026-03-22 12:00:00");
       })();
       const expectedDeleted = mode === "kind" ? 39990 : 39991;
-      expect(mode === "kind" ? repo.pruneSnapshotsByKind("large-rig", "auto-periodic", 10) : repo.pruneSnapshots("large-rig", 10)).toBe(expectedDeleted);
-      expect(repo.listSnapshots("large-rig", { kind: "auto-periodic" }).map(r => r.id)).toEqual(Array.from({length:10}, (_,i)=>`history-${39999-i}`));
+      expect(mode === "kind" ? repo.pruneSnapshotsByKind(mintRigId("large-rig"), "auto-periodic", 10) : repo.pruneSnapshots(mintRigId("large-rig"), 10)).toBe(expectedDeleted);
+      expect(repo.listSnapshots(mintRigId("large-rig"), { kind: "auto-periodic" }).map(r => r.id)).toEqual(Array.from({length:10}, (_,i)=>`history-${39999-i}`));
       expect(repo.getSnapshot("other-rig-control")).not.toBeNull();
       expect(repo.getSnapshot("manual-control") === null).toBe(mode === "all");
     } finally { db.close(); }

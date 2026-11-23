@@ -18,6 +18,7 @@ import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repositor
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import type { SeatMessagingPorts } from "../src/domain/seat-messaging/pump-ports.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 describe("the fleet, as the pump reads it", () => {
   let db: Database.Database;
@@ -279,7 +280,7 @@ describe("the fleet, as the pump reads it", () => {
       store.recordHopPause(messageId("h2"), "runner_held", 2);
       age("h2", MESSAGE_STUCK_AFTER_MS + 60_000);
       const asked: string[] = [];
-      const ref = (seat: string) => { asked.push(seat); return { rigId: "01 RIG", logicalId: mintLogicalId("it's odd") }; };
+      const ref = (seat: string) => { asked.push(seat); return { rigId: mintRigId("01 RIG"), logicalId: mintLogicalId("it's odd") }; };
       const row = new SeatMessagingHealthSource(new MessageStore(db), gated, () => NOW, ref).coverage().map((c) => (c as { reason: string }).reason);
       expect(asked).toEqual(["dev@r"]);
       expect(row[0]).toContain("\n  rig seat stop dev@r --reason \"<why>\"\n  rig launch '01 RIG' 'it'\"'\"'s odd'\n");

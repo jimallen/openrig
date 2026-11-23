@@ -20,6 +20,7 @@ import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const T = "0199c0de-0000-7000-8000-00000000d1e1";
 const OTHER = "0199c0de-0000-7000-8000-00000000d1e2";
@@ -34,7 +35,7 @@ function world(runtime = "codex") {
   const one = rigs.createRig("one");
   const two = rigs.createRig("two");
   const seat = (rigId: string, rigName: string, logicalId: string) => {
-    const node = rigs.addNode(rigId, mintLogicalId(logicalId), { runtime });
+    const node = rigs.addNode(mintRigId(rigId), mintLogicalId(logicalId), { runtime });
     const name = `${logicalId.replace(".", "-")}@${rigName}`;
     const session = reg.registerSession(node.id, name);
     reg.updateStatus(session.id, "running");

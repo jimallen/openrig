@@ -23,6 +23,7 @@ import { nodeSpecSourceFiles } from "../adapters/node-guarded-file-reader.js";
 import type { SeatLifecycleDeps } from "../domain/seat-lifecycle-service.js";
 import { resolveSharedDocsRigsRoot } from "../openrig-compat.js";
 import { transportSenderSession } from "./require-sender-identity.js";
+import { rigId as mintRigId } from "../domain/rig-id.js";
 
 export interface RigSpecSourceRoutesOpts {
   /** The operator bearer token the daemon was started with; null/absent when none is configured. */
@@ -53,7 +54,7 @@ export function rigSpecSourceRoutes(opts?: RigSpecSourceRoutesOpts): Hono {
   };
 
   router.get("/", (c) => {
-    const result = service(c).show(c.req.param("rigId")!);
+    const result = service(c).show(mintRigId(c.req.param("rigId")!));
     return c.json(result, result.ok ? 200 : 404);
   });
 
@@ -62,7 +63,7 @@ export function rigSpecSourceRoutes(opts?: RigSpecSourceRoutesOpts): Hono {
     const transport = transportSenderSession(c);
     const operator = transport ?? (typeof body["operator"] === "string" ? body["operator"].trim() : "");
     const result = service(c).set({
-      rigId: c.req.param("rigId")!,
+      rigId: mintRigId(c.req.param("rigId")!),
       path: typeof body["path"] === "string" ? body["path"] : "",
       operator,
       operatorIdentity: transport ? "transport:v1" : "claimed:v1",

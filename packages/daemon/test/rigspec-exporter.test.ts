@@ -23,6 +23,7 @@ import { RigNotFoundError } from "../src/domain/errors.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import type { LegacyRigSpec } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 function setupDb(): Database.Database {
   const db = createFullTestDb();
@@ -38,7 +39,7 @@ describe("RigSpecExporter", () => {
 
   /** exportRig for a rig with no pods: its legacy spec, narrowed the way production tells the two apart ("pods" in spec). */
   function exportLegacy(rigId: string): LegacyRigSpec {
-    const spec = exporter.exportRig(rigId);
+    const spec = exporter.exportRig(mintRigId(rigId));
     if ("pods" in spec) throw new Error(`expected a legacy spec for ${rigId}, got a pod-aware one`);
     return spec;
   }
@@ -205,7 +206,7 @@ describe("RigSpecExporter", () => {
   });
 
   it("export nonexistent rig -> throws RigNotFoundError", () => {
-    expect(() => exporter.exportRig("nonexistent")).toThrow(RigNotFoundError);
+    expect(() => exporter.exportRig(mintRigId("nonexistent"))).toThrow(RigNotFoundError);
   });
 
   it("export node with null runtime -> throws explicit error", () => {

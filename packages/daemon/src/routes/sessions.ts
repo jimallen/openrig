@@ -48,6 +48,7 @@ import type { SeatOpenCallsSource } from "../domain/codex-open-calls.js";
 import { registeredPaneOf } from "../domain/binding-pane.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../domain/logical-id.js";
+import { rigId as mintRigId } from "../domain/rig-id.js";
 
 const generationCensus = new ProcessCensus({ freshnessMs: 0 }); // coalesce concurrent receipts; recheck each later read
 const generationThreadIds = new CodexThreadIdResolver({ codexHome: process.env.CODEX_HOME || undefined });
@@ -95,7 +96,7 @@ async function resumeLaunchOpts(c: { get: (key: string) => unknown }): Promise<{
 
 // GET /api/rigs/:rigId/sessions
 sessionsRoutes.get("/", (c) => {
-  const rigId = c.req.param("rigId")!;
+  const rigId = mintRigId(c.req.param("rigId")!);
   const { sessionRegistry } = getDeps(c);
   return c.json(sessionRegistry.getSessionsForRig(rigId));
 });
@@ -103,7 +104,7 @@ sessionsRoutes.get("/", (c) => {
 // GET /api/rigs/:rigId/nodes — node inventory projection
 // ?refresh=true triggers a context-monitor re-sample before responding
 nodesRoutes.get("/", observeInventoryHandler, async (c) => {
-  const rigId = c.req.param("rigId")!;
+  const rigId = mintRigId(c.req.param("rigId")!);
   const deps = getDeps(c);
   const rig = deps.rigRepo.getRig(rigId);
   if (!rig) return c.json({ error: `Rig "${rigId}" not found. List rigs with: rig ps` }, 404);
@@ -178,7 +179,7 @@ nodesRoutes.get("/", observeInventoryHandler, async (c) => {
 
 // GET /api/rigs/:rigId/nodes/:logicalId — node detail
 nodesRoutes.get("/:logicalId", async (c) => {
-  const rigId = c.req.param("rigId")!;
+  const rigId = mintRigId(c.req.param("rigId")!);
   const logicalId = mintLogicalId(c.req.param("logicalId")!);
   const deps = getDeps(c);
   const rig = deps.rigRepo.getRig(rigId);
@@ -252,7 +253,7 @@ nodesRoutes.get("/:logicalId", async (c) => {
 
 // POST /api/rigs/:rigId/nodes/:logicalId/launch
 nodesRoutes.post("/:logicalId/launch", async (c) => {
-  const rigId = c.req.param("rigId")!;
+  const rigId = mintRigId(c.req.param("rigId")!);
   const logicalId = mintLogicalId(c.req.param("logicalId")!);
   const { rigRepo, nodeLauncher } = getDeps(c);
 
@@ -341,7 +342,7 @@ nodesRoutes.post("/:logicalId/launch", async (c) => {
 
 // POST /api/rigs/:rigId/nodes/launch-subset — multi-target managed subset launch
 nodesRoutes.post("/launch-subset", async (c) => {
-  const rigId = c.req.param("rigId")!;
+  const rigId = mintRigId(c.req.param("rigId")!);
   const { restoreOrchestrator } = getDeps(c);
   if (!restoreOrchestrator) {
     return c.json({ ok: false, code: "internal_error", error: "Restore orchestrator not available" }, 500);
@@ -379,7 +380,7 @@ nodesRoutes.post("/launch-subset", async (c) => {
 // this as "preview unavailable on this rig"). Returns 503 when
 // SessionTransport is missing from context (degraded daemon).
 nodesRoutes.get("/:logicalId/preview", terminalAuthGuard(), async (c) => {
-  const rigId = c.req.param("rigId")!;
+  const rigId = mintRigId(c.req.param("rigId")!);
   const logicalId = mintLogicalId(c.req.param("logicalId")!);
   const deps = getDeps(c);
   const sessionTransport = c.get("sessionTransport" as never) as SessionTransport | undefined;
@@ -443,7 +444,7 @@ nodesRoutes.get("/:logicalId/preview", terminalAuthGuard(), async (c) => {
 
 // DELETE /api/rigs/:rigId/nodes/:logicalId
 nodesRoutes.delete("/:logicalId", async (c) => {
-  const rigId = c.req.param("rigId")!;
+  const rigId = mintRigId(c.req.param("rigId")!);
   const nodeRef = c.req.param("logicalId")!;
   const fallbackDestination = c.req.query("fallback");
   const { rigLifecycleService } = getDeps(c);
@@ -526,7 +527,7 @@ sessionAdminRoutes.post("/:sessionName/reconcile", terminalAuthGuard(), async (c
   }
 
   const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
-  const rigId = typeof body["rigId"] === "string" ? body["rigId"] : undefined;
+  const rigId = typeof body["rigId"] === "string" ? mintRigId(body["rigId"]) : undefined;
   const logicalId = typeof body["logicalId"] === "string" ? mintLogicalId(body["logicalId"]) : undefined;
   if ((rigId && !logicalId) || (!rigId && logicalId)) {
     return c.json({ error: "rigId and logicalId must be provided together (or both omitted)." }, 400);

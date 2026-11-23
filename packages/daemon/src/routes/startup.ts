@@ -31,6 +31,7 @@ import { rigAdviceHandleIn } from "../domain/rig-ref.js";
 import { decideSeatStart, isSeatStartAction, observeSeat as observeSeatState, seatSessionName,
   type KernelSeatLaunch, type ResumePreparation, type SeatObserved, type SeatObservation, type SeatStartDecision, type SeatStartPorts, type StartEffects } from "../domain/seat-start-consent.js";
 import { sqliteConsentStateReader, startupRevision } from "../adapters/sqlite-seat-consent-reader.js";
+import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
 
 export const startupRoutes = new Hono();
 startupRoutes.use("*", async (c, next) => {
@@ -50,7 +51,7 @@ function tmux(c: Context) { return dep<TmuxAdapter>(c, "tmuxAdapter"); }
 
 /** OF-36 Q1: an auto-rehydrate capture that skips (and logs) a seat whose saved startup context is not JSON, instead of
  *  throwing out of the route. */
-function captureRehydrate(c: Context, rigId: string) {
+function captureRehydrate(c: Context, rigId: RigId) {
   const { snapshot, warnings } = captureSkippingUnreadable(dep<SnapshotCapture>(c, "snapshotCapture"), rigId, "auto-rehydrate");
   for (const warning of warnings) console.warn(`[startup] ${warning}`);
   return snapshot;
@@ -97,7 +98,7 @@ async function observeSeat(c: Context, rig: RigWithRelations, node: SeatNode) {
   return observedBody(await observeSeatState(terminalOf(c), node, seatSession(c, rig, node)));
 }
 
-async function refreshNativeMetadata(c: Context, rigId: string) {
+async function refreshNativeMetadata(c: Context, rigId: RigId) {
   const refresher = dep<ResumeMetadataRefresher | undefined>(c, "resumeMetadataRefresher");
   if (refresher) await refresher.refresh(sessions(c).getLatestLiveSessions(rigId), { fillNullOnly: true });
 }
@@ -128,7 +129,7 @@ startupRoutes.post("/kernel", (c) => exclusive(c, "kernel", async () => {
 function kernelRoot() { return fileURLToPath(new URL("../../specs/rigs/launch/kernel/", import.meta.url)); }
 
 startupRoutes.get("/:rigId", async (c) => {
-  const rig = repo(c).getRig(c.req.param("rigId"));
+  const rig = repo(c).getRig(mintRigId(c.req.param("rigId")));
   if (!rig) return c.json({ ok: false, message: "Rig is no longer available." }, 404);
   const snapshot = currentSnapshot(c, rig);
   const observedByNode = new Map<string, Awaited<ReturnType<typeof observeSeat>>>();
@@ -240,7 +241,7 @@ function fieldOf(body: unknown, key: string): unknown {
 // The route is one driving adapter of the seat-start rules (domain/seat-start-consent.ts): it checks the request is well formed,
 // serializes by seat, and maps the answer to a status. The rules themselves are not here.
 startupRoutes.post("/:rigId/:logicalId", async (c) => {
-  const rig = repo(c).getRig(c.req.param("rigId"));
+  const rig = repo(c).getRig(mintRigId(c.req.param("rigId")));
   const node = rig?.nodes.find((entry) => entry.logicalId === c.req.param("logicalId"));
   if (!rig || !node) return c.json({ ok: false, message: "Selected seat is no longer available." }, 404);
   return exclusive(c, node.id, async () => {

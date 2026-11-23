@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { redactTranscriptContent } from "./transcript-redaction.js";
+import type { RigId } from "./rig-id.js";
 
 export type ExecDep = (cmd: string, args: string[]) => Promise<{ stdout: string; exitCode: number }>;
 
@@ -49,7 +50,7 @@ export interface ChatSearchResult {
 interface HistoryQueryOpts {
   transcriptsRoot: string;
   exec: ExecDep;
-  chatSearchFn?: (rigId: string, pattern: string) => ChatSearchResult[];
+  chatSearchFn?: (rigId: RigId, pattern: string) => ChatSearchResult[];
   /** root of per-session provider JSONL (Claude): ~/.claude/projects. Injectable for tests. */
   claudeProjectsRoot?: string;
   /** The projects roots of seats that run on their own Claude config home (<home>/projects), read at each search. */
@@ -148,7 +149,7 @@ const SEAT_LARGE_FILE_BYTES = 25 * 1024 * 1024; // 25 MB
 export class HistoryQuery {
   private readonly transcriptsRoot: string;
   private readonly exec: ExecDep;
-  private readonly chatSearchFn?: (rigId: string, pattern: string) => ChatSearchResult[];
+  private readonly chatSearchFn?: (rigId: RigId, pattern: string) => ChatSearchResult[];
   private readonly claudeProjectsRoot: string;
   private readonly seatClaudeProjectsRoots: () => string[];
 
@@ -403,7 +404,7 @@ export class HistoryQuery {
       .filter((line) => line !== "");
   }
 
-  searchChat(rigId: string, question: string): ChatSearchResult[] {
+  searchChat(rigId: RigId, question: string): ChatSearchResult[] {
     if (!this.chatSearchFn) return [];
     const keywords = extractLiteralKeywords(question);
     if (keywords.length === 0) return [];

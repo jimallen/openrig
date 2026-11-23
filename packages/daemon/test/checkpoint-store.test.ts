@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { CheckpointStore } from "../src/domain/checkpoint-store.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -104,7 +105,7 @@ describe("CheckpointStore", () => {
     insert.run("cp-1-initial", "node-1", "initial", "[]", "2026-03-23 01:00:00");
     insert.run("cp-1-updated", "node-1", "updated", "[]", "2026-03-23 01:00:00");
 
-    const map = store.getCheckpointsForRig("rig-1");
+    const map = store.getCheckpointsForRig(mintRigId("rig-1"));
     expect(map["node-1"]).not.toBeNull();
     expect(map["node-1"]!.id).toBe("cp-1-updated");
     expect(map["node-1"]!.summary).toBe("updated");
@@ -146,7 +147,7 @@ describe("CheckpointStore", () => {
       "INSERT INTO checkpoints (id, node_id, summary, key_artifacts, created_at) VALUES (?, ?, ?, ?, ?)"
     ).run("cp-2a", "node-2", "node2 only", "[]", "2026-03-23 01:00:00");
 
-    const map = store.getCheckpointsForRig("rig-1");
+    const map = store.getCheckpointsForRig(mintRigId("rig-1"));
     expect(Object.keys(map).sort()).toEqual(["node-1", "node-2"]);
     expect(map["node-1"]!.id).toBe("cp-1b"); // latest
     expect(map["node-2"]!.id).toBe("cp-2a");
@@ -158,7 +159,7 @@ describe("CheckpointStore", () => {
       "INSERT INTO checkpoints (id, node_id, summary, key_artifacts, created_at) VALUES (?, ?, ?, ?, ?)"
     ).run("cp-1", "node-1", "has checkpoint", "[]", "2026-03-23 01:00:00");
 
-    const map = store.getCheckpointsForRig("rig-1");
+    const map = store.getCheckpointsForRig(mintRigId("rig-1"));
     expect(map["node-1"]).not.toBeNull();
     expect(map["node-2"]).toBeNull();
   });
@@ -177,7 +178,7 @@ describe("CheckpointStore", () => {
       "INSERT INTO checkpoints (id, node_id, summary, key_artifacts, created_at) VALUES (?, ?, ?, ?, ?)"
     ).run("cp-2new", "node-2", "n2 new", "[]", "2026-03-23 02:00:00");
 
-    const map = store.getCheckpointsForRig("rig-1");
+    const map = store.getCheckpointsForRig(mintRigId("rig-1"));
     expect(map["node-1"]!.summary).toBe("n1 new");
     expect(map["node-2"]!.summary).toBe("n2 new");
   });
@@ -193,7 +194,7 @@ describe("CheckpointStore", () => {
       "INSERT INTO checkpoints (id, node_id, summary, key_artifacts, created_at) VALUES (?, ?, ?, ?, ?)"
     ).run("cp-3", "node-3", "rig2 checkpoint", "[]", "2026-03-23 01:00:00");
 
-    const map = store.getCheckpointsForRig("rig-1");
+    const map = store.getCheckpointsForRig(mintRigId("rig-1"));
 
     // Only rig-1 nodes should be in the map
     const nodeIds = Object.keys(map);
