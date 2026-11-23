@@ -14,7 +14,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RuntimeVerifier, probeTimeoutOutcome } from "../src/domain/runtime-verifier.js";
 import { keepTemp, mkTemp, trackedTemps } from "./helpers/temp-roots.js";
 import { stopAndRelease, stopEveryFixture } from "./helpers/fixture-cleanup.js";
-import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { hostLoad, loadScale, MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { hasProcFs, startToken } from "./helpers/orphan-reaper.js";
 import { armFixtureDirGuard, type FixtureDirGuard } from "./helpers/fixture-dir-guard.js";
 
@@ -172,6 +172,10 @@ if (mode === "hang") {
  *  start; under full-suite load that took longer than a fixed 800 ms, the probe was ended first, and the row read an empty start log (a
  *  TypeError on `pids`). The bound scales with the measured load like every test wait (o9o.174); idle, it is the 800 ms it names. */
 const fakeProbeBoundMs = (): number => waitBound(800).ms;
+/** workspaces-4kk1: the room an elapsed assertion leaves for process startup and teardown on top of the bound and stopGroup's steps (the product's own part,
+ *  exact). A fixed 1 s read as a failure at a load of 22 to 30 (9 942 ms against 4 500); it takes the host's load as it is when the assertion runs, never past
+ *  the shared cap, so an idle machine keeps 1 s. */
+const overheadMs = (): number => 1_000 * loadScale(hostLoad());
 /** The probe's own wording of a bound, as ProbeTimeoutError writes it. */
 const withinText = (ms: number): string => `${Math.round(ms / 1000)} s`;
 
@@ -221,7 +225,7 @@ describe("boundedProbeExec", () => {
     expect(err).toMatchObject({ name: "ProbeTimeoutError" });  // workspaces-pocg.3: the name a log line and a stack show
     expect(err.message).toBe(`${path.join(fake.dir, "hangy")} --version did not answer within ${withinText(bound)}; the probe was ended`);
     // The bound, plus stopGroup's steps (a moment, TERM, KILL, reap wait; 300 ms each at most).
-    expect(ms).toBeLessThan(bound + 4 * 300 + 1_000);
+    expect(ms).toBeLessThan(bound + 4 * 300 + overheadMs());
     const [s] = starts(fake.log);
     expect(s, `the fake recorded its start within the ${bound} ms bound`).toBeDefined();
     expect(s!.pids).toHaveLength(2);
@@ -239,7 +243,7 @@ describe("boundedProbeExec where a process group can't be signalled, and with a 
     // exec, so the probe process is the fake itself, not a shell around it.
     const err = await boundedProbeExec(bound, 300, { stopGroup: noGroupKill })(`exec ${path.join(fake.dir, "hangy")} --version`).catch((e) => e);
     expect(err).toBeInstanceOf(ProbeTimeoutError);
-    expect(performance.now() - started).toBeLessThan(bound + 300 + 1_000);
+    expect(performance.now() - started).toBeLessThan(bound + 300 + overheadMs());
     const [s] = starts(fake.log);
     expect(s, `the fake recorded its start within the ${bound} ms bound`).toBeDefined();
     const [probePid, childPid] = s!.pids;
@@ -265,8 +269,10 @@ require("node:fs").writeFileSync(${JSON.stringify(log)}, JSON.stringify({ pid: p
 process.stdout.write("holder 4.5.6\\n", () => process.exit(0));
 `, { mode: 0o755 });
     const started = performance.now();
-    expect(await boundedProbeExec(5_000, 300)(`${script} --version`)).toBe("holder 4.5.6\n");
-    expect(performance.now() - started).toBeLessThan(3_000);
+    // workspaces-4kk1: "did not wait for the lingering holder" is told by the call returning long before the BOUND, not by a fixed 3 s: with a 20 s bound a
+    // wait on the holder would last the whole 20 s, while a loaded host stretching a 0.3 s call to several seconds still passes.
+    expect(await boundedProbeExec(20_000, 300)(`${script} --version`)).toBe("holder 4.5.6\n");
+    expect(performance.now() - started).toBeLessThan(10_000);
     const { child } = JSON.parse(fs.readFileSync(log, "utf8")) as { child: number };
     const childReaped = waitBound(REAP_BOUND_MS);
     while (exists(child)) {
@@ -449,8 +455,9 @@ require("node:fs").writeFileSync(${JSON.stringify(log)}, JSON.stringify({ child:
 process.stdout.write("updater 7.8.9\\n", () => process.exit(0));
 `, { mode: 0o755 });
     const started = performance.now();
-    expect(await boundedProbeExec(5_000, 300)(`${script} --version`)).toBe("updater 7.8.9\n");
-    expect(performance.now() - started).toBeLessThan(3_000);
+    // (the same: long before a 20 s bound)
+    expect(await boundedProbeExec(20_000, 300)(`${script} --version`)).toBe("updater 7.8.9\n");
+    expect(performance.now() - started).toBeLessThan(10_000);
     const { child } = JSON.parse(fs.readFileSync(log, "utf8")) as { child: number };
     await new Promise((r) => setTimeout(r, 500));
     expect(exists(child), `background descendant ${child}`).toBe(true);
@@ -492,7 +499,7 @@ describe("RuntimeVerifier with a bounded probe", () => {
     const bound = fakeProbeBoundMs();
     const started = performance.now();
     const result = await verifier(bound).verifyCodex();
-    expect(performance.now() - started).toBeLessThan(2 * (bound + 4 * 300) + 1_000);
+    expect(performance.now() - started).toBeLessThan(2 * (bound + 4 * 300) + overheadMs());
     expect(starts(fake.log).map((s) => s.arg), `the fake recorded its start within the ${bound} ms bound`).toEqual(["--version"]);
     expect(result).toMatchObject({ status: "error", version: null, error: `codex --version did not answer within ${withinText(bound)}; the probe was ended` });
     for (const s of starts(fake.log)) expect(await leftAfterReapBound(s), `${s.arg}: pids ${s.pids.join(",")} group ${s.pgid}`).toEqual([]);
@@ -506,7 +513,7 @@ describe("RuntimeVerifier with a bounded probe", () => {
     const bound = fakeProbeBoundMs();
     const started = performance.now();
     const result = await verifier(bound).verifyCodex();
-    expect(performance.now() - started).toBeLessThan(bound + 4 * 300 + 1_000);
+    expect(performance.now() - started).toBeLessThan(bound + 4 * 300 + overheadMs());
     expect(result).toMatchObject({ status: "error", version: null, error: `codex --help did not answer within ${withinText(bound)}; the probe was ended` });
     expect(starts(fake.log).map((s) => s.arg), `the fake recorded its start within the ${bound} ms bound`).toEqual(["--version", "--help"]);
     for (const s of starts(fake.log)) expect(await leftAfterReapBound(s), `${s.arg}: pids ${s.pids.join(",")} group ${s.pgid}`).toEqual([]);

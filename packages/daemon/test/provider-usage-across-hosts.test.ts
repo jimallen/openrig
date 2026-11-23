@@ -10,7 +10,9 @@ import {
   groupUsageAcrossHosts,
   isSeat,
   isUsageRow,
+  REMOTE_USAGE_REFRESH_DEADLINE_MS,
   remoteRefreshLeg,
+  USAGE_HOSTS_READ_TIMEOUT_MS,
   UsageRefreshLegs,
   type UsageAcrossHosts,
   type UsageObservation,
@@ -374,14 +376,26 @@ describe("GET /api/provider/usage/hosts", () => {
 });
 
 describe("POST /api/provider/usage/hosts/refresh", () => {
+  // workspaces-4kk1: the two slow-refresh rows set the read class to READ_CLASS_MS and delay the host past it, instead of waiting out the real 5 s class.
+  const READ_CLASS_MS = 300;
+  const SLOWER_THAN_READ_CLASS_MS = 600;
+
+  it("the read class these rows stand in for is the product's own 5 s constant, and a refresh leg's deadline is longer than it (so the stand-in is faithful)", () => {
+    expect(USAGE_HOSTS_READ_TIMEOUT_MS).toBe(5_000);
+    expect(READ_CLASS_MS).toBeLessThan(SLOWER_THAN_READ_CLASS_MS);
+    for (const provider of ["codex", "claude"] as const) expect(REMOTE_USAGE_REFRESH_DEADLINE_MS[provider]).toBeGreaterThan(USAGE_HOSTS_READ_TIMEOUT_MS);
+  });
+
   it("a refresh slower than the 5 s read class still succeeds, and its reading reaches the view", async () => {
     // The host's clock is injected (NOW, 2026-10-13): the harness's default secondary reset is 2026-10-20, and read
-    // against the wall clock it expires on that date and turns the 85% reading "unknown" (OF-37). The 6 s delay stays real.
-    const a = await host("a", { now: () => NOW, codex: { delayMs: 6_000, secondaryUsed: 85 } });
-    const hub = await host("hub", { registry: [a.entry()] });
+    // against the wall clock it expires on that date and turns the 85% reading "unknown" (OF-37).
+    // workspaces-4kk1: the read class is the route's own option (readTimeoutMs, default USAGE_HOSTS_READ_TIMEOUT_MS = 5 000, pinned below), so the row sets it to
+    // READ_CLASS_MS and delays the host past THAT: the same claim (a refresh is not held to the read class) without 6 s of real waiting.
+    const a = await host("a", { now: () => NOW, codex: { delayMs: SLOWER_THAN_READ_CLASS_MS, secondaryUsed: 85 } });
+    const hub = await host("hub", { registry: [a.entry()], routes: { usageAcrossHosts: { readTimeoutMs: READ_CLASS_MS } } });
     const started = Date.now();
     const { status, body } = await refreshVia(hub, { provider: "codex" });
-    expect(Date.now() - started).toBeGreaterThan(5_000);
+    expect(Date.now() - started).toBeGreaterThan(READ_CLASS_MS);
     expect(status).toBe(200);
     expect(body.refresh.map((l) => [l["hostId"], l["provider"], l["outcome"]])).toEqual([["local", "codex", "ok"], ["a", "codex", "ok"]]);
     const [group] = groupFor(body.view, "codex:account:acct-1:codex");
@@ -391,11 +405,11 @@ describe("POST /api/provider/usage/hosts/refresh", () => {
   }, 20_000);
 
   it("a Claude refresh slower than the 5 s read class still succeeds, and its identity reaches the view", async () => {
-    const a = await host("a", { claude: { delayMs: 6_000, orgId: "org-slow" } });
-    const hub = await host("hub", { registry: [a.entry()] });
+    const a = await host("a", { claude: { delayMs: SLOWER_THAN_READ_CLASS_MS, orgId: "org-slow" } });
+    const hub = await host("hub", { registry: [a.entry()], routes: { usageAcrossHosts: { readTimeoutMs: READ_CLASS_MS } } });
     const started = Date.now();
     const { status, body } = await refreshVia(hub, { provider: "claude", hosts: ["a"] });
-    expect(Date.now() - started).toBeGreaterThan(5_000);
+    expect(Date.now() - started).toBeGreaterThan(READ_CLASS_MS);
     expect(status).toBe(200);
     expect(body.refresh.map((l) => [l["hostId"], l["provider"], l["outcome"]])).toEqual([["local", "claude", "ok"], ["a", "claude", "ok"]]);
     expect(body.view.items.some((g) => g.observations.some((o) => o.hostId === "a" && (o.row.identity as { orgId?: string } | null)?.orgId === "org-slow"))).toBe(true);
