@@ -163,6 +163,15 @@ describe("HcInput.sendText", () => {
       await expect(send(fake)).resolves.toEqual({ ok: true });
     });
 
+    it("a frame that came during a short handshake leaves nothing to arm, even when the settle is longer than the first-paint budget (verify-sec jd09: the guard is not equivalent)", async () => {
+      // settle 400 ms > first 100 ms: a clock armed over the already-seen frame would fire at open + 100 ms, before the paint's own settle at
+      // frame + 400 ms, and refuse a terminal that had painted. The handshake (30 ms) ends well inside the settle.
+      const fake = fakeAttach(BRACKETED_PAINT, { openMs: 30, framesDuringOpen: true });
+      const input = new HcInput(fakeClient(live).client, fake.opener, { paintSettleMs: 400, paintMaxMs: 800, paintFirstMs: 100 });
+      await expect(input.sendText(SEAT, "hello")).resolves.toEqual({ ok: true });
+      expect(fake.seen.written.map((b) => b.toString()).join("")).toContain("\x1b[200~hello");
+    });
+
     it("the clock does run, from the open: a slow handshake and then no frame inside the budget is still refused, and nothing is written", async () => {
       const fake = fakeAttach(BRACKETED_PAINT, { openMs: SLOW_OPEN_MS, paintDelayMs: 600 });
       await expect(send(fake)).resolves.toMatchObject({ ok: false, code: "paste_mode_unknown" });

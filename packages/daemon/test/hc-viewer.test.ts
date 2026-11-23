@@ -96,14 +96,14 @@ function recorder(): { log: Log; handlers: ViewHandlers } {
   };
 }
 
-function rig(options: { delays?: number[]; client?: HcClient } = {}) {
+function rig(options: { delays?: number[]; client?: HcClient; paint?: { settle: number; max: number; first: number } } = {}) {
   const opener = new FakeOpener();
   const sizes = new FakeSizes();
   const slept: number[] = [];
   const viewer = new HcViewer({
     opener, sizes, client: options.client ?? new FakeHc({ "terminal.get": seatGet() }), reconnectDelaysMs: options.delays ?? [10, 20],
     sleep: async (ms) => { slept.push(ms); },
-    paintSettleMs: 5, paintMaxMs: 30, paintFirstMs: 40,
+    paintSettleMs: options.paint?.settle ?? 5, paintMaxMs: options.paint?.max ?? 30, paintFirstMs: options.paint?.first ?? 40,
   });
   return { opener, sizes, viewer, slept };
 }
@@ -752,6 +752,13 @@ describe("the tmux adapter's viewer methods", () => {
     it("a paint that came while the handshake was still going counts (the clock is not armed over a frame that is already there)", async () => {
       const { opener, viewer } = rig();
       opener.fallback = { terminal: GEOMETRY, openMs: SLOW_OPEN_MS, early: [PAINT] };
+      expect(await viewer.getPaneCursorPosition("dev@rig")).toEqual(WHERE);
+    });
+
+    it("a frame that came during a short handshake leaves nothing to arm, even when the settle is longer than the first-paint budget (verify-sec jd09: the guard is not equivalent)", async () => {
+      // settle 400 ms > first 100 ms: a clock armed over the already-seen frame fires at open + 100 ms, before the paint's own settle at frame + 400 ms.
+      const { opener, viewer } = rig({ paint: { settle: 400, max: 800, first: 100 } });
+      opener.fallback = { terminal: GEOMETRY, openMs: 30, early: [PAINT] };
       expect(await viewer.getPaneCursorPosition("dev@rig")).toEqual(WHERE);
     });
 
