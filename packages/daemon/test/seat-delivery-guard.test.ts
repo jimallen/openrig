@@ -314,7 +314,7 @@ function httpFixture() {
   const f=queueFixture();const app=new Hono();
   app.use("*",async(c,next)=>{
     c.set("tmuxAdapter" as never,f.tmux);c.set("rigRepo" as never,f.rigRepo);
-    c.set("sessionRegistry" as never,f.sessionRegistry);c.set("eventBus" as never,f.bus);
+    c.set("sessionRegistry" as never,f.sessionRegistry);c.set("eventBus" as never,f.bus);c.set("rigRecords" as never,new SqliteRigRecords(f.db,f.rigRepo));
     c.set("sessionTransport" as never,f.transport);c.set("outboxHandler" as never,f.outbox);await next();
   });
   app.route("/api/rigs",rigsRoutes);app.route("/api/seat",seatRoutes);app.route("/api/transport",transportRoutes());
