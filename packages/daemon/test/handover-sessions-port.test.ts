@@ -130,6 +130,25 @@ describe("workspaces-fcw: the handover's sessions questions are SessionRegistry'
     } finally { f.db.close(); }
   });
 
+  // workspaces-pocg.6 review (verify-qa2 F1): the bulk supersede selects by POSITIVE membership of the live set, so a row whose stored word
+  // is outside the vocabulary (a stale or hand-edited value) is left exactly as it is, as transition() leaves it; it is never "not inactive".
+  it("supersedeLiveSessions: a row whose status is outside the vocabulary is untouched and not returned; every live word (idle too) is superseded", () => {
+    const f = seat();
+    try {
+      const ids: Record<string, string> = {};
+      for (const status of ["running", "idle", "unknown", "stopped", "failed", "bogus"]) {
+        const s = f.reg.registerSession(f.node.id, "dev-worker@port");
+        forceSessionStatus(f.reg, s.id, status);
+        f.stale(s.id);
+        ids[status] = s.id;
+      }
+      const before = { stopped: f.row(ids.stopped!), failed: f.row(ids.failed!), bogus: f.row(ids.bogus!) };
+      expect(f.reg.supersedeLiveSessions(f.node.id)).toEqual([ids.idle, ids.running, ids.unknown].sort());
+      for (const word of ["running", "idle", "unknown"]) expect(f.row(ids[word]!).status, word).toBe("superseded");
+      expect({ stopped: f.row(ids.stopped!), failed: f.row(ids.failed!), bogus: f.row(ids.bogus!) }).toEqual(before);
+    } finally { f.db.close(); }
+  });
+
   it("supersedeLiveSessions: no live row, nothing written, no ids", () => {
     const f = seat();
     try {

@@ -9,7 +9,7 @@ const ulid = monotonicFactory();
 import type { Session, Binding, BindingAttachmentType } from "./types.js";
 import { validateSessionName, validateClaimedSessionName, MAX_CLAIMED_SESSION_NAME_LENGTH } from "./session-name.js";
 import { formatWatchdogRegistrationError } from "./watchdog-auto-registration.js";
-import { canTransition, isSessionStatus, sqlStatusList, INACTIVE_SESSION_STATUSES, type SessionStatus, LIVE_SESSION_STATUSES } from "./session-status.js";
+import { canTransition, isSessionStatus, sqlStatusList, type SessionStatus, LIVE_SESSION_STATUSES } from "./session-status.js";
 
 /** What a status transition did: written, an explicit no-op (the row is already at, or past, the target), or refused with a reason. */
 export type StatusTransitionResult = { ok: true; noop?: true } | { ok: false; reason: string };
@@ -1118,11 +1118,13 @@ export class SessionRegistry {
    *  No transaction of its own: seat handover calls it inside its commit transaction. */
   supersedeLiveSessions(nodeId: string): string[] {
     const ids = (this.db.prepare(
-      `SELECT id FROM sessions WHERE node_id = ? AND status NOT IN (${sqlStatusList(INACTIVE_SESSION_STATUSES)}) ORDER BY id`
+      `SELECT id FROM sessions WHERE node_id = ? AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)}) ORDER BY id`
     ).all(nodeId) as Array<{ id: string }>).map((row) => row.id);
     if (ids.length > 0) {
+      // Positive membership (verify-qa2 F1): a row whose stored word is outside the vocabulary is not live, so it is left as it is, as
+      // transition() leaves it. Every live word -> superseded is a legal edge of the table, so this set-based write is the same move.
       this.db.prepare(
-        `UPDATE sessions SET status = 'superseded', last_seen_at = datetime('now') WHERE id IN (${ids.map(() => "?").join(",")})`
+        `UPDATE sessions SET status = 'superseded', last_seen_at = datetime('now') WHERE status IN (${sqlStatusList(LIVE_SESSION_STATUSES)}) AND id IN (${ids.map(() => "?").join(",")})`
       ).run(...ids);
     }
     return ids;

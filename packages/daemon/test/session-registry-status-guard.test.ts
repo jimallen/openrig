@@ -52,6 +52,8 @@ describe("SessionRegistry.transition / restoreStatus", () => {
       expect(read(id)).toEqual({ status: from, intent: 0, seen: "2001-01-01 00:00:00" });
       expect(warn, "a refusal is not silent").toHaveBeenCalledTimes(1);
       expect(String(warn.mock.calls[0]?.[0])).toContain(`${from} -> ${to}`);
+      // the warning names the caller too (this test file's frame), so a refused write can be traced
+      expect(String(warn.mock.calls[0]?.[0])).toContain("session-registry-status-guard.test");
     });
 
   it("a refused write on a row stopped on purpose leaves the stop intent alone (the setter used to clear it)", () => {

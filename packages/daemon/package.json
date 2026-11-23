@@ -26,7 +26,7 @@
     },
     "./transport-budget": { "types": "./dist/transport-budget.d.ts", "import": "./dist/transport-budget.js" },
     "./shared-docs-root": { "types": "./dist/shared-docs-root.d.ts", "import": "./dist/shared-docs-root.js" },
-    "./session-status": { "types": "./dist/domain/session-status.d.ts", "import": "./dist/domain/session-status.js" },
+    "./session-status": { "types": "./dist/session-status-surface.d.ts", "import": "./dist/session-status-surface.js" },
     "./hc": { "types": "./dist/hc-surface.d.ts", "import": "./dist/hc-surface.js" },
     "./owned-temp": { "types": "./dist/owned-temp-surface.d.ts", "import": "./dist/owned-temp-surface.js" },
     "./credential-file": { "types": "./dist/credential-file-surface.d.ts", "import": "./dist/credential-file-surface.js" },
