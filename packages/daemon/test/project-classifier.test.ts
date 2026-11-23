@@ -15,6 +15,7 @@ import { ClassifierLeaseManager } from "../src/domain/classifier-lease-manager.j
 import {
   ProjectClassifier,
   ProjectClassifierError,
+  type ProjectClassifyInput,
 } from "../src/domain/project-classifier.js";
 import { ClassifierLeaseError } from "../src/domain/classifier-lease-manager.js";
 import type { PersistedEvent } from "../src/domain/types.js";
@@ -68,6 +69,21 @@ describe("ProjectClassifier (PL-004 Phase B; L2 classifier write path)", () => {
     expect(proj.classifierSession).toBe("alice@rig");
     expect(proj.classificationType).toBe("idea");
     expect(captured.some((e) => e.type === "project.classified")).toBe(true);
+  });
+
+  // workspaces-pocg.16 battery Q7: nothing pinned that the classifier refuses a provenance outside the four spellings.
+  it("classify refuses an identity provenance that is not one of the four spellings, before touching the lease or the stream, and accepts each of the four", () => {
+    seedStreamItem("stream-1");
+    leaseMgr.acquire("alice@rig");
+    const leaseId = leaseMgr.getActiveLease()?.leaseId ?? "none";
+    // Object.assign types the merged field as the intersection, so a spelling the type forbids needs no cast to be sent.
+    const base: ProjectClassifyInput = { streamItemId: "stream-1", classifierSession: "alice@rig", leaseId };
+    const attempt = (identityProvenance: string) => () => classifier.classify(Object.assign(base, { identityProvenance }));
+    for (const bogus of ["transport", "relay:v2", "", "CLAIMED:V1"]) {
+      expect(attempt(bogus), bogus).toThrow(expect.objectContaining({ code: "invalid_field", message: "unknown identity provenance" }));
+    }
+    expect(classifier.getByStreamItemId("stream-1")).toBeNull();
+    expect(attempt("relay:v1")().identityProvenance).toBe("relay:v1");
   });
 
   it("classify without active lease throws no_active_lease", () => {

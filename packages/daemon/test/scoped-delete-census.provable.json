@@ -378,6 +378,7 @@
     "daemon/test/kernel-boot.test.ts": 2,
     "daemon/test/launch-failure-pane-tail.real.test.ts": 1,
     "daemon/test/launch-line-startup-read.real.test.ts": 1,
+    "daemon/test/layering-routes-census.test.ts": 1,
     "daemon/test/lifecycle-scenario-matrix.test.ts": 3,
     "daemon/test/linux-proc-start-clock.test.ts": 1,
     "daemon/test/long-message.test.ts": 2,
