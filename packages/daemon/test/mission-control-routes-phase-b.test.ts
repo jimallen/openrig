@@ -28,6 +28,7 @@ import type {
   NotificationPayload,
 } from "../src/domain/mission-control/notification-adapter-types.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
+import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
@@ -53,12 +54,12 @@ function buildApp(opts: {
   const rigRepo = new RigRepository(db);
   const fleetCli = new MissionControlFleetCliCapability({ db, eventBus: opts.bus, rigRepo });
   const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-  const writeContract = new MissionControlWriteContract({
+  const writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({
     db,
     eventBus: opts.bus,
     queueRepo: opts.queueRepo,
     actionLog,
-  });
+  }), queueRepo: opts.queueRepo });
   const readLayer = new MissionControlReadLayer({
     db,
     queueRepo: opts.queueRepo,

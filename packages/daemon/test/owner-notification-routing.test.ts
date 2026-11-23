@@ -26,6 +26,7 @@ import { InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbo
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
 
 const registry = {
   ok: true as const,
@@ -219,12 +220,12 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       evidenceRef: "/proof/decision.md",
       transitionNote: "parked",
     });
-    const contract = new MissionControlWriteContract({
+    const contract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({
       db,
       eventBus: bus,
       queueRepo: repo,
       actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)),
-    });
+    }), queueRepo: repo });
     await contract.act({
       verb: "resolve",
       qitemId: row.qitemId,
@@ -294,12 +295,12 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       expect(JSON.stringify(posts[0])).toContain("<@UFOUNDER>");
       expect(await ports.listHumanAlerts({ minimumLevel: "NOTICE" })).toEqual([]);
 
-      const contract = new MissionControlWriteContract({
+      const contract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({
         db,
         eventBus: bus,
         queueRepo: repo,
         actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)),
-      });
+      }), queueRepo: repo });
       await contract.act({
         verb: "resolve",
         qitemId: row.qitemId,
@@ -499,12 +500,12 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
         correlationQitemId: row.qitemId,
       });
 
-      const contract = new MissionControlWriteContract({
+      const contract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({
         db,
         eventBus: bus,
         queueRepo: repo,
         actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)),
-      });
+      }), queueRepo: repo });
       const router = new InboundRouter({
         queue: ports,
         seen: new SeenStore(join(home, "inbound-seen.jsonl")),
@@ -561,12 +562,12 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       seat: "driver@rig",
       conversationId: direct.qitemId,
     });
-    const resolver = makeHumanReplyResolver(directRepo, new MissionControlWriteContract({
+    const resolver = makeHumanReplyResolver(directRepo, new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({
       db,
       eventBus: bus,
       queueRepo: directRepo,
       actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)),
-    }));
+    }), queueRepo: directRepo }));
     const router = new InboundRouter({
       queue: makeQueuePorts(directRepo, { loadHumanRegistry: () => registry }),
       seen: new SeenStore(join(home, "direct-inbound-seen.jsonl")),

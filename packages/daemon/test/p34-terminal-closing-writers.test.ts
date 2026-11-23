@@ -60,6 +60,7 @@ import { MissionControlWriteContract } from "../src/domain/mission-control/missi
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
 
 /** A two-step spec: the entry step hands off, so project(handoff) exercises the
  *  projector's ROUTES branch (:466). */
@@ -144,12 +145,12 @@ function makeHarness(): Harness {
     db, eventBus: bus, queueRepo: repo,
     exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" },
   });
-  const mc = new MissionControlWriteContract({
+  const mc = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({
     db,
     eventBus: bus,
     queueRepo: repo,
     actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)),
-  });
+  }), queueRepo: repo });
   const tmp = mkdtempSync(join(tmpdir(), "p34-"));
   const specPath = join(tmp, "spec.yaml");
   writeFileSync(specPath, SPEC);

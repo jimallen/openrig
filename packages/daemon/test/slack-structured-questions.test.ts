@@ -28,6 +28,7 @@ import { formatHumanAnswers, unansweredQuestions } from "../src/domain/human-que
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
 
 const human = "human-founder@external";
 const registry = { ok: true as const, entities: [{ entityId: "human-founder", class: "human" as const, displayName: "Founder", address: human, connectorBindings: [{ kind: "slack" as const, connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary" as const, handle: "UFOUNDER" }], prefs: { deliveryClass: "A" as const } }] };
@@ -199,7 +200,7 @@ describe("structured human questions (#193)", () => {
       rateLimitThreadPosts = 0;
       rateLimited = 0;
       sockets = [];
-      const contract = new MissionControlWriteContract({ db, eventBus: bus, queueRepo: repo, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)) });
+      const contract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo: repo, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)) }), queueRepo: repo });
       const realResolve = makeHumanReplyResolver(repo, contract);
       resolveOverride = undefined;
       wire = buildSlackGatewayWire(wireOpts = {
@@ -560,9 +561,9 @@ describe("structured human questions (#193)", () => {
         if (input.qitemId === decisionId && input.state === "done") throw new Error("injected close failure");
         return realAppend(input);
       });
-      const resolver = makeHumanReplyResolver(repo, new MissionControlWriteContract({
+      const resolver = makeHumanReplyResolver(repo, new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({
         db, eventBus: bus, queueRepo: repo, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)),
-      }));
+      }), queueRepo: repo }));
       const input = { qitemId: mintQitemId(decisionId), actorSession: human, decision: "Neither — use DuckDB" };
       await expect(resolver(input)).rejects.toThrow("injected close failure");
       expect(repo.getById(mintQitemId(decisionId))).toMatchObject({ state: "pending", humanAnswers: null });

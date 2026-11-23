@@ -19,6 +19,7 @@ import {
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
 
 describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
   let db: Database.Database;
@@ -42,7 +43,7 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
     bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-    writeContract = new MissionControlWriteContract({ db, eventBus: bus, queueRepo, actionLog });
+    writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
   });
 
   afterEach(() => db.close());
@@ -222,12 +223,12 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
 
   it("ATOMIC ROLLBACK: handoff with invalid destination rolls back source close + audit + new qitem", async () => {
     const failingRepo = new QueueRepository(db, bus, { validateRig: () => false });
-    const failingContract = new MissionControlWriteContract({
+    const failingContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({
       db,
       eventBus: bus,
       queueRepo: failingRepo,
       actionLog,
-    });
+    }), queueRepo: failingRepo });
     const qitemId = await seedQitem();
     const beforeState = queueRepo.getById(mintQitemId(qitemId))?.state;
     const auditCountBefore = actionLog.countAll();
@@ -281,7 +282,7 @@ describe("resolve verb (OPR.0.4.4.19 FR-7)", () => {
       },
     });
     actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-    writeContract = new MissionControlWriteContract({ db, eventBus: bus, queueRepo, actionLog });
+    writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
   });
 
   afterEach(() => db.close());

@@ -32,6 +32,7 @@ import {
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
 
 // The owner gains a terminal member. Everything else in the module is the real one.
 vi.mock("../src/domain/queue-repository.js", async (importOriginal) => {
@@ -59,7 +60,7 @@ describe("mission control follows the queue's terminal-state set (workspaces-poc
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-    writeContract = new MissionControlWriteContract({ db, eventBus: bus, queueRepo, actionLog });
+    writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
     readLayer = new MissionControlReadLayer({
       db,
       queueRepo,

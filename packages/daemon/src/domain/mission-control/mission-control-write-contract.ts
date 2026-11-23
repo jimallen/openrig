@@ -7,7 +7,8 @@
 // proof case; other 6 verbs follow the same atomic-update + audit
 // shape with verb-specific metadata.
 //
-// Composition (one db.transaction per verb call):
+// Composition (workspaces-pocg.18: the rules are the pure decisions in mission-control-write-decisions.ts; the owning adapter applies the plan,
+// one transaction per verb call, on its own connection, through the MissionControlWriteStore port):
 //   1. Verify the target qitem exists and isn't already terminal.
 //   2. Compute the verb-specific queue mutation via Phase D's
 //      QueueRepository.updateWithinTransaction (preserves Phase A
@@ -39,17 +40,21 @@
 //                closure_target+handed_off_to=<destination>;
 //                creates new qitem at destination (4-step canonical)
 
-import type Database from "better-sqlite3";
-import type { EventBus } from "../event-bus.js";
-import { isTerminalState, type QueueRepository, type QueueItem } from "../queue-repository.js";
-import type { PersistedEvent } from "../types.js";
+import type { QueueItem, QueueRepository } from "../queue-repository.js";
+import { MissionControlActionLogError, type MissionControlActionEntry, type MissionControlVerb } from "./mission-control-action-log.js";
 import {
-  MissionControlActionLog,
-  MissionControlActionLogError,
-  type MissionControlVerb,
-} from "./mission-control-action-log.js";
-import { isHumanSeatSession } from "../human-route-enforcer.js";
+  decideAnnotation,
+  decideClosure,
+  decideResolution,
+  type AnnotationPlan,
+  type ClosurePlan,
+  type MissionControlActionInput,
+  type MissionControlDecision,
+  type ResolutionPlan,
+} from "./mission-control-write-decisions.js";
 import type { QitemId } from "../qitem-id.js";
+
+export type { MissionControlActionInput } from "./mission-control-write-decisions.js";
 
 export class MissionControlWriteContractError extends Error {
   constructor(
@@ -60,34 +65,6 @@ export class MissionControlWriteContractError extends Error {
     super(message);
     this.name = "MissionControlWriteContractError";
   }
-}
-
-export interface MissionControlActionInput {
-  verb: MissionControlVerb;
-  qitemId: QitemId;
-  actorSession: string;
-  /** P21 era-stamp: how actorSession was established. The route passes `transport:v1` (derived from
-   *  the transport chokepoint); omitted/null ⇒ claimed-era, never re-labeled. Recorded on the audit row. */
-  identityProvenance?: string | null;
-  /** Required for `route` and `handoff`. */
-  destinationSession?: string;
-  /** Body for the new packet on `route`/`handoff`; defaults to source body. */
-  body?: string;
-  /** Required for `annotate`. */
-  annotation?: string;
-  /** Required for `hold` and `drop`; optional advisory text otherwise. */
-  reason?: string;
-  /** OPR.0.4.4.19 FR-7 — required for `resolve`: the human's non-empty
-   *  decision text. Lands durably in queue_transitions.transition_note. */
-  decision?: string;
-  /** Operator-supplied audit context. */
-  auditNotes?: Record<string, unknown>;
-  /**
-   * For handoff: opt-in best-effort wake. Default true (PL-004 Phase A R1
-   * pattern: durable + waking by default; operators opt out for cold queues).
-   * notify failure does NOT roll back durable state.
-   */
-  notify?: boolean;
 }
 
 export interface MissionControlActionResult {
@@ -101,41 +78,46 @@ export interface MissionControlActionResult {
   auditedAt: string;
 }
 
+/** What a closing verb left behind, for the notification after commit. */
+export interface ClosureApplied {
+  action: MissionControlActionEntry;
+  createdQitemId: QitemId | null;
+  createdDestination: string | undefined;
+  createdNudge: boolean | undefined;
+}
+
+/**
+ * The write contract's outbound port: each method applies ONE plan atomically (the queue write, the audit row and the event, all or none) and
+ * returns once it has committed; a failure rolls everything back. The adapter owns the connection and the transaction; the domain never sees them.
+ * An audit-log refusal (MissionControlActionLogError) propagates unchanged: the contract translates it.
+ */
+export interface MissionControlWriteStore {
+  applyClosure(plan: ClosurePlan): ClosureApplied;
+  applyAnnotation(plan: AnnotationPlan): { action: MissionControlActionEntry };
+  applyResolution(plan: ResolutionPlan): { action: MissionControlActionEntry };
+}
+
 interface WriteContractDeps {
-  db: Database.Database;
-  eventBus: EventBus;
+  store: MissionControlWriteStore;
+  /** Read-only facts and the notification after commit; the writes go through the store. */
   queueRepo: QueueRepository;
-  actionLog: MissionControlActionLog;
   now?: () => Date;
 }
 
 export class MissionControlWriteContract {
-  private readonly db: Database.Database;
-  private readonly eventBus: EventBus;
+  private readonly store: MissionControlWriteStore;
   private readonly queueRepo: QueueRepository;
-  private readonly actionLog: MissionControlActionLog;
   private readonly now: () => Date;
 
   constructor(deps: WriteContractDeps) {
-    this.db = deps.db;
-    this.eventBus = deps.eventBus;
+    this.store = deps.store;
     this.queueRepo = deps.queueRepo;
-    this.actionLog = deps.actionLog;
     this.now = deps.now ?? (() => new Date());
-    // Same-connection guard: the action is appended inside the transaction this contract opens on its own connection, so an action log whose
-    // store writes through another one would append outside it (a verb could commit with no audit row, or the reverse). Refuse that here.
-    if (!this.actionLog.sharesConnectionWith(this.db)) {
-      throw new MissionControlWriteContractError(
-        "action_log_other_connection",
-        "the mission-control action log writes through a different database connection than the write contract's own (deps.db); its appends would fall outside the contract's transaction",
-        { contractConnection: "deps.db", actionLogConnection: "a different handle" },
-      );
-    }
   }
 
   /**
    * Execute one verb. Atomic at the durable layer: queue mutation +
-   * audit record + event persistence in one transaction. Post-commit:
+   * audit record + event persistence in one transaction (the store's). Post-commit:
    * notify subscribers + opt-in transport wake (handoff only).
    */
   async act(input: MissionControlActionInput): Promise<MissionControlActionResult> {
@@ -146,118 +128,14 @@ export class MissionControlWriteContract {
       return this.resolveParked(input);
     }
 
-    const source = this.requireMutableQitem(input.qitemId);
-
-    if ((input.verb === "route" || input.verb === "handoff") && !input.destinationSession) {
-      throw new MissionControlWriteContractError(
-        "destination_required",
-        `verb=${input.verb} requires destinationSession`,
-        { verb: input.verb },
-      );
-    }
-
-    const evaluatedAt = this.now().toISOString();
-    const closure = verbToClosure(input);
-    const beforeSnapshot = snapshotQitem(source);
-    let createdQitemId: QitemId | null = null;
-    let createdDestination: string | undefined;
-    let createdNudge: boolean | undefined;
-    let actionEntry: ReturnType<MissionControlActionLog["record"]> | null = null;
+    const plan = this.accept(decideClosure({ input, source: this.queueRepo.getById(input.qitemId), evaluatedAt: () => this.now().toISOString() }));
+    let applied: ClosureApplied;
     try {
-      this.eventBus.withNotifyEnvelope((register) => {
-        // 1. Close/transition the source via Phase A's queue closure primitive.
-        const closeResult = this.queueRepo.updateWithinTransaction({
-          qitemId: input.qitemId,
-          actorSession: input.actorSession,
-          state: closure.state,
-          closureReason: closure.closureReason,
-          closureTarget: closure.closureTarget ?? undefined,
-          handedOffTo: closure.handedOffTo,
-          blockedOn: closure.blockedOn,
-          transitionNote: `mission-control:${input.verb}${input.reason ? ` (${input.reason})` : ""}`,
-        });
-        register(closeResult.persistedEvent);
-
-        // 2. For route/handoff: create the destination packet in same txn.
-        if ((input.verb === "route" || input.verb === "handoff") && input.destinationSession) {
-          const created = this.queueRepo.createWithinTransaction({
-            sourceSession: input.actorSession,
-            destinationSession: input.destinationSession,
-            body: input.body ?? source.body,
-            priority: source.priority,
-            tier: source.tier ?? undefined,
-            summary: source.summary,
-            evidenceRef: source.evidenceRef,
-            tags: source.tags
-              ? [...source.tags, `mission-control:${input.verb}`]
-              : [`mission-control:${input.verb}`],
-            chainOfRecord: [...(source.chainOfRecord ?? []), input.qitemId],
-            // Default nudge handled post-commit per Phase D pattern.
-            nudge: input.notify,
-          });
-          createdQitemId = created.qitemId;
-          createdDestination = created.destinationSession;
-          createdNudge = created.nudge;
-          register(created.persistedEvent);
-          // P34: stage the successor's WAKE INTENT inside this transaction, so the
-          // close and the durable wake commit as ONE act or NONE. The pane write
-          // itself stays post-commit (reversed-never).
-          this.queueRepo.stageWakeIntent(
-            created.qitemId,
-            input.actorSession,
-            created.destinationSession,
-            input.identityProvenance ?? null,
-            created.nudge,
-          );
-        }
-
-        // 3. Append the audit record. Snapshot the closed qitem state.
-        const closedQitem = this.queueRepo.getById(input.qitemId);
-        const afterSnapshot = closedQitem ? snapshotQitem(closedQitem) : null;
-        actionEntry = this.actionLog.record({
-          actionVerb: input.verb,
-          qitemId: input.qitemId,
-          actorSession: input.actorSession,
-          actedAt: evaluatedAt,
-          beforeState: beforeSnapshot,
-          afterState: afterSnapshot,
-          reason: input.reason ?? null,
-          annotation: input.annotation ?? null,
-          notifyAttempted: false,
-          notifyResult: null,
-          auditNotes: input.auditNotes ?? null,
-          identityProvenance: input.identityProvenance ?? null, // P21 era-stamp on the audit row
-        });
-
-        // 4. Persist the mission_control.action_executed event in same txn.
-        register(
-          this.eventBus.persistWithinTransaction({
-            type: "mission_control.action_executed",
-            actionId: actionEntry.actionId,
-            actionVerb: input.verb,
-            qitemId: input.qitemId,
-            actorSession: input.actorSession,
-          }),
-        );
-
-        // P34: the W1 seam, run as the LAST statement of this transaction. If this
-        // act terminally closed the source AND created a successor, the successor's
-        // wake intent must be durable in the SAME transaction — otherwise the whole
-        // act rolls back here rather than committing an executed-but-unwoken item.
-        // A non-terminal transition (the `hold` park) returns early inside the
-        // primitive itself (queue-repository.ts, isTerminalState), so park callers
-        // are untouched by construction; a terminal close with NO successor has
-        // nothing to wake and is not paired here.
-        if (createdQitemId && createdDestination) {
-          this.queueRepo.assertTerminalClosureHasIntent(input.qitemId, createdQitemId, createdNudge);
-        }
-      });
+      applied = this.store.applyClosure(plan);
     } catch (err) {
-      if (err instanceof MissionControlActionLogError) {
-        throw new MissionControlWriteContractError(err.code, err.message, err.details);
-      }
-      throw err;
+      throw translateActionLogError(err);
     }
+    const { createdQitemId, createdDestination, createdNudge } = applied;
 
     // Post-commit best-effort notify on handoff/route. Default true per
     // PL-004 R1 pattern; failure does NOT roll back durable mutations.
@@ -286,69 +164,35 @@ export class MissionControlWriteContract {
     }
 
     return {
-      actionId: actionEntry!.actionId,
+      actionId: applied.action.actionId,
       verb: input.verb,
       qitemId: input.qitemId,
       closedQitem: this.queueRepo.getById(input.qitemId),
       createdQitemId,
       notifyAttempted,
       notifyResult,
-      auditedAt: evaluatedAt,
+      auditedAt: plan.evaluatedAt,
     };
   }
 
   /**
    * Annotate has no queue mutation — only an audit record + event.
-   * Still wrapped in a transaction so the audit + event are atomic.
+   * Still one transaction (the store's) so the audit + event are atomic.
    */
   private async annotateOnly(input: MissionControlActionInput): Promise<MissionControlActionResult> {
-    if (!input.annotation) {
-      throw new MissionControlWriteContractError(
-        "annotation_required",
-        `verb=annotate requires annotation`,
-        { verb: input.verb },
-      );
-    }
-    const source = this.requireMutableQitem(input.qitemId);
-    const snapshot = snapshotQitem(source);
-    const evaluatedAt = this.now().toISOString();
-    let actionEntry: ReturnType<MissionControlActionLog["record"]> | null = null;
-    const persistedEvents: PersistedEvent[] = [];
-
-    const txn = this.db.transaction(() => {
-      actionEntry = this.actionLog.record({
-        actionVerb: "annotate",
-        qitemId: input.qitemId,
-        actorSession: input.actorSession,
-        actedAt: evaluatedAt,
-        beforeState: snapshot,
-        afterState: snapshot,
-        annotation: input.annotation!,
-        auditNotes: input.auditNotes ?? null,
-        identityProvenance: input.identityProvenance ?? null, // P21 era-stamp on the audit row
-      });
-      persistedEvents.push(
-        this.eventBus.persistWithinTransaction({
-          type: "mission_control.action_executed",
-          actionId: actionEntry.actionId,
-          actionVerb: "annotate",
-          qitemId: input.qitemId,
-          actorSession: input.actorSession,
-        }),
-      );
-    });
-    txn();
-    for (const e of persistedEvents) this.eventBus.notifySubscribers(e);
+    const plan = this.accept(decideAnnotation({ input, source: () => this.queueRepo.getById(input.qitemId), evaluatedAt: () => this.now().toISOString() }));
+    // An audit-log refusal here propagates as it always did (annotate had no translation).
+    const applied = this.store.applyAnnotation(plan);
 
     return {
-      actionId: actionEntry!.actionId,
+      actionId: applied.action.actionId,
       verb: "annotate",
       qitemId: input.qitemId,
       closedQitem: this.queueRepo.getById(input.qitemId),
       createdQitemId: null,
       notifyAttempted: false,
       notifyResult: null,
-      auditedAt: evaluatedAt,
+      auditedAt: plan.evaluatedAt,
     };
   }
 
@@ -370,87 +214,19 @@ export class MissionControlWriteContract {
    *      path (POST /api/mission-control/action verb=resolve) — the CLI
    *      wrapper is a thin client of the same endpoint.
    *
-   * NON-CLOSURE by contract: verbToClosure has NO resolve mapping — a
+   * NON-CLOSURE by contract: no closure mapping for resolve — a
    * resolved qitem is state=in-progress with closure_reason still null.
    * One transaction: transition + decision note + audit row + events.
    * The owner nudge (carrying the decision text) is post-commit
    * best-effort — the unpark is never lost to a transport failure (BR-8).
    */
   private async resolveParked(input: MissionControlActionInput): Promise<MissionControlActionResult> {
-    const decision = input.decision?.trim();
-    if (!decision) {
-      throw new MissionControlWriteContractError(
-        "decision_required",
-        "verb=resolve requires non-empty decision text — a park without a recorded decision is exactly what this primitive exists to kill",
-        { verb: input.verb },
-      );
-    }
-    const source = this.queueRepo.getById(input.qitemId);
-    if (!source) {
-      throw new MissionControlWriteContractError(
-        "qitem_not_found",
-        `qitem ${input.qitemId} not found`,
-        { qitemId: input.qitemId },
-      );
-    }
-    if (source.state !== "blocked" || !isHumanSeatSession(source.blockedOn)) {
-      throw new MissionControlWriteContractError(
-        "qitem_not_leg1_parked",
-        `verb=resolve requires a leg-1 parked qitem (state=blocked with a human-seat blocked_on); ` +
-          `qitem ${input.qitemId} is state=${source.state}, blocked_on=${source.blockedOn ?? "null"}. ` +
-          `Re-resolving an already-resolved item is a no-op error, not a double transition.`,
-        { qitemId: input.qitemId, state: source.state, blockedOn: source.blockedOn },
-      );
-    }
-
-    const evaluatedAt = this.now().toISOString();
-    const beforeSnapshot = snapshotQitem(source);
-    let actionEntry: ReturnType<MissionControlActionLog["record"]> | null = null;
+    const plan = this.accept(decideResolution({ input, source: this.queueRepo.getById(input.qitemId), evaluatedAt: () => this.now().toISOString() }));
+    let applied: { action: MissionControlActionEntry };
     try {
-      this.eventBus.withNotifyEnvelope((register) => {
-        // Rail 2+3: blocked → in-progress; decision text = transition_note;
-        // actor_session = the resolving human/relay session. Emits
-        // queue.updated (the P2 refresh-after-action contract). blocked_on is
-        // deliberately retained as provenance of whom it was parked on — the
-        // attention query keys on state='blocked', so the resolved item drops
-        // out of attention regardless.
-        const updateResult = this.queueRepo.updateWithinTransaction({
-          qitemId: input.qitemId,
-          actorSession: input.actorSession,
-          state: "in-progress",
-          transitionNote: decision,
-          ownerNotificationKind: "human-decision-resolved",
-        });
-        register(updateResult.persistedEvent);
-
-        const resolvedQitem = this.queueRepo.getById(input.qitemId);
-        actionEntry = this.actionLog.record({
-          actionVerb: "resolve",
-          qitemId: input.qitemId,
-          actorSession: input.actorSession,
-          actedAt: evaluatedAt,
-          beforeState: beforeSnapshot,
-          afterState: resolvedQitem ? snapshotQitem(resolvedQitem) : null,
-          reason: decision,
-          auditNotes: input.auditNotes ?? null,
-          identityProvenance: input.identityProvenance ?? null, // P21 era-stamp on the audit row
-        });
-
-        register(
-          this.eventBus.persistWithinTransaction({
-            type: "mission_control.action_executed",
-            actionId: actionEntry.actionId,
-            actionVerb: "resolve",
-            qitemId: input.qitemId,
-            actorSession: input.actorSession,
-          }),
-        );
-      });
+      applied = this.store.applyResolution(plan);
     } catch (err) {
-      if (err instanceof MissionControlActionLogError) {
-        throw new MissionControlWriteContractError(err.code, err.message, err.details);
-      }
-      throw err;
+      throw translateActionLogError(err);
     }
 
     // Rail 3 + BR-8: best-effort nudge to the PARKED OWNER carrying the
@@ -463,10 +239,10 @@ export class MissionControlWriteContract {
       try {
         await this.queueRepo.maybeNudge(
           input.qitemId,
-          source.destinationSession,
+          plan.source.destinationSession,
           input.notify,
           input.actorSession,
-          `Decision resolved on ${input.qitemId}: ${decision} — unparked (blocked → in-progress); you still own it. Check your queue.`,
+          `Decision resolved on ${input.qitemId}: ${plan.decision} — unparked (blocked → in-progress); you still own it. Check your queue.`,
         );
         notifyAttempted = true;
         notifyResult = "attempted-best-effort";
@@ -477,116 +253,25 @@ export class MissionControlWriteContract {
     }
 
     return {
-      actionId: actionEntry!.actionId,
+      actionId: applied.action.actionId,
       verb: "resolve",
       qitemId: input.qitemId,
       closedQitem: this.queueRepo.getById(input.qitemId),
       createdQitemId: null,
       notifyAttempted,
       notifyResult,
-      auditedAt: evaluatedAt,
+      auditedAt: plan.evaluatedAt,
     };
   }
 
-  private requireMutableQitem(qitemId: QitemId): QueueItem {
-    const source = this.queueRepo.getById(qitemId);
-    if (!source) {
-      throw new MissionControlWriteContractError(
-        "qitem_not_found",
-        `qitem ${qitemId} not found`,
-        { qitemId },
-      );
-    }
-    // the queue owns the terminal set (queue-repository TERMINAL_QUEUE_STATES); this guard asks it, it does not re-type it (workspaces-pocg.4, D3)
-    if (isTerminalState(source.state)) {
-      throw new MissionControlWriteContractError(
-        "qitem_already_terminal",
-        `qitem ${qitemId} is already terminal (state=${source.state}); Mission Control cannot mutate terminal items`,
-        { qitemId, state: source.state },
-      );
-    }
-    return source;
+  /** A decision's refusal is thrown as the contract's own error, with the code, text and details the decision gave. */
+  private accept<Plan>(decision: MissionControlDecision<Plan>): Plan {
+    if (decision.ok) return decision.plan;
+    const { code, message, details } = decision.refusal;
+    throw new MissionControlWriteContractError(code, message, details);
   }
 }
 
-interface ClosureMapping {
-  state: "handed-off" | "blocked" | "done";
-  closureReason: string;
-  closureTarget: string | null;
-  handedOffTo?: string;
-  blockedOn?: string;
-}
-
-function verbToClosure(input: MissionControlActionInput): ClosureMapping {
-  switch (input.verb) {
-    case "approve":
-      return {
-        state: "done",
-        closureReason: "no-follow-on",
-        closureTarget: input.reason ?? null,
-      };
-    case "deny":
-      return {
-        state: "done",
-        closureReason: "denied",
-        closureTarget: input.reason ?? "operator denied",
-      };
-    case "route":
-      return {
-        state: "handed-off",
-        closureReason: "handed_off_to",
-        closureTarget: input.destinationSession!,
-        handedOffTo: input.destinationSession!,
-      };
-    case "hold":
-      return {
-        state: "blocked",
-        closureReason: "blocked_on",
-        closureTarget: input.reason!,
-        blockedOn: input.reason!,
-      };
-    case "drop":
-      return {
-        state: "done",
-        closureReason: "canceled",
-        closureTarget: input.reason!,
-      };
-    case "handoff":
-      return {
-        state: "handed-off",
-        closureReason: "handed_off_to",
-        closureTarget: input.destinationSession!,
-        handedOffTo: input.destinationSession!,
-      };
-    case "annotate":
-      // Should never reach here — annotate is handled by annotateOnly().
-      throw new MissionControlWriteContractError(
-        "internal_invariant",
-        "annotate verb should have been routed to annotateOnly",
-      );
-    case "resolve":
-      // OPR.0.4.4.19 FR-7 — resolve deliberately has NO closure mapping
-      // (a resolved qitem is state=in-progress, closure_reason null).
-      // Handled by resolveParked(); reaching here is a contract violation.
-      throw new MissionControlWriteContractError(
-        "internal_invariant",
-        "resolve verb is non-closure and should have been routed to resolveParked",
-      );
-  }
-}
-
-function snapshotQitem(q: QueueItem): Record<string, unknown> {
-  return {
-    qitemId: q.qitemId,
-    state: q.state,
-    sourceSession: q.sourceSession,
-    destinationSession: q.destinationSession,
-    priority: q.priority,
-    tier: q.tier,
-    closureReason: q.closureReason,
-    closureTarget: q.closureTarget,
-    handedOffTo: q.handedOffTo,
-    blockedOn: q.blockedOn,
-    tsUpdated: q.tsUpdated,
-  };
+function translateActionLogError(err: unknown): unknown {
+  return err instanceof MissionControlActionLogError ? new MissionControlWriteContractError(err.code, err.message, err.details) : err;
 }

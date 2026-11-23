@@ -1,0 +1,278 @@
+// workspaces-pocg.18: the mission-control write contract holds no Database and no transaction. Its RULES are pure decisions over facts
+// (mission-control-write-decisions.ts, driven here over plain facts, no database); the owning adapter (SqliteMissionControlWriteStore) applies a
+// plan atomically on its own connection. Rows: the decisions' refusals and plans; atomicity in both directions (a failure after the queue write
+// leaves no audit row, and a failure after the audit row leaves no queue change), for each of the three plan kinds; the same-connection guard
+// at the adapter; and the domain's two files import no database.
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type Database from "better-sqlite3";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { coreSchema } from "../src/db/migrations/001_core_schema.js";
+import { eventsSchema } from "../src/db/migrations/003_events.js";
+import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
+import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
+import { missionControlActionsSchema } from "../src/db/migrations/037_mission_control_actions.js";
+import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summary.js";
+import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_evidence_ref.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { QueueRepository, type QueueItem } from "../src/domain/queue-repository.js";
+import { MissionControlActionLog, MissionControlActionLogError, type MissionControlActionStore } from "../src/domain/mission-control/mission-control-action-log.js";
+import { MissionControlWriteContract, MissionControlWriteContractError } from "../src/domain/mission-control/mission-control-write-contract.js";
+import { decideAnnotation, decideClosure, decideResolution } from "../src/domain/mission-control/mission-control-write-decisions.js";
+import type { QitemId } from "../src/domain/qitem-id.js";
+import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
+import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
+
+const DAEMON = resolve(import.meta.dirname, "..");
+
+/** An event bus that refuses to persist the verb's own event: the failure comes AFTER the queue write and the audit row. */
+class ExecutedEventFailsBus extends EventBus {
+  override persistWithinTransaction(...args: Parameters<EventBus["persistWithinTransaction"]>): ReturnType<EventBus["persistWithinTransaction"]> {
+    if (args[0].type === "mission_control.action_executed") throw new Error("event persistence failed");
+    return super.persistWithinTransaction(...args);
+  }
+}
+
+/** A queue that records what the write adapter asked it to stage as the successor's wake intent. */
+class StagingSpyQueue extends QueueRepository {
+  readonly staged: Array<Parameters<QueueRepository["stageWakeIntent"]>> = [];
+  override stageWakeIntent(...args: Parameters<QueueRepository["stageWakeIntent"]>): void {
+    this.staged.push(args);
+    super.stageWakeIntent(...args);
+  }
+}
+
+describe("workspaces-pocg.18: the write contract over the adapter", () => {
+  let db: Database.Database;
+  let bus: EventBus;
+  let queueRepo: StagingSpyQueue;
+  let actionStore: SqliteMissionControlActionStore;
+
+  beforeEach(() => {
+    db = createDb();
+    migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, missionControlActionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
+    db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
+    bus = new EventBus(db);
+    queueRepo = new StagingSpyQueue(db, bus, { validateRig: () => true });
+    actionStore = new SqliteMissionControlActionStore(db);
+  });
+  afterEach(() => db.close());
+
+  const contractWith = (over: { eventBus?: EventBus; store?: MissionControlActionStore } = {}): MissionControlWriteContract =>
+    new MissionControlWriteContract({
+      store: new SqliteMissionControlWriteStore({ db, eventBus: over.eventBus ?? bus, queueRepo, actionLog: new MissionControlActionLog(over.store ?? actionStore) }),
+      queueRepo,
+    });
+
+  async function pending(): Promise<QueueItem> {
+    const created = await queueRepo.create({
+      sourceSession: "src@rig", destinationSession: "dst@rig", body: "test work", tier: "human-gate",
+      summary: "test summary", evidenceRef: "proof/test-evidence.md", nudge: false,
+    });
+    const item = queueRepo.getById(created.qitemId);
+    if (!item) throw new Error("seed missing");
+    return item;
+  }
+  async function parked(): Promise<QueueItem> {
+    const created = await queueRepo.create({ sourceSession: "orch@rig", destinationSession: "driver@rig", body: "build", nudge: false });
+    queueRepo.claim({ qitemId: created.qitemId, destinationSession: "driver@rig" });
+    queueRepo.update({ qitemId: created.qitemId, actorSession: "driver@rig", state: "blocked", blockedOn: "human-review@kernel", summary: "Which rule?", evidenceRef: "x/OPTIONS.md" });
+    const item = queueRepo.getById(created.qitemId);
+    if (!item) throw new Error("seed missing");
+    return item;
+  }
+  const count = (table: string): number => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+  const evaluatedAt = () => "2026-11-23T12:00:00.000Z";
+
+  describe("the decisions, over facts alone (no database)", () => {
+    it("closure refusals: the qitem is missing, terminal, or a route/handoff names no destination, in the contract's order and words", async () => {
+      const item = await pending();
+      const input = { verb: "approve" as const, qitemId: item.qitemId, actorSession: "human@r" };
+      expect(decideClosure({ input, source: null, evaluatedAt })).toEqual({ ok: false, refusal: { code: "qitem_not_found", message: `qitem ${item.qitemId} not found`, details: { qitemId: item.qitemId } } });
+      const done = decideClosure({ input, source: { ...item, state: "done" }, evaluatedAt });
+      expect(done).toMatchObject({ ok: false, refusal: { code: "qitem_already_terminal", details: { qitemId: item.qitemId, state: "done" } } });
+      const handoff = decideClosure({ input: { ...input, verb: "handoff" }, source: item, evaluatedAt });
+      expect(handoff).toEqual({ ok: false, refusal: { code: "destination_required", message: "verb=handoff requires destinationSession", details: { verb: "handoff" } } });
+    });
+
+    it("each closing verb maps to its closure, and the clock is read only after the refusals", async () => {
+      const item = await pending();
+      let reads = 0;
+      const clock = () => { reads++; return evaluatedAt(); };
+      const base = { qitemId: item.qitemId, actorSession: "human@r" };
+      expect(decideClosure({ input: { ...base, verb: "approve" }, source: null, evaluatedAt: clock }).ok).toBe(false);
+      expect(reads).toBe(0);
+      const closing = (verb: "approve" | "deny" | "drop" | "hold", reason?: string) => {
+        const decision = decideClosure({ input: { ...base, verb, reason }, source: item, evaluatedAt: clock });
+        if (!decision.ok) throw new Error("refused");
+        return decision.plan.close;
+      };
+      expect(closing("approve")).toMatchObject({ state: "done", closureReason: "no-follow-on", closureTarget: undefined, transitionNote: "mission-control:approve" });
+      expect(closing("deny")).toMatchObject({ state: "done", closureReason: "denied", closureTarget: "operator denied" });
+      expect(closing("drop", "stale")).toMatchObject({ state: "done", closureReason: "canceled", closureTarget: "stale", transitionNote: "mission-control:drop (stale)" });
+      expect(closing("hold", "wait")).toMatchObject({ state: "blocked", closureReason: "blocked_on", closureTarget: "wait", blockedOn: "wait" });
+      expect(reads).toBe(4);
+    });
+
+    it("route and handoff plan the successor from the source: body default, tags, chain of record, the actor and provenance for the wake intent", async () => {
+      const item = await pending();
+      const decision = decideClosure({
+        input: { verb: "handoff", qitemId: item.qitemId, actorSession: "human@r", destinationSession: "next@rig", identityProvenance: "transport:v1", notify: false },
+        source: item, evaluatedAt,
+      });
+      if (!decision.ok) throw new Error("refused");
+      const { plan } = decision;
+      expect(plan.close).toMatchObject({ state: "handed-off", closureReason: "handed_off_to", closureTarget: "next@rig", handedOffTo: "next@rig" });
+      expect(plan.successor).toMatchObject({
+        actorSession: "human@r", identityProvenance: "transport:v1",
+        create: { sourceSession: "human@r", destinationSession: "next@rig", body: item.body, tags: ["mission-control:handoff"], chainOfRecord: [item.qitemId], nudge: false },
+      });
+      const approve = decideClosure({ input: { verb: "approve", qitemId: item.qitemId, actorSession: "human@r" }, source: item, evaluatedAt });
+      expect(approve.ok && approve.plan.successor).toBeNull();
+    });
+
+    it("the audit row is built from the before snapshot and the qitem as read back, with the era stamp", async () => {
+      const item = await pending();
+      const decision = decideClosure({ input: { verb: "deny", qitemId: item.qitemId, actorSession: "human@r", reason: "no", identityProvenance: "transport:v1" }, source: item, evaluatedAt });
+      if (!decision.ok) throw new Error("refused");
+      const closed: QueueItem = { ...item, state: "done", closureReason: "denied" };
+      const record = decision.plan.record(closed);
+      expect(record).toMatchObject({ actionVerb: "deny", actedAt: evaluatedAt(), reason: "no", identityProvenance: "transport:v1", notifyAttempted: false });
+      expect(record.beforeState).toMatchObject({ qitemId: item.qitemId, state: item.state });
+      expect(record.afterState).toMatchObject({ state: "done", closureReason: "denied" });
+      expect(decision.plan.record(null).afterState).toBeNull();
+      expect(decision.plan.executed("A1")).toEqual({ type: "mission_control.action_executed", actionId: "A1", actionVerb: "deny", qitemId: item.qitemId, actorSession: "human@r" });
+    });
+
+    it("annotate needs its text first, then a live qitem; resolve needs a decision, a qitem, and a leg-1 park", async () => {
+      const item = await pending();
+      const note = { verb: "annotate" as const, qitemId: item.qitemId, actorSession: "human@r" };
+      expect(decideAnnotation({ input: note, source: () => item, evaluatedAt })).toMatchObject({ ok: false, refusal: { code: "annotation_required" } });
+      expect(decideAnnotation({ input: { ...note, annotation: "n" }, source: () => null, evaluatedAt })).toMatchObject({ ok: false, refusal: { code: "qitem_not_found" } });
+      const ok = decideAnnotation({ input: { ...note, annotation: "n" }, source: () => item, evaluatedAt });
+      expect(ok.ok && ok.plan.record).toMatchObject({ actionVerb: "annotate", annotation: "n", actedAt: evaluatedAt() });
+
+      const resolve = { verb: "resolve" as const, qitemId: item.qitemId, actorSession: "human@r" };
+      expect(decideResolution({ input: { ...resolve, decision: "  " }, source: item, evaluatedAt })).toMatchObject({ ok: false, refusal: { code: "decision_required" } });
+      expect(decideResolution({ input: { ...resolve, decision: "go" }, source: null, evaluatedAt })).toMatchObject({ ok: false, refusal: { code: "qitem_not_found" } });
+      const notParked = decideResolution({ input: { ...resolve, decision: "go" }, source: item, evaluatedAt });
+      expect(notParked).toMatchObject({ ok: false, refusal: { code: "qitem_not_leg1_parked", details: { qitemId: item.qitemId, state: item.state } } });
+      const park = await parked();
+      const parkedDecision = decideResolution({ input: { ...resolve, qitemId: park.qitemId, decision: " go " }, source: park, evaluatedAt });
+      if (!parkedDecision.ok) throw new Error("refused");
+      expect(parkedDecision.plan.decision).toBe("go");
+      expect(parkedDecision.plan.unpark).toMatchObject({ state: "in-progress", transitionNote: "go", ownerNotificationKind: "human-decision-resolved" });
+    });
+  });
+
+  describe("atomicity, in both directions, for each plan kind", () => {
+    const failingStore = (): MissionControlActionStore => ({
+      append: () => { throw new Error("audit append failed"); },
+      listRecent: (limit) => actionStore.listRecent(limit),
+      listForQitem: (id: QitemId, limit) => actionStore.listForQitem(id, limit),
+      listForActor: (actor, limit) => actionStore.listForActor(actor, limit),
+      countAll: () => actionStore.countAll(),
+      sharesConnectionWith: (handle) => actionStore.sharesConnectionWith(handle),
+    });
+    const snapshot = () => ({ queue: count("queue_items"), transitions: count("queue_transitions"), events: count("events"), actions: count("mission_control_actions") });
+
+    it("a failure AFTER the queue write (the audit append) leaves the qitem, its transitions, the successor and the events untouched", async () => {
+      const item = await pending();
+      const before = snapshot();
+      await expect(contractWith({ store: failingStore() }).act({ verb: "handoff", qitemId: item.qitemId, actorSession: "human@r", destinationSession: "next@rig" })).rejects.toThrow("audit append failed");
+      expect(snapshot()).toEqual(before);
+      expect(queueRepo.getById(item.qitemId)?.state).toBe(item.state);
+    });
+
+    it("a failure AFTER the audit row (the verb's event) leaves no audit row and no queue change", async () => {
+      const item = await pending();
+      const before = snapshot();
+      await expect(contractWith({ eventBus: new ExecutedEventFailsBus(db) }).act({ verb: "approve", qitemId: item.qitemId, actorSession: "human@r" })).rejects.toThrow("event persistence failed");
+      expect(snapshot()).toEqual(before);
+      expect(queueRepo.getById(item.qitemId)?.state).toBe(item.state);
+    });
+
+    it("annotate: a failure after its audit row rolls the row back", async () => {
+      const item = await pending();
+      const before = snapshot();
+      await expect(contractWith({ eventBus: new ExecutedEventFailsBus(db) }).act({ verb: "annotate", qitemId: item.qitemId, actorSession: "human@r", annotation: "note" })).rejects.toThrow("event persistence failed");
+      expect(snapshot()).toEqual(before);
+    });
+
+    it("resolve: a failure after the unpark and its audit row rolls both back, and a failing audit append rolls the unpark back", async () => {
+      const park = await parked();
+      const before = snapshot();
+      await expect(contractWith({ eventBus: new ExecutedEventFailsBus(db) }).act({ verb: "resolve", qitemId: park.qitemId, actorSession: "human@r", decision: "go", notify: false })).rejects.toThrow("event persistence failed");
+      expect(snapshot()).toEqual(before);
+      expect(queueRepo.getById(park.qitemId)?.state).toBe("blocked");
+      await expect(contractWith({ store: failingStore() }).act({ verb: "resolve", qitemId: park.qitemId, actorSession: "human@r", decision: "go", notify: false })).rejects.toThrow("audit append failed");
+      expect(snapshot()).toEqual(before);
+      expect(queueRepo.getById(park.qitemId)?.state).toBe("blocked");
+    });
+
+    it("the control: the same verbs commit all of it when nothing fails (queue change, audit row, event, one transaction's worth)", async () => {
+      const item = await pending();
+      const before = snapshot();
+      const result = await contractWith().act({ verb: "handoff", qitemId: item.qitemId, actorSession: "human@r", destinationSession: "next@rig", notify: false });
+      expect(queueRepo.getById(item.qitemId)?.state).toBe("handed-off");
+      expect(result.createdQitemId).not.toBeNull();
+      const after = snapshot();
+      expect(after.queue).toBe(before.queue + 1);
+      expect(after.actions).toBe(before.actions + 1);
+      expect(after.events).toBeGreaterThan(before.events);
+      const audit = actionStore.listForQitem(item.qitemId, 5)[0];
+      expect(audit?.afterState).toMatchObject({ state: "handed-off" });
+      expect(audit?.beforeState).toMatchObject({ state: item.state });
+    });
+  });
+
+  describe("what crosses the port", () => {
+    it("the successor's wake intent is staged for the successor, from the actor, to the destination, with the era stamp and the nudge choice", async () => {
+      const item = await pending();
+      const result = await contractWith().act({ verb: "handoff", qitemId: item.qitemId, actorSession: "human@r", destinationSession: "next@rig", identityProvenance: "transport:v1", notify: false });
+      expect(queueRepo.staged).toEqual([[result.createdQitemId, "human@r", "next@rig", "transport:v1", false]]);
+      const plain = await pending();
+      await contractWith().act({ verb: "route", qitemId: plain.qitemId, actorSession: "human@r", destinationSession: "other@rig", notify: false });
+      expect(queueRepo.staged[1]?.slice(1)).toEqual(["human@r", "other@rig", null, false]);
+    });
+
+    it("an audit-log refusal from the store is the contract's own error for a closing verb and for resolve, and unchanged for annotate", async () => {
+      const refusing: MissionControlActionStore = {
+        append: () => { throw new MissionControlActionLogError("log_refused", "the log said no", { why: "test" }); },
+        listRecent: (limit) => actionStore.listRecent(limit),
+        listForQitem: (id: QitemId, limit) => actionStore.listForQitem(id, limit),
+        listForActor: (actor, limit) => actionStore.listForActor(actor, limit),
+        countAll: () => actionStore.countAll(),
+        sharesConnectionWith: (handle) => actionStore.sharesConnectionWith(handle),
+      };
+      const item = await pending();
+      const closing = await contractWith({ store: refusing }).act({ verb: "approve", qitemId: item.qitemId, actorSession: "human@r" }).catch((e: unknown) => e);
+      expect(closing).toBeInstanceOf(MissionControlWriteContractError);
+      expect(closing).toMatchObject({ code: "log_refused", message: "the log said no", details: { why: "test" } });
+      const park = await parked();
+      const resolving = await contractWith({ store: refusing }).act({ verb: "resolve", qitemId: park.qitemId, actorSession: "human@r", decision: "go", notify: false }).catch((e: unknown) => e);
+      expect(resolving).toBeInstanceOf(MissionControlWriteContractError);
+      expect(resolving).toMatchObject({ code: "log_refused" });
+      const annotating = await contractWith({ store: refusing }).act({ verb: "annotate", qitemId: item.qitemId, actorSession: "human@r", annotation: "n" }).catch((e: unknown) => e);
+      expect(annotating).toBeInstanceOf(MissionControlActionLogError);
+    });
+  });
+
+  describe("the domain holds no database", () => {
+    const source = (path: string): string => readFileSync(join(DAEMON, path), "utf8");
+    const DOMAIN = ["src/domain/mission-control/mission-control-write-contract.ts", "src/domain/mission-control/mission-control-write-decisions.ts"];
+    it("neither domain file imports a database or opens a transaction; the adapter does (positive control)", () => {
+      for (const file of DOMAIN) {
+        const text = source(file);
+        expect(text, file).not.toMatch(/from "better-sqlite3"/);
+        expect(text, file).not.toMatch(/\.transaction\(/);
+        expect(text, file).not.toMatch(/\bDatabase\b/);
+      }
+      const adapter = source("src/adapters/sqlite-mission-control-write-store.ts");
+      expect(adapter).toMatch(/from "better-sqlite3"/);
+      expect(adapter).toMatch(/\.transaction\(/);
+    });
+  });
+});

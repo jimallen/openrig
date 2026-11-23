@@ -39,6 +39,7 @@ import { resolveNextStep } from "../src/domain/workflow-projector.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
 
 // ── spec fixtures ────────────────────────────────────────────────────
 
@@ -701,12 +702,12 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       // THE CONTINUATION PROOF: the shipped resolve verb unparks the gate
       // item; the step owner then projects onward and the flow completes —
       // no restart, no new machinery.
-      const writeContract = new MissionControlWriteContract({
+      const writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({
         db,
         eventBus: bus,
         queueRepo,
         actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)),
-      });
+      }), queueRepo: queueRepo });
       await writeContract.act({
         verb: "resolve",
         qitemId: result.nextQitemId!,

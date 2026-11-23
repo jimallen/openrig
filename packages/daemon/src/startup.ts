@@ -232,6 +232,7 @@ import nodePath from "node:path";
 import { RigModeStore } from "./domain/rig-mode/rig-mode-store.js";
 import { SqliteRigModeBindingStore } from "./adapters/sqlite-rig-mode-binding-store.js";
 import { SqliteMissionControlActionStore } from "./adapters/sqlite-mission-control-action-store.js";
+import { SqliteMissionControlWriteStore } from "./adapters/sqlite-mission-control-write-store.js";
 import { SqliteMissionControlAuditSearch } from "./adapters/sqlite-mission-control-audit-search.js";
 import { OperatingPostureService, configuredCatalogPath } from "./domain/rig-mode/operating-posture.js";
 import { MissionControlActionLog } from "./domain/mission-control/mission-control-action-log.js";
@@ -2128,12 +2129,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // surfaces and writes through the atomic 7-verb contract.
   if (deps.queueRepo && deps.viewProjector) {
     const mcActionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-    const mcWriteContract = new MissionControlWriteContract({
+    const mcWriteContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({
       db,
       eventBus,
       queueRepo: deps.queueRepo,
       actionLog: mcActionLog,
-    });
+    }), queueRepo: deps.queueRepo });
     const mcFleetCliCapability = new MissionControlFleetCliCapability({
       db,
       eventBus,

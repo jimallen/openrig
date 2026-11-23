@@ -19,6 +19,7 @@ import type {
 } from "../src/domain/mission-control/notification-adapter-types.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
 
 class FakeAdapter implements NotificationAdapter {
   readonly mechanism = "fake";
@@ -117,7 +118,7 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
     await new Promise((r) => setTimeout(r, 10));
     adapter.calls.length = 0;
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-    const writeContract = new MissionControlWriteContract({ db, eventBus: bus, queueRepo, actionLog });
+    const writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
     await writeContract.act({ verb: "approve", qitemId: created.qitemId, actorSession: "human@rig" });
     await new Promise((r) => setTimeout(r, 10));
     expect(adapter.calls).toHaveLength(0);
@@ -143,7 +144,7 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
     await new Promise((r) => setTimeout(r, 10));
     adapter.calls.length = 0;
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-    const writeContract = new MissionControlWriteContract({ db, eventBus: bus, queueRepo, actionLog });
+    const writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
     await writeContract.act({ verb: "approve", qitemId: created.qitemId, actorSession: "human@rig" });
     await new Promise((r) => setTimeout(r, 10));
     const verbCalls = adapter.calls.filter((c) => c.title.includes("verb completed"));

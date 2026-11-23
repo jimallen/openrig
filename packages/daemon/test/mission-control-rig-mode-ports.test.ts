@@ -13,6 +13,7 @@ import { migrate } from "../src/db/migrate.js";
 import { missionControlActionsSchema } from "../src/db/migrations/037_mission_control_actions.js";
 import { identityProvenanceSchema } from "../src/db/migrations/065_identity_provenance.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
+import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteRigModeBindingStore } from "../src/adapters/sqlite-rig-mode-binding-store.js";
 import {
@@ -235,9 +236,13 @@ describe("one contract table over the fake and the SQLite adapter", () => {
 
 describe("the write contract's same-connection guard (verify-qa2 F1 on U2)", () => {
   const handle = () => { const db = createFullTestDb(); migrate(db, [missionControlActionsSchema]); return db; };
-  const contractOver = (db: ReturnType<typeof handle>, actionDb: ReturnType<typeof handle>) => new MissionControlWriteContract({
-    db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), queueRepo: new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db))), actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(actionDb)),
-  });
+  const contractOver = (db: ReturnType<typeof handle>, actionDb: ReturnType<typeof handle>) => {
+    const queueRepo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
+    return new MissionControlWriteContract({
+      store: new SqliteMissionControlWriteStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), queueRepo, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(actionDb)) }),
+      queueRepo,
+    });
+  };
   it("refuses, at construction, an action log whose store writes through another connection, naming both sides", () => {
     const own = handle(); const other = handle();
     let refusal: unknown;

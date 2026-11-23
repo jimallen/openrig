@@ -28,6 +28,7 @@ import { MissionControlWriteContract } from "../src/domain/mission-control/missi
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
 
 const human = "human-founder@external";
 const registry = { ok: true as const, entities: [{ entityId: "human-founder", class: "human" as const, displayName: "Founder", address: human, connectorBindings: [{ kind: "slack" as const, connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary" as const, handle: "UFOUNDER" }], prefs: { deliveryClass: "A" as const } }] };
@@ -58,7 +59,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
   };
   // The real `rig queue resolve` path: Mission Control unparks blocked -> in-progress and keeps blocked_on.
   const resolvePark = (qitemId: string) =>
-    new MissionControlWriteContract({ db, eventBus: bus, queueRepo: repo, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)) })
+    new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo: repo, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)) }), queueRepo: repo })
       .act({ verb: "resolve", qitemId: mintQitemId(qitemId), actorSession: "human-founder@kernel", decision: "approved" });
 
   describe("create-time guard", () => {
@@ -190,7 +191,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       const secrets = join(home, "fake.env");
       writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\nSLACK_APP_TOKEN=xapp-EXAMPLE-fake\n", { mode: 0o600 });
       const sockets: WsLike[] = [];
-      const contract = new MissionControlWriteContract({ db, eventBus: bus, queueRepo: repo, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)) });
+      const contract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo: repo, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)) }), queueRepo: repo });
       wire.stop();
       wire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES,
         home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
