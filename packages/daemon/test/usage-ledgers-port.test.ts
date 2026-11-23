@@ -2,7 +2,7 @@
 // (helpers/usage-ledgers-fake.ts): no database, no SQL. The adapters' own answers are checked over real SQLite in pi-usage-cost.test.ts,
 // pi-openrouter-charge.test.ts and pda-usage.test.ts.
 import { describe, expect, it } from "vitest";
-import { computeCostView, pdaSeatCosts } from "../src/domain/usage-series.js";
+import { computeCostView, pdaSeatCosts, type PiProviderChargeView, type PiSeatCost, type SeatCost } from "../src/domain/usage-series.js";
 import type { PdaUsageEntry } from "../src/domain/pda-usage-ledger.js";
 import type { PiOpenRouterRequest, PiUsageEntry } from "../src/domain/pi-usage-ledger.js";
 import { fakeUsageSamples } from "./helpers/usage-samples-fake.js";
@@ -19,6 +19,11 @@ const pdaEntry = (seat: string, conversation: string, minutes: number, extra: Pa
   seatSession: seat, conversationId: conversation, agent: "research", entryTimestamp: at(minutes), inputTokens: 10, outputTokens: 5,
   cacheReadTokens: 2, cacheWriteTokens: 1, costTotal: null, costBasis: "absent", stopReason: null, origin: "own", ...extra,
 });
+/** The Pi seat of a cost view, as the typed view the route serves; anything else is a failure of the row, not a cast. */
+function piSeat(seat: SeatCost | undefined): PiSeatCost & { providerCharge: PiProviderChargeView } {
+  if (!seat || seat.runtime !== "pi" || !seat.providerCharge) throw new Error(`expected a Pi seat with a provider charge view, got ${JSON.stringify(seat)}`);
+  return { ...seat, providerCharge: seat.providerCharge };
+}
 const request = (extra: Partial<PiOpenRouterRequest>): PiOpenRouterRequest => ({
   kind: "assistant", provider: "openrouter", api: "openai-completions", responseId: "gen-1", costTotal: 0.1, status: null, totalCostUsd: null,
   reason: null, credentialSource: "env", workspaceId: null, isByok: null, generationId: null, ...extra,
@@ -51,7 +56,7 @@ describe("a Pi seat's cost comes from the Pi ledger port (workspaces-pocg.9 U6b)
   it("a recorded OpenRouter charge outcome adds the provider charge view and asks for the session's requests; without one the view is absent", () => {
     const entries = [piEntry(1, "p@r", "s1", 0, { costTotal: 0.25 })];
     const charged = fakePiUsage({ entries, chargedSessions: ["s1"], requests: [request({ status: "charged", totalCostUsd: 0.3, generationId: "gen-1" })] });
-    const seat = computeCostView(fakeUsageSamples({}), charged, noPda(), { nowIso: NOW }).seats[0] as unknown as { providerCharge: { status: string; costUsd: number; requests: { charged: number } } };
+    const seat = piSeat(computeCostView(fakeUsageSamples({}), charged, noPda(), { nowIso: NOW }).seats[0]);
     expect(seat.providerCharge).toMatchObject({ status: "reported", costUsd: 0.3, requests: { charged: 1 } });
     expect(charged.asked).toContain("openRouterRequests p@r s1");
   });
@@ -59,14 +64,14 @@ describe("a Pi seat's cost comes from the Pi ledger port (workspaces-pocg.9 U6b)
   it("a charge for another generation than the request recorded does not count as charged: the request stays pending", () => {
     const pi = fakePiUsage({ entries: [piEntry(1, "p@r", "s1", 0, { costTotal: 0.25 })], chargedSessions: ["s1"],
       requests: [request({ responseId: "gen-1", status: "charged", totalCostUsd: 0.3, generationId: "gen-OTHER" })] });
-    const seat = computeCostView(fakeUsageSamples({}), pi, noPda(), { nowIso: NOW }).seats[0] as unknown as { providerCharge: { status: string; requests: { charged: number; pending: number } } };
+    const seat = piSeat(computeCostView(fakeUsageSamples({}), pi, noPda(), { nowIso: NOW }).seats[0]);
     expect(seat.providerCharge).toMatchObject({ status: "pending", requests: { charged: 0, pending: 1 } });
   });
 
   it("an unavailable outcome is counted with its reason, and one seat is asked for by name", () => {
     const pi = fakePiUsage({ entries: [piEntry(1, "p@r", "s1", 0, { costTotal: 0.25 })], chargedSessions: ["s1"],
       requests: [request({ status: "unavailable", reason: "rate limited" })] });
-    const seat = computeCostView(fakeUsageSamples({}), pi, noPda(), { nowIso: NOW, seatSession: "p@r" }).seats[0] as unknown as { providerCharge: { status: string; requests: { unavailable: { count: number; reasons: Record<string, number> } } } };
+    const seat = piSeat(computeCostView(fakeUsageSamples({}), pi, noPda(), { nowIso: NOW, seatSession: "p@r" }).seats[0]);
     expect(seat.providerCharge).toMatchObject({ status: "unavailable", requests: { unavailable: { count: 1, reasons: { "rate limited": 1 } } } });
     expect(pi.asked[0]).toBe("latestSessions p@r");
   });

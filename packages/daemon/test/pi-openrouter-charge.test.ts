@@ -481,6 +481,16 @@ describe("POST /api/activity/pi-usage-charges", () => {
     credentialSource: "OPENROUTER_API_KEY (forwarded by OpenRig)" });
   const body = (charges: unknown[]) => ({ sessionName: SESSION, piSessionId: "0197a2f0", charges });
 
+  it("a database that holds Pi entries but no charge table (migration 107 without 108) refuses charges as unconfigured, and still takes entries", async () => {
+    const old = createDb(); migrate(old, ALL_MIGRATIONS); dbs.push(old);
+    old.exec("DROP TABLE pi_usage_charges");
+    const p = pipeline({ openRouterCharge: false, db: old });
+    const refused = await p.post("pi-usage-charges", body([]));
+    expect(refused.status).toBe(503);
+    expect(await refused.json()).toMatchObject({ code: "pi_usage_unconfigured" });
+    expect((await p.post("pi-usage", { sessionName: SESSION, nodeId: "node-1", piSessionId: "0197a2f0", facts: [] })).status).not.toBe(503);
+  });
+
   it("a charge is final; an unavailable outcome can become charged; a replay changes nothing", async () => {
     const p = await stored();
     const json = async (charges: unknown[]) => (await p.post("pi-usage-charges", body(charges))).json();

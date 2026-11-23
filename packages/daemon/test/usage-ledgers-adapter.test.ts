@@ -30,6 +30,13 @@ describe("SqlitePiUsage answers the ledger's read questions (workspaces-pocg.9 U
       piFact("zai1", 4, { provider: "zai" }), piFact("use1", 5, { kind: "usage" })]), at(10));
     expect(pi.openRouterRequests("p@r", "s1").map((r) => r.responseId)).toEqual(["gen-own1"]);
   });
+  it("a database without the charge table holds entries but not charges, and answers no charge outcome rather than failing", () => {
+    const d = migrated();
+    d.exec("DROP TABLE pi_usage_charges");
+    const pi = new SqlitePiUsage(d);
+    expect([pi.holdsEntries(), pi.holdsCharges()]).toEqual([true, false]);
+    expect(pi.hasChargeOutcome("s1")).toBe(false);
+  });
   it("sessionEntries lists a session's entries by entry time, then arrival, whatever order they were recorded in", () => {
     const pi = new SqlitePiUsage(migrated());
     pi.record(piInput([piFact("late", 9), piFact("early", 1), piFact("mid", 5)]), at(20));
@@ -43,5 +50,12 @@ describe("SqlitePdaUsage answers the ledger's read questions (workspaces-pocg.9 
     pda.record({ seatSession: "d@r", nodeId: null, generation: null, agent: "research",
       facts: [pdaFact("e9", { entryTimestamp: at(9) }), pdaFact("e1", { entryTimestamp: at(1) }), pdaFact("e5", { entryTimestamp: at(5) })] }, at(20));
     expect(pda.conversationEntries("d@r", "conv-1").map((e) => e.entryTimestamp)).toEqual([at(1), at(5), at(9)]);
+  });
+  it("conversationEntries lists only the named seat's entries of a conversation another seat also stored entries of", () => {
+    const pda = new SqlitePdaUsage(migrated());
+    pda.record({ seatSession: "d@r", nodeId: null, generation: null, agent: "research", facts: [pdaFact("e1", { entryTimestamp: at(1) })] }, at(20));
+    pda.record({ seatSession: "x@r", nodeId: null, generation: null, agent: "research", facts: [pdaFact("e2", { entryTimestamp: at(2) })] }, at(21));
+    expect(pda.conversationEntries("d@r", "conv-1").map((e) => e.entryTimestamp)).toEqual([at(1)]);
+    expect(pda.conversationEntries("x@r", "conv-1").map((e) => e.entryTimestamp)).toEqual([at(2)]);
   });
 });
