@@ -1181,7 +1181,7 @@ export function queueRoutes(): Hono {
     if (!body.body) return c.json({ error: "body is required" }, 400);
 
     try {
-      const entry = getInbox(c).drop({
+      const { entry, created } = getInbox(c).dropWithOutcome({
         inboxId: body.inboxId,
         destinationSession: body.destinationSession,
         senderSession, // transport-derived, authoritative
@@ -1191,7 +1191,8 @@ export function queueRoutes(): Hono {
         auditPointer: body.auditPointer,
         identityProvenance: resolveRecordedProvenance(c, identity), // P21 §4 era-stamp: transport:v1 (or relay:v1 on a relayed hop) — no body sender is read, so claimed:v1 cannot arise here
       });
-      return c.json(entry, 201);
+      // A drop of an id that already exists wrote nothing: say so (200, alreadyDropped) with the stored entry, whose state shows what became of it.
+      return created ? c.json(entry, 201) : c.json({ ...entry, alreadyDropped: true }, 200);
     } catch (err) {
       return errorResponse(c, err);
     }

@@ -103,6 +103,15 @@ export class InboxHandler {
   }
 
   drop(input: InboxDropInput): InboxEntry {
+    return this.dropWithOutcome(input).entry;
+  }
+
+  /**
+   * drop() that also says whether this call created the entry. A drop of an id that already exists never writes and never reports plain success
+   * against a row another writer already handled: `created` is false, and the entry it answers with carries that row's state (pending, absorbed or
+   * denied), so a caller (the route) can say "already dropped" instead of "created" (workspaces-zppa round 2, verify-qa2).
+   */
+  dropWithOutcome(input: InboxDropInput): { entry: InboxEntry; created: boolean } {
 
     const id = input.inboxId ?? newInboxId();
 
@@ -154,9 +163,29 @@ export class InboxHandler {
 
     if (inserted.changes === 0) {
       const existing = this.getByIdRaw(id);
-      if (existing) return this.rowToEntry(existing);
+      if (existing) return { entry: this.rowToEntry(existing), created: false };
     }
-    return this.getByIdOrThrow(id);
+    return { entry: this.getByIdOrThrow(id), created: true };
+  }
+
+  /**
+   * Run one claim transaction. Under two connections to one file a writer whose read snapshot went stale before its write loses with SQLITE_BUSY
+   * (SQLITE_BUSY_SNAPSHOT): that is contention, not a fault. The transaction rolled back, so it is run again on a fresh snapshot, which now sees the
+   * winner's row and decides by the normal rules (an absorbed entry answers idempotently, a deny of it is inbox_not_pending). A claim that is still
+   * busy after the retries is the named lost refusal, never a database error.
+   */
+  private claim<T>(lostCode: "inbox_absorb_lost" | "inbox_deny_lost", inboxId: string, txn: () => T): T {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return txn();
+      } catch (err) {
+        const code = (err as { code?: unknown }).code;
+        if (typeof code !== "string" || !code.startsWith("SQLITE_BUSY")) throw err;
+        if (attempt >= 2) {
+          throw new InboxHandlerError(lostCode, `inbox ${inboxId} was claimed by another writer while this call held a stale read (the database stayed busy); nothing was written`);
+        }
+      }
+    }
   }
 
   /**
@@ -227,7 +256,7 @@ export class InboxHandler {
       return { entry, qitemId: created.qitemId, events: [created.persistedEvent, absorbedEvent] };
     });
 
-    const { entry, qitemId, events } = txn();
+    const { entry, qitemId, events } = this.claim("inbox_absorb_lost", inboxId, txn);
     for (const event of events) this.eventBus.notifySubscribers(event);
     return { entry: events.length === 0 ? entry : this.getByIdOrThrow(inboxId), qitemId };
   }
@@ -272,7 +301,7 @@ export class InboxHandler {
       });
     });
 
-    const persistedEvent = txn();
+    const persistedEvent = this.claim("inbox_deny_lost", inboxId, txn);
     this.eventBus.notifySubscribers(persistedEvent);
 
     return this.getByIdOrThrow(inboxId);

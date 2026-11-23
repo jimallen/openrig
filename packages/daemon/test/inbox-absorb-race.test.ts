@@ -118,7 +118,9 @@ describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
     const inbox = build(() => false);
     const id = drop(inbox);
     captured.length = 0;
-    await expect(inbox.absorb(id, "bob@rig")).rejects.toThrow();
+    const refusal = await inbox.absorb(id, "bob@rig").catch((error: unknown) => error);
+    expect(refusal, "a refused create is its own refusal, not a lost claim").not.toMatchObject({ code: "inbox_absorb_lost" });
+    expect(refusal).toBeInstanceOf(Error);
     expect(queueItemCount()).toBe(0);
     expect(typesOf()).toEqual([]);
     expect(inbox.getById(id)?.state).toBe("pending");
