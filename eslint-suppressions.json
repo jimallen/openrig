@@ -5592,7 +5592,7 @@
       "count": 2
     },
     "no-useless-assignment": {
-      "count": 4
+      "count": 3
     }
   },
   "packages/daemon/src/domain/spec-review-service.ts": {
@@ -6214,7 +6214,7 @@
   },
   "packages/daemon/src/routes/spec-library.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 8
+      "count": 7
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 2

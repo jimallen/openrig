@@ -19,7 +19,6 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
-import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
 
 
 const VALID_SPEC = `
