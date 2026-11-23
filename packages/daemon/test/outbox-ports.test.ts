@@ -34,6 +34,7 @@ class FakeSeatMessages implements SeatMessages {
   claimAttempts() { return this.unused("claimAttempts"); }
   nonceOf() { return this.unused("nonceOf"); }
   isRedeliveryTo() { return this.unused("isRedeliveryTo"); }
+  actorSharesRigWith() { return this.unused("actorSharesRigWith"); }
   openRedeliveries() { return this.unused("openRedeliveries"); }
   senderOf() { return this.unused("senderOf"); }
   recordSocketWrite() { return this.unused("recordSocketWrite"); }

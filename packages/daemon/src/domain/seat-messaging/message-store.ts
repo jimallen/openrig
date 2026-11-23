@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
 import type Database from "better-sqlite3";
 import { OutboxHandler, OutboxHandlerError, type OutboxRecordInput } from "../outbox-handler.js";
+import { findLatestSessionNameMatch } from "../latest-session-name-match.js";
 import { messageOfPart } from "./long-message.js";
+import { seatsShareRig } from "./redelivery-cancel.js";
 import { messageId, type GateRecord, type LastHopResult, type MessageId, type SeatMessageClass, type SeatMessageLane } from "./ports.js";
 import type { HeldBinding } from "./pump-ports.js";
 
@@ -223,6 +225,11 @@ export interface SeatMessages {
   /** workspaces-ulss: true when `id` is a relaunch's re-delivery to `seat`, by the provenance only the carry path writes
    *  (message_redelivery_of, migration 134). Never by the id: a caller can shape its own id like a carry id. */
   isRedeliveryTo(id: MessageId, seat: string): boolean;
+  /** workspaces-pocg.9 U11a-1 (verify-sec2 F4-R1): true when `actor` and `seat` are seats of one known rig, as THIS store's own connection records it. The cancel
+   *  routes' rig-membership question is asked of the connection the message lane lives on (the base asked the outbox's), never of the app's: the two are one in
+   *  production, and a split composition must not get the other database's answer. TRANSITIONAL: it reads the sessions table through a domain helper; it goes with
+   *  the lane's own move to an adapter (U11a-3), where the adapter's own connection answers it. */
+  actorSharesRigWith(actor: string, seat: string): boolean;
   /** workspaces-ulss: the open re-deliveries to `seat` (isRedeliveryTo), oldest first. */
   openRedeliveries(seat: string): MessageId[];
   senderOf(id: MessageId): string | null;
@@ -380,6 +387,10 @@ export class MessageStore implements SeatMessages {
    *  (message_redelivery_of, migration 134). Never by the id: a caller can shape its own id like a carry id. */
   isRedeliveryTo(id: MessageId, seat: string): boolean {
     return this.db.prepare("SELECT 1 FROM outbox_entries WHERE outbox_id = ? AND destination_session = ? AND message_redelivery_of IS NOT NULL").get(id, seat) !== undefined;
+  }
+
+  actorSharesRigWith(actor: string, seat: string): boolean {
+    return seatsShareRig(findLatestSessionNameMatch(this.db, actor)?.rig_id ?? null, findLatestSessionNameMatch(this.db, seat)?.rig_id ?? null);
   }
 
   /** workspaces-ulss: the open re-deliveries to `seat` (isRedeliveryTo), oldest first. */

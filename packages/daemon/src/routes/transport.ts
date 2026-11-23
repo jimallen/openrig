@@ -5,9 +5,6 @@ import { requireSenderIdentity, transportSenderSession } from "./require-sender-
 import { DAEMON_OUTBOX_ID_PREFIXES, OutboxHandlerError, type OutboxCustody } from "../domain/outbox-handler.js";
 import { mintMessageId } from "../domain/seat-messaging/message-ledger.js";
 import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
-import { seatsShareRig } from "../domain/seat-messaging/redelivery-cancel.js";
-import { findLatestSessionNameMatch } from "../domain/latest-session-name-match.js";
-import type Database from "better-sqlite3";
 import { messageId } from "../domain/seat-messaging/ports.js";
 import { arrivalBody, originOf, type HostDirectory } from "../domain/seat-messaging/reply-path.js";
 import type { SettingsStore } from "../domain/user-settings/settings-store.js";
@@ -51,11 +48,6 @@ export const UNATTRIBUTED_OPERATOR = "operator (no seat identity)";
 function operatorSeatName(c: { get: (key: never) => unknown }): string | null {
   const value = (c.get("settingsStore" as never) as SettingsStore | undefined)?.resolveOne("workspace.operator_seat_name").value;
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
-}
-
-/** workspaces-ulss: whether two seat names are seats of one rig, each by the session row its name resolves to (redelivery-cancel.ts). */
-function sameRigSeats(db: Database.Database, actor: string, seat: string): boolean {
-  return seatsShareRig(findLatestSessionNameMatch(db, actor)?.rig_id ?? null, findLatestSessionNameMatch(db, seat)?.rig_id ?? null);
 }
 
 /** `hosts` names other hosts for a cross-host send that states its origin (workspaces-o9o.16); without it, text rides as the sender wrote it. */
@@ -233,7 +225,7 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
     const seat = c.req.param("seat");
     const actor = transportSenderSession(c) ?? UNATTRIBUTED_OPERATOR;
     if (actor !== UNATTRIBUTED_OPERATOR && actor !== store.senderOf(id) && actor !== operatorSeatName(c)
-      && !(store.isRedeliveryTo(id, seat) && sameRigSeats(c.get("db" as never) as Database.Database, actor, seat))) {
+      && !(store.isRedeliveryTo(id, seat) && store.actorSharesRigWith(actor, seat))) {
       return c.json({ error: `${actor} did not send message ${id} and is not the operator seat; only the sender or the operator may cancel it${store.isRedeliveryTo(id, seat) ? `, or, since it is a re-delivery, a seat of ${seat}'s own rig` : ""}. Nothing was changed.` }, 403);
     }
     // Through the pump when there is one: it also clears the message's text from the seat's spool.
@@ -248,15 +240,15 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
   router.post("/cancel-redeliveries/:seat", async (c) => {
     const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
     if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
+    const store = c.get("seatMessages" as never) as SeatMessages | undefined;
+    if (!store) return c.json({ error: "Outbox unavailable" }, 503);
     const body: { reason?: unknown } = await c.req.json<{ reason?: unknown }>().catch(() => ({}));
     if (typeof body.reason !== "string" || !body.reason.trim()) return c.json({ error: "A reason is required" }, 400);
     const seat = c.req.param("seat");
     const actor = transportSenderSession(c) ?? UNATTRIBUTED_OPERATOR;
-    if (actor !== UNATTRIBUTED_OPERATOR && actor !== operatorSeatName(c) && !sameRigSeats(c.get("db" as never) as Database.Database, actor, seat)) {
+    if (actor !== UNATTRIBUTED_OPERATOR && actor !== operatorSeatName(c) && !store.actorSharesRigWith(actor, seat)) {
       return c.json({ error: `${actor} is not a seat of ${seat}'s rig and is not the operator seat; only they, or a person at a plain shell, may cancel its re-deliveries. Nothing was changed.` }, 403);
     }
-    const store = c.get("seatMessages" as never) as SeatMessages | undefined;
-    if (!store) return c.json({ error: "Outbox unavailable" }, 503);
     const handOff = (c.get("sessionTransport" as never) as SessionTransport | undefined)?.messageHandOff;
     const reason = body.reason;
     const atIso = new Date().toISOString();
