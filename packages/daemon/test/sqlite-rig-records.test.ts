@@ -16,6 +16,8 @@ import { PERMISSIVE_JUDGE_IO } from "./helpers/spec-source-trust.js";
 
 const AUDIT = { operator: "op", operatorIdentity: "claimed:v1", authorizedBy: "trusted_spec_root" } as const;
 const GUARD_TEXT = "RigSpecSourceService: eventBus must share the rig repository's db handle";
+const ADAPTER_TEXT = "SqliteRigRecords: the rig repository must share the adapter's db handle";
+const RECORDS_TEXT = "RigSpecSourceService: rigRecords must share the rig repository's db handle";
 
 const opened: Database.Database[] = [];
 function fresh() {
@@ -104,10 +106,10 @@ describe("RigRecords over SQLite: the change and its event are one commit", () =
 });
 
 describe("RigRecords: the same-connection guards survive", () => {
-  it("the adapter refuses a repository on another connection, in the words the spec-source service used", () => {
+  it("the adapter refuses a repository on another connection, naming the repository, not the bus", () => {
     const one = fresh();
     const other = fresh();
-    expect(() => new SqliteRigRecords(one.db, other.rigRepo)).toThrow(GUARD_TEXT);
+    expect(() => new SqliteRigRecords(one.db, other.rigRepo)).toThrow(ADAPTER_TEXT);
   });
 
   it("sharesConnectionWith is true for its own connection and false for any other", () => {
@@ -122,10 +124,10 @@ describe("RigRecords: the same-connection guards survive", () => {
     trust: { files: nodeSpecSourceFiles, roots: () => [], io: PERMISSIVE_JUDGE_IO },
   });
 
-  it("the spec-source service refuses a rigRecords that writes on another connection than its repository, in the same words", () => {
+  it("the spec-source service refuses a rigRecords that writes on another connection than its repository, naming the records", () => {
     const one = fresh();
     const other = fresh();
-    expect(() => service(one.rigRepo, other.records, one.db)).toThrow(GUARD_TEXT);
+    expect(() => service(one.rigRepo, other.records, one.db)).toThrow(RECORDS_TEXT);
     expect(() => service(one.rigRepo, one.records, one.db)).not.toThrow();
   });
 

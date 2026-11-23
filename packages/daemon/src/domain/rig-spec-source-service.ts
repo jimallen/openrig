@@ -95,7 +95,7 @@ export class RigSpecSourceService {
     trust: SpecSourceTrust;
   }) {
     if (!deps.broadcast.sharesConnectionWith(deps.rigRepo.db)) throw new Error("RigSpecSourceService: eventBus must share the rig repository's db handle");
-    if (deps.rigRecords && !deps.rigRecords.sharesConnectionWith(deps.rigRepo.db)) throw new Error("RigSpecSourceService: eventBus must share the rig repository's db handle");
+    if (deps.rigRecords && !deps.rigRecords.sharesConnectionWith(deps.rigRepo.db)) throw new Error("RigSpecSourceService: rigRecords must share the rig repository's db handle");
   }
 
   show(rigId: RigId): SpecSourceShow | { ok: false; code: "rig_not_found"; message: string } {

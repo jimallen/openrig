@@ -9,7 +9,7 @@ import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 export class SqliteRigRecords implements RigRecords {
   constructor(private readonly db: Database.Database, private readonly rigRepo: RigRepository) {
     // The check the spec-source service used to make over the repository and the event bus (same text), now over the one connection this adapter writes on.
-    if (rigRepo.db !== db) throw new Error("RigSpecSourceService: eventBus must share the rig repository's db handle");
+    if (rigRepo.db !== db) throw new Error("SqliteRigRecords: the rig repository must share the adapter's db handle");
   }
 
   archiveRig(rigId: RigId): Committed {
