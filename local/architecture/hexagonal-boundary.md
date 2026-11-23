@@ -85,19 +85,28 @@ follow this. Today the 11 files named `*-repository.ts` (`bootstrap`, `chat`, `d
 reaches much further than the files with that name: 156 domain files import `better-sqlite3`, 151 of them type-only (the
 `Database` handle passed through constructors). They are in the baseline and stay where they are (below).
 
+## The routes rule (workspaces-pocg.16)
+
+`src/routes` is the driving side. No domain file and no adapter file imports it, by any import form (`import`, `import type`,
+`export ... from`, a dynamic `import()`): a concept both layers need (the first one was `IdentityProvenance`, now
+`src/domain/identity-provenance.ts`) is declared in the domain and the route imports it. The domain half is
+`classifyEdge`'s `domain-imports-routes` rule, so the shrink-only baseline governs it (it holds no such line); the adapter
+half is `scanAdapterRouteImports`, with no baseline. `test/layering-routes-census.test.ts` runs both over the real tree and
+over synthetic probes.
+
 ## What the rule does not cover yet
 
 - **Other packages**: `packages/cli`, `packages/ui`, `packages/tui` and `packages/test-system` have no boundary rule and
   no check.
 - **The rest of the daemon**: `src/routes`, `src/server.ts`, `src/startup.ts`, `src/index.ts`, `src/adapters`,
-  `src/db`, `src/lib`, `src/terminal` and the `*-surface.ts` files are not checked. `src/lib` is not classified: the domain
+  `src/db`, `src/lib`, `src/terminal` and the `*-surface.ts` files are not checked for what THEY import (the routes
+  rule below covers only who imports the routes). `src/lib` is not classified: the domain
   may import it, and nothing checks that it stays free of I/O.
 - **Indirect paths, known and not counted.** The rule reads a domain file's own imports, not what the modules it imports
   reach. Two such paths exist at `eb2fe398`:
   - `src/openrig-compat.ts` (a top-level daemon module, neither domain nor adapter) value-imports `node:fs` and `node:os`,
     and 14 domain files value-import it, so they reach both modules through it;
-  - `src/domain/project-classifier.ts` type-imports `src/routes/require-sender-identity.js`, a module of the HTTP side
-    (it imports `hono`): the domain depending on the driving side. The rule does not name `src/routes`.
+  - (the second path this list held, `src/domain/project-classifier.ts` type-importing a route, is closed: see the routes rule.)
   Neither is a violation today.
 - **Modules allowed for now.** At `eb2fe398` the domain also imports `node:worker_threads` (1 statement), `node:perf_hooks`
   (4), `tar` (1, which reads and writes files) and `hono` (4, the HTTP framework). By Jim's decision the list stays as it

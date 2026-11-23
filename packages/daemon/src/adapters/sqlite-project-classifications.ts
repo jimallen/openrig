@@ -2,7 +2,7 @@ import type Database from "better-sqlite3";
 import type { EventBus } from "../domain/event-bus.js";
 import type { ClassifierLeases, ProjectClassifications, RecordDecision, RecordFacts, RecordOutcome, RecordRequest } from "../domain/classification-ports.js";
 import type { ProjectClassification, ProjectListOptions } from "../domain/project-classifier.js";
-import type { IdentityProvenance } from "../routes/require-sender-identity.js";
+import type { IdentityProvenance } from "../domain/identity-provenance.js";
 import type { SqliteClassificationAttempts } from "./sqlite-classification-attempts.js";
 
 // workspaces-pocg.9 U5: the SQLite side of the ProjectClassifications port, the project_classifications table (UNIQUE on stream_item_id: first write

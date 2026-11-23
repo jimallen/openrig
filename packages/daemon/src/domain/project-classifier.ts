@@ -1,5 +1,5 @@
 import { setOff } from "./active-occupant.js";
-import type { IdentityProvenance } from "../routes/require-sender-identity.js";
+import { isIdentityProvenance, type IdentityProvenance } from "./identity-provenance.js";
 import { ulid } from "ulid";
 import type { EventNotifier } from "./classifier-lease-manager.js";
 import type { ClassifierLeaseManager } from "./classifier-lease-manager.js";
@@ -296,7 +296,7 @@ const NON_BLANK_FIELDS = new Set<string>([
  */
 function validateClassifyInput(input: ProjectClassifyInput): void {
   const raw = input as unknown as Record<string, unknown>;
-  if (input.identityProvenance !== undefined && !["transport:v1", "relay:v1", "claimed:v1", "origin-unknown:v1"].includes(input.identityProvenance)) {
+  if (input.identityProvenance !== undefined && !isIdentityProvenance(input.identityProvenance)) {
     throw new ProjectClassifierError("invalid_field", "unknown identity provenance", { field: "identityProvenance" });
   }
   for (const field of ["streamItemId", "classifierSession"] as const) {

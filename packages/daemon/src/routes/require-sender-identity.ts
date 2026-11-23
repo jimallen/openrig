@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 import { getSelfHostId } from "../domain/hosts/fanout-contract.js";
+import type { IdentityProvenance } from "../domain/identity-provenance.js";
 
 /**
  * P21 sender-provenance chokepoint — the ONE shared route helper that generalizes P18's inline
@@ -117,7 +118,7 @@ export function requireSenderIdentity(
  * legacy row stays distinguishable from a `claimed:v1` tap today (the era boundary). A forward must
  * PRESERVE `claimed:v1` (never upgrade it to transport:v1/relay:v1 — that would launder unverified→verified).
  */
-export type IdentityProvenance = "transport:v1" | "relay:v1" | "claimed:v1" | "origin-unknown:v1";
+export type { IdentityProvenance };   // declared in the domain (workspaces-pocg.16); re-exported for the routes and tests that name it here
 
 export type ActorWithDeferral =
   // provenance is the NON-RELAY subset: this helper only ever produces transport:v1 (header present) or

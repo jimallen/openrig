@@ -159,7 +159,7 @@ export const INFRASTRUCTURE_MODULES: ReadonlySet<string> = new Set([
   "better-sqlite3", "node:fs", "node:fs/promises", "node:child_process", "node:net", "node:http", "node:os",
 ]);
 
-export type BoundaryRule = "domain-imports-adapter" | "domain-imports-db" | "domain-imports-infrastructure" | "domain-uses-global-fetch";
+export type BoundaryRule = "domain-imports-adapter" | "domain-imports-db" | "domain-imports-infrastructure" | "domain-uses-global-fetch" | "domain-imports-routes" | "adapter-imports-routes";
 
 /** workspaces-o9o.183: the target a domain file's use of the global fetch is recorded under. HTTP from the domain is I/O with no
  *  import to show it, so the import scan alone let it pass; this pseudo-target puts it in the same shrink-only baseline. */
@@ -178,11 +178,15 @@ export function normaliseBareSpecifier(spec: string): string {
  * The target of an edge, relative to packages/daemon, and the rule it breaks; null when the edge is allowed.
  * `file` is relative to packages/daemon (`src/domain/x.ts`).
  */
+/** workspaces-pocg.16: src/routes is the driving side (HTTP); nothing the domain or an adapter is built from may depend on it. */
+export const isRoutesTarget = (target: string): boolean => target === "src/routes" || target.startsWith("src/routes/");
+
 export function classifyEdge(file: string, specifier: string): { target: string; rule: BoundaryRule } | null {
   if (specifier.startsWith(".")) {
     const target = path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier));
     if (target === "src/adapters" || target.startsWith("src/adapters/")) return { target, rule: "domain-imports-adapter" };
     if (target === "src/db" || target.startsWith("src/db/")) return { target, rule: "domain-imports-db" };
+    if (isRoutesTarget(target)) return { target, rule: "domain-imports-routes" };
     return null;
   }
   const bare = normaliseBareSpecifier(specifier);
@@ -221,11 +225,16 @@ export function violationsInSource(file: string, source: string): { violations: 
  * tsconfig, not listed, so the scan follows the build.
  */
 export function compiledDomainFiles(root = DAEMON_ROOT): string[] {
+  return compiledFilesUnder(DOMAIN_DIR, root);
+}
+
+/** The same question for any folder under src (the adapters, for the routes rule). */
+export function compiledFilesUnder(dir: string, root = DAEMON_ROOT): string[] {
   const read = ts.readConfigFile(path.join(DAEMON_ROOT, "tsconfig.json"), ts.sys.readFile);
   if (read.error || read.config === undefined) throw new Error("cannot read packages/daemon/tsconfig.json");
   const real = ts.parseJsonConfigFileContent(read.config, ts.sys, DAEMON_ROOT);
   const parsed = ts.parseJsonConfigFileContent({ include: real.raw?.include, exclude: real.raw?.exclude, files: real.raw?.files }, ts.sys, root, real.options);
-  return parsed.fileNames.map((f) => path.relative(root, f).split(path.sep).join("/")).filter((f) => f.startsWith(`${DOMAIN_DIR}/`)).sort();
+  return parsed.fileNames.map((f) => path.relative(root, f).split(path.sep).join("/")).filter((f) => f.startsWith(`${dir}/`)).sort();
 }
 
 function scriptKind(fileName: string): ts.ScriptKind {
@@ -255,6 +264,33 @@ export function scanDomain(daemonRoot = DAEMON_ROOT): DomainScan {
   }
   violations.sort((a, b) => violationKey(a).localeCompare(violationKey(b)));
   return { files, violations, unresolved, statements };
+}
+
+export const ADAPTERS_DIR = "src/adapters";
+
+export interface AdapterRouteScan { files: string[]; violations: Violation[] }
+
+/** workspaces-pocg.16: the adapters (the driven side) import nothing from src/routes. No baseline: there is none to record. */
+export function scanAdapterRouteImports(daemonRoot = DAEMON_ROOT): AdapterRouteScan {
+  const files = compiledFilesUnder(ADAPTERS_DIR, daemonRoot);
+  const violations: Violation[] = [];
+  for (const file of files) {
+    const { edges } = scanImports(file, readFileSync(path.join(daemonRoot, file), "utf8"));
+    const byKey = new Map<string, Violation>();
+    for (const edge of edges) {
+      if (!edge.specifier.startsWith(".")) continue;
+      const target = path.posix.normalize(path.posix.join(path.posix.dirname(file), edge.specifier));
+      if (!isRoutesTarget(target)) continue;
+      const v: Violation = { file, target, kind: edge.kind, rule: "adapter-imports-routes", lines: [], forms: [] };
+      const existing = byKey.get(violationKey(v)) ?? v;
+      existing.lines.push(edge.line);
+      if (!existing.forms.includes(edge.form)) existing.forms.push(edge.form);
+      byKey.set(violationKey(v), existing);
+    }
+    violations.push(...byKey.values());
+  }
+  violations.sort((a, b) => violationKey(a).localeCompare(violationKey(b)));
+  return { files, violations };
 }
 
 // ---- the baseline -------------------------------------------------------------------------------------------------
@@ -324,6 +360,8 @@ const RULE_TEXT: Record<BoundaryRule, string> = {
   "domain-imports-db": "the domain imports src/db",
   "domain-imports-infrastructure": "the domain imports an infrastructure module",
   "domain-uses-global-fetch": "the domain does HTTP through the global fetch",
+  "domain-imports-routes": "the domain imports the routes (src/routes): declare the concept in the domain and let the route import it",
+  "adapter-imports-routes": "an adapter imports the routes (src/routes)",
 };
 
 export function describeComparison(c: Comparison): string {
