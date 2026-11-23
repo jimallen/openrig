@@ -1512,7 +1512,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { makeSimulatorErasedNotifier } = await import("./domain/simulator-erased-notice.js");
   const simulatorLifecycle = buildSimulatorLifecycle({ db, eventBus, settings: () => openSettingsStore(), notifyErased: makeSimulatorErasedNotifier({ db, queue: queueRepoInstance }) });
   const rigLifecycleService = new RigLifecycleService({
-    db, rigRepo, sessionRegistry, discoveryRepo, eventBus, queueRepo: queueRepoInstance, tmuxAdapter, host: hostEnvironment, simulatorLifecycle,
+    db, rigRepo, sessionRegistry, discoveryRepo, eventBus, rigRecords, queueRepo: queueRepoInstance, tmuxAdapter, host: hostEnvironment, simulatorLifecycle,
   });
   const rigExpansionService = new RigExpansionService({ db, rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry });
 
@@ -1764,7 +1764,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       },
     }),
     teardownOrchestrator: new RigTeardownOrchestrator({
-      db, rigRepo, sessionRegistry, tmuxAdapter, snapshotCapture, eventBus, resumeMetadataRefresher, serviceOrchestrator, simulatorLifecycle,
+      db, rigRepo, sessionRegistry, tmuxAdapter, snapshotCapture, eventBus, rigRecords, resumeMetadataRefresher, serviceOrchestrator, simulatorLifecycle,
     }),
     podInstantiator,
     podBundleSourceResolver,

@@ -1,5 +1,6 @@
 import { captureSkippingUnreadable } from "./snapshot-capture.js";
-import { broadcastOver, deleteRigRecord, rigRecordDeletion } from "./rig-record-lifecycle.js";
+import { broadcastOver, deleteRigRecord, rigRecordTransitionsOver } from "./rig-record-lifecycle.js";
+import type { RigRecords } from "./rig-records.js";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
@@ -49,6 +50,8 @@ interface TeardownDeps {
   tmuxAdapter: SeatTerminal;
   snapshotCapture: SnapshotCapture;
   eventBus: EventBus;
+  /** The rig record's atomic writes (the delete commit); it must write on `db` (checked at construction). */
+  rigRecords: RigRecords;
   resumeMetadataRefresher?: ResumeMetadataRefresher;
   serviceOrchestrator?: import("./service-orchestrator.js").ServiceOrchestrator;
   /** OF-208: erases a deleted rig's attributed, shut-down simulators after the delete committed. */
@@ -100,6 +103,7 @@ export class RigTeardownOrchestrator {
     if (deps.db !== deps.sessionRegistry.db) throw new Error("RigTeardownOrchestrator: sessionRegistry must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("RigTeardownOrchestrator: eventBus must share the same db handle");
     if (deps.db !== deps.snapshotCapture.db) throw new Error("RigTeardownOrchestrator: snapshotCapture must share the same db handle");
+    if (!deps.rigRecords.sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: rigRecords must share the same db handle");
     this.db = deps.db;
     this.deps = deps;
   }
@@ -385,7 +389,7 @@ export class RigTeardownOrchestrator {
 
   /** Atomically delete rig + persist rig.deleted event */
   private atomicDelete(rigId: RigId): void {
-    deleteRigRecord({ transitions: rigRecordDeletion({ unitOfWork: this.db, eventBus: this.deps.eventBus, rigRepo: this.deps.rigRepo }),
+    deleteRigRecord({ transitions: rigRecordTransitionsOver(this.deps.rigRecords),
       broadcast: broadcastOver(this.deps.eventBus), ...(this.deps.simulatorLifecycle ? { simulators: this.deps.simulatorLifecycle } : {}) }, rigId);
   }
 

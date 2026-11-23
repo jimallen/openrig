@@ -27,7 +27,7 @@ import { projectionLane } from "../domain/projection-lane.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import { createNodeHostEnvironment } from "../adapters/node-host-environment.js";
 import { Reconciler } from "../domain/reconciler.js";
-import { archiveRigRecord, broadcastOver, deleteRigRecord, rigRecordDeletion, rigRecordTransitionsOver, seatsRemovedWith, unarchiveRigRecord, type ArchivedRigReconciler, type RigDirectory, type RigStates } from "../domain/rig-record-lifecycle.js";
+import { archiveRigRecord, broadcastOver, deleteRigRecord, rigRecordTransitionsOver, seatsRemovedWith, unarchiveRigRecord, type ArchivedRigReconciler, type RigDirectory, type RigStates } from "../domain/rig-record-lifecycle.js";
 import type { AgentActivityStore } from "../domain/agent-activity-store.js";
 import type { SeatActivityService } from "../domain/seat-activity-service.js";
 import type { SeatStructuralActivityService } from "../domain/seat-structural-activity-service.js";
@@ -536,17 +536,16 @@ function recordPorts(c: { get: (key: string) => unknown }) {
   const eventBus = c.get("eventBus") as EventBus;
   const rigs: RigDirectory = { find: (id) => { const rig = repo.getRig(id); return rig ? { name: rig.rig.name } : null; } };
   const states: RigStates = { seats: (id) => getNodeInventory(repo.db, id) };
-  const deletion = rigRecordDeletion({ unitOfWork: eventBus.db, eventBus, rigRepo: repo });
-  // Archive and unarchive are the RigRecords port's. Where the daemon did not wire it they answer 503 (see the two routes), never a silent no-op.
+  // Archive, unarchive and delete are the RigRecords port's. Where the daemon did not wire it they answer 503 (see the two routes), never a silent no-op.
   const rigRecords = c.get("rigRecords") as RigRecords | undefined;
-  const transitions = rigRecords ? rigRecordTransitionsOver(rigRecords, deletion) : null;
+  const transitions = rigRecords ? rigRecordTransitionsOver(rigRecords) : null;
   const broadcast = broadcastOver(eventBus);
   const simulators = c.get("simulatorLifecycle") as import("../domain/simulator-lifecycle.js").SimulatorLifecycle | undefined;
   const tmuxAdapter = c.get("tmuxAdapter") as TmuxAdapter | undefined;
   const reconciler: ArchivedRigReconciler | undefined = tmuxAdapter
     ? { reconcile: (id) => new Reconciler({ db: eventBus.db, sessionRegistry: getSessionRegistry(c), eventBus, tmuxAdapter }).reconcileArchivedRigs(id) }
     : undefined;
-  return { rigs, states, transitions, deletion, broadcast, simulators, reconciler };
+  return { rigs, states, transitions, broadcast, simulators, reconciler };
 }
 
 rigsRoutes.delete("/:id", async (c) => {
@@ -558,11 +557,12 @@ rigsRoutes.delete("/:id", async (c) => {
   }
   // OF-208: the seats are read before the delete, and BEFORE the guard wait (a seat added while waiting is not this delete's to erase); a failed
   // read is not inside the try, so it answers the app's own 500 as it always did.
-  const ports = { ...recordPorts(c) };
+  const { transitions, ...ports } = recordPorts(c);
+  if (!transitions) return c.json({ error: "rig records unavailable" }, 503);
   const removedSeats = seatsRemovedWith(ports.simulators, rigId);
   try {
     const remove = () => {
-      deleteRigRecord({ ...ports, transitions: ports.deletion }, rigId, removedSeats);
+      deleteRigRecord({ ...ports, transitions }, rigId, removedSeats);
       return Promise.resolve(c.body(null, 204));
     };
     const guard = (c.get("tmuxAdapter" as never) as TmuxAdapter | undefined)?.deliveryGuard;

@@ -4,7 +4,7 @@
 // not at all. The adapter owns the transaction and writes the event on the same connection (adapters/sqlite-rig-records.ts); a caller gets the
 // persisted event back and tells its subscribers AFTER the commit. Nothing here opens, begins or commits a transaction for the caller.
 //
-// Not here yet: delete (U12a-1b), the edge, node and pod writes (U12a-2).
+// Not here yet: the edge, node and pod writes (U12a-2).
 import type { RigId } from "./rig-id.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { PersistedEvent } from "./types.js";
@@ -31,6 +31,8 @@ export interface RigRecords {
   archiveRig(rigId: RigId): Committed;
   /** Unarchive it unless a pda agent would end up driven by two seats (the repository owns that rule, checked in the same commit). */
   unarchiveRig(rigId: RigId): UnarchiveCommitted;
+  /** Delete the rig record: the `rig.deleted` event is stored FIRST, then the record goes, in one commit (the event is the proof of the delete, kept in that order). */
+  deleteRig(rigId: RigId): PersistedEvent;
   /** Record `to` as the rig's spec source; the `rig.spec_source_changed` event is stored only if it differs from what was recorded. */
   setSpecSource(rigId: RigId, to: string, audit: SpecSourceAudit): SpecSourceCommitted;
   /** TRANSITIONAL (deleted at U12d): whether this port writes on `handle`, the connection a domain class that opens its own transaction holds. */

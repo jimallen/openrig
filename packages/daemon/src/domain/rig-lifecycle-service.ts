@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import { findLatestSessionNameMatch } from "./latest-session-name-match.js";
-import { broadcastOver, deleteRigRecord, rigRecordDeletion } from "./rig-record-lifecycle.js";
+import { broadcastOver, deleteRigRecord, rigRecordTransitionsOver } from "./rig-record-lifecycle.js";
+import type { RigRecords } from "./rig-records.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
@@ -174,6 +175,8 @@ interface RigLifecycleDeps {
   sessionRegistry: SessionRegistry;
   discoveryRepo: DiscoveryRepository;
   eventBus: EventBus;
+  /** The rig record's atomic writes (the delete commit); it must write on `db` (checked at construction). */
+  rigRecords: RigRecords;
   queueRepo: QueueRepository;
   tmuxAdapter?: RigLifecycleTerminal;
   /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
@@ -188,6 +191,7 @@ export class RigLifecycleService {
   private readonly sessionRegistry: SessionRegistry;
   private readonly discoveryRepo: DiscoveryRepository;
   private readonly eventBus: EventBus;
+  private readonly rigRecords: RigRecords;
   private readonly queueRepo: QueueRepository;
   private readonly tmuxAdapter: RigLifecycleTerminal | null;
   private readonly host: Pick<HostEnvironment, "hostKind">;
@@ -199,6 +203,8 @@ export class RigLifecycleService {
     if (!deps.discoveryRepo.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: discoveryRepo must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("RigLifecycleService: eventBus must share the same db handle");
     if (deps.db !== deps.queueRepo.db) throw new Error("RigLifecycleService: queueRepo must share the same db handle");
+    if (!deps.rigRecords.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: rigRecords must share the same db handle");
+    this.rigRecords = deps.rigRecords;
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
@@ -400,7 +406,7 @@ export class RigLifecycleService {
       ]))];
       pendingMessageIds = openMessageIdsFor(this.db, seatNames);
       heldMessageIds = heldMessageIdsFor(this.db, seatNames);
-      deleteRigRecord({ transitions: rigRecordDeletion({ unitOfWork: this.db, eventBus: this.eventBus, rigRepo: this.rigRepo }),
+      deleteRigRecord({ transitions: rigRecordTransitionsOver(this.rigRecords),
         broadcast: broadcastOver(this.eventBus), ...(this.simulatorLifecycle ? { simulators: this.simulatorLifecycle } : {}) }, rigId);
       deleted = true;
     }

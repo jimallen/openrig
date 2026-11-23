@@ -14,7 +14,6 @@
 //   - Unarchiving checks that no pda agent would be driven by two seats (the repository owns that rule) in the same transaction as the write.
 import type { EventBus } from "./event-bus.js";
 import { deriveRigLifecycleState } from "./ps-projection.js";
-import type { RigRepository } from "./rig-repository.js";
 import type { Committed, PdaConflicts, RigRecords, UnarchiveCommitted } from "./rig-records.js";
 import type { RemovedSeat } from "./simulator-lifecycle.js";
 import { identityVerdictConfirmsSessionMissing, type NodeLifecycleState, type PersistedEvent, type RigLifecycleState } from "./types.js";
@@ -50,8 +49,7 @@ export interface RigDirectory { find(rigId: RigId): { name: string } | null }
 export interface RigStates { seats(rigId: RigId): RigSeatState[] }
 
 export type { Committed } from "./rig-records.js";
-/** Each transition's atomic commit: the event and the change to the record, or neither. Archive and unarchive are the RigRecords port's
- *  (workspaces-pocg.9 U12a-1a); delete is still composed here until U12a-1b. */
+/** Each transition's atomic commit: the event and the change to the record, or neither: the RigRecords port's (workspaces-pocg.9 U12a-1a, 1b). */
 export interface RigRecordTransitions {
   archive(rigId: RigId): Committed;
   unarchive(rigId: RigId): UnarchiveCommitted;
@@ -134,24 +132,9 @@ export function deleteRigRecord(
   void ports.simulators?.eraseForRemovedSeats(removedSeats, "rig_deleted");
 }
 
-// ---- the transitions over the repository and the event bus --------------------------------------------------------------------------
+// ---- the transitions over the RigRecords port --------------------------------------------------------------------------
 
-/** One unit of work: better-sqlite3's database satisfies it. */
-export interface UnitOfWork { transaction<R>(fn: () => R): () => R }
-
-/** The three transitions over the RigRecords port (archive, unarchive) and the delete commit below. */
-export function rigRecordTransitionsOver(rigRecords: RigRecords, deletion: Pick<RigRecordTransitions, "delete">): RigRecordTransitions {
-  return { archive: (rigId) => rigRecords.archiveRig(rigId), unarchive: (rigId) => rigRecords.unarchiveRig(rigId), delete: deletion.delete };
-}
-
-/** TRANSITIONAL (U12a-1b moves it behind RigRecords): the delete commit, over the rig repository and the event bus. The event and the delete are one transaction. */
-export function rigRecordDeletion(deps: { unitOfWork: UnitOfWork; eventBus: EventBus; rigRepo: RigRepository }): Pick<RigRecordTransitions, "delete"> {
-  const { unitOfWork, eventBus, rigRepo } = deps;
-  return {
-    delete: (rigId) => unitOfWork.transaction(() => {
-      const event = eventBus.persistWithinTransaction({ type: "rig.deleted", rigId });
-      rigRepo.deleteRig(rigId);
-      return event;
-    })(),
-  };
+/** The three transitions over the RigRecords port: each is one atomic commit of the record and its event. */
+export function rigRecordTransitionsOver(rigRecords: RigRecords): RigRecordTransitions {
+  return { archive: (rigId) => rigRecords.archiveRig(rigId), unarchive: (rigId) => rigRecords.unarchiveRig(rigId), delete: (rigId) => rigRecords.deleteRig(rigId) };
 }

@@ -4,6 +4,7 @@ import type Database from "better-sqlite3";
 import type { RigId } from "../domain/rig-id.js";
 import type { RigRepository } from "../domain/rig-repository.js";
 import type { Committed, RigRecords, SpecSourceAudit, SpecSourceCommitted, UnarchiveCommitted } from "../domain/rig-records.js";
+import type { PersistedEvent } from "../domain/types.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 
 export class SqliteRigRecords implements RigRecords {
@@ -24,6 +25,14 @@ export class SqliteRigRecords implements RigRecords {
       const restored = this.rigRepo.unarchiveRigUnlessPdaConflict(rigId);
       if (!restored.ok) return { ok: false, conflicts: restored.conflicts };
       return { ok: true, changed: restored.changed, event: restored.changed ? appendEventInTransaction(this.db, { type: "rig.unarchived", rigId }) : null };
+    })();
+  }
+
+  deleteRig(rigId: RigId): PersistedEvent {
+    return this.db.transaction((): PersistedEvent => {
+      const event = appendEventInTransaction(this.db, { type: "rig.deleted", rigId });
+      this.rigRepo.deleteRig(rigId);
+      return event;
     })();
   }
 
