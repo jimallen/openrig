@@ -24,7 +24,7 @@ function terminal(overrides: Partial<SeatObservation> = {}): SeatObservation {
 
 function fixture(opts: { runtime?: string | null; rigName?: string; history?: number; state?: ConsentState; terminal?: Partial<SeatObservation>;
   auth?: { codex: string; claudeCode: string }; kernel?: KernelSeatLaunch; resume?: ResumePreparation; launchFresh?: { ok: boolean } } = {}) {
-  const state = { current: opts.state ?? { node: { id: "n1", model: "m" }, history: [{ id: "s1" }], context: undefined } };
+  const state = { current: opts.state ?? { node: { id: "n1", model: "m" }, history: Array.from({ length: opts.history ?? 1 }, (_, i) => ({ id: `s${i + 1}` })), context: undefined } };
   const effects = {
     continueFresh: vi.fn(() => later({ ok: true, via: "continue" })),
     launchFresh: vi.fn(() => later({ ...(opts.launchFresh ?? { ok: true }), via: "fresh" })),
@@ -41,7 +41,6 @@ function fixture(opts: { runtime?: string | null; rigName?: string; history?: nu
     consent: { read: () => state.current },
     terminal: terminal(opts.terminal),
     prerequisites: { probe },
-    history: { count: () => opts.history ?? 1 },
     effects,
   };
   const revision = () => consentRevision(state.current);
@@ -281,6 +280,6 @@ describe("deciding a start", () => {
 // one fixture, a different terminal: the ports are plain objects, so a row can swap one without rebuilding the rest
 function fixtureWith(f: ReturnType<typeof fixture>, over: Partial<SeatObservation>) {
   return { ...f, run: (action: SeatStartAction, revision?: string) => decideSeatStart(f.seat, { action, revision: revision ?? f.revision() }, {
-    consent: { read: () => f.state.current }, terminal: terminal(over), prerequisites: { probe: f.probe }, history: { count: () => 1 }, effects: f.effects,
+    consent: { read: () => f.state.current }, terminal: terminal(over), prerequisites: { probe: f.probe }, effects: f.effects,
   }) };
 }

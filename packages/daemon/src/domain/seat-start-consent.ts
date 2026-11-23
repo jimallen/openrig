@@ -29,7 +29,8 @@ export function isSeatStartAction(value: unknown): value is SeatStartAction {
 }
 
 /** What the consent revision is derived from: read from the node's own state, never a second owner ledger. */
-export interface ConsentState { node: unknown; history: unknown; context: unknown }
+/** `history` is every conversation the seat has recorded: it is the revision's input AND what the history_present rule counts (one read, one set). */
+export interface ConsentState { node: unknown; history: readonly unknown[]; context: unknown }
 
 /** A consent version derived from consumed state. The shape and the field order are part of the revision the TUI holds. */
 export function consentRevision(state: ConsentState): string {
@@ -86,8 +87,6 @@ export function runtimeAvailable(runtime: string | null, auth: { codex: string; 
   return runtime === "codex" ? auth.codex === "ok" : runtime === "claude-code" ? auth.claudeCode === "ok" : true;
 }
 
-/** The seat's recorded conversations. */
-export interface SeatHistory { count(): number }
 
 /** What an effect reports: whether it worked, and whatever else it says (carried to the caller as is). */
 export type Reported = { readonly ok: boolean } & Readonly<Record<string, unknown>>;
@@ -117,7 +116,6 @@ export interface SeatStartPorts {
   consent: ConsentStateReader;
   terminal: SeatObservation;
   prerequisites: RuntimePrerequisites;
-  history: SeatHistory;
   effects: StartEffects;
 }
 /** The seat a request is about. `sessionName` is read when needed, not once: a launch can create the binding that names it. */
@@ -158,7 +156,7 @@ export async function decideSeatStart(seat: SeatStartSeat, request: { action: Se
     if (!runtimeAvailable(seat.runtime, auth)) return { kind: "provider_prerequisite", runtime: seat.runtime };
   }
   if (request.revision !== revisionNow()) return { kind: "selection_changed", when: "prerequisites" };
-  const priorConversations = ports.history.count();
+  const priorConversations = ports.consent.read(seat.nodeId).history.length;
   if (request.action === "start" && priorConversations > 0) return { kind: "history_present" };
   if (request.action === "fresh") {
     const result = await effects.launchFresh({ seatRef: observed.sessionName, fresh: true,

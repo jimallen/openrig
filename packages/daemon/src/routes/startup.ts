@@ -195,7 +195,6 @@ function startPortsOf(c: Context, rig: RigWithRelations, node: SeatNode): SeatSt
     consent: sqliteConsentStateReader(repo(c).db),
     terminal: terminalOf(c),
     prerequisites: { probe: () => defaultProbeRuntimes() },
-    history: { count: () => sessions(c).getSessionsForRig(rig.rig.id).filter((session) => session.nodeId === node.id).length },
     effects,
   };
 }
