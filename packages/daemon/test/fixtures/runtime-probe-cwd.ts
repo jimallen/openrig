@@ -42,6 +42,7 @@ const core = await rigPreflight({ host: fixedHostEnvironment(), catalogGitReads:
 const app = new Hono();
 app.use("*", async (c, next) => {
   c.set("podInstantiator" as never, { resolveSkillsRoot: () => undefined, catalogJudge: () => ({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS }) } as never);
+  c.set("hostEnvironment" as never, fixedHostEnvironment());
   await next();
 });
 app.route("/api/rigs/import", rigspecImportRoutes);
@@ -63,6 +64,7 @@ const sourceRef = path.join(rigRoot, "rig.yaml");
 fs.writeFileSync(sourceRef, yaml);
 const db = {};
 const bootstrap = new BootstrapOrchestrator({
+  host: fixedHostEnvironment(),
   db, bootstrapRepo: { db, createRun: () => ({ id: "probe" }), updateRunStatus: () => {} },
   runtimeVerifier: { db }, installExecutor: { db }, packageInstallService: { db }, fsOps,
   podInstantiator: { deps: { fsOps }, resolveSkillsRoot: () => undefined, catalogJudge: () => ({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS }) },

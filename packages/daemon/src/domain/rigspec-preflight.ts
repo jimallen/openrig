@@ -40,7 +40,7 @@ export class RigSpecPreflight {
   private host: Pick<HostEnvironment, "hostKind">;
   private exec: ShellExec;
   private probeSeatRuntime?: SeatRuntimeProbe;
-  readonly host: Pick<HostEnvironment, "homeDir">;
+  private readonly host: Pick<HostEnvironment, "homeDir">;
 
   constructor(deps: RigSpecPreflightDeps) {
     this.host = deps.host;

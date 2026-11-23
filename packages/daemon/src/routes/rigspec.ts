@@ -12,6 +12,7 @@ import { RigSpecCodec } from "../domain/rigspec-codec.js";
 import { LegacyRigSpecSchema } from "../domain/rigspec-schema.js";
 import { RigSpecSchema } from "../domain/rigspec-schema.js";
 import { rigPreflight } from "../domain/rigspec-preflight.js";
+import type { HostEnvironment } from "../domain/host-environment.js";
 import { flatSpecProjectRigError, unprojectedProjectRigError } from "../domain/project-rig.js";
 import { RigNotFoundError } from "../domain/errors.js";
 import { runSyncSite } from "../domain/sync-site-wrap.js";
@@ -268,7 +269,7 @@ rigspecImportRoutes.post("/preflight", async (c) => {
       execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"], timeout: 10_000, cwd: runtimeVersionProbeCwd(cmd) })
     );
     const result = await rigPreflight({
-      host: preflight.host,
+      host: c.get("hostEnvironment" as never) as HostEnvironment,
       rigSpecYaml: body,
       rigRoot,
       cwdOverride,
