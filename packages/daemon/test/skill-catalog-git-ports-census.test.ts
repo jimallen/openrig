@@ -186,8 +186,8 @@ describe("the census reads the syntax tree: one negative fixture per form (verif
   });
 
   it("the composition root must name the adapter: a forwarded port or the funnel is not enough there", () => {
-    expect(whys("new PodRigInstantiator({ env: process.env, db, catalogGitReads: NODE_CATALOG_GIT_READS });")).toEqual([]);
-    expect(whys("new PodRigInstantiator({ env: process.env, db, catalogGitReads: deps.catalogGitReads });")).toHaveLength(1);
+    expect(whys("new PodRigInstantiator({ db, catalogGitReads: NODE_CATALOG_GIT_READS });")).toEqual([]);
+    expect(whys("new PodRigInstantiator({ db, catalogGitReads: deps.catalogGitReads });")).toHaveLength(1);
     expect(whys("new HostReadinessService({ ...this.catalogJudge() });")).toHaveLength(1);
     expect(whys("new HostReadinessService({ io });")).toEqual(["HostReadinessService: no catalogGitReads: NODE_CATALOG_GIT_READS property"]);
   });

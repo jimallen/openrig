@@ -110,6 +110,7 @@ describe("PodRigInstantiator", () => {
     const fsOps = mockFs(files);
 
     const instDeps: any = {
+      env: process.env,
       host: fixedHostEnvironment(),
       db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher, startupOrchestrator: startupOrch,
       fsOps, adapters: { "claude-code": adapter, "codex": codexAdapter, "terminal": mockAdapter("terminal"), ...(extraAdapters ?? {}) },
