@@ -97,6 +97,14 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
     expect(db.prepare("SELECT verdict, reason, session_name FROM seat_identity_verdicts WHERE node_id = ?").get(nodeId)).toEqual({ verdict: "tmux_unavailable", reason: "tmux_unavailable", session_name: SESSION });
   });
 
+  it("workspaces-pocg.10.5.2: a pane that resolves records no identity observation", async () => {
+    const { rigId, nodeId } = seat();
+    registry.updateBinding(mintNodeId(nodeId), { attachmentType: "hc", tmuxSession: SESSION, terminalAddress: "t3" });
+    const out = await reconciler(new HcHostStandIn(() => ["t9"])).reconcileSession({ sessionName: SESSION, rigId: mintRigId(rigId), logicalId: mintLogicalId("dev.impl") });
+    expect(out.ok).toBe(true);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM seat_identity_verdicts WHERE node_id = ?").get(nodeId)).toEqual({ n: 0 });
+  });
+
   it("workspaces-pocg.10.5.2: a SeatWriter on another connection is refused at construction", () => {
     const other = createDb();
     try {

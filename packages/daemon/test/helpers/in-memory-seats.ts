@@ -132,7 +132,7 @@ export class InMemorySeats implements SeatReader, SeatWriter {
   }
 
   /** The fake has no connection, so it is never on a caller's: a caller that asks refuses it, as it must (a fake never pretends). */
-  sharesConnectionWith(_handle: unknown): boolean { return false; }
+  sharesConnectionWith(): boolean { return false; }
 
   /** Any status write stamps the stop intent from its own move, as SessionRegistry.transition does. */
   private write(s: MutableSession, to: SessionStatus, onPurpose: boolean): void {
