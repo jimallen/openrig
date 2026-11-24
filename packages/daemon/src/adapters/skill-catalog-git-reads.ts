@@ -7,10 +7,11 @@
 // isTracked; every other failure throws.
 import { execFileSync } from "node:child_process";
 import type { CatalogRepositoryReads, GitDirectoryAnswer } from "../domain/skill-catalog-repository-reads.js";
+import { REV_PARSE_GIT_DIRECTORIES, REV_PARSE_HEAD, REV_PARSE_SHOW_TOPLEVEL } from "./git-rev-parse.js";
 
 function gitDirectories(catalogRoot: string): GitDirectoryAnswer {
   try {
-    const stdout = execFileSync("git", ["-C", catalogRoot, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"],
+    const stdout = execFileSync("git", ["-C", catalogRoot, ...REV_PARSE_GIT_DIRECTORIES],
       { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, LC_ALL: "C" } });
     return { kind: "answered", stdout };
   } catch (err) {
@@ -28,14 +29,14 @@ function noOrThrow(err: unknown): false {
 export const NODE_CATALOG_GIT_READS: CatalogRepositoryReads = {
   repositoryRoot: (dir) => {
     try {
-      return execFileSync("git", ["-C", dir, "rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+      return execFileSync("git", ["-C", dir, ...REV_PARSE_SHOW_TOPLEVEL], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     } catch {
       return null;
     }
   },
   statusPorcelain: (repoRoot, relativePath) =>
     execFileSync("git", ["-C", repoRoot, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", relativePath], { encoding: "utf8" }),
-  headRevision: (repoRoot) => execFileSync("git", ["-C", repoRoot, "rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
+  headRevision: (repoRoot) => execFileSync("git", ["-C", repoRoot, ...REV_PARSE_HEAD], { encoding: "utf8" }).trim(),
   committedText: (repoRoot, revision, path) => {
     try {
       return execFileSync("git", ["-C", repoRoot, "show", `${revision}:${path}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });

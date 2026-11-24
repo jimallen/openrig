@@ -5,6 +5,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { runSyncSite } from "../domain/sync-site-wrap.js";
 import type { AncestryAnswer, RepositoryTopLevel, WorkTreeFile, WorkspaceRepository } from "../domain/workspace-repository.js";
+import { REV_PARSE_GIT_DIRECTORIES, REV_PARSE_HEAD, REV_PARSE_SHOW_TOPLEVEL } from "./git-rev-parse.js";
 
 const execFileAsync = promisify(execFile);
 const REVIEW_BOUND_MS = 4000;
@@ -28,7 +29,7 @@ function git(dir: string, args: readonly string[], opts: { boundMs?: number; inp
 
 function topLevel(dir: string, boundMs?: number): RepositoryTopLevel {
   try {
-    return { kind: "root", path: git(dir, ["rev-parse", "--show-toplevel"], { boundMs }).trim() };
+    return { kind: "root", path: git(dir, [...REV_PARSE_SHOW_TOPLEVEL], { boundMs }).trim() };
   } catch (error) {
     if ((error as { status?: number }).status === 128) return { kind: "not_a_repository" };
     return { kind: "failed", message: (error as Error).message };
@@ -63,7 +64,7 @@ const worktreePaths = (dir: string, boundMs?: number): string[] =>
 async function gitDirectories(dir: string, boundMs: number): Promise<string[] | null> {
   let stdout: string;
   try {
-    ({ stdout } = await execFileAsync("git", ["-C", dir, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"], { timeout: boundMs, encoding: "utf8" }));
+    ({ stdout } = await execFileAsync("git", ["-C", dir, ...REV_PARSE_GIT_DIRECTORIES], { timeout: boundMs, encoding: "utf8" }));
   } catch {
     return null;
   }
@@ -130,7 +131,7 @@ export function createNodeWorkspaceRepository(): WorkspaceRepository {
     },
     branchAndHead: async (dir) => ({
       branch: await viewGit(dir, ["rev-parse", "--abbrev-ref", "HEAD"]),
-      head: await viewGit(dir, ["rev-parse", "HEAD"]),
+      head: await viewGit(dir, [...REV_PARSE_HEAD]),
     }),
     ancestry: async (dir, sha, ref): Promise<AncestryAnswer> => {
       try {
