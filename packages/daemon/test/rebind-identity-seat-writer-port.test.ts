@@ -11,6 +11,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { seatId, type SeatIdentity } from "../src/domain/seat/seat.js";
 import type { SeatWriteOutcome, SeatWriter } from "../src/domain/seat/seat-writer.js";
+import type { TerminalPane } from "../src/domain/seat-terminal.js";
 import { nativeProcessListerOf } from "../src/domain/native-process-lineage.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -33,7 +34,8 @@ describe("rebindAndVerifyPaneIdentity writes through the SeatWriter port", () =>
   const databases: Database.Database[] = [];
   afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
-  function fixture(panes: Array<{ id: string }>) {
+  function fixture(paneIds: string[]) {
+    const panes: TerminalPane[] = paneIds.map((id, index) => ({ id, index, cwd: "/tmp", width: 80, height: 24, active: index === 0 }));
     const db = createFullTestDb(); databases.push(db);
     const repo = new RigRepository(db), registry = new SessionRegistry(db);
     const rig = repo.createRig("port-rig"), name = "worker@port-rig";
@@ -41,7 +43,7 @@ describe("rebindAndVerifyPaneIdentity writes through the SeatWriter port", () =>
     registry.registerSession(node.id, mintSessionName(name));
     registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%7" });
     const tmux = {
-      listSessions: vi.fn(async () => [{ name }] as never), listPanes: vi.fn(async () => panes as never),
+      listPanes: vi.fn(async () => panes),
       getPanePid: vi.fn(async () => 4242), getPaneCommand: vi.fn(async () => "claude"),
     };
     const w = recordingWriter();
@@ -63,7 +65,7 @@ describe("rebindAndVerifyPaneIdentity writes through the SeatWriter port", () =>
   });
 
   it("records the final verdict of a resolved pane through the port too, and hands it no node id", async () => {
-    const f = fixture([{ id: "%7" }]);
+    const f = fixture(["%7"]);
     await f.run();
     expect(f.verdicts.length).toBeGreaterThanOrEqual(1);
     const last = f.verdicts[f.verdicts.length - 1]!;
