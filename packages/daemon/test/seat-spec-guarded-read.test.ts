@@ -71,4 +71,55 @@ describe("workspaces-ah4: readTrustedSeatSpec reads the recorded spec through th
     expect(out).toMatchObject({ ok: false, kind: "unavailable" });
     expect((out as { message: string }).message).toContain("is not a regular file");
   }, 15_000);
+
+  // workspaces-pocg.10.4 (build-arch F1, mutant M6): a spec file with more than one hard link is refused at the read, as unavailable.
+  // The judge io reports the file with one link (as the FIFO row's judge reports a regular file), so it is the read's own guard that refuses.
+  it("a recorded spec with two hard links is refused as unavailable, naming the links, never read", () => {
+    const spec = writeSpec("linked/rig.yaml", SPEC);
+    fs.linkSync(spec, path.join(root, "alias.yaml"));
+    expect(fs.statSync(spec).nlink, "premise: two links").toBe(2);
+    const blind: PathJudgeIo = { ...PERMISSIVE_JUDGE_IO, lstat: (p) => Object.assign(fs.lstatSync(p), { nlink: 1 }), stat: (p) => Object.assign(fs.statSync(p), { nlink: 1 }) };
+    const out = read(spec, blind);
+    expect(out).toMatchObject({ ok: false, kind: "unavailable" });
+    expect((out as { message: string }).message).toContain("2 hard links");
+  });
+
+  it("control: the same spec with one link is read", () => {
+    const spec = writeSpec("single/rig.yaml", SPEC);
+    expect(read(spec)).toMatchObject({ ok: true });
+  });
+
+  // workspaces-pocg.10.4 (build-arch pocg.10.3 owner survivor M6): the recorded spec's folder is a root for a SIBLING operator file, and the
+  // two folders are compared by real location. An operator file named through a link to that folder is the same folder; without the realpath the
+  // compare fails closed, so the sibling is refused. The recorded source passes by the exact `<rigs root>/<name>/rig.yaml` shape.
+  describe("an operator-named spec beside the recorded one", () => {
+    const operatorRead = (operatorSpecFile: string, rigsRoot: string) => readTrustedSeatSpec({
+      specSource: path.join(rigsRoot, "team", "rig.yaml"), operatorSpecFile, rigName: "team", node: { logicalId: mintLogicalId("dev.impl"), cwd: null },
+      purpose: "MCP servers", trustedSpecRoots: [], io: PERMISSIVE_JUDGE_IO, recordedExactDepthRoot: () => rigsRoot,
+    });
+
+    it("named through a link to the recorded folder is a sibling and is read", () => {
+      const rigsRoot = path.join(root, "rigs");
+      writeSpec("rigs/team/rig.yaml", SPEC);
+      writeSpec("rigs/team/other.yaml", SPEC);
+      fs.symlinkSync(path.join(rigsRoot, "team"), path.join(root, "via-link"));
+      expect(operatorRead(path.join(root, "via-link", "other.yaml"), rigsRoot)).toMatchObject({ ok: true, operator: true });
+    });
+
+    it("a recorded source spelled through a link is the same folder as its real spelling", () => {
+      writeSpec("rigs/team/rig.yaml", SPEC);
+      writeSpec("rigs/team/other.yaml", SPEC);
+      fs.symlinkSync(path.join(root, "rigs"), path.join(root, "rigs-link"));
+      expect(operatorRead(path.join(root, "rigs", "team", "other.yaml"), path.join(root, "rigs-link"))).toMatchObject({ ok: true, operator: true });
+    });
+
+    it("controls: the plain spelling is a sibling too; a file in another folder is refused as untrusted", () => {
+      const rigsRoot = path.join(root, "rigs");
+      writeSpec("rigs/team/rig.yaml", SPEC);
+      writeSpec("rigs/team/other.yaml", SPEC);
+      writeSpec("elsewhere/other.yaml", SPEC);
+      expect(operatorRead(path.join(rigsRoot, "team", "other.yaml"), rigsRoot)).toMatchObject({ ok: true });
+      expect(operatorRead(path.join(root, "elsewhere", "other.yaml"), rigsRoot)).toMatchObject({ ok: false, kind: "file_untrusted" });
+    });
+  });
 });
