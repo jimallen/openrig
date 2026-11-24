@@ -232,7 +232,7 @@ describe("the SeatGate port over a Codex seat", () => {
     submitToCodex(s, `x\n${marker("m-1")}`);
     const seen = await look(s, "m-1", null);
     expect(seen).toMatchObject({ kind: "seen", record: { id: "m-1", nonce: NONCE } });
-    expect(seen.kind === "seen" && Date.parse(seen.record.recordedAt)).toBeGreaterThan(0);
+    expect(seen.kind === "seen" && Date.parse(seen.record.recordedAtText)).toBeGreaterThan(0);
   });
 
   it("a row with no nonce confirms nothing", async () => {

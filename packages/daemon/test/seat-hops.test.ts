@@ -24,6 +24,7 @@ import { seatInputPoint } from "../src/domain/seat-messaging/input-point.js";
 import { splitMarkedBlock } from "../src/adapters/seat-gate-marker.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { gateRecordAt } from "./helpers/gate-record.js";
 
 const SEAT = "dev@r";
 const ID = messageId("m-1");
@@ -515,7 +516,7 @@ describe("the hops", () => {
 
       it("the pause ends by itself: the pump finds the socket back, with nobody asking", async () => {
         eligible = false;
-        const gate = { version: 2, lookup: async (_s: string, id: ReturnType<typeof messageId>) => (writes.length > 0 ? { kind: "seen" as const, record: { id, recordedAt: "2026-11-02T00:00:00.000Z", nonce: null } } : { kind: "not_seen" as const }) };
+        const gate = { version: 2, lookup: async (_s: string, id: ReturnType<typeof messageId>) => (writes.length > 0 ? { kind: "seen" as const, record: gateRecordAt(id, "2026-11-02T00:00:00.000Z") } : { kind: "not_seen" as const }) };
         db.prepare("UPDATE outbox_entries SET body = ?, message_state = 'accepted', attempts = 0, next_attempt_at = NULL WHERE outbox_id = 'm-1'").run(LONG);
         const seatHop = hop();
         const pump = new MessagePump({

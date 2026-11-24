@@ -21,6 +21,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 // OF-278. A question to the human is named for what it is (question_dialog, not permission_prompt) wherever the seat's state is read,
 // and the messages waiting behind it are counted. All clocks are far from the wall clock.
@@ -104,7 +105,7 @@ describe("describeQueuedForSend: the rig send wording for the same rows", () => 
 });
 
 describe("describeHeld", () => {
-  const accepted = iso(T0);
+  const accepted = parseInstant(iso(T0));
   it("says nothing for no messages, and for one still in flight", () => {
     expect(describeHeld(null, T0)).toBeNull();
     expect(describeHeld({ open: 0, oldestAcceptedAt: accepted }, T0 + 3_600_000)).toBeNull();
@@ -115,7 +116,7 @@ describe("describeHeld", () => {
     expect(describeHeld({ open: 7, oldestAcceptedAt: accepted }, T0 + 381 * 60_000)?.line).toBe("7 held, oldest 6h21m");
   });
   it("reads a SQLite datetime (no zone) as UTC", () => {
-    expect(describeHeld({ open: 1, oldestAcceptedAt: "2031-03-04 16:04:41" }, Date.parse("2031-03-04T16:19:41Z"))?.line).toBe("1 held, oldest 15m");
+    expect(describeHeld({ open: 1, oldestAcceptedAt: parseInstant("2031-03-04T16:04:41.000Z") }, Date.parse("2031-03-04T16:19:41Z"))?.line).toBe("1 held, oldest 15m");
   });
   it("ages in minutes under two hours and hours-and-minutes after", () => {
     expect(formatHeldAge(119 * 60_000)).toBe("119m");
@@ -135,8 +136,8 @@ describe("MessageStore.openFor counts what waits for one seat, oldest by time", 
     insert("m4", "other@r", "accepted", "pending", "2031-03-04T07:00:00.000Z");
     insert("m5", "s@r", null, "delivered", "2031-03-04T06:00:00.000Z");
     const store = new MessageStore(db);
-    expect(store.openFor("s@r")).toEqual({ open: 2, oldestAcceptedAt: "2031-03-04T09:00:00.000Z" });
-    expect(store.openFor("other@r")).toEqual({ open: 1, oldestAcceptedAt: "2031-03-04T07:00:00.000Z" });
+    expect(store.openFor("s@r")).toEqual({ open: 2, oldestAcceptedAt: "2031-03-04T09:00:00.000Z", oldestAcceptedAtText: "2031-03-04T09:00:00.000Z" });
+    expect(store.openFor("other@r")).toEqual({ open: 1, oldestAcceptedAt: "2031-03-04T07:00:00.000Z", oldestAcceptedAtText: "2031-03-04T07:00:00.000Z" });
     expect(store.openFor("nobody@r")).toBeNull();
     db.close();
   });

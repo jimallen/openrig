@@ -12,6 +12,7 @@ import type { NodeBinding } from "../../src/domain/runtime-adapter.js";
 import { messageId, type GateLookup, type LastHop, type LastHopResult, type SeatGate } from "../../src/domain/seat-messaging/ports.js";
 import { createDaemon } from "../../src/startup.js";
 import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace-repository.js";
+import { gateRecordAt } from "./gate-record.js";
 
 const { HPD_DB: db, HPD_DIR: dir, HPD_SEAT: seat, HPD_SEAT_COMMAND: seatCommand } = process.env;
 if (!db || !dir || !seat || !seatCommand) throw new Error("HPD_DB, HPD_DIR, HPD_SEAT and HPD_SEAT_COMMAND are required");
@@ -25,7 +26,7 @@ const gate: SeatGate = {
   version: 1,
   async lookup(_seat, id): Promise<GateLookup> {
     const path = join(dir, "seen", id);
-    return existsSync(path) ? { kind: "seen", record: { id: messageId(id), recordedAt: statSync(path).mtime.toISOString(), nonce: null } } : { kind: "not_seen" };
+    return existsSync(path) ? { kind: "seen", record: gateRecordAt(messageId(id), statSync(path).mtime.toISOString()) } : { kind: "not_seen" };
   },
 };
 

@@ -27,6 +27,7 @@ import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { gateRecordAt } from "./helpers/gate-record.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/delivery-daemon.ts");
@@ -853,7 +854,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
         const store = new MessageStore(c);
         store.accept({ id: messageId("m1"), seat: s.name, sender: s.lead, body: "x" });
         c.prepare("UPDATE outbox_entries SET native_nonce = ? WHERE outbox_id = 'm1'").run(nonce);
-        store.recordReceived({ id: messageId("m1"), recordedAt: "1999-01-01T00:00:00.000Z", nonce }, 1);
+        store.recordReceived(gateRecordAt(messageId("m1"), "1999-01-01T00:00:00.000Z", nonce), 1);
         c.prepare(`INSERT INTO seat_native_endpoints (node_id, session_name, socket_path, transcript_path, claude_pid, registered_at) VALUES (?, ?, ?, ?, ?, ?)`).run(s.nodeId, s.name, join(s.dir, "no.sock"), transcript, deadPid(), "1999-01-01T00:00:00.000Z");
       });
       recordSeen(s, "m1", nonce, { agentPid: deadPid(), transcriptPath: transcript });

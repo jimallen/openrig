@@ -20,6 +20,7 @@ import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { gateRecordAt } from "./helpers/gate-record.js";
 
 const dbs: Database.Database[] = [];
 const dirs: string[] = [];
@@ -208,7 +209,7 @@ describe("the pump with the wake's obligation", () => {
     const seen = new Set<string>();
     const out = { result: { kind: "paused", reason: "seat_stopped" } as LastHopResult };
     const hop: LastHop = { attempt: async (message) => { if (out.result.kind === "sent") { attempted.push(message.ids[0]); seen.add(message.ids[0]); } return out.result; } };
-    const gate: SeatGate = { version: 1, lookup: async (_seat, id) => (seen.has(id) ? { kind: "seen", record: { id, recordedAt: "2026-11-01T00:00:00.000Z", nonce: null } } : { kind: "not_seen" }) };
+    const gate: SeatGate = { version: 1, lookup: async (_seat, id) => (seen.has(id) ? { kind: "seen", record: gateRecordAt(id, "2026-11-01T00:00:00.000Z") } : { kind: "not_seen" }) };
     const obligations = new MessageObligations();
     obligations.register("guard-watchdog-", check(f));
     const pump = new MessagePump({

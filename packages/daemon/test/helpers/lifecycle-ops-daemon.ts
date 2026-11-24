@@ -28,6 +28,7 @@ import { forceStartupStatus } from "./force-startup-status.js";
 import { nodeId as mintNodeId } from "../../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../../src/domain/session-name.js";
 import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace-repository.js";
+import { gateRecordAt } from "./gate-record.js";
 
 const { LOD_OP: op, LOD_DB: dbPath, LOD_DIR: dir } = process.env;
 if (!op || !dbPath || !dir) throw new Error("LOD_OP, LOD_DB and LOD_DIR are required");
@@ -45,7 +46,7 @@ const gate: SeatGate = {
   version: 1,
   async lookup(_seat, id): Promise<GateLookup> {
     const path = join(dir, "seen", id);
-    return existsSync(path) ? { kind: "seen", record: { id: messageId(id), recordedAt: statSync(path).mtime.toISOString(), nonce: null } } : { kind: "not_seen" };
+    return existsSync(path) ? { kind: "seen", record: gateRecordAt(messageId(id), statSync(path).mtime.toISOString()) } : { kind: "not_seen" };
   },
 };
 let tmux!: TmuxAdapter;

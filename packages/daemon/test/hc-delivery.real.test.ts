@@ -114,7 +114,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
     if (outcome.state !== "waiting" && outcome.state !== "unknown") return settled;
     const row: OutboxEntry = {
       outboxId: "wake-f1", senderSession: "planner@rig", destinationSession: outcome.pending.seat, body: "x", tags: null, urgency: "routine",
-      tsDispatched: "2031-03-04 05:00:00", deliveryState: "indeterminate", deliveredAt: null, auditPointer: null, ackDetail: JSON.stringify(outcome.pending),
+      tsDispatched: "2031-03-04 05:00:00", deliveryState: "indeterminate", deliveredAt: null, deliveredAtText: null, auditPointer: null, ackDetail: JSON.stringify(outcome.pending),
     };
     await sweepHcUnsettled({
       outbox: { listHcSweepable: () => [row], settleHcUnsettled: (_id, state, label) => { settled.push({ state, detail: label.detail }); return true; }, markHcSendGone: () => { settled.push({ state: "send_gone", detail: null }); return true; } },
@@ -257,7 +257,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
       if (outcome.state !== "waiting" && outcome.state !== "unknown") return settled;
       const row: OutboxEntry = {
         outboxId: "wake-1", senderSession: "planner@rig", destinationSession: outcome.pending.seat, body: "x", tags: null, urgency: "routine",
-        tsDispatched: "2031-03-04 05:00:00", deliveryState: "indeterminate", deliveredAt: null, auditPointer: null, ackDetail: JSON.stringify(outcome.pending),
+        tsDispatched: "2031-03-04 05:00:00", deliveryState: "indeterminate", deliveredAt: null, deliveredAtText: null, auditPointer: null, ackDetail: JSON.stringify(outcome.pending),
       };
       for (let i = 0; i < 3; i++) {
         await sweepHcUnsettled({

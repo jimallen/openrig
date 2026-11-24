@@ -1,6 +1,5 @@
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
 import { shellWord } from "../active-occupant.js";
-import { parseSqliteUtcMs } from "../sqlite-time.js";
 import type { SeatMessages } from "./message-store.js";
 import type { SeatMessagingPorts } from "./pump-ports.js";
 import type { LogicalId } from "../logical-id.js";
@@ -42,7 +41,7 @@ export class SeatMessagingHealthSource implements HealthObservationSource {
       rows.push(notice(`${unreturned.length} message(s) could not be delivered and have no sender to return them to, in the last 24 h (oldest ${first.id} to ${first.seat}: ${first.reason ?? "no reason recorded"}). Nobody else was told; each text stays on its outbox row.`));
     }
     for (const seat of this.store.openBySeat()) {
-      const ageMs = now.getTime() - parseSqliteUtcMs(seat.oldestAcceptedAt);
+      const ageMs = now.getTime() - (seat.oldestAcceptedAt === null ? Number.NaN : Date.parse(seat.oldestAcceptedAt));
       // A draft is named at once: a person is the only one who can clear it, and they may not know a message waits behind it.
       if (seat.pauseReason === "draft") {
         rows.push(notice(`${seat.open} message(s) to ${seat.seat} wait behind a draft in its composer (oldest ${seat.oldestId}). The draft is never touched; they go the moment it is sent or cleared.`));

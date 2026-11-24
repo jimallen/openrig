@@ -163,7 +163,7 @@ function groupFallbacks(rows: OutboxEntry[]): NativeFallback[] {
   const groups = new Map<string, NativeFallback>();
   for (const row of rows) {
     const wake = row.outboxId.startsWith(WAKE_INTENT_PREFIX);
-    const key = wake ? JSON.stringify([row.destinationSession, row.senderSession, row.nativeWrittenAt]) : null;
+    const key = wake ? JSON.stringify([row.destinationSession, row.senderSession, row.nativeWrittenAtText]) : null;
     const group = key ? groups.get(key) : undefined;
     if (group) {
       group.outboxIds.push(row.outboxId);

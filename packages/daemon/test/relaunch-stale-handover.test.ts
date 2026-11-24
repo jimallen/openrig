@@ -44,6 +44,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { gateRecordAt } from "./helpers/gate-record.js";
 
 const SEAT = "build-ux2@ulss-rig";
 const HOUR = 60 * 60_000;
@@ -56,7 +57,7 @@ class RecordingGate implements SeatGate {
   take(id: string, atIso: string): void { this.records.set(`${id}:${this.store.nonceOf(messageId(id))}`, atIso); }
   lookup(_seat: string, id: MessageId): Promise<GateLookup> {
     const at = this.records.get(`${id}:${this.store.nonceOf(id)}`);
-    return Promise.resolve(at === undefined ? { kind: "not_seen" } : { kind: "seen", record: { id, recordedAt: at, nonce: this.store.nonceOf(id) } });
+    return Promise.resolve(at === undefined ? { kind: "not_seen" } : { kind: "seen", record: gateRecordAt(id, at, this.store.nonceOf(id)) });
   }
 }
 /** The last hop: every attempt lands. */

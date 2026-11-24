@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import type { OutboxRecordInput } from "../outbox-handler.js";
 import { messageId, type GateRecord, type LastHopResult, type MessageId, type SeatMessageClass, type SeatMessageLane } from "./ports.js";
 import type { HeldBinding } from "./pump-ports.js";
+import type { Instant } from "../time-values.js";
 
 /**
  * The `Message` aggregate's persistence (census-delivery-guarantees-20261101, part 2). It reuses the outbox row and owns the
@@ -56,7 +57,9 @@ export interface StoredMessage {
   readonly nextAttemptAtMs: number | null;
   readonly pauseReason: MessagePauseReason | null;
   readonly lastRefusal: string | null;
-  readonly acceptedAt: string;
+  /** When it was accepted, minted at the adapter; null when the stored text is no moment (then `acceptedAtText` still holds it). */
+  readonly acceptedAt: Instant | null;
+  readonly acceptedAtText: string;
   /** How many numbered parts it goes in, or null when it goes as one. */
   readonly parts: number | null;
   /** How many of them have arrived, as far as the pump has seen. */
@@ -83,7 +86,8 @@ export interface OpenSeatSummary {
   seat: string;
   open: number;
   oldestId: string;
-  oldestAcceptedAt: string;
+  oldestAcceptedAt: Instant | null;
+  oldestAcceptedAtText: string;
   attempts: number;
   pauseReason: string | null;
   lastRefusal: string | null;
@@ -248,7 +252,7 @@ export interface SeatMessages {
    *  More than one row is a wake group, named after its first: it goes out as one text. One row is no group, whatever an earlier run left. */
   adoptClaimed(ids: readonly MessageId[]): void;
   /** The seat's open messages: how many, and when the oldest was accepted (by time, not by lane). One query; SELECT only. */
-  openFor(seat: string): { open: number; oldestAcceptedAt: string } | null;
+  openFor(seat: string): { open: number; oldestAcceptedAt: Instant | null; oldestAcceptedAtText: string } | null;
   /** One line per seat with an open message: how many, and the oldest. SELECT only. */
   openBySeat(): OpenSeatSummary[];
   /** How many messages reached each end since `sinceIso`. SELECT only. */

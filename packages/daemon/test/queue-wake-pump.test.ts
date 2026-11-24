@@ -32,6 +32,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { gateRecordAt } from "./helpers/gate-record.js";
 
 const SEAT = "dev@hr";
 const PLAIN = "plain@hr";
@@ -72,7 +73,7 @@ describe("a wake on a seat the pump serves", () => {
     const hop: LastHop = {
       attempt: async (message) => {
         hopTexts.push([...message.ids]);
-        if (hopResult.kind === "sent") for (const id of message.ids) seen.set(id, { id, recordedAt: new Date(nowMs).toISOString(), nonce: null });
+        if (hopResult.kind === "sent") for (const id of message.ids) seen.set(id, gateRecordAt(id, new Date(nowMs).toISOString()));
         return hopResult;
       },
     };
@@ -251,7 +252,7 @@ describe("a wake on a seat the pump serves", () => {
     it("the default attempt on a row that exists sends nothing and answers in the nudge grammar", async () => {
       const { qitemId, wakeId } = await baton();
       expect(repo.pumpedWake(mintQitemId(qitemId))).toMatchObject({ kind: "open", nudgeResult: "retained:pump" });
-      seen.set(messageId(wakeId), { id: messageId(wakeId), recordedAt: new Date(nowMs).toISOString(), nonce: null });
+      seen.set(messageId(wakeId), gateRecordAt(messageId(wakeId), new Date(nowMs).toISOString()));
       await pump.tick();
       expect(repo.pumpedWake(mintQitemId(qitemId))).toEqual({ kind: "received", nudgeResult: "verified" });
     });

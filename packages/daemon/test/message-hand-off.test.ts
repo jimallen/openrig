@@ -28,6 +28,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { gateRecordAt } from "./helpers/gate-record.js";
 
 const SEAT = "dev@hr";
 
@@ -259,7 +260,7 @@ describe("SessionTransport and the pump", () => {
     it("a repeat of an id that already ended changes nothing, and writes nothing", async () => {
       const { store } = built;
       await transport.send(SEAT, "hello", { deliveryId: "m1", actorSession: "lead@hr" });
-      store.recordReceived({ id: messageId("m1"), recordedAt: "1970-01-01T00:00:00.000Z", nonce: null }, 1);
+      store.recordReceived(gateRecordAt(messageId("m1"), "1970-01-01T00:00:00.000Z"), 1);
       expect(await transport.send(SEAT, "hello", { deliveryId: "m1", actorSession: "lead@hr" })).toMatchObject({ ok: true, sent: false, reason: "message_already_ended" });
       expect(writes).toEqual([]);
     });

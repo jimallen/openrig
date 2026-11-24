@@ -268,7 +268,7 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
     if (typeof body.reason !== "string" || !body.reason.trim()) return c.json({ error: "A reason is required" }, 400);
     try {
       const entry = outbox.retireHcUnsettled(c.req.param("id"), c.req.param("seat"), actor, body.reason);
-      return c.json({ entry: { outboxId: entry.outboxId, destinationSession: entry.destinationSession, deliveryState: entry.deliveryState, retiredAt: entry.retiredAt, retiredBy: entry.retiredBy, retirementReason: entry.retirementReason },
+      return c.json({ entry: { outboxId: entry.outboxId, destinationSession: entry.destinationSession, deliveryState: entry.deliveryState, retiredAt: entry.retiredAtText, retiredBy: entry.retiredBy, retirementReason: entry.retirementReason },
         effect: "Closed: the row leaves the unsettled list and `rig health`. Nothing was sent and nothing is asserted about delivery; the label and pending record are kept as evidence." });
     } catch (err) {
       if (!(err instanceof OutboxHandlerError)) throw err;

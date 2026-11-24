@@ -19,6 +19,7 @@ import { messageId, type GateLookup, type GateRecord, type LastHop, type LastHop
 import { MessageObligations, type HeldMessages, type HoldStatus, type SeatDirectory, type SeatFate, type SenderReturn, type SenderReturnResult } from "../src/domain/seat-messaging/pump-ports.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { gateRecordAt } from "./helpers/gate-record.js";
 
 const T0 = 7_000_000;  // 1970: far from wall clock on purpose
 const MIN = 60_000;
@@ -28,7 +29,7 @@ class StubGate implements SeatGate {
   readonly seen = new Map<string, GateRecord>();
   lookups = 0;
   answer: GateLookup | "throw" | null = null;
-  record(id: MessageId, nonce: string | null = null): void { this.seen.set(id, { id, recordedAt: "1970-01-01T02:00:00.000Z", nonce }); }
+  record(id: MessageId, nonce: string | null = null): void { this.seen.set(id, gateRecordAt(id, "1970-01-01T02:00:00.000Z", nonce)); }
   async lookup(_seat: string, id: MessageId): Promise<GateLookup> {
     this.lookups++;
     if (this.answer === "throw") throw new Error("gate read blew up");
@@ -117,7 +118,7 @@ describe("the message pump", () => {
       accept("m1");
       accept("m2");
       await pump.tick();
-      w.gate.answer = { kind: "seen", record: { id: messageId("m2"), recordedAt: "1970-01-01T02:00:00.000Z", nonce: null } };
+      w.gate.answer = { kind: "seen", record: gateRecordAt(messageId("m2"), "1970-01-01T02:00:00.000Z") };
       await pump.tick();
       expect(row(db, "m1").message_state).toBe("attempting");
       expect(row(db, "m2").message_state).toBe("accepted");
@@ -1122,10 +1123,10 @@ describe("the message store", () => {
 
   it("a settled message does not reopen on a late accept", () => {
     store.accept(input);
-    expect(store.recordReceived({ id: input.id, recordedAt: "1970-01-01T00:00:00.000Z", nonce: null }, 1)).toBe(true);
+    expect(store.recordReceived(gateRecordAt(input.id, "1970-01-01T00:00:00.000Z"), 1)).toBe(true);
     expect(() => store.accept(input)).toThrow(/already delivered/);
     expect(store.headOf("dev@r")).toBeNull();
-    expect(store.recordReceived({ id: input.id, recordedAt: "1970-01-01T00:00:01.000Z", nonce: null }, 1)).toBe(false);
+    expect(store.recordReceived(gateRecordAt(input.id, "1970-01-01T00:00:01.000Z"), 1)).toBe(false);
   });
 
   it("a gate that stays unreadable never brings the backoff forward", () => {
@@ -1140,7 +1141,7 @@ describe("the message store", () => {
     store.accept(input);
     const handler = new OutboxHandler(db);
     expect(handler.getById("m1")?.deliveryState).toBe("pending");
-    store.recordReceived({ id: input.id, recordedAt: "1970-01-01T00:00:00.000Z", nonce: null }, 1);
+    store.recordReceived(gateRecordAt(input.id, "1970-01-01T00:00:00.000Z"), 1);
     expect(handler.getById("m1")).toMatchObject({ deliveryState: "delivered", ackEvidence: "gate_seen" });
     store.accept({ ...input, id: messageId("m2") });
     store.recordUndeliverable(messageId("m2"), "gone", null, "1970-01-01T00:00:00.000Z");

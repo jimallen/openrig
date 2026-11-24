@@ -10,6 +10,7 @@ import { createDaemon } from "../../src/startup.js";
 import { logicalId as mintLogicalId } from "../../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../../src/domain/node-id.js";
+import { gateRecordAt } from "./gate-record.js";
 
 const { CPD_DB: db, CPD_DIR: dir, CPD_ACT: act, CPD_FIRST_DELAY_MS: firstDelay = "0" } = process.env;
 if (!db || !dir) throw new Error("CPD_DB and CPD_DIR are required");
@@ -22,7 +23,7 @@ const gate: SeatGate = {
   async lookup(_seat, id): Promise<GateLookup> {
     const path = join(dir, "seen", id);
     return existsSync(path)
-      ? { kind: "seen", record: { id: messageId(id), recordedAt: statSync(path).mtime.toISOString(), nonce: null } }
+      ? { kind: "seen", record: gateRecordAt(messageId(id), statSync(path).mtime.toISOString()) }
       : { kind: "not_seen" };
   },
 };

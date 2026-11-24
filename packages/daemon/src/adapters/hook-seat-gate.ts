@@ -10,6 +10,8 @@
 // it is a record of nothing, and is cleared, so the next attempt passes the relay again and carries the text. A second copy is the safe way round.
 
 import fs from "node:fs";
+import { storedInstantOrNull } from "../domain/sqlite-time.js";
+import { instantOf } from "../domain/time-values.js";
 import type { GateLookup, MessageId, SeatGate } from "../domain/seat-messaging/ports.js";
 import { HOOK_GATE_VERSION } from "./hook-gate-version.js";
 import type { HookSeenStore, SeenRecord } from "./hook-seen-store.js";
@@ -81,14 +83,17 @@ export function hookSeatGate(deps: HookSeatGateDeps): SeatGate {
       if (nonce === null) return { kind: "not_seen" };
       const read = deps.store.read(seat, { id, nonce });
       if (read.kind === "seen") {
-        return bodyUnconfirmed(seat, id, nonce, read.record) ?? { kind: "seen", record: { id, recordedAt: read.record.recordedAt, nonce } };
+        return bodyUnconfirmed(seat, id, nonce, read.record) ?? { kind: "seen", record: { id, recordedAt: storedInstantOrNull(read.record.recordedAt), recordedAtText: read.record.recordedAt, nonce } };
       }
       if (read.kind === "unavailable") return read;
       const needle = `[openrig-msg ${id}:${nonce}]`;
       for (const path of deps.transcriptsOf(seat)) {
         const included = deps.fileIncludes(path, needle);
         if (included === null) return { kind: "unavailable", cause: "transcript_unreadable" };
-        if (included) return { kind: "seen", record: { id, recordedAt: fs.statSync(path).mtime.toISOString(), nonce } };
+        if (included) {
+          const mtime = fs.statSync(path).mtime;
+          return { kind: "seen", record: { id, recordedAt: instantOf(mtime), recordedAtText: instantOf(mtime), nonce } };
+        }
       }
       return { kind: "not_seen" };
     },

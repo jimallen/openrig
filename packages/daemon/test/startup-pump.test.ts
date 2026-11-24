@@ -32,6 +32,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { gateRecordAt } from "./helpers/gate-record.js";
 
 const SEAT = "dev-impl@seat-rig";
 const contents: Record<string, string> = { "/one.txt": "first file", "/two.txt": "second file" };
@@ -88,7 +89,7 @@ describe("startup text through the pump", () => {
       version: 1,
       lookup: async (_seat, id) => {
         if (gateHold !== null && id === messageId("old")) { holding = true; await gateHold; }
-        return seen.has(id) ? { kind: "seen", record: { id, recordedAt: "2026-04-24T18:30:01.000Z", nonce: null } } : { kind: "not_seen" };
+        return seen.has(id) ? { kind: "seen", record: gateRecordAt(id, "2026-04-24T18:30:01.000Z") } : { kind: "not_seen" };
       },
     };
     const hop = { attempt: (message: SeatMessage) => guarded(guard, message.seat, async () => { attempts.push(message); return onAttempt(message); }) };

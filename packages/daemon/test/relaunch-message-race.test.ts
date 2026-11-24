@@ -48,6 +48,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { gateRecordAt } from "./helpers/gate-record.js";
 
 const SEAT_DIR = existingRigRoot("project");
 const SEAT = "dev-impl@race-rig";
@@ -63,7 +64,7 @@ class RecordingGate implements SeatGate {
   }
   async lookup(_seat: string, id: MessageId): Promise<GateLookup> {
     const at = this.records.get(`${id}:${this.store.nonceOf(id)}`);
-    return at === undefined ? { kind: "not_seen" } : { kind: "seen", record: { id, recordedAt: at, nonce: this.store.nonceOf(id) } };
+    return at === undefined ? { kind: "not_seen" } : { kind: "seen", record: gateRecordAt(id, at, this.store.nonceOf(id)) };
   }
 }
 

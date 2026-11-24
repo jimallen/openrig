@@ -1,6 +1,7 @@
 
 import type { SeatMessageClass, SeatMessageLane } from "./seat-messaging/ports.js";
 import type { NodeId } from "./node-id.js";
+import type { Instant } from "./time-values.js";
 
 /**
  * The EXECUTABLE wake-intent namespace. A durable wake intent is written by the
@@ -55,10 +56,18 @@ export type OutboxDeliveryState = (typeof OUTBOX_DELIVERY_STATES)[number];
  * narrowing unsound. We control every writer, so an unknown value is a real defect —
  * fail loud rather than fabricate a type.
  */
-/** An entry as a route may show it. The nonce is what lets a gate tell a real message from a forged one, so it never leaves the daemon. */
-export function publicOutboxEntry(entry: OutboxEntry): OutboxEntry {
-  const { nativeNonce: _nonce, ...shown } = entry;
-  return shown;
+/** An entry as a route may show it (the nonce never leaves: it is what lets a gate tell a real message from a forged one). A free-form record, since each time is the row's stored text under the field's old name (the port's Instant and its text twin are not the wire's shape). */
+export type PublicOutboxEntry = Readonly<Record<string, unknown>>;
+
+const NOT_ON_THE_WIRE = new Set(["nativeNonce", "deliveredAt", "deliveredAtText", "retiredAt", "retiredAtText", "nativeWrittenAt", "nativeWrittenAtText"]);
+
+export function publicOutboxEntry(entry: OutboxEntry): PublicOutboxEntry {
+  return {
+    ...Object.fromEntries(Object.entries(entry).filter(([key]) => !NOT_ON_THE_WIRE.has(key))),
+    deliveredAt: entry.deliveredAtText,
+    ...(entry.retiredAtText !== undefined ? { retiredAt: entry.retiredAtText } : {}),
+    ...(entry.nativeWrittenAtText !== undefined ? { nativeWrittenAt: entry.nativeWrittenAtText } : {}),
+  };
 }
 
 export function parseDeliveryState(raw: string): OutboxDeliveryState {
@@ -155,13 +164,17 @@ export interface OutboxEntry {
   urgency: string;
   tsDispatched: string;
   deliveryState: OutboxDeliveryState;
-  deliveredAt: string | null;
+  /** When it was delivered, minted at the adapter from the stored text; null when unset or when the text is no moment (then `deliveredAtText` still holds it). */
+  deliveredAt: Instant | null;
+  /** The stored text as written: what a route prints, and all there is when the Instant is null. */
+  deliveredAtText: string | null;
   auditPointer: string | null;
   guardBinding?: { nodeId: NodeId; session: string; occupant: string | null; pane: string | null } | null;
   /** OF-117: set on an entry served by a listing when its saved `tags` / `guard_binding` are not readable (they read as null
    *  BECAUSE of that). A read a decision rests on refuses instead (UnreadableRowError). */
   unreadable?: string[];
-  retiredAt?: string | null;
+  retiredAt?: Instant | null;
+  retiredAtText?: string | null;
   retiredBy?: string | null;
   retirementReason?: string | null;
   /** Native comms step 1 (migration 117): present only on a database that has the columns; null = settled unlabelled. */
@@ -170,7 +183,8 @@ export interface OutboxEntry {
   ackDetail?: string | null;
   /** Native comms step 3 (migration 118). The nonce is internal: routes must not return it. */
   nativeNonce?: string | null;
-  nativeWrittenAt?: string | null;
+  nativeWrittenAt?: Instant | null;
+  nativeWrittenAtText?: string | null;
   nativeTranscriptPath?: string | null;
   /** Seat Messaging (migration 122): the id every attempt of this message carries. Differs from `outboxId` only on a native
    *  repeat's per-attempt row (`<id>.r<n>`). Older rows have none: their `outboxId` is their message id. */

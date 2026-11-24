@@ -27,6 +27,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { gateRecordAt } from "./helpers/gate-record.js";
 
 /** The same object, read as the narrow part of `T` the test gives it. */
 const view = <T,>(fake: object): T => Object.assign(fake);
@@ -301,7 +302,7 @@ describe("a seat message's row", () => {
       store.claimAttempt(store.headOf(SEAT)!, 5_000);
       store.recordHopPause(messageId("o"), "busy", 9_000);
       store.accept({ id: messageId("r"), seat: SEAT, sender: "lead@rig", body: "y" });
-      store.recordReceived({ id: messageId("r"), recordedAt: "1970-01-01T00:00:00.000Z", nonce: null }, 1);
+      store.recordReceived(gateRecordAt(messageId("r"), "1970-01-01T00:00:00.000Z"), 1);
       db.exec(`BEGIN; ${SEAT_MESSAGE_STATE_ROLLBACK_SQL} ${SEAT_MESSAGE_ROLLBACK_SQL} COMMIT;`);
       const row = (id: string) => db.prepare("SELECT message_state AS m, message_pause_reason AS p, next_attempt_at AS n, gate_recorded_at AS g FROM outbox_entries WHERE outbox_id = ?").get(id);
       expect(row("o")).toEqual({ m: null, p: null, n: null, g: null });

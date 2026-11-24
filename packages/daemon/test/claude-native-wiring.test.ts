@@ -42,6 +42,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -476,7 +477,7 @@ describe("review F2 through SessionTransport: a repeated delivery id while pendi
 
 describe("settlement: the queue write-back and the sender notice (review F3, R3)", () => {
   const row = (over: Partial<OutboxEntry>): OutboxEntry => ({ outboxId: "o1", senderSession: SENDER, destinationSession: SEAT, body: "b", tags: null,
-    urgency: "routine", tsDispatched: "t", deliveryState: "sending", deliveredAt: null, auditPointer: null, nativeWrittenAt: "2026-10-30T12:00:00.000Z", ...over });
+    urgency: "routine", tsDispatched: "t", deliveryState: "sending", deliveredAt: null, deliveredAtText: null, auditPointer: null, nativeWrittenAt: parseInstant("2026-10-30T12:00:00.000Z"), nativeWrittenAtText: "2026-10-30T12:00:00.000Z", ...over });
   function deps() {
     const recorded: Array<[string, string]> = []; const notices: Array<[string, string]> = [];
     return { recorded, notices, d: { recordNudgeAttempt: (q: string, r: string) => { recorded.push([q, r]); }, sendNotice: async (to: string, text: string) => { notices.push([to, text]); },
@@ -572,7 +573,7 @@ describe("relay process: the block answer reaches Claude's stdout", () => {
 
 describe("ncomms-3b: fallback outcomes that may have landed, and the gaps the re-check named", () => {
   const row = (over: Partial<OutboxEntry>): OutboxEntry => ({ outboxId: "o1", senderSession: SENDER, destinationSession: SEAT, body: "b", tags: null,
-    urgency: "routine", tsDispatched: "t", deliveryState: "sending", deliveredAt: null, auditPointer: null, nativeWrittenAt: "2026-10-30T12:00:00.000Z", ...over });
+    urgency: "routine", tsDispatched: "t", deliveryState: "sending", deliveredAt: null, deliveredAtText: null, auditPointer: null, nativeWrittenAt: parseInstant("2026-10-30T12:00:00.000Z"), nativeWrittenAtText: "2026-10-30T12:00:00.000Z", ...over });
   function deps() {
     const recorded: Array<[string, string]> = []; const notices: Array<[string, string]> = [];
     return { recorded, notices, d: { recordNudgeAttempt: (q: string, r: string) => { recorded.push([q, r]); }, sendNotice: async (to: string, text: string) => { notices.push([to, text]); },
@@ -664,7 +665,7 @@ describe("ncomms-3c: the executable of a running process, from its pid", () => {
 // OF-180 N7: the sweeper's tmux resend (the function startup wires), driven with a fake send.
 describe("OF-180 N7: failOverToTmux sends a wake group once and settles every row of it", () => {
   const entry = (id: string, auditPointer: string): OutboxEntry => ({ outboxId: id, senderSession: "queue@system", destinationSession: SEAT, body: id, tags: null,
-    urgency: "routine", tsDispatched: "t", deliveryState: "failed", deliveredAt: null, auditPointer, nativeWrittenAt: "2026-10-30T12:00:00.000Z" });
+    urgency: "routine", tsDispatched: "t", deliveryState: "failed", deliveredAt: null, deliveredAtText: null, auditPointer, nativeWrittenAt: parseInstant("2026-10-30T12:00:00.000Z"), nativeWrittenAtText: "2026-10-30T12:00:00.000Z" });
   function io(sendResult: { ok: boolean; verified?: boolean; reason?: string }) {
     const sent: Array<{ body: string; ids: string[] }> = []; const settled: Array<[string, string]> = []; const recorded: Array<[string, string]> = [];
     const rows = new Map([["wake-intent-a", entry("wake-intent-a", "qitem-a")], ["wake-intent-b", entry("wake-intent-b", "qitem-b")]]);

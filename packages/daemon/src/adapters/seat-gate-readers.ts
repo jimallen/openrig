@@ -5,6 +5,7 @@
 // The port's `lookup` takes no nonce, so the row's nonce comes in through `nonceOf`: a seat confirms an id only under that nonce.
 
 import fs from "node:fs";
+import { storedInstantOrNull } from "../domain/sqlite-time.js";
 import type { GateLookup, MessageId, SeatGate } from "../domain/seat-messaging/ports.js";
 import { piSeatPaths } from "./pi-runner-protocol.js";
 import { SEAT_GATE_VERSION } from "./seat-gate-marker.js";
@@ -32,7 +33,7 @@ export function piSeatGate(deps: PiSeatGateDeps): SeatGate {
       }
       const nonce = deps.nonceOf(id);
       const record = nonce === null ? null : gateLogRecord(text, { id, nonce });
-      return record === null ? { kind: "not_seen" } : { kind: "seen", record: { id, recordedAt: record.at, nonce } };
+      return record === null ? { kind: "not_seen" } : { kind: "seen", record: { id, recordedAt: storedInstantOrNull(record.at), recordedAtText: record.at, nonce } };
     },
   };
 }

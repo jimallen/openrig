@@ -20,6 +20,7 @@ import { fixedHostEnvironment } from "./host-environment.js";
 import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace-repository.js";
 import { testOutboxPorts } from "./outbox-ports.js";
 import { SqliteSeatWriter } from "../../src/adapters/sqlite-seat-writer.js";
+import { gateRecordAt } from "./gate-record.js";
 
 const { SPD_DB: db, SPD_DIR: dir, SPD_SEAT: seat, SPD_SEAT_COMMAND: seatCommand, SPD_NODE: nodeId, SPD_RIG: rigId, SPD_SESSION: sessionId } = process.env;
 if (!db || !dir || !seat || !seatCommand || !nodeId || !rigId || !sessionId) throw new Error("SPD_DB, SPD_DIR, SPD_SEAT, SPD_SEAT_COMMAND, SPD_NODE, SPD_RIG and SPD_SESSION are required");
@@ -34,7 +35,7 @@ const gate: SeatGate = {
   version: 1,
   async lookup(_seat, id): Promise<GateLookup> {
     const path = join(dir, "seen", id);
-    return existsSync(path) ? { kind: "seen", record: { id: messageId(id), recordedAt: statSync(path).mtime.toISOString(), nonce: null } } : { kind: "not_seen" };
+    return existsSync(path) ? { kind: "seen", record: gateRecordAt(messageId(id), statSync(path).mtime.toISOString()) } : { kind: "not_seen" };
   },
 };
 

@@ -7,6 +7,7 @@ import { HcClient } from "../../src/adapters/hc-client.js";
 import { hcTerminalName } from "../../src/adapters/hc-seat.js";
 import { messageId, type GateLookup, type LastHop, type SeatGate } from "../../src/domain/seat-messaging/ports.js";
 import { createDaemon } from "../../src/startup.js";
+import { gateRecordAt } from "./gate-record.js";
 
 const { MPD_DB: db, MPD_DIR: dir, MPD_CRASH: crash = "none" } = process.env;
 if (!db || !dir) throw new Error("MPD_DB and MPD_DIR are required");
@@ -20,7 +21,7 @@ const gate: SeatGate = {
   async lookup(_seat, id): Promise<GateLookup> {
     const path = join(dir, "seen", id);
     return existsSync(path)
-      ? { kind: "seen", record: { id: messageId(id), recordedAt: statSync(path).mtime.toISOString(), nonce: null } }
+      ? { kind: "seen", record: gateRecordAt(messageId(id), statSync(path).mtime.toISOString()) }
       : { kind: "not_seen" };
   },
 };

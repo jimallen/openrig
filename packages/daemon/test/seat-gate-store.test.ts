@@ -190,7 +190,7 @@ describe("piSeatGate, the SeatGate port", () => {
     fs.rmdirSync(seatGateLogPath(path.join(root, "seat")));
     const store = SeatGateStore.open(seatGateLogPath(path.join(root, "seat")), () => "2026-02-03T04:05:06.000Z");
     store.seen(store.admit([M], "x", null)!, "t");
-    expect(await gate.lookup("seat", messageId("m1"))).toEqual({ kind: "seen", record: { id: "m1", recordedAt: "2026-02-03T04:05:06.000Z", nonce: M.nonce } });
+    expect(await gate.lookup("seat", messageId("m1"))).toEqual({ kind: "seen", record: { id: "m1", recordedAt: "2026-02-03T04:05:06.000Z", recordedAtText: "2026-02-03T04:05:06.000Z", nonce: M.nonce } });
     expect(await gate.lookup("seat", messageId("m2"))).toEqual({ kind: "not_seen" });
     expect(gate.version).toBe(1);
     fs.rmSync(root, { recursive: true, force: true });

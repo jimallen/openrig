@@ -4922,7 +4922,7 @@
   },
   "packages/daemon/src/domain/outbox-handler.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/daemon/src/domain/package-manifest.ts": {

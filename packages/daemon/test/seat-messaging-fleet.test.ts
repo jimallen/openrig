@@ -21,6 +21,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { gateRecordAt } from "./helpers/gate-record.js";
 
 describe("the fleet, as the pump reads it", () => {
   let db: Database.Database;
@@ -159,8 +160,8 @@ describe("the fleet, as the pump reads it", () => {
     it("names received and undeliverable rows of the last 24 h, and not older ones", () => {
       const store = new MessageStore(db);
       accept("r1"); accept("r2"); accept("u1"); accept("u2");
-      store.recordReceived({ id: messageId("r1"), recordedAt: new Date(NOW.getTime() - 1000).toISOString(), nonce: null }, 1);
-      store.recordReceived({ id: messageId("r2"), recordedAt: new Date(NOW.getTime() - 25 * 3_600_000).toISOString(), nonce: null }, 1);
+      store.recordReceived(gateRecordAt(messageId("r1"), new Date(NOW.getTime() - 1000).toISOString()), 1);
+      store.recordReceived(gateRecordAt(messageId("r2"), new Date(NOW.getTime() - 25 * 3_600_000).toISOString()), 1);
       store.recordUndeliverable(messageId("u1"), "x", null, new Date(NOW.getTime() - 1000).toISOString());
       store.recordUndeliverable(messageId("u2"), "x", null, new Date(NOW.getTime() - 25 * 3_600_000).toISOString());
       const row = reasons();
@@ -220,7 +221,7 @@ describe("the fleet, as the pump reads it", () => {
       accept("q.part1of1");
       store.claimAttempt(store.headOf("dev@r")!, 1);
       const nonce = store.nonceOf(messageId("q.part1of1"))!;
-      store.recordReceived({ id: messageId("q.part1of1"), recordedAt: "1999-01-01T00:00:00.000Z", nonce }, 2);
+      store.recordReceived(gateRecordAt(messageId("q.part1of1"), "1999-01-01T00:00:00.000Z", nonce), 2);
       expect(store.reopenCleared(messageId("q.part1of1"), nonce)).toBe(true);
       expect(store.outcomeOf(messageId("q.part1of1"))).toBe("open");
     });
@@ -238,7 +239,7 @@ describe("the fleet, as the pump reads it", () => {
       accept("p1");
       store.claimAttempt(store.headOf("dev@r")!, 1);
       const nonce = store.nonceOf(messageId("p1"))!;
-      store.recordReceived({ id: messageId("p1"), recordedAt: "1999-01-01T00:00:00.000Z", nonce }, 2);
+      store.recordReceived(gateRecordAt(messageId("p1"), "1999-01-01T00:00:00.000Z", nonce), 2);
       expect(store.reopenCleared(messageId("p1.part2of3"), nonce)).toBe(true);
       expect(store.outcomeOf(messageId("p1"))).toBe("open");
     });

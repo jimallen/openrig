@@ -1,13 +1,14 @@
 import type Database from "better-sqlite3";
 import { RowColumnReader } from "../domain/unreadable-row.js";
 import { namedRows } from "../domain/named-rows.js";
-import { parseSqliteUtcMs } from "../domain/sqlite-time.js";
+import { parseSqliteUtcMs, storedInstantOrNull } from "../domain/sqlite-time.js";
 import { HC_UNSETTLED_ESCALATE_AFTER_MS } from "../domain/hc-unsettled-health.js";
 import { currentConversationOfSeat } from "../domain/seat-messaging/seat-occupant.js";
 import { SeatMessageLane, messageId, type GateRecord, type MessageId, type SeatMessageClass } from "../domain/seat-messaging/ports.js";
 import { NodeId } from "../domain/node-id.js";
 import { parseDeliveryState, OUTBOX_DELIVERY_PATHS, OUTBOX_ACK_EVIDENCE, OutboxOutcomeLabel, SEAT_MESSAGE_CLASSES, SEAT_MESSAGE_STATES, OutboxEntry, OUTBOX_ORIGIN_MANUAL_RECORD_TAG, OutboxRecordInput, OutboxHandlerError, HeldMessagesPage, OutboxCustody, OutboxUnsettledQuestions, OutboxUnsettledGroup, PumpedNudge, OUTBOX_DELIVERY_STATES } from "../domain/outbox-handler.js";
 import { randomBytes } from "node:crypto";
+import type { Instant } from "../domain/time-values.js";
 import { findLatestSessionNameMatch } from "../domain/latest-session-name-match.js";
 import { messageOfPart } from "../domain/seat-messaging/long-message.js";
 import { seatsShareRig } from "../domain/seat-messaging/redelivery-cancel.js";
@@ -773,17 +774,19 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
       urgency: row.urgency,
       tsDispatched: row.ts_dispatched,
       deliveryState: parseDeliveryState(row.delivery_state),
-      deliveredAt: row.delivered_at,
+      deliveredAt: storedInstantOrNull(row.delivered_at),
+      deliveredAtText: row.delivered_at,
       auditPointer: row.audit_pointer,
       ...(row.guard_binding !== undefined ? {
         guardBinding,
-        retiredAt: row.retired_at ?? null,
+        retiredAt: storedInstantOrNull(row.retired_at),
+        retiredAtText: row.retired_at ?? null,
         retiredBy: row.retired_by ?? null,
         retirementReason: row.retirement_reason ?? null,
       } : {}),
       ...(row.ack_evidence !== undefined ? { deliveryPath, ackEvidence, ackDetail: row.ack_detail ?? null } : {}),
       ...message,
-      ...(row.native_nonce !== undefined ? { nativeNonce: row.native_nonce ?? null, nativeWrittenAt: row.native_written_at ?? null, nativeTranscriptPath: row.native_transcript_path ?? null } : {}),
+      ...(row.native_nonce !== undefined ? { nativeNonce: row.native_nonce ?? null, nativeWrittenAt: storedInstantOrNull(row.native_written_at), nativeWrittenAtText: row.native_written_at ?? null, nativeTranscriptPath: row.native_transcript_path ?? null } : {}),
       ...(unreadable.length > 0 ? { unreadable } : {}),
     };
   }
@@ -832,7 +835,7 @@ function toMessage(row: MessageRow): StoredMessage {
     state: row.message_state === "accepted" ? "accepted" : "attempting",
     lane: laneOf(row.lane), messageClass: classOf(row.class),
     attempts: row.attempts, nextAttemptAtMs: row.next_attempt_at === null ? null : Date.parse(row.next_attempt_at),
-    pauseReason: pauseReasonOf(row.message_pause_reason), lastRefusal: row.message_last_refusal, acceptedAt: row.ts_dispatched,
+    pauseReason: pauseReasonOf(row.message_pause_reason), lastRefusal: row.message_last_refusal, acceptedAt: storedInstantOrNull(row.ts_dispatched), acceptedAtText: row.ts_dispatched,
     parts: row.message_parts, partsDone: row.message_parts_done ?? 0,
   };
 }
@@ -1021,7 +1024,7 @@ export class MessageStore implements SeatMessages {
         message_parts_done = coalesce(message_parts, message_parts_done),
         next_attempt_at = NULL, message_pause_reason = NULL, delivery_state = 'delivered', delivered_at = ?,
         delivery_path = NULL, ack_evidence = ?, ack_detail = NULL
-      WHERE outbox_id = ? AND ${OPEN}`).run(record.recordedAt, gateVersion, record.nonce, record.recordedAt, record.evidence ?? "gate_seen", record.id).changes === 1;
+      WHERE outbox_id = ? AND ${OPEN}`).run(record.recordedAtText, gateVersion, record.nonce, record.recordedAtText, record.evidence ?? "gate_seen", record.id).changes === 1;
   }
 
   /** Terminal. `returnQitem` is the sender's queue item, when one could be made. */
@@ -1149,9 +1152,9 @@ export class MessageStore implements SeatMessages {
   }
 
   /** The seat's open messages: how many, and when the oldest was accepted (by time, not by lane). One query; SELECT only. */
-  openFor(seat: string): { open: number; oldestAcceptedAt: string } | null {
+  openFor(seat: string): { open: number; oldestAcceptedAt: Instant | null; oldestAcceptedAtText: string } | null {
     const row = this.db.prepare(`SELECT count(*) AS open, min(ts_dispatched) AS oldest FROM outbox_entries WHERE destination_session = ? AND ${OPEN}`).get(seat) as { open: number; oldest: string | null };
-    return row.open > 0 && row.oldest ? { open: row.open, oldestAcceptedAt: row.oldest } : null;
+    return row.open > 0 && row.oldest ? { open: row.open, oldestAcceptedAt: storedInstantOrNull(row.oldest), oldestAcceptedAtText: row.oldest } : null;
   }
 
   /** One line per seat with an open message: how many, and the oldest. SELECT only. */
@@ -1160,7 +1163,7 @@ export class MessageStore implements SeatMessages {
       .all() as Array<{ seat: string; open: number }>;
     return rows.map((r) => {
       const head = this.headOf(r.seat)!;
-      return { seat: r.seat, open: r.open, oldestId: head.id, oldestAcceptedAt: head.acceptedAt, attempts: head.attempts,
+      return { seat: r.seat, open: r.open, oldestId: head.id, oldestAcceptedAt: head.acceptedAt, oldestAcceptedAtText: head.acceptedAtText, attempts: head.attempts,
         pauseReason: head.pauseReason, lastRefusal: head.lastRefusal, state: head.state };
     });
   }

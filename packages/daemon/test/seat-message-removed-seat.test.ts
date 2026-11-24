@@ -46,6 +46,7 @@ import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { gateRecordAt } from "./helpers/gate-record.js";
 
 const T0 = 7_000_000;
 const MIN = 60_000;
@@ -55,7 +56,7 @@ const row = (db: Database.Database, id: string) => db.prepare("SELECT * FROM out
 class StubGate implements SeatGate {
   readonly version = 3;
   readonly seen = new Map<string, GateRecord>();
-  record(id: string): void { this.seen.set(id, { id: messageId(id), recordedAt: "1970-01-01T02:00:00.000Z", nonce: null }); }
+  record(id: string): void { this.seen.set(id, gateRecordAt(messageId(id), "1970-01-01T02:00:00.000Z")); }
   async lookup(_seat: string, id: MessageId): Promise<GateLookup> {
     const record = this.seen.get(id);
     return record ? { kind: "seen", record } : { kind: "not_seen" };

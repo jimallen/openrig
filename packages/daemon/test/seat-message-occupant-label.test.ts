@@ -18,6 +18,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { gateRecordAt } from "./helpers/gate-record.js";
 
 // Deliver, labelled (Jim, decision 65): a message that reaches a different occupant than the one it was sent to carries
 // "[sent to the previous occupant of this seat]", whatever state it was in when the seat changed hands. Real proof at cbf6e1ca (Pi seat,
@@ -32,7 +33,7 @@ const SEAT = "dev-impl@r";
 class StubGate implements SeatGate {
   readonly version = 3;
   readonly seen = new Map<string, GateRecord>();
-  record(id: MessageId): void { this.seen.set(id, { id, recordedAt: "1970-01-01T02:00:00.000Z", nonce: null }); }
+  record(id: MessageId): void { this.seen.set(id, gateRecordAt(id, "1970-01-01T02:00:00.000Z")); }
   async lookup(_seat: string, id: MessageId): Promise<GateLookup> {
     const record = this.seen.get(id);
     return record ? { kind: "seen", record } : { kind: "not_seen" };

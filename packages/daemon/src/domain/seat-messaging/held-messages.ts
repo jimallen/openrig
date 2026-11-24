@@ -1,4 +1,4 @@
-import { parseSqliteUtcMs } from "../sqlite-time.js";
+import type { Instant } from "../time-values.js";
 
 // OF-278 — what a person or a sending peer may be told about messages that wait for a seat. On 2026-11-07 seven rig messages sat for
 // 160 to 382 min behind one open question, and nothing said so ("Accepted, not yet received" named only the seat's own state).
@@ -22,9 +22,9 @@ export function formatHeldAge(ms: number): string {
 }
 
 /** The held reading for a seat's open rows, or null when there is nothing worth saying (none, or only a delivery in flight). */
-export function describeHeld(open: { open: number; oldestAcceptedAt: string } | null | undefined, nowMs: number): HeldMessages | null {
+export function describeHeld(open: { open: number; oldestAcceptedAt: Instant | null } | null | undefined, nowMs: number): HeldMessages | null {
   if (!open || open.open < 1) return null;
-  const acceptedMs = parseSqliteUtcMs(open.oldestAcceptedAt);
+  const acceptedMs = open.oldestAcceptedAt === null ? Number.NaN : Date.parse(open.oldestAcceptedAt);
   if (!Number.isFinite(acceptedMs)) return null;
   const ageMs = Math.max(0, nowMs - acceptedMs);
   if (ageMs < HELD_NOTICE_AFTER_MS) return null;

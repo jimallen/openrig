@@ -28,7 +28,7 @@ function commandsIn(text: string): string[][] {
 
 describe("parenthesised commands that name a seat or rig paste as their own words (OF-289)", () => {
   it.each(HOSTILE)("the native delivery notice for %j: rig capture names exactly that seat", (seat) => {
-    const text = nativeNoticeText({ outboxId: "o-1", destinationSession: seat, nativeWrittenAt: null }, "was not confirmed delivered.");
+    const text = nativeNoticeText({ outboxId: "o-1", destinationSession: seat, nativeWrittenAtText: null }, "was not confirmed delivered.");
     const from = text.slice(text.indexOf("Before resending"));
     expect(commandsIn(from)).toEqual([["capture", seat]]);
   });

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { instantOf } from "../time-values.js";
 import type { RemoteDaemonClient } from "../hosts/remote-daemon-client.js";
 import { loadHostRegistry, resolveHost, type HostRegistryLoadResult, type HttpHostEntry } from "../hosts/hosts-registry-reader.js";
 import { SEAT_MESSAGE_ID_PREFIX } from "../outbox-handler.js";
@@ -160,7 +161,8 @@ export class RemoteDaemonGate implements SeatGate {
     if (state === "undeliverable") return { kind: "ended", reason: `${parsed.hostId} could not deliver it to ${parsed.seat}` };
     if (state === "open") return { kind: "waiting", reason: "far_held" };
     if (state === "unreported") return { kind: "waiting", reason: "far_no_state" };
-    return { kind: "seen", record: { id, recordedAt: new Date(this.clock()).toISOString(), nonce: null, evidence: "far_received" } };
+    const recordedAt = instantOf(new Date(this.clock()));
+    return { kind: "seen", record: { id, recordedAt, recordedAtText: recordedAt, nonce: null, evidence: "far_received" } };
   }
 }
 

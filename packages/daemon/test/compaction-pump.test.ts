@@ -30,6 +30,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { gateRecordAt } from "./helpers/gate-record.js";
 
 const SEAT = "writer@demo";
 const CYCLE = "cycle-1";
@@ -71,7 +72,7 @@ describe("compaction through the pump", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("writer"), { role: "worker", runtime: "claude-code" });
     forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(SEAT)).id, "running");
     sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
-    const gate: SeatGate = { version: 1, lookup: async (_seat, id) => (seen.has(id) ? { kind: "seen", record: { id, recordedAt: new Date(clock).toISOString(), nonce: null } } : { kind: "not_seen" }) };
+    const gate: SeatGate = { version: 1, lookup: async (_seat, id) => (seen.has(id) ? { kind: "seen", record: gateRecordAt(id, new Date(clock).toISOString()) } : { kind: "not_seen" }) };
     const hop: LastHop = { attempt: async (message) => { if (hopResult.kind === "sent") sent.push(message.ids[0]); return hopResult; } };
     const ports = gated ? { gateFor: () => gate, hopFor: () => hop } : NO_SEAT_MESSAGING_PORTS;
     store = new MessageStore(db);

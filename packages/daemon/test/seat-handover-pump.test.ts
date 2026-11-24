@@ -30,6 +30,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { gateRecordAt } from "./helpers/gate-record.js";
 
 const SEAT = "dev-impl@seat-rig";
 
@@ -69,7 +70,7 @@ describe("handover packets through the pump", () => {
     onAttempt = (message) => { for (const id of message.ids) seen.add(id); return { kind: "sent" }; };
     const gate: SeatGate = {
       version: 1,
-      lookup: async (_seat, id) => (seen.has(id) ? { kind: "seen", record: { id, recordedAt: "2026-04-24T18:30:01.000Z", nonce: null } } : { kind: "not_seen" }),
+      lookup: async (_seat, id) => (seen.has(id) ? { kind: "seen", record: gateRecordAt(id, "2026-04-24T18:30:01.000Z") } : { kind: "not_seen" }),
     };
     const hop = { attempt: async (message: SeatMessage) => { attempts.push(message); return onAttempt(message); } };
     const ports = { gateFor: () => (gated ? gate : null), hopFor: () => (gated ? hop : null) };

@@ -5,6 +5,7 @@
  *
  * Types only. No implementation lives here, and nothing in S1 calls them: gates arrive in S2, the pump that consumes both in S3.
  */
+import type { Instant } from "../time-values.js";
 
 /** A message's identity: it never changes across attempts, and every attempt carries it (invariant 2). */
 export type MessageId = string & { readonly __messageId: unique symbol };
@@ -59,7 +60,9 @@ export interface SeatMessage {
  *  (invariant 3). `nonce` lets the daemon reject a forged marker: a gate that has none leaves it null. */
 export interface GateRecord {
   readonly id: MessageId;
-  readonly recordedAt: string;
+  /** When the seat recorded it, minted by the gate that read it; null when the record's time is no moment (then `recordedAtText` is what is stored). */
+  readonly recordedAt: Instant | null;
+  readonly recordedAtText: string;
   readonly nonce: string | null;
   /** What the record rests on, when it is not this daemon's gate: `far_received`, the far daemon's row is `received` (decision 36). */
   readonly evidence?: "far_received";

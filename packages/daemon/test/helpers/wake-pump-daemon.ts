@@ -8,6 +8,7 @@ import { hcTerminalName } from "../../src/adapters/hc-seat.js";
 import { runWakeLadderTick } from "../../src/domain/queue-wake-ladder.js";
 import { messageId, type GateLookup, type LastHop, type SeatGate } from "../../src/domain/seat-messaging/ports.js";
 import { createDaemon } from "../../src/startup.js";
+import { gateRecordAt } from "./gate-record.js";
 
 const { WPD_DB: db, WPD_DIR: dir, WPD_SEAT: seat, WPD_HANDOFF: handoff, WPD_LADDER: ladder } = process.env;
 if (!db || !dir || !seat) throw new Error("WPD_DB, WPD_DIR and WPD_SEAT are required");
@@ -19,7 +20,7 @@ const gate: SeatGate = {
   async lookup(_seat, id): Promise<GateLookup> {
     const path = join(dir, "seen", id);
     return existsSync(path)
-      ? { kind: "seen", record: { id: messageId(id), recordedAt: statSync(path).mtime.toISOString(), nonce: null } }
+      ? { kind: "seen", record: gateRecordAt(messageId(id), statSync(path).mtime.toISOString()) }
       : { kind: "not_seen" };
   },
 };
