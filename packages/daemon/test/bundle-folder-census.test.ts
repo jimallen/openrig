@@ -1,5 +1,5 @@
 // workspaces-pocg.10 A4: the bundle cluster lives in domain/bundle/. Pins the move: no bundle-* file stays at the domain
-// root, the folder holds exactly the 20 moved files, no old-path specifier remains anywhere in src or test, and no moved
+// root, the folder holds exactly the 20 moved files, no old-path specifier remains anywhere in src, test or scripts, and no moved
 // file is a re-export stub left to keep an old path alive.
 import fs from "node:fs";
 import path from "node:path";
@@ -22,7 +22,7 @@ function walk(dir: string, out: string[] = []): string[] {
     if (e.name === "node_modules" || e.name === "dist") continue;
     const p = path.join(dir, e.name);
     if (e.isDirectory()) walk(p, out);
-    else if (/\.(ts|tsx|mts)$/.test(e.name)) out.push(p);
+    else if (/\.(ts|tsx|mts|mjs|js)$/.test(e.name)) out.push(p);
   }
   return out;
 }
@@ -33,8 +33,11 @@ describe("workspaces-pocg.10 A4: the bundle cluster is in domain/bundle/", () =>
     expect(fs.readdirSync(domain).filter((f) => /^bundle-.*\.ts$/.test(f))).toEqual([]);
   });
 
-  it("no src or test file names a bundle module by its old domain-root path", () => {
-    const files = [...walk(path.join(daemon, "src")), ...walk(path.join(daemon, "test"))];
+  it("no src, test or script file names a bundle module by its old domain-root path", () => {
+    const scripts = walk(path.join(daemon, "scripts"));
+    // control: the build and probe scripts import built modules by a dist path, so they belong to the population
+    expect(scripts.map((f) => path.basename(f))).toContain("copy-workflow-specs.mjs");
+    const files = [...walk(path.join(daemon, "src")), ...walk(path.join(daemon, "test")), ...scripts];
     expect(files.length).toBeGreaterThan(1000); // control: the population is the real tree, not an empty filter
     const names = MOVED.map((m) => m.replace(/^bundle-/, ""));
     const old = new RegExp(`(["'\`])(\\.{1,2}/)+(?:[\\w./-]*/)?domain/bundle-(${names.join("|")})(\\.js|\\.ts)?\\1|(["'\`])\\./bundle-(${names.join("|")})\\.js\\5`);
