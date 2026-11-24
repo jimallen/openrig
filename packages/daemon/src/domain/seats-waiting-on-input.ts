@@ -6,7 +6,8 @@
 // (`seatWaitsOnInput` in ps-projection): the arbitrated answer first, the hook store's fresh needs_input when the
 // arbitrated answer is null. Pure: the caller supplies the seats and the two activity readers.
 import { plainWords } from "./plain-words.js";
-import { identityVerdictConfirmsSessionMissing, type AgentActivity, type NodeInventoryEntry } from "./types.js";
+import { identityVerdictConfirmsSessionMissing, type NodeInventoryEntry } from "./types.js";
+import type { AgentActivity } from "./agent-activity.js";
 import type { ArbitratedSeatState } from "./activity-taxonomy.js";
 import { arbitratedNeedsInputSignal, seatWaitsOnInput } from "./ps-projection.js";
 import type { LogicalId } from "./logical-id.js";

@@ -11,7 +11,7 @@ import { attachAgentActivity, attachTerminalActivityAndWork } from "../src/domai
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import { classifyPaneActivity, detectBackgroundJobs } from "../src/domain/session-transport.js";
-import type { AgentActivity } from "../src/domain/types.js";
+import type { AgentActivity } from "../src/domain/agent-activity.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { AgentActivityStore } from "../src/domain/agent-activity-store.js";

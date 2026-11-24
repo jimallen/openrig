@@ -16,7 +16,7 @@
 import { describe, it, expect } from "vitest";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
-import type { AgentActivity } from "../src/domain/types.js";
+import type { AgentActivity } from "../src/domain/agent-activity.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 

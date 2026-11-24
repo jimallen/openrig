@@ -1,11 +1,41 @@
 import { parse as parseYaml } from "yaml";
-import type { AgentSpec, ImportSpec, LifecycleDefaults, AgentResources, ProfileSpec, SkillResource, GuidanceResource, SubagentResource, RuntimeResource, PluginResource, PluginSource, ValidationResult } from "./types.js";
+import type { LifecycleDefaults, ProfileSpec, SkillResource, GuidanceResource, SubagentResource, RuntimeResource, PluginResource, PluginSource, ValidationResult } from "./types.js";
 import type { StartupBlock, StartupFile, StartupAction } from "./startup-block.js";
 import {
   validateStartupBlock as sharedValidateStartupBlock,
   normalizeStartupBlock as sharedNormalizeStartupBlock,
 } from "./startup-validation.js";
 import { parseSessionName, validateSessionName } from "./session-name.js";
+
+// workspaces-pocg.10 C3: the AgentSpec aggregate's types live with the module that parses, validates and normalizes it.
+export interface AgentResources {
+  skills: SkillResource[];
+  guidance: GuidanceResource[];
+  subagents: SubagentResource[];
+  plugins: PluginResource[];
+  runtimeResources: RuntimeResource[];
+}
+
+export interface ImportSpec {
+  ref: string;
+  version?: string;
+}
+
+export interface AgentSpec {
+  version: string;
+  name: string;
+  summary?: string;
+  imports: ImportSpec[];
+  defaults?: {
+    runtime?: string;
+    model?: string;
+    effort?: string;
+    lifecycle?: LifecycleDefaults;
+  };
+  startup: StartupBlock;
+  resources: AgentResources;
+  profiles: Record<string, ProfileSpec>;
+}
 
 // -- Constants --
 const VALID_EXECUTION_MODES = new Set(["interactive_resident"]);

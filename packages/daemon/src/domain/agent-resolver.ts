@@ -2,7 +2,7 @@ import nodePath from "node:path";
 import { createHash } from "node:crypto";
 import { parse as parseYaml } from "yaml";
 import { parseAgentSpec, validateAgentSpec, normalizeAgentSpec } from "./agent-manifest.js";
-import type { AgentSpec, AgentResources } from "./types.js";
+import type { AgentSpec, AgentResources } from "./agent-manifest.js";
 import { PersonaFileRefused, resolveAgentRefDir } from "./agent-ref-guard.js";
 import { hasAgentRefScheme } from "./agent-ref-grammar.js";
 import type { PathJudgeIo } from "./codex-mcp-servers.js";

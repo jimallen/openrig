@@ -1,4 +1,5 @@
-import type { AgentActivity, Binding } from "./types.js";
+import type { Binding } from "./types.js";
+import type { AgentActivity } from "./agent-activity.js";
 import type { StartupFile } from "./startup-block.js";
 import { PDA_RUNTIME } from "./runner-vocabulary.js";
 import type { ProjectionPlan } from "./projection-planner.js";
@@ -182,7 +183,7 @@ export interface RunnerReadinessTarget {
  *  terminal or stub. Build it with `runnerSendReadinessFromAdapters`, never by hand. */
 export interface RunnerSendReadinessSource {
   readonly runtimes: ReadonlySet<string>;
-  ask(target: RunnerReadinessTarget & { runtime: string }): Promise<import("./types.js").AgentActivity | null>;
+  ask(target: RunnerReadinessTarget & { runtime: string }): Promise<import("./agent-activity.js").AgentActivity | null>;
 }
 
 /** The only constructor L2a should use for SessionTransport's `runnerSendReadiness` dep: one entry per

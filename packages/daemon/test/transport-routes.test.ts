@@ -21,7 +21,7 @@ import { SessionTransport } from "../src/domain/session-transport.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { setSelfHostId, getSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
-import type { AgentActivity } from "../src/domain/types.js";
+import type { AgentActivity } from "../src/domain/agent-activity.js";
 import type { RunnerSendReadinessSource } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { transportRoutes } from "../src/routes/transport.js";

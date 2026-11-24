@@ -345,7 +345,7 @@ export class PodBundleAssembler {
     }
   }
 
-  private findOriginalImportRef(spec: import("./types.js").AgentSpec, importName: string, resolvedImports: import("./agent-resolver.js").ResolvedAgentSpec[]): string {
+  private findOriginalImportRef(spec: import("./agent-manifest.js").AgentSpec, importName: string, resolvedImports: import("./agent-resolver.js").ResolvedAgentSpec[]): string {
     // Match by resolved spec name to original import ref
     for (let i = 0; i < spec.imports.length; i++) {
       if (i < resolvedImports.length && resolvedImports[i]!.spec.name === importName) {

@@ -41,7 +41,8 @@ import { deriveSeatPosture, refineSeatPosture, type SeatPosture, type SeatTermin
 import { findLatestSessionNameMatch, isNodeInArchivedRig } from "./latest-session-name-match.js";
 import { liveRigsNamedBy, rigHadSeat } from "./seat-messaging/seat-history.js";
 import type { EventBus } from "./event-bus.js";
-import type { AgentActivity, BindingAttachmentType } from "./types.js";
+import type { BindingAttachmentType } from "./types.js";
+import type { AgentActivity } from "./agent-activity.js";
 import { RUNNER_PASTE_OPEN_REASON, RUNNER_PASTE_LEFTOVER_REASON, RUNNER_STARTING_REASON, type RunnerSendReadinessSource } from "./runtime-adapter.js";
 import type { GuardTarget, SeatDeliveryGuard } from "./seat-delivery-guard.js";
 import { wrapPaneEnvelope, appendDeliveredSegment, type EnvelopeScope } from "../lib/pane-envelope.js";

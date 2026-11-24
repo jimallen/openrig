@@ -11,7 +11,7 @@ import { SessionTransport, classifyPaneActivity } from "../src/domain/session-tr
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
-import type { AgentActivity } from "../src/domain/types.js";
+import type { AgentActivity } from "../src/domain/agent-activity.js";
 import * as runtimeAdapter from "../src/domain/runtime-adapter.js";
 import type { RunnerSendReadinessSource } from "../src/domain/runtime-adapter.js";
 import { createFullTestDb } from "./helpers/test-app.js";

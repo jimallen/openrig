@@ -1,4 +1,4 @@
-import type { AgentActivity } from "../types.js";
+import type { AgentActivity } from "../agent-activity.js";
 import type { CodexAuthMetadata } from "./codex-auth-reader.js";
 import { reactiveEventSignal, type ReactiveEventKind } from "./provider-signals.js";
 import type { ProviderSignal } from "./provider-types.js";

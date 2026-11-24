@@ -124,7 +124,9 @@ describe("domain/types.ts export census (pocg.22)", () => {
   const isSrc = (f: string): boolean => f.startsWith(SRC);
 
   it("reads the real population (positive control: a populated types.ts, importers in src and test)", () => {
-    expect(live.exports.length).toBeGreaterThan(60);
+    // A floor, not a pin: types.ts shrinks as the C3 units move each context's types to its owner (63 at 45f7503cc, 58 after C3 Agent); the control only
+    // has to prove the census read a populated file, and `Rig` below proves it read the right one.
+    expect(live.exports.length).toBeGreaterThan(40);
     expect(files.length).toBeGreaterThan(2000);
     expect([...live.importers.get("Session") ?? []].some(isSrc)).toBe(true);
     expect([...live.importers.get("Session") ?? []].some((f) => !isSrc(f))).toBe(true);

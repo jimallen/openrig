@@ -8,7 +8,7 @@ import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { RUNG_PROMOTION_AGREEMENT_COUNT, RUNG_PROMOTION_MIN_WINDOW_MS, SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { CLAUDE_ACTIVITY_RUNG_INVENTORY, RUNNER_HOOKS_ACTIVITY_RUNG_INVENTORY, type ActivityEvidence, type AdapterRungInventory } from "../src/domain/activity-taxonomy.js";
-import type { AgentActivityState } from "../src/domain/types.js";
+import type { AgentActivityState } from "../src/domain/agent-activity.js";
 import { createSeatSelfReportReader } from "../src/adapters/runner-self-report.js";
 import { createCodexHcSelfReportReader } from "../src/adapters/codex-hc-self-report.js";
 import type { HcView, HcViewTerminal } from "../src/adapters/hc-core-watch.js";

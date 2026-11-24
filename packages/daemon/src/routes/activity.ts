@@ -5,7 +5,7 @@ import type { RunnerIdentityRefusal, SessionRegistry } from "../domain/session-r
 import type { EventBus } from "../domain/event-bus.js";
 import { verifyStartupProof } from "../domain/startup-proof.js";
 import type { ActivityEvidence } from "../domain/activity-taxonomy.js";
-import type { AgentActivity } from "../domain/types.js";
+import type { AgentActivity } from "../domain/agent-activity.js";
 import * as parkedQuery from "../domain/parked-query.js";
 import { runtimeRungInventory } from "../domain/activity-taxonomy.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";

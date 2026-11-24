@@ -4,7 +4,7 @@ import { packageDigest, type PackageDigest } from "./bundle-identity.js";
 import { parseAgentSpec, normalizeAgentSpec } from "./agent-manifest.js";
 import { parsePolicySpec, validatePolicySpec } from "./permission-policy/policy-spec.js";
 import { resolveConcreteHint } from "./runtime-adapter.js";
-import type { AgentSpec } from "./types.js";
+import type { AgentSpec } from "./agent-manifest.js";
 import type { StartupBlock } from "./startup-block.js";
 import { normalizePreconditionsBlock } from "./bundle-types.js";
 import { qualifyLogicalId } from "./logical-id.js";

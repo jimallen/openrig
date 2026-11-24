@@ -1,6 +1,6 @@
 import type { ArbitratedSeatState } from "./activity-taxonomy.js";
 import { latestHookMovedOn, latestHookWaitsOnPerson } from "./agent-activity-store.js";
-import type { AgentActivity } from "./types.js";
+import type { AgentActivity } from "./agent-activity.js";
 import type { OperatorDeliveryEngine } from "./gateway/operator-delivery-engine.js";
 import { openPromptRefusals, CLOSE_PREFIX, REFUSED_PREFIX } from "./policies/parked-owner-consumer.js";
 import { findQueueRecovery, recoveryTag } from "./queue-recovery.js";

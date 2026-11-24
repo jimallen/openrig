@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
-import type { AgentActivity, NodeInventoryEntry, NodeLifecycleState, RigLifecycleState } from "./types.js";
+import type { NodeInventoryEntry, NodeLifecycleState, RigLifecycleState } from "./types.js";
+import type { AgentActivity } from "./agent-activity.js";
 import { identityVerdictConfirmsSessionMissing } from "./types.js";
 import {
   countAssignedWorkForEntry,

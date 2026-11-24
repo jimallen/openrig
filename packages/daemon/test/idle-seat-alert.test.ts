@@ -20,7 +20,7 @@ import {
   type IdleSeatPorts,
   type LiveSeatState,
 } from "../src/domain/idle-seat-alert.js";
-import type { AgentActivity } from "../src/domain/types.js";
+import type { AgentActivity } from "../src/domain/agent-activity.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 

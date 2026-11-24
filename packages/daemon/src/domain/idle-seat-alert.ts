@@ -9,7 +9,7 @@
 
 import { createHash } from "node:crypto";
 import { pickLatestByOrdering } from "./agent-activity-store.js";
-import type { AgentActivity } from "./types.js";
+import type { AgentActivity } from "./agent-activity.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { LogicalId } from "./logical-id.js";
 import type { SessionName } from "./session-name.js";

@@ -335,7 +335,7 @@ export class SeatQuestionService {
 }
 
 /** The daemon's listener on recorded activity: the seat's open questions settle from it. One definition, used by startup and by the tests. */
-export function settleQuestionsOnActivity(store: Pick<SeatQuestionRepository, "settleFromActivity">): (activity: import("./types.js").AgentActivity, seat: { nodeId: NodeId }) => void {
+export function settleQuestionsOnActivity(store: Pick<SeatQuestionRepository, "settleFromActivity">): (activity: import("./agent-activity.js").AgentActivity, seat: { nodeId: NodeId }) => void {
   return (activity, seat) => {
     store.settleFromActivity(seat.nodeId, activity.rawEvent ?? null, activity.rawSubtype ?? null, activity.eventAt ?? new Date().toISOString(), activity.questionKey ?? null);
   };

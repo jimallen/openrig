@@ -5,7 +5,8 @@
 import { describe, it, expect } from "vitest";
 import { projectRigToGraph } from "../src/domain/graph-projection.js";
 import type { InventoryOverlay, RigGraphInput } from "../src/domain/graph-projection.js";
-import type { Pod, RigWithRelations, Session, AgentActivity } from "../src/domain/types.js";
+import type { Pod, RigWithRelations, Session } from "../src/domain/types.js";
+import type { AgentActivity } from "../src/domain/agent-activity.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";

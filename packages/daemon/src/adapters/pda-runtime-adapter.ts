@@ -30,7 +30,7 @@ import type {
 } from "../domain/runtime-adapter.js";
 import { RUNNER_PASTE_OPEN_REASON, RUNNER_PASTE_LEFTOVER_REASON } from "../domain/runtime-adapter.js";
 import type { ProjectionPlan } from "../domain/projection-planner.js";
-import type { AgentActivity } from "../domain/types.js";
+import type { AgentActivity } from "../domain/agent-activity.js";
 import { PDA_USAGE_CLOSE_BUDGET_MS } from "./pda-usage-sink.js";
 import { isShellForeground } from "../domain/shell-classifier.js";
 import { runnerTerminalEnded, type TerminalEndedHost } from "./runner-terminal-ended.js";

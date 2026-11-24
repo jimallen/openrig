@@ -1,6 +1,6 @@
 import type { RigEventLog } from "../rig-event-log.js";
 import { ACTIVITY_SCAN_ROWS, pickLatestByOrdering } from "../agent-activity-store.js";
-import type { AgentActivity } from "../types.js";
+import type { AgentActivity } from "../agent-activity.js";
 import type { NodeId } from "../node-id.js";
 
 /** Whether a Claude seat has passed a point where it takes input since a time (OF-285).

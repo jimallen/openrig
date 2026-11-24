@@ -22,6 +22,12 @@ and identity-addressable topology. The spec-and-startup contract: parse →
 resolve → project → deliver pre-launch files → persist replay context → launch
 → wait → deliver post-launch files.
 
+> **Moved after the stamp (workspaces-pocg.10 C3 Agent):** `AgentSpec`, `AgentResources` and `ImportSpec` now live in `domain/agent-manifest.ts`
+> (the module that parses, validates and normalizes them), and the activity claim types (`AgentActivity` and friends) in `domain/agent-activity.ts`; at the
+> stamp they were in `domain/types.ts`. Every other path and line number on this page is as of the stamp and has NOT been re-checked at a later commit:
+> the line numbers in `startup-orchestrator.ts`, `runtime-adapter.ts`, `rigspec-instantiator.ts` and `types.ts` have since drifted (a re-check at 45f7503cc found
+> 14 of 65 full `file:line` citations and most bare `:NNN` references of §2 and §4 off). Use the symbol names, not the numbers, until the page is re-verified.
+>
 > Verified against source at main `e8f0ab340db773392ec8be75b072d1c0f3068a50`. `domain/…` and `routes/…` paths
 > are under `packages/daemon/src/`; a bare file name such as
 > `rigspec-schema.ts:119` is in `packages/daemon/src/domain/`. Each count sits
@@ -30,7 +36,7 @@ resolve → project → deliver pre-launch files → persist replay context → 
 
 ## 1. Canonical spec and topology types
 
-- **AgentSpec** (`types.ts:941`) — parsed from `agent.yaml`
+- **AgentSpec** (`agent-manifest.ts`; at the stamp it was `types.ts:941`) — parsed from `agent.yaml`
   (`agent-resolver.ts:150`). Owns imports, defaults, startup, resources, and
   profiles. Canonical parse/normalize/validate is `domain/agent-manifest.ts`.
 - **RigSpec** (`types.ts:1172`) — canonical pod-aware rig topology. Uses

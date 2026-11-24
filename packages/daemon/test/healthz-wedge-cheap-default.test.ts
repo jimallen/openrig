@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
-import type { AgentActivity } from "../src/domain/types.js";
+import type { AgentActivity } from "../src/domain/agent-activity.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 

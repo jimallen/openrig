@@ -1,4 +1,4 @@
-import type { AgentActivity } from "./types.js";
+import type { AgentActivity } from "./agent-activity.js";
 import { plainWords } from "./plain-words.js";
 import { AGENT_ACTIVITY_FRESHNESS_MS, latestHookState, QUESTION_DIALOG_TOOL, type OpenToolCall } from "./agent-activity-store.js";
 
