@@ -3,13 +3,14 @@ import { HealthProjectionService } from "../src/domain/health/health-detectors.j
 import { OutboxUnsettledSource } from "../src/domain/rsi/outbox-source.js";
 import { ProjectReportSource } from "../src/domain/rsi/stream-report-source.js";
 import { INSTANCE, cleanupFixtures, fixture, iso, span } from "./rsi-a2b-fixture.js";
+import { testOutboxQuestionsOf } from "./helpers/outbox-ports.js";
 
 afterEach(cleanupFixtures);
 
 type F = ReturnType<typeof fixture>;
 
 describe("D8 outbox state never settles", () => {
-  const source = (f: F, extra: { rowLimit?: number } = {}) => new OutboxUnsettledSource(f.deps(extra));
+  const source = (f: F, extra: { rowLimit?: number } = {}) => new OutboxUnsettledSource(f.deps(extra), testOutboxQuestionsOf);
   const pending = (f: F, n: number, hoursAgo: number, prov: string | null = "transport:v1", state = "pending", retiredAt: string | null = null) => {
     const ids: number[] = [];
     for (let i = 0; i < n; i++) ids.push(f.outbox({ prov, state, hoursAgo, retiredAt }));

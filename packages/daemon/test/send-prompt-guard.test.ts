@@ -21,6 +21,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 // The open ship-authorizing AskUserQuestion from the 2026-06-20 incident (highlighted default first).
 const SHIP_PROMPT = [
@@ -117,7 +118,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     now?: () => Date;
     activityEndpointFile?: () => { baseUrl: string; token: string } | null;
   }) {
-    return new SessionTransport({ host: fixedHostEnvironment(),
+    return new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, tmuxAdapter: tmux, agentActivityStore,
       ...(opts?.withBus === false ? {} : { eventBus }),
       ...(opts?.now ? { now: opts.now } : {}),
@@ -749,7 +750,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
       const { sendText } = spies();
       const base = mockTmux({ capturePaneContent: async () => "xyzzy no prompt here", sendText });
       const tmuxAdapter = (hasSessionEnv ? Object.assign({}, base, { hasSessionEnv }) : base) as unknown as TmuxAdapter;
-      const t = new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, agentActivityStore: store, now: () => now, tmuxAdapter });
+      const t = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, agentActivityStore: store, now: () => now, tmuxAdapter });
       const r = await t.send("dev-impl@my-rig", "hi");
       expect(r.ok).toBe(true);
       expect(sendText).toHaveBeenCalled();
@@ -854,7 +855,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
       // deliberately NO generation carried ⇒ recorded null ⇒ unverifiable
     });
     const { sendText } = spies();
-    const t = new SessionTransport({ host: fixedHostEnvironment(),
+    const t = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db,
       rigRepo,
       sessionRegistry,

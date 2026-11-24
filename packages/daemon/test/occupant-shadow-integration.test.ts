@@ -17,6 +17,7 @@ import { mkTemp } from "./helpers/temp-roots.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 const config:ShadowConfig={destination:"/unused/private/shadow.jsonl",maxRecords:10,maxBytes:100_000,capacity:10,maxQueuedBytes:100_000,maxObservationBytes:10_000};
 function terminal(capture?:ShadowCapture) {
@@ -26,7 +27,7 @@ function terminal(capture?:ShadowCapture) {
   const tmux={hasSession:async()=>true,probeSession:async()=>{probes++;return {state:"present"};},
     capturePaneContent:async(_session:string,lines:number)=>{captures++;hook();return lines===20?"idle\n❯ ":++verify%2?"before\n❯ ":"before\nhello world\n❯ ";},
     get sendMessage() { return senderAlias(this, "sendText"); }, sendText:async()=>{pastes++;return {ok:true};},get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys:async()=>{enters++;return {ok:true};},getPaneCommand:async()=>null} as unknown as TmuxAdapter;
-  const transport=new SessionTransport({ host: fixedHostEnvironment(),db,rigRepo:{},sessionRegistry:{},tmuxAdapter:tmux,captureObserver:capture?.observer,sleep:async()=>{}} as unknown as ConstructorParameters<typeof SessionTransport>[0]);
+  const transport=new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),db,rigRepo:{},sessionRegistry:{},tmuxAdapter:tmux,captureObserver:capture?.observer,sleep:async()=>{}} as unknown as ConstructorParameters<typeof SessionTransport>[0]);
   return {db,tmux,transport,mutate:()=>{pane="%99";occupant="new";},setHook:(fn:()=>void)=>{hook=fn;},counts:()=>({probes,captures,pastes,enters})};
 }
 describe("disabled-by-default production observer ports",()=>{

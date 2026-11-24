@@ -14,6 +14,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 // Harmless terminal model: choices ignore bracketed paste, typed digits choose
 // immediately, and Enter chooses the focused first option. A second prompt
@@ -65,7 +66,7 @@ describe("explicit prompt answer delivery", () => {
       // synthetically. This proves parsing, not native typed-answer consumption.
       : runtime === "codex" ? `› ${state.input}\n\n  test-model · ~/example`
       : `────────────────────\n❯\u00a0${state.input}\n────────────────────\n\n  ⏵⏵ accept edits on (shift+tab to cycle) · ← for agents`;
-    const transport = new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: registry, eventBus,
+    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: registry, eventBus,
       agentActivityStore: activity, tmuxAdapter: tmux, sleep: async () => {} });
     return { name, state, tmux, transport, eventBus };
   }

@@ -33,6 +33,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodePreflightExec } from "../src/adapters/node-preflight-exec.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 const POD_SPEC = `version: "0.2"
 name: team
@@ -124,7 +125,7 @@ describe("OF-32 PodRigInstantiator records the spec source when it creates the r
     catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       db, rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus,
       nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
-      startupOrchestrator: new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux }),
+      startupOrchestrator: new StartupOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux }),
       fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p), guardedRead: nodeGuardedReadOps },
       specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
       adapters: { "claude-code": adapter },

@@ -8,7 +8,7 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { transportRoutes, UNATTRIBUTED_OPERATOR } from "../src/routes/transport.js";
 import type { SessionTransport } from "../src/domain/session-transport.js";
 import type { HcPendingSend } from "../src/adapters/hc-delivery.js";

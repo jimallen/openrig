@@ -31,6 +31,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 // `ask_in_modal: true` as a member field: the same plumbing contract as remote_control (remote-control-plumb.test.ts).
 // It must survive every node-creation path, persist on the node (nodes.ask_in_modal) and land on the launch binding, so that
@@ -303,7 +304,7 @@ describe("ask_in_modal: legacy (non-pod) restore passes the persisted declaratio
       override canResume(): boolean { return false; }
     }
     const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-    const restore = new RestoreOrchestrator({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture, checkpointStore,
+    const restore = new RestoreOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture, checkpointStore,
       nodeLauncher, tmuxAdapter: tmux, claudeResume: new RecordingClaudeResume(tmux), codexResume: new NoCodexResume(tmux) });
     expect((await restore.restore(snapshot.id)).ok).toBe(true);
     expect(calls).toHaveLength(1);
@@ -367,7 +368,7 @@ describe("ask_in_modal: the pod-aware restore's FRESH relaunch (no resume token)
       launchHarness,
     };
     const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-    const restore = new RestoreOrchestrator({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
+    const restore = new RestoreOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux, claudeResume: new ClaudeResumeAdapter(tmux), codexResume: new CodexResumeAdapter(tmux) });
     // `rig up --existing <rig> --fresh exec.cos`: the seat skips the resume attempt and is relaunched fresh (`fresh-primed`).
     const up = await restore.restore(down.snapshotId!, { adapters: { "claude-code": adapter }, freshLogicalIds: [mintLogicalId("exec.cos")] });

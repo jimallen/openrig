@@ -16,7 +16,7 @@ import { ownerNotificationLevelsSchema } from "../src/db/migrations/076_owner_no
 import { externalCliAttachmentSchema } from "../src/db/migrations/019_external_cli_attachment.js";
 import { humanNotificationIntentSchema } from "../src/db/migrations/081_human_notification_intent.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import type { HumanFragment } from "../src/domain/gateway/human-registry.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";

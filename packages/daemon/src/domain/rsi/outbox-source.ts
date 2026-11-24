@@ -1,4 +1,4 @@
-import { OutboxHandler, type OutboxUnsettledQuestions } from "../outbox-handler.js";
+import { type OutboxUnsettledQuestions } from "../outbox-handler.js";
 import { RSI_OUTBOX_UNSETTLED } from "./detector-ids.js";
 import { namedRows } from "../named-rows.js";
 import {
@@ -27,14 +27,16 @@ export const OUTBOX_UNSETTLED_MIN_ROWS = 10;
 
 interface Provenance { hits: number; legacyPending: number; firstId: number; lastId: number; firstSeen: string; lastSeen: string }
 
+/** Builds the outbox-unsettled questions over a read's own connection; the composition root supplies the adapter's. */
+export type OutboxQuestionsOf = (db: SourceContext["db"]) => OutboxUnsettledQuestions;
+
 export class OutboxUnsettledSource extends RsiFindingSource {
   readonly name = "rsi-outbox-unsettled";
   readonly detectors = [RSI_OUTBOX_UNSETTLED];
   private cached: { db: SourceContext["db"]; questions: OutboxUnsettledQuestions } | undefined;
 
-  /** The questions over the read's own (read-only) connection. TRANSITIONAL: the default is the outbox's SQLite implementation, built here until
-   *  workspaces-pocg.17 moves that class to adapters/ and the composition root hands it in. */
-  constructor(deps: RsiFindingSourceDeps, private readonly questionsOf: (db: SourceContext["db"]) => OutboxUnsettledQuestions = (db) => new OutboxHandler(db)) {
+  /** The questions over the read's own (read-only) connection: the composition root hands in the outbox adapter's implementation. */
+  constructor(deps: RsiFindingSourceDeps, private readonly questionsOf: OutboxQuestionsOf) {
     super(deps);
   }
 

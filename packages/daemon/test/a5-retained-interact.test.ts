@@ -13,13 +13,14 @@ import Database from "better-sqlite3";
 import { describe, expect, it, vi } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SeatDeliveryGuard, type GuardTarget } from "../src/domain/seat-delivery-guard.js";
-import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
 import { seatDeliveryGuardSchema } from "../src/db/migrations/087_seat_delivery_guard.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 const END = "\u001b[201~"; // literal: nothing imported from the module under test
 const TEXT = `before${END}after`;
@@ -38,7 +39,7 @@ function fixture() {
   });
   tmux.deliveryGuard = guard;
   vi.spyOn(tmux, "listPanes").mockImplementation(async () => [{ id: "%1" } as never]);
-  const transport = new SessionTransport({ host: fixedHostEnvironment(), db, tmuxAdapter: tmux, rigRepo: {} as never, sessionRegistry: {} as never, sleep: async () => {} });
+  const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, tmuxAdapter: tmux, rigRepo: {} as never, sessionRegistry: {} as never, sleep: async () => {} });
   return { db, guard, outbox: new OutboxHandler(db), transport, commands, files };
 }
 

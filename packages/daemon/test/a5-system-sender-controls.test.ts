@@ -9,7 +9,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import type { QueueNudgeTransport } from "../src/domain/queue-repository.js";
-import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { formatWatchdogDeliveryMessage } from "../src/domain/watchdog-policy-engine.js";
 import { ModelDivergenceMonitor, type PinnedSeat } from "../src/domain/model-divergence/model-divergence-monitor.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";

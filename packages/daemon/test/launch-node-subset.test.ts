@@ -24,6 +24,7 @@ import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.j
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 function makeTmux(overrides?: Partial<Record<string, (...args: unknown[]) => unknown>>) {
   const sendKeys = vi.fn(async () => {});
@@ -82,7 +83,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     const checkpointStore = new SqliteCheckpointStore(db);
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
     const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux as any, host: hostOfAdapter(tmux) });
-    orchestrator = new RestoreOrchestrator({
+    orchestrator = new RestoreOrchestrator({ outboxPorts: testOutboxPorts(db),
       db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux as any, host: hostOfAdapter(tmux),
       claudeResume: new ClaudeResumeAdapter(tmux as any),

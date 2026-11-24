@@ -13,7 +13,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
+import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { crossHostMessageId, farSeatName } from "../src/domain/seat-messaging/far-daemon.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";

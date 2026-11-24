@@ -23,6 +23,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 const seat = "writer@test-rig", node = "test-node";
 const input = { sessionName: seat, runtime: "claude-code", usedPercentage: 90 };
@@ -72,7 +73,7 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
     get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
     sendKeys: vi.fn(async (_: string, k: string[]) => { keys.push(k); return { ok: true }; }),
   };
-  const transport = new SessionTransport({ host: fixedHostEnvironment(),
+  const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
     db, rigRepo, sessionRegistry: registry, tmuxAdapter: tmux,
     sleep: async ms => { clock += ms; }, now: () => new Date(clock), waitForIdlePollMs: 5,
   });

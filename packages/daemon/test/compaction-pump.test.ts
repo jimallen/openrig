@@ -16,7 +16,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
-import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
+import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId, type LastHop, type LastHopResult, type SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { NO_SEAT_MESSAGING_PORTS } from "../src/domain/seat-messaging/pump-ports.js";
 import type { SettingsStore } from "../src/domain/user-settings/settings-store.js";
@@ -28,6 +28,7 @@ import { SqliteCompactionStageStore } from "../src/adapters/sqlite-compaction-st
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 const SEAT = "writer@demo";
 const CYCLE = "cycle-1";
@@ -83,7 +84,7 @@ describe("compaction through the pump", () => {
       sendText: async (_t: string, text: string) => { writes.push(text); return { ok: true as const }; }, sendKeys: async () => ({ ok: true as const }),
     });
     tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
-    transport = new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, tmuxAdapter, sleep: async () => undefined });
+    transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, tmuxAdapter, sleep: async () => undefined });
   }
 
   function enforcer(opts: { lapse?: number; receipts?: unknown[]; manualWait?: number } = {}): ClaudeCompactionEnforcer {

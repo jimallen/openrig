@@ -10,6 +10,7 @@ import { partitionText, sortedParts } from "../src/domain/rsi/finding-builder.js
 import { RETENTION_DEFAULTS, RETENTION_SWEEP_INTERVAL_MS } from "../src/domain/queue-retention.js";
 import { createDaemon } from "../src/startup.js";
 import { NOW, cleanupFixtures, fixture } from "./rsi-a2b-fixture.js";
+import { testOutboxQuestionsOf } from "./helpers/outbox-ports.js";
 
 afterEach(cleanupFixtures);
 
@@ -28,8 +29,8 @@ const EXPECTED = [
 describe("the A2b registry", () => {
   it("builds one source per detector, D10 included whether or not the retention sweep is armed", () => {
     const f = fixture();
-    const armed = createA2bSources({ dbPath: f.dbPath, instanceId: "i", retentionEnabled: true });
-    const unarmed = createA2bSources({ dbPath: f.dbPath, instanceId: "i", retentionEnabled: false });
+    const armed = createA2bSources({ outboxQuestionsOf: testOutboxQuestionsOf, dbPath: f.dbPath, instanceId: "i", retentionEnabled: true });
+    const unarmed = createA2bSources({ outboxQuestionsOf: testOutboxQuestionsOf, dbPath: f.dbPath, instanceId: "i", retentionEnabled: false });
 
     expect(armed.map((s) => [s.name, ...(s.detectors ?? [])])).toEqual(EXPECTED.map(([name, id]) => [name, id]));
     // integ21c review N2: D10 always registers, so every RSI id keeps a source (it reads as a complete zero when unarmed).
@@ -38,7 +39,7 @@ describe("the A2b registry", () => {
 
   it("registers exactly the ids RSI_A2B_DETECTORS lists, each once", () => {
     const f = fixture();
-    const ids = createA2bSources({ dbPath: f.dbPath, instanceId: "i", retentionEnabled: true }).flatMap((s) => [...(s.detectors ?? [])]);
+    const ids = createA2bSources({ outboxQuestionsOf: testOutboxQuestionsOf, dbPath: f.dbPath, instanceId: "i", retentionEnabled: true }).flatMap((s) => [...(s.detectors ?? [])]);
 
     expect([...ids].sort()).toEqual([...RSI_A2B_DETECTORS].sort());
     expect(new Set(ids).size).toBe(ids.length);
@@ -52,7 +53,7 @@ describe("the A2b registry", () => {
     for (const [, id] of EXPECTED) {
       expect(validateHealthPolicy({ ...DEFAULT_HEALTH_POLICY, disabledDetectors: [id] }).disabledDetectors).toEqual([id]);
     }
-    const sources = createA2bSources({ dbPath: f.dbPath, instanceId: "i", retentionEnabled: true, now: () => NOW });
+    const sources = createA2bSources({ outboxQuestionsOf: testOutboxQuestionsOf, dbPath: f.dbPath, instanceId: "i", retentionEnabled: true, now: () => NOW });
     const policy = (disabled: string[]) => () => ({ version: "t", policy: { ...DEFAULT_HEALTH_POLICY, disabledDetectors: disabled }, contextPressure: { warningPercent: 95, criticalPercent: 99 } });
 
     const all = new HealthProjectionService(sources, policy([]));

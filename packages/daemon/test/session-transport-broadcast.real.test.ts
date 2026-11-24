@@ -21,7 +21,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { transportRoutes } from "../src/routes/transport.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -33,6 +33,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 /** A status-reporting program on a pty that starts no run: idle at rest, it echoes what it is typed and stays idle. */
 const STUB = `
@@ -91,7 +92,7 @@ describe.skipIf(!HC)("a broadcast to seats that start no run, on a private hc co
     }
     for (const seat of SEATS) await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: hcTerminalName(seat) })).text, (t) => t.includes("READY"), `${seat} first paint`);
     const delivery = new HcDelivery(core.client, new HcInput(core.client, attach));
-    const transport = new SessionTransport({ host: fixedHostEnvironment(),
+    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, hcDelivery: delivery, sleep: async () => undefined,
       tmuxAdapter: tmuxStub({
         hasSession: async () => true, probeSession: async () => ({ state: "present" as const }),

@@ -30,6 +30,7 @@ import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 const RIG_ROOT = existingRigRoot("my-rig");
 const AGENT_FILE = resolve(RIG_ROOT, "agents/impl/agent.yaml");
@@ -65,7 +66,7 @@ function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?:
     sendKeys: vi.fn(async () => ({ ok: true as const })),
     ...(probe ? { probeSession: vi.fn(probe) } : {}),
   } as unknown as TmuxAdapter;
-  const startupOrchestrator = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
+  const startupOrchestrator = new StartupOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
   if (opts.attention) {
     startupOrchestrator.startNode = async (input) => {
       forceStartupStatus(sessionRegistry, input.sessionId, "attention_required");

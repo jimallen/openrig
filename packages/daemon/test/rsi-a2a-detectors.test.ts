@@ -20,6 +20,7 @@ import { classifyBootstrapFailure, classifyStartupFailure, eventErrorText } from
 import { KNOWN_FIXES_MAX_BYTES } from "../src/domain/rsi/known-fixes.js";
 import { OrphanedParkedOwnerJobSource } from "../src/domain/rsi/orphaned-job-source.js";
 import { createRsiSources, knownFixesPath } from "../src/domain/rsi/registry.js";
+import { testOutboxQuestionsOf } from "./helpers/outbox-ports.js";
 
 // The clock is injected far from wall clock (2031): a wall-clock reversion would put every
 // fixture event outside the 7-day window or in its future.
@@ -548,7 +549,7 @@ describe("registration", () => {
     expect(knownFixesPath("/h")).toBe("/h/rsi/known-fixes.json");
     writeFileSync(join(f.dir, "rsi", "known-fixes.json"), "{ broken");
 
-    const sources = createRsiSources({ dbPath: f.dbPath, openrigHome: f.dir });
+    const sources = createRsiSources({ outboxQuestionsOf: testOutboxQuestionsOf, dbPath: f.dbPath, openrigHome: f.dir });
     const service = new HealthProjectionService(sources);
     service.records();
 
@@ -563,7 +564,7 @@ describe("registration", () => {
       expect(bySource.get(name)).toMatchObject({ status: "unavailable" });
     }
     expect(bySource.get("rsi-telemetry")).not.toMatchObject({ status: "unavailable" });
-    expect(createRsiSources({ dbPath: ":memory:", openrigHome: f.dir })).toEqual([]);
+    expect(createRsiSources({ outboxQuestionsOf: testOutboxQuestionsOf, dbPath: ":memory:", openrigHome: f.dir })).toEqual([]);
   });
 
   it("gives every new source its own read-only handle", () => {

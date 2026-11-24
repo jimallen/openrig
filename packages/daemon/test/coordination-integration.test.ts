@@ -15,7 +15,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
-import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { streamRoutes } from "../src/routes/stream.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";

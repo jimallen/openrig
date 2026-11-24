@@ -12,7 +12,7 @@ import { watchdogJobsSchema } from "../src/db/migrations/031_watchdog_jobs.js";
 import { occupantGenerationStampsSchema } from "../src/db/migrations/063_occupant_generation_stamps.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import {
   QueueRepository,
   QueueRepositoryError,

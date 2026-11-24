@@ -36,6 +36,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 const withholding = (over: Partial<RuntimeAdapter> = {}): RuntimeAdapter => ({
   runtime: "pda",
@@ -67,7 +68,7 @@ describe("D4: the startup orchestrator withholds startup content from a withhold
       sendText: vi.fn(async () => ({ ok: true as const })), get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: vi.fn(async () => ({ ok: true as const })),
       hasSession: vi.fn(async () => true), capturePaneContent: vi.fn(async () => "❯ \n"), listPanes: vi.fn(async () => []),
     } as unknown as TmuxAdapter;
-    const orch = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+    const orch = new StartupOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => {},
       readinessSettings: { resolveOne: () => ({ value: 30, source: "default", defaultValue: 30 }) } as never,
     });

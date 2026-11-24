@@ -164,6 +164,7 @@ import { nativeProcessListerOf } from "../../src/domain/native-process-lineage.j
 import { CodexThreadIdResolver, homeResolverOf } from "../../src/domain/codex-thread-id.js";
 import { ProcessCensus, censusListerOf } from "../../src/domain/process-census.js";
 import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace-repository.js";
+import { testOutboxPorts } from "./outbox-ports.js";
 
 /** Seam B R6: the canonical full-fixture migration list, exported so file-backed
  *  DB-reopen tests migrate IDENTICALLY to createFullTestDb. */
@@ -362,7 +363,7 @@ export function createTestApp(
   const listProcesses = opts?.listProcesses ?? nativeProcessListerOf(processTable);
   const claudeResume = new ClaudeResumeAdapter(tmux, { listProcesses });
   const codexResume = new CodexResumeAdapter(tmux, { listProcesses });
-  const restoreOrchestrator = new RestoreOrchestrator({
+  const restoreOrchestrator = new RestoreOrchestrator({ outboxPorts: testOutboxPorts(db),
     db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
     checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume, codexResume,
     listProcesses,
@@ -399,7 +400,7 @@ export function createTestApp(
   const externalInstallPlanner = new ExternalInstallPlanner();
   const externalInstallExecutor = new ExternalInstallExecutor({ exec, db });
   const packageInstallService = new PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
-  const startupOrchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
+  const startupOrchestrator = new StartupOrchestrator({ outboxPorts: testOutboxPorts(db), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
   const adapters: Record<string, RuntimeAdapter> = {
     terminal: readyRuntimeAdapter("terminal"),
     "claude-code": readyRuntimeAdapter("claude-code"),

@@ -30,6 +30,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 const COMPACTING_PANE = "⠋ Compacting conversation\nesc to interrupt";
 
@@ -81,7 +82,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
       sendText: vi.fn(async () => ({ ok: true })), sendKeys: vi.fn(async () => ({ ok: true })),
       listSessions: async () => [], listWindows: async () => [], listPanes: async () => [],
     };
-    const realTransport = new SessionTransport({ host: fixedHostEnvironment(),
+    const realTransport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, tmuxAdapter: tmux, agentActivityStore: activity,
       now: () => new Date(clock), sleep: async (ms: number) => { clock += ms; }, waitForIdlePollMs: 10,
     } as never);

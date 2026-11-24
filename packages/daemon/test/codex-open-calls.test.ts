@@ -27,6 +27,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -248,7 +249,7 @@ describe("a Codex seat's running tool in the rig send answer, and on the node ro
       listSessions: async () => [], listWindows: async () => [], listPanes: async () => [], getPanePid: async () => null, getPaneCommand: async () => null,
       sendText: async () => ({ ok: true as const }), sendKeys: async () => ({ ok: true as const }),
     });
-    const transport = new SessionTransport({ host: fixedHostEnvironment(),
+    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, agentActivityStore: store, eventBus, tmuxAdapter, sleep: async () => undefined, now: () => new Date(T0 + 72 * SEC),
       codexOpenCalls: new CodexRolloutOpenCalls((seat) => (seat === SEAT ? path : null)),
     });

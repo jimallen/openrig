@@ -22,7 +22,8 @@ import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
-import { MessageStore, carryIdOf, carryOriginOf, redeliveryLabel } from "../src/domain/seat-messaging/message-store.js";
+import { carryIdOf, carryOriginOf, redeliveryLabel } from "../src/domain/seat-messaging/message-store.js";
+import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { PREVIOUS_OCCUPANT_LABEL } from "../src/domain/seat-messaging/message-label.js";
@@ -42,6 +43,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 const SEAT_DIR = existingRigRoot("project");
 const SEAT = "dev-impl@race-rig";
@@ -120,7 +122,7 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
       db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux,
       listProcesses: async () => [{ pid: 4242, ppid: 1, pgid: 4242, tpgid: 4242, executableName: "claude", command: "claude --session-id fresh-native-uuid", startedAt: "Sat Jan  1 12:00:00 2000" }],
       nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
-      startupOrchestrator: new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined }),
+      startupOrchestrator: new StartupOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined }),
       runtimeAdapters: { "claude-code": adapter },
     });
 
@@ -454,7 +456,7 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
       sendKeys: async () => ({ ok: true as const }),
       deliveryGuard: guard,
     });
-    const transport = new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
+    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
     const eligibility = deferred<NativeEligibility>();
     Object.assign(transport, { nativeInbox: {
       eligibility: () => eligibility.promise,

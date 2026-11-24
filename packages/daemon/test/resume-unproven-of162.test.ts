@@ -21,6 +21,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 const CLAUDE_ID = "fe08b428-e2c5-49da-ad48-ea8d604e99c3";
 const probeOf = (db: Database.Database, sessionId: string) =>
@@ -102,7 +103,7 @@ describe("OF-162: a fresh launch with an unverified first message", () => {
       sendText: vi.fn(async () => ({ ok: true as const })), hasSession: vi.fn(async () => true), sendKeys: vi.fn(async () => ({ ok: true as const })),
       capturePaneContent: vi.fn(async () => "❯ \n") });
     const settings: Pick<SettingsStore, "resolveOne"> = { resolveOne: () => ({ value: 30, source: "default", defaultValue: 30 }) };
-    const orch = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry: reg, eventBus: bus, tmuxAdapter: tmux, readFile: () => "Read the project instructions.",
+    const orch = new StartupOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry: reg, eventBus: bus, tmuxAdapter: tmux, readFile: () => "Read the project instructions.",
       readinessSettings: settings, sleep: async () => {} });
     const binding: NodeBinding = { id: "b1", nodeId: mintNodeId(seed.nodeId), tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." };
     const input: StartupInput = { ...seed, binding, adapter, isRestore: opts.resume === true,

@@ -4,7 +4,7 @@ import {
   createCompactionStormSource, createPermissionStallSource, createWatchdogDeliveryFailureSource,
 } from "./event-sources.js";
 import { RsiReadOnlyConnection, type RsiFindingSource } from "./finding-builder.js";
-import { OutboxUnsettledSource } from "./outbox-source.js";
+import { OutboxUnsettledSource, type OutboxQuestionsOf } from "./outbox-source.js";
 import { RetentionDisabledGrowthSource } from "./retention-growth-source.js";
 import { ProjectReportSource } from "./stream-report-source.js";
 import { ContextHighWaterSource, ProviderWeeklyWindowSource, RetentionLagSource } from "./usage-sources.js";
@@ -23,6 +23,8 @@ export interface A2bSourceOptions {
   watchdogRetention?: () => { days: number; keepPerJob: number };
   now?: () => Date;
   rowLimit?: number;
+  /** D8's outbox questions over its read-only connection: handed in by the composition root. */
+  outboxQuestionsOf: OutboxQuestionsOf;
 }
 
 /**
@@ -37,7 +39,7 @@ export function createA2bSources(options: A2bSourceOptions): HealthObservationSo
     createCompactionStormSource(deps),
     new ContextHighWaterSource(deps),
     new ProviderWeeklyWindowSource(deps),
-    new OutboxUnsettledSource(deps),
+    new OutboxUnsettledSource(deps, options.outboxQuestionsOf),
     createPermissionStallSource(deps),
     createWatchdogDeliveryFailureSource(deps),
     new ProjectReportSource(deps),

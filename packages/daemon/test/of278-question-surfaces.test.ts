@@ -11,7 +11,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { deriveSeatPosture } from "../src/domain/seat-posture.js";
 import { describeHeld, describeQueuedForSend, formatHeldAge, HELD_NOTICE_AFTER_MS } from "../src/domain/seat-messaging/held-messages.js";
-import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
+import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { SeatQuestionHealthSource } from "../src/domain/seat-question-health.js";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";

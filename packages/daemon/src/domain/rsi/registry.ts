@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import type { HealthObservationSource } from "../health/health-detectors.js";
 import { createA2bSources } from "./a2b-sources.js";
+import type { OutboxQuestionsOf } from "./outbox-source.js";
 import { BOOTSTRAP_FAILURE_DETECTOR, EventClassHealthSource, STARTUP_FAILURE_DETECTOR } from "./event-class-source.js";
 import { OrphanedParkedOwnerJobSource } from "./orphaned-job-source.js";
 import { BudgetedRsiSource, type RsiReadBudgetOptions } from "./read-budget.js";
@@ -31,6 +32,8 @@ export interface RsiSourceContext {
   budget?: RsiReadBudgetOptions;
   /** The sources' wall clock, also the budget wrapper's (review N7). Default: the system clock. */
   now?: () => Date;
+  /** D8's outbox questions over its read-only connection: handed in by the composition root. */
+  outboxQuestionsOf: OutboxQuestionsOf;
 }
 
 /**
@@ -52,7 +55,7 @@ export function createRsiSources(ctx: RsiSourceContext): HealthObservationSource
     new EventClassHealthSource(BOOTSTRAP_FAILURE_DETECTOR, { dbPath: ctx.dbPath, knownFixesPath: anchors, instanceId, now, budget: ctx.budget }),
     new OrphanedParkedOwnerJobSource({ dbPath: ctx.dbPath, knownFixesPath: anchors, instanceId, now, budget: ctx.budget }),
     new SlowOpFileSource({ logPath: ctx.slowOpLogPath ?? join(ctx.openrigHome, "logs", "slow-operations.jsonl"), instanceId, now, lastAliveAt: ctx.slowOpRecorderAliveAt }),
-    ...createA2bSources({ dbPath: ctx.dbPath, instanceId, now, retentionEnabled: ctx.retentionEnabled ?? true, retentionDays: ctx.retentionDays, transitionsRetention: ctx.transitionsRetention, watchdogRetention: ctx.watchdogRetention }),
+    ...createA2bSources({ dbPath: ctx.dbPath, instanceId, now, retentionEnabled: ctx.retentionEnabled ?? true, retentionDays: ctx.retentionDays, transitionsRetention: ctx.transitionsRetention, watchdogRetention: ctx.watchdogRetention, outboxQuestionsOf: ctx.outboxQuestionsOf }),
   ];
   return sources.map((source) => new BudgetedRsiSource(source, { ...ctx.budget, now }));
 }

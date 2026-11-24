@@ -27,6 +27,7 @@ import { forceSessionStatus } from "../../daemon/test/helpers/force-session-stat
 import { forceStartupStatus } from "../../daemon/test/helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../../daemon/src/domain/session-name.js";
 import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-log.js";
+import { testOutboxPorts } from "../../daemon/test/helpers/outbox-ports.js";
 
 afterEach(() => { vi.restoreAllMocks(); process.exitCode = undefined; });
 
@@ -71,7 +72,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
       sendText, sendKeys,
     } as unknown as TmuxAdapter;
     const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-    const restore = new RestoreOrchestrator({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
+    const restore = new RestoreOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
       // These launch adapters must never be reached by read-only reconciliation.
       claudeResume: { resume: () => { throw new Error("no launch"); } } as never,
       codexResume: { resume: () => { throw new Error("no launch"); } } as never, listProcesses,

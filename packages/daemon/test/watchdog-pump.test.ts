@@ -9,7 +9,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { HANDED_TO_PUMP } from "../src/domain/session-transport.js";
 import { OutboxHandler } from "../src/domain/outbox-handler.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
-import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
+import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId, type LastHop, type LastHopResult, type SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { MessageObligations } from "../src/domain/seat-messaging/pump-ports.js";
 import { watchdogDeliveryOutcome, watchdogWakeObligation } from "../src/domain/watchdog-delivery-status.js";

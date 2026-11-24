@@ -25,7 +25,7 @@ import {
 } from "../src/domain/gateway/human-registry.js";
 import { resolveExternal } from "../src/domain/gateway/external-admission.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
-import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { parseSessionName } from "../src/domain/session-name.js";
 import { queueRoutes } from "../src/routes/queue.js";

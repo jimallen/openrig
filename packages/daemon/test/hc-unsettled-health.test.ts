@@ -8,7 +8,8 @@ import { createDaemon } from "../src/startup.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { OutboxHandler, labelForTmuxSend } from "../src/domain/outbox-handler.js";
+import { labelForTmuxSend } from "../src/domain/outbox-handler.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { HcUnsettledHealthSource, outboxHcUnsettledRows } from "../src/domain/hc-unsettled-health.js";
 import type { HcPendingSend } from "../src/adapters/hc-delivery.js";
 

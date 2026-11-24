@@ -26,6 +26,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 // ============================================================================
 // Fixtures
@@ -777,7 +778,7 @@ describe("StartupOrchestrator forkSource integration", () => {
   }
 
   function createOrch(): StartupOrchestrator {
-    return new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+    return new StartupOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db, sessionRegistry, eventBus,
       tmuxAdapter: mockOrchTmux(),
       sleep: async () => {},

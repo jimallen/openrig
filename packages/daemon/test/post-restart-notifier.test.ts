@@ -5,7 +5,7 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import {
   PostRestartNotifier, needsPostRestartPrompt, postRestartDeliveryId, postRestartText, POST_RESTART_SENDER,
   type PostRestartDeps, type PostRestartSendResult,

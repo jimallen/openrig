@@ -35,7 +35,7 @@ import { deriveRestoreAttemptReceipt } from "../src/domain/restore-attempt-recei
 import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projector.js";
-import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { runWorkflowBootSweep } from "../src/domain/workflow-boot-sweep.js";
 import { makeEnsureStuckExceptionItem } from "../src/domain/workflow-exception-escalation.js";

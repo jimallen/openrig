@@ -16,7 +16,7 @@ import { resolveGuardTarget, SeatDeliveryGuard } from "../src/domain/seat-delive
 import { HANDOVER_PACKET_WAIT_MS, SeatHandoverService } from "../src/domain/seat-handover-service.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump, PUMP_PAUSE_RECHECK_MS } from "../src/domain/seat-messaging/message-pump.js";
-import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
+import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId, type LastHopResult, type MessageId, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";

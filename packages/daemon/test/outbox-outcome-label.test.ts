@@ -11,7 +11,8 @@ import { outboxOutcomeLabelSchema } from "../src/db/migrations/117_outbox_outcom
 import { EventBus } from "../src/domain/event-bus.js";
 import { LOCAL_HUMAN_INBOX_ADDRESS } from "../src/domain/gateway/destination-resolver.js";
 import { QueueRepository, type QueueNudgeTransport } from "../src/domain/queue-repository.js";
-import { OutboxHandler, WAKE_INTENT_PREFIX, labelForTmuxSend } from "../src/domain/outbox-handler.js";
+import { WAKE_INTENT_PREFIX, labelForTmuxSend } from "../src/domain/outbox-handler.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";

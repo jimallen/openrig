@@ -9,7 +9,7 @@ import { createDb } from "../../daemon/src/db/connection.js";
 import { migrate } from "../../daemon/src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../../daemon/src/db/all-migrations.js";
 import { EventBus } from "../../daemon/src/domain/event-bus.js";
-import { OutboxHandler } from "../../daemon/src/domain/outbox-handler.js";
+import { OutboxHandler } from "../../daemon/src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../../daemon/src/domain/queue-repository.js";
 import { WorkflowRuntime } from "../../daemon/src/domain/workflow-runtime.js";
 import { NO_CREDENTIAL_FILES } from "../../daemon/test/helpers/credential-files.js";

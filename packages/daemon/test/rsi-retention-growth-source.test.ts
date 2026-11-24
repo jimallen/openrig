@@ -7,6 +7,7 @@ import Database from "better-sqlite3";
 import { join } from "node:path";
 import { runQueueRetentionSweep } from "../src/domain/queue-retention.js";
 import { INSTANCE, NOW, cleanupFixtures, fixture, hoursAgo, iso, span } from "./rsi-a2b-fixture.js";
+import { testOutboxQuestionsOf } from "./helpers/outbox-ports.js";
 
 afterEach(cleanupFixtures);
 
@@ -156,7 +157,7 @@ describe("D15 retention-disabled growth (OF-81)", () => {
       f.db.transaction(() => { for (let i = 0; i < n; i++) stmt.run(new Date(hoursAgo(days(20)).getTime() - i * 1000).toISOString()); })();
     };
     const run = (f: Fixture, retentionEnabled: boolean) => new HealthProjectionService(
-      createRsiSources({ dbPath: f.dbPath, openrigHome: f.dir, retentionEnabled, now: () => NOW }),
+      createRsiSources({ outboxQuestionsOf: testOutboxQuestionsOf, dbPath: f.dbPath, openrigHome: f.dir, retentionEnabled, now: () => NOW }),
     ).records().filter((r) => r.detector === RSI_RETENTION_DISABLED_GROWTH);
 
     const at = fixture();

@@ -21,7 +21,7 @@ import { MissionControlActionLog } from "../src/domain/mission-control/mission-c
 import { MissionControlAuditBrowse } from "../src/domain/mission-control/audit-browse.js";
 import { createPermissionStallSource } from "../src/domain/rsi/event-sources.js";
 import { HealthProjectionService } from "../src/domain/health/health-detectors.js";
-import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { createCompactionStormSource } from "../src/domain/rsi/event-sources.js";
 import { OutboxUnsettledSource } from "../src/domain/rsi/outbox-source.js";
 import { namedRows, nameRowsThrottled, resetNamedRowThrottle } from "../src/domain/named-rows.js";
@@ -30,6 +30,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { testOutboxQuestionsOf } from "./helpers/outbox-ports.js";
 
 const NOT_JSON = "{not json";
 const A = "a@rig";
@@ -502,7 +503,7 @@ describe("RSI cross-check and outbox detector", () => {
     f.outbox({ state: "pending", hoursAgo: 32 });
     f.db.prepare("UPDATE outbox_entries SET tags = ? WHERE rowid IN (?, ?)").run(NOT_JSON, a, b);
     const ids = (f.db.prepare("SELECT outbox_id FROM outbox_entries WHERE rowid IN (?, ?) ORDER BY rowid").all(a, b) as Array<{ outbox_id: string }>).map((r) => r.outbox_id);
-    const service = new HealthProjectionService([new OutboxUnsettledSource(f.deps())]);
+    const service = new HealthProjectionService([new OutboxUnsettledSource(f.deps(), testOutboxQuestionsOf)]);
     service.records();
 
     const [coverage] = service.coverage();
@@ -516,7 +517,7 @@ describe("RSI cross-check and outbox detector", () => {
     const retired = f.outbox({ state: "pending", hoursAgo: 31, retiredAt: "2031-03-01T00:00:00.000Z" });
     f.db.prepare("UPDATE outbox_entries SET tags = ? WHERE rowid IN (?, ?)").run(NOT_JSON, live, retired);
     const retiredId = (f.db.prepare("SELECT outbox_id FROM outbox_entries WHERE rowid = ?").get(retired) as { outbox_id: string }).outbox_id;
-    const service = new HealthProjectionService([new OutboxUnsettledSource(f.deps())]);
+    const service = new HealthProjectionService([new OutboxUnsettledSource(f.deps(), testOutboxQuestionsOf)]);
     service.records();
 
     const [coverage] = service.coverage();
@@ -528,7 +529,7 @@ describe("RSI cross-check and outbox detector", () => {
   it("outbox unsettled: control, nothing damaged, no note", () => {
     const f = fixture();
     f.outbox({ state: "pending", hoursAgo: 30 });
-    const service = new HealthProjectionService([new OutboxUnsettledSource(f.deps())]);
+    const service = new HealthProjectionService([new OutboxUnsettledSource(f.deps(), testOutboxQuestionsOf)]);
     service.records();
 
     expect(service.coverage()[0]).not.toHaveProperty("note");

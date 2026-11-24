@@ -11,7 +11,7 @@ import { promptMarkers, spooledNote, type SeatMarker } from "../src/adapters/sea
 import { handoverTextId, startupTextId } from "../src/domain/seat-messaging/long-message.js";
 import type { NativeEligibility, NativeEndpointRow } from "../src/domain/claude-native-inbox.js";
 import { CLAUDE_SOCKET_REPEAT_WINDOW_MS } from "../src/domain/seat-messaging/claude-last-hop.js";
-import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
+import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { RESEND_LABEL_GATE_VERSION } from "../src/adapters/hook-gate-version.js";
 import { PREVIOUS_OCCUPANT_LABEL } from "../src/domain/seat-messaging/message-label.js";
 import { messageId, type SeatMessage } from "../src/domain/seat-messaging/ports.js";

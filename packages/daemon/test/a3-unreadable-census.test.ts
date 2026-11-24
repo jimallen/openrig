@@ -20,7 +20,8 @@ import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.j
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { recoverGraphOperation, reviseGraph } from "../src/domain/workflow-reconciliation.js";
 import { UnreadableRowError } from "../src/domain/unreadable-row.js";
-import { OutboxHandler, OutboxHandlerError } from "../src/domain/outbox-handler.js";
+import { OutboxHandlerError } from "../src/domain/outbox-handler.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { newestUsableSnapshotCopy, seatStartupForRestore } from "../src/domain/own-startup-replay.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
 import { jsonBodyErrorHandler } from "../src/middleware/json-body-error.js";

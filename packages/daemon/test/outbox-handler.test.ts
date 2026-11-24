@@ -3,7 +3,8 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
-import { OUTBOX_ORIGIN_MANUAL_RECORD_TAG, OutboxHandler } from "../src/domain/outbox-handler.js";
+import { OUTBOX_ORIGIN_MANUAL_RECORD_TAG } from "../src/domain/outbox-handler.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 
 describe("OutboxHandler", () => {
   let db: Database.Database;

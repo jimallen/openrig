@@ -9,7 +9,8 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport, type HcSeatDelivery, type SendResult } from "../src/domain/session-transport.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { OutboxHandler, labelForTmuxSend } from "../src/domain/outbox-handler.js";
+import { labelForTmuxSend } from "../src/domain/outbox-handler.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import type { HcDeliveryOutcome, HcPendingSend } from "../src/adapters/hc-delivery.js";
@@ -23,6 +24,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 const SEAT = "dev-impl@my-rig";
 const PENDING: HcPendingSend = { version: 1, seat: SEAT, address: "t4", token: null, sendStartedAtMs: 4_100_000_000_000, preTurn: 3, preStatus: "idle", preReported: true, commandLed: false, preScreen: null, pasteEchoes: false };
@@ -81,7 +83,7 @@ describe("SessionTransport.send to an hc seat", () => {
   afterEach(() => db.close());
 
   const bindAs = (attachmentType: "hc" | "tmux") => sessionRegistry.updateBinding(mintNodeId(nodeId), { attachmentType, tmuxSession: SEAT });
-  const transport = (tmux: TmuxAdapter, hc?: HcSeatDelivery) => new SessionTransport({ host: fixedHostEnvironment(),
+  const transport = (tmux: TmuxAdapter, hc?: HcSeatDelivery) => new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
     db, rigRepo, sessionRegistry, tmuxAdapter: tmux, agentActivityStore, eventBus,
     sleep: async (ms) => { sleeps.push(ms); },
     ...(hc ? { hcDelivery: hc } : {}),
@@ -180,7 +182,7 @@ describe("SessionTransport.send to an hc seat", () => {
       bindAs("hc");
       const hc = hcDelivery(delivered());
       const observer = new CaptureObserver();
-      const t = new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux().tmux, agentActivityStore, eventBus, sleep: async () => {}, hcDelivery: hc, captureObserver: observer });
+      const t = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux().tmux, agentActivityStore, eventBus, sleep: async () => {}, hcDelivery: hc, captureObserver: observer });
       await t.send(SEAT, "hello", { verify: true, deliveryId: "wake-7" });
       const seen: Observation[] = [];
       while (observer.stats().queued > 0) await observer.drain((batch) => { seen.push(...batch); });

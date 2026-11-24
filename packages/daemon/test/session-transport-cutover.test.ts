@@ -10,6 +10,7 @@ import { getNodeInventory } from "../src/domain/node-inventory.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 // Exercise the real adapter classifier over a delayed, inert tmux reply.
 // Send deliberately omits the optional delivery guard to test the shared writer too.
@@ -31,7 +32,7 @@ describe.each(["capture", "send"] as const)("%s absence observation", verb => {
         const pendingProbe = new Promise<void>(resolve => { release = resolve; });
         let now = start + 100;
         let started = false;
-        const transport = new SessionTransport({ host: fixedHostEnvironment(),
+        const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
           db, rigRepo: new RigRepository(db), sessionRegistry: new SessionRegistry(db), now: () => new Date(now),
           tmuxAdapter: new TmuxAdapter(async () => {
             started = true;

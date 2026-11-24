@@ -539,6 +539,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const daemonSettings = openSettingsStore();
   const queueRepoInstance = new QueueRepository(db, eventBus, {
     settings: daemonSettings,
+    pumpedNudgesReaderOf: (ownDb) => new OutboxHandler(ownDb),
     validateRig: topologyValidateRig,
     destinationAdvisory: topologyDestinationAdvisory,
     // OPR.0.4.6.WF3 FR-6 — the frontier close-path guard's predicate,
@@ -1447,7 +1448,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // sweep's own retention resolution (index.ts).
   const { createRsiSources } = await import("./domain/rsi/registry.js");
   const { RETENTION_DEFAULTS } = await import("./domain/queue-retention.js");
-  const rsiTelemetrySources = createRsiSources({ dbPath, openrigHome: OPENRIG_HOME, slowOpLogPath,
+  const rsiTelemetrySources = createRsiSources({ dbPath, openrigHome: OPENRIG_HOME, slowOpLogPath, outboxQuestionsOf: (db) => new OutboxHandler(db),
     slowOpRecorderAliveAt: slowOpRecorder?.lastAliveAt ? () => slowOpRecorder.lastAliveAt!() : undefined,
     retentionEnabled: healthSettingsStore.resolveOne("retention.enabled").value === true,
     retentionDays: () => { const v = healthSettingsStore.resolveOne("retention.usage_samples_days").value; return typeof v === "number" ? v : RETENTION_DEFAULTS.usageSamplesRetentionDays; },
