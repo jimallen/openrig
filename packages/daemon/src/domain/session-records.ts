@@ -15,7 +15,7 @@ import type { SessionNameMatch } from "./session-name-matches.js";
 import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
 import type { LogicalId } from "./logical-id.js";
-import type { LatestLiveSession, LatestNodeSession, StatusTransitionResult } from "./session-registry.js";
+import type { LatestLiveSession, LatestNodeSession, OccupantKind, OccupantTenure, StatusTransitionResult } from "./session-registry.js";
 import type { Binding, BindingFields, Session } from "./types.js";
 
 /** The seat that owns a tmux session name, with the rig it sits in. A rig name is not unique, so "the same rig" is decided on `rig_id`. */
@@ -32,6 +32,13 @@ export interface OwnerLookup {
   ignoreArchived?: boolean;
   excludeNodeIds?: readonly string[];
   countReleased?: boolean;
+}
+
+/** What a mint may carry beyond the seat and the kind. */
+export interface MintTenureOptions {
+  nativeSessionIdAtBoot?: string | null;
+  reservedGeneration?: string | null;
+  continuesConversation?: boolean;
 }
 
 export interface SessionRecords {
@@ -81,6 +88,18 @@ export interface SessionRecords {
   conversationCodeModeOf(conversationId: string, launchingSession?: string | null): boolean;
   /** Record on a session row the mode its conversation runs in (null when off). Best effort: a database without the column keeps the row as it is. */
   recordCodeMode(session: string, codeMode: boolean): void;
+  /** The seat's CURRENT occupant tenure: the highest generation ordinal it has minted; null for a seat with none. */
+  currentTenureOf(seat: NodeId): OccupantTenure | null;
+  /** True only when this exact generation is registered on this exact seat (current or not). Throws on a ledger fault, so a caller keeps its distinct
+   *  resolver-error answer. */
+  generationRegisteredOn(seat: NodeId, generation: string): boolean;
+  /** Mint the seat's next occupant tenure. A boot whose native session id the seat already recorded CONTINUES that tenure (the existing one is returned, no
+   *  new generation). Otherwise the next ordinal (highest + 1) is written with `reservedGeneration` or a fresh one; a launch that resumed its predecessor's
+   *  conversation (`continuesConversation`) records that conversation. A write that is its own atomic step (a savepoint under a caller's transaction, so a
+   *  caller's rollback undoes it): a fault between the two statements leaves no partial row. Throws on a ledger fault. */
+  mintTenure(seat: NodeId, kind: OccupantKind, opts?: MintTenureOptions): OccupantTenure;
+  /** The generation of the tenure current on the seat that backs a session NAME; null when UNKNOWN (no session row, no seat, no tenure, no ledger). Never throws. */
+  currentGenerationOfSessionName(sessionName: string): string | null;
   /** TRANSITIONAL: whether `handle` is the connection this port reads and writes on. Deleted at U12d with its census. */
   sharesConnectionWith(handle: object): boolean;
 }
@@ -117,5 +136,9 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   sessionCodeModeOf: () => { throw new SessionRecordsUnavailableError("sessionCodeModeOf"); },
   conversationCodeModeOf: () => { throw new SessionRecordsUnavailableError("conversationCodeModeOf"); },
   recordCodeMode: () => { throw new SessionRecordsUnavailableError("recordCodeMode"); },
+  currentTenureOf: () => { throw new SessionRecordsUnavailableError("currentTenureOf"); },
+  generationRegisteredOn: () => { throw new SessionRecordsUnavailableError("generationRegisteredOn"); },
+  mintTenure: () => { throw new SessionRecordsUnavailableError("mintTenure"); },
+  currentGenerationOfSessionName: () => { throw new SessionRecordsUnavailableError("currentGenerationOfSessionName"); },
   sharesConnectionWith: () => true,
 };

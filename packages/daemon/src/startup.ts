@@ -554,7 +554,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     workflowFrontierPredicate: createWorkflowFrontierPredicate(workflowInstancesStore),
     // GHOST-STAGE (h): resolve the source seat's atom-B generation for the handoff-nudge Sent: line
     // (same injected-predicate layering — the queue never imports the session domain).
-    resolveOccupantGeneration: (sessionName) => sessionRegistry.currentOccupantGenerationForSession(sessionName),
+    resolveOccupantGeneration: (sessionName) => sessionRecords.currentGenerationOfSessionName(sessionName),
   });
   // W1 (transactional closure): ONE OutboxHandler shared between the deps slot
   // (sender-side audit surface) and the queue repo's durable wake-intent
@@ -584,7 +584,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     db,
     undefined, // now (default clock)
     // GHOST-STAGE (e/Class-B): stamp the arming occupant's generation so a swap can drop its armed jobs.
-    (sessionName) => sessionRegistry.currentOccupantGenerationForSession(sessionName),
+    (sessionName) => sessionRecords.currentGenerationOfSessionName(sessionName),
   );
   queueRepoInstance.attachWatchdogJobsRepository(watchdogJobsRepoInstance);
   const watchdogAutoRegistration = new WatchdogAutoRegistration({
@@ -1426,7 +1426,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     codexHome: configuredCodexHome,
     // GHOST-STAGE (c-id): reject context readings from before the live occupant booted (prior
     // generation) so a frozen pre-handover sample can't drive the threshold. null = UNKNOWN (inert).
-    resolveOccupantBootAt: (nodeId) => sessionRegistry.currentOccupantTenure(nodeId)?.bootAt ?? null,
+    resolveOccupantBootAt: (nodeId) => sessionRecords.currentTenureOf(nodeId)?.bootAt ?? null,
   });
   // workspaces-pocg.9 U6a: the usage series port, one adapter for the detectors, the provider windows, the context monitor and (in server.ts) the telemetry reads.
   const usageSamples = new SqliteUsageSamples(db);
@@ -1586,9 +1586,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const agentActivityStore = new AgentActivityStore({
     db,
     eventBus,
-    resolveOccupantGeneration: (nodeId) => sessionRegistry.currentOccupantTenure(nodeId)?.generationUuid ?? null,
+    resolveOccupantGeneration: (nodeId) => sessionRecords.currentTenureOf(nodeId)?.generationUuid ?? null,
     isRegisteredOccupantGeneration: (nodeId, generation) =>
-      sessionRegistry.isOccupantGenerationRegistered(nodeId, generation),
+      sessionRecords.generationRegisteredOn(nodeId, generation),
     heldMessages: (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()),
     // OF-286: the model-error flag a Pi or OMP seat's runner publishes (its sidecar), for the `rig ps` marker. Each runtime reads its own state root.
     modelErrorLoop: (sessionName, runtime) => (runtime === "omp" ? ompAdapter : piAdapter).modelErrorLoop(sessionName),
@@ -1634,7 +1634,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatStructuralActivityService.attachCodexLimitBanner((sessionName, banner, observedAt) => {
       recordCodexLimitBanner({
         store: agentActivityStore,
-        resolveGeneration: (s) => sessionRegistry.currentOccupantGenerationForSession(s),
+        resolveGeneration: (s) => sessionRecords.currentGenerationOfSessionName(s),
         sessionName,
         banner,
         now: () => observedAt,
@@ -1732,7 +1732,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     processStartedAt: processStart,
     fallbackExecPath: () => claudeOnPath(),
     runningVersion: transcriptRunningVersion,
-    liveGeneration: (nodeId) => sessionRegistry.currentOccupantTenure(nodeId)?.generationUuid ?? null,
+    liveGeneration: (nodeId) => sessionRecords.currentTenureOf(nodeId)?.generationUuid ?? null,
   });
   const deps: AppDeps = {
     hostEnvironment,
@@ -2578,13 +2578,13 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       send: (sessionName, text, opts) => sessionTransport.send(sessionName, text, opts),
       outbox: outboxHandlerInstance,
       handOff: () => tmuxAdapter.messageHandOff ?? null,
-      occupantGenerationOf: (s) => sessionRegistry.currentOccupantGenerationForSession(s),
+      occupantGenerationOf: (s) => sessionRecords.currentGenerationOfSessionName(s),
       log: (line) => console.warn(line),
       timing: opts?.postRestartTiming,
     });
     messageObligations.register("post-restart-", postRestart.notifier.whyNoLongerWanted);
     messageObligations.register("guard-watchdog-", watchdogWakeObligation({
-      outbox: outboxHandlerInstance, liveGenerationOf: (s) => sessionRegistry.currentOccupantGenerationForSession(s),
+      outbox: outboxHandlerInstance, liveGenerationOf: (s) => sessionRecords.currentGenerationOfSessionName(s),
       targetGenerationOf: (jobId) => watchdogJobsRepoInstance.getById(jobId)?.targetGeneration ?? null,
     }));
     // Native comms step 3: the deadline sweeper (§8.1 R3). It reads the database, so rows a restart left `sending` are
@@ -2658,7 +2658,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           const previous = outboxHandlerInstance.getById(deliveryId);
           const payload = previous?.guardBinding ? previous.body : formatWatchdogDeliveryMessage(source, message);
           const result = await sessionTransport.send(targetSession, payload,
-            { deliveryId, actorSession: "watchdog@system", auditPointer: source.jobId, freezeBody: true, occupantGeneration: sessionRegistry.currentOccupantGenerationForSession(targetSession) });
+            { deliveryId, actorSession: "watchdog@system", auditPointer: source.jobId, freezeBody: true, occupantGeneration: sessionRecords.currentGenerationOfSessionName(targetSession) });
           return watchdogDeliveryOutcome(result, continuityActionCompleted);
         } catch (err) {
           return {
@@ -2672,7 +2672,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       // occupant_tenures) so a generation-bound wake is refused once the target has handed over.
       // UNKNOWN (null) fails open → deliver. A drop of this line disables the gate silently (gen-bound
       // wakes would fire at the successor) — pinned in watchdog-target-gen-wiring.test.ts.
-      resolveTargetGeneration: (s) => sessionRegistry.currentOccupantGenerationForSession(s),
+      resolveTargetGeneration: (s) => sessionRecords.currentGenerationOfSessionName(s),
       resolvePreDeliveryTerminalReason: ({ jobId }) =>
         queueRepoInstance.resolveWatchdogPreDeliveryTerminalReason(jobId),
       resolveQueueWait: (input) => queueRepoInstance.evaluateWaitReminder(input),
@@ -2766,7 +2766,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
                 .list({ destinationSession, state: ["pending", "in-progress", "blocked"], limit: 500 })
                 .map((r) => r.qitemId),
           },
-          occupantGeneration: (sessionName) => sessionRegistry.currentOccupantGenerationForSession(sessionName),
+          occupantGeneration: (sessionName) => sessionRecords.currentGenerationOfSessionName(sessionName),
         }),
         // OPR.0.5.6.1 AM-F1 — the delivery engine's two timing legs on THIS
         // substrate. The gateway dispatch binds late (the subsystem is built
@@ -2929,7 +2929,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           `).all() as Array<{ nodeId: NodeId; rigId: RigId; rigName: string; runtime: string | null; pinnedModel: string; sessionName: SessionName | null }>;
           return rows
             .filter((row): row is typeof row & { sessionName: SessionName } => row.sessionName !== null)
-            .map((row) => ({ ...row, generation: sessionRegistry.currentOccupantGenerationForSession(row.sessionName) }));
+            .map((row) => ({ ...row, generation: sessionRecords.currentGenerationOfSessionName(row.sessionName) }));
         },
         // D-a / OPR.0.5.9.13 — the CURRENT GENERATION's record through the canonical binding and
         // verified pane identity, never a name, registry token, or transcript recency lookup. A
@@ -2948,7 +2948,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
             return model ? { ok: true as const, model } : { ok: false as const, reason: `no model signal in the bounded read of ${rollout}` };
           }
           if (seat.runtime === "claude-code") {
-            const tenure = sessionRegistry.currentOccupantTenure(seat.nodeId);
+            const tenure = sessionRecords.currentTenureOf(seat.nodeId);
             const sidecar = contextUsageStore.readSidecar(seat.sessionName);
             const binding = sessionRegistry.getBindingForNode(seat.nodeId);
             const selection = await resolveIdentityVerifiedClaudeRecord({
@@ -3076,7 +3076,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         // gate is inert (never compares a stale generation as if live).
         {
           resolveOccupantGeneration: (sessionName) =>
-            sessionRegistry.currentOccupantGenerationForSession(sessionName),
+            sessionRecords.currentGenerationOfSessionName(sessionName),
           stageStore: new SqliteCompactionStageStore(db),
           onPostRestoreComplete: (receipt) => {
             recordManagedWidthReceipt(

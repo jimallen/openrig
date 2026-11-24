@@ -1631,7 +1631,7 @@ export class SeatLifecycleService {
     const supersededSessionIds = (this.db.prepare(
       "SELECT id FROM sessions WHERE node_id = ? AND status NOT IN ('superseded', 'exited')",
     ).all(node.id) as Array<{ id: string }>).map((row) => row.id);
-    const retiringTenure = this.sessionRegistry.currentOccupantTenure(node.id);
+    const retiringTenure = this.sessionRecords.currentTenureOf(node.id);
     const retiringGeneration = retiringTenure?.generationUuid ?? null;
 
     let canonicalProbe = await this.probeLiveness(
@@ -1768,7 +1768,7 @@ export class SeatLifecycleService {
       // The launcher's own refusal about the folder keeps its code (it was checked before the stop, so this is the backstop).
       return { ok: false, ...withHandOver, code: launch.code === "seat_cwd_unusable" ? "seat_cwd_unusable" : "launch_failed", message: launch.message };
     }
-    const observedGeneration = this.sessionRegistry.currentOccupantTenure(node.id)?.generationUuid ?? null;
+    const observedGeneration = this.sessionRecords.currentTenureOf(node.id)?.generationUuid ?? null;
     const generation = observedGeneration && observedGeneration !== retiringGeneration
       ? observedGeneration
       : null;

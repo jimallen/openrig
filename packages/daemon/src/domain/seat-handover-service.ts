@@ -500,7 +500,7 @@ export class SeatHandoverService {
     const replacementWarnings = judged?.warnings ?? [];
 
     const capturedContext = await this.captureDepartingContext(latestSession.session_name);
-    const predecessorGeneration = this.sessionRegistry.currentOccupantTenure(node.id)?.generationUuid;
+    const predecessorGeneration = this.sessionRecords.currentTenureOf(node.id)?.generationUuid;
 
     // 1b. B16 — resolve the predecessor's from-record recap NOW, before the successor exists: the
     // claude sidecar is keyed by SESSION NAME and the cutover reuses the canonical name, so once the
@@ -1257,7 +1257,7 @@ export class SeatHandoverService {
       // successor's tenure below — after that mint the node's "current" generation IS the successor's
       // (the name is reused), so this is the only point the retiree's generation is resolvable.
       const retiringGeneration =
-        this.sessionRegistry.currentOccupantGenerationForSession(input.latestSession.session_name) ?? undefined;
+        this.sessionRecords.currentGenerationOfSessionName(input.latestSession.session_name) ?? undefined;
       // atom-B: a seat handover mints a HANDOVER-kind occupant generation (not the default 'adopt').
       // OF-155 review: a successor OpenRig launched (fresh, fork, rebuild: respawned into the seat's pane) is OpenRig's,
       // so it is recorded 'launched'; only a discovered successor, a session the person started, is 'claimed'.
@@ -1275,7 +1275,7 @@ export class SeatHandoverService {
       // The store is best-effort, so observation persistence can never make an
       // otherwise successful handover fail.
       if (input.appliedLaunch) {
-        const successorGeneration = this.sessionRegistry.currentOccupantTenure(input.node.id)?.generationUuid;
+        const successorGeneration = this.sessionRecords.currentTenureOf(input.node.id)?.generationUuid;
         if (successorGeneration) {
           this.appliedLaunchObservations.recordGeneration(successorGeneration, input.appliedLaunch);
         }

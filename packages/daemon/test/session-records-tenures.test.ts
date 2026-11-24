@@ -1,0 +1,252 @@
+// workspaces-pocg.9.7 U12c-3: the occupant tenures behind the Session aggregate's port. A tenure is one occupant generation of a seat; the ledger is append-only,
+// the CURRENT tenure is the highest ordinal, a boot of a native session the seat already recorded CONTINUES its tenure, and a launch that resumed its predecessor's
+// conversation records that conversation. Each row pins the EXPECTED answer; the parity rows run SessionRegistry's copy (TRANSITIONAL until U12c-6) on a second seat
+// of the same database and compare the WHOLE tenure object (id and boot time aside), so a one-sided change to either copy fails exactly one assertion.
+import { afterEach, describe, expect, it } from "vitest";
+import type Database from "better-sqlite3";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { createFullTestDb } from "./helpers/test-app.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
+import { SessionRegistry, type OccupantTenure } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import type { NodeId } from "../src/domain/node-id.js";
+
+const open: Database.Database[] = [];
+afterEach(() => { while (open.length) open.pop()!.close(); });
+
+function world(db: Database.Database) {
+  open.push(db);
+  const rigRepo = new RigRepository(db);
+  const rig = rigRepo.createRig("rig-t").id;
+  const a = rigRepo.addNode(rig, mintLogicalId("a")).id;
+  const b = rigRepo.addNode(rig, mintLogicalId("b")).id;
+  const c = rigRepo.addNode(rig, mintLogicalId("c")).id;
+  const registry = new SessionRegistry(db);
+  return { db, a, b, c, registry, records: new SqliteSessionRecords(db, registry) };
+}
+type World = ReturnType<typeof world>;
+
+const count = (w: World, seat: NodeId): number => (w.db.prepare("SELECT COUNT(*) AS n FROM occupant_tenures WHERE node_id = ?").get(seat) as { n: number }).n;
+/** A tenure with the two fields a run cannot predict (row id, boot time) taken out. */
+const shape = (t: OccupantTenure): Omit<OccupantTenure, "id" | "bootAt" | "nodeId"> => {
+  const { id: _id, bootAt: _bootAt, nodeId: _nodeId, ...rest } = t;
+  return rest;
+};
+const unprefix = (v: unknown): unknown => (typeof v === "string" ? v.replace(/^r-/, "") : v);
+const unprefixed = (t: ReturnType<typeof shape>): ReturnType<typeof shape> => ({ ...t, generationUuid: String(unprefix(t.generationUuid)), conversationUuid: String(unprefix(t.conversationUuid)) });
+const addSession = (w: World, id: string, seat: NodeId, name: string): void => {
+  w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES (?, ?, ?, 'running', '2020-01-01 00:00:01')").run(id, seat, name);
+};
+
+describe("mintTenure", () => {
+  it("the first mint is ordinal 1 of the seat, carries the reserved generation, kind and native id, and is its own conversation", () => {
+    const w = world(createFullTestDb());
+    const t = w.records.mintTenure(w.a, "initial", { reservedGeneration: "gen-1", nativeSessionIdAtBoot: "native-1" });
+    expect(t).toMatchObject({ nodeId: w.a, generationOrdinal: 1, generationUuid: "gen-1", kind: "initial", nativeSessionIdAtBoot: "native-1", conversationUuid: "gen-1" });
+    expect(t.id).toBeTruthy();
+    expect(t.bootAt).toBeTruthy();
+  });
+
+  it("with no reserved generation a fresh uuid is minted, and two mints never share one", () => {
+    const w = world(createFullTestDb());
+    const t1 = w.records.mintTenure(w.a, "handover");
+    const t2 = w.records.mintTenure(w.a, "handover");
+    expect(t1.generationUuid).toMatch(/^[0-9a-f-]{36}$/);
+    expect(t2.generationUuid).not.toBe(t1.generationUuid);
+    expect(t1.nativeSessionIdAtBoot).toBeNull();
+  });
+
+  it("each mint takes the seat's highest ordinal + 1, and another seat's ledger does not count", () => {
+    const w = world(createFullTestDb());
+    w.records.mintTenure(w.b, "initial");
+    w.records.mintTenure(w.b, "initial");
+    expect(w.records.mintTenure(w.a, "initial").generationOrdinal).toBe(1);
+    expect(w.records.mintTenure(w.a, "adopt").generationOrdinal).toBe(2);
+    expect(w.records.mintTenure(w.a, "fresh").generationOrdinal).toBe(3);
+    expect(count(w, w.a)).toBe(3);
+  });
+
+  it("a boot of a native session the seat already recorded continues that tenure: the existing row, no new generation", () => {
+    const w = world(createFullTestDb());
+    const first = w.records.mintTenure(w.a, "initial", { nativeSessionIdAtBoot: "n-1", reservedGeneration: "g-1" });
+    w.records.mintTenure(w.a, "initial", { nativeSessionIdAtBoot: "n-2", reservedGeneration: "g-2" });
+    const again = w.records.mintTenure(w.a, "handover", { nativeSessionIdAtBoot: "n-1", reservedGeneration: "g-ignored" });
+    expect(again).toEqual(first);
+    expect(count(w, w.a)).toBe(2);
+  });
+
+  it("a native id recorded on ANOTHER seat is not a continuation, and an empty native id is never one", () => {
+    const w = world(createFullTestDb());
+    w.records.mintTenure(w.b, "initial", { nativeSessionIdAtBoot: "n-1" });
+    expect(w.records.mintTenure(w.a, "initial", { nativeSessionIdAtBoot: "n-1" }).generationOrdinal).toBe(1);
+    w.records.mintTenure(w.a, "initial", { nativeSessionIdAtBoot: "" });
+    w.records.mintTenure(w.a, "initial", { nativeSessionIdAtBoot: "" });
+    expect(count(w, w.a)).toBe(3);
+  });
+
+  it("a launch that resumed its predecessor's conversation records it, however far back the conversation began", () => {
+    const w = world(createFullTestDb());
+    const t1 = w.records.mintTenure(w.a, "initial", { reservedGeneration: "g-1" });
+    const t2 = w.records.mintTenure(w.a, "handover", { reservedGeneration: "g-2", continuesConversation: true });
+    const t3 = w.records.mintTenure(w.a, "handover", { reservedGeneration: "g-3", continuesConversation: true });
+    expect(t1.conversationUuid).toBe("g-1");
+    expect(t2.conversationUuid).toBe("g-1");
+    expect(t3.conversationUuid).toBe("g-1");
+    expect(w.db.prepare("SELECT conversation_uuid AS c FROM occupant_tenures WHERE generation_uuid = 'g-1'").get()).toEqual({ c: null });
+  });
+
+  it("a continuing launch takes its PREDECESSOR's conversation, not the first one: initial, fresh (own conversation), then a resume", () => {
+    const w = world(createFullTestDb());
+    w.records.mintTenure(w.a, "initial", { reservedGeneration: "g-1" });
+    w.records.mintTenure(w.a, "fresh", { reservedGeneration: "g-2" });
+    const t3 = w.records.mintTenure(w.a, "handover", { reservedGeneration: "g-3", continuesConversation: true });
+    expect(t3.conversationUuid).toBe("g-2");
+    expect(w.db.prepare("SELECT conversation_uuid AS c FROM occupant_tenures WHERE generation_uuid = 'g-3'").get()).toEqual({ c: "g-2" });
+  });
+
+  it("a launch that does not continue starts its own conversation and stores none", () => {
+    const w = world(createFullTestDb());
+    w.records.mintTenure(w.a, "initial", { reservedGeneration: "g-1" });
+    const t2 = w.records.mintTenure(w.a, "fresh", { reservedGeneration: "g-2" });
+    expect(t2.conversationUuid).toBe("g-2");
+    expect(w.db.prepare("SELECT conversation_uuid AS c FROM occupant_tenures WHERE generation_uuid = 'g-2'").get()).toEqual({ c: null });
+  });
+
+  it("a database before migration 125 keeps every tenure its own conversation, whatever the launch asked", () => {
+    const db = createDb();
+    migrate(db, ALL_MIGRATIONS.filter((m) => m.name < "125"));
+    const w = world(db);
+    w.records.mintTenure(w.a, "initial", { reservedGeneration: "g-1" });
+    const t2 = w.records.mintTenure(w.a, "handover", { reservedGeneration: "g-2", continuesConversation: true });
+    expect(t2.conversationUuid).toBe("g-2");
+  });
+
+  it("is atomic: a fault between the insert and the conversation update leaves no row", () => {
+    const w = world(createFullTestDb());
+    w.records.mintTenure(w.a, "initial", { reservedGeneration: "g-1" });
+    w.db.exec("CREATE TRIGGER no_conversation BEFORE UPDATE OF conversation_uuid ON occupant_tenures BEGIN SELECT RAISE(ABORT, 'fault'); END;");
+    expect(() => w.records.mintTenure(w.a, "handover", { reservedGeneration: "g-2", continuesConversation: true })).toThrow(/fault/);
+    expect(count(w, w.a)).toBe(1);
+    expect(w.records.currentTenureOf(w.a)?.generationUuid).toBe("g-1");
+  });
+
+  it("composes: inside a caller's transaction it is a savepoint, so the caller's rollback undoes the mint", () => {
+    const w = world(createFullTestDb());
+    w.records.mintTenure(w.a, "initial", { reservedGeneration: "g-1" });
+    const outer = w.db.transaction(() => {
+      w.records.mintTenure(w.a, "handover", { reservedGeneration: "g-2" });
+      expect(count(w, w.a)).toBe(2);
+      throw new Error("outer rollback");
+    });
+    expect(() => outer()).toThrow(/outer rollback/);
+    expect(count(w, w.a)).toBe(1);
+    w.db.transaction(() => { w.records.mintTenure(w.a, "handover", { reservedGeneration: "g-3" }); })();
+    expect(w.records.currentTenureOf(w.a)?.generationUuid).toBe("g-3");
+  });
+});
+
+describe("currentTenureOf", () => {
+  it("is the seat's HIGHEST ordinal, not its newest row, and null for a seat with none", () => {
+    const w = world(createFullTestDb());
+    const ins = (id: string, ordinal: number, gen: string): void => {
+      w.db.prepare("INSERT INTO occupant_tenures (id, node_id, generation_ordinal, generation_uuid, kind) VALUES (?, ?, ?, ?, 'initial')").run(id, w.a, ordinal, gen);
+    };
+    ins("t5", 5, "g-5");
+    ins("t4", 4, "g-4"); // inserted later, ordinal lower
+    expect(w.records.currentTenureOf(w.a)?.generationUuid).toBe("g-5");
+    expect(w.records.currentTenureOf(w.b)).toBeNull();
+  });
+});
+
+describe("generationRegisteredOn", () => {
+  it("is true for the exact seat and generation, current or superseded, and false for another seat's or an unknown generation", () => {
+    const w = world(createFullTestDb());
+    w.records.mintTenure(w.a, "initial", { reservedGeneration: "g-1" });
+    w.records.mintTenure(w.a, "handover", { reservedGeneration: "g-2" });
+    w.records.mintTenure(w.b, "initial", { reservedGeneration: "g-b" });
+    expect(w.records.generationRegisteredOn(w.a, "g-2")).toBe(true);
+    expect(w.records.generationRegisteredOn(w.a, "g-1")).toBe(true);
+    expect(w.records.generationRegisteredOn(w.a, "g-b")).toBe(false);
+    expect(w.records.generationRegisteredOn(w.b, "g-1")).toBe(false);
+    expect(w.records.generationRegisteredOn(w.a, "nope")).toBe(false);
+  });
+
+  it("throws on a ledger fault, so a caller keeps its resolver-error answer", () => {
+    const w = world(createFullTestDb());
+    w.db.exec("PRAGMA foreign_keys = OFF; DROP TABLE applied_launch_observations; DROP TABLE applied_launch_observation_invalidations; DROP TABLE occupant_tenures;");
+    expect(() => w.records.generationRegisteredOn(w.a, "g")).toThrow();
+  });
+});
+
+describe("currentGenerationOfSessionName", () => {
+  it("is the current generation of the seat that backs the name", () => {
+    const w = world(createFullTestDb());
+    addSession(w, "s1", w.a, "seat-a");
+    w.records.mintTenure(w.a, "initial", { reservedGeneration: "g-1" });
+    w.records.mintTenure(w.a, "handover", { reservedGeneration: "g-2" });
+    w.records.mintTenure(w.b, "initial", { reservedGeneration: "g-b" });
+    expect(w.records.currentGenerationOfSessionName("seat-a")).toBe("g-2");
+  });
+
+  it("is null (UNKNOWN) for no session row, a seat with no tenure, and a database without the ledger", () => {
+    const w = world(createFullTestDb());
+    addSession(w, "s1", w.a, "seat-a");
+    addSession(w, "s3", w.c, "seat-c");
+    expect(w.records.currentGenerationOfSessionName("no-such-name")).toBeNull();
+    expect(w.records.currentGenerationOfSessionName("seat-c")).toBeNull();
+    w.records.mintTenure(w.a, "initial", { reservedGeneration: "g-1" });
+    w.db.exec("PRAGMA foreign_keys = OFF; DROP TABLE applied_launch_observations; DROP TABLE applied_launch_observation_invalidations; DROP TABLE occupant_tenures;");
+    expect(w.records.currentGenerationOfSessionName("seat-a")).toBeNull();
+  });
+});
+
+// TRANSITIONAL (until U12c-6): SessionRegistry keeps its own copy. Two seats of one database, one minted through each, compared whole.
+describe("the registry's copy and the port answer alike (transitional)", () => {
+  const SCRIPT: Array<[Parameters<SessionRegistry["mintOccupantTenure"]>[1], string | null, string, boolean]> = [
+    ["initial", "n-1", "g-1", false],
+    ["handover", "n-2", "g-2", true],
+    ["handover", "n-2", "g-ignored", false], // a continuation by native id
+    ["adopt", null, "g-3", true],
+    ["fresh", "", "g-4", false],
+  ];
+
+  it("every step of one script returns the same whole tenure from both copies, and their ledgers end equal", () => {
+    const w = world(createFullTestDb());
+    for (const [kind, native, gen, continues] of SCRIPT) {
+      const viaPort = w.records.mintTenure(w.a, kind, { nativeSessionIdAtBoot: native, reservedGeneration: gen, continuesConversation: continues });
+      const viaRegistry = w.registry.mintOccupantTenure(w.b, kind, native, `r-${gen}`, continues); // a generation is unique across seats: the registry's carry an r- prefix
+      expect(shape(viaPort)).toEqual(unprefixed(shape(viaRegistry)));
+    }
+    const ledger = (seat: NodeId): unknown[] => w.db.prepare("SELECT generation_ordinal, generation_uuid, kind, native_session_id_at_boot, conversation_uuid FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal").all(seat);
+    expect(ledger(w.a)).toEqual((ledger(w.b) as Array<Record<string, unknown>>).map((r) => ({ ...r, generation_uuid: unprefix(r.generation_uuid), conversation_uuid: unprefix(r.conversation_uuid) })));
+    expect(shape(w.records.currentTenureOf(w.a)!)).toEqual(unprefixed(shape(w.registry.currentOccupantTenure(w.b)!)));
+    expect(w.records.currentTenureOf(w.c)).toEqual(w.registry.currentOccupantTenure(w.c));
+  });
+
+  it("registered-on and the session-name resolver answer what the registry's copies answer", () => {
+    const w = world(createFullTestDb());
+    addSession(w, "s1", w.a, "seat-a");
+    w.records.mintTenure(w.a, "initial", { reservedGeneration: "g-1" });
+    w.records.mintTenure(w.a, "handover", { reservedGeneration: "g-2" });
+    for (const [seat, gen] of [[w.a, "g-1"], [w.a, "g-2"], [w.a, "g-x"], [w.b, "g-1"]] as const) {
+      expect(w.records.generationRegisteredOn(seat, gen)).toBe(w.registry.isOccupantGenerationRegistered(seat, gen));
+    }
+    for (const name of ["seat-a", "none"]) expect(w.records.currentGenerationOfSessionName(name)).toBe(w.registry.currentOccupantGenerationForSession(name));
+  });
+});
+
+describe("a service built without the port fails loudly where it needs a tenure", () => {
+  it.each<[string, () => unknown]>([
+    ["currentTenureOf", () => UNAVAILABLE_SESSION_RECORDS.currentTenureOf(mintNodeId("n"))],
+    ["generationRegisteredOn", () => UNAVAILABLE_SESSION_RECORDS.generationRegisteredOn(mintNodeId("n"), "g")],
+    ["mintTenure", () => UNAVAILABLE_SESSION_RECORDS.mintTenure(mintNodeId("n"), "initial")],
+    ["currentGenerationOfSessionName", () => UNAVAILABLE_SESSION_RECORDS.currentGenerationOfSessionName("x")],
+  ])("%s throws", (name, call) => {
+    expect(call).toThrow(name);
+  });
+});

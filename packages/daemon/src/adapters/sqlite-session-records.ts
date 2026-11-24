@@ -6,16 +6,43 @@ import { findLatestSessionNameMatch } from "../domain/latest-session-name-match.
 import type { SessionNameMatch } from "../domain/session-name-matches.js";
 import type Database from "better-sqlite3";
 import { monotonicFactory } from "ulid";
+import { randomUUID } from "node:crypto";
 import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
-import type { OwnerLookup, SessionOwner, SessionRecords } from "../domain/session-records.js";
-import type { LatestLiveSession, LatestNodeSession, SessionRegistry, StatusTransitionResult } from "../domain/session-registry.js";
+import type { MintTenureOptions, OwnerLookup, SessionOwner, SessionRecords } from "../domain/session-records.js";
+import type { LatestLiveSession, LatestNodeSession, OccupantKind, OccupantTenure, SessionRegistry, StatusTransitionResult } from "../domain/session-registry.js";
 import type { RigId } from "../domain/rig-id.js";
 import { INACTIVE_SESSION_STATUSES, LIVE_SESSION_STATUSES, sqlStatusList } from "../domain/session-status.js";
 import { hasTerminalAddress } from "../domain/binding-pane.js";
 import type { Binding, BindingFields, Session } from "../domain/types.js";
 
 const ulid = monotonicFactory();
+
+/** The occupant_tenures row as SQLite holds it. */
+interface OccupantTenureRow {
+  id: string;
+  node_id: NodeId;
+  generation_ordinal: number;
+  generation_uuid: string;
+  kind: string;
+  native_session_id_at_boot: string | null;
+  boot_at: string;
+  /** Absent on a database that stops before migration 125. */
+  conversation_uuid?: string | null;
+}
+
+function rowToTenure(row: OccupantTenureRow): OccupantTenure {
+  return {
+    id: row.id,
+    nodeId: row.node_id,
+    generationOrdinal: row.generation_ordinal,
+    generationUuid: row.generation_uuid,
+    kind: row.kind as OccupantKind,
+    nativeSessionIdAtBoot: row.native_session_id_at_boot,
+    bootAt: row.boot_at,
+    conversationUuid: row.conversation_uuid ?? row.generation_uuid,
+  };
+}
 
 /** The bindings row as SQLite holds it. */
 interface BindingRow {
@@ -361,6 +388,60 @@ export class SqliteSessionRecords implements SessionRecords {
     try {
       this.db.prepare("UPDATE sessions SET code_mode = ? WHERE id = ?").run(codeMode ? 1 : null, session);
     } catch { /* a reduced-schema database: nothing to record into */ }
+  }
+
+  currentTenureOf(seat: NodeId): OccupantTenure | null {
+    const row = this.db
+      .prepare("SELECT * FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal DESC LIMIT 1")
+      .get(seat) as OccupantTenureRow | undefined;
+    return row ? rowToTenure(row) : null;
+  }
+
+  generationRegisteredOn(seat: NodeId, generation: string): boolean {
+    return Boolean(this.db.prepare("SELECT 1 FROM occupant_tenures WHERE node_id = ? AND generation_uuid = ? LIMIT 1").get(seat, generation));
+  }
+
+  /** SessionRegistry.mintOccupantTenure's SQL, moved here verbatim (option (a): the registry keeps its copy until U12c-6, and session-records-tenures.test.ts
+   *  runs both on one fixture). Unlike the registry's copy it runs in its own transaction, so the insert and the conversation update commit together. */
+  mintTenure(seat: NodeId, kind: OccupantKind, opts: MintTenureOptions = {}): OccupantTenure {
+    const { nativeSessionIdAtBoot, reservedGeneration, continuesConversation = false } = opts;
+    return this.db.transaction((): OccupantTenure => {
+      if (nativeSessionIdAtBoot != null && nativeSessionIdAtBoot !== "") {
+        const existing = this.db
+          .prepare("SELECT * FROM occupant_tenures WHERE node_id = ? AND native_session_id_at_boot = ? ORDER BY generation_ordinal DESC LIMIT 1")
+          .get(seat, nativeSessionIdAtBoot) as OccupantTenureRow | undefined;
+        if (existing) return rowToTenure(existing); // continuation: no new generation
+      }
+      const nextOrdinal = (((this.db.prepare("SELECT MAX(generation_ordinal) AS m FROM occupant_tenures WHERE node_id = ?").get(seat) as { m: number | null }).m) ?? 0) + 1;
+      const id = ulid();
+      const generationUuid = reservedGeneration || randomUUID();
+      this.db
+        .prepare("INSERT INTO occupant_tenures (id, node_id, generation_ordinal, generation_uuid, kind, native_session_id_at_boot) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(id, seat, nextOrdinal, generationUuid, kind, nativeSessionIdAtBoot ?? null);
+      if (continuesConversation && this.tenuresHaveConversationColumn()) {
+        this.db.prepare(
+          `UPDATE occupant_tenures SET conversation_uuid = (
+             SELECT coalesce(p.conversation_uuid, p.generation_uuid) FROM occupant_tenures p WHERE p.node_id = ? AND p.generation_ordinal = ?
+           ) WHERE id = ?`
+        ).run(seat, nextOrdinal - 1, id);
+      }
+      return rowToTenure(this.db.prepare("SELECT * FROM occupant_tenures WHERE id = ?").get(id) as OccupantTenureRow);
+    })();
+  }
+
+  currentGenerationOfSessionName(sessionName: string): string | null {
+    try {
+      const row = findLatestSessionNameMatch(this.db, sessionName);
+      if (!row) return null;
+      return this.currentTenureOf(row.node_id)?.generationUuid ?? null;
+    } catch {
+      return null; // UNKNOWN on any lookup failure (e.g. a db without the tenure ledger)
+    }
+  }
+
+  /** The column check is a PRAGMA per call, as the other column guards here are. */
+  private tenuresHaveConversationColumn(): boolean {
+    return (this.db.prepare("PRAGMA table_info(occupant_tenures)").all() as Array<{ name: string }>).some((c) => c.name === "conversation_uuid");
   }
 
   /** TRANSITIONAL (see SessionRecords.sharesConnectionWith). */
