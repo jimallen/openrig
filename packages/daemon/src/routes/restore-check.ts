@@ -10,7 +10,7 @@ import { RestoreCheckService, type RestoreCheckDeps, type RestoreParityDeps, typ
 import { listedRefusalRemedy, predictListedSeatRefusals, startupToValidateForSeat } from "../domain/fresh-seat-restore-decision.js";
 import { STARTUP_FROM_FORMS, parseStartupFrom, type SeatStartupSpecReader, type StartupFrom } from "../domain/seat-startup-source.js";
 import { liveSeatGateInputs, predictSeatStops } from "../domain/restore-seat-gates.js";
-import { findOtherSessionOwner } from "../domain/session-owner.js";
+import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "../domain/session-records.js";
 import { activeOccupantAmbiguityError, deriveRehydrateOccupantsByNode } from "../domain/active-occupant.js";
 import { markDeliberateStops, readDeliberateStopIds, readFreshOccupantRelations } from "../domain/fresh-occupant-relation.js";
 import { savedRowDamage } from "../domain/node-row-damage.js";
@@ -203,6 +203,8 @@ export function createRestoreCheckService(
     specReader?: SeatStartupSpecReader | null;
     /** The process lister the liveness probe reads an agent seat's program through (the app's `listProcesses`); none handed: the table is unavailable. */
     listProcesses?: NativeProcessLister;
+    /** The Session aggregate's port (the app's `sessionRecords`), asked who else owns a live session's name; none handed: the question throws. */
+    sessionRecords?: SessionRecords;
   },
 ): RestoreCheckService {
   const probeTimeoutMs = opts?.probeTimeoutMs ?? RESTORE_CHECK_PROBE_TIMEOUT_MS;
@@ -292,9 +294,9 @@ export function createRestoreCheckService(
         const refusingRows = sessions.filter((s) => refusing.has(s.id));
         const sessionNames = Object.fromEntries(refusingRows.map((s) => [s.id, s.sessionName]));
         // The probe is global by tmux name: a live name may belong to ANOTHER seat or rig. Teardown asks the same question
-        // (findOtherSessionOwner, archived rigs ignored) before it kills; the advice must too.
+        // (SessionRecords.ownerOtherThan, archived rigs ignored) before it kills; the advice must too.
         const owners = refusingRows.flatMap((s) => {
-          const owner = findOtherSessionOwner(rigRepo.db, s.sessionName, s.nodeId, { countReleased: true, ignoreArchived: true });
+          const owner = (opts?.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS).ownerOtherThan(s.sessionName, s.nodeId, { countReleased: true, ignoreArchived: true });
           return owner ? [[s.id, owner] as const] : [];
         });
         const sessionOwners = Object.fromEntries(owners.map(([id, owner]) => [id, `${owner.logical_id}@${owner.rig_name}`]));
@@ -336,6 +338,7 @@ restoreCheckRoutes.get("/", async (c) => {
       runtimeAdapters: (c.get("runtimeAdapters" as never) as Record<string, RuntimeAdapter> | undefined) ?? {},
       specReader: (c.get("podInstantiator" as never) as SeatStartupSpecReader | undefined) ?? null,
       listProcesses: c.get("listProcesses" as never) as NativeProcessLister | undefined,
+      sessionRecords: c.get("sessionRecords" as never) as SessionRecords | undefined,
     });
     const result = await service.checkWithLiveness({
       rig: rigFilter, noQueue, noHooks, compact, includeReady,

@@ -21,6 +21,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 type Launched = Awaited<ReturnType<RuntimeAdapter["launchHarness"]>>;
 const LAUNCHED: Launched = { ok: true, resumeType: "codex_id" };
@@ -54,7 +55,7 @@ describe("workspaces-sl1: a launch's own conversation id, reported while it laun
       launchHarness: (): Promise<Launched> => { const launch = onLaunch; onLaunch = () => Promise.resolve(LAUNCHED); return launch(); },
       checkReady: () => Promise.resolve({ ready: true }),
     });
-    return new SeatHandoverService({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
+    return new SeatHandoverService({ sessionRecords: new SqliteSessionRecords(db, built.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       db, rigRepo: built.rigRepo, sessionRegistry: built.sessionRegistry, discoveryRepo: built.discoveryRepo, eventBus: built.eventBus,
       tmuxAdapter, now: () => new Date("2026-04-24T18:30:00.000Z"), newSuccessorId: () => "01SUCCID0", seatCwdFault: () => null,
       runtimeAdapters: { codex },
@@ -193,7 +194,7 @@ describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launc
       launchHarness: (): Promise<Launched> => { const launch = onLaunch; onLaunch = () => Promise.resolve(LAUNCHED); return launch(); },
       checkReady: () => Promise.resolve({ ready: true }),
     });
-    return new SeatHandoverService({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
+    return new SeatHandoverService({ sessionRecords: new SqliteSessionRecords(db, built.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       db, rigRepo: built.rigRepo, sessionRegistry: built.sessionRegistry, discoveryRepo: built.discoveryRepo, eventBus: built.eventBus,
       tmuxAdapter, now: () => new Date("2026-04-24T18:30:00.000Z"), newSuccessorId: () => "01SUCCID0", seatCwdFault: () => null,
       runtimeAdapters: { codex },

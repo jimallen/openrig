@@ -33,6 +33,7 @@ import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const SEAT_DIR = existingRigRoot("project");
 
@@ -139,7 +140,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     activitySwaps = [];
     listProcesses = async () => [{ pid: 4242, ppid: 1, pgid: 4242, tpgid: 4242,
       executableName: "codex", command: "/opt/native/codex -m model", startedAt: "Sat Jan  1 12:00:00 2000" }];
-    service = new SeatLifecycleService({ host: fixedHostEnvironment(),
+    service = new SeatLifecycleService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(),
       db,
       rigRepo,
       sessionRegistry,

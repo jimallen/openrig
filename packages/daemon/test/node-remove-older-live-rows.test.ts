@@ -24,6 +24,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const OLD = "dev-impl-old@team";
 const NEW = "dev-impl-new@team";
@@ -45,7 +46,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     queueRepo = new QueueRepository(db, eventBus, { validateRig: () => true });
     killSession = vi.fn(async () => ({ ok: true as const }));
     lifecycle = new RigLifecycleService({ host: fixedHostEnvironment(),
-      db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
+      db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(db, sessionRegistry), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
       tmuxAdapter: { killSession, hasSession: vi.fn(async () => true) } as unknown as TmuxAdapter,
     });
   });
@@ -259,7 +260,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     expect(result.ok && result.warnings?.join(" ")).toContain(`Older session '${NEW}' was adopted`);
   });
 
-  // OF-116 N3: a launched older row whose name is an adopted row's of the SAME node. findOtherSessionOwner skips the node's own
+  // OF-116 N3: a launched older row whose name is an adopted row's of the SAME node. SessionRecords.ownerOtherThan skips the node's own
   // rows, so only the node's own rows can say the name is the person's.
   it("N3: a launched older row sharing an adopted row's name does not kill the adopted session", async () => {
     const rig = rigRepo.createRig("team");

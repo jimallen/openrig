@@ -12,7 +12,7 @@ import fs from "node:fs";
 import nodePath from "node:path";
 import { removeManagedBlocksFromFile, DEFAULT_CLAUDE_MANAGED_BLOCK_FILE } from "./managed-blocks.js";
 import { stopTranscriptRotation } from "./transcript-rotation.js";
-import { findOtherSessionOwner } from "./session-owner.js";
+import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "./session-records.js";
 import type { SimulatorLifecycle } from "./simulator-lifecycle.js";
 import type { RigId } from "./rig-id.js";
 import { type SeatDelivery, type SessionLifecycle } from "./seat-terminal.js";
@@ -47,6 +47,8 @@ interface TeardownDeps {
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
+  /** The Session aggregate's port (U12c): who else owns a tmux session name. Absent means unavailable: the first ownership question throws. */
+  sessionRecords?: SessionRecords;
   tmuxAdapter: SeatTerminal;
   snapshotCapture: SnapshotCapture;
   eventBus: EventBus;
@@ -96,15 +98,18 @@ interface TeardownRun {
  */
 export class RigTeardownOrchestrator {
   readonly db: Database.Database;
+  private readonly sessionRecords: SessionRecords;
   private deps: TeardownDeps;
 
   constructor(deps: TeardownDeps) {
     if (deps.db !== deps.rigRepo.db) throw new Error("RigTeardownOrchestrator: rigRepo must share the same db handle");
     if (deps.db !== deps.sessionRegistry.db) throw new Error("RigTeardownOrchestrator: sessionRegistry must share the same db handle");
+    if (deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: sessionRecords must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("RigTeardownOrchestrator: eventBus must share the same db handle");
     if (deps.db !== deps.snapshotCapture.db) throw new Error("RigTeardownOrchestrator: snapshotCapture must share the same db handle");
     if (!deps.rigRecords.sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: rigRecords must share the same db handle");
     this.db = deps.db;
+    this.sessionRecords = deps.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS;
     this.deps = deps;
   }
 
@@ -197,7 +202,7 @@ export class RigTeardownOrchestrator {
         // Keep that row's own token in the snapshot, just as the kill below
         // leaves the other owner's session alone.
         const refreshableSessions = archived.archived_at === null ? liveSessions : liveSessions.filter(
-          session => findOtherSessionOwner(this.db, session.sessionName, session.nodeId, { countReleased: true, ignoreArchived: true }) === null,
+          session => this.sessionRecords.ownerOtherThan(session.sessionName, session.nodeId, { countReleased: true, ignoreArchived: true }) === null,
         );
         await this.deps.resumeMetadataRefresher.refresh(refreshableSessions);
       }
@@ -295,8 +300,7 @@ export class RigTeardownOrchestrator {
     // That name cannot identify the archived rig's tmux session for a kill.
     // An OLDER row's name is only a historical label: any other live owner of that name
     // (OF-54) means the tmux session is not this seat's to kill, whatever the rig's state.
-    const ownedByAnotherRig = (older || c.archived) && findOtherSessionOwner(
-      this.db, session.sessionName, session.nodeId, { countReleased: true, ignoreArchived: true },
+    const ownedByAnotherRig = (older || c.archived) && this.sessionRecords.ownerOtherThan(session.sessionName, session.nodeId, { countReleased: true, ignoreArchived: true },
     ) !== null;
     // OF-116 N3: an older launched row that carries the name of an adopted session of the SAME seat is not a second
     // session: the name is the person's. The row ends; the session is left running.

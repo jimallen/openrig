@@ -37,6 +37,7 @@ function createAppWithUiDist(db: ReturnType<typeof createFullTestDb>, uiDistDir:
     rigRepo: fullSetup.rigRepo,
     seatLookup: fullSetup.seatLookup, piUsage: fullSetup.piUsage, pdaUsage: fullSetup.pdaUsage,
     sessionRegistry: fullSetup.sessionRegistry,
+    sessionRecords: fullSetup.sessionRecords,
     eventBus: fullSetup.eventBus,
     nodeLauncher: fullSetup.nodeLauncher,
     tmuxAdapter: (fullSetup as any).tmuxAdapter ?? mockTmuxAdapter(),

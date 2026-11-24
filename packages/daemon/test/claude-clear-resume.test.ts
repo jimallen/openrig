@@ -21,6 +21,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const oldId = "11111111-1111-4111-8111-111111111111";
 const newId = "22222222-2222-4222-8222-222222222222";
@@ -79,7 +80,7 @@ describe("Claude current conversation at shutdown", () => {
     fs.writeFileSync(file, JSON.stringify({ name, sessionId: newId }));
     // Deterministic current-process timestamp, independent of the test machine's date.
     fs.utimesSync(file, new Date("2020-01-01T02:00:00Z"), new Date("2020-01-01T02:00:00Z"));
-    const teardown = new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry: registry, eventBus, snapshotCapture: capture, tmuxAdapter: tmux, resumeMetadataRefresher: refresher });
+    const teardown = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, registry), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry: registry, eventBus, snapshotCapture: capture, tmuxAdapter: tmux, resumeMetadataRefresher: refresher });
     return { rig, session, name, rows, file, tmux, probe, listClaudeProcesses, refresher, teardown };
   }
 

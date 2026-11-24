@@ -1,0 +1,67 @@
+// SessionRecords: the Session aggregate's port (workspaces-pocg.9 U12c, slice 1). The aggregate is a session row and its binding; this port answers the
+// questions anchored on them and takes the writes other adapters compose. It speaks the domain's words and holds no SQL, no `Database` and no table name.
+//
+// WRITES. markDetached, markSuperseded, supersedeLiveSessions and clearBinding are plain statements on the adapter's one connection, with NO transaction of
+// their own, so an adapter that owns a cross-aggregate operation (U12d's seat detachment: the session, the claim and the event on one commit) runs them
+// inside its own `db.transaction`. A refused status move is the same result value it always was; it is the caller's to read.
+//
+// READS. ownerOtherThan is the question `findOtherSessionOwner` answered (session-owner.ts, deleted in this slice): which OTHER seat owns a tmux session
+// name. It is a question about the session aggregate, so it lives here and not in a one-method port of its own (build-arch, 2026-11-24 04:03Z).
+//
+// TRANSITIONAL. `sharesConnectionWith` is the same-connection guard every consumer that runs this port's calls beside its own `db` keeps until U12d's
+// census deletes the method (pocg9-rules, "Same-connection guards"). The rest of SessionRegistry's surface moves behind this port in the later U12c slices.
+
+import type { NodeId } from "./node-id.js";
+import type { RigId } from "./rig-id.js";
+import type { LogicalId } from "./logical-id.js";
+import type { StatusTransitionResult } from "./session-registry.js";
+
+/** The seat that owns a tmux session name, with the rig it sits in. A rig name is not unique, so "the same rig" is decided on `rig_id`. */
+export interface SessionOwner {
+  node_id: NodeId;
+  logical_id: LogicalId;
+  rig_name: string;
+  rig_id: RigId;
+}
+
+/** How wide ownership reaches. `ignoreArchived` skips owners in archived rigs. `excludeNodeIds` skips further seats, such as the rest of a group removed
+ *  together. `countReleased` (opt-in, for the callers that ask "may I KILL this name?") lets a released adopted session hold its name too (OF-68 F9). */
+export interface OwnerLookup {
+  ignoreArchived?: boolean;
+  excludeNodeIds?: readonly string[];
+  countReleased?: boolean;
+}
+
+export interface SessionRecords {
+  /** The OTHER managed seat that currently owns `sessionName`, if any: a seat whose binding names it, or a seat with a live (not superseded, detached or
+   *  exited) session row under it. A name can be shared across rigs, so the name alone never proves which seat a session belongs to. */
+  ownerOtherThan(sessionName: string, seat: NodeId, opts?: OwnerLookup): SessionOwner | null;
+  /** The session leaves its seat without ending the process: status `detached`, by the status table (a refused move writes nothing). */
+  markDetached(sessionId: string): StatusTransitionResult;
+  /** A newer occupant took the seat: status `superseded`, by the status table. */
+  markSuperseded(sessionId: string): StatusTransitionResult;
+  /** Every live row of the seat becomes superseded, last_seen_at stamped; the ids are returned in id order. Seat handover's commit. */
+  supersedeLiveSessions(seat: NodeId): string[];
+  /** The seat is no longer attached to a terminal: its binding row is removed. */
+  clearBinding(seat: NodeId): void;
+  /** TRANSITIONAL: whether `handle` is the connection this port reads and writes on. Deleted at U12d with its census. */
+  sharesConnectionWith(handle: object): boolean;
+}
+
+/** Thrown by UNAVAILABLE_SESSION_RECORDS on every question and write: a service built without the port fails loudly where it needs it. */
+export class SessionRecordsUnavailableError extends Error {
+  constructor(operation: string) {
+    super(`SessionRecords is not wired: ${operation} was asked of a service built without the session port`);
+    this.name = "SessionRecordsUnavailableError";
+  }
+}
+
+/** The honest "no port" value: it answers nothing and writes nothing. It shares every connection only because it uses none. */
+export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
+  ownerOtherThan: () => { throw new SessionRecordsUnavailableError("ownerOtherThan"); },
+  markDetached: () => { throw new SessionRecordsUnavailableError("markDetached"); },
+  markSuperseded: () => { throw new SessionRecordsUnavailableError("markSuperseded"); },
+  supersedeLiveSessions: () => { throw new SessionRecordsUnavailableError("supersedeLiveSessions"); },
+  clearBinding: () => { throw new SessionRecordsUnavailableError("clearBinding"); },
+  sharesConnectionWith: () => true,
+};

@@ -177,6 +177,8 @@ export interface AppDeps {
   bindPlan?: { mode: "explicit" | "default"; hosts: string[]; tailscaleDetected: boolean; ignoredRoutingHost?: string };
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
+  /** The Session aggregate's port (U12c); routes read it from the app context, never from a module. */
+  sessionRecords: import("./domain/session-records.js").SessionRecords;
   /** P7 — daemon lifecycle record store + this boot's epoch (heartbeat + clean-shutdown). */
   daemonLifecycleStore: DaemonLifecycle;
   daemonBootEpoch: BootEpoch;
@@ -614,6 +616,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("generationThreadIds" as never, deps.generationThreadIds);
     c.set("authStatusCommand" as never, deps.authStatusCommand);
     c.set("sessionRegistry" as never, deps.sessionRegistry);
+    c.set("sessionRecords" as never, deps.sessionRecords);
     c.set("eventBus" as never, deps.eventBus);
     c.set("rigRecords" as never, deps.rigRecords);
     c.set("nodeLauncher" as never, deps.nodeLauncher);

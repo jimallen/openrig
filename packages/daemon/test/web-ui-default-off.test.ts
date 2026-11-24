@@ -25,7 +25,7 @@ function tempUiDist(): string {
 function appDeps(db: ReturnType<typeof createFullTestDb>, uiDistDir: string, extra: Partial<AppDeps>): AppDeps {
   const s = createTestApp(db) as unknown as Record<string, unknown>;
   return {
-    rigRepo: s.rigRepo, sessionRegistry: s.sessionRegistry, eventBus: s.eventBus, nodeLauncher: s.nodeLauncher,
+    rigRepo: s.rigRepo, sessionRegistry: s.sessionRegistry, sessionRecords: s.sessionRecords, eventBus: s.eventBus, nodeLauncher: s.nodeLauncher,
     tmuxAdapter: s.tmuxAdapter ?? mockTmuxAdapter(),
     snapshotCapture: s.snapshotCapture, snapshotRepo: s.snapshotRepo, restoreOrchestrator: s.restoreOrchestrator,
     rigSpecExporter: s.rigSpecExporter, rigSpecPreflight: s.rigSpecPreflight, rigInstantiator: s.rigInstantiator,

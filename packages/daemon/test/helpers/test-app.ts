@@ -154,6 +154,7 @@ import { SqliteSnapshotRepository } from "../../src/adapters/sqlite-snapshot-rep
 import { SqliteRigEventLog } from "../../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../../src/adapters/sqlite-rig-directory.js";
+import { SqliteSessionRecords } from "../../src/adapters/sqlite-session-records.js";
 import { SqliteUsageSamples } from "../../src/adapters/sqlite-usage-samples.js";
 import { SqlitePiUsage } from "../../src/adapters/sqlite-pi-usage.js";
 import { SqlitePdaUsage } from "../../src/adapters/sqlite-pda-usage.js";
@@ -346,6 +347,7 @@ export function createTestApp(
   const piUsage = () => new SqlitePiUsage(rigRepo.db);
   const pdaUsage = () => new SqlitePdaUsage(rigRepo.db);
   const sessionRegistry = new SessionRegistry(db);
+  const sessionRecords = new SqliteSessionRecords(db, sessionRegistry);
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const queueRepo = new QueueRepository(db, eventBus);
   const tmux = opts?.tmux ?? mockTmuxAdapter();
@@ -431,7 +433,7 @@ export function createTestApp(
   const discoveryRepo = new SqliteDiscoveryRepository(db);
   const sessionReconciler = new SessionReconciler({ db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore });
   const rigExpansionService = new RigExpansionService({ db, rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry });
-  const rigLifecycleService = new RigLifecycleService({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRegistry, discoveryRepo, eventBus, queueRepo, tmuxAdapter: tmux, host: hostOfAdapter(tmux), simulatorLifecycle: opts?.simulatorLifecycle });
+  const rigLifecycleService = new RigLifecycleService({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRegistry, sessionRecords, discoveryRepo, eventBus, queueRepo, tmuxAdapter: tmux, host: hostOfAdapter(tmux), simulatorLifecycle: opts?.simulatorLifecycle });
   const contextUsageStore = new ContextUsageStore(db, { host: hostOfAdapter(tmux), stateDir: "/tmp/openrig-test" });
   const healthProjection = new HealthProjectionService(new LiveContextHealthSource({
     usageSamples: new SqliteUsageSamples(db),
@@ -473,6 +475,7 @@ export function createTestApp(
   const resolveHomeDirByPid = homeResolverOf(processTable);
   const testAppDeps = {
     hostEnvironment,
+    sessionRecords,
     listProcesses, resolveHomeDirByPid,
     generationCensus: new ProcessCensus({ freshnessMs: 0, list: censusListerOf(processTable) }),
     generationThreadIds: new CodexThreadIdResolver({ host: hostEnvironment, resolveHomeDirByPid }),
@@ -487,7 +490,7 @@ export function createTestApp(
     simulatorLifecycle: opts?.simulatorLifecycle,
     psProjectionService: new PsProjectionService({ db }),
     upRouter,
-    teardownOrchestrator: new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus, simulatorLifecycle: opts?.simulatorLifecycle }),
+    teardownOrchestrator: new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, sessionRecords, tmuxAdapter: tmux, snapshotCapture, eventBus, simulatorLifecycle: opts?.simulatorLifecycle }),
     podInstantiator,
     podBundleSourceResolver,
     contextUsageStore,
@@ -523,7 +526,7 @@ export function createTestApp(
   const app = built.app;
   return {
     seatLookup, piUsage, pdaUsage,
-    app, listenerOptions: built.listenerOptions, hostEnvironment, listProcesses, resolveHomeDirByPid, generationCensus: testAppDeps.generationCensus, generationThreadIds: testAppDeps.generationThreadIds, authStatusCommand: nodeAuthStatusCommand, rigRepo, sessionRegistry, eventBus, nodeLauncher, snapshotRepo,
+    app, listenerOptions: built.listenerOptions, hostEnvironment, listProcesses, resolveHomeDirByPid, generationCensus: testAppDeps.generationCensus, generationThreadIds: testAppDeps.generationThreadIds, authStatusCommand: nodeAuthStatusCommand, rigRepo, sessionRegistry, sessionRecords, eventBus, nodeLauncher, snapshotRepo,
     snapshotCapture, checkpointStore, restoreOrchestrator,
     rigSpecExporter, rigSpecPreflight, rigInstantiator,
     packageRepo, installRepo, installEngine, installVerifier,
@@ -532,7 +535,7 @@ export function createTestApp(
     rigLifecycleService,
     psProjectionService: new PsProjectionService({ db }),
     upRouter,
-    teardownOrchestrator: new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus, simulatorLifecycle: opts?.simulatorLifecycle }),
+    teardownOrchestrator: new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, sessionRecords, tmuxAdapter: tmux, snapshotCapture, eventBus, simulatorLifecycle: opts?.simulatorLifecycle }),
     podInstantiator, podBundleSourceResolver, db, tmuxAdapter: tmux,
     agentActivityStore,
     startupOrchestrator,

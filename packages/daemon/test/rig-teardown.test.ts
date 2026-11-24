@@ -23,6 +23,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 
 function mockTmux(killResult?: { ok: boolean; code?: string; message?: string }): TmuxAdapter {
@@ -86,7 +87,7 @@ describe("RigTeardownOrchestrator", () => {
   }
 
   function buildTeardown(tmux?: TmuxAdapter) {
-    return new RigTeardownOrchestrator({
+    return new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry),
       db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry,
       tmuxAdapter: tmux ?? mockTmux(),
       snapshotCapture: mockSnapshotCapture(db),
@@ -100,7 +101,7 @@ describe("RigTeardownOrchestrator", () => {
       migrate(other, ALL_MIGRATIONS);
       const foreign = new SqliteRigRecords(other, new RigRepository(other));
       const own = new SqliteRigRecords(db, rigRepo);
-      const build = (rigRecords: SqliteRigRecords) => () => new RigTeardownOrchestrator({ db, rigRepo, rigRecords, sessionRegistry, tmuxAdapter: mockTmux(), snapshotCapture: mockSnapshotCapture(db), eventBus });
+      const build = (rigRecords: SqliteRigRecords) => () => new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), db, rigRepo, rigRecords, sessionRegistry, tmuxAdapter: mockTmux(), snapshotCapture: mockSnapshotCapture(db), eventBus });
       expect(build(foreign)).toThrow("RigTeardownOrchestrator: rigRecords must share the same db handle");
       expect(build(own)).not.toThrow();
     } finally { other.close(); }
@@ -110,7 +111,7 @@ describe("RigTeardownOrchestrator", () => {
   it.each([true, false])("reports service project retention with live sessions=%s", async (live) => {
     const rigId = live ? seedRig().rigId : rigRepo.createRig("archived").id;
     const kept = "kept project shared: still used by rig successor (rig-2)";
-    const td = new RigTeardownOrchestrator({
+    const td = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry),
       db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, tmuxAdapter: mockTmux(), snapshotCapture: mockSnapshotCapture(db), eventBus,
       serviceOrchestrator: { teardown: async () => ({ ok: true, kept }) } as never,
     });
@@ -342,7 +343,7 @@ describe("RigTeardownOrchestrator", () => {
   it("refreshes resume metadata before snapshot capture", async () => {
     const { rigId } = seedRig();
     const refresh = vi.fn(async () => {});
-    const td = new RigTeardownOrchestrator({
+    const td = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry),
       db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry,
       tmuxAdapter: mockTmux(),
       snapshotCapture: mockSnapshotCapture(db),
@@ -375,7 +376,7 @@ describe("RigTeardownOrchestrator", () => {
       expect(captured?.data.checkpoints[nodeId]).toMatchObject({ summary: "latest work", nextStep: "finish review" });
       return { ok: true };
     });
-    const td = new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, eventBus,
+    const td = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, eventBus,
       tmuxAdapter: tmux, snapshotCapture, resumeMetadataRefresher: refresher });
 
     const result = await td.teardown(mintRigId(rigId));
@@ -393,7 +394,7 @@ describe("RigTeardownOrchestrator", () => {
     const snapshotCapture = mockSnapshotCapture(db);
     vi.mocked(snapshotCapture.captureSnapshot).mockImplementation(() => { throw new Error("snapshot storage unavailable"); });
     const tmux = mockTmux();
-    const td = new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, eventBus, tmuxAdapter: tmux, snapshotCapture,
+    const td = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, eventBus, tmuxAdapter: tmux, snapshotCapture,
       resumeMetadataRefresher: { refresh: async () => { throw new Error("discovery unavailable"); } } as unknown as ResumeMetadataRefresher });
 
     const result = await td.teardown(mintRigId(rigId));
@@ -1125,7 +1126,7 @@ describe("RigTeardownOrchestrator", () => {
           }),
           db,
         } as unknown as SnapshotCapture;
-        return { seen, td: new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, tmuxAdapter: tmux, snapshotCapture: capture, eventBus }) };
+        return { seen, td: new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, tmuxAdapter: tmux, snapshotCapture: capture, eventBus }) };
       }
 
       it("the older live row is killed and ended first: the snapshot sees ONE running row, the seat's newer one", async () => {
@@ -1245,7 +1246,7 @@ describe("RigTeardownOrchestrator", () => {
         const held = sessionRegistry.registerSession(rigRepo.addNode(other.id, mintLogicalId("human")).id, mintSessionName(NEW));
         db.prepare("UPDATE sessions SET status = ?, origin = ? WHERE id = ?").run(status, origin, held.id);
         const refresh = vi.fn(async () => undefined);
-        const td = new RigTeardownOrchestrator({
+        const td = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry),
           db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, tmuxAdapter: tmuxWith([OLD, NEW]), snapshotCapture: mockSnapshotCapture(db), eventBus,
           resumeMetadataRefresher: { refresh } as unknown as ResumeMetadataRefresher,
         });
@@ -1259,7 +1260,7 @@ describe("RigTeardownOrchestrator", () => {
     it("does not treat the older row as a pre-down snapshot refresh target", async () => {
       const { rigId } = olderLiveSeat("running");
       const refresh = vi.fn(async () => undefined);
-      const td = new RigTeardownOrchestrator({
+      const td = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry),
         db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, tmuxAdapter: tmuxWith([OLD]), snapshotCapture: mockSnapshotCapture(db), eventBus,
         resumeMetadataRefresher: { refresh } as unknown as ResumeMetadataRefresher,
       });

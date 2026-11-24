@@ -4,6 +4,7 @@ import type { OutboxCustody } from "../domain/outbox-handler.js";
 import { Hono } from "hono";
 import type { RigRepository } from "../domain/rig-repository.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
+import type { SessionRecords } from "../domain/session-records.js";
 import type { DiscoveryRepository } from "../domain/discovery-repository.js";
 import type { EventBus } from "../domain/event-bus.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
@@ -135,6 +136,7 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
     db: rigRepo.db,
     rigRepo,
     sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry,
+    sessionRecords: c.get("sessionRecords" as never) as SessionRecords | undefined,
     discoveryRepo: c.get("discoveryRepo" as never) as DiscoveryRepository,
     eventBus: c.get("eventBus" as never) as EventBus,
     tmuxAdapter: handoverTmux,
@@ -295,6 +297,7 @@ export function seatLifecycleService(c: { get(key: never): unknown }): SeatLifec
     db: rigRepo.db,
     rigRepo,
     sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry,
+    sessionRecords: c.get("sessionRecords" as never) as SessionRecords | undefined,
     eventBus: c.get("eventBus" as never) as EventBus,
     tmuxAdapter: c.get("tmuxAdapter" as never) as TmuxAdapter,
     nodeLauncher: c.get("nodeLauncher" as never) as import("../domain/node-launcher.js").NodeLauncher,

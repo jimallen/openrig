@@ -13,7 +13,7 @@ import { rigAdviceHandle, seatRefRigs } from "./rig-ref.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
 import { shellQuote } from "./shell-quote.js";
-import { findOtherSessionOwner } from "./session-owner.js";
+import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "./session-records.js";
 import type { NodeInventoryEntry, PersistedEvent } from "./types.js";
 import { deriveCanonicalFromEntry, getNodeInventory } from "./node-inventory.js";
 import { deriveSessionName, parseSessionName, type SessionName } from "./session-name.js";
@@ -82,6 +82,8 @@ export interface SeatLifecycleDeps {
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
+  /** The Session aggregate's port (U12c): who else owns a tmux session name. Absent means unavailable: the first ownership question throws. */
+  sessionRecords?: SessionRecords;
   eventBus: EventBus;
   tmuxAdapter: SeatTerminal;
   listProcesses?: NativeProcessLister;
@@ -398,6 +400,7 @@ export class SeatLifecycleService {
   private readonly db: Database.Database;
   private readonly rigRepo: RigRepository;
   private readonly sessionRegistry: SessionRegistry;
+  private readonly sessionRecords: SessionRecords;
   private readonly eventBus: EventBus;
   private readonly tmuxAdapter: SeatTerminal;
   private readonly listProcesses?: NativeProcessLister;
@@ -421,12 +424,14 @@ export class SeatLifecycleService {
   constructor(deps: SeatLifecycleDeps) {
     if (deps.db !== deps.rigRepo.db) throw new Error("SeatLifecycleService: rigRepo must share the same db handle");
     if (deps.db !== deps.sessionRegistry.db) throw new Error("SeatLifecycleService: sessionRegistry must share the same db handle");
+    if (deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("SeatLifecycleService: sessionRecords must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("SeatLifecycleService: eventBus must share the same db handle");
     this.db = deps.db;
     this.mcpTrust = deps.mcpTrust;
     this.claudeHomeRead = deps.claudeHomeRead;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
+    this.sessionRecords = deps.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS;
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
     this.listProcesses = deps.listProcesses;
@@ -1029,7 +1034,7 @@ export class SeatLifecycleService {
     const olderPlan: OlderPlan = [];
     for (const row of older) {
       // The name is only a historical label: another live node owning it means that tmux session is not this seat's to kill.
-      const foreign = findOtherSessionOwner(this.db, row.session_name, resolved.nodeId, { countReleased: true, ignoreArchived: true }) !== null;
+      const foreign = this.sessionRecords.ownerOtherThan(row.session_name, resolved.nodeId, { countReleased: true, ignoreArchived: true }) !== null;
       let present = false;
       if (!foreign && row.session_name !== session.session_name) {
         const olderProbe = await this.probeLiveness(row.session_name, "stop refuses rather than kill or end an older session blind");
@@ -1072,7 +1077,7 @@ export class SeatLifecycleService {
     if (latest.origin === "claimed" || olderLive.some((row) => row.origin === "claimed")) return false;
     return latest.session_name === name
       || (olderLive.some((row) => row.session_name === name)
-        && findOtherSessionOwner(this.db, name, nodeId, { countReleased: true, ignoreArchived: true }) === null);
+        && this.sessionRecords.ownerOtherThan(name, nodeId, { countReleased: true, ignoreArchived: true }) === null);
   }
 
   /** The seat's live-status (running / idle / unknown) rows other than `exceptId`, oldest first. */

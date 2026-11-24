@@ -27,7 +27,7 @@ import type { JsonlExchange } from "./session-jsonl.js";
 import type { PersistedEvent } from "./types.js";
 import type { AppliedLaunchObservation } from "./permission-drift.js";
 import { AppliedLaunchObservationStore } from "./applied-launch-observation-store.js";
-import { findOtherSessionOwner } from "./session-owner.js";
+import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "./session-records.js";
 import { probePresence } from "./session-liveness.js";
 import { getSeatCwdFault, handoverCwdRefusalMessage, HANDOVER_CWD_REFUSAL_GUIDANCE, type SeatCwdFault } from "./cwd-resolution.js";
 import { inertPacketText } from "./packet-text.js";
@@ -179,6 +179,8 @@ interface SeatHandoverServiceDeps {
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
+  /** The Session aggregate's port (U12c): who else owns a tmux session name. Absent means unavailable: the first ownership question throws. */
+  sessionRecords?: SessionRecords;
   discoveryRepo: DiscoveryRepository;
   eventBus: EventBus;
   tmuxAdapter: SeatHandoverTerminal;
@@ -281,6 +283,7 @@ export class SeatHandoverService {
   private seatCwdFault: (cwd: string) => SeatCwdFault | null;
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
+  private readonly sessionRecords: SessionRecords;
   private discoveryRepo: DiscoveryRepository;
   private eventBus: EventBus;
   private tmuxAdapter: SeatHandoverTerminal;
@@ -304,11 +307,13 @@ export class SeatHandoverService {
   constructor(deps: SeatHandoverServiceDeps) {
     if (deps.db !== deps.rigRepo.db) throw new Error("SeatHandoverService: rigRepo must share the same db handle");
     if (deps.db !== deps.sessionRegistry.db) throw new Error("SeatHandoverService: sessionRegistry must share the same db handle");
+    if (deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("SeatHandoverService: sessionRecords must share the same db handle");
     if (!deps.discoveryRepo.sharesConnectionWith(deps.db)) throw new Error("SeatHandoverService: discoveryRepo must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("SeatHandoverService: eventBus must share the same db handle");
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
+    this.sessionRecords = deps.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS;
     this.discoveryRepo = deps.discoveryRepo;
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
@@ -1209,7 +1214,7 @@ export class SeatHandoverService {
   }
 
   private lookupManagedOwner(tmuxSession: SessionName, targetNodeId: NodeId, ignoreArchived: boolean): BindingOwnerRow | null {
-    return findOtherSessionOwner(this.db, tmuxSession, targetNodeId, { ignoreArchived });
+    return this.sessionRecords.ownerOtherThan(tmuxSession, targetNodeId, { ignoreArchived });
   }
 
   private commit(input: {

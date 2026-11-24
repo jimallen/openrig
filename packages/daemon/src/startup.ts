@@ -286,6 +286,7 @@ import type { NodeId } from "./domain/node-id.js";
 import { SqliteRigEventLog } from "./adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "./adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "./adapters/sqlite-rig-directory.js";
+import { SqliteSessionRecords } from "./adapters/sqlite-session-records.js";
 
 interface DaemonOptions {
   dbPath?: string;
@@ -463,6 +464,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
   const rigRepo = new RigRepository(db);
   const sessionRegistry = new SessionRegistry(db);
+  const sessionRecords = new SqliteSessionRecords(db, sessionRegistry);
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   // The rig record's atomic writes (workspaces-pocg.9 U12a-1a): built here, on the connection the repository holds, and refused otherwise.
   const rigRecords = new SqliteRigRecords(db, rigRepo);
@@ -1554,7 +1556,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { makeSimulatorErasedNotifier } = await import("./domain/simulator-erased-notice.js");
   const simulatorLifecycle = buildSimulatorLifecycle({ db, eventBus, settings: () => openSettingsStore(), notifyErased: makeSimulatorErasedNotifier({ db, queue: queueRepoInstance }) });
   const rigLifecycleService = new RigLifecycleService({
-    db, rigRepo, sessionRegistry, discoveryRepo, eventBus, rigRecords, rigDirectory: new SqliteRigDirectory(db), queueRepo: queueRepoInstance, tmuxAdapter, host: hostEnvironment, simulatorLifecycle,
+    db, rigRepo, sessionRegistry, sessionRecords, discoveryRepo, eventBus, rigRecords, rigDirectory: new SqliteRigDirectory(db), queueRepo: queueRepoInstance, tmuxAdapter, host: hostEnvironment, simulatorLifecycle,
   });
   const rigExpansionService = new RigExpansionService({ db, rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry });
 
@@ -1724,6 +1726,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     hostEnvironment,
     listProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, generationCensus, generationThreadIds,
     authStatusCommand,
+    sessionRecords,
     rigRepo,
     sessionRegistry,
     daemonLifecycleStore,
@@ -1808,7 +1811,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       },
     }),
     teardownOrchestrator: new RigTeardownOrchestrator({
-      db, rigRepo, sessionRegistry, tmuxAdapter, snapshotCapture, eventBus, rigRecords, resumeMetadataRefresher, serviceOrchestrator, simulatorLifecycle,
+      db, rigRepo, sessionRegistry, sessionRecords, tmuxAdapter, snapshotCapture, eventBus, rigRecords, resumeMetadataRefresher, serviceOrchestrator, simulatorLifecycle,
     }),
     podInstantiator,
     podBundleSourceResolver,

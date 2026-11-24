@@ -10,7 +10,7 @@ import type { EventBus } from "./event-bus.js";
 import type { SeatDelivery, SessionControl, SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { QueueRepository } from "./queue-repository.js";
-import { findOtherSessionOwner } from "./session-owner.js";
+import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "./session-records.js";
 import { heldMessageIdsFor, openMessageIdsFor } from "./seat-messaging/message-store.js";
 import { probePresence, type SessionPresence } from "./session-liveness.js";
 import type { SimulatorLifecycle } from "./simulator-lifecycle.js";
@@ -154,6 +154,8 @@ interface RigLifecycleDeps {
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
+  /** The Session aggregate's port (U12c): who else owns a tmux session name. Absent means unavailable: the first ownership question throws. */
+  sessionRecords?: SessionRecords;
   discoveryRepo: DiscoveryRepository;
   eventBus: EventBus;
   /** The rig record's atomic writes (the delete commit); it must write on `db` (checked at construction). */
@@ -172,6 +174,7 @@ export class RigLifecycleService {
   readonly db: Database.Database;
   private readonly rigRepo: RigRepository;
   private readonly sessionRegistry: SessionRegistry;
+  private readonly sessionRecords: SessionRecords;
   private readonly discoveryRepo: DiscoveryRepository;
   private readonly eventBus: EventBus;
   private readonly rigRecords: RigRecords;
@@ -184,6 +187,7 @@ export class RigLifecycleService {
   constructor(deps: RigLifecycleDeps) {
     if (deps.db !== deps.rigRepo.db) throw new Error("RigLifecycleService: rigRepo must share the same db handle");
     if (deps.db !== deps.sessionRegistry.db) throw new Error("RigLifecycleService: sessionRegistry must share the same db handle");
+    if (deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: sessionRecords must share the same db handle");
     if (!deps.discoveryRepo.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: discoveryRepo must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("RigLifecycleService: eventBus must share the same db handle");
     if (deps.db !== deps.queueRepo.db) throw new Error("RigLifecycleService: queueRepo must share the same db handle");
@@ -192,6 +196,7 @@ export class RigLifecycleService {
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
+    this.sessionRecords = deps.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS;
     this.discoveryRepo = deps.discoveryRepo;
     this.eventBus = deps.eventBus;
     this.queueRepo = deps.queueRepo;
@@ -420,7 +425,7 @@ export class RigLifecycleService {
     // addressed to it are the other seat's: removal neither kills it nor routes its work. Owners in
     // archived rigs don't count, since archiving keeps their stale bindings.
     const sessionOwner = node.latest_session_name
-      ? findOtherSessionOwner(this.db, node.latest_session_name, node.node_id, { countReleased: true, ignoreArchived: true })
+      ? this.sessionRecords.ownerOtherThan(node.latest_session_name, node.node_id, { countReleased: true, ignoreArchived: true })
       : null;
     // OF-66: the node's OLDER live rows (an older occupant that outlived a newer row) are its sessions too, and
     // deleting the node would orphan them in tmux. The rule is the one `rig down` and `rig seat stop` use.
@@ -565,7 +570,7 @@ export class RigLifecycleService {
     const activeQitemIds = this.activeQitemIdsForSessionNames(
       nodes.flatMap((node) => [
         ...(node.latest_session_name
-          && !findOtherSessionOwner(this.db, node.latest_session_name, node.id, { countReleased: true, ignoreArchived: true, excludeNodeIds: ids })
+          && !this.sessionRecords.ownerOtherThan(node.latest_session_name, node.id, { countReleased: true, ignoreArchived: true, excludeNodeIds: ids })
           ? [node.latest_session_name] : []),
         // OF-66: removing the member also kills its older live sessions, so their work is checked too.
         ...this.olderSessionNamesToKill({ node_id: node.id, latest_session_id: node.latest_session_id, latest_session_name: node.latest_session_name }, ids),
@@ -773,7 +778,7 @@ export class RigLifecycleService {
     const names: string[] = [];
     for (const row of rows) {
       if (row.origin === "claimed" || adoptedNames.has(row.session_name) || row.session_name === node.latest_session_name || names.includes(row.session_name)) continue;
-      if (findOtherSessionOwner(this.db, row.session_name, node.node_id, { countReleased: true, ignoreArchived: true, excludeNodeIds }) !== null) continue;
+      if (this.sessionRecords.ownerOtherThan(row.session_name, node.node_id, { countReleased: true, ignoreArchived: true, excludeNodeIds }) !== null) continue;
       names.push(row.session_name);
     }
     return names;
