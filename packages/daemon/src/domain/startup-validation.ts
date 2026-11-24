@@ -1,5 +1,5 @@
 import { validateSafePath } from "./path-safety.js";
-import type { StartupBlock, StartupFile, StartupAction } from "./types.js";
+import type { StartupBlock, StartupFile, StartupAction } from "./startup-block.js";
 
 // -- Constants --
 

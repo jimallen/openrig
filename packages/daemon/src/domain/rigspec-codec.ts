@@ -205,7 +205,7 @@ export class RigSpecCodec {
   }
 }
 
-function serializeStartupBlock(startup: import("./types.js").StartupBlock): Record<string, unknown> {
+function serializeStartupBlock(startup: import("./startup-block.js").StartupBlock): Record<string, unknown> {
   return {
     files: startup.files.map((f) => {
       const file: Record<string, unknown> = { path: f.path };

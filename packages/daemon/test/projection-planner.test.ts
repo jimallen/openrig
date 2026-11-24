@@ -3,7 +3,7 @@ import { planProjection, type ProjectionFsOps, type ProjectionInput } from "../s
 import { hashContent } from "../src/domain/conflict-detector.js";
 import type { ResolvedNodeConfig, QualifiedResource, ResolvedResources } from "../src/domain/profile-resolver.js";
 import type { ResourceCollision } from "../src/domain/agent-resolver.js";
-import type { StartupBlock, StartupFile } from "../src/domain/types.js";
+import type { StartupBlock, StartupFile } from "../src/domain/startup-block.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 function makeFile(path: string): StartupFile {

@@ -11,7 +11,7 @@ import type { SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { SessionTransportTerminal } from "./session-transport.js";
 import { isClaudeResumeType } from "./claude-resume-type.js";
-import type { StartupAction, StartupProofSelection } from "./types.js";
+import type { StartupAction, StartupProofSelection } from "./startup-block.js";
 import type {
   RuntimeAdapter, NodeBinding, ResolvedStartupFile,
   ProjectionResult, StartupDeliveryResult, ForkSource,

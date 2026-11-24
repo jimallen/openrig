@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { resolveStartup, resolveStartupProof, type StartupLayerInputs } from "../src/domain/startup-resolver.js";
 import { normalizeStartupBlock, validateStartupBlock } from "../src/domain/startup-validation.js";
-import type { StartupBlock, StartupFile } from "../src/domain/types.js";
+import type { StartupBlock, StartupFile } from "../src/domain/startup-block.js";
 
 function makeFile(path: string): StartupFile {
   return { path, deliveryHint: "auto", required: true, appliesOn: ["fresh_start", "restore"] };

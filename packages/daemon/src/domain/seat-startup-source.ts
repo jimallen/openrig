@@ -13,7 +13,7 @@ import { createHash } from "node:crypto";
 import type Database from "better-sqlite3";
 import type { ProjectionEntry, ProjectionPlan } from "./projection-planner.js";
 import { adapterFreshStart, type ResolvedStartupFile, type RuntimeAdapter } from "./runtime-adapter.js";
-import type { StartupAction } from "./types.js";
+import type { StartupAction } from "./startup-block.js";
 import { resolveStartupProof } from "./startup-resolver.js";
 import { serializeStartupContext } from "./startup-orchestrator.js";
 import { reanchorBuiltinStartupFile, reanchorShippedProjectionEntry } from "./builtin-startup-files.js";

@@ -1,4 +1,5 @@
-import type { AgentActivity, Binding, StartupFile } from "./types.js";
+import type { AgentActivity, Binding } from "./types.js";
+import type { StartupFile } from "./startup-block.js";
 import { PDA_RUNTIME } from "./runner-vocabulary.js";
 import type { ProjectionPlan } from "./projection-planner.js";
 import type { NodeId } from "./node-id.js";

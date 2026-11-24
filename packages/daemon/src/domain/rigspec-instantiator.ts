@@ -320,7 +320,8 @@ import { planProjection, claudeConflictTargetPath, projectionConflictWarnings, f
 import { ProjectionManifestStore } from "./projection-manifest-store.js";
 import { StartupOrchestrator } from "./startup-orchestrator.js";
 import { PodRepository } from "./pod-repository.js";
-import type { AttentionNode, Node, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember, StartupAction, StartupFile } from "./types.js";
+import type { AttentionNode, Node, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember } from "./types.js";
+import type { StartupAction, StartupFile } from "./startup-block.js";
 import type { RuntimeAdapter, NodeBinding, ResolvedStartupFile } from "./runtime-adapter.js";
 import type { SeatSkillProjection, SeatSkillProjectionResult, SeatStartupRead } from "./seat-startup-source.js";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";

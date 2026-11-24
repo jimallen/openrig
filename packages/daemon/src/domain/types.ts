@@ -1,4 +1,5 @@
 import type { StartupSubmissionDiagnostic } from "./startup-submission-evidence.js";
+import type { StartupBlock, StartupProofSelection } from "./startup-block.js";
 import type { QitemId } from "./qitem-id.js";
 import type { LogicalId } from "./logical-id.js";
 import { RigId } from "./rig-id.js";
@@ -761,38 +762,6 @@ export interface NodeWorkspaceInfo {
 export interface ImportSpec {
   ref: string;
   version?: string;
-}
-
-export interface StartupFile {
-  /** Explicit per-seat role orientation; never inferred from the filename. */
-  orientation?: "role";
-  /** Startup artifacts are files; context packs are composed separately. */
-  kind?: "file";
-  path: string;
-  deliveryHint: "auto" | "guidance_merge" | "skill_install" | "send_text";
-  required: boolean;
-  appliesOn: ("fresh_start" | "restore")[];
-}
-
-export interface StartupProofSelection {
-  mode: "authenticated" | "none";
-  source: "authored" | "default";
-  /** Index in the composed startup action sequence. */
-  actionIndex?: number;
-}
-
-export interface StartupAction {
-  type: "slash_command" | "send_text" | "startup_proof";
-  value: string;
-  phase: "after_files" | "after_ready";
-  appliesOn: ("fresh_start" | "restore")[];
-  idempotent: boolean;
-  builtin?: "session_identity";
-}
-
-export interface StartupBlock {
-  files: StartupFile[];
-  actions: StartupAction[];
 }
 
 export interface LifecycleDefaults {

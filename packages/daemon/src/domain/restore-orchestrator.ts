@@ -1785,7 +1785,7 @@ export class RestoreOrchestrator {
               category: e.category as import("./projection-planner.js").ProjectionEntry["category"],
               mergeStrategy: e.mergeStrategy as import("./projection-planner.js").ProjectionEntry["mergeStrategy"],
             })),
-            startup: { files: filteredFiles as import("./types.js").StartupFile[], actions: sourceActions },
+            startup: { files: filteredFiles as import("./startup-block.js").StartupFile[], actions: sourceActions },
             conflicts: [],
             noOps: [],
             diagnostics: [],

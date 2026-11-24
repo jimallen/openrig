@@ -1,7 +1,7 @@
 import nodePath from "node:path";
 import type { HostEnvironment } from "./host-environment.js";
 import { OPENRIG_HOME } from "../openrig-compat.js";
-import type { StartupBlock } from "./types.js";
+import type { StartupBlock } from "./startup-block.js";
 import { classifyResourceProjection } from "./conflict-detector.js";
 import type { ResolvedNodeConfig, QualifiedResource, ResolvedResources } from "./profile-resolver.js";
 import type { ResourceCollision } from "./agent-resolver.js";

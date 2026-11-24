@@ -21,7 +21,7 @@ import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repositor
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { StartupOrchestrator, STARTUP_TEXT_WAIT_MS, type StartupInput } from "../src/domain/startup-orchestrator.js";
 import { STARTUP_PROOF_INSTRUCTION_LINE } from "../src/domain/startup-proof.js";
-import type { StartupAction } from "../src/domain/types.js";
+import type { StartupAction } from "../src/domain/startup-block.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";

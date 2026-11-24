@@ -1,4 +1,4 @@
-import type { StartupBlock, StartupFile, StartupAction, StartupProofSelection } from "./types.js";
+import type { StartupBlock, StartupFile, StartupAction, StartupProofSelection } from "./startup-block.js";
 import { validateStartupAction } from "./startup-validation.js";
 
 export interface StartupLayerInputs {
