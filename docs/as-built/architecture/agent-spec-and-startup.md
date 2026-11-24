@@ -11,8 +11,8 @@ applies-when: |
   resolve and preserve identity.
 siblings: [daemon-core.md, adapters-and-runtimes.md, lifecycle-snapshot-restore.md, packaging-bootstrap-bundles.md]
 prerequisite-reads: [../README.md, daemon-core.md]
-last-verified-against-source: e8f0ab340db773392ec8be75b072d1c0f3068a50
-last-updated: 2026-10-08
+last-verified-against-source: 200b879fb08744eae1d28a943d27789e9e08bab3
+last-updated: 2026-11-24
 ---
 
 # Agent/Rig Spec, Resolution, Startup, Identity
@@ -22,50 +22,46 @@ and identity-addressable topology. The spec-and-startup contract: parse →
 resolve → project → deliver pre-launch files → persist replay context → launch
 → wait → deliver post-launch files.
 
-> **Moved after the stamp (workspaces-pocg.10 C3 Agent):** `AgentSpec`, `AgentResources` and `ImportSpec` now live in `domain/agent-manifest.ts`
-> (the module that parses, validates and normalizes them), and the activity claim types (`AgentActivity` and friends) in `domain/agent-activity.ts`; at the
-> stamp they were in `domain/types.ts`. Every other path and line number on this page is as of the stamp and has NOT been re-checked at a later commit:
-> the line numbers in `startup-orchestrator.ts`, `runtime-adapter.ts`, `rigspec-instantiator.ts` and `types.ts` have since drifted (a re-check at 45f7503cc found
-> 14 of 65 full `file:line` citations and most bare `:NNN` references of §2 and §4 off). Use the symbol names, not the numbers, until the page is re-verified.
->
-> Verified against source at main `e8f0ab340db773392ec8be75b072d1c0f3068a50`. `domain/…` and `routes/…` paths
+> Verified against source at release-7 `200b879fb08744eae1d28a943d27789e9e08bab3` (2026-11-24; workspaces-zxwr re-checked every `file:line` citation and bare
+> `:NNN` reference below at that one commit and reran both proof commands). `domain/…` and `routes/…` paths
 > are under `packages/daemon/src/`; a bare file name such as
-> `rigspec-schema.ts:119` is in `packages/daemon/src/domain/`. Each count sits
+> `rigspec-schema.ts:168` is in `packages/daemon/src/domain/`. Each count sits
 > beside the command that produces it; run the command from the repository
-> root to refresh it.
+> root, in bash or zsh (plain `sh` does not expand the `{a,b}` path list, and the
+> hono count would then read a vacuous 0), to refresh it.
 
 ## 1. Canonical spec and topology types
 
-- **AgentSpec** (`agent-manifest.ts`; at the stamp it was `types.ts:941`) — parsed from `agent.yaml`
-  (`agent-resolver.ts:150`). Owns imports, defaults, startup, resources, and
+- **AgentSpec** (`agent-manifest.ts:24`) — parsed from `agent.yaml`
+  (`agent-resolver.ts:211`). Owns imports, defaults, startup, resources, and
   profiles. Canonical parse/normalize/validate is `domain/agent-manifest.ts`.
-- **RigSpec** (`types.ts:1172`) — canonical pod-aware rig topology. Uses
+- **RigSpec** (`types.ts:1007`) — canonical pod-aware rig topology. Uses
   `version: "0.2"` and `pods[]`; owns cross-pod `edges[]`, rig-level startup
   overlays, and `cultureFile`, plus the optional `summary`, `permissionPolicy`,
   `nonInterruptive`, `managedBlocks`, `docs`, `services` and `workspace` fields.
-  An authored `non_interruptive` must be a boolean (`rigspec-schema.ts:179`) and
+  An authored `non_interruptive` must be a boolean (`rigspec-schema.ts:231`) and
   sets the rig's saved non-interruptive choice at instantiation unless an
-  explicit launch option is given (`rigspec-instantiator.ts:1345`).
+  explicit launch option is given (`rigspec-instantiator.ts:1520`).
 
   `version` is the spec-schema version, not the package version. It is not a
   code constant: `RigSpecSchema.validate` requires only a non-empty string
-  (`rigspec-schema.ts:119`) and `RigSpecSchema.normalize` carries the authored
-  value through (`rigspec-schema.ts:253`). `"0.2"` is the canonical authored
-  value, and the pod-aware exporter writes it (`rigspec-exporter.ts:223`).
+  (`rigspec-schema.ts:168`) and `RigSpecSchema.normalize` carries the authored
+  value through (`rigspec-schema.ts:312`). `"0.2"` is the canonical authored
+  value, and the pod-aware exporter writes it (`rigspec-exporter.ts:254`).
 
-- **RigServicesSpec** (`types.ts:1221`) — optional `services` block on a
+- **RigServicesSpec** (`types.ts:1058`) — optional `services` block on a
   pod-aware RigSpec. Shipped kind is Compose-backed env management
   (`kind: "compose"`) with `composeFile`, `projectName?`, `profiles?`,
   `downPolicy?`, `waitFor?`, `surfaces?`, `checkpoints?`.
-- **RigSpecPod** (`types.ts:1128`) — pod-local bounded context with
+- **RigSpecPod** (`types.ts:963`) — pod-local bounded context with
   `members[]`, pod-local `edges[]`, pod startup, optional continuity policy.
-- **RigSpecPodMember** (`types.ts:1072`) — member-level runtime/startup
+- **RigSpecPodMember** (`types.ts:872`) — member-level runtime/startup
   surface: `agentRef`, `profile`, `runtime`, `model?`, `effort?`, `cwd`, `restorePolicy?`,
   member startup overlays (`startup?`), plus `label?`, `codexConfigProfile?`,
   `role?`, `permissionPolicy?`, `compactionStrategy?`, `mechanic?`,
   `sessionSource?` and `starterRef?`.
-- **Pod** (`types.ts:10`) — persisted DB entity for a pod.
-- **ContinuityState** (`types.ts:20`) — persisted live continuity row keyed by
+- **Pod** (`types.ts:19`) — persisted DB entity for a pod.
+- **ContinuityState** (`types.ts:29`) — persisted live continuity row keyed by
   `podId + nodeId` (`PRIMARY KEY (pod_id, node_id)`,
   `packages/daemon/src/db/migrations/014_agentspec_reboot.ts:24`).
 
@@ -74,28 +70,28 @@ resolve → project → deliver pre-launch files → persist replay context → 
 Restore/snapshot types are detailed in `lifecycle-snapshot-restore.md`; the
 spec/projection types live here.
 
-- **ResolvedNodeConfig** (`profile-resolver.ts:33`) — output of profile
+- **ResolvedNodeConfig** (`profile-resolver.ts:34`) — output of profile
   resolution. Carries effective runtime/model/effort/cwd, narrowed restore policy,
   selected resources, layered startup block, resolved spec identity, and the
   resolved compaction strategy, continuity mechanic, lifecycle, activity and
   skill loadout.
-- **ProjectionPlan** (`projection-planner.ts:42`) — runtime projection plan for
+- **ProjectionPlan** (`projection-planner.ts:43`) — runtime projection plan for
   a node: runtime, cwd, projection entries, startup block, diagnostics,
   conflict/no-op classifications.
-- **RuntimeAdapter** (`runtime-adapter.ts:143`) — the five-method contract
+- **RuntimeAdapter** (`runtime-adapter.ts:248`) — the five-method contract
   (adapter detail in `adapters-and-runtimes.md`): `listInstalled(binding)`
-  (`runtime-adapter.ts:153`), `project(plan, binding)` (`:156`),
-  `deliverStartup(files, binding, sendInteractiveText?)` (`:160`),
-  `launchHarness(binding, opts)` (`:170`), `checkReady(binding)` (`:176`). The
-  interface also declares an optional `claudeManagedLaunch` property (`:145`)
-  and an optional method, `skillTargetPath?(...)` (`:150`). Required methods:
+  (`runtime-adapter.ts:258`), `project(plan, binding)` (`:261`),
+  `deliverStartup(files, binding, sendInteractiveText?)` (`:266`),
+  `launchHarness(binding, opts)` (`:276`), `checkReady(binding)` (`:282`). The
+  interface also declares an optional `claudeManagedLaunch` property (`:250`)
+  and an optional method, `skillTargetPath?(...)` (`:255`). Required methods:
   **5**
   (`sed -n '/^export interface RuntimeAdapter /,/^}/p' packages/daemon/src/domain/runtime-adapter.ts | grep -c -E '^  [a-zA-Z]+\('`).
-- **HarnessLaunchResult** (`runtime-adapter.ts:97`) — returned by
+- **HarnessLaunchResult** (`runtime-adapter.ts:123`) — returned by
   `launchHarness`: either `{ ok: true, resumeToken?, resumeType?,
   appliedLaunch? }` or `{ ok: false, error, recovery?, evidence? }`, where
-  `recovery` is `"retry_fresh"` or `"attention_required"` (`:95`).
-- **StartupOrchestrator** (`startup-orchestrator.ts:140`) — drives the full
+  `recovery` is `"retry_fresh"` or `"attention_required"` (`:119`).
+- **StartupOrchestrator** (`startup-orchestrator.ts:270`) — drives the full
   startup sequence (§4 below).
 
 ## 3. Parsing, validation, resolution pipeline
@@ -127,51 +123,51 @@ them imports Hono: **0**
 
 ## 4. Startup orchestration (the spec-startup contract)
 
-`StartupOrchestrator.startNode` (`startup-orchestrator.ts:172`, a thin wrapper
-over `startNodeWithWarnings`, `:178`) drives, in source order: apply the seat's
+`StartupOrchestrator.startNode` (`startup-orchestrator.ts:332`, a thin wrapper
+over `startNodeWithWarnings`, `:345`) drives, in source order: apply the seat's
 permission selection and the rig's non-interruptive setting to the binding
-(`NativePermissionStore.apply`, `:183`; `:193`) → mark pending (`:209`) and
-select the startup proof (`:210`) → project resources (`:224`) → deliver
-pre-launch files (`:266`) → persist startup context (`:282`) → launch harness,
-recording any resume token (`:301`, `:313`) → wait for ready (`:384`) → deliver
-the session identity prompt and interactive files (`:420`, `:473`) → execute
-`after_files` then the remaining `after_ready` actions (`:495`, `:502`; see
+(`NativePermissionStore.apply`, `:351`; `:360`) → mark pending (`:387`) and
+select the startup proof (`:391`) → project resources (`:403`) → deliver
+pre-launch files (`:444`) → persist startup context (`:459`) → launch harness,
+recording any resume token (`:508`, `:532`) → wait for ready (`:613`) → deliver
+the session identity prompt and interactive files (`:706`, `:755`) → execute
+`after_files` then the remaining `after_ready` actions (`:783`, `:790`; see
 the resume preload below) → check readiness
 again and, for a Claude resume, that the launched session agrees with the
-requested token (`:507`–`535`) → mark ready (`:538`). The class doc comment
-(`startup-orchestrator.ts:120`–`139`) lists ten steps; the code persists the
+requested token (`:800`–`825`) → mark ready (`:828`). The class doc comment
+(`startup-orchestrator.ts:250`–`269`) lists ten steps; the code persists the
 startup context before the harness launch.
 
 **Pre-launch vs interactive delivery split** — the load-bearing seam:
 
 - Pre-launch (filesystem, before harness boot): `guidance_merge`,
-  `skill_install` (`startup-orchestrator.ts:126` — "Deliver pre-launch files
-  (guidance_merge, skill_install → filesystem)"; delivered at `:266`). Any
+  `skill_install` (`startup-orchestrator.ts:256` — "Deliver pre-launch files
+  (guidance_merge, skill_install → filesystem)"; delivered at `:444`). Any
   file that is not `send_text` is delivered here.
 - Post-launch (TUI, after harness is ready): `send_text`
-  (`startup-orchestrator.ts:130`; held for post-launch and delivered after
-  readiness at `:473`). Rebuild artifacts are put in front of these files.
+  (`startup-orchestrator.ts:259`–`260`; held for post-launch and delivered after
+  readiness at `:755`). Rebuild artifacts are put in front of these files.
 - **Fresh launch:** the builtin `session_identity` action
-  (`rigspec-instantiator.ts:2655`) is sent as one turn together with the first
-  `send_text` file (`deliverInitialSessionPrompt`, `startup-orchestrator.ts:663`).
+  (`rigspec-instantiator.ts:3233`) is sent as one turn together with the first
+  `send_text` file (`deliverInitialSessionPrompt`, `startup-orchestrator.ts:1031`).
 - **Resume, fork or rebuild:** applicable `after_ready` `send_text` actions are
   sent ahead of the first `send_text` file as one turn.
 
 The orchestrator persists replay context for future restores (consumed by
 `lifecycle-snapshot-restore.md`): the projection entries, resolved startup
 files, startup actions and runtime go to `node_startup_context`
-(`startup-orchestrator.ts:282`), and a resume token returned by the launch is
-written to the session row (`updateResumeToken`, `:313`).
+(`startup-orchestrator.ts:459`), and a resume token returned by the launch is
+written to the session row (`writeResumeToken`, `:532`).
 
 **Checked startup text (Claude Code).** Interactive text for a Claude seat goes
-through `sendInteractiveText` (`:777`): paste, wait 200 ms, press Enter, wait
+through `sendInteractiveText` (`:1145`): paste, wait 200 ms, press Enter, wait
 200 ms, then read 200 lines of the pane. `inspectStartupStagedText`
-(`startup-submission-evidence.ts:36`) classifies the composer as clear, staged
+(`startup-submission-evidence.ts:41`) classifies the composer as clear, staged
 or unverified. While the composer shows Claude's own collapsed-paste label for
-this text (`startupOwnCollapsedPaste`, `:49`), `settleOwnPaste`
-(`startup-orchestrator.ts:867`) looks again, up to 25 times 200 ms apart,
+this text (`startupOwnCollapsedPaste`, `:54`), `settleOwnPaste`
+(`startup-orchestrator.ts:1313`) looks again, up to 25 times 200 ms apart,
 without pressing anything. Text still staged gets one guarded Enter-only retry
-(`:823`), and then a "press Enter in that pane" warning (`:836`). An
+(`:1219`), and then a "press Enter in that pane" warning (`:1227`). An
 unverified or staged result is a warning, never a startup failure, and is
 reported in a `submission` block on `node.startup_ready` and on the result.
 
@@ -179,38 +175,38 @@ reported in a `submission` block on `node.startup_ready` and on the result.
 `resolveStartupProof` (`startup-resolver.ts:81`) selects the last applicable
 authored `startup_proof` action; the default is none. For a fresh launch on a
 non-terminal runtime in `authenticated` mode, the orchestrator issues a
-challenge after readiness (`issueStartupChallenge`, `startup-proof.ts:90`),
+challenge after readiness (`issueStartupChallenge`, `startup-proof.ts:92`),
 recorded as `node.startup_challenged` with a hash of the resolved startup files.
 The expected answer is derived from the challenge and that hash
-(`computeExpectedAnswer`, `:53`) and is never stored. The challenge text is
+(`computeExpectedAnswer`, `:55`) and is never stored. The challenge text is
 appended to the identity prompt, or sent on its own when there is no identity
-action (`startup-orchestrator.ts:487`). On Claude, a short proof instruction
-line (`STARTUP_PROOF_INSTRUCTION_LINE`, `startup-proof.ts:63`) is sent only
+action (`startup-orchestrator.ts:714`). On Claude, a short proof instruction
+line (`STARTUP_PROOF_INSTRUCTION_LINE`, `startup-proof.ts:65`) is sent only
 after the startup prompt was confirmed submitted (`sendProofInstruction`,
-`startup-orchestrator.ts:760`). The seat answers with
+`startup-orchestrator.ts:1128`). The seat answers with
 `rig startup-proof submit --challenge-id … --answer …`
-(`packages/cli/src/commands/startup-proof.ts:99`), which posts to the activity
-hook route (`routes/activity.ts:239`); `verifyStartupProof`
-(`startup-proof.ts:133`) records `node.startup_proof_verified` or
+(`packages/cli/src/commands/startup-proof.ts:96`), which posts to the activity
+hook route (`routes/activity.ts:532`); `verifyStartupProof`
+(`startup-proof.ts:135`) records `node.startup_proof_verified` or
 `node.startup_proof_rejected`. Orientation status is derived from those events
-(`startup-proof.ts:239`), never from `startup_status`. Other fresh launches (no
+(`startup-proof.ts:264`), never from `startup_status`. Other fresh launches (no
 proof selected, or a terminal runtime) record `node.startup_proof_skipped`
-(`startup-orchestrator.ts:374`); resume, fork and rebuild keep the existing proof
+(`startup-orchestrator.ts:605`); resume, fork and rebuild keep the existing proof
 history.
 
 **Fresh context pending and `rig seat continue`.** When a fresh launch stops at
-a native prompt before its context is delivered, `fail()` (`:592`) marks the
+a native prompt before its context is delivered, `fail()` (`:941`) marks the
 failure `freshContextPending` and adds "run: rig seat continue <session>",
 or, when the seat's terminal is observed gone (`terminalGone`: `hasSession` is false, as after a runner
 that exited), the fresh relaunch `freshSeatLaunchCommand` names (workspaces-dln: continue then refuses
 `binding_changed`).
-`canContinueFresh` (`:554`, using `hasPendingFreshStartup`, `:35`) allows
+`canContinueFresh` (`:856`, using `hasPendingFreshStartup`, `:80`) allows
 continuation only while that failure is the occupant's latest startup event.
-`continueFreshStartup` (`seat-lifecycle-service.ts:395`) re-checks the binding,
+`continueFreshStartup` (`seat-lifecycle-service.ts:1256`) re-checks the binding,
 pane and runtime, then runs startup again on the same conversation without
 relaunching the harness. It is reached by `rig seat continue`,
 `POST /api/seat/continue/:seatRef` and the per-seat startup route's `continue`
-action (`routes/startup.ts:148`).
+action (`routes/startup.ts:191`).
 
 **Startup layering is additive and ordered** (`resolveStartup`,
 `startup-resolver.ts:15`–`22`): (1) agent base, (2) profile, (3) rig culture
@@ -222,69 +218,69 @@ invariant; the cross-cutting architecture rules are collected in
 
 The launch path takes only the actions from `resolveStartup`. It builds the
 startup *file* chain itself (`buildResolvedStartupFiles`,
-`rigspec-instantiator.ts:2518`), in this order: agent base, profile, the shipped
-`CULTURE-default.md` floor (`:327`), the rig `culture_file`, rig, pod, member,
-the shipped `openrig-start.md` (`:2572`), and, for fresh launches when enabled,
-the onboarding files (`:2582`). Managed-block guidance is deduplicated, and a
-`starter_ref` layer is put in front when a member names one (`:2243`).
+`rigspec-instantiator.ts:3089`), in this order: agent base, profile, the shipped
+`CULTURE-default.md` floor (`:352`), the rig `culture_file`, rig, pod, member,
+the shipped `openrig-start.md` (`:3149`), and, for fresh launches when enabled,
+the onboarding files (`:3159`). Managed-block guidance is deduplicated, and a
+`starter_ref` layer is put in front when a member names one (`:3065`).
 
 **Startup action constraints** (`startup-validation.ts`): startup entries must
-be files (`:22`); no shell startup actions (`:65`); action types are
+be files (`:25`); no shell startup actions (`:65`); action types are
 `slash_command`, `send_text` and `startup_proof` (`:7`), and a `startup_proof`
 action must be idempotent with a value of `authenticated` or `none` (`:73`);
 non-idempotent actions must not apply on restore (`:100`). Retrying a failed
 startup is handled as a restore, which is why the orchestrator skips
-non-idempotent actions on restore (`startup-orchestrator.ts:634`,
+non-idempotent actions on restore (`startup-orchestrator.ts:1003`,
 "retry-as-restore safety"). The exception is
-`PodRigInstantiator.retryFirstStart` (`rigspec-instantiator.ts:1147`), which
+`PodRigInstantiator.retryFirstStart` (`rigspec-instantiator.ts:1269`), which
 re-runs a first start that failed at projection, before any harness launch.
 
 **Remote import constraints**: `agent_ref` and AgentSpec imports accept
 `local:<relative path>`, `path:<absolute path>`, `shipped:<path relative to the
 running install's specs folder>` and `agents-release:<path relative to
 ~/.agents-release/current>` only, through one grammar (`parseAgentRef`,
-`agent-ref-grammar.ts:37`, called at `rigspec-schema.ts:716` and
-`agent-manifest.ts:48`); a terminal member uses the `builtin:terminal` sentinel
-(`rigspec-schema.ts:688`). A GitHub bundle link takes `local:` and `path:` refs
+`agent-ref-grammar.ts:37`, called at `rigspec-schema.ts:742` and
+`agent-manifest.ts:74`); a terminal member uses the `builtin:terminal` sentinel
+(`rigspec-schema.ts:714`). A GitHub bundle link takes `local:` and `path:` refs
 inside the fetched repository only, and refuses `shipped:` and `agents-release:`
 (`packages/cli/src/lib/bundle-source.ts`, `checkGitHubBundleRefs`). Remote
 `agent_ref` sources remain unsupported: the grammar rejects any other scheme, so
-RigSpec validation rejects them (`rigspec-schema.ts:716`), `rigPreflight` runs
-that validation (`rigspec-preflight.ts:312`), and the resolver refuses a remote
-import again (`agent-resolver.ts:238`).
+RigSpec validation rejects them (`rigspec-schema.ts:742`), `rigPreflight` runs
+that validation (`rigspec-preflight.ts:336`), and the resolver refuses a remote
+import again (`agent-resolver.ts:251`).
 
 ## 5. Instantiation, preflight, export
 
 - `runtime-adapter.ts` — adapter contract + bridge types.
 - `rigspec-preflight.ts` — dual-stack legacy preflight (`RigSpecPreflight`,
-  `rigspec-preflight.ts:26`) plus rebooted `rigPreflight(...)` (`:246`).
+  `rigspec-preflight.ts:33`) plus rebooted `rigPreflight(...)` (`:328`).
 - `rigspec-instantiator.ts` — dual-stack `RigInstantiator`
-  (`rigspec-instantiator.ts:33`) plus `PodRigInstantiator` (`:475`).
+  (`rigspec-instantiator.ts:40`) plus `PodRigInstantiator` (`:531`).
 - `rigspec-exporter.ts` — dual-format live rig export to YAML/JSON.
 - `pod-repository.ts` — pod CRUD plus live continuity-state CRUD.
 
 `routes/rigspec.ts` is the dual-format seam; a parsed spec with a `pods` array
-takes the pod-aware path (`routes/rigspec.ts:83`): validate
+takes the pod-aware path (`routes/rigspec.ts:95`): validate
 (pod-aware → `RigSpecSchema.validate`; legacy → `LegacyRigSpecSchema.validate`),
 preflight (`rigPreflight({ rigSpecYaml, rigRoot, … })` vs
 `RigSpecPreflight.check(spec)`), import
 (`podInstantiator.instantiate(yaml, rigRoot, …)` vs
 `RigInstantiator.instantiate(spec)`), export (pod-aware exports canonical
 `version: "0.2"` RigSpec; legacy exports flat-node `schemaVersion: 1`,
-`rigspec-exporter.ts:105`).
+`rigspec-exporter.ts:118`).
 
 The import validation route delegates to `validateRigSpecImport`
-(`routes/rigspec.ts:215–223`, `spec-validation-service.ts:10–19`). The same
+(`routes/rigspec.ts:231–234`, `spec-validation-service.ts:10–19`). The same
 helper powers local `rig spec validate` without contacting the daemon
-(`packages/cli/src/commands/rig.ts:204–207`); it selects the pod-aware or legacy
+(`packages/cli/src/commands/rig.ts:219–222`); it selects the pod-aware or legacy
 validator and distinguishes YAML parse failures from validator exceptions.
 
 ## 6. Identity: whoami and materialize
 
 **Whoami resolution** — the daemon owns the truth surface through
-`/api/whoami` (`routes/whoami.ts`). `whoami-service.ts:8` declares
+`/api/whoami` (`routes/whoami.ts`). `whoami-service.ts:19` declares
 `resolvedBy: "node_id" | "session_name"`. The route requires `nodeId` or
-`sessionName` (`routes/whoami.ts:19`–`23`). The CLI resolves identity
+`sessionName` (`routes/whoami.ts:20`–`24`). The CLI resolves identity
 (`resolveIdentitySource` in `packages/cli/src/commands/whoami.ts`) in this
 order: explicit `--node-id` → explicit `--session` → env vars
 (`OPENRIG_NODE_ID` / `OPENRIG_SESSION_NAME`, or the legacy `RIGGED_NODE_ID` /
@@ -300,8 +296,8 @@ MCP tool names use a different prefix, `rig_*`
 (`packages/cli/src/mcp-server.ts`).
 
 **Materialize**: `POST /api/rigs/import/materialize`
-(`routes/rigspec.ts:176`) creates a pod-aware topology without launching
-sessions and refuses a legacy spec (`routes/rigspec.ts:189`). Adoption of
+(`routes/rigspec.ts:191`) creates a pod-aware topology without launching
+sessions and refuses a legacy spec (`routes/rigspec.ts:205`). Adoption of
 existing sessions (`rig bind`, `rig adopt` and the `/api/discovery` routes)
 was removed in the hc cutover.
 
