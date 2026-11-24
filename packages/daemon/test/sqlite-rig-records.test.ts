@@ -270,6 +270,27 @@ describe("RigEdgeService: the same-connection guard on rigRecords, and the route
   });
 });
 
+describe("shrinkPod tells subscribers of the committed pod.deleted (U12a-2)", () => {
+  it("one pod.deleted notification, with the stored sequence, after the pod is gone", async () => {
+    const { db, rigRepo, records } = fresh();
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
+    const lifecycle = new RigLifecycleService({
+      host: fixedHostEnvironment(), db, rigRepo, rigRecords: records, sessionRegistry: new SessionRegistry(db), eventBus: bus,
+      discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, bus),
+    });
+    const rig = rigRepo.createRig("s-rig");
+    const pod = new PodRepository(db).createPod(rig.id, "crew", "Crew");
+    const heard: Array<{ type: string; seq: number; podGone: boolean }> = [];
+    bus.subscribe((event) => { if (event.type === "pod.deleted") heard.push({ type: event.type, seq: event.seq, podGone: new PodRepository(db).getPodsForRig(rig.id).length === 0 }); });
+    const result = await lifecycle.shrinkPod(rig.id, pod.id);
+    expect(result.ok && result.status, JSON.stringify(result)).toBe("ok");
+    const stored = eventsOf(db, "pod.deleted");
+    expect(stored).toHaveLength(1);
+    const storedSeq = (db.prepare("SELECT seq FROM events WHERE type = 'pod.deleted'").get() as { seq: number }).seq;
+    expect(heard).toEqual([{ type: "pod.deleted", seq: storedSeq, podGone: true }]);
+  });
+});
+
 describe("RigLifecycleService: the same-connection guard on rigRecords", () => {
   it("refuses a rigRecords that writes on another connection, and accepts its own", () => {
     const one = fresh();
