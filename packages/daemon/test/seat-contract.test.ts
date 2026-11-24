@@ -183,6 +183,12 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
       expect(h.writer.bindTo(QA, { tmuxSession: "x", tmuxWindow: null, tmuxPane: null })).toEqual({ kind: "no-seat" });
     });
 
+    it("SEAT-INV-4: a fresh launch over a parked row that wrongly carries the stop mark clears it, so no state breaks the invariant", () => {
+      h.seed(seatOf(DEV, [session(1, "detached", { stoppedOnPurpose: true })]));
+      expect(h.writer.launchFreshSession(DEV, NAME).kind).toBe("launched");
+      expect(h.reader.seat(DEV)!.sessions[0]).toMatchObject({ status: "superseded", stoppedOnPurpose: false });
+    });
+
     it("supersedeCurrent retires the occupant; again it is a no-op", () => {
       h.seed(seatOf(DEV, [session(1, "running")]));
       expect(h.writer.supersedeCurrent(DEV)).toEqual({ kind: "done" });
@@ -195,6 +201,14 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
       expect(h.reader.seat(DEV)!.sessions[0]!.startupStatus).toBe("ready");
       expect(h.writer.markStartup(DEV, "ready")).toEqual({ kind: "noop" });
       expect(h.writer.markStartup(DEV, "failed").kind).toBe("refused");
+      expect(h.reader.seat(DEV)!.sessions[0]!.startupStatus).toBe("ready");
+    });
+
+    it("SEAT-INV-5: a startup move is written as asked: pending -> attention_required, then back to ready", () => {
+      h.seed(seatOf(DEV, [session(1, "running")]));
+      expect(h.writer.markStartup(DEV, "attention_required")).toEqual({ kind: "done" });
+      expect(h.reader.seat(DEV)!.sessions[0]!.startupStatus).toBe("attention_required");
+      expect(h.writer.markStartup(DEV, "ready")).toEqual({ kind: "done" });
       expect(h.reader.seat(DEV)!.sessions[0]!.startupStatus).toBe("ready");
     });
 
