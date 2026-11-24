@@ -26,6 +26,8 @@ import { WorkflowInstanceError, WorkflowInstanceStore } from "../src/domain/work
 import type { FrontierChange, NewWorkflowInstance, StoredFailureOccurrence, StoredFrontierBinding, StoredWorkflowInstance, WorkflowInstances } from "../src/domain/workflow-instances.js";
 import type { NewStepTrail } from "../src/domain/workflow-step-trails.js";
 import { WorkflowStepTrailLog } from "../src/domain/workflow-step-trail-log.js";
+import { findSliceWorkflowBinding } from "../src/domain/workflow/slice-workflow-binding.js";
+import { lifecycleObligations } from "../src/domain/lifecycle-obligations.js";
 
 let minted = 0;
 /** A fresh, distinct packet id. */
@@ -401,6 +403,31 @@ describe("time fields at the ports", () => {
     db.prepare("UPDATE workflow_step_trails SET closed_at = ?").run("2026-11-24 12:00:00");
     expect(log.listForInstance(created.instanceId)[0]?.closedAt).toBe("2026-11-24 12:00:00");
     expect(log.listForInstanceInAppendOrder(created.instanceId)[0]?.closedAt).toBe("2026-11-24 12:00:00");
+  });
+
+  it("hands the shared binding, occurrence, slice binding and lifecycle receipt the stored time text, damaged or not", () => {
+    const DMG = "2026-11-24 10:00:00";
+    const port = new SqliteWorkflowInstances(db);
+    const store = new WorkflowInstanceStore(port, () => AT);
+    const live = mintQitemId();
+    port.insert({ ...NEW, initialFrontier: [live] });
+    store.bindFrontierPacket({ instanceId: "inst-1", packetId: live, stepId: "s1" });
+    store.recordFailureOccurrence({ instanceId: "inst-1", failedPacketId: live, stepId: "s1" });
+    store.resolveFailureOccurrence("inst-1", live, mintQitemId());
+    new SqliteWorkflowStepTrails(db).append({ trailId: "t1", instanceId: "inst-1", stepId: "s1", stepRole: "r", closedAt: instantOf(AT), closureReason: "done", closureEvidence: { evidence_ref: "e1" }, actorSession: "a@rig", nextQitemId: null, priorQitemId: mintQitemId() });
+    db.prepare("UPDATE workflow_instances SET created_at = ?, completed_at = ?").run(DMG, DMG);
+    db.prepare("UPDATE workflow_frontier_bindings SET created_at = ?").run(DMG);
+    db.prepare("UPDATE workflow_failure_occurrences SET failed_at = ?, resolved_at = ?").run(DMG, DMG);
+    db.prepare("UPDATE workflow_step_trails SET closed_at = ?").run(DMG);
+    expect(store.getFrontierBinding("inst-1", live)?.createdAt).toBe(DMG);
+    expect(store.listFrontierBindings("inst-1")[0]?.createdAt).toBe(DMG);
+    expect(store.getFailureOccurrence("inst-1", live)).toMatchObject({ failedAt: DMG, resolvedAt: DMG });
+    expect(store.listFailureOccurrences("inst-1")[0]).toMatchObject({ failedAt: DMG, resolvedAt: DMG });
+    const slice = findSliceWorkflowBinding(port, [live]).primary;
+    expect(slice?.createdAt).toBe(DMG);
+    expect(slice?.completedAt).toBe(DMG);
+    const [obligation] = lifecycleObligations(port, "inst-1", { graphSource: { requiredSteps: ["s1"] } }, [{ id: "s1" }], []);
+    expect(obligation?.receipt?.closedAt).toBe(DMG);
   });
 
   it("refuses by name a completed time that is not the canonical form on the way in (FrontierChange.completedAt is an Instant)", () => {
