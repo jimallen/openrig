@@ -33,10 +33,9 @@ type World = ReturnType<typeof world>;
 
 const count = (w: World, seat: NodeId): number => (w.db.prepare("SELECT COUNT(*) AS n FROM occupant_tenures WHERE node_id = ?").get(seat) as { n: number }).n;
 /** A tenure with the two fields a run cannot predict (row id, boot time) taken out. */
-const shape = (t: OccupantTenure): Omit<OccupantTenure, "id" | "bootAt" | "nodeId"> => {
-  const { id: _id, bootAt: _bootAt, nodeId: _nodeId, ...rest } = t;
-  return rest;
-};
+const shape = (t: OccupantTenure): { generationOrdinal: number; generationUuid: string; kind: OccupantTenure["kind"]; nativeSessionIdAtBoot: string | null; conversationUuid: string } => ({
+  generationOrdinal: t.generationOrdinal, generationUuid: t.generationUuid, kind: t.kind, nativeSessionIdAtBoot: t.nativeSessionIdAtBoot, conversationUuid: t.conversationUuid,
+});
 const unprefix = (v: unknown): unknown => (typeof v === "string" ? v.replace(/^r-/, "") : v);
 const unprefixed = (t: ReturnType<typeof shape>): ReturnType<typeof shape> => ({ ...t, generationUuid: String(unprefix(t.generationUuid)), conversationUuid: String(unprefix(t.conversationUuid)) });
 const addSession = (w: World, id: string, seat: NodeId, name: string): void => {

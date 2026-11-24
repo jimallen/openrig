@@ -9,6 +9,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { migrate } from "../src/db/migrate.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
@@ -1111,6 +1112,7 @@ description: Custom rig policy
       db, inventory: inventoryOver(db),
       rigRepo,
       sessionRegistry: registry,
+      sessionRecords: new SqliteSessionRecords(db, registry),
       discoveryRepo,
       eventBus,
       successorLauncher: { createSuccessor } as any,

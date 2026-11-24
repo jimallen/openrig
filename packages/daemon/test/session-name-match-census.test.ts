@@ -15,10 +15,10 @@ const PACKAGES = fileURLToPath(new URL("../..", import.meta.url));
 const NAMES = new Set(["findLatestSessionNameMatch"]);
 
 /** Production callers, `file#function: sites`. Only falls. */
-// adapters/sqlite-session-records.ts is the port's own implementation of sessionByName (delegates to the shared function until U12d moves the rigs/nodes join).
+// adapters/sqlite-session-records.ts is the port's own implementation of sessionByName and of currentGenerationOfSessionName (U12c-3): two calls of the shared function until U12d moves the rigs/nodes join. The registry's own call in currentOccupantGenerationForSession is unchanged.
 const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/adapters/sqlite-outbox-entries.ts#findLatestSessionNameMatch": 2,
-  "daemon/src/adapters/sqlite-session-records.ts#findLatestSessionNameMatch": 1,
+  "daemon/src/adapters/sqlite-session-records.ts#findLatestSessionNameMatch": 2,
   "daemon/src/domain/agent-activity-store.ts#findLatestSessionNameMatch": 1,
   "daemon/src/domain/agent-images/resume-token-discovery.ts#findLatestSessionNameMatch": 1,
   "daemon/src/domain/latest-session-name-match.ts#findLatestSessionNameMatch": 1,

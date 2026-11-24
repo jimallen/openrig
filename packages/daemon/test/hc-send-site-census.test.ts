@@ -137,7 +137,7 @@ describe("every daemon send into SessionTransport is classified", () => {
     const startup = readFileSync(join(SRC, "startup.ts"), "utf8");
     expect(startup).toContain("stageStore: new SqliteCompactionStageStore(db)");
     // A watchdog fire is bound to its occupant, so the generation gate can hold at attempt time, later than fire (design-delivery-s4 N5).
-    expect(startup).toMatch(/actorSession: "watchdog@system"[^\n]*occupantGeneration: sessionRegistry\.currentOccupantGenerationForSession\(targetSession\)/);
+    expect(startup).toMatch(/actorSession: "watchdog@system"[^\n]*occupantGeneration: sessionRecords\.currentGenerationOfSessionName\(targetSession\)/);
   });
 
   it("post-restart commits to the pump itself on a gated seat, and the two consumers' checks are registered before the pump starts (S4b, S4c)", () => {
