@@ -140,6 +140,7 @@ import type { QueueRepository } from "./domain/queue-repository.js";
 import type { InboxHandler } from "./domain/inbox-handler.js";
 import { OutboxHandler, type OutboxCustody } from "./domain/outbox-handler.js";
 import { MessageStore, type SeatMessages } from "./domain/seat-messaging/message-store.js";
+import type { QueuedMessageReader } from "./domain/seat-messaging/queued-messages.js";
 import type { ProjectClassifier } from "./domain/project-classifier.js";
 import type { ClassifierOccupants } from "./domain/classification-ports.js";
 import type { ClassifierLeaseManager } from "./domain/classifier-lease-manager.js";
@@ -264,6 +265,8 @@ export interface AppDeps {
   outboxHandler?: OutboxCustody;
   /** workspaces-pocg.9 U11a-1: the seat-message lane's port; routes read it from here, no longer from the outbox handler's db. */
   seatMessages?: SeatMessages;
+  /** workspaces-pocg.9 U13a: the open-rows reader behind GET /api/seat/queued/:seat; the composition root builds it, the route never builds one from a database handle. */
+  queuedMessages?: QueuedMessageReader;
   shadowCapture?: import("./domain/shadow-capture.js").ShadowCapture;
   shadowCaptureError?: string;
   projectClassifier?: ProjectClassifier;
@@ -639,6 +642,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("inboxHandler" as never, deps.inboxHandler);
     c.set("outboxHandler" as never, deps.outboxHandler);
     c.set("seatMessages" as never, seatMessages);
+    c.set("queuedMessages" as never, deps.queuedMessages);
     c.set("shadowCapture" as never, deps.shadowCapture);
     c.set("shadowCaptureError" as never, deps.shadowCaptureError);
     c.set("projectClassifier" as never, deps.projectClassifier);

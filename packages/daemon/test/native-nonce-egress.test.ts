@@ -9,6 +9,7 @@ import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delive
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { installNativeNonceRedaction } from "../src/middleware/native-nonce-redaction.js";
+import { SqliteQueuedMessages } from "../src/adapters/sqlite-queued-messages.js";
 import { createApp } from "../src/server.js";
 import { createTestApp } from "./helpers/test-app.js";
 
@@ -33,7 +34,7 @@ function fixture(operatorSeat = "") {
   const setup = createTestApp(db, { tmux });
   // workspace.operator_seat_name is the one setting the route reads; a stub answers it so no config file is touched.
   const settingsStore = { resolveOne: () => ({ value: operatorSeat }) };
-  const app = createApp({ ...setup, outboxHandler: outbox, seatMessages: new MessageStore(db), settingsStore } as never);
+  const app = createApp({ ...setup, outboxHandler: outbox, seatMessages: new MessageStore(db), queuedMessages: new SqliteQueuedMessages(db), settingsStore } as never);
   const send = (method: "GET" | "POST", path: string, session: string | null, body?: unknown) => app.request(path, {
     method,
     headers: { "content-type": "application/json", ...(session ? { "x-openrig-session": session } : {}) },

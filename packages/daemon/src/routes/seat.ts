@@ -1,7 +1,6 @@
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import { STARTUP_FROM_FORMS, parseStartupFrom, type SeatStartupSpecReader, type StartupFrom } from "../domain/seat-startup-source.js";
-import type Database from "better-sqlite3";
-import { OutboxHandler, type OutboxCustody } from "../domain/outbox-handler.js";
+import type { OutboxCustody } from "../domain/outbox-handler.js";
 import { Hono } from "hono";
 import type { RigRepository } from "../domain/rig-repository.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
@@ -24,8 +23,7 @@ import { buildRebuildPrimingChain } from "../domain/rebuild-priming-chain.js";
 import { OPENRIG_HOME } from "../openrig-compat.js";
 import { openSettingsStore } from "../adapters/node-settings-file.js";
 import { transportSenderSession } from "./require-sender-identity.js";
-import { listQueued } from "../domain/seat-messaging/queued-messages.js";
-import { SqliteQueuedMessages } from "../adapters/sqlite-queued-messages.js";
+import { listQueued, type QueuedMessageReader } from "../domain/seat-messaging/queued-messages.js";
 import { nodeRelaunchChecks, type SeatLeaseStore } from "../adapters/seat-lease-store.js";
 import type { NativeProcessLister } from "../domain/native-process-lineage.js";
 import type { ResolveHomeDirByPid } from "../domain/codex-thread-id.js";
@@ -62,7 +60,8 @@ seatRoutes.get("/held-messages/:seatRef", c => {
   if (!guard) return c.json({ error: "Delivery guard unavailable" }, 503);
   try {
     const target = guard.target(c.req.param("seatRef"));
-    const outbox = new OutboxHandler(guard.db);
+    const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
+    if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
     const id = c.req.query("id");
     if (id) {
       const entry = outbox.getById(id);
@@ -80,7 +79,9 @@ seatRoutes.get("/queued/:seat", c => {
   if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
   const raw = Number(c.req.query("limit") ?? QUEUED_DEFAULT_LIMIT);
   const limit = Number.isInteger(raw) && raw > 0 ? Math.min(raw, QUEUED_MAX_LIMIT) : QUEUED_DEFAULT_LIMIT;
-  return c.json(listQueued(new SqliteQueuedMessages(c.get("db" as never) as Database.Database), c.req.param("seat"), limit));
+  const queued = c.get("queuedMessages" as never) as QueuedMessageReader | undefined;
+  if (!queued) return c.json({ error: "Queued messages unavailable" }, 503);
+  return c.json(listQueued(queued, c.req.param("seat"), limit));
 });
 
 seatRoutes.post("/retire-held-message/:seatRef/:id", async c => {
@@ -91,7 +92,9 @@ seatRoutes.post("/retire-held-message/:seatRef/:id", async c => {
   if (!actor || typeof body.reason !== "string" || !body.reason.trim()) return c.json({ error: "Sender identity and reason required" }, 400);
   try {
     const target = guard.target(c.req.param("seatRef"));
-    const outbox = new OutboxHandler(guard.db); const id = c.req.param("id");
+    const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
+    if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
+    const id = c.req.param("id");
     // OF-168: a held message whose binding is not JSON names no seat, so it cannot be matched to this one; it is released by id (the
     // quota refusal names this command), and the retirement records that the binding was unreadable.
     if (!outbox.isUnreadableHeld(id) && outbox.getById(id)?.guardBinding?.nodeId !== target.nodeId) return c.json({ error: "No held message for this node and ID" }, 404);
@@ -107,8 +110,9 @@ seatRoutes.get("/status/:seatRef", (c) => {
   if (result.ok) {
     const guard = (c.get("tmuxAdapter" as never) as TmuxAdapter | undefined)?.deliveryGuard;
     const target = guard?.maybeTarget(c.req.param("seatRef")!);
+    const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
     return c.json({ ...result.status, ...(guard && target ? { typingGuard: {
-      ...guard.preference(target.nodeId), heldCount: new OutboxHandler(guard.db).heldForNode(target.nodeId, 1).total,
+      ...guard.preference(target.nodeId), ...(outbox ? { heldCount: outbox.heldForNode(target.nodeId, 1).total } : {}),
     } } : {}) });
   }
 

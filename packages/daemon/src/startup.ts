@@ -77,6 +77,7 @@ import { execArgvCommand, execCommand } from "./adapters/tmux-exec.js";
 import { boundedProbeExec } from "./adapters/bounded-probe-exec.js";
 import { execPreflightCommand } from "./adapters/preflight-exec.js";
 import { SqliteSnapshotRepository } from "./adapters/sqlite-snapshot-repository.js";
+import { SqliteQueuedMessages } from "./adapters/sqlite-queued-messages.js";
 import { SqliteCheckpointStore } from "./adapters/sqlite-checkpoint-store.js";
 import { SnapshotCapture } from "./domain/snapshot-capture.js";
 import { RestoreOrchestrator } from "./domain/restore-orchestrator.js";
@@ -1843,6 +1844,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     inboxHandler: new InboxHandler(db, eventBus, queueRepoInstance),
     outboxHandler: outboxHandlerInstance,
     seatMessages,
+    queuedMessages: new SqliteQueuedMessages(db),
     shadowCapture: shadow.capture,
     shadowCaptureError: shadow.error,
     classifierLeaseManager: classifierLeaseManagerInstance,

@@ -14,6 +14,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
 import { OutboxHandler, type OutboxCustody, type OutboxEntry, type OutboxRecordInput } from "../src/domain/outbox-handler.js";
 import { ClaudeNativeInbox, type NativeInboxDeps } from "../src/domain/claude-native-inbox.js";
+import { SqliteQueuedMessages } from "../src/adapters/sqlite-queued-messages.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { MessageLedger } from "../src/domain/seat-messaging/message-ledger.js";
 import { MessageStore, type MessageOutcome, type SeatMessages, type StoredMessage } from "../src/domain/seat-messaging/message-store.js";
@@ -235,6 +236,67 @@ describe("no route borrows the outbox handler's database to build the lane (the 
   });
 });
 
+// workspaces-pocg.9 U13a: the message family is built from a raw database handle only by an adapter or a composition root. Positional predicate:
+// every .ts under src, minus adapters/ and the two roots, so a new file is covered the day it appears.
+describe("no file outside the adapters and the composition roots builds the message family from a database handle (U13a)", () => {
+  const srcDir = fileURLToPath(new URL("../src/", import.meta.url));
+  const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(join(dir, e.name)) : e.name.endsWith(".ts") ? [join(dir, e.name)] : []);
+  const rel = (f: string) => f.slice(srcDir.length);
+  const all = walk(srcDir).map((f) => ({ n: rel(f), text: readFileSync(f, "utf8") }));
+  const ROOTS = new Set(["startup.ts", "server.ts"]);
+  const BUILD = /new (?:OutboxHandler|SqliteOutboxEntries|MessageStore|MessageLedger|SqliteQueuedMessages)\(|\bMessageStore\.openFor\(/;
+  const code = (t: string) => t.split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join("\n");
+  const inScope = (n: string) => !n.startsWith("adapters/") && !ROOTS.has(n);
+
+  it("the pattern finds each construction it hunts and not a port name (positive and negative control)", () => {
+    expect(BUILD.test("const o = new OutboxHandler(guard.db);")).toBe(true);
+    expect(BUILD.test("listQueued(new SqliteQueuedMessages(db), s, 1)")).toBe(true);
+    expect(BUILD.test("new MessageLedger(this.db, outbox)")).toBe(true);
+    expect(BUILD.test("MessageStore.openFor(name)")).toBe(true);
+    expect(BUILD.test("const o = c.get(\"outboxHandler\") as OutboxCustody;")).toBe(false);
+  });
+
+  it("the population is the whole tree (printed), and the pattern does find constructions in the exempt files (positive control for the zero)", () => {
+    expect(all.length, `files scanned: ${all.length}`).toBeGreaterThan(300);
+    const exempt = all.filter((f) => !inScope(f.n) && BUILD.test(code(f.text))).map((f) => f.n);
+    expect(exempt.length, `exempt files that construct: ${exempt.join(", ")}`).toBeGreaterThan(0);
+  });
+
+  it("the routes construct none of them (routes/seat.ts was the last, with four)", () => {
+    const hits = all.filter((f) => f.n.startsWith("routes/") && BUILD.test(code(f.text))).map((f) => f.n);
+    expect(hits, `route files scanned: ${all.filter((f) => f.n.startsWith("routes/")).length}`).toEqual([]);
+  });
+
+  // The session transport (pocg.17) and the ledger (U13b) are still to come; they are pinned here, named, so the list only falls.
+  const PENDING = new Set(["domain/session-transport.ts", "domain/seat-messaging/message-store.ts"]);
+  it("outside the routes, only the files still owed to pocg.17 and U13b construct them (the list only falls)", () => {
+    const hits = all.filter((f) => inScope(f.n) && !f.n.startsWith("routes/") && BUILD.test(code(f.text))).map((f) => f.n).sort();
+    expect(hits.filter((n) => !PENDING.has(n)), "a new construction site outside the pinned list").toEqual([]);
+    for (const n of PENDING) expect(hits, `${n} no longer constructs: remove it from PENDING`).toContain(n);
+  });
+});
+
+describe("the seat routes read the outbox and the open rows through their ports (U13a)", () => {
+  const PATH = "/api/seat/queued/worker@r";
+  let db: Database.Database;
+  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); });
+  afterEach(() => { if (db.open) db.close(); });
+
+  it("GET queued answers 503 where the reader is not wired", async () => {
+    const app = createApp({ ...createTestApp(db), outboxHandler: new OutboxHandler(db) });
+    const res = await app.request(PATH);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "Queued messages unavailable" });
+  });
+
+  it("GET queued still answers the outbox as unavailable first, and lists once both are wired (control)", async () => {
+    const bare = createApp({ ...createTestApp(db) });
+    expect(await (await bare.request(PATH)).json()).toEqual({ error: "Outbox unavailable" });
+    const wired = createApp({ ...createTestApp(db), outboxHandler: new OutboxHandler(db), queuedMessages: new SqliteQueuedMessages(db) });
+    expect((await wired.request(PATH)).status).toBe(200);
+  });
+});
+
 describe("the six consumers verify-sec2 named hold the ports, not the classes (F2)", () => {
   const SIX = ["routes/queue.ts", "domain/claude-native-inbox.ts", "domain/hc-unsettled-health.ts", "domain/hc-unsettled-sweep.ts", "domain/seat-messaging/hand-off.ts", "domain/seat-messaging/message-health.ts"];
   const CLASS = /\b(OutboxHandler|MessageStore)\b(?!Error)/;
@@ -260,6 +322,13 @@ describe("the composition root hands the server the lane port", () => {
     const WIRED = /outboxHandler: outboxHandlerInstance,\s*seatMessages,/;
     expect(WIRED.test("    outboxHandler: outboxHandlerInstance,\n    seatMessages,\n")).toBe(true);          // positive control
     expect(WIRED.test("    outboxHandler: outboxHandlerInstance,\n    settingsStore,\n")).toBe(false);       // negative control
+    expect(WIRED.test(startup)).toBe(true);
+  });
+
+  it("startup.ts builds the open-rows reader on its own database and hands it to the server deps (U13a; pinned as text for the same reason)", () => {
+    const WIRED = /seatMessages,\s*queuedMessages: new SqliteQueuedMessages\(db\),/;
+    expect(WIRED.test("    seatMessages,\n    queuedMessages: new SqliteQueuedMessages(db),\n")).toBe(true);     // positive control
+    expect(WIRED.test("    seatMessages,\n    shadowCapture: shadow.capture,\n")).toBe(false);                   // negative control
     expect(WIRED.test(startup)).toBe(true);
   });
 });

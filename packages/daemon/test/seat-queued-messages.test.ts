@@ -8,6 +8,7 @@ import { QUEUED_PREVIEW_CHARS } from "../src/domain/seat-messaging/queued-messag
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { SqliteQueuedMessages } from "../src/adapters/sqlite-queued-messages.js";
 import { createApp } from "../src/server.js";
 import { createTestApp } from "./helpers/test-app.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -31,7 +32,7 @@ function fixture() {
   tmux.deliveryGuard = guard;
   const outbox = new OutboxHandler(db);
   const setup = createTestApp(db, { tmux });
-  const app = createApp({ ...setup, outboxHandler: outbox, settingsStore: { resolveOne: () => ({ value: "" }) } } as never);
+  const app = createApp({ ...setup, outboxHandler: outbox, queuedMessages: new SqliteQueuedMessages(db), settingsStore: { resolveOne: () => ({ value: "" }) } } as never);
   const store = new MessageStore(db);
   const get = async (path: string) => { const res = await app.request(path); return { status: res.status, body: await res.json() as Record<string, unknown> }; };
   return { db, guard, outbox, store, get };

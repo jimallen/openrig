@@ -312,17 +312,35 @@ describe("real queue transaction and retained delivery",()=>{
 
 /** A context value set by key: method syntax so Hono's Context (typed keys) is assignable without a cast. */
 function setContextValue(c:{ set(key:string,value:unknown):void },key:string,value:unknown){c.set(key,value);}
-function httpFixture() {
+function httpFixture(withOutbox = true) {
   const f=queueFixture();const app=new Hono();
   app.use("*",async(c,next)=>{
     c.set("tmuxAdapter" as never,f.tmux);c.set("rigRepo" as never,f.rigRepo);
     c.set("sessionRegistry" as never,f.sessionRegistry);c.set("eventBus" as never,f.bus);setContextValue(c,"rigRecords",new SqliteRigRecords(f.db,f.rigRepo));
-    c.set("sessionTransport" as never,f.transport);c.set("outboxHandler" as never,f.outbox);await next();
+    c.set("sessionTransport" as never,f.transport);if(withOutbox)c.set("outboxHandler" as never,f.outbox);await next();
   });
   app.route("/api/rigs",rigsRoutes);app.route("/api/seat",seatRoutes);app.route("/api/transport",transportRoutes());
   const post=async(path:string,body:unknown)=>app.request(path,{method:"POST",headers:{"content-type":"application/json","x-openrig-session":"human@test"},body:JSON.stringify(body)});
   return {...f,app,post};
 }
+describe("the seat routes read held messages through the outbox in their context, not a handle borrowed from the guard (U13a)",()=>{
+  it("held-messages and retire-held-message answer 503 where no outbox is wired, and status leaves heldCount out (the guard's own fields stay)",async()=>{
+    const f=httpFixture(false);
+    expect((await f.post("/api/seat/set-typing-guard/worker@test",{enabled:true,reason:"draft"})).status).toBe(200);
+    const held=await f.app.request("/api/seat/held-messages/worker@test");
+    expect(held.status).toBe(503);expect(await held.json()).toEqual({error:"Outbox unavailable"});
+    const retire=await f.post("/api/seat/retire-held-message/worker@test/any-id",{reason:"x"});
+    expect(retire.status).toBe(503);expect(await retire.json()).toEqual({error:"Outbox unavailable"});
+    const status=await (await f.app.request("/api/seat/status/worker@test")).json();
+    expect(status.typingGuard).toMatchObject({desired:true,effective:true});expect(status.typingGuard).not.toHaveProperty("heldCount");
+  });
+  it("with the outbox wired the same three answer from it (control)",async()=>{
+    const f=httpFixture(true);
+    expect((await f.post("/api/seat/set-typing-guard/worker@test",{enabled:true,reason:"draft"})).status).toBe(200);
+    expect((await f.app.request("/api/seat/held-messages/worker@test")).status).toBe(200);
+    expect((await (await f.app.request("/api/seat/status/worker@test")).json()).typingGuard).toMatchObject({heldCount:0});
+  });
+});
 describe("supported route effects and lifecycle preflight",()=>{
   // OF-168: a retained message whose guard binding is not JSON names no seat; the quota refusal tells the operator to retire it by id.
   it("retire-held-message releases a held message whose binding is not JSON by id (any seat), recording that the binding was unreadable",async()=>{
