@@ -26,7 +26,6 @@ import { readGuardedStartupFileWith } from "./culture-file-guard.js";
 import type { GuardedReadOps } from "./credential-file.js";
 import { reanchorBuiltinStartupFile, reanchorShippedProjectionEntry } from "./builtin-startup-files.js";
 import type { NodeStartupSnapshot } from "./snapshot-repository.js";
-import type { NodeStartupSnapshot } from "./types.js";
 import type { WorkspaceRepository } from "./workspace-repository.js";
 
 const LEGACY_BLOCK_START = (id: string) => `<!-- BEGIN RIGGED MANAGED BLOCK: ${id} -->`;
