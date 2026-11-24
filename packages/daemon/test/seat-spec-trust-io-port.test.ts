@@ -28,12 +28,12 @@ edges: []
 
 describe("workspaces-pocg.10.3: seat-spec trust reads through the io port", () => {
   let root: string;
-  beforeEach(() => { root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "p103-"))); });
+  beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), "p103-")); });
   afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
-  const specAt = (): string => { const p = path.join(root, "good", "rig.yaml"); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, SPEC); return p; };
+  const specAt = (): string => { const p = path.join(fs.realpathSync(root), "good", "rig.yaml"); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, SPEC); return p; };
   const read = (specSource: string, io: PathJudgeIo) => readTrustedSeatSpec({
-    specSource, rigName: "team", node: { logicalId: mintLogicalId("dev.impl"), cwd: null }, purpose: "MCP servers", trustedSpecRoots: [root], io,
+    specSource, rigName: "team", node: { logicalId: mintLogicalId("dev.impl"), cwd: null }, purpose: "MCP servers", trustedSpecRoots: [fs.realpathSync(root)], io,
   });
   const recording = (): { io: PathJudgeIo; realpaths: string[]; guarded: string[] } => {
     const realpaths: string[] = [];

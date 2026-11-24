@@ -609,6 +609,7 @@
     "daemon/test/seat-runtime-probe.test.ts": 1,
     "daemon/test/seat-skill-drift.test.ts": 2,
     "daemon/test/seat-spec-guarded-read.test.ts": 1,
+    "daemon/test/seat-spec-trust-io-port.test.ts": 1,
     "daemon/test/server.test.ts": 8,
     "daemon/test/services-up.test.ts": 1,
     "daemon/test/session-jsonl.test.ts": 1,
