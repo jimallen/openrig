@@ -1,6 +1,6 @@
 // pocg.9.10 Q1: the Queue aggregate's transition and park-wake ports. The pure projections are driven with plain facts, the
 // SQLite adapters over a real migrated database, and the same-connection guard with a port built over another handle.
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -253,6 +253,14 @@ describe("the queue ports' same-connection guard", () => {
 });
 
 describe("a usage-limit timer's expiry is a moment read as UTC, whatever the host's zone (CoS ruling B2, verify-qa's case)", () => {
+  // The rows bite only where local time differs from UTC, so the describe sets its own zone and proves it took (verify-screen N1).
+  const originalTz = process.env.TZ;
+  beforeAll(() => { process.env.TZ = "Europe/Berlin"; });
+  afterAll(() => { if (originalTz === undefined) delete process.env.TZ; else process.env.TZ = originalTz; });
+  it("positive control: the host zone is not UTC while these rows run", () => {
+    expect(new Date("2026-01-01T00:00:00").getTimezoneOffset()).not.toBe(0);
+  });
+
   function parkedWithTimer(registeredAt: string, intervalSeconds: number) {
     const db = database();
     const log = new SqliteQueueTransitions(db);
@@ -266,7 +274,7 @@ describe("a usage-limit timer's expiry is a moment read as UTC, whatever the hos
     return wakes;
   }
 
-  it("SQLite's UTC datetime text plus 90 s is 00:01:30Z (run under TZ=Europe/Berlin, where a local-time parse gives 23:01:30Z the day before)", () => {
+  it("SQLite's UTC datetime text plus 90 s is 00:01:30Z (under the describe's TZ=Europe/Berlin a local-time parse gives 23:01:30Z the day before)", () => {
     expect(parkedWithTimer("2026-01-01 00:00:00", 90).getStatus(Q)?.expiresAt).toBe("2026-01-01T00:01:30.000Z");
   });
 
