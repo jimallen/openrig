@@ -24,6 +24,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 // 0.5.2-07 — THE MONEY PROOF (the EFFECT leg, PM gate). Boot a codex seat PINNED to a CHEAP model,
 // HAND IT OVER through the REAL SeatHandoverService + the REAL CodexRuntimeAdapter, then read the
@@ -124,7 +125,7 @@ describe("seat-handover model-fidelity money-proof (real codex, private hc core)
       const codexAdapter = new CodexRuntimeAdapter({ tmux: realTmux, fsOps: realFsOps(), listProcesses: () => [] }) as any;
 
       const service = new SeatHandoverService({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-        db, inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
+        db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db, sessionRegistry), discoveryRepo, eventBus,
         tmuxAdapter: realTmux, runtimeAdapters: { codex: codexAdapter },
         seatCwdFault: () => null, // fixture seat folders are fake paths
         predecessorRecapResolver: () => null, // no recap typed — keep the successor TUI clean for the footer read

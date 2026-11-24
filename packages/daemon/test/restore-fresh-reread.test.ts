@@ -42,6 +42,7 @@ import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const blockFs = {
   exists: (p: string) => fs.existsSync(p),
@@ -183,7 +184,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
       onboardingEnabledResolver: () => false,
     } as never);
     service = new SeatLifecycleService({ host: fixedHostEnvironment(),
-      db, inventory: inventoryOver(db), rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
+      db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db, sessionRegistry), eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { "claude-code": adapter },
       listProcesses: async () => [],
       seatStartupSource: inst,

@@ -39,6 +39,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const blockFs = {
   exists: (p: string) => fs.existsSync(p),
@@ -213,7 +214,7 @@ describe("OF-99: startup files are recorded under the agent_ref path as typed", 
       onboardingEnabledResolver: () => false,
     } as never);
     service = new SeatLifecycleService({ host: fixedHostEnvironment(),
-      db, inventory: inventoryOver(db), rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
+      db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db, sessionRegistry), eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { "claude-code": adapter },
       listProcesses: async () => [],
       seatStartupSource: inst,

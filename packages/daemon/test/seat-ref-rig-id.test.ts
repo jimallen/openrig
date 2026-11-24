@@ -15,6 +15,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 describe("a seat ref names its rig by id (OF-135)", () => {
   let db: Database.Database;
@@ -27,7 +28,7 @@ describe("a seat ref names its rig by id (OF-135)", () => {
     rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
     status = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, inventory: inventoryOver(rigRepo.db) });
-    lifecycle = new SeatLifecycleService({ host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRegistry, eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: new TmuxAdapter(async () => "") });
+    lifecycle = new SeatLifecycleService({ host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db, sessionRegistry), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: new TmuxAdapter(async () => "") });
   });
   afterEach(() => db.close());
 

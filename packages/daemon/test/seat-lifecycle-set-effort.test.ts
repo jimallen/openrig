@@ -15,6 +15,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 function fakeTmux() {
   const alive = new Map<string, boolean>();
@@ -50,7 +51,7 @@ describe("SeatLifecycleService.setEffort", () => {
     sessionRegistry = new SessionRegistry(db);
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     tmux = fakeTmux();
-    service = new SeatLifecycleService({ host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux.adapter });
+    service = new SeatLifecycleService({ host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db, sessionRegistry), eventBus, tmuxAdapter: tmux.adapter });
   });
 
   afterEach(() => db.close());

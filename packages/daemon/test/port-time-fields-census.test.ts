@@ -24,6 +24,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 // The list only falls, except where a unit only reclassifies existing fields (no new bare-string field): that exception needs a CoS ruling, named by date.
+// 2026-11-24 17:44Z (CoS ruling on pocg.9.7 U12c-3): session-registry.ts#OccupantTenure.bootAt became a port type when SessionRecords gained currentTenureOf and mintTenure; its declaration is unchanged.
 // 2026-11-24 (CoS ruling on pocg.17): six outbox and seat-messaging fields became port types when OutboxHandler and MessageStore moved to adapters; their declarations are unchanged.
 const PENDING_OWNER = "workspaces-pocg.15";
 const PENDING: readonly string[] = [
@@ -69,6 +70,7 @@ const PENDING: readonly string[] = [
   "seat-question-policy.ts#SeatQuestionRow.loggedAt",
   "seat-question-policy.ts#SeatQuestionRow.notedAt",
   "seat-question-policy.ts#SeatQuestionRow.settledAt",
+  "session-registry.ts#OccupantTenure.bootAt", // base debt, made a port type by pocg.9.7 U12c-3 (currentTenureOf, mintTenure); field unchanged; CoS ruling 2026-11-24 17:44Z; converted by workspaces-pocg.15.1
   "snapshot-repository.ts#Snapshot.createdAt",
   "snapshot-repository.ts#UnreadableSnapshot.createdAt",
   "types.ts#Binding.updatedAt",
