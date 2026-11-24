@@ -36,7 +36,7 @@ const full = (): Fixture => fixture(createFullTestDb());
 const preAddress = (): Fixture => { const db = createDb(); migrate(db, ALL_MIGRATIONS.filter((m) => m.name < "121")); return fixture(db); };
 
 const rows = (db: Database.Database, seat: NodeId): Array<Record<string, unknown>> => db.prepare("SELECT * FROM bindings WHERE node_id = ?").all(seat) as Array<Record<string, unknown>>;
-const SIX: ReadonlyArray<[keyof BindingFields, string, string]> = [
+const SIX: ReadonlyArray<[keyof BindingFields & keyof Binding, string, string]> = [
   ["attachmentType", "hc", "external_cli"],
   ["tmuxSession", "a@rig", "b@rig"],
   ["tmuxWindow", "w1", "w2"],
@@ -99,14 +99,14 @@ describe("bind", () => {
     const seat = f.seat();
     const fields = first();
     delete fields[key];
-    const bound = f.records.bind(seat, fields) as unknown as Record<string, unknown>;
+    const bound = f.records.bind(seat, fields);
     expect(bound[key]).toBe(key === "attachmentType" ? "tmux" : null);
   });
 
   it.each(SIX)("an update that gives only %s overwrites that column and keeps the other five", (key, _a, replacement) => {
     const seat = f.seat();
     f.records.bind(seat, first());
-    const bound = f.records.bind(seat, { [key]: replacement } as BindingFields) as unknown as Record<string, unknown>;
+    const bound = f.records.bind(seat, { [key]: replacement } as BindingFields);
     const expected: Record<string, unknown> = { ...first(), [key]: replacement };
     for (const [k] of SIX) expect(bound[k], `${String(k)} after giving only ${String(key)}`).toBe(expected[k]);
   });

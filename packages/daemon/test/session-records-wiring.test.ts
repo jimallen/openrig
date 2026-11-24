@@ -171,7 +171,7 @@ function fixtureCensus(fixtures: Record<string, string>, allow: (rel: string, na
   return portCensus(program, SRC, allow);
 }
 const IMPORTS = `import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "./session-records.js";\n`;
-const STRUCTURAL = `{ ownerOtherThan: () => null, markDetached: () => ({ ok: true as const }), markSuperseded: () => ({ ok: true as const }), supersedeLiveSessions: () => [] as string[], clearBinding: () => undefined, sharesConnectionWith: () => true }`;
+const STRUCTURAL = `{ ownerOtherThan: () => null, markDetached: () => ({ ok: true as const }), markSuperseded: () => ({ ok: true as const }), supersedeLiveSessions: () => [] as string[], clearBinding: () => undefined, bindingOf: () => null, bind: () => { throw new Error("fixture"); }, sharesConnectionWith: () => true }`;
 
 describe("no module-level session-records state in src", () => {
   it("nothing installs, holds or reads a session port from a module", () => {
