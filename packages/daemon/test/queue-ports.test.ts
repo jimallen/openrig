@@ -94,13 +94,12 @@ describe("projectParkWakeStatus (pure)", () => {
     expect(projectParkWakeStatus(facts({ kind: "timer", repeating: true, bindingLive: false, fired: { deliveryStatus: "delivered" } })).live).toBe(false);
   });
 
-  it("carries an expiry only when one is given, and timerExpiresAt mints an Instant or refuses a malformed input", () => {
-    const at = timerExpiresAt("2026-11-24T10:00:00.000Z", 90);
+  it("carries an expiry only when one is given, and timerExpiresAt adds the interval to an Instant, and refuses a malformed interval", () => {
+    const at = timerExpiresAt(parseInstant("2026-11-24T10:00:00.000Z"), 90);
     expect(at).toBe("2026-11-24T10:01:30.000Z");
     expect(projectParkWakeStatus(facts({ expiresAt: at })).expiresAt).toBe(at);
     expect(projectParkWakeStatus(facts({})).expiresAt).toBeUndefined();
-    expect(timerExpiresAt("not a time", 90)).toBeUndefined();
-    expect(timerExpiresAt("2026-11-24T10:00:00.000Z", Number.NaN)).toBeUndefined();
+    expect(timerExpiresAt(parseInstant("2026-11-24T10:00:00.000Z"), Number.NaN)).toBeUndefined();
   });
 });
 
@@ -253,3 +252,26 @@ describe("the queue ports' same-connection guard", () => {
   });
 });
 
+describe("a usage-limit timer's expiry is a moment read as UTC, whatever the host's zone (CoS ruling B2, verify-qa's case)", () => {
+  function parkedWithTimer(registeredAt: string, intervalSeconds: number) {
+    const db = database();
+    const log = new SqliteQueueTransitions(db);
+    const wakes = new SqliteQueueWakes(db);
+    db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, body, tags)
+      VALUES (?, ?, ?, 'sender@rig-a', 'owner@rig-a', 'blocked', 'routine', 'b', ?)`).run("qi-ports", T0, T0, JSON.stringify(["usage-limit-blocker"]));
+    db.prepare(`INSERT INTO watchdog_jobs (job_id, policy, spec_yaml, target_session, interval_seconds, registered_by_session, registered_at)
+      VALUES ('timer-1', 'workflow-keepalive', 'x', 'owner@rig-a', ?, 'o@rig-a', ?)`).run(intervalSeconds, registeredAt);
+    const armed = log.append({ qitemId: Q, state: "blocked", actorSession: "o@rig-a" });
+    wakes.record({ transitionId: armed.transitionId, qitemId: Q, phase: "armed", kind: "timer", ref: "timer-1", deliveryStatus: null });
+    return wakes;
+  }
+
+  it("SQLite's UTC datetime text plus 90 s is 00:01:30Z (run under TZ=Europe/Berlin, where a local-time parse gives 23:01:30Z the day before)", () => {
+    expect(parkedWithTimer("2026-01-01 00:00:00", 90).getStatus(Q)?.expiresAt).toBe("2026-01-01T00:01:30.000Z");
+  });
+
+  it("canonical ISO text gives the same answer; text that is no moment gives no expiry", () => {
+    expect(parkedWithTimer("2026-01-01T00:00:00.000Z", 90).getStatus(Q)?.expiresAt).toBe("2026-01-01T00:01:30.000Z");
+    expect(parkedWithTimer("not a time", 90).getStatus(Q)?.expiresAt).toBeUndefined();
+  });
+});

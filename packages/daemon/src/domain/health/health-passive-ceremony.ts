@@ -2,6 +2,7 @@ import { readdirSync, realpathSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { parse as parseYaml } from "yaml";
 import type { QueueRepository } from "../queue-repository.js";
+import { instantOf } from "../time-values.js";
 import type { HealthCheckpointSource } from "./health-checkpoints.js";
 import type { OperatingPostureService } from "../rig-mode/operating-posture.js";
 import { readHealthArtifact, healthSelectedContext } from "./health-context.js";
@@ -101,7 +102,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
       if (ids.length > 1000) throw new Error("health_passive_family_member_limit");
       const transitions: ReturnType<QueueRepository["listTransitions"]> = [];
       for (const id of ids) {
-        transitions.push(...this.queue.transitionLog.listForQitemWindow(id, start, now, 10001 - transitions.length));
+        transitions.push(...this.queue.transitionLog.listForQitemWindow(id, instantOf(new Date(start)), instantOf(new Date(now)), 10001 - transitions.length));
         if (transitions.length > 10000) throw new Error("health_passive_transition_window_truncated");
       }
       transitions.sort((a, b) => a.transitionId - b.transitionId);

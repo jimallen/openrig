@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { readHealthArtifact } from "./health-context.js";
 import type { QueueRepository } from "../queue-repository.js";
+import { instantOf } from "../time-values.js";
 import { healthHash, object, type HealthPolicyStore } from "./health-policy.js";
 import { adaptQueueTransitionEvidence, adaptLifecycleReceiptEvidence, boundHealthEvidence, deriveHealthSourceFreshness, type HealthScope } from "./health-projection.js";
 import type { HealthDetectorObservation, HealthObservationSource } from "./health-detectors.js";
@@ -82,8 +83,11 @@ export class HealthCheckpointSource implements HealthObservationSource {
   }
   private transitions(c: HealthCheckpoint) {
     const log = this.queue.transitionLog;
-    return c.includeHandoffs ? log.listForHandoffWindow(c.lineageQitemId, c.startedAt, c.observedAt, 10001)
-      : log.listForQitemWindow(c.lineageQitemId, c.startedAt, c.observedAt, 10001);
+    // The checkpoint's own timestamps are validated by Date.parse (timestamp()); the window is that moment, as it was before the port took an Instant.
+    const startedAt = instantOf(new Date(c.startedAt));
+    const observedAt = instantOf(new Date(c.observedAt));
+    return c.includeHandoffs ? log.listForHandoffWindow(c.lineageQitemId, startedAt, observedAt, 10001)
+      : log.listForQitemWindow(c.lineageQitemId, startedAt, observedAt, 10001);
   }
   private file(lineage: string): string { return join(this.dir, `${healthHash(lineage)}.json`); }
   submit(value: unknown, actor: string) {

@@ -209,9 +209,9 @@ export interface QueueTransitions {
    */
   currentParkContinuation(qitemId: QitemId): string | null;
   /** Bounded source adapter: apply the time window and limit before materializing rows. */
-  listForQitemWindow(qitemId: QitemId, startedAt: string, endedAt: string, limit: number): QueueTransition[];
+  listForQitemWindow(qitemId: QitemId, startedAt: Instant, endedAt: Instant, limit: number): QueueTransition[];
   /** Follow declared handoffs only. Bound the family before materializing its transitions; overflow refuses explicitly. */
-  listForHandoffWindow(qitemId: QitemId, startedAt: string, endedAt: string, limit: number): QueueTransition[];
+  listForHandoffWindow(qitemId: QitemId, startedAt: Instant, endedAt: Instant, limit: number): QueueTransition[];
   listForActor(actorSession: string, limit?: number): QueueTransition[];
   /** Latest high-signal transitions for one topology scope, chronological with newest last. */
   listRecent(scope: RecentQueueTransitionScope, requestedLimit?: number): RecentQueueTransition[];

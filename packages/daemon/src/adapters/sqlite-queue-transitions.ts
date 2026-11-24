@@ -2,7 +2,7 @@ import type Database from "better-sqlite3";
 import type { ClosureReason } from "../domain/hot-potato-enforcer.js";
 import { archiveWhereClause } from "../domain/rig-repository.js";
 import type { QitemId } from "../domain/qitem-id.js";
-import { instantOf } from "../domain/time-values.js";
+import { instantOf, type Instant } from "../domain/time-values.js";
 import {
   CONTINUATION_MARKER,
   OWNER_NOTIFICATION_LEVELS,
@@ -136,19 +136,19 @@ export class SqliteQueueTransitions implements QueueTransitions {
     return null;
   }
 
-  listForQitemWindow(qitemId: QitemId, startedAt: string, endedAt: string, limit: number): QueueTransition[] {
+  listForQitemWindow(qitemId: QitemId, startedAt: Instant, endedAt: Instant, limit: number): QueueTransition[] {
     if (!Number.isInteger(limit) || limit < 1 || limit > 10001) throw new Error("Invalid transition window limit");
-    const start = new Date(startedAt).toISOString();
-    const end = new Date(endedAt).toISOString();
+    const start = startedAt;
+    const end = endedAt;
     const rows = this.db.prepare(`SELECT * FROM ${this.historySource} WHERE qitem_id = ? AND ts >= ? AND ts <= ? ORDER BY transition_id ASC LIMIT ?`)
       .all(qitemId, start, end, limit) as QueueTransitionRow[];
     return rows.map((row) => this.rowToTransition(row));
   }
 
-  listForHandoffWindow(qitemId: QitemId, startedAt: string, endedAt: string, limit: number): QueueTransition[] {
+  listForHandoffWindow(qitemId: QitemId, startedAt: Instant, endedAt: Instant, limit: number): QueueTransition[] {
     if (!Number.isInteger(limit) || limit < 1 || limit > 10001) throw new Error("Invalid transition window limit");
-    const start = new Date(startedAt).toISOString();
-    const end = new Date(endedAt).toISOString();
+    const start = startedAt;
+    const end = endedAt;
     // Cycles converge through UNION, and overflow refuses explicitly.
     const family = this.db.prepare(`WITH RECURSIVE lineage(id) AS (
       SELECT ? UNION SELECT q.qitem_id FROM queue_items q JOIN lineage l ON q.handed_off_from = l.id

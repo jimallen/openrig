@@ -14,10 +14,9 @@ export const USAGE_LIMIT_POOL_TAG_PREFIX = "usage-limit-pool:";
 /** One arithmetic for the S16 timer's projected due boundary. The scheduler
  *  enforces the same boundary after the attach leg seeds lastEvaluationAt to
  *  registeredAt. */
-export function timerExpiresAt(registeredAt: string, intervalSeconds: number): Instant | undefined {
-  const registeredAtMs = Date.parse(registeredAt);
-  if (!Number.isFinite(registeredAtMs) || !Number.isFinite(intervalSeconds)) return undefined;
-  return instantOf(new Date(registeredAtMs + intervalSeconds * 1000));
+export function timerExpiresAt(registeredAt: Instant, intervalSeconds: number): Instant | undefined {
+  if (!Number.isFinite(intervalSeconds)) return undefined;
+  return instantOf(new Date(Date.parse(registeredAt) + intervalSeconds * 1000));
 }
 
 export interface QueueWakeRecord {

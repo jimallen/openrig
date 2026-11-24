@@ -13,6 +13,7 @@ import {
   type WakeBoundQitem,
   type WakeBoundQitemState,
 } from "../domain/queue-wake-repository.js";
+import { storedTransitionInstant } from "../domain/queue-transition-log.js";
 import type { Instant } from "../domain/time-values.js";
 
 interface WakeRow {
@@ -241,7 +242,9 @@ export class SqliteQueueWakes implements QueueWakes {
       "SELECT registered_at, interval_seconds FROM watchdog_jobs WHERE job_id = ?",
     ).get(jobId) as { registered_at: string; interval_seconds: number } | undefined;
     if (!row) return undefined;
-    return timerExpiresAt(row.registered_at, row.interval_seconds);
+    // The stored text is read at the boundary as the moment it is: canonical ISO, or SQLite's UTC datetime text; anything else has no expiry.
+    const registeredAt = storedTransitionInstant(row.registered_at);
+    return registeredAt === null ? undefined : timerExpiresAt(registeredAt, row.interval_seconds);
   }
 
   private row(row: WakeRow): QueueWakeRecord {

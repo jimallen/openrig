@@ -23,6 +23,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => cleanups.splice(0).reverse().forEach((f) => f()));
@@ -120,7 +121,7 @@ it("bounds recursive traversal even when the handoff family exceeds the admitted
   const t = await setup();
   const insert = t.db.prepare("INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,handed_off_from,body) VALUES(?,?,?,'a@r','b@r','done',?,'fixture')");
   t.db.transaction(() => { for (let i = 0; i < 1001; i++) insert.run(`large-${i}`, t.cp.startedAt, t.cp.startedAt, t.cp.lineageQitemId); })();
-  expect(() => t.queue.transitionLog.listForHandoffWindow(t.cp.lineageQitemId, t.cp.startedAt, t.cp.observedAt, 10001)).toThrow("health_checkpoint_lineage_limit");
+  expect(() => t.queue.transitionLog.listForHandoffWindow(t.cp.lineageQitemId, instantOf(new Date(t.cp.startedAt)), instantOf(new Date(t.cp.observedAt)), 10001)).toThrow("health_checkpoint_lineage_limit");
 });
 
 it("100 live-source context seats remain quiet below 95, clear naturally, and never compete with delegated ceremony admission", async () => {

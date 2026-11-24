@@ -11,9 +11,10 @@ import { queueRoutes } from "../src/routes/queue.js";
 import { archiveAgedTerminalTransitions } from "../src/domain/queue-retention.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
-const OLD = "2026-01-01T00:00:00.000Z";
-const NOW = "2026-09-11T00:00:00.000Z";
+const OLD = parseInstant("2026-01-01T00:00:00.000Z");
+const NOW = parseInstant("2026-09-11T00:00:00.000Z");
 const databases: ReturnType<typeof createDb>[] = [];
 afterEach(() => databases.splice(0).forEach((db) => db.close()));
 function database(previous = false) {
