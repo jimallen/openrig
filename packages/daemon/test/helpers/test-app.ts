@@ -110,7 +110,7 @@ import { RigTeardownOrchestrator } from "../../src/domain/rig-teardown.js";
 import { SessionReconciler } from "../../src/domain/session-reconciler.js";
 import { RigExpansionService } from "../../src/domain/rig-expansion-service.js";
 import { ContextUsageStore } from "../../src/domain/context-usage-store.js";
-import { HealthProjectionService, LiveContextHealthSource } from "../../src/domain/health-detectors.js";
+import { HealthProjectionService, LiveContextHealthSource } from "../../src/domain/health/health-detectors.js";
 import { WhoamiService } from "../../src/domain/whoami-service.js";
 import { TranscriptStore } from "../../src/domain/transcript-store.js";
 import { nodeTranscriptFiles } from "../../src/adapters/node-transcript-files.js";

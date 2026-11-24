@@ -7,7 +7,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { HC_GENERATION } from "../src/adapters/hc-client.js";
 import { connectHcCore } from "../src/adapters/hc-core-watch.js";
 import { HcCoreRefusalHealthSource } from "../src/domain/hc-core-refusal-health.js";
-import type { HealthSourceCoverage } from "../src/domain/health-detectors.js";
+import type { HealthSourceCoverage } from "../src/domain/health/health-detectors.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 // A refused core start (no named runtime location) was a daemon.log line and nothing else (review of 6f813a07, F4): `rig health` showed no cause,

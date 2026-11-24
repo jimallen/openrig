@@ -10,7 +10,7 @@ import { HC_GENERATION, HcClient } from "../src/adapters/hc-client.js";
 import { connectHcCore, type HcCoreWatch } from "../src/adapters/hc-core-watch.js";
 import { HcCoreRefusalHealthSource } from "../src/domain/hc-core-refusal-health.js";
 import { HcUntestedVersionHealthSource } from "../src/domain/hc-untested-version-health.js";
-import type { HealthSourceCoverage } from "../src/domain/health-detectors.js";
+import type { HealthSourceCoverage } from "../src/domain/health/health-detectors.js";
 import { createDaemon } from "../src/startup.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 

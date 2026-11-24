@@ -1,5 +1,5 @@
-import { boundHealthEvidence, deriveHealthSourceFreshness, type HealthEvidenceReference } from "./health-projection.js";
-import type { HealthDetectorObservation, HealthObservationSource } from "./health-detectors.js";
+import { boundHealthEvidence, deriveHealthSourceFreshness, type HealthEvidenceReference } from "./health/health-projection.js";
+import type { HealthDetectorObservation, HealthObservationSource } from "./health/health-detectors.js";
 import type { PublishedModelErrorLoop } from "./seat-model-error-loop.js";
 import type { NodeInventoryEntry } from "./types.js";
 import type { SessionName } from "./session-name.js";

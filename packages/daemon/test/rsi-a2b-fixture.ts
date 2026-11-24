@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { HealthProjectionService, type HealthObservationSource } from "../src/domain/health-detectors.js";
-import type { HealthRecord } from "../src/domain/health-projection.js";
+import { HealthProjectionService, type HealthObservationSource } from "../src/domain/health/health-detectors.js";
+import type { HealthRecord } from "../src/domain/health/health-projection.js";
 import { RsiReadOnlyConnection, sqliteUtcStamp, type RsiFindingSourceDeps } from "../src/domain/rsi/finding-builder.js";
 
 /** Far from wall clock (2026): a wall-clock reversion would move every fixture row out of its window. */

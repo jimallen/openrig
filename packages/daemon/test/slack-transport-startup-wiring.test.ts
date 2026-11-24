@@ -8,7 +8,7 @@ import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import type { SlackWireOpts } from "../src/domain/gateway/slack/slack-subsystem.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 
-type DiagnosisDeps = ConstructorParameters<typeof import("../src/domain/health-diagnosis.js").HealthDiagnosisService>[0];
+type DiagnosisDeps = ConstructorParameters<typeof import("../src/domain/health/health-diagnosis.js").HealthDiagnosisService>[0];
 
 const seen = vi.hoisted(() => ({
   sentinel: (async (url: string) => { throw new Error(`the startup-wiring sentinel transport was called for ${url}`); }),
@@ -19,8 +19,8 @@ const seen = vi.hoisted(() => ({
 
 vi.mock("../src/adapters/slack-http-transport.js", () => ({ slackHttpTransport: seen.sentinel }));
 
-vi.mock("../src/domain/health-context.js", async (importOriginal) => {
-  const original = await importOriginal<typeof import("../src/domain/health-context.js")>();
+vi.mock("../src/domain/health/health-context.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../src/domain/health/health-context.js")>();
   return {
     ...original,
     healthHumanReadiness: async (...args: Parameters<typeof original.healthHumanReadiness>) => {
@@ -30,8 +30,8 @@ vi.mock("../src/domain/health-context.js", async (importOriginal) => {
   };
 });
 
-vi.mock("../src/domain/health-diagnosis.js", async (importOriginal) => {
-  const original = await importOriginal<typeof import("../src/domain/health-diagnosis.js")>();
+vi.mock("../src/domain/health/health-diagnosis.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../src/domain/health/health-diagnosis.js")>();
   class RecordingHealthDiagnosisService extends original.HealthDiagnosisService {
     constructor(deps: DiagnosisDeps) {
       super(deps);

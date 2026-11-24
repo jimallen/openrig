@@ -3,7 +3,7 @@
  *
  * RSI detector ids live in their own list so they stay separate from the
  * behavioural-health detectors: a policy may disable an RSI detector, but an RSI
- * detector is never a valid HealthDiagnosisService target (health-policy.ts).
+ * detector is never a valid HealthDiagnosisService target (health/health-policy.ts).
  */
 export const RSI_ARCHIVED_RIG_LIVE_SESSION = "rsi.archived-rig-live-session" as const; // D4
 // Stage A2a detectors (D1-D3).

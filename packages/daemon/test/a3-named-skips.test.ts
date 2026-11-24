@@ -4,7 +4,7 @@
 //
 // One input of one site per row, each beside a control with nothing damaged:
 //   audit browse scope filters -> `unreadableAuditNotes` on the result (routes/mission-control.ts GET /audit serves the result)
-//   queue list --tag           -> log line (callers: health-diagnosis.ts, health-passive-ceremony.ts)
+//   queue list --tag           -> log line (callers: health/health-diagnosis.ts, health/health-passive-ceremony.ts)
 //   stream list hintTag        -> log line
 //   RSI event-threshold detectors -> `note` on the coverage row
 // (The stuck sweep's seat-target successor check is named in queue-stuck-sweep.test.ts, beside its other rows.)
@@ -20,7 +20,7 @@ import { StreamStore } from "../src/domain/stream-store.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import { MissionControlAuditBrowse } from "../src/domain/mission-control/audit-browse.js";
 import { createPermissionStallSource } from "../src/domain/rsi/event-sources.js";
-import { HealthProjectionService } from "../src/domain/health-detectors.js";
+import { HealthProjectionService } from "../src/domain/health/health-detectors.js";
 import { OutboxHandler } from "../src/domain/outbox-handler.js";
 import { createCompactionStormSource } from "../src/domain/rsi/event-sources.js";
 import { OutboxUnsettledSource } from "../src/domain/rsi/outbox-source.js";

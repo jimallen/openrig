@@ -1,8 +1,8 @@
 import { expect, it, vi } from "vitest";
 import { Hono } from "hono";
-import { HealthProjectionService, type HealthObservationSource } from "../src/domain/health-detectors.js";
-import { DEFAULT_HEALTH_POLICY } from "../src/domain/health-policy.js";
-import { boundHealthEvidence, deriveHealthSourceFreshness } from "../src/domain/health-projection.js";
+import { HealthProjectionService, type HealthObservationSource } from "../src/domain/health/health-detectors.js";
+import { DEFAULT_HEALTH_POLICY } from "../src/domain/health/health-policy.js";
+import { boundHealthEvidence, deriveHealthSourceFreshness } from "../src/domain/health/health-projection.js";
 import { healthRoutes } from "../src/routes/health.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";

@@ -10,7 +10,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
-import { HealthProjectionService, type HealthDetectorObservation, type HealthObservationSource } from "../src/domain/health-detectors.js";
+import { HealthProjectionService, type HealthDetectorObservation, type HealthObservationSource } from "../src/domain/health/health-detectors.js";
 import { readSliceReadiness, recordJudgment } from "../src/domain/proof/judgments.js";
 import { attentionRoutes } from "../src/routes/attention.js";
 import type { AttentionRead } from "../src/attention-surface.js";

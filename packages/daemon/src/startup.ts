@@ -14,12 +14,12 @@ import { discoverTailscaleSelfNames } from "./middleware/browser-boundary.js";
 import { configureShadowCapture } from "./domain/shadow-capture.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "./domain/seat-delivery-guard.js";
 import { queueRecoveryOwnsWake } from "./domain/queue-wake-ladder.js";
-import { HealthPolicyStore } from "./domain/health-policy.js";
-import { HealthCheckpointSource } from "./domain/health-checkpoints.js";
-import { PassiveCeremonySource } from "./domain/health-passive-ceremony.js";
-import { HealthDiagnosisService } from "./domain/health-diagnosis.js";
+import { HealthPolicyStore } from "./domain/health/health-policy.js";
+import { HealthCheckpointSource } from "./domain/health/health-checkpoints.js";
+import { PassiveCeremonySource } from "./domain/health/health-passive-ceremony.js";
+import { HealthDiagnosisService } from "./domain/health/health-diagnosis.js";
 import { HostReadinessService } from "./domain/host-readiness.js";
-import { readHealthArtifact, healthAuthority, healthHumanReadiness } from "./domain/health-context.js";
+import { readHealthArtifact, healthAuthority, healthHumanReadiness } from "./domain/health/health-context.js";
 import type { Hono } from "hono";
 import type Database from "better-sqlite3";
 import type { ArgvExecFn, ExecFn } from "./adapters/tmux.js";
@@ -1417,7 +1417,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   });
   // workspaces-pocg.9 U6a: the usage series port, one adapter for the detectors, the provider windows, the context monitor and (in server.ts) the telemetry reads.
   const usageSamples = new SqliteUsageSamples(db);
-  const { HealthProjectionService, LiveContextHealthSource } = await import("./domain/health-detectors.js");
+  const { HealthProjectionService, LiveContextHealthSource } = await import("./domain/health/health-detectors.js");
   const healthSettingsStore = openSettingsStore();
   const contextHealthSource = new LiveContextHealthSource({
     usageSamples,

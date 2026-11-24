@@ -4,8 +4,8 @@ import {
   boundHealthEvidence,
   deriveHealthSourceFreshness,
   type HealthEvidenceReference,
-} from "../health-projection.js";
-import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health-detectors.js";
+} from "../health/health-projection.js";
+import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
 import { SLOW_OPERATION_THRESHOLD_MS } from "../slow-op-recorder.js";
 import { RSI_SLOW_OP_SUBTHRESHOLD_FLOOD } from "./detector-ids.js";
 import { rsiFingerprint } from "./fingerprint.js";

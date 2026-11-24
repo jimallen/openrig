@@ -1,8 +1,8 @@
-import type { QueueItem, QueueRepository } from "./queue-repository.js";
+import type { QueueItem, QueueRepository } from "../queue-repository.js";
 import type { HealthProjectionService, HealthSourceCoverage } from "./health-detectors.js";
 import { healthHash, object, type HealthPolicyStore } from "./health-policy.js";
 import { HEALTH_RECORD_SCHEMA, type HealthRecord, type CeremonyProgressAssessment } from "./health-projection.js";
-import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
+import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 
 export const DIAGNOSIS_VERDICTS = ["false positive", "early real condition", "established pathology", "insufficient evidence", "resolved"] as const;
 export interface HealthDisposition {

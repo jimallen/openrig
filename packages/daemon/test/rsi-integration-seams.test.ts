@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { HealthProjectionService, type HealthObservationSource, type HealthSourceCoverage } from "../src/domain/health-detectors.js";
+import { HealthProjectionService, type HealthObservationSource, type HealthSourceCoverage } from "../src/domain/health/health-detectors.js";
 import {
   RSI_DETECTORS, RSI_ORPHANED_PARKED_OWNER_JOB, RSI_STARTUP_FAILURE_CLASS, RSI_WATCHDOG_DELIVERY_FAILURE,
 } from "../src/domain/rsi/detector-ids.js";

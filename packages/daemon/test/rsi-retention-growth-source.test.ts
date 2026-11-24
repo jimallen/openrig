@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { HealthProjectionService } from "../src/domain/health-detectors.js";
+import { HealthProjectionService } from "../src/domain/health/health-detectors.js";
 import { RSI_RETENTION_DISABLED_GROWTH } from "../src/domain/rsi/detector-ids.js";
 import { createRsiSources } from "../src/domain/rsi/registry.js";
 import { RETENTION_DISABLED_GROWTH_ROWS, RetentionDisabledGrowthSource } from "../src/domain/rsi/retention-growth-source.js";

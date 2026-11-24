@@ -1,6 +1,6 @@
 /**
  * The stable identity of a telemetry finding. It is NOT the health record id: that id is
- * hashed from the episode start (health-projection.ts healthEpisodeId), so every recurrence
+ * hashed from the episode start (health/health-projection.ts healthEpisodeId), so every recurrence
  * of the same defect opens a record with a new id. Proposals, the finding-state store and
  * the filing check key on this fingerprint instead.
  *

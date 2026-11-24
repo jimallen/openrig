@@ -1,4 +1,4 @@
-import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health-detectors.js";
+import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
 
 /**
  * The per-source time budget of an RSI read. better-sqlite3 cannot interrupt a running

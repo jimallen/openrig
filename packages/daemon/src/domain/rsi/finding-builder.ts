@@ -4,8 +4,8 @@ import {
   deriveHealthSourceFreshness,
   type HealthEvidenceReference,
   type HealthScope,
-} from "../health-projection.js";
-import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health-detectors.js";
+} from "../health/health-projection.js";
+import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
 import { parseSqliteUtcMs } from "../sqlite-time.js";
 import { openRsiReadOnlyDatabase, RSI_TELEMETRY_ROW_LIMIT } from "./telemetry-source.js";
 import { rsiFingerprint } from "./fingerprint.js";
@@ -148,7 +148,7 @@ export interface RsiFindingSourceDeps {
   rowLimit?: number;
 }
 
-/** A source with one detector. Disabling that detector skips the read (health-detectors.ts). */
+/** A source with one detector. Disabling that detector skips the read (health/health-detectors.ts). */
 export abstract class RsiFindingSource implements HealthObservationSource {
   abstract readonly name: string;
   abstract readonly detectors: readonly string[];

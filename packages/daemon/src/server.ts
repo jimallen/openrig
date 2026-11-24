@@ -2,9 +2,9 @@ import { getConnInfo } from "@hono/node-server/conninfo";
 import { isLoopbackAddress } from "./domain/terminal-token-policy.js";
 import { healthDiagnosisRoutes } from "./routes/health-diagnosis.js";
 import { hostReadinessRoutes } from "./routes/host-readiness.js";
-import type { HealthDiagnosisService } from "./domain/health-diagnosis.js";
-import type { HealthPolicyStore } from "./domain/health-policy.js";
-import type { HealthCheckpointSource } from "./domain/health-checkpoints.js";
+import type { HealthDiagnosisService } from "./domain/health/health-diagnosis.js";
+import type { HealthPolicyStore } from "./domain/health/health-policy.js";
+import type { HealthCheckpointSource } from "./domain/health/health-checkpoints.js";
 import { Hono } from "hono";
 import fs from "node:fs";
 import nodePath from "node:path";
@@ -397,7 +397,7 @@ export interface AppDeps {
   /** workspaces-o9o.8: seat leases (rig seat lease), read by a fresh launch's relaunch checks. */
   seatLeases?: import("./adapters/seat-lease-store.js").SeatLeaseStore;
   /** 0.5.10 S04 — one on-demand, read-only health projection shared by consumers. */
-  healthProjection?: import("./domain/health-detectors.js").HealthProjectionService;
+  healthProjection?: import("./domain/health/health-detectors.js").HealthProjectionService;
   healthDiagnosis?: HealthDiagnosisService;
   /** workspaces-o9o.11: the host rows of `rig doctor` (a seat-shaped probe shell, runtime paths, spec folders). */
   hostReadiness?: import("./domain/host-readiness.js").HostReadinessService;

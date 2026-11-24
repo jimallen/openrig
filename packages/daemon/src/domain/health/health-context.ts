@@ -2,18 +2,18 @@ import { readFileSync, statSync, realpathSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { createHash } from "node:crypto";
-import { resolveAllowedFile } from "./files/path-safety.js";
+import { resolveAllowedFile } from "../files/path-safety.js";
 import type { HealthRecord } from "./health-projection.js";
 import { healthEpisodeId } from "./health-projection.js";
 import type { AuthorityReference } from "./health-diagnosis.js";
 import type { HealthCheckpointSource } from "./health-checkpoints.js";
-import { parseAddress, resolveAddress } from "./markdown-address.js";
-import { loadHumanRegistry } from "./gateway/human-registry.js";
-import { loadConfig } from "./gateway/slack/config.js";
-import { resolveSecret } from "./gateway/slack/secrets.js";
-import type { CredentialFileReader } from "./credential-file.js";
-import { resolveHumanDeliveryReadiness } from "./gateway/human-readiness.js";
-import type { SlackTransport } from "./gateway/slack/slack-api.js";
+import { parseAddress, resolveAddress } from "../markdown-address.js";
+import { loadHumanRegistry } from "../gateway/human-registry.js";
+import { loadConfig } from "../gateway/slack/config.js";
+import { resolveSecret } from "../gateway/slack/secrets.js";
+import type { CredentialFileReader } from "../credential-file.js";
+import { resolveHumanDeliveryReadiness } from "../gateway/human-readiness.js";
+import type { SlackTransport } from "../gateway/slack/slack-api.js";
 
 /** Local evidence files only. Unsupported addresses retain unavailable truth.
  * Reuse the file surface's realpath resolver; callers choose whether to embed bytes. */

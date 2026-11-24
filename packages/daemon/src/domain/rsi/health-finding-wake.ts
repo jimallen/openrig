@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
-import type { HealthSourceCoverage } from "../health-detectors.js";
-import type { HealthRecord } from "../health-projection.js";
+import type { HealthSourceCoverage } from "../health/health-detectors.js";
+import type { HealthRecord } from "../health/health-projection.js";
 import type { Policy, PolicyEvaluation, PolicyJob } from "../policies/types.js";
 import type { WatchdogJob, WatchdogJobsRepository } from "../watchdog-jobs-repository.js";
 import { RETENTION_DEFAULTS } from "../queue-retention.js";

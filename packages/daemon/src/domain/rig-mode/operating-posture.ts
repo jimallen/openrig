@@ -5,7 +5,7 @@ import { parse as parseYaml } from "yaml";
 import type Database from "better-sqlite3";
 import { resolveWorkNodeDirs } from "../current-work.js";
 import { parseFrontmatter } from "../slices/slice-indexer.js";
-import type { HealthRecord } from "../health-projection.js";
+import type { HealthRecord } from "../health/health-projection.js";
 import type { RigModeStore } from "./rig-mode-store.js";
 import { missionModeQualifier, type OperatorContextReadContext, type OperatorContextScope } from "./rig-mode-types.js";
 import { validateModeName, validateRecord } from "./rig-mode-validator.js";

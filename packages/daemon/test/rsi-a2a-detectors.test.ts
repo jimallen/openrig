@@ -8,9 +8,9 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createDaemon } from "../src/startup.js";
-import { HealthProjectionService } from "../src/domain/health-detectors.js";
-import { DEFAULT_HEALTH_POLICY, DISABLEABLE_DETECTORS, HEALTH_DETECTORS, validateHealthPolicy } from "../src/domain/health-policy.js";
-import type { HealthRecord } from "../src/domain/health-projection.js";
+import { HealthProjectionService } from "../src/domain/health/health-detectors.js";
+import { DEFAULT_HEALTH_POLICY, DISABLEABLE_DETECTORS, HEALTH_DETECTORS, validateHealthPolicy } from "../src/domain/health/health-policy.js";
+import type { HealthRecord } from "../src/domain/health/health-projection.js";
 import {
   RSI_ARCHIVED_RIG_LIVE_SESSION, RSI_BOOTSTRAP_FAILURE_CLASS, RSI_DETECTORS,
   RSI_ORPHANED_PARKED_OWNER_JOB, RSI_STARTUP_FAILURE_CLASS,

@@ -2,11 +2,11 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFile
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { readHealthArtifact } from "./health-context.js";
-import type { QueueRepository } from "./queue-repository.js";
+import type { QueueRepository } from "../queue-repository.js";
 import { healthHash, object, type HealthPolicyStore } from "./health-policy.js";
 import { adaptQueueTransitionEvidence, adaptLifecycleReceiptEvidence, boundHealthEvidence, deriveHealthSourceFreshness, type HealthScope } from "./health-projection.js";
 import type { HealthDetectorObservation, HealthObservationSource } from "./health-detectors.js";
-import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
+import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 
 /** Authored outcome-boundary census, not a per-edit event feed. Queue references
  * are verified locally; product/authority meaning remains attributed testimony. */

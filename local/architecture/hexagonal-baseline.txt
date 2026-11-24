@@ -73,10 +73,10 @@ src/domain/gateway/slack/slack-subsystem.ts node:fs value upstream
 src/domain/gateway/slack/state-store.ts node:fs value upstream
 src/domain/gateway/slack/thread-seat-map.ts better-sqlite3 type upstream
 src/domain/generated-file-hygiene.ts node:fs value upstream
-src/domain/health-checkpoints.ts node:fs value upstream
-src/domain/health-context.ts node:fs value upstream
-src/domain/health-passive-ceremony.ts node:fs value upstream
-src/domain/health-policy.ts node:fs value upstream
+src/domain/health/health-checkpoints.ts node:fs value upstream
+src/domain/health/health-context.ts node:fs value upstream
+src/domain/health/health-passive-ceremony.ts node:fs value upstream
+src/domain/health/health-policy.ts node:fs value upstream
 src/domain/history-query.ts node:fs value upstream
 src/domain/hosts/hosts-registry-writer.ts node:fs value upstream
 src/domain/inbox-handler.ts better-sqlite3 type upstream

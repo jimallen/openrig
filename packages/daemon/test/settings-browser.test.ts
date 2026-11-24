@@ -11,7 +11,7 @@ import { settingsBrowser } from "../src/domain/user-settings/settings-browser.js
 import { configRoutes } from "../src/routes/config.js";
 import { DEFAULT_CONFIG, configPathFor, saveConfig } from "../src/domain/gateway/slack/config.js";
 import { addHumanFragment, projectionPath } from "../src/domain/gateway/human-registry.js";
-import { DEFAULT_HEALTH_POLICY } from "../src/domain/health-policy.js";
+import { DEFAULT_HEALTH_POLICY } from "../src/domain/health/health-policy.js";
 import { channelStateDigest } from "../src/domain/gateway/channel-operations.js";
 
 let home: string, store: SettingsStore;

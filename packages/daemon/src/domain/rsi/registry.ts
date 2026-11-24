@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { HealthObservationSource } from "../health-detectors.js";
+import type { HealthObservationSource } from "../health/health-detectors.js";
 import { createA2bSources } from "./a2b-sources.js";
 import { BOOTSTRAP_FAILURE_DETECTOR, EventClassHealthSource, STARTUP_FAILURE_DETECTOR } from "./event-class-source.js";
 import { OrphanedParkedOwnerJobSource } from "./orphaned-job-source.js";

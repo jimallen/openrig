@@ -3,8 +3,8 @@ import {
   HEALTH_SEVERITIES,
   HEALTH_STATUSES,
   type HealthScope,
-} from "../domain/health-projection.js";
-import type { HealthProjectionService } from "../domain/health-detectors.js";
+} from "../domain/health/health-projection.js";
+import type { HealthProjectionService } from "../domain/health/health-detectors.js";
 
 const SCOPE_TYPES: HealthScope["type"][] = ["instance", "rig", "seat", "mission", "slice"];
 

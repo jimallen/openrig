@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import type { HealthScope } from "../health-projection.js";
+import type { HealthScope } from "../health/health-projection.js";
 import { PDA_HELD_CODES } from "../runner-vocabulary.js";
 import {
   RSI_COMPACTION_STORM, RSI_PERMISSION_STALL, RSI_WATCHDOG_DELIVERY_FAILURE,

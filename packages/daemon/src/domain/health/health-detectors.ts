@@ -1,5 +1,5 @@
 import { DEFAULT_HEALTH_POLICY, type EffectiveHealthPolicy, type HealthPolicy } from "./health-policy.js";
-import type { UsageSamples } from "./usage-samples.js";
+import type { UsageSamples } from "../usage-samples.js";
 import {
   adaptContextUsageEvidence,
   boundHealthEvidence,
@@ -15,17 +15,17 @@ import {
   type HealthSeverity,
   type HealthStatus,
 } from "./health-projection.js";
-import type { ContextUsageStore } from "./context-usage-store.js";
-import type { RigRepository } from "./rig-repository.js";
-import type { SessionRegistry } from "./session-registry.js";
-import { queryUsageSeries } from "./usage-series.js";
-import { parseSqliteUtcMs } from "./sqlite-time.js";
-import { RSI_FINDING_CATEGORY, RSI_FINDING_SEVERITY } from "./rsi/detector-ids.js";
-import { freshSeatLaunchCommand, shellWord } from "./active-occupant.js";
-import { MODEL_ERROR_LOOP_THRESHOLD, MODEL_ERROR_LOOP_WINDOW_MS, MODEL_ERROR_FAILED_TURNS_THRESHOLD, MODEL_ERROR_LOOP_RULE_TEXT, providerRejectedText } from "./model-error-loop-rule.js";
-import type { QitemId } from "./qitem-id.js";
-import type { LogicalId } from "./logical-id.js";
-import type { RigId } from "./rig-id.js";
+import type { ContextUsageStore } from "../context-usage-store.js";
+import type { RigRepository } from "../rig-repository.js";
+import type { SessionRegistry } from "../session-registry.js";
+import { queryUsageSeries } from "../usage-series.js";
+import { parseSqliteUtcMs } from "../sqlite-time.js";
+import { RSI_FINDING_CATEGORY, RSI_FINDING_SEVERITY } from "../rsi/detector-ids.js";
+import { freshSeatLaunchCommand, shellWord } from "../active-occupant.js";
+import { MODEL_ERROR_LOOP_THRESHOLD, MODEL_ERROR_LOOP_WINDOW_MS, MODEL_ERROR_FAILED_TURNS_THRESHOLD, MODEL_ERROR_LOOP_RULE_TEXT, providerRejectedText } from "../model-error-loop-rule.js";
+import type { QitemId } from "../qitem-id.js";
+import type { LogicalId } from "../logical-id.js";
+import type { RigId } from "../rig-id.js";
 
 const CONTEXT_PRESSURE_PERCENT = 95;
 const CONTEXT_CRITICAL_PERCENT = 99;

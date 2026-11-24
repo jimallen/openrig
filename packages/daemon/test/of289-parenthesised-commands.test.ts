@@ -89,7 +89,7 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 const LEFT: Array<{ file: string; after: string; why: string }> = [
   { file: "packages/daemon/src/domain/restore-orchestrator.ts", after: "seat launch --fresh would meet", why: "names a path that would also refuse; not advice to run it" },
   { file: "packages/daemon/src/domain/rigspec-instantiator.ts", after: "seat launch --fresh, or a restore", why: "names a launch that will be refused; not advice to run it" },
-  { file: "packages/daemon/src/domain/health-detectors.ts", after: "down, rig seat stop)", why: "a detector threshold naming the supported stops" },
+  { file: "packages/daemon/src/domain/health/health-detectors.ts", after: "down, rig seat stop)", why: "a detector threshold naming the supported stops" },
   { file: "packages/daemon/src/domain/review/compose.ts", after: "scope)", why: "a source label in a review, not a command" },
   { file: "packages/daemon/src/domain/seat-handover-service.ts", after: "context profile <pack>", why: "agent-facing handover packet" },
   { file: "packages/cli/src/commands/host.ts", after: "ps --json parses)", why: "says what a doctor check verified, not advice" },

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { HealthProjectionService } from "../src/domain/health-detectors.js";
+import { HealthProjectionService } from "../src/domain/health/health-detectors.js";
 import { OutboxUnsettledSource } from "../src/domain/rsi/outbox-source.js";
 import { ProjectReportSource } from "../src/domain/rsi/stream-report-source.js";
 import { INSTANCE, cleanupFixtures, fixture, iso, span } from "./rsi-a2b-fixture.js";

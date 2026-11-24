@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { ContextHighWaterSource, ProviderWeeklyWindowSource, RetentionLagSource } from "../src/domain/rsi/usage-sources.js";
-import { HealthProjectionService } from "../src/domain/health-detectors.js";
+import { HealthProjectionService } from "../src/domain/health/health-detectors.js";
 import { RSI_CONTEXT_HIGH_WATER, RSI_PROVIDER_WEEKLY_WINDOW, RSI_RETENTION_LAG } from "../src/domain/rsi/detector-ids.js";
 import { INSTANCE, NOW, cleanupFixtures, fixture, hoursAgo, iso, span } from "./rsi-a2b-fixture.js";
 

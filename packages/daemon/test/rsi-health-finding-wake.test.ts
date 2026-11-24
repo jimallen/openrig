@@ -16,8 +16,8 @@ import { EventBus } from "../src/domain/event-bus.js";
 import {
   HealthProjectionService,
   type HealthDetectorObservation, type HealthObservationSource, type HealthSourceCoverage,
-} from "../src/domain/health-detectors.js";
-import { boundHealthEvidence, deriveHealthSourceFreshness } from "../src/domain/health-projection.js";
+} from "../src/domain/health/health-detectors.js";
+import { boundHealthEvidence, deriveHealthSourceFreshness } from "../src/domain/health/health-projection.js";
 import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { WatchdogPolicyEngine, type DeliveryOutcome, type WatchdogDeliverySource } from "../src/domain/watchdog-policy-engine.js";

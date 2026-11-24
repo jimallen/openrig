@@ -1,4 +1,4 @@
-import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health-detectors.js";
+import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
 import { shellWord } from "../active-occupant.js";
 import { parseSqliteUtcMs } from "../sqlite-time.js";
 import type { SeatMessages } from "./message-store.js";

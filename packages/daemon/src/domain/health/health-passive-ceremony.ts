@@ -1,16 +1,16 @@
 import { readdirSync, realpathSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { parse as parseYaml } from "yaml";
-import type { QueueRepository } from "./queue-repository.js";
+import type { QueueRepository } from "../queue-repository.js";
 import type { HealthCheckpointSource } from "./health-checkpoints.js";
-import type { OperatingPostureService } from "./rig-mode/operating-posture.js";
+import type { OperatingPostureService } from "../rig-mode/operating-posture.js";
 import { readHealthArtifact, healthSelectedContext } from "./health-context.js";
-import { validateMissionComposition } from "./lifecycle-manifest.js";
+import { validateMissionComposition } from "../lifecycle-manifest.js";
 import { healthHash, type HealthPolicyStore } from "./health-policy.js";
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "./health-detectors.js";
-import { RowColumnReader } from "./unreadable-row.js";
+import { RowColumnReader } from "../unreadable-row.js";
 import { adaptQueueTransitionEvidence, boundHealthEvidence, deriveHealthSourceFreshness, healthEpisodeId, type HealthScope, type PassiveCeremony, type CeremonyProgressAssessment } from "./health-projection.js";
-import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
+import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 
 const detector = "process.ceremony-amplification";
 const familyLimit = 200;

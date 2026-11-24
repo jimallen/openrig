@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { RSI_DETECTORS } from "./rsi/detector-ids.js";
+import { RSI_DETECTORS } from "../rsi/detector-ids.js";
 
 export const HEALTH_DETECTORS = ["process.ceremony-amplification", "process.review-carousel", "process.redundant-wake-storm", "governance.stale-directive", "governance.scope-admission-drift", "context.pressure", "seat.lost", "seat.model-error-loop"] as const;
 /** Ids a policy may list in `disabledDetectors`: the health detectors plus the RSI telemetry detectors. */

@@ -1,7 +1,7 @@
 import { Hono } from "hono";
-import type { HealthDiagnosisService } from "../domain/health-diagnosis.js";
-import type { HealthPolicyStore } from "../domain/health-policy.js";
-import type { HealthCheckpointSource } from "../domain/health-checkpoints.js";
+import type { HealthDiagnosisService } from "../domain/health/health-diagnosis.js";
+import type { HealthPolicyStore } from "../domain/health/health-policy.js";
+import type { HealthCheckpointSource } from "../domain/health/health-checkpoints.js";
 import { requireSenderIdentity, resolveRecordedProvenance } from "./require-sender-identity.js";
 import { qitemId as mintQitemId } from "../domain/qitem-id.js";
 

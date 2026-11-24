@@ -4808,12 +4808,12 @@
       "count": 1
     }
   },
-  "packages/daemon/src/domain/health-checkpoints.ts": {
+  "packages/daemon/src/domain/health/health-checkpoints.ts": {
     "@typescript-eslint/no-unsafe-argument": {
       "count": 1
     }
   },
-  "packages/daemon/src/domain/health-context.ts": {
+  "packages/daemon/src/domain/health/health-context.ts": {
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 2
     },
@@ -4821,12 +4821,12 @@
       "count": 8
     }
   },
-  "packages/daemon/src/domain/health-diagnosis.ts": {
+  "packages/daemon/src/domain/health/health-diagnosis.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
     }
   },
-  "packages/daemon/src/domain/health-passive-ceremony.ts": {
+  "packages/daemon/src/domain/health/health-passive-ceremony.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }

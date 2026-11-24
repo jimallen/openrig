@@ -3,8 +3,8 @@ import {
   boundHealthEvidence,
   deriveHealthSourceFreshness,
   type HealthEvidenceReference,
-} from "../health-projection.js";
-import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health-detectors.js";
+} from "../health/health-projection.js";
+import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
 import { parseSqliteUtcMs } from "../sqlite-time.js";
 import { RSI_ARCHIVED_RIG_LIVE_SESSION } from "./detector-ids.js";
 import { rsiFingerprint } from "./fingerprint.js";

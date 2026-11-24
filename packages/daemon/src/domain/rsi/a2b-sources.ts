@@ -1,4 +1,4 @@
-import type { HealthObservationSource } from "../health-detectors.js";
+import type { HealthObservationSource } from "../health/health-detectors.js";
 import { RETENTION_DEFAULTS } from "../queue-retention.js";
 import {
   createCompactionStormSource, createPermissionStallSource, createWatchdogDeliveryFailureSource,

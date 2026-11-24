@@ -28,5 +28,5 @@ export {
   type HealthSeverity,
   type HealthSourceFreshness,
   type HealthStatus,
-} from "./domain/health-projection.js";
+} from "./domain/health/health-projection.js";
 export type { OperatingPosture, OperatingContext } from "./domain/rig-mode/operating-posture.js";

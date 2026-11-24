@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health-detectors.js";
+import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
 import { PARKED_OWNER_POLICY_NAME, rigFromAnchor } from "../policies/parked-owner-consumer.js";
 import { parseSqliteUtcMs } from "../sqlite-time.js";
 import { RSI_ORPHANED_PARKED_OWNER_JOB } from "./detector-ids.js";

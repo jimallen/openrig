@@ -10,4 +10,4 @@ export {
   type HealthListQuery,
   type HealthObservationSource,
   type HealthSourceCoverage,
-} from "./domain/health-detectors.js";
+} from "./domain/health/health-detectors.js";

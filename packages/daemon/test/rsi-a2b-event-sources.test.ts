@@ -4,7 +4,7 @@ import {
 } from "../src/domain/rsi/event-sources.js";
 import { RSI_COMPACTION_STORM, RSI_PERMISSION_STALL, RSI_WATCHDOG_DELIVERY_FAILURE } from "../src/domain/rsi/detector-ids.js";
 import type { RsiFindingSource, RsiFindingSourceDeps } from "../src/domain/rsi/finding-builder.js";
-import { HealthProjectionService } from "../src/domain/health-detectors.js";
+import { HealthProjectionService } from "../src/domain/health/health-detectors.js";
 import { INSTANCE, NOW, cleanupFixtures, fixture, span, stamp } from "./rsi-a2b-fixture.js";
 
 afterEach(cleanupFixtures);

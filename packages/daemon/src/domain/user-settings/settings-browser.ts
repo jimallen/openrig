@@ -8,7 +8,7 @@ import { connectionsProjection, readConnectionConfiguration } from "../gateway/c
 import { DEFAULT_CONFIG } from "../gateway/slack/config.js";
 import { projectionPath } from "../gateway/human-registry.js";
 import { loadHostRegistry } from "../hosts/hosts-registry-reader.js";
-import { DEFAULT_HEALTH_POLICY, validateHealthPolicy } from "../health-policy.js";
+import { DEFAULT_HEALTH_POLICY, validateHealthPolicy } from "../health/health-policy.js";
 
 type Value = string | number | boolean | null;
 type State = "available" | "missing" | "malformed" | "unavailable";

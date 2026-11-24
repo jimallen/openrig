@@ -1,4 +1,4 @@
-import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "./health-detectors.js";
+import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "./health/health-detectors.js";
 
 /**
  * hc cutover (W42, 2026-11-01): a launch refused because the hc core has no holder (its program file was replaced while it ran) used to

@@ -1,5 +1,5 @@
-import { boundHealthEvidence, deriveHealthSourceFreshness, type HealthEvidenceReference } from "./health-projection.js";
-import type { HealthDetectorObservation, HealthObservationSource } from "./health-detectors.js";
+import { boundHealthEvidence, deriveHealthSourceFreshness, type HealthEvidenceReference } from "./health/health-projection.js";
+import type { HealthDetectorObservation, HealthObservationSource } from "./health/health-detectors.js";
 import type Database from "better-sqlite3";
 import { attachAgentActivity, getNodeInventoryForAllRigs } from "./node-inventory.js";
 import { identityVerdictConfirmsSessionMissing, type NodeInventoryEntry } from "./types.js";

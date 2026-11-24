@@ -4,7 +4,7 @@ import * as path from "node:path";
 import type { AttentionRead, AttentionItem } from "../attention-surface.js";
 import type { QueueRepository } from "../domain/queue-repository.js";
 import { isHumanSeatSessionRef } from "../domain/session-name.js";
-import type { HealthProjectionService, HealthSourceCoverage } from "../domain/health-detectors.js";
+import type { HealthProjectionService, HealthSourceCoverage } from "../domain/health/health-detectors.js";
 import type { OperatingPostureService } from "../domain/rig-mode/operating-posture.js";
 import { listProjects, insideProject, projectMission, type ProjectRead } from "../domain/workspace/project-read.js";
 import { readMissionReadiness } from "../domain/proof/judgments.js";
@@ -18,7 +18,7 @@ import { seatsWaitingOnInput } from "../domain/seats-waiting-on-input.js";
 import type { SeatActivityService } from "../domain/seat-activity-service.js";
 import type { AgentActivityStore } from "../domain/agent-activity-store.js";
 import { plainWords } from "../domain/plain-words.js";
-import { healthScopeWords, type HealthScopeNames, type SeatName } from "../domain/health-scope-words.js";
+import { healthScopeWords, type HealthScopeNames, type SeatName } from "../domain/health/health-scope-words.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 
 export function attentionRoutes(): Hono {

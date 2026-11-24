@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health-detectors.js";
+import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
 import { parseSqliteUtcMs } from "../sqlite-time.js";
 import {
   RSI_BOOTSTRAP_FAILURE_CLASS,

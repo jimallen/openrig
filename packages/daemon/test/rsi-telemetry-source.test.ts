@@ -12,9 +12,9 @@ import { attentionRoutes } from "../src/routes/attention.js";
 import {
   HealthProjectionService, evaluateHealthDetectors,
   type HealthDetectorObservation, type HealthObservationSource,
-} from "../src/domain/health-detectors.js";
-import { DEFAULT_HEALTH_POLICY, HEALTH_DETECTORS, validateHealthPolicy } from "../src/domain/health-policy.js";
-import { boundHealthEvidence, deriveHealthSourceFreshness, type HealthRecord } from "../src/domain/health-projection.js";
+} from "../src/domain/health/health-detectors.js";
+import { DEFAULT_HEALTH_POLICY, HEALTH_DETECTORS, validateHealthPolicy } from "../src/domain/health/health-policy.js";
+import { boundHealthEvidence, deriveHealthSourceFreshness, type HealthRecord } from "../src/domain/health/health-projection.js";
 import { RSI_ARCHIVED_RIG_LIVE_SESSION } from "../src/domain/rsi/detector-ids.js";
 import { TelemetryHealthSource } from "../src/domain/rsi/telemetry-source.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
