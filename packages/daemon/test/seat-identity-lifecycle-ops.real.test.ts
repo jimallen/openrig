@@ -99,7 +99,7 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
       for (let i = 0; i < POLLS; i++) { await outside(() => rec.reconcileAll()); during.push(lost()); }
     };
     const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRegistry, eventBus, discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db)), tmuxAdapter: hc });
-    const seatService = new SeatLifecycleService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRegistry, eventBus, tmuxAdapter: hc });
+    const seatService = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRegistry, eventBus, tmuxAdapter: hc });
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db) });
     const teardown = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, tmuxAdapter: hc, snapshotCapture, eventBus });
     return { db, rig, pod, seats, kills, during, lost, store, lifecycle, seatService, teardown, rec };

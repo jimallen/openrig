@@ -36,6 +36,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORKSPACE = existingRigRoot("workspace");
 
@@ -202,7 +203,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
     } as any;
 
     const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
-    const restoreOrch = new RestoreOrchestrator({ outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
+    const restoreOrch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
       db: ctx.db,
       rigRepo: ctx.rigRepo,
       sessionRegistry: ctx.sessionRegistry,
@@ -339,7 +340,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
     } as any;
 
     const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
-    const restoreOrch = new RestoreOrchestrator({ outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
+    const restoreOrch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
       db: ctx.db,
       rigRepo: ctx.rigRepo,
       sessionRegistry: ctx.sessionRegistry,
@@ -534,7 +535,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
     } as any;
 
     const restoreNodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
-    const restoreOrch = new RestoreOrchestrator({ outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
+    const restoreOrch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
       db: ctx.db,
       rigRepo: ctx.rigRepo,
       sessionRegistry: ctx.sessionRegistry,
@@ -584,7 +585,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
       listWindows: vi.fn(async () => []), listPanes: vi.fn(async () => []), getPaneCommand: vi.fn(async () => "codex"),
     } as any;
     const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
-    const restoreOrch = new RestoreOrchestrator({ outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
+    const restoreOrch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
       db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus,
       snapshotRepo: ctx.snapshotRepo, snapshotCapture: ctx.snapshotCapture, checkpointStore: ctx.checkpointStore,
       nodeLauncher, tmuxAdapter: mockTmux,
@@ -620,7 +621,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
       listWindows: vi.fn(async () => []), listPanes: vi.fn(async () => []), getPaneCommand: vi.fn(async () => "claude"),
     } as any;
     const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
-    const restoreOrch = new RestoreOrchestrator({ outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
+    const restoreOrch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
       db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus,
       snapshotRepo: ctx.snapshotRepo, snapshotCapture: ctx.snapshotCapture, checkpointStore: ctx.checkpointStore,
       nodeLauncher, tmuxAdapter: mockTmux,
@@ -665,7 +666,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
         listWindows: vi.fn(async () => []), listPanes: vi.fn(async () => []), getPaneCommand: vi.fn(async () => runtime === "codex" ? "codex" : "claude"),
       } as any;
       const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
-      const restoreOrch = new RestoreOrchestrator({ outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
+      const restoreOrch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
         db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus,
         snapshotRepo: ctx.snapshotRepo, snapshotCapture: ctx.snapshotCapture, checkpointStore: ctx.checkpointStore,
         nodeLauncher, tmuxAdapter: mockTmux, claudeResume, codexResume,
@@ -701,7 +702,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
       listWindows: vi.fn(async () => []), listPanes: vi.fn(async () => []), getPaneCommand: vi.fn(async () => "codex"),
     } as any;
     const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
-    const restoreOrch = new RestoreOrchestrator({ outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
+    const restoreOrch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
       db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus,
       snapshotRepo: ctx.snapshotRepo, snapshotCapture: ctx.snapshotCapture, checkpointStore: ctx.checkpointStore,
       nodeLauncher, tmuxAdapter: mockTmux,

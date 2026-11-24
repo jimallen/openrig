@@ -367,7 +367,7 @@ export function createTestApp(
   const listProcesses = opts?.listProcesses ?? nativeProcessListerOf(processTable);
   const claudeResume = new ClaudeResumeAdapter(tmux, { listProcesses });
   const codexResume = new CodexResumeAdapter(tmux, { listProcesses });
-  const restoreOrchestrator = new RestoreOrchestrator({ outboxPorts: testOutboxPorts(db),
+  const restoreOrchestrator = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db),
     db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
     checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume, codexResume,
     listProcesses,
@@ -458,7 +458,7 @@ export function createTestApp(
     isRegisteredOccupantGeneration: (nodeId, generation) =>
       sessionRegistry.isOccupantGenerationRegistered(nodeId, generation),
   });
-  const seatAttentionReconciler = new SeatAttentionReconciler({
+  const seatAttentionReconciler = new SeatAttentionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry),
     sessionRegistry,
     eventBus,
     agentActivityStore,
@@ -481,6 +481,7 @@ export function createTestApp(
   const seatInventory = inventoryOver(db);
   const testAppDeps = {
     seatInventory,
+    seatWriter: new SqliteSeatWriter(db, sessionRegistry),
     hostEnvironment,
     sessionRecords,
     listProcesses, resolveHomeDirByPid,
@@ -541,6 +542,7 @@ export function createTestApp(
     discoveryRepo, sessionReconciler, rigExpansionService,
     rigLifecycleService,
     seatInventory,
+    seatWriter: testAppDeps.seatWriter,
     psProjectionService: new PsProjectionService({ db, inventory: seatInventory }),
     upRouter,
     teardownOrchestrator: new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, sessionRecords, tmuxAdapter: tmux, snapshotCapture, eventBus, simulatorLifecycle: opts?.simulatorLifecycle }),

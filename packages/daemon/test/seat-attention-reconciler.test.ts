@@ -19,6 +19,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 describe("SeatAttentionReconciler", () => {
   let db: Database.Database;
@@ -188,7 +189,7 @@ describe("SeatAttentionReconciler", () => {
     });
     expect(inventoryOver(db).ofRig(rig.id)[0]!.lifecycleState).toBe("attention_required");
 
-    const paneReconciler = new SeatAttentionReconciler({
+    const paneReconciler = new SeatAttentionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry,
       eventBus,
       agentActivityStore: activityStore,
@@ -225,7 +226,7 @@ describe("SeatAttentionReconciler", () => {
       observedAt: new Date(Math.max(Date.now(), decodeTime(session.id)) + 1).toISOString(),
     });
     expect(inventoryOver(db).ofRig(rig.id)[0]!.lifecycleState).toBe("attention_required");
-    const paneReconciler = new SeatAttentionReconciler({
+    const paneReconciler = new SeatAttentionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry,
       eventBus,
       agentActivityStore: activityStore,
@@ -467,7 +468,7 @@ describe("SeatAttentionReconciler", () => {
   }
 
   function strictDerivedReconciler() {
-    return new SeatAttentionReconciler({
+    return new SeatAttentionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry,
       eventBus,
       agentActivityStore: activityStore,
@@ -529,7 +530,7 @@ describe("SeatAttentionReconciler", () => {
     } as any);
     emitActivity(rig.id, node.id, "worker@r-subset-derived", "running");
     const strict = vi.fn();
-    const subsetReconciler = new SeatAttentionReconciler({
+    const subsetReconciler = new SeatAttentionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry,
       eventBus,
       agentActivityStore: activityStore,
@@ -572,7 +573,7 @@ describe("SeatAttentionReconciler", () => {
 
   it("OPR.0.5.9.14: refuses derived-class clear without strict evidence even with operator attestation", async () => {
     seedDerivedAttentionSeat("r-derived-refuse", "worker@r-derived-refuse");
-    const derivedReconciler = new SeatAttentionReconciler({
+    const derivedReconciler = new SeatAttentionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry, eventBus, agentActivityStore: activityStore, db,
     });
 
@@ -671,7 +672,7 @@ describe("SeatAttentionReconciler", () => {
       result: { snapshotId: "snap-1", preRestoreSnapshotId: "snap-0", rigResult: "failed",
         nodes: [{ nodeId: node.id, logicalId: "worker", status: "attention_required" }], warnings: [] },
     } as any);
-    const nonrunReconciler = new SeatAttentionReconciler({
+    const nonrunReconciler = new SeatAttentionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry,
       eventBus,
       agentActivityStore: activityStore,
@@ -703,7 +704,7 @@ describe("SeatAttentionReconciler", () => {
       result: { snapshotId: "snap-1", preRestoreSnapshotId: "snap-0", rigResult: "failed",
         nodes: [{ nodeId: node.id, logicalId: mintLogicalId("worker"), status: "attention_required" }], warnings: [] },
     });
-    const unreadableReconciler = new SeatAttentionReconciler({
+    const unreadableReconciler = new SeatAttentionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry, eventBus, agentActivityStore: activityStore, db,
       reconcileRestoreOutcome: async () => ({ ok: false, code: "prior_reconciliation_unreadable", detail: "Saved events row 7 is not readable JSON." }),
     });
@@ -729,7 +730,7 @@ describe("SeatAttentionReconciler", () => {
       result: { snapshotId: "snap-1", preRestoreSnapshotId: "snap-0", rigResult: "failed",
         nodes: [{ nodeId: node.id, logicalId: "worker", status: "failed" }], warnings: [] },
     } as any);
-    const nonrunReconciler = new SeatAttentionReconciler({
+    const nonrunReconciler = new SeatAttentionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry, eventBus, agentActivityStore: activityStore, db,
     });
 

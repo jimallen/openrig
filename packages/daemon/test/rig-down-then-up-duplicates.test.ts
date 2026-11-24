@@ -32,6 +32,7 @@ import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 const SEAT = "dev.impl";
 const ADOPTED = "dev-adopted@team";
@@ -158,7 +159,7 @@ describe("rig up --existing after rig down, for a seat with more than one live r
     const eventBus = new EventBus(h.db, new SqliteRigEventLog(h.db));
     const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, eventBus, tmuxAdapter: h.tmux });
     const startupOrchestrator = new StartupOrchestrator({ outboxPorts: testOutboxPorts(h.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: h.db, sessionRegistry: h.sessionRegistry, eventBus, tmuxAdapter: h.tmux, sleep: async () => undefined });
-    const service = new SeatLifecycleService({ sessionRecords: new SqliteSessionRecords(h.db, h.sessionRegistry),
+    const service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), sessionRecords: new SqliteSessionRecords(h.db, h.sessionRegistry),
       db: h.db, inventory: inventoryOver(h.db), rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, eventBus, tmuxAdapter: h.tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { "claude-code": h.adapter }, listProcesses: async () => [], seatStartupSource: h.inst,
     } as never);

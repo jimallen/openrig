@@ -1,0 +1,75 @@
+// workspaces-pocg.10.5.6: rebindAndVerifyPaneIdentity records what it observed through the seat context's SeatWriter, by SeatId and with no node id,
+// instead of writing the identity store itself. The other rebind tests run it over the real SQLite writer; these rows pin the PORT contract against
+// a recording writer, so a rebind that wrote around the port (or leaked the persistence key through it) fails here and not only in a database read.
+import type Database from "better-sqlite3";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { rebindAndVerifyPaneIdentity } from "../src/domain/seat-attention-reconciler.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { seatId, type SeatIdentity } from "../src/domain/seat/seat.js";
+import type { SeatWriteOutcome, SeatWriter } from "../src/domain/seat/seat-writer.js";
+import { nativeProcessListerOf } from "../src/domain/native-process-lineage.js";
+import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
+import { createFullTestDb } from "./helpers/test-app.js";
+
+const NOW = () => new Date("2026-11-25T09:00:00.000Z");
+const DONE: SeatWriteOutcome = { kind: "done" };
+
+function recordingWriter() {
+  const verdicts: Array<{ id: unknown; verdict: SeatIdentity }> = [];
+  const unused = () => { throw new Error("the pane check uses only recordIdentityVerdict"); };
+  const writer: SeatWriter = {
+    launchFreshSession: unused, recordStop: unused, supersedeCurrent: unused, markStartup: unused, bindTo: unused,
+    recordIdentityVerdict: (id, verdict) => { verdicts.push({ id, verdict }); return DONE; },
+    recordIdentityMismatch: unused, keepIdentityVerdictsOnly: unused,
+  };
+  return { writer, verdicts };
+}
+
+describe("rebindAndVerifyPaneIdentity writes through the SeatWriter port", () => {
+  const databases: Database.Database[] = [];
+  afterEach(() => { for (const db of databases.splice(0)) db.close(); });
+
+  function fixture(panes: Array<{ id: string }>) {
+    const db = createFullTestDb(); databases.push(db);
+    const repo = new RigRepository(db), registry = new SessionRegistry(db);
+    const rig = repo.createRig("port-rig"), name = "worker@port-rig";
+    const node = repo.addNode(rig.id, mintLogicalId("dev.worker"), { role: "worker", runtime: "claude-code" });
+    registry.registerSession(node.id, mintSessionName(name));
+    registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%7" });
+    const tmux = {
+      listSessions: vi.fn(async () => [{ name }] as never), listPanes: vi.fn(async () => panes as never),
+      getPanePid: vi.fn(async () => 4242), getPaneCommand: vi.fn(async () => "claude"),
+    };
+    const w = recordingWriter();
+    const run = () => rebindAndVerifyPaneIdentity({
+      seatWriter: w.writer, seat: seatId(rig.id, mintLogicalId("dev.worker")), db, sessionRegistry: registry, tmux, nodeId: node.id,
+      sessionName: name, runtime: "claude-code", now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()),
+    });
+    return { db, node, rigId: rig.id, run, ...w };
+  }
+
+  it("records a pane that is not exactly one under the SeatId, once, and writes no identity row itself", async () => {
+    const f = fixture([]);
+    const result = await f.run();
+    expect(result.ok).toBe(false);
+    expect(f.verdicts).toHaveLength(1);
+    expect(f.verdicts[0]!.id).toEqual(seatId(f.rigId, mintLogicalId("dev.worker")));
+    expect(f.verdicts[0]!.verdict).toMatchObject({ evidenceSource: "tmux_session", sessionName: "worker@port-rig", observedAt: "2026-11-25T09:00:00.000Z" });
+    expect(new SeatIdentityStore(f.db).getForNode(f.node.id)).toBeNull();
+  });
+
+  it("records the final verdict of a resolved pane through the port too, and hands it no node id", async () => {
+    const f = fixture([{ id: "%7" }]);
+    await f.run();
+    expect(f.verdicts.length).toBeGreaterThanOrEqual(1);
+    const last = f.verdicts[f.verdicts.length - 1]!;
+    expect(last.id).toEqual(seatId(f.rigId, mintLogicalId("dev.worker")));
+    for (const v of f.verdicts) expect(Object.keys(v.verdict)).not.toContain("nodeId");
+    expect(JSON.stringify(f.verdicts)).not.toContain(f.node.id);
+    expect(new SeatIdentityStore(f.db).getForNode(f.node.id)).toBeNull();
+  });
+});

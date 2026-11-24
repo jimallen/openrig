@@ -37,6 +37,7 @@ import { SqliteRigRecords } from "../../src/adapters/sqlite-rig-records.js";
 import { testOutboxPorts } from "./outbox-ports.js";
 import { NODE_PATH_JUDGE_IO } from "./node-path-judge-io.js";
 import { inventoryOver } from "./seat-inventory.js";
+import { SqliteSeatWriter } from "../../src/adapters/sqlite-seat-writer.js";
 
 const blockFs = {
   exists: (p: string) => fs.existsSync(p),
@@ -179,7 +180,7 @@ export function createRestoreHarness(): RestoreHarness {
     tmuxAdapter: tmux,
     onboardingEnabledResolver: () => false,
   } as never);
-  const restore = new RestoreOrchestrator({ startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+  const restore = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
     db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
     claudeResume: { canResume: () => false, resume: vi.fn() } as never,
     codexResume: { canResume: () => false, resume: vi.fn() } as never,

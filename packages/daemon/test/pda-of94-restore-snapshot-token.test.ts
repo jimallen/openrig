@@ -31,6 +31,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 const PORT = "http://127.0.0.1:8150";
 const tok = (agent: string) => `${PORT}/agents/${agent}`;
@@ -99,7 +100,7 @@ describe("OF-94: a restore whose snapshot token differs from the live sessions r
   /** The restore orchestrator the daemon builds, with the legacy pda resume door wired to the real adapter. */
   const restoreOnce = async (snapshotId: string, adapter: PdaRuntimeAdapter) => {
     const eventBus = new EventBus(h.db, new SqliteRigEventLog(h.db));
-    const restore = new RestoreOrchestrator({ outboxPorts: testOutboxPorts(h.db), host: fixedHostEnvironment(),
+    const restore = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), outboxPorts: testOutboxPorts(h.db), host: fixedHostEnvironment(),
       db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, eventBus, snapshotRepo: h.snapshotRepo,
       snapshotCapture: h.snapshotCapture, checkpointStore: new SqliteCheckpointStore(h.db),
       nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, eventBus, tmuxAdapter: h.tmux }),

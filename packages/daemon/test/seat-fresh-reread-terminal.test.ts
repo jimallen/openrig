@@ -30,6 +30,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 const KERNEL = (command: string) => `version: "0.2"
 name: kernel
@@ -115,7 +116,7 @@ describe("OF-71 a builtin:terminal seat starts fresh from its re-read spec", () 
       onboardingEnabledResolver: () => false,
       skillsRootResolver: () => path.join(root, "no-catalog"),
     } as never);
-    service = new SeatLifecycleService({ host: fixedHostEnvironment(),
+    service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
       db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db, sessionRegistry), eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { terminal },
       listProcesses: async () => [],

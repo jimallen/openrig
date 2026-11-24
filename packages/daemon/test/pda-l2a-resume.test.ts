@@ -17,6 +17,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
 import { sessionRecordsContext } from "./helpers/activity-route-context.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 describe("pda_agent resume tokens", () => {
   it("pda has a resume type, and its token is validated by L0's loopback and agent-name rules", () => {
@@ -161,7 +162,7 @@ describe("restore of a pda token: the D4 binding warning, and the legacy pda res
     const seat = await h.launchRig();
     const outcomes = [{ ok: true }, { ok: false, code: "attention_required", message: "pda has no such agent", evidence: "EXITED code=3" }, { ok: false, code: "resume_failed", message: "timed out" }];
     const pdaResume = { canResume: (t: string | null, tok: string | null) => t === "pda_agent" && !!tok, resume: vi.fn(async () => outcomes.shift()) };
-    const restore = new RestoreOrchestrator({ outboxPorts: testOutboxPorts(h.db), host: fixedHostEnvironment(),
+    const restore = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), outboxPorts: testOutboxPorts(h.db), host: fixedHostEnvironment(),
       db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, eventBus: new EventBus(h.db, new SqliteRigEventLog(h.db)), snapshotRepo: h.snapshotRepo,
       snapshotCapture: h.snapshotCapture, checkpointStore: new SqliteCheckpointStore(h.db), nodeLauncher: { db: h.db }, tmuxAdapter: h.tmux,
       claudeResume: { canResume: () => false, resume: vi.fn() }, codexResume: { canResume: () => false, resume: vi.fn() },

@@ -21,6 +21,7 @@ import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.j
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 const UI_INDEX_HTML = "<!doctype html><html><body><div id=\"root\">OpenRig UI</div></body></html>";
 
@@ -38,6 +39,7 @@ function createAppWithUiDist(db: ReturnType<typeof createFullTestDb>, uiDistDir:
     rigRepo: fullSetup.rigRepo,
     seatLookup: fullSetup.seatLookup, piUsage: fullSetup.piUsage, pdaUsage: fullSetup.pdaUsage,
     sessionRegistry: fullSetup.sessionRegistry,
+    seatWriter: fullSetup.seatWriter,
     sessionRecords: fullSetup.sessionRecords,
     eventBus: fullSetup.eventBus,
     nodeLauncher: fullSetup.nodeLauncher,
@@ -271,7 +273,7 @@ describe("Hono server (production app)", () => {
     const cap2 = new SnapshotCapture({ db: db2, rigRepo: r2, sessionRegistry: s2, eventBus: e2, snapshotRepo: sr2, checkpointStore: cs2 });
     const tmux2 = mockTmuxAdapter();
     const nl2 = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: r2, sessionRegistry: s2, eventBus: e2, tmuxAdapter: tmux2 });
-    const otherOrch = new RestoreOrchestrator({ outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
+    const otherOrch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db2, s2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
       db: db2, rigRepo: r2, sessionRegistry: s2, eventBus: e2,
       snapshotRepo: sr2, snapshotCapture: cap2, checkpointStore: cs2,
       nodeLauncher: nl2, tmuxAdapter: tmux2,
