@@ -94,11 +94,57 @@ function portCensus(program: ts.Program, srcRoot: string, allow: (rel: string, n
   if (!portSymbol) throw new Error("the census cannot find SessionRecords in domain/session-records.ts");
   const portType = checker.getDeclaredTypeOfSymbol(portSymbol);
 
+  // The checker's answers below are pure per type, and one module-scope value reaches thousands of types (a framework app object: 6 M visits over 213 k distinct types, measured at 6e670a19a). Asking
+  // each question once per type, not once per visit, is what keeps this census inside its limit under gate load; every rule in `holds` is unchanged.
+  const assignable = new Map<ts.Type, boolean>();
+  const required = checker.getPropertiesOfType(portType).filter((property) => !(property.flags & ts.SymbolFlags.Optional)).map((property) => property.name);
+  if (required.length === 0) throw new Error("the census cannot read SessionRecords' members");
+  const isPort = (type: ts.Type): boolean => {
+    let answer = assignable.get(type);
+    if (answer === undefined) {
+      // An object type is assignable to the port only if it has every required member the port has; that name check is cheap and the full assignability question is asked only of the survivors.
+      answer = type.flags & ts.TypeFlags.Object && !required.every((name) => checker.getPropertyOfType(type, name)) ? false : checker.isTypeAssignableTo(type, portType);
+      assignable.set(type, answer);
+    }
+    return answer;
+  };
+  const propertiesOf = new Map<ts.Type, ts.Symbol[]>();
+  const propertiesOfType = (type: ts.Type): ts.Symbol[] => {
+    let list = propertiesOf.get(type);
+    if (!list) { list = checker.getPropertiesOfType(type).filter((property) => property.name !== "prototype"); propertiesOf.set(type, list); }
+    return list;
+  };
+  const propertyTypes = new Map<ts.Symbol, ts.Type | null>();
+  const typeOf = (property: ts.Symbol): ts.Type | null => {
+    let known = propertyTypes.get(property);
+    if (known === undefined) {
+      const declaration = property.valueDeclaration ?? property.declarations?.[0];
+      known = declaration ? checker.getTypeOfSymbolAtLocation(property, declaration) : null;
+      propertyTypes.set(property, known);
+    }
+    return known;
+  };
+  // A walk answers "does this type, to this depth, hold a port". `true` is a real path and is kept. `false` is kept only when no cycle cut (a type already on the walk's `seen` set) happened inside it, because a
+  // cut false is "not yet explored here", not "does not hold".
+  const answers = new Map<ts.Type, [boolean | undefined, boolean | undefined, boolean | undefined]>();
+  let cuts = 0;
   const holds = (type: ts.Type, depth: number, seen: Set<ts.Type>): boolean => {
+    const known = answers.get(type)?.[depth];
+    if (known !== undefined) return known;
+    const cutsBefore = cuts;
+    const answer = walk(type, depth, seen);
+    if (answer || cuts === cutsBefore) {
+      let slot = answers.get(type);
+      if (!slot) { slot = [undefined, undefined, undefined]; answers.set(type, slot); }
+      slot[depth] = answer;
+    }
+    return answer;
+  };
+  const walk = (type: ts.Type, depth: number, seen: Set<ts.Type>): boolean => {
     if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.Never)) return false;
-    if (seen.has(type)) return false;
+    if (seen.has(type)) { cuts++; return false; }
     seen.add(type);
-    if (checker.isTypeAssignableTo(type, portType)) return true;
+    if (isPort(type)) return true;
     if (type.isUnionOrIntersection()) return type.types.some((t) => holds(t, depth, seen));
     if (depth === 0 || !(type.flags & ts.TypeFlags.Object)) return false;
     const isClassValue = type.getConstructSignatures().length > 0;
@@ -106,11 +152,12 @@ function portCensus(program: ts.Program, srcRoot: string, allow: (rel: string, n
     if (checker.isArrayType(type) || checker.isTupleType(type) || (type as ts.TypeReference).target) {
       if (checker.getTypeArguments(type as ts.TypeReference).some((t) => holds(t, depth - 1, seen))) return true;
     }
-    const properties = checker.getPropertiesOfType(type).filter((property) => property.name !== "prototype");
-    const typeOf = (property: ts.Symbol): ts.Type | null => {
-      const declaration = property.valueDeclaration ?? property.declarations?.[0];
-      return declaration ? checker.getTypeOfSymbolAtLocation(property, declaration) : null;
-    };
+    // A type declared only in declaration files (node:, a framework, the lib) can reach a project type only through its type arguments, which were walked above; its own members are the library's. Skipping them is
+    // what stops a framework app object from dragging the walk through hundreds of thousands of its own types (measured at 6e670a19a: 213 k distinct types, most of the 17 s). A project class that extends one is
+    // declared in the project and is walked.
+    const declarations = type.symbol?.declarations;
+    if (declarations && declarations.length > 0 && declarations.every((declaration) => declaration.getSourceFile().isDeclarationFile)) return false;
+    const properties = propertiesOfType(type);
     if (properties.some((property) => { const t = typeOf(property); return t !== null && holds(t, depth - 1, seen); })) return true;
     // workspaces-pocg.9.13: a port held behind a closure. The state is a variable inside a function, so no module-scope name reaches it; what the module's value shows is a way to GIVE a port out (a call signature that
     // returns one) and a way to TAKE one in (a call signature with a port parameter) on the same object: a get/set box. A lone function (a factory, or an ordinary function handed a port) has only one of the two and is not flagged.
@@ -206,6 +253,12 @@ describe("no module-level session-records state in src", () => {
     ["a property two levels down", `${IMPORTS}export const holder = { inner: { port: UNAVAILABLE_SESSION_RECORDS } };`],
     ["an array element", `${IMPORTS}export const ports = [UNAVAILABLE_SESSION_RECORDS];`],
     ["a Map value", `${IMPORTS}export const byRig = new Map<string, SessionRecords>();`],
+    ["a type first met at the depth limit and then nearer the surface (the walk's memory is per depth)", `${IMPORTS}const shared = { port: UNAVAILABLE_SESSION_RECORDS };\nexport const deep = { l1: { l2: shared } };\nexport const direct = { holder: shared };`, 2],
+    ["a Set element", `${IMPORTS}export const ports = new Set<SessionRecords>();`],
+    ["a WeakMap value", `${IMPORTS}export const byKey = new WeakMap<object, SessionRecords>();`],
+    ["a Promise of a port", `${IMPORTS}export const pending: Promise<SessionRecords> = Promise.resolve(UNAVAILABLE_SESSION_RECORDS);`],
+    ["a library generic inside an object", `${IMPORTS}export const holder = { cache: new Map<string, SessionRecords>() };`],
+    ["a project class extending a library class (the class is the project's, so its members are walked)", `${IMPORTS}export class Cache extends Map<string, number> { port = UNAVAILABLE_SESSION_RECORDS; }\nexport const cache = new Cache();`],
     ["a class static", `${IMPORTS}export class Holder { static port = UNAVAILABLE_SESSION_RECORDS; }`],
     ["a default export of a call", `${IMPORTS}declare function build(): SessionRecords;\nexport default build();`],
     ["a default export of the sentinel", `${IMPORTS}export default UNAVAILABLE_SESSION_RECORDS;`],
