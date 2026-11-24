@@ -12,7 +12,7 @@ import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { messageId, type LastHop, type SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { MessageObligations } from "../src/domain/seat-messaging/pump-ports.js";
-import type { RestoreResult } from "../src/domain/types.js";
+import type { RestoreResult } from "../src/domain/restore-result.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";

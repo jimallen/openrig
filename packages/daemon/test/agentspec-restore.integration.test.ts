@@ -124,7 +124,7 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
 
   // T7: RestoreResult carries warnings
   it("RestoreResult has warnings field", () => {
-    const result: import("../src/domain/types.js").RestoreResult = {
+    const result: import("../src/domain/restore-result.js").RestoreResult = {
       snapshotId: "s1", preRestoreSnapshotId: "s0", rigResult: "failed", nodes: [], warnings: ["test warning"],
     };
     expect(result.warnings).toEqual(["test warning"]);

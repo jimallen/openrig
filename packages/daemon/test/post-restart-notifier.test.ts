@@ -10,7 +10,7 @@ import {
   PostRestartNotifier, needsPostRestartPrompt, postRestartDeliveryId, postRestartText, POST_RESTART_SENDER,
   type PostRestartDeps, type PostRestartSendResult,
 } from "../src/domain/post-restart-notifier.js";
-import type { RestoreNodeResult, RestoreResult } from "../src/domain/types.js";
+import type { RestoreNodeResult, RestoreResult } from "../src/domain/restore-result.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";

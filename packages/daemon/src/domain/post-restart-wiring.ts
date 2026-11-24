@@ -7,7 +7,8 @@
 // delivery id says "done", so on boot the notifier is run again over the restores still inside the window (rederiveFromLog).
 import type Database from "better-sqlite3";
 import type { EventBus } from "./event-bus.js";
-import type { PersistedEvent, RestoreResult } from "./types.js";
+import type { PersistedEvent } from "./types.js";
+import type { RestoreResult } from "./restore-result.js";
 import {
   PostRestartNotifier,
   type PostRestartDeps,

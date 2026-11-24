@@ -1,11 +1,5 @@
 import type { RigEventLog } from "./rig-event-log.js";
-import type {
-  RestoreExcludedNode,
-  RestoreNodeResult,
-  RestoreResult,
-  RestoreRigResult,
-  RestoreSnapshotSelection,
-} from "./types.js";
+import type { RestoreExcludedNode, RestoreNodeResult, RestoreResult, RestoreRigResult, RestoreSnapshotSelection } from "./restore-result.js";
 import { rollupRestoreRigResult } from "./restore-orchestrator.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";

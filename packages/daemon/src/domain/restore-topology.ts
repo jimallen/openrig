@@ -1,4 +1,4 @@
-import type { RestoreExcludedNode } from "./types.js";
+import type { RestoreExcludedNode } from "./restore-result.js";
 import type { SnapshotData } from "./snapshot-repository.js";
 import type { LogicalId } from "./logical-id.js";
 import type { NodeId } from "./node-id.js";

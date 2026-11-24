@@ -24,7 +24,7 @@ import { inertStartupText } from "./packet-text.js";
 import type { MessageHandOff } from "./seat-messaging/hand-off.js";
 import { messageId } from "./seat-messaging/ports.js";
 import type { ObligedMessage } from "./seat-messaging/pump-ports.js";
-import type { RestoreNodeResult, RestoreResult } from "./types.js";
+import type { RestoreNodeResult, RestoreResult } from "./restore-result.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";

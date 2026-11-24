@@ -1,4 +1,5 @@
-import type { Checkpoint, ContinuityState, Edge, EnvReceipt, NodeWithBinding, Pod, RestoreSnapshotSelection, RestoreSnapshotSummary, Rig, Session, StartupAction } from "./types.js";
+import type { Checkpoint, ContinuityState, Edge, EnvReceipt, NodeWithBinding, Pod, Rig, Session, StartupAction } from "./types.js";
+import type { RestoreSnapshotSelection, RestoreSnapshotSummary } from "./restore-result.js";
 import type { NodeId } from "./node-id.js";
 import { parseSqliteUtcMs } from "./sqlite-time.js";
 import type { RigId } from "./rig-id.js";
