@@ -4,6 +4,7 @@ import type Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { sessionName } from "../src/domain/session-name.js";
@@ -45,7 +46,7 @@ function sqliteHarness(): Harness {
   const rigs = new Set<string>();
   return {
     reader: new SqliteSeatReader(db),
-    writer: new SqliteSeatWriter(db),
+    writer: new SqliteSeatWriter(db, new SessionRegistry(db)),
     seed(seat) {
       if (!rigs.has(seat.id.rig)) { db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(seat.id.rig, `name-${seat.id.rig}`); rigs.add(seat.id.rig); }
       const node = `NODE-${seat.id.rig}-${seat.id.logicalId}`;

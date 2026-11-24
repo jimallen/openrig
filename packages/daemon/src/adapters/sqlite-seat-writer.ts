@@ -1,7 +1,10 @@
 // The SQLite write ACL of the seat context (workspaces-pocg.10.5, D2 of build-arch's pocg.10 D0 design). It implements the domain's SeatWriter
 // port: a coarse operation on a SeatId resolves the seat's node row and writes its session, binding and identity rows in ONE transaction, using
-// the aggregate's own plans (domain/seat/seat.ts) and the SessionStatus / StartupStatus tables for every move. node_id, snake_case columns and
-// row shapes stay inside this file, as in the read ACL beside it.
+// the aggregate's own plans (domain/seat/seat.ts). node_id, snake_case columns and row shapes stay inside this file, as in the read ACL beside it.
+//
+// This adapter never writes sessions.status or sessions.startup_status (build-arch's ruling on the pocg.6 censuses, 2026-11-24): the Session
+// aggregate's write side, SessionRegistry, owns both columns, and every move here is one of its methods (transition, transitionStartup,
+// registerSession) called inside this adapter's own transaction, on the same connection, which the constructor checks.
 //
 // No operation here composes an event: a launch or a stop records its event when its first writing consumer adopts the port, where it can be
 // pinned against that consumer's base event (seat-writer.ts header). The identity writes append none, as the store they replace appended none.
@@ -12,6 +15,8 @@ import { planBinding, planFreshLaunch, planStartup, planStop, planSupersedeCurre
 import type { SeatLaunchOutcome, SeatWriteOutcome, SeatWriter } from "../domain/seat/seat-writer.js";
 import type { SessionName } from "../domain/session-name.js";
 import { validateSessionName } from "../domain/session-name.js";
+import type { SessionRegistry } from "../domain/session-registry.js";
+import { nodeId as asNodeId } from "../domain/node-id.js";
 import type { StartupStatus } from "../domain/startup-status.js";
 import { nodeOfSeat, SqliteSeatReader } from "./sqlite-seat-reader.js";
 
@@ -35,9 +40,11 @@ const UPSERT_IDENTITY = `
 
 export class SqliteSeatWriter implements SeatWriter {
   private readonly reader: SqliteSeatReader;
-  private restorePolicyInheritable?: boolean;
 
-  constructor(private readonly db: Database.Database) {
+  /** The registry must be built on the same connection: its writes are only part of this adapter's transaction when it is. A mismatch is a
+   *  wiring error and refused here, at construction, not found as a half-written launch. */
+  constructor(private readonly db: Database.Database, private readonly sessions: SessionRegistry) {
+    if (sessions.db !== db) throw new Error("SqliteSeatWriter: the SessionRegistry is on a different connection than the writer; its status writes would escape the writer's transaction");
     this.reader = new SqliteSeatReader(db);
   }
 
@@ -45,38 +52,34 @@ export class SqliteSeatWriter implements SeatWriter {
   sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
 
   launchFreshSession(id: SeatId, name: SessionName): SeatLaunchOutcome {
-    return this.db.transaction((): SeatLaunchOutcome => {
-      const node = nodeOfSeat(this.db, id);
-      const seat = this.reader.seat(id);
-      if (node === null || seat === null) return { kind: "no-seat" };
-      if (!validateSessionName(name)) return { kind: "refused", reason: `Invalid session name "${name}"` };
-      const { supersede } = planFreshLaunch(seat);
-      const end = this.db.prepare("UPDATE sessions SET status = 'superseded', intentionally_stopped = 0, last_seen_at = datetime('now') WHERE id = ?");
-      for (const sessionId of supersede) end.run(sessionId);
-      const sessionId = newId();
-      if (this.restorePolicyIsInheritable()) {
-        this.db.prepare("INSERT INTO sessions (id, node_id, session_name, restore_policy) VALUES (?, ?, ?, COALESCE((SELECT restore_policy FROM nodes WHERE id = ?), 'resume_if_possible'))")
-          .run(sessionId, node, name, node);
-      } else {
-        this.db.prepare("INSERT INTO sessions (id, node_id, session_name) VALUES (?, ?, ?)").run(sessionId, node, name);
-      }
-      return { kind: "launched", sessionId, superseded: supersede };
-    })();
+    try {
+      return this.db.transaction((): SeatLaunchOutcome => {
+        const node = nodeOfSeat(this.db, id);
+        const seat = this.reader.seat(id);
+        if (node === null || seat === null) return { kind: "no-seat" };
+        if (!validateSessionName(name)) return { kind: "refused", reason: `Invalid session name "${name}"` };
+        const { supersede } = planFreshLaunch(seat);
+        // A refused move throws, so the supersedes already made roll back with the transaction: a launch is all or nothing.
+        for (const sessionId of supersede) this.must(this.sessions.transition(sessionId, "superseded"));
+        const session = this.sessions.registerSession(asNodeId(node), name, "fresh");
+        return { kind: "launched", sessionId: session.id, superseded: supersede };
+      })();
+    } catch (error) {
+      if (error instanceof RefusedMove) return { kind: "refused", reason: error.message };
+      throw error;
+    }
   }
 
   recordStop(id: SeatId, intent: StopIntent): SeatWriteOutcome {
-    return this.move(id, (seat) => planStop(seat, intent), (sessionId) =>
-      this.db.prepare("UPDATE sessions SET status = 'exited', intentionally_stopped = ?, last_seen_at = datetime('now') WHERE id = ?").run(intent === "on-purpose" ? 1 : 0, sessionId));
+    return this.move(id, (seat) => planStop(seat, intent), (sessionId) => this.sessions.transition(sessionId, "exited", { stopIntent: intent === "on-purpose" }));
   }
 
   supersedeCurrent(id: SeatId): SeatWriteOutcome {
-    return this.move(id, planSupersedeCurrent, (sessionId) =>
-      this.db.prepare("UPDATE sessions SET status = 'superseded', intentionally_stopped = 0, last_seen_at = datetime('now') WHERE id = ?").run(sessionId));
+    return this.move(id, planSupersedeCurrent, (sessionId) => this.sessions.transition(sessionId, "superseded"));
   }
 
   markStartup(id: SeatId, to: StartupStatus): SeatWriteOutcome {
-    return this.move(id, (seat) => planStartup(seat, to), (sessionId) =>
-      this.db.prepare("UPDATE sessions SET startup_status = ? WHERE id = ?").run(to, sessionId));
+    return this.move(id, (seat) => planStartup(seat, to), (sessionId) => this.sessions.transitionStartup(sessionId, to));
   }
 
   bindTo(id: SeatId, binding: SeatBinding): SeatWriteOutcome {
@@ -153,7 +156,11 @@ export class SqliteSeatWriter implements SeatWriter {
     })();
   }
 
-  private move(id: SeatId, plan: (seat: Seat) => SeatMovePlan, apply: (sessionId: string) => unknown): SeatWriteOutcome {
+  private must(result: { ok: boolean; reason?: string }): void {
+    if (!result.ok) throw new RefusedMove(result.reason ?? "the session registry refused the move");
+  }
+
+  private move(id: SeatId, plan: (seat: Seat) => SeatMovePlan, apply: (sessionId: string) => { ok: boolean; reason?: string }): SeatWriteOutcome {
     return this.db.transaction((): SeatWriteOutcome => {
       const node = nodeOfSeat(this.db, id);
       const seat = this.reader.seat(id);
@@ -162,16 +169,10 @@ export class SqliteSeatWriter implements SeatWriter {
       if (planned.kind === "no-occupant") return { kind: "refused", reason: "the seat has no session" };
       if (planned.verdict.kind === "refused") return { kind: "refused", reason: planned.verdict.reason };
       if (planned.verdict.kind === "noop") return { kind: "noop" };
-      apply(planned.sessionId);
-      return { kind: "done" };
+      const written = apply(planned.sessionId);
+      return written.ok ? { kind: "done" } : { kind: "refused", reason: written.reason ?? "the session registry refused the move" };
     })();
   }
-
-  private restorePolicyIsInheritable(): boolean {
-    if (this.restorePolicyInheritable === undefined) {
-      const has = (table: string) => (this.db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).some((c) => c.name === "restore_policy");
-      this.restorePolicyInheritable = has("sessions") && has("nodes");
-    }
-    return this.restorePolicyInheritable;
-  }
 }
+
+class RefusedMove extends Error {}

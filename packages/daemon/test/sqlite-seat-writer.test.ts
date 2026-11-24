@@ -4,6 +4,7 @@
 import type Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { nodeId } from "../src/domain/node-id.js";
@@ -26,7 +27,7 @@ describe("SqliteSeatWriter: persistence behaviour", () => {
   let writer: SqliteSeatWriter;
   beforeEach(() => {
     db = createFullTestDb();
-    writer = new SqliteSeatWriter(db);
+    writer = new SqliteSeatWriter(db, new SessionRegistry(db));
     db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(RIG, "r1");
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('N-DEV', ?, 'dev.impl')").run(RIG);
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('N-QA', ?, 'dev.qa')").run(RIG);
@@ -76,6 +77,24 @@ describe("SqliteSeatWriter: persistence behaviour", () => {
     expect(() => writer.keepIdentityVerdictsOnly([DEV])).not.toThrow();
     db.exec("CREATE VIEW seat_identity_verdicts AS SELECT * FROM a_table_that_is_not_there");
     expect(() => writer.keepIdentityVerdictsOnly([DEV])).toThrow(/a_table_that_is_not_there/);
+  });
+
+  it("a registry on another connection is refused at construction, before any write", () => {
+    const other = createFullTestDb();
+    try {
+      expect(() => new SqliteSeatWriter(db, new SessionRegistry(other))).toThrow(/different connection/);
+    } finally { other.close(); }
+  });
+
+  it("every status write is the registry's: a launch leaves the occupant tenure and fresh mark the registry writes, and a stop of a superseded row writes nothing", () => {
+    db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('S1', 'N-DEV', 'dev-impl@r1', 'running')").run();
+    const launched = writer.launchFreshSession(DEV, sessionName("dev-impl@r1"));
+    expect(launched.kind).toBe("launched");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM occupant_tenures WHERE node_id = 'N-DEV'").get()).toEqual({ n: 1 });
+    expect(db.prepare("SELECT fresh_start FROM sessions WHERE id <> 'S1'").get()).toEqual({ fresh_start: 1 });
+    db.prepare("UPDATE sessions SET status = 'superseded'").run();
+    expect(writer.recordStop(DEV, "on-purpose")).toEqual({ kind: "noop" });
+    expect(db.prepare("SELECT status, intentionally_stopped FROM sessions ORDER BY id").all()).toEqual([{ status: "superseded", intentionally_stopped: 0 }, { status: "superseded", intentionally_stopped: 0 }]);
   });
 
   it("a connection guard: the writer answers true only for the handle it was built on", () => {
