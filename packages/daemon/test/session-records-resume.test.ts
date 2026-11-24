@@ -121,6 +121,14 @@ describe("resumeTokenHoldersElsewhere and isForkClaimingHeldToken", () => {
     expect(w.records.isForkClaimingHeldToken("f1", "claude_id", "own-only")).toBe(false);
   });
 
+  it("parity, the fork's OWN id (no other row holds it): both copies answer false", () => {
+    const own = (w: World): void => { put(w, "f1", { resume_type: "claude_id", resume_token: "own-only" }); };
+    const p = world(); const r = world();
+    own(p); own(r);
+    expect(p.records.isForkClaimingHeldToken("f1", "claude_id", "own-only")).toBe(false);
+    expect(r.registry.isForkClaimingHeldToken("f1", "claude_id", "own-only"), "the registry's copy excludes the row itself").toBe(false);
+  });
+
   it("parity: the registry answers alike", () => {
     const w = world(); seedHolders(w);
     for (const s of ["a1", "b1", "f1", "o1"]) {
@@ -158,6 +166,13 @@ describe("recordResumeAttempt", () => {
     const w = world();
     w.records.recordResumeAttempt("a1", " claude_id ", " tok-9 ");
     expect(row(w, "a1")).toMatchObject({ resume_type: "claude_id", resume_token: "tok-9", resume_provenance: null, verified: 0, resume_last_probe_status: null });
+  });
+
+  it("a row whose stored id is blank counts as empty: the attempt writes (both copies)", () => {
+    const blank = (w: World): void => { put(w, "a1", { resume_type: "claude_id", resume_token: "  " }); };
+    const r = parity(blank, (w) => w.records.recordResumeAttempt("a1", "claude_id", "new"), (w) => w.registry.recordResumeAttempt("a1", "claude_id", "new"));
+    expect(r.port).toBe(true);
+    expect((r.rows as Array<Record<string, unknown>>).find((x) => x.id === "a1")!.resume_token).toBe("new");
   });
 
   it("writes nothing into a row that holds an id, has provenance, a freshness stamp or a probe status (a stronger write wins)", () => {
