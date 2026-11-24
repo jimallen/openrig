@@ -1113,7 +1113,8 @@ describe("OF-180 N7: a wake group's tmux fallback is one message", () => {
     const g1 = await wakeGroup(f, ["w1"], "queue@system", e);
     const g2 = await wakeGroup(f, ["w2"], "queue@system", e); // clock not advanced: the same moment
     const at = (f.db.prepare("SELECT native_written_at AS at FROM outbox_entries WHERE outbox_id = ?").get(g2[0]) as { at: string }).at;
-    f.db.prepare("UPDATE outbox_entries SET native_written_at = ? WHERE outbox_id = ?").run(at.replace("T", " ").replace(/Z$/, ""), g2[0]);
+    expect(at).toMatch(/\.000Z$/); // a whole second, so SQLite's own UTC text (no fraction: what datetime('now') writes) names the same moment
+    f.db.prepare("UPDATE outbox_entries SET native_written_at = ? WHERE outbox_id = ?").run(at.replace("T", " ").replace(/\.000Z$/, ""), g2[0]);
     recordActivity(f.db, "Stop", new Date(f.clock.t + 3_000).toISOString());
     f.clock.t += 130_000;
     expect(f.inbox.sweep().fallbacks.map((x) => x.outboxIds).sort((a, b) => String(a[0]).localeCompare(String(b[0])))).toEqual([g1, g2]);
