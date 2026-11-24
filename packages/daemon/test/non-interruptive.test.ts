@@ -17,7 +17,7 @@ import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
-import { nonInterruptiveArgs, nonInterruptiveNotice } from "../src/adapters/non-interruptive.js";
+import { nonInterruptiveArgs, nonInterruptiveNotice } from "../src/domain/non-interruptive.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";

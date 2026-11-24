@@ -3,7 +3,7 @@ import { makeRunningSessionCounter, lifecycleHeldOf, goneGenerationRefusal, setO
 import { shellWord } from "./active-occupant.js";
 import { applyProjectRig, prepareProjectRigWorkspaces, PROJECT_RIG_WORKSPACES, flatSpecProjectRigError } from "./project-rig.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
-import { nonInterruptiveSummary } from "../adapters/non-interruptive.js";
+import { nonInterruptiveSummary } from "./non-interruptive.js";
 import nodePath from "node:path";
 import type Database from "better-sqlite3";
 import type { LegacyRigSpec as RigSpec } from "./types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec

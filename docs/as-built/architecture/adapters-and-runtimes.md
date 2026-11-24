@@ -135,7 +135,7 @@ preview of the same mapping for an unopened bundle (see
   same: its selected profile, or the `-s workspace-write` floor without one.
 
 **Non-interruptive mode** (`nonInterruptiveArgs()` in
-`packages/daemon/src/adapters/non-interruptive.ts:12`) adds per-launch
+`packages/daemon/src/domain/non-interruptive.ts:12`) adds per-launch
 arguments only for a `full_bypass` seat whose rig has it on
 (`rigs.non_interruptive`): Claude Code gets
 `--settings '{"skipDangerousModePermissionPrompt":true}'` (unless an explicit

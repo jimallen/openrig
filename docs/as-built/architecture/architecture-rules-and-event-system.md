@@ -145,7 +145,7 @@ comments:
 - **Non-interruptive mode is per-launch flags only.** It never changes
   permissions or native settings files, applies only to full-bypass Claude Code
   and Codex seats, and is saved per rig, off by default
-  (`adapters/non-interruptive.ts:9`–`26`; `rigs.non_interruptive`, migration
+  (`domain/non-interruptive.ts:9`–`26`; `rigs.non_interruptive`, migration
   `095`). A rig spec can author it as `non_interruptive` (`rigspec-schema.ts:179`).
 - **Inside a notify envelope, events are delivered from the log.** Within
   `withNotifyEnvelope` (`event-bus.ts:106`–`112`), every event persisted through

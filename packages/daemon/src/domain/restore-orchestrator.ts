@@ -2,7 +2,7 @@ import { conversationCodeMode, recordSessionCodeMode } from "./claude-code-mode.
 import { decideSeatLaunchOutcome, decideSeatPreLaunchGate, liveSeatGateInputs, noFreshStartRemedy, readContinuityRow, snapshotSeatResumes } from "./restore-seat-gates.js";
 import { RUNTIMES_WITHOUT_FRESH_START } from "./runtime-adapter.js";
 import { classifyRunningSessions, type RunningSessionClassification } from "./restore-running-sessions.js";
-import { nonInterruptiveNotice, nonInterruptiveSummary } from "../adapters/non-interruptive.js";
+import { nonInterruptiveNotice, nonInterruptiveSummary } from "./non-interruptive.js";
 import { effortPrecedence, readSeatEffort } from "./seat-effort.js";
 import { readSeatMcpServers } from "./seat-mcp-servers.js";
 import nodeFs, { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

@@ -1,5 +1,5 @@
 import type { NodeBinding } from "../domain/runtime-adapter.js";
-import { nonInterruptiveArgs } from "./non-interruptive.js";
+import { nonInterruptiveArgs } from "../domain/non-interruptive.js";
 import { shellQuote } from "./shell-quote.js";
 import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";

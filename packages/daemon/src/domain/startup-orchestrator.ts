@@ -1,5 +1,5 @@
 import { launchCodeMode, recordSessionCodeMode, withCodeMode } from "./claude-code-mode.js";
-import { nonInterruptiveNotice } from "../adapters/non-interruptive.js";
+import { nonInterruptiveNotice } from "./non-interruptive.js";
 import { readGuardedStartupFileWith } from "./culture-file-guard.js";
 import type { GuardedReadOps } from "./credential-file.js";
 import { inertStartupText } from "./packet-text.js";
