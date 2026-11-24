@@ -78,7 +78,7 @@ interface OccupantTenureRow {
 export const UNPROVEN_RESUME_STATUS = "unproven";
 
 /** A token write that changes the value invalidates what was known about how the old one began. */
-const CLEAR_ROTATION_ON_TOKEN_CHANGE =
+export const CLEAR_ROTATION_ON_TOKEN_CHANGE =
   "resume_rotated_from = CASE WHEN resume_token IS ? THEN resume_rotated_from ELSE NULL END, " +
   "resume_rotated_process = CASE WHEN resume_token IS ? THEN resume_rotated_process ELSE NULL END";
 

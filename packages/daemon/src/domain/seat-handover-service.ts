@@ -623,7 +623,7 @@ export class SeatHandoverService {
       // A fork's own id is never its parent's (the fork source) or the retiring occupant's; either answer
       // from the launch-time capture is treated as not captured.
       const launchedId = launch.resumeToken?.trim() || null;
-      const retireeId = this.sessionRegistry.resumeTokenOf(latestSession.id)?.trim() || null;
+      const retireeId = this.sessionRecords.resumeTokenOf(latestSession.id)?.trim() || null;
       const forkOwnId = forkSource && launchedId && launchedId !== forkSource.value && launchedId !== retireeId ? launchedId : null;
       const launchToken = forkSource
         ? (forkOwnId ? { token: forkOwnId, resumeType: launch.resumeType } : null)
@@ -909,7 +909,7 @@ export class SeatHandoverService {
         return;
       }
       // workspaces-dnec: a refusal by the holder rule is named as such, never as a higher-rank token (resumeTokenCaptureRefusal).
-      const write = this.sessionRegistry.writeResumeToken(input.sessionId, derived.resumeType, derived.token, "adoption");
+      const write = this.sessionRecords.writeResumeToken(input.sessionId, derived.resumeType, derived.token, "adoption");
       try {
         this.eventBus.emit(write.written
           ? {
@@ -1290,7 +1290,7 @@ export class SeatHandoverService {
       if (input.launchToken) {
         const validated = validateResumeToken(input.node.runtime, input.launchToken.token);
         if (validated.ok) {
-          const write = this.sessionRegistry.writeResumeToken(newSession.id, validated.resumeType, validated.token, "scrape");
+          const write = this.sessionRecords.writeResumeToken(newSession.id, validated.resumeType, validated.token, "scrape");
           if (resumeTokenNotRecorded(write)) successorTokenRefusal = describeResumeTokenRefusal(write);
         }
       }

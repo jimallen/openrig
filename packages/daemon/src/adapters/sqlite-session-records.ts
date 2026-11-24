@@ -15,6 +15,9 @@ import type { RigId } from "../domain/rig-id.js";
 import { INACTIVE_SESSION_STATUSES, LIVE_SESSION_STATUSES, sqlStatusList } from "../domain/session-status.js";
 import { hasTerminalAddress } from "../domain/binding-pane.js";
 import type { Binding, BindingFields, Session } from "../domain/types.js";
+import type { ClaudeLaunchedProcess } from "../domain/native-process-lineage.js";
+import { CLAUDE_RESUME_ROTATION_COLUMNS, CLEAR_ROTATION_ON_TOKEN_CHANGE, RESUME_PROVENANCE_RANK, UNPROVEN_RESUME_STATUS, claudeResumeRotation } from "../domain/session-registry.js";
+import type { ResumeTokenWrite } from "../domain/session-registry.js";
 
 const ulid = monotonicFactory();
 
@@ -442,6 +445,236 @@ export class SqliteSessionRecords implements SessionRecords {
   /** The column check is a PRAGMA per call, as the other column guards here are. */
   private tenuresHaveConversationColumn(): boolean {
     return (this.db.prepare("PRAGMA table_info(occupant_tenures)").all() as Array<{ name: string }>).some((c) => c.name === "conversation_uuid");
+  }
+
+  // U12c-4a: the resume-token, resume-proof and launch-arming SQL, moved VERBATIM from SessionRegistry (which keeps its copies until U12c-6).
+
+  /** workspaces-fcw: the resume id a session row holds, as stored (untrimmed); null for a row without one, and for no row. */
+  resumeTokenOf(sessionId: string): string | null {
+    const row = this.db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(sessionId) as { resume_token: string | null } | undefined;
+    return row?.resume_token ?? null;
+  }
+
+  clearResumeToken(sessionId: string): void {
+    // OPR.0.4.3.20 FR-6 — also null the verification-freshness columns so a
+    // cleared slot carries no orphan freshness. NOTE: after §2.1b the refresher
+    // validate path marks-stale instead of clearing, so this has no in-tree
+    // caller on the live path; kept for explicit-clear callers/tests.
+    this.db
+      .prepare("UPDATE sessions SET resume_type = NULL, resume_token = NULL, resume_provenance = NULL, resume_last_verified = NULL, resume_last_probe_status = NULL, resume_rotated_from = NULL, resume_rotated_process = NULL WHERE id = ?")
+      .run(sessionId);
+  }
+
+  /** Test durable identity without returning the stored credential or changing
+   *  its provenance. An equal protected token needs no lower-ranked write. */
+  resumeTokenMatches(sessionId: string, type: string, token: string): boolean {
+    if (!type.trim() || !token.trim()) return false;
+    return Boolean(this.db.prepare(
+      "SELECT 1 FROM sessions WHERE id = ? AND resume_type = ? AND resume_token = ?",
+    ).get(sessionId, type, token));
+  }
+
+  /** workspaces-dnec: the seats (session names, sorted, each once) of the rows of OTHER nodes, in rigs that are not archived, that
+   *  hold this resume token. Two seats resuming one conversation would both write to it, so the write primitives refuse such a
+   *  token. Not counted: the row's own node (a continuation onto a new row) and an archived rig (an old generation's history).
+   *  Names only: the token is never returned. Throws when it cannot be read (the write primitives fail closed). */
+  resumeTokenHoldersElsewhere(sessionId: string, type: string, token: string): string[] {
+    const rows = this.db.prepare(
+      "SELECT DISTINCT o.session_name AS session_name FROM sessions o /* dnec: held by another node */ " +
+        "JOIN nodes n ON n.id = o.node_id JOIN rigs r ON r.id = n.rig_id " +
+        "WHERE o.resume_type = ? AND trim(o.resume_token) = ? AND r.archived_at IS NULL " +
+        "AND o.node_id != (SELECT s.node_id FROM sessions s WHERE s.id = ?) ORDER BY o.session_name",
+    ).all(type, token.trim(), sessionId) as Array<{ session_name: SessionName }>;
+    return rows.map((row) => row.session_name);
+  }
+
+  /** The write primitives' check: held elsewhere, or unreadable (refused: fail closed, as sl1's forkClaimsHeldToken). */
+  private resumeTokenHeldElsewhere(sessionId: string, type: string, token: string): boolean {
+    try {
+      return this.resumeTokenHoldersElsewhere(sessionId, type, token).length > 0;
+    } catch {
+      return true;
+    }
+  }
+
+  /** A forked occupant (nodes.continuity_outcome = 'forked') whose own id is still pending must never
+   *  record an id another session row already holds: in a fork's process that is its parent's
+   *  (or a predecessor's) conversation, not its own. */
+  isForkClaimingHeldToken(sessionId: string, type: string, token: string): boolean {
+    return Boolean(this.db.prepare(
+      "SELECT 1 FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE s.id = ? AND n.continuity_outcome = 'forked' " +
+        "AND EXISTS (SELECT 1 FROM sessions o WHERE o.id != s.id AND o.resume_type = ? AND o.resume_token = ?)",
+    ).get(sessionId, type, token));
+  }
+
+  /** OPR.0.4.0.22 — resolve a canonical session name to the context needed to
+   *  set its resume token: the latest session row + its node's runtime + the
+   *  current resume provenance. Match inventory's ID ordering: the monotonic
+   *  factory preserves registration order through clock rollback in this daemon.
+   *  Returns null when no session matches. */
+  findResumeContextByName(sessionName: string): {
+    sessionId: string;
+    nodeId: NodeId;
+    rigId: RigId;
+    runtime: string | null;
+    currentProvenance: string | null;
+  } | null {
+    const latest = findLatestSessionNameMatch(this.db, sessionName);
+    const row = latest ? this.db.prepare(
+      `SELECT s.id as session_id, s.node_id, n.rig_id, n.runtime, s.resume_provenance
+       FROM sessions s
+       JOIN nodes n ON n.id = s.node_id
+       WHERE s.id = ?`
+    ).get(latest.id) as {
+      session_id: string;
+      node_id: NodeId;
+      rig_id: RigId;
+      runtime: string | null;
+      resume_provenance: string | null;
+    } | undefined : undefined;
+    if (!row) return null;
+    return {
+      sessionId: row.session_id,
+      nodeId: row.node_id,
+      rigId: row.rig_id,
+      runtime: row.runtime,
+      currentProvenance: row.resume_provenance ?? null,
+    };
+  }
+
+  /** Preserve a resume target that was attempted but not verified.
+   *
+   * Attention outcomes include live chooser prompts, runner exits, and
+   * readiness timeouts, so reaching one cannot certify the token as resumable.
+   * Only fill an empty session row: a concurrent hook/operator write is
+   * stronger evidence and must win. */
+  recordResumeAttempt(sessionId: string, type: string, token: string): boolean {
+    const normalizedType = type.trim();
+    const normalizedToken = token.trim();
+    if (!normalizedType || !normalizedToken) return false;
+    if (this.resumeTokenHeldElsewhere(sessionId, normalizedType, normalizedToken)) return false; // workspaces-dnec
+    const result = this.db
+      .prepare(
+        "UPDATE sessions SET resume_type = ?, resume_token = ?, resume_provenance = NULL, " +
+          "resume_last_verified = NULL, resume_last_probe_status = NULL, resume_rotated_from = NULL, resume_rotated_process = NULL " +
+          "WHERE id = ? AND (resume_token IS NULL OR trim(resume_token) = '') " +
+          "AND resume_provenance IS NULL AND resume_last_verified IS NULL AND resume_last_probe_status IS NULL",
+      )
+      .run(normalizedType, normalizedToken, sessionId);
+    return result.changes > 0;
+  }
+
+  /** OF-162: keep this Claude session's resume id, but not as a usable one. Called when a fresh launch's first message
+   *  was not seen submitted: Claude has then written no transcript, so `claude --resume <id>` would find nothing.
+   *  Restore previews show it as unverified, crash-cart discovery skips it, and a late hook re-writing the same id does
+   *  not certify it. Returns whether a stored Claude id was marked. */
+  markResumeUnproven(sessionId: string): boolean {
+    return this.db.prepare(
+      `UPDATE sessions SET resume_last_probe_status = '${UNPROVEN_RESUME_STATUS}', resume_last_verified = NULL ` +
+      "WHERE id = ? AND resume_type = 'claude_id' AND resume_token IS NOT NULL AND trim(resume_token) != ''",
+    ).run(sessionId).changes > 0;
+  }
+
+  /** OF-162: native evidence that the conversation exists (a prompt was submitted in the current generation, so Claude
+   *  has persisted its transcript). Lifts only the `unproven` mark; any other status is left as it was. */
+  confirmResumeProven(sessionId: string): boolean {
+    return this.db.prepare(
+      "UPDATE sessions SET resume_last_verified = datetime('now'), resume_last_probe_status = 'resumable' " +
+      `WHERE id = ? AND resume_last_probe_status = '${UNPROVEN_RESUME_STATUS}'`,
+    ).run(sessionId).changes > 0;
+  }
+
+  /** OPR.0.4.3.20 FR-6 — record a live resume-probe outcome WITHOUT clearing the
+   *  token. On `resumable` it stamps the freshness marker (equal-value-refresh);
+   *  on `not_resumable` / `inconclusive` it marks the PRESENT token stale so the
+   *  restore plan surfaces it as `stale/unverified — re-verify` (never a silent
+   *  null). This replaces the old clear-on-not-resumable behavior (§2.1b) — the
+   *  token stays put; FR-7's blank/fresh rollback catches an actually-unresumable
+   *  token at restore time. */
+  markResumeProbeResult(sessionId: string, status: "resumable" | "not_resumable" | "inconclusive"): void {
+    if (status === "resumable") {
+      this.db
+        .prepare("UPDATE sessions SET resume_last_verified = datetime('now'), resume_last_probe_status = 'resumable' WHERE id = ?")
+        .run(sessionId);
+      return;
+    }
+    this.db
+      .prepare("UPDATE sessions SET resume_last_probe_status = ? WHERE id = ?")
+      .run(status, sessionId);
+  }
+
+  /** The resume launch armed for this row and not yet consumed by a hook, if any. */
+  armedResumeLaunch(sessionId: string): string | null {
+    return (this.db.prepare("SELECT resume_launch_token FROM sessions WHERE id = ?").get(sessionId) as
+      { resume_launch_token: string | null } | undefined)?.resume_launch_token?.trim() || null;
+  }
+
+  /** Arm the launch about to resume `token` in this row's Claude process (null for a fresh launch).
+   *  Recorded before the launch, since the SessionStart hook can land before the launch returns. It
+   *  certifies nothing: it only lets the first hook after this launch name the token it replaced. */
+  recordResumeLaunch(sessionId: string, token: string | null): void {
+    this.db.prepare("UPDATE sessions SET resume_launch_token = ?, resume_launch_process = NULL WHERE id = ?").run(token?.trim() || null, sessionId);
+  }
+
+  /** The process the launch path observed starting on `token`, right after that launch succeeded
+   *  (`observeClaudeResumeLaunch`). Only a rotation whose hook came from this process counts. */
+  recordResumeLaunchProcess(sessionId: string, token: string, process: ClaudeLaunchedProcess): void {
+    this.db.prepare("UPDATE sessions SET resume_launch_process = ? WHERE id = ?")
+      .run(JSON.stringify({ token: token.trim(), pid: process.pid, startedAt: process.startedAt }), sessionId);
+  }
+
+  /** True when this row's hook-recorded resume rotation started from `token`. */
+  claudeResumeRotatedFrom(sessionId: string, token: string): boolean {
+    const row = this.db.prepare(
+      `SELECT ${CLAUDE_RESUME_ROTATION_COLUMNS} FROM sessions WHERE id = ? AND resume_type = 'claude_id'`,
+    ).get(sessionId) as Parameters<typeof claudeResumeRotation>[0];
+    return claudeResumeRotation(row)?.token === token.trim();
+  }
+
+  /** updateResumeToken, saying why a write did not happen (workspaces-dnec, verify-qa2 F1-F5): a caller that reports or records the
+   *  outcome reads this, so a refused write is never reported as persisted. `held_by_other_seat` names the seats (never the token). */
+  writeResumeToken(sessionId: string, type: string, token: string, provenance?: "hook" | "scrape" | "operator" | "adoption",
+    opts?: { allowHeldByOtherSeat?: boolean }): ResumeTokenWrite {
+    if (typeof token !== "string" || token.trim().length === 0) return { written: false, reason: "empty_token" };
+    if (opts?.allowHeldByOtherSeat !== true) {
+      let heldBy: string[];
+      try {
+        heldBy = this.resumeTokenHoldersElsewhere(sessionId, type, token);
+      } catch {
+        return { written: false, reason: "holders_unreadable" }; // fail closed, as resumeTokenHeldElsewhere
+      }
+      if (heldBy.length > 0) return { written: false, reason: "held_by_other_seat", heldBy };
+    }
+    if (provenance) {
+      const existing = this.db.prepare(
+        "SELECT resume_provenance FROM sessions WHERE id = ?"
+      ).get(sessionId) as { resume_provenance: string | null } | undefined;
+      const existingProv = existing?.resume_provenance ?? null;
+      if (existingProv) {
+        const existingRank = RESUME_PROVENANCE_RANK[existingProv] ?? -1;
+        const newRank = RESUME_PROVENANCE_RANK[provenance] ?? -1;
+        if (newRank < existingRank) return { written: false, reason: "lower_rank" }; // lower-rank cannot overwrite higher-rank
+      }
+    }
+    const prov = provenance ?? null;
+    // workspaces-dgrz: true only when the UPDATE changed a row; a session id that names no row is no write. An unchanged token
+    // re-written on a real row still changes it (the stamps below), so it stays a write.
+    // OPR.0.4.3.20 FR-6 — stamp-on-verify (+ equal-value-refresh): a token
+    // (re-)derived from live state IS a verification, so refresh the freshness
+    // marker + mark the last probe `resumable` on EVERY successful write, even
+    // when the token value is unchanged (a re-verified-but-unchanged token must
+    // not look untouched). The plan reads these to compute present/stale.
+    const changed = this.db
+      .prepare(
+        "UPDATE sessions SET resume_type = ?, resume_token = ?, resume_provenance = COALESCE(?, resume_provenance), " +
+          // OF-162: re-writing the SAME token (a late SessionStart hook) must not certify a conversation that was never
+          // persisted; only a token change, or `confirmResumeProven`, lifts the `unproven` mark.
+          `resume_last_verified = CASE WHEN resume_token IS ? AND resume_last_probe_status = '${UNPROVEN_RESUME_STATUS}' THEN resume_last_verified ELSE datetime('now') END, ` +
+          `resume_last_probe_status = CASE WHEN resume_token IS ? AND resume_last_probe_status = '${UNPROVEN_RESUME_STATUS}' THEN '${UNPROVEN_RESUME_STATUS}' ELSE 'resumable' END, ` +
+          `${CLEAR_ROTATION_ON_TOKEN_CHANGE} WHERE id = ?`,
+      )
+      .run(type, token, prov, token, token, token, token, sessionId).changes > 0;
+    return changed ? { written: true } : { written: false, reason: "no_row" };
   }
 
   /** TRANSITIONAL (see SessionRecords.sharesConnectionWith). */

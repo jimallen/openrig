@@ -15,8 +15,9 @@ import type { SessionNameMatch } from "./session-name-matches.js";
 import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
 import type { LogicalId } from "./logical-id.js";
-import type { LatestLiveSession, LatestNodeSession, OccupantKind, OccupantTenure, StatusTransitionResult } from "./session-registry.js";
+import type { LatestLiveSession, LatestNodeSession, OccupantKind, OccupantTenure, ResumeTokenWrite, StatusTransitionResult } from "./session-registry.js";
 import type { Binding, BindingFields, Session } from "./types.js";
+import type { ClaudeLaunchedProcess } from "./native-process-lineage.js";
 
 /** The seat that owns a tmux session name, with the rig it sits in. A rig name is not unique, so "the same rig" is decided on `rig_id`. */
 export interface SessionOwner {
@@ -39,6 +40,19 @@ export interface MintTenureOptions {
   nativeSessionIdAtBoot?: string | null;
   reservedGeneration?: string | null;
   continuesConversation?: boolean;
+}
+
+/** The runtime's rank of a resume id source: hook > adoption > scrape (operator overrides by its own route). */
+export type ResumeProvenance = "hook" | "scrape" | "operator" | "adoption";
+/** A live resume-probe outcome. */
+export type ResumeProbeStatus = "resumable" | "not_resumable" | "inconclusive";
+/** What `findResumeContextByName` answers: where a session name's resume id would be set. */
+export interface ResumeContext {
+  sessionId: string;
+  nodeId: NodeId;
+  rigId: RigId;
+  runtime: string | null;
+  currentProvenance: string | null;
 }
 
 export interface SessionRecords {
@@ -100,6 +114,36 @@ export interface SessionRecords {
   mintTenure(seat: NodeId, kind: OccupantKind, opts?: MintTenureOptions): OccupantTenure;
   /** The generation of the tenure current on the seat that backs a session NAME; null when UNKNOWN (no session row, no seat, no tenure, no ledger). Never throws. */
   currentGenerationOfSessionName(sessionName: string): string | null;
+  /** The resume id a session row holds, as stored (untrimmed); null for a row without one, and for no row. */
+  resumeTokenOf(session: string): string | null;
+  /** Empty the row's resume slot, its provenance and its verification-freshness columns. */
+  clearResumeToken(session: string): void;
+  /** Whether the row holds exactly this id of this type (a blank type or token never matches). The stored credential is not returned. */
+  resumeTokenMatches(session: string, type: string, token: string): boolean;
+  /** The seats (session names, sorted, each once) of the rows of OTHER nodes, in rigs that are not archived, that hold this id. Names only. Throws when it cannot be read, so a write fails closed. */
+  resumeTokenHoldersElsewhere(session: string, type: string, token: string): string[];
+  /** A forked occupant must never record an id another row holds: true when the row's seat is forked and another row holds this id. */
+  isForkClaimingHeldToken(session: string, type: string, token: string): boolean;
+  /** The context needed to set a resume id by session NAME: the newest row of that name, its seat and rig, its runtime and its current provenance; null when no row matches. */
+  findResumeContextByName(sessionName: string): ResumeContext | null;
+  /** Keep a resume target that was attempted but not verified, only into an EMPTY row (a concurrent stronger write wins), and never an id another seat holds. True when written. */
+  recordResumeAttempt(session: string, type: string, token: string): boolean;
+  /** Keep a Claude row's id but not as a usable one (no prompt was seen submitted). True when a stored id was marked. */
+  markResumeUnproven(session: string): boolean;
+  /** Lift only the unproven mark (a prompt was submitted in the current generation). True when a mark was lifted. */
+  confirmResumeProven(session: string): boolean;
+  /** Record a live probe outcome WITHOUT clearing the id: resumable stamps freshness, the others mark the present id stale. */
+  markResumeProbeResult(session: string, status: ResumeProbeStatus): void;
+  /** The resume launch armed for the row and not yet consumed by a hook, if any. */
+  armedResumeLaunch(session: string): string | null;
+  /** Arm the launch about to resume `token` in the row's Claude process (null for a fresh launch). It certifies nothing. */
+  recordResumeLaunch(session: string, token: string | null): void;
+  /** The process the launch path observed starting on `token`, right after that launch succeeded. */
+  recordResumeLaunchProcess(session: string, token: string, process: ClaudeLaunchedProcess): void;
+  /** True when the row's hook-recorded Claude resume rotation started from `token`. */
+  claudeResumeRotatedFrom(session: string, token: string): boolean;
+  /** Store a resume id under the rank rule (hook > adoption > scrape; a lower rank never overwrites a higher one), never an empty one, never one another seat holds (unless the operator overrides), saying why a write did not happen. */
+  writeResumeToken(session: string, type: string, token: string, provenance?: ResumeProvenance, opts?: { allowHeldByOtherSeat?: boolean }): ResumeTokenWrite;
   /** TRANSITIONAL: whether `handle` is the connection this port reads and writes on. Deleted at U12d with its census. */
   sharesConnectionWith(handle: object): boolean;
 }
@@ -140,5 +184,20 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   generationRegisteredOn: () => { throw new SessionRecordsUnavailableError("generationRegisteredOn"); },
   mintTenure: () => { throw new SessionRecordsUnavailableError("mintTenure"); },
   currentGenerationOfSessionName: () => { throw new SessionRecordsUnavailableError("currentGenerationOfSessionName"); },
+  resumeTokenOf: () => { throw new SessionRecordsUnavailableError("resumeTokenOf"); },
+  clearResumeToken: () => { throw new SessionRecordsUnavailableError("clearResumeToken"); },
+  resumeTokenMatches: () => { throw new SessionRecordsUnavailableError("resumeTokenMatches"); },
+  resumeTokenHoldersElsewhere: () => { throw new SessionRecordsUnavailableError("resumeTokenHoldersElsewhere"); },
+  isForkClaimingHeldToken: () => { throw new SessionRecordsUnavailableError("isForkClaimingHeldToken"); },
+  findResumeContextByName: () => { throw new SessionRecordsUnavailableError("findResumeContextByName"); },
+  recordResumeAttempt: () => { throw new SessionRecordsUnavailableError("recordResumeAttempt"); },
+  markResumeUnproven: () => { throw new SessionRecordsUnavailableError("markResumeUnproven"); },
+  confirmResumeProven: () => { throw new SessionRecordsUnavailableError("confirmResumeProven"); },
+  markResumeProbeResult: () => { throw new SessionRecordsUnavailableError("markResumeProbeResult"); },
+  armedResumeLaunch: () => { throw new SessionRecordsUnavailableError("armedResumeLaunch"); },
+  recordResumeLaunch: () => { throw new SessionRecordsUnavailableError("recordResumeLaunch"); },
+  recordResumeLaunchProcess: () => { throw new SessionRecordsUnavailableError("recordResumeLaunchProcess"); },
+  claudeResumeRotatedFrom: () => { throw new SessionRecordsUnavailableError("claudeResumeRotatedFrom"); },
+  writeResumeToken: () => { throw new SessionRecordsUnavailableError("writeResumeToken"); },
   sharesConnectionWith: () => true,
 };
