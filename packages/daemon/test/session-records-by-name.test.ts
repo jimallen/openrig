@@ -30,18 +30,18 @@ function world() {
   ins("z9", oldSeat, "shared"); // the archived predecessor's row has the LARGER id
   ins("z8", oldSeat, "only-old");
   ins("z7", oldSeat, "only-old");
-  return { db, live, old, records: new SqliteSessionRecords(db, new SessionRegistry(db)) };
+  return { db, live, old, liveSeat, oldSeat, records: new SqliteSessionRecords(db, new SessionRegistry(db)) };
 }
 
 describe("sessionByName", () => {
   it("a live rig answers before an archived one, even when the archived row's id is larger; the newest live row wins", () => {
     const w = world();
-    expect(w.records.sessionByName("shared")).toEqual({ id: "l2", node_id: expect.any(String), session_name: "shared", rig_id: w.live });
+    expect(w.records.sessionByName("shared")).toEqual({ id: "l2", node_id: w.liveSeat, session_name: "shared", rig_id: w.live });
   });
 
   it("an archived rig answers only when no live rig has the name, newest row first", () => {
     const w = world();
-    expect(w.records.sessionByName("only-old")).toEqual({ id: "z8", node_id: expect.any(String), session_name: "only-old", rig_id: w.old });
+    expect(w.records.sessionByName("only-old")).toEqual({ id: "z8", node_id: w.oldSeat, session_name: "only-old", rig_id: w.old });
   });
 
   it("an unknown name is null", () => {
