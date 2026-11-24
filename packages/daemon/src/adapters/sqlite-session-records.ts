@@ -17,7 +17,8 @@ import { hasTerminalAddress } from "../domain/binding-pane.js";
 import type { Binding, BindingFields, Session } from "../domain/types.js";
 import type { ClaudeLaunchedProcess } from "../domain/native-process-lineage.js";
 import { CLAUDE_RESUME_ROTATION_COLUMNS, CLEAR_ROTATION_ON_TOKEN_CHANGE, RESUME_PROVENANCE_RANK, UNPROVEN_RESUME_STATUS, claudeResumeRotation } from "../domain/session-registry.js";
-import type { ClaudeHookEvidence, ResumeTokenWrite } from "../domain/session-registry.js";
+import type { ResumeTokenWrite } from "../domain/session-registry.js";
+import type { ResumeIdentityQuery, ResumeIdentityRecordFacts, ResumeLaunchPlan, TenureFact } from "../domain/resume-identity.js";
 
 const ulid = monotonicFactory();
 
@@ -695,38 +696,43 @@ export class SqliteSessionRecords implements SessionRecords {
     }
   }
 
-  /** Record a Claude SessionStart hook's session id, with the evidence of how it began (#1077).
-   *
-   * The write itself follows `updateResumeToken`'s hook rank. The first hook carrying the node's
-   * current occupant generation after OpenRig launched this row with `--resume <T1>` consumes that
-   * launch, whatever its source: only that hook can name T1 as the token it replaced, and only when
-   * it reports `source: "resume"`, a different id, and the launch marker OpenRig put on that
-   * process's command (`OPENRIG_RESUME_LAUNCH=T1`), which a Claude started by hand in the pane does
-   * not carry, and when the caller observed that the hook came from the launched process itself
-   * (`claudeHookFromLaunchedProcess`): a child `claude -p --resume` inherits the marker but is a
-   * different process. The rotation keeps that process (pid and start time), and only it may later
-   * name T1. Any later hook (an in-process `/resume`, a child `claude -p --resume` sharing the
-   * seat's environment, a replacement process) has no launch to name, which leaves today's refusal
-   * in place. */
-  recordHookSessionIdentity(
-    sessionId: string,
-    type: string,
-    token: string,
-    evidence: ClaudeHookEvidence,
-  ): boolean {
+  /** U12c-4b: the facts a resume-identity decision needs, read in one transaction (a fault in any read is returned as an unreadable fact, never thrown: the decision owns the fail-closed rules). */
+  resumeIdentityFacts(query: ResumeIdentityQuery): ResumeIdentityRecordFacts {
+    return this.db.transaction((): ResumeIdentityRecordFacts => {
+      let tenure: TenureFact;
+      try {
+        const current = this.currentTenureOf(query.seat);
+        tenure = { readable: true, currentGeneration: current?.generationUuid ?? null, generationRegistered: query.generation ? this.generationRegisteredOn(query.seat, query.generation) : false };
+      } catch {
+        tenure = { readable: false, seatHasOtherSession: this.seatHasOtherSession(query.seat, query.session) };
+      }
+      let forkClaimsHeldToken: boolean | null = false;
+      let tokenHeldByAnotherRow: boolean | null = false;
+      if (query.token !== null) {
+        try {
+          forkClaimsHeldToken = this.isForkClaimingHeldToken(query.session, query.type, query.token);
+        } catch {
+          forkClaimsHeldToken = null;
+          try {
+            tokenHeldByAnotherRow = this.isTokenHeldByAnotherRow(query.session, query.type, query.token);
+          } catch {
+            tokenHeldByAnotherRow = null;
+          }
+        }
+      }
+      const armed = (this.db.prepare("SELECT resume_launch_token FROM sessions WHERE id = ?").get(query.session) as { resume_launch_token: string | null } | undefined)?.resume_launch_token?.trim() || null;
+      return { tenure, forkClaimsHeldToken, tokenHeldByAnotherRow, armedLaunch: armed };
+    })();
+  }
+
+  /** Apply an accepted identity as the decision planned it (#1077, workspaces-o9o.72): the write at hook rank, then, when the plan consumes the launch, clear it and, when the plan carries a rotation and the token was actually written, record it. */
+  applyResumeIdentityWrite(sessionId: string, type: string, token: string, launch: ResumeLaunchPlan | null): boolean {
     return this.db.transaction(() => {
-      const launched = (this.db.prepare("SELECT resume_launch_token FROM sessions WHERE id = ?").get(sessionId) as
-        { resume_launch_token: string | null } | undefined)?.resume_launch_token?.trim() || null;
       const written = this.writeResumeToken(sessionId, type, token, "hook").written;
-      // An unknown launching process leaves the launch armed: consuming it here would lose the rotation for good on one
-      // unreadable process table (workspaces-o9o.72). It only matters to a later first hook that names this launch, and
-      // the next launch re-arms it.
-      if (launched && evidence.currentGeneration && !(evidence.launchedProcessUnknown && !evidence.launchedProcess)) {
+      if (launch?.consumeLaunch) {
         this.db.prepare("UPDATE sessions SET resume_launch_token = NULL WHERE id = ?").run(sessionId);
-        if (written && evidence.source === "resume" && evidence.resumeLaunch?.trim() === launched
-          && evidence.launchedProcess && launched !== token.trim()) {
-          this.db.prepare("UPDATE sessions SET resume_rotated_from = ?, resume_rotated_process = ? WHERE id = ?").run(launched,
-            JSON.stringify({ pid: evidence.launchedProcess.pid, startedAt: evidence.launchedProcess.startedAt }), sessionId);
+        if (written && launch.rotation) {
+          this.db.prepare("UPDATE sessions SET resume_rotated_from = ?, resume_rotated_process = ? WHERE id = ?").run(launch.rotation.from, JSON.stringify(launch.rotation.process), sessionId);
         }
       }
       return written;

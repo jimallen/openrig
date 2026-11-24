@@ -49,15 +49,15 @@ describe("the activity hook route never sets a pda seat's resume token", () => {
     const updateResumeToken = vi.fn<(sessionId: string, type: string, token: string, provenance: string) => boolean>(() => true);
     const sessionRegistry = {
       updateResumeToken, resumeTokenMatches: vi.fn(() => false), currentOccupantTenure: vi.fn(() => null),
-      armedResumeLaunch: vi.fn(() => null), recordHookSessionIdentity: vi.fn(() => true), db: {},
+      armedResumeLaunch: vi.fn(() => null), recordHookSessionIdentity: vi.fn(() => true), inFlightLaunch: vi.fn(() => null), db: {},
       // workspaces-sl1: the route's one write decision; this fake writes as a current-generation hook would
       recordHookResumeIdentity: vi.fn((input: { sessionId: string; type: string; token: string }) => updateResumeToken(input.sessionId, input.type, input.token, "hook")),
     };
     const store = { resolveSession: () => ({ sessionId: "sid", rigId: "r", nodeId: "n", sessionName: "seat@rig", runtime: seatRuntime }) };
     const hono = new Hono();
-    hono.use("*", sessionRecordsContext({ ...UNAVAILABLE_SESSION_RECORDS, currentTenureOf: () => null, isForkClaimingHeldToken: () => false,
-        writeResumeToken: (sessionId, type, token) => ({ written: updateResumeToken(sessionId, type, token, "hook") as true }),
-        recordHookSessionIdentity: () => true }));
+    hono.use("*", sessionRecordsContext({ ...UNAVAILABLE_SESSION_RECORDS,
+        resumeIdentityFacts: () => ({ tenure: { readable: true, currentGeneration: null, generationRegistered: false }, forkClaimsHeldToken: false, tokenHeldByAnotherRow: false, armedLaunch: null }),
+        applyResumeIdentityWrite: (sessionId, type, token) => updateResumeToken(sessionId, type, token, "hook") as boolean }));
     hono.use("*", async (c, next) => {
       c.set("agentActivityStore" as never, store as never);
       c.set("activityHookToken" as never, "hook-token" as never);

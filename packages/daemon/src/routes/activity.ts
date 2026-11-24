@@ -3,7 +3,7 @@ import { Hono, type Context } from "hono";
 import type { AgentActivityStore } from "../domain/agent-activity-store.js";
 import type { RunnerIdentityRefusal, SessionRegistry } from "../domain/session-registry.js";
 import type { SessionRecords } from "../domain/session-records.js";
-import { decideResumeIdentity, recordHookResumeIdentity, type LaunchStanding } from "../domain/resume-identity.js";
+import { attributeResumeIdentity, recordHookResumeIdentity, type LaunchStanding } from "../domain/resume-identity.js";
 import type { EventBus } from "../domain/event-bus.js";
 import { verifyStartupProof } from "../domain/startup-proof.js";
 import type { ActivityEvidence } from "../domain/activity-taxonomy.js";
@@ -423,7 +423,7 @@ activityRoutes.post("/hooks", async (c) => {
         ? validation.token : null;
       // workspaces-kpp: the registry decides, under the runner policy: the occupant-generation gate first (its refusal wins over
       // any file eligibility), then sl1's fork-only rule, then the write. tokenPersisted reports the stored state.
-      const decision = decideResumeIdentity(c.get("sessionRecords" as never) as SessionRecords, launchStandingOf(sessionRegistry), {
+      const decision = attributeResumeIdentity(c.get("sessionRecords" as never) as SessionRecords, launchStandingOf(sessionRegistry), {
         sessionId: resolved.sessionId, nodeId: resolved.nodeId, runtime: "omp", type: "omp_session_file", token: materialized,
         generation: stringOrNull(body.generation),
       });
@@ -453,7 +453,7 @@ activityRoutes.post("/hooks", async (c) => {
       // workspaces-kpp: the registry decides, under the runner policy (generation gate, then sl1's fork-only rule, then the write).
       const validation = validateResumeToken("pi", stringOrNull(body.sessionFile));
       const token = validation.ok ? validation.token : null;
-      const decision = decideResumeIdentity(c.get("sessionRecords" as never) as SessionRecords, launchStandingOf(sessionRegistry), {
+      const decision = attributeResumeIdentity(c.get("sessionRecords" as never) as SessionRecords, launchStandingOf(sessionRegistry), {
         sessionId: resolved.sessionId, nodeId: resolved.nodeId, runtime: "pi", type: "pi_session_file", token,
         generation: stringOrNull(body.generation),
       });
