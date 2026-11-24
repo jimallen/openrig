@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
-import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
@@ -10,9 +10,10 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createApp } from "../src/server.js";
 import { createTestApp } from "./helpers/test-app.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 /**
- * workspaces-pocg.9.12 (the adjacent seam verify-sec recorded when reviewing pocg.9.2): SessionTransport.attempt builds its own OutboxHandler over
+ * workspaces-pocg.9.12 (the adjacent seam verify-sec recorded when reviewing pocg.9.2): SessionTransport (before pocg.17: attempt built its own OutboxHandler over
  * its own connection, so a transport on one connection and the route outbox on another commit a message and look for it in different databases.
  * createApp refuses that composition, as pocg.9.2 does for a guard and an outbox. The composition census (startup, hand-built tests) has no such
  * split, so this refuses nothing that exists; it closes the hand-built one.
@@ -24,7 +25,7 @@ function compose(db: Database.Database, transportDb?: Database.Database, outboxD
   const tmux = new TmuxAdapter(() => Promise.resolve(""));
   const setup = createTestApp(db, { tmux });
   const sessionTransport = transportDb
-    ? new SessionTransport({ host: fixedHostEnvironment(), db: transportDb, tmuxAdapter: tmux, rigRepo: new RigRepository(transportDb), sessionRegistry: new SessionRegistry(transportDb), sleep: async () => {} })
+    ? new SessionTransport({ host: fixedHostEnvironment(), db: transportDb, tmuxAdapter: tmux, rigRepo: new RigRepository(transportDb), sessionRegistry: new SessionRegistry(transportDb), outboxPorts: testOutboxPorts(transportDb), sleep: async () => {} })
     : undefined;
   return () => createApp({ ...setup, sessionTransport, ...(outboxDb ? { outboxHandler: new OutboxHandler(outboxDb) } : {}) });
 }
