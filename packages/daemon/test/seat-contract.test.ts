@@ -235,6 +235,9 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
       expect(h.writer.bindTo(DEV, { tmuxSession: NAME, tmuxWindow: "0", tmuxPane: null })).toEqual({ kind: "done" });
       expect(h.writer.bindTo(DEV, { tmuxSession: null, tmuxWindow: null, tmuxPane: "%9" })).toEqual({ kind: "done" });
       expect(h.reader.seat(DEV)!.binding).toEqual({ tmuxSession: NAME, tmuxWindow: "0", tmuxPane: "%9" });
+      // A null field keeps the stored one (verify-screen N1): re-binding the session with no pane or window leaves the stored pane and window alone.
+      expect(h.writer.bindTo(DEV, { tmuxSession: NAME, tmuxWindow: null, tmuxPane: null })).toEqual({ kind: "done" });
+      expect(h.reader.seat(DEV)!.binding).toEqual({ tmuxSession: NAME, tmuxWindow: "0", tmuxPane: "%9" });
       expect(h.writer.bindTo(DEV, { tmuxSession: old, tmuxWindow: null, tmuxPane: null }).kind).toBe("refused");
       expect(h.reader.seat(DEV)!.binding?.tmuxSession).toBe(NAME);
     });
