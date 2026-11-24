@@ -22,6 +22,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
+import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 
 const RIG = "bodies-in-motion";
 const SEAT = `lead-planner@${RIG}`;
@@ -54,7 +55,7 @@ describe("#174 archived duplicate rig vs the live seat with the same name", () =
     queueRepo = new QueueRepository(db, eventBus, { validateRig: () => true });
     killSession = vi.fn(async () => ({ ok: true as const }));
     lifecycle = new RigLifecycleService({ host: fixedHostEnvironment(),
-      db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
+      db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
       tmuxAdapter: { killSession } as unknown as TmuxAdapter,
     });
     // The reported shape: the stale record was archived; the live rig re-created the same seat name.

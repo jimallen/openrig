@@ -21,6 +21,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
+import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 
 describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a private hc core", () => {
   let scratch: HcScratch;
@@ -39,7 +40,7 @@ describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a pr
       const seeder = new HcAdapter(scratch.client());
       const hc = new HcAdapter(scratch.client());
       hc.deliveryGuard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
-      const lifecycle = new RigLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, eventBus,
+      const lifecycle = new RigLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRegistry, eventBus,
         discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, eventBus), tmuxAdapter: hc });
       const seats = new Map<string, { node: { id: string }; session: { id: string }; name: string }>();
       for (const member of ["a", "b", "c", "sibling"]) {

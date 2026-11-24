@@ -26,6 +26,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { hostOfAdapter } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
+import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 
 function refuse(): never { throw new Error("hc stand-in: no exec"); }
 
@@ -67,7 +68,7 @@ describe("rig release of a seat that reconcile-session claimed on an hc host (W3
   const RIGGED = ["@rigged_node_id", "@rigged_session_name", "@rigged_rig_id", "@rigged_rig_name", "@rigged_logical_id"];
 
   const lifecycle = (host: TmuxAdapter) => new RigLifecycleService({
-    db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry: registry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
+    db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRegistry: registry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
     queueRepo: new QueueRepository(db, eventBus), tmuxAdapter: host, host: hostOfAdapter(host),
   });
 

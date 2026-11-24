@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
+import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import type { RigId } from "../src/domain/rig-id.js";
 import { PodRepository } from "../src/domain/pod-repository.js";
@@ -286,7 +287,7 @@ describe("shrinkPod tells subscribers of the committed pod.deleted (U12a-2)", ()
     const { db, rigRepo, records } = fresh();
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     const lifecycle = new RigLifecycleService({
-      host: fixedHostEnvironment(), db, rigRepo, rigRecords: records, sessionRegistry: new SessionRegistry(db), eventBus: bus,
+      host: fixedHostEnvironment(), db, rigRepo, rigRecords: records, rigDirectory: new SqliteRigDirectory(db), sessionRegistry: new SessionRegistry(db), eventBus: bus,
       discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, bus),
     });
     const rig = rigRepo.createRig("s-rig");
@@ -307,7 +308,7 @@ describe("removeNode tells subscribers of every committed event, in storage orde
     const { db, rigRepo, records } = fresh();
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     const lifecycle = new RigLifecycleService({
-      host: fixedHostEnvironment(), db, rigRepo, rigRecords: records, sessionRegistry: new SessionRegistry(db), eventBus: bus,
+      host: fixedHostEnvironment(), db, rigRepo, rigRecords: records, rigDirectory: new SqliteRigDirectory(db), sessionRegistry: new SessionRegistry(db), eventBus: bus,
       discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, bus),
     });
     const rig = rigRepo.createRig("r-rig");
@@ -345,7 +346,7 @@ describe("RigLifecycleService: the same-connection guard on rigRecords", () => {
     const other = fresh();
     const bus = new EventBus(one.db, new SqliteRigEventLog(one.db));
     const build = (rigRecords: SqliteRigRecords) => () => new RigLifecycleService({
-      host: fixedHostEnvironment(), db: one.db, rigRepo: one.rigRepo, rigRecords, sessionRegistry: new SessionRegistry(one.db), eventBus: bus,
+      host: fixedHostEnvironment(), db: one.db, rigRepo: one.rigRepo, rigRecords, rigDirectory: new SqliteRigDirectory(one.db), sessionRegistry: new SessionRegistry(one.db), eventBus: bus,
       discoveryRepo: new SqliteDiscoveryRepository(one.db), queueRepo: new QueueRepository(one.db, bus),
     });
     expect(build(other.records)).toThrow("RigLifecycleService: rigRecords must share the same db handle");

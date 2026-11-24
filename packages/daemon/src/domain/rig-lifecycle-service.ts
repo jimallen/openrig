@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import { findLatestSessionNameMatch } from "./latest-session-name-match.js";
 import { broadcastOver, deleteRigRecord, rigRecordTransitionsOver } from "./rig-record-lifecycle.js";
 import type { RigRecords } from "./rig-records.js";
+import type { RigDirectory, SeatLifecycleRow, SeatReleaseRow } from "./rig-directory.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
@@ -27,26 +28,6 @@ type ClaimedSessionRow = {
   rig_id: RigId;
   logical_id: LogicalId;
   tmux_session: SessionName | null;
-};
-
-type NodeLifecycleRow = {
-  node_id: NodeId;
-  rig_id: RigId;
-  logical_id: LogicalId;
-  pod_id: string | null;
-  tmux_session: SessionName | null;
-  latest_session_id: string | null;
-  latest_session_name: SessionName | null;
-  latest_session_status: string | null;
-  latest_session_origin: string | null;
-};
-
-type RigReleaseRow = {
-  node_id: NodeId;
-  logical_id: LogicalId;
-  session_id: string | null;
-  session_name: SessionName | null;
-  session_origin: string | null;
 };
 
 type FallbackValidationFailure = {
@@ -178,6 +159,8 @@ interface RigLifecycleDeps {
   /** The rig record's atomic writes (the delete commit); it must write on `db` (checked at construction). */
   rigRecords: RigRecords;
   queueRepo: QueueRepository;
+  /** The rig's topology by reference (U12d-2): which seat or pod a reference names, who is in a pod, what releasing a rig lets go of. */
+  rigDirectory: RigDirectory;
   tmuxAdapter?: RigLifecycleTerminal;
   /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
   host: Pick<HostEnvironment, "hostKind">;
@@ -193,6 +176,7 @@ export class RigLifecycleService {
   private readonly eventBus: EventBus;
   private readonly rigRecords: RigRecords;
   private readonly queueRepo: QueueRepository;
+  private readonly rigDirectory: RigDirectory;
   private readonly tmuxAdapter: RigLifecycleTerminal | null;
   private readonly host: Pick<HostEnvironment, "hostKind">;
   private readonly simulatorLifecycle: SimulatorLifecycle | null;
@@ -211,6 +195,7 @@ export class RigLifecycleService {
     this.discoveryRepo = deps.discoveryRepo;
     this.eventBus = deps.eventBus;
     this.queueRepo = deps.queueRepo;
+    this.rigDirectory = deps.rigDirectory;
     this.tmuxAdapter = deps.tmuxAdapter ?? null;
     this.host = deps.host;
     this.simulatorLifecycle = deps.simulatorLifecycle ?? null;
@@ -329,24 +314,7 @@ export class RigLifecycleService {
       return { ok: false, code: "rig_not_found", error: `Rig '${rigId}' not found.` };
     }
 
-    const rows = this.db.prepare(`
-      SELECT
-        n.id AS node_id,
-        n.logical_id,
-        s.id AS session_id,
-        s.session_name,
-        s.origin AS session_origin
-      FROM nodes n
-      LEFT JOIN sessions s ON s.id = (
-        SELECT s2.id
-        FROM sessions s2
-        WHERE s2.node_id = n.id
-        ORDER BY s2.created_at DESC, s2.id DESC
-        LIMIT 1
-      )
-      WHERE n.rig_id = ?
-      ORDER BY n.logical_id
-    `).all(rigId) as RigReleaseRow[];
+    const rows = this.rigDirectory.releaseRows(rigId);
 
     const launchedLogicalIds = rows
       .filter((row) => row.session_id && row.session_origin === "launched")
@@ -433,7 +401,7 @@ export class RigLifecycleService {
       return { ok: false, code: "rig_not_found", error: `Rig '${rigId}' not found.` };
     }
 
-    const node = this.resolveNodeRef(rigId, nodeRef);
+    const node = this.rigDirectory.resolveSeat(rigId, nodeRef);
     if (!node) {
       return { ok: false, code: "node_not_found", error: `Node '${nodeRef}' not found in rig '${rigId}'.` };
     }
@@ -570,19 +538,12 @@ export class RigLifecycleService {
       return { ok: false, code: "rig_not_found", error: `Rig '${rigId}' not found.` };
     }
 
-    const pod = this.resolvePodRef(rigId, podRef);
+    const pod = this.rigDirectory.resolvePod(rigId, podRef);
     if (!pod) {
       return { ok: false, code: "pod_not_found", error: `Pod '${podRef}' not found in rig '${rigId}'.` };
     }
 
-    const nodes = this.db.prepare(`
-      SELECT n.id, n.logical_id,
-        (SELECT s.session_name FROM sessions s WHERE s.node_id = n.id ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS latest_session_name,
-        (SELECT s.id FROM sessions s WHERE s.node_id = n.id ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS latest_session_id
-      FROM nodes n
-      WHERE n.rig_id = ? AND n.pod_id = ?
-      ORDER BY n.logical_id
-    `).all(rigId, pod.id) as Array<{ id: NodeId; logical_id: LogicalId; latest_session_name: SessionName | null; latest_session_id: string | null }>;
+    const nodes = this.rigDirectory.podMembers(rigId, pod.id);
 
     const guard = this.tmuxAdapter?.deliveryGuard;
     const ids = nodes.map(node => node.id);
@@ -816,57 +777,5 @@ export class RigLifecycleService {
       names.push(row.session_name);
     }
     return names;
-  }
-
-  private resolveNodeRef(rigId: RigId, nodeRef: string): NodeLifecycleRow | null {
-    const exactId = this.db.prepare(`
-      SELECT n.id AS node_id, n.rig_id, n.logical_id, n.pod_id, b.tmux_session,
-        s.id AS latest_session_id,
-        s.session_name AS latest_session_name,
-        s.status AS latest_session_status,
-        s.origin AS latest_session_origin
-      FROM nodes n
-      LEFT JOIN bindings b ON b.node_id = n.id
-      LEFT JOIN sessions s ON s.id = (
-        SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.created_at DESC, s2.id DESC LIMIT 1
-      )
-      WHERE n.rig_id = ? AND n.id = ?
-      LIMIT 1
-    `).get(rigId, nodeRef) as NodeLifecycleRow | undefined;
-    if (exactId) return exactId;
-
-    const byLogicalId = this.db.prepare(`
-      SELECT n.id AS node_id, n.rig_id, n.logical_id, n.pod_id, b.tmux_session,
-        s.id AS latest_session_id,
-        s.session_name AS latest_session_name,
-        s.status AS latest_session_status,
-        s.origin AS latest_session_origin
-      FROM nodes n
-      LEFT JOIN bindings b ON b.node_id = n.id
-      LEFT JOIN sessions s ON s.id = (
-        SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.created_at DESC, s2.id DESC LIMIT 1
-      )
-      WHERE n.rig_id = ? AND n.logical_id = ?
-      LIMIT 1
-    `).get(rigId, nodeRef) as NodeLifecycleRow | undefined;
-    return byLogicalId ?? null;
-  }
-
-  private resolvePodRef(rigId: RigId, podRef: string): { id: string; namespace: string } | null {
-    const exactId = this.db.prepare(`
-      SELECT id, namespace
-      FROM pods
-      WHERE rig_id = ? AND id = ?
-      LIMIT 1
-    `).get(rigId, podRef) as { id: string; namespace: string } | undefined;
-    if (exactId) return exactId;
-
-    const byNamespace = this.db.prepare(`
-      SELECT id, namespace
-      FROM pods
-      WHERE rig_id = ? AND namespace = ?
-      LIMIT 1
-    `).get(rigId, podRef) as { id: string; namespace: string } | undefined;
-    return byNamespace ?? null;
   }
 }

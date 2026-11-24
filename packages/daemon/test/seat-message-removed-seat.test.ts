@@ -42,6 +42,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
+import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 
 const T0 = 7_000_000;
 const MIN = 60_000;
@@ -141,7 +142,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     now = T0; hop = new StubHop(); returned = [];
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     lifecycle = new RigLifecycleService({ host: fixedHostEnvironment(),
-      db, rigRepo: rigs, rigRecords: new SqliteRigRecords(db, rigs), sessionRegistry: registry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
+      db, rigRepo: rigs, rigRecords: new SqliteRigRecords(db, rigs), rigDirectory: new SqliteRigDirectory(db), sessionRegistry: registry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
       queueRepo: new QueueRepository(db, eventBus, { validateRig: () => true }),
     });
   });
@@ -340,7 +341,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       store.accept({ id: messageId("b1"), seat: POD_SEATS[1]!, sender: "exec-cos@eztrack", body: "b1" });
       const stuck = new KillRefusingHost();
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-      const partial = new RigLifecycleService({ host: fixedHostEnvironment(), db, rigRepo: rigs, rigRecords: new SqliteRigRecords(db, rigs), sessionRegistry: registry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
+      const partial = new RigLifecycleService({ host: fixedHostEnvironment(), db, rigRepo: rigs, rigRecords: new SqliteRigRecords(db, rigs), rigDirectory: new SqliteRigDirectory(db), sessionRegistry: registry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
         queueRepo: new QueueRepository(db, eventBus, { validateRig: () => true }), tmuxAdapter: stuck });
       const result = await partial.shrinkPod(mintRigId(liveRigId), pod.id);
       expect(result).toMatchObject({ ok: true, status: "partial", removedLogicalIds: ["dev.a"], pendingMessageIds: ["a1"], heldMessageIds: [] });

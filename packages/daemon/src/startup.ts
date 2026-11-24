@@ -280,6 +280,7 @@ import type { RigId } from "./domain/rig-id.js";
 import type { NodeId } from "./domain/node-id.js";
 import { SqliteRigEventLog } from "./adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "./adapters/sqlite-rig-records.js";
+import { SqliteRigDirectory } from "./adapters/sqlite-rig-directory.js";
 
 interface DaemonOptions {
   dbPath?: string;
@@ -1545,7 +1546,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { makeSimulatorErasedNotifier } = await import("./domain/simulator-erased-notice.js");
   const simulatorLifecycle = buildSimulatorLifecycle({ db, eventBus, settings: () => openSettingsStore(), notifyErased: makeSimulatorErasedNotifier({ db, queue: queueRepoInstance }) });
   const rigLifecycleService = new RigLifecycleService({
-    db, rigRepo, sessionRegistry, discoveryRepo, eventBus, rigRecords, queueRepo: queueRepoInstance, tmuxAdapter, host: hostEnvironment, simulatorLifecycle,
+    db, rigRepo, sessionRegistry, discoveryRepo, eventBus, rigRecords, rigDirectory: new SqliteRigDirectory(db), queueRepo: queueRepoInstance, tmuxAdapter, host: hostEnvironment, simulatorLifecycle,
   });
   const rigExpansionService = new RigExpansionService({ db, rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry });
 
