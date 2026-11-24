@@ -13,8 +13,8 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SessionRecordsUnavailableError, UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
-import type { NodeId } from "../src/domain/node-id.js";
-import type { RigId } from "../src/domain/rig-id.js";
+import { nodeId, type NodeId } from "../src/domain/node-id.js";
+import { rigId, type RigId } from "../src/domain/rig-id.js";
 
 interface Row { id: string; seat: string; name: string; status: string; origin?: string; at: string; stopped?: number; codeMode?: number; home?: string }
 
@@ -241,11 +241,22 @@ describe("session reads: the port and the registry's copy answer alike, and both
 });
 
 describe("a service built without the port fails loudly on every read", () => {
-  it.each([
-    "sessionsOfRig", "latestSessionOf", "latestLiveSessionsOfRig", "olderLiveSessionsOfRig", "supersededLiveSessionsOfRig", "claimedLiveSessionNamesOfRig",
-    "runtimeOfSessionName", "hasSessionHistory", "latestSessionWasIntentionallyStopped", "launchedCodeModeOf", "launchedClaudeHomeOf",
-  ] as const)("%s", (name) => {
-    const call = UNAVAILABLE_SESSION_RECORDS[name] as (...args: string[]) => unknown;
-    expect(() => call("x", "y")).toThrow(SessionRecordsUnavailableError);
+  const u = UNAVAILABLE_SESSION_RECORDS;
+  const rig = rigId("r");
+  const seat = nodeId("n");
+  it.each<[string, () => unknown]>([
+    ["sessionsOfRig", () => u.sessionsOfRig(rig)],
+    ["latestSessionOf", () => u.latestSessionOf(seat)],
+    ["latestLiveSessionsOfRig", () => u.latestLiveSessionsOfRig(rig)],
+    ["olderLiveSessionsOfRig", () => u.olderLiveSessionsOfRig(rig)],
+    ["supersededLiveSessionsOfRig", () => u.supersededLiveSessionsOfRig(rig)],
+    ["claimedLiveSessionNamesOfRig", () => u.claimedLiveSessionNamesOfRig(rig)],
+    ["runtimeOfSessionName", () => u.runtimeOfSessionName("x")],
+    ["hasSessionHistory", () => u.hasSessionHistory(seat)],
+    ["latestSessionWasIntentionallyStopped", () => u.latestSessionWasIntentionallyStopped(seat)],
+    ["launchedCodeModeOf", () => u.launchedCodeModeOf(seat, "x")],
+    ["launchedClaudeHomeOf", () => u.launchedClaudeHomeOf(seat, "x")],
+  ])("%s", (_name, call) => {
+    expect(call).toThrow(SessionRecordsUnavailableError);
   });
 });
