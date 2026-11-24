@@ -785,6 +785,7 @@
     "daemon/test/workflow-routes-specs.test.ts": 1,
     "daemon/test/workflow-routes.test.ts": 5,
     "daemon/test/workflow-runtime.test.ts": 2,
+    "daemon/test/workflow-spec-cache-port.test.ts": 1,
     "daemon/test/workflow-spec-cache.test.ts": 1,
     "daemon/test/workflow-spec-folder-scanner.test.ts": 4,
     "daemon/test/workflow-spec-retention.test.ts": 1,
