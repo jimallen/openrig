@@ -106,6 +106,8 @@ describe("POST /retire-unsettled/:seat/:id: the operator's close", () => {
     const stored = outbox.getById("old")!;
     expect(stored).toMatchObject({ deliveryState: "retired", deliveryPath: "hc", ackEvidence: "waiting_on_person", retiredBy: "operator@rig" });
     expect(Date.now() - Date.parse(stored.retiredAt!)).toBeLessThan(60_000);
+    expect(body.entry["retiredAt"]).toBe(stored.retiredAtText); // the wire shows the stored text, not the Instant or nothing
+    expect(typeof body.entry["retiredAt"]).toBe("string");
     expect(JSON.parse(stored.ackDetail!)).toEqual(PENDING);
     expect(outbox.listHcUnsettled()).toEqual([]);
     expect(calls).toEqual([]);

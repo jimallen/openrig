@@ -1106,6 +1106,18 @@ describe("OF-180 N7: a wake group's tmux fallback is one message", () => {
     const fallbacks = f.inbox.sweep().fallbacks;
     expect(fallbacks.map((x) => [x.outboxIds, x.body])).toEqual([[[...g1, ...g2], "w1\nw2\nw3"]]);
   });
+  // workspaces-pocg.15.1: the group key is the stored write time as text (it was before the Instant); the same moment written in two forms is two groups.
+  it("two wake groups of one moment stored in two text forms stay two fallbacks (the key is the stored text)", async () => {
+    const f = make(); await register(f);
+    const e = await eligibleFor(f, "queue@system");
+    const g1 = await wakeGroup(f, ["w1"], "queue@system", e);
+    const g2 = await wakeGroup(f, ["w2"], "queue@system", e); // clock not advanced: the same moment
+    const at = (f.db.prepare("SELECT native_written_at AS at FROM outbox_entries WHERE outbox_id = ?").get(g2[0]) as { at: string }).at;
+    f.db.prepare("UPDATE outbox_entries SET native_written_at = ? WHERE outbox_id = ?").run(at.replace("T", " ").replace(/Z$/, ""), g2[0]);
+    recordActivity(f.db, "Stop", new Date(f.clock.t + 3_000).toISOString());
+    f.clock.t += 130_000;
+    expect(f.inbox.sweep().fallbacks.map((x) => x.outboxIds).sort((a, b) => String(a[0]).localeCompare(String(b[0])))).toEqual([g1, g2]);
+  });
   it("wake rows of one write time but another sender are not merged", async () => {
     const f = make(); await register(f);
     const a = await wakeGroup(f, ["a1"], "queue@system", await eligibleFor(f, "queue@system"));

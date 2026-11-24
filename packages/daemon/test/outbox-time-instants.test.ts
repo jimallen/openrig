@@ -7,6 +7,8 @@ import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entri
 import { publicOutboxEntry } from "../src/domain/outbox-handler.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { parseInstant } from "../src/domain/time-values.js";
+import { describeHeld } from "../src/domain/seat-messaging/held-messages.js";
+import { nativeNoticeText } from "../src/domain/native-inbox-settlement.js";
 
 // workspaces-pocg.15.1: the six outbox and seat-message time fields are Instants minted at the adapter. A stored time that is
 // canonical ISO or SQLite's UTC datetime text becomes an Instant; any other text travels as null plus its raw text, and the row still lists.
@@ -110,5 +112,19 @@ describe("GateRecord.recordedAt is an Instant, and the stored text is what recor
     const store = new MessageStore(db);
     expect(store.recordReceived({ id: messageId("g2"), recordedAt: null, recordedAtText: "garbled", nonce: null }, 1)).toBe(true);
     expect(db.prepare("SELECT gate_recorded_at AS g FROM outbox_entries WHERE outbox_id = 'g2'").get()).toEqual({ g: "garbled" });
+  });
+});
+
+describe("the readers say what the stored text says, and say nothing when the time is no moment", () => {
+  it("describeHeld: a damaged oldest time (null Instant) is no held reading, never a reading of 1970", () => {
+    const now = Date.parse("2031-03-04T12:00:00.000Z");
+    expect(describeHeld({ open: 2, oldestAcceptedAt: null }, now)).toBeNull();
+    expect(describeHeld({ open: 2, oldestAcceptedAt: parseInstant("2031-03-04T00:00:00.000Z") }, now)).toMatchObject({ count: 2, oldestAt: "2031-03-04T00:00:00.000Z" });
+  });
+
+  it("the delivery notice names the write time as stored (SQLite text as written, not re-minted) and says earlier when there is none", () => {
+    const row = { outboxId: "o-1", destinationSession: "d@r" };
+    expect(nativeNoticeText({ ...row, nativeWrittenAtText: "2031-03-04 00:01:00" }, "was not confirmed")).toContain("written 2031-03-04 00:01:00)");
+    expect(nativeNoticeText({ ...row, nativeWrittenAtText: null }, "was not confirmed")).toContain("written earlier)");
   });
 });
