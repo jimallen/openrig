@@ -79,24 +79,89 @@ function optionsOf(site: Site): ts.ObjectLiteralExpression | null {
   return null;
 }
 
-/** Every module-scope declaration form that can hold a session port: const, let, var (a destructured binding's name is part of the declaration text) and an `export default` expression.
- *  The one allowed holder is the honest unavailable value in domain/session-records.ts; the composition root builds its adapter inside a function, so it holds nothing at module scope. */
-function modulePortHolders(rel: string, source: ts.SourceFile): string[] {
+/** TYPE-BASED census of module-scope session-port holders (workspaces-pocg.9 U12c-1; CoS ruling 2026-11-24 10:07Z: "stop matching syntax, each round adds a spelling a pattern misses").
+ *  The TypeScript checker answers one question per module-scope value: is its type assignable to SessionRecords, or does it hold one (a union member, a property to depth 2, an array/Map/Set/Promise
+ *  element, a class static)? The spelling is irrelevant: an annotation, an alias import (`as P`), an unannotated structural object, a destructured binding, an `export default expression`, a let, a var.
+ *  Scanned: every variable declaration at module scope (every name of a destructuring pattern), every `export default <expression>`, every class (its statics). Functions and imports are not holders: a factory
+ *  that returns a port is how a port is built, and an import is the same value as its declaration, which is scanned in its own file. The allowed holders are the composition root (startup.ts, whose module
+ *  scope the census does not read) and the one sentinel declaration, UNAVAILABLE_SESSION_RECORDS in domain/session-records.ts. */
+interface PortCensus { holders: string[]; examined: number }
+
+function portCensus(program: ts.Program, srcRoot: string, allow: (rel: string, name: string) => boolean): PortCensus {
+  const checker = program.getTypeChecker();
+  const portSource = program.getSourceFiles().find((f) => nodePath.relative(srcRoot, f.fileName) === nodePath.join("domain", "session-records.ts"));
+  const portSymbol = portSource && checker.getSymbolAtLocation(portSource) && checker.getExportsOfModule(checker.getSymbolAtLocation(portSource)!).find((s) => s.name === "SessionRecords");
+  if (!portSymbol) throw new Error("the census cannot find SessionRecords in domain/session-records.ts");
+  const portType = checker.getDeclaredTypeOfSymbol(portSymbol);
+
+  const holds = (type: ts.Type, depth: number, seen: Set<ts.Type>): boolean => {
+    if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.Never)) return false;
+    if (seen.has(type)) return false;
+    seen.add(type);
+    if (checker.isTypeAssignableTo(type, portType)) return true;
+    if (type.isUnionOrIntersection()) return type.types.some((t) => holds(t, depth, seen));
+    if (depth === 0 || !(type.flags & ts.TypeFlags.Object)) return false;
+    const isClassValue = type.getConstructSignatures().length > 0;
+    if (type.getCallSignatures().length > 0 && !isClassValue) return false;
+    if (checker.isArrayType(type) || checker.isTupleType(type) || (type as ts.TypeReference).target) {
+      if (checker.getTypeArguments(type as ts.TypeReference).some((t) => holds(t, depth - 1, seen))) return true;
+    }
+    return checker.getPropertiesOfType(type).some((property) => {
+      if (property.name === "prototype") return false;
+      const declaration = property.valueDeclaration ?? property.declarations?.[0];
+      return !!declaration && holds(checker.getTypeOfSymbolAtLocation(property, declaration), depth - 1, seen);
+    });
+  };
+  const holdsPort = (type: ts.Type): boolean => holds(type, 2, new Set());
+
   const holders: string[] = [];
-  for (const statement of source.statements) {
-    if (ts.isVariableStatement(statement)) {
-      for (const d of statement.declarationList.declarations) {
-        const text = d.getText(source);
-        if (!/session_?records/i.test(text)) continue;
-        if (rel === "domain/session-records.ts" && ts.isIdentifier(d.name) && d.name.text === "UNAVAILABLE_SESSION_RECORDS") continue;
-        holders.push(`${rel}: a module-level ${statement.declarationList.flags & ts.NodeFlags.Const ? "const" : "let/var"} holds ${text.slice(0, 60)}`);
+  let examined = 0;
+  const names = (name: ts.BindingName): ts.Identifier[] =>
+    ts.isIdentifier(name) ? [name] : name.elements.flatMap((e) => (ts.isOmittedExpression(e) ? [] : names(e.name)));
+  for (const source of program.getSourceFiles()) {
+    const rel = nodePath.relative(srcRoot, source.fileName);
+    if (source.isDeclarationFile || rel.startsWith("..") || rel === "startup.ts") continue;
+    for (const statement of source.statements) {
+      if (ts.isVariableStatement(statement)) {
+        for (const declaration of statement.declarationList.declarations) {
+          for (const id of names(declaration.name)) {
+            examined++;
+            if (allow(rel, id.text)) continue;
+            if (holdsPort(checker.getTypeAtLocation(id))) holders.push(`${rel}: module-level \`${id.text}\` holds a SessionRecords`);
+          }
+        }
+      } else if (ts.isExportAssignment(statement)) {
+        examined++;
+        if (holdsPort(checker.getTypeAtLocation(statement.expression))) holders.push(`${rel}: the default export holds a SessionRecords`);
+      } else if (ts.isClassDeclaration(statement) && statement.name) {
+        examined++;
+        const symbol = checker.getSymbolAtLocation(statement.name);
+        if (symbol && holdsPort(checker.getTypeOfSymbolAtLocation(symbol, statement))) holders.push(`${rel}: class \`${statement.name.text}\` holds a SessionRecords`);
       }
-    } else if (ts.isExportAssignment(statement) && /session_?records/i.test(statement.expression.getText(source))) {
-      holders.push(`${rel}: an export default holds ${statement.expression.getText(source).slice(0, 60)}`);
     }
   }
-  return holders;
+  return { holders, examined };
 }
+
+const DAEMON_TSCONFIG = fileURLToPath(new URL("../tsconfig.json", import.meta.url));
+const daemonConfig = ts.getParsedCommandLineOfConfigFile(DAEMON_TSCONFIG, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: (d) => { throw new Error(ts.flattenDiagnosticMessageText(d.messageText, "\n")); } })!;
+const daemonProgram = ts.createProgram({ rootNames: daemonConfig.fileNames, options: { ...daemonConfig.options, noEmit: true } });
+const sentinelOnly = (rel: string, name: string): boolean => rel === nodePath.join("domain", "session-records.ts") && name === "UNAVAILABLE_SESSION_RECORDS";
+
+/** A fixture program: the real domain/session-records.ts (and what it imports, read from disk) plus virtual files laid out under src/, so a fixture spells a holder the way a regression would. */
+function fixtureCensus(fixtures: Record<string, string>, allow: (rel: string, name: string) => boolean = sentinelOnly): PortCensus {
+  const virtual = new Map(Object.entries(fixtures).map(([rel, text]) => [nodePath.join(SRC, rel), text]));
+  const options = { ...daemonConfig.options, noEmit: true };
+  const host = ts.createCompilerHost(options);
+  const real = { fileExists: host.fileExists.bind(host), readFile: host.readFile.bind(host), getSourceFile: host.getSourceFile.bind(host) };
+  host.fileExists = (f) => virtual.has(f) || real.fileExists(f);
+  host.readFile = (f) => virtual.get(f) ?? real.readFile(f);
+  host.getSourceFile = (f, lang, onError, shouldCreate) => (virtual.has(f) ? ts.createSourceFile(f, virtual.get(f)!, lang, true) : real.getSourceFile(f, lang, onError, shouldCreate));
+  const program = ts.createProgram({ rootNames: [nodePath.join(SRC, "domain", "session-records.ts"), ...virtual.keys()], options, host });
+  return portCensus(program, SRC, allow);
+}
+const IMPORTS = `import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "./session-records.js";\n`;
+const STRUCTURAL = `{ ownerOtherThan: () => null, markDetached: () => ({ ok: true as const }), markSuperseded: () => ({ ok: true as const }), supersedeLiveSessions: () => [] as string[], clearBinding: () => undefined, sharesConnectionWith: () => true }`;
 
 describe("no module-level session-records state in src", () => {
   it("nothing installs, holds or reads a session port from a module", () => {
@@ -104,41 +169,64 @@ describe("no module-level session-records state in src", () => {
     const offenders: string[] = [];
     for (const { rel, source } of files) {
       if (/\binstall\w*SessionRecords\b|\binstalledSessionRecords\b/.test(source.getFullText())) offenders.push(`${rel}: an install/installed accessor`);
-      offenders.push(...modulePortHolders(rel, source));
     }
+    const census = portCensus(daemonProgram, SRC, sentinelOnly);
+    expect(census.examined, "positive control: the checker walked the daemon's module-scope values").toBeGreaterThan(1000);
+    offenders.push(...census.holders);
     expect(offenders).toEqual([]);
   });
 
   it("the only module-level SessionRecords value is the honest unavailable one", () => {
-    const port = files.find((f) => f.rel === "domain/session-records.ts")!;
-    const values = port.source.statements.filter(ts.isVariableStatement).flatMap((s) => s.declarationList.declarations)
-      .filter((d) => d.type?.getText(port.source) === "SessionRecords").map((d) => d.name.getText(port.source));
-    expect(values).toEqual(["UNAVAILABLE_SESSION_RECORDS"]);
-    expect(modulePortHolders(port.rel, port.source), "positive control: the port file's own sentinel is the allowed holder, and nothing else in it holds one").toEqual([]);
+    const census = portCensus(daemonProgram, SRC, () => false);
+    expect(census.holders, "positive control: with nothing allowed the census sees exactly the sentinel, so the checker does recognise a port").toEqual([
+      "domain/session-records.ts: module-level `UNAVAILABLE_SESSION_RECORDS` holds a SessionRecords",
+    ]);
+  });
+
+  /** Each is a spelling a text or syntax census missed or could miss; the census reads types, so all are held. verify-qa's mutants M1 (typed const), M2 (typed const), M3 (aliased structural default). */
+  it.each([
+    ["a typed const of the sentinel (verify-qa M1/M2)", `${IMPORTS}export const sharedSessionRecords: SessionRecords = UNAVAILABLE_SESSION_RECORDS;`],
+    ["an aliased structural port exported default (verify-qa M3)", `import type { SessionRecords as P } from "./session-records.js";\nconst modulePort: P = ${STRUCTURAL};\nexport default modulePort;`, 2],
+    ["an unannotated structural object exported default", `export default ${STRUCTURAL};`],
+    ["an untyped const alias of the sentinel", `${IMPORTS}const shared = UNAVAILABLE_SESSION_RECORDS;\nexport { shared };`],
+    ["a let with a union", `${IMPORTS}export let held: SessionRecords | undefined;`],
+    ["a var", `${IMPORTS}var held = UNAVAILABLE_SESSION_RECORDS;\nexport { held };`],
+    ["a destructured binding", `${IMPORTS}const { port } = { port: UNAVAILABLE_SESSION_RECORDS };\nexport { port };`],
+    ["a property of an object", `${IMPORTS}export const holder = { port: UNAVAILABLE_SESSION_RECORDS };`],
+    ["a property two levels down", `${IMPORTS}export const holder = { inner: { port: UNAVAILABLE_SESSION_RECORDS } };`],
+    ["an array element", `${IMPORTS}export const ports = [UNAVAILABLE_SESSION_RECORDS];`],
+    ["a Map value", `${IMPORTS}export const byRig = new Map<string, SessionRecords>();`],
+    ["a class static", `${IMPORTS}export class Holder { static port = UNAVAILABLE_SESSION_RECORDS; }`],
+    ["a default export of a call", `${IMPORTS}declare function build(): SessionRecords;\nexport default build();`],
+    ["a default export of the sentinel", `${IMPORTS}export default UNAVAILABLE_SESSION_RECORDS;`],
+  ])("the census flags %s (positive control)", (_label, text, holders = 1) => {
+    const census = fixtureCensus({ "domain/fixture.ts": text });
+    expect(census.holders.filter((h) => h.startsWith("domain/fixture.ts:")), `${_label}: ${holders} holder(s), the declaration and, for a default export of one, the export`).toHaveLength(holders);
   });
 
   it.each([
-    ["a typed const", "const shared: SessionRecords = UNAVAILABLE_SESSION_RECORDS;"],
-    ["an exported const", "export const sharedSessionRecords = make();"],
-    ["an untyped const alias of the sentinel", "const shared = UNAVAILABLE_SESSION_RECORDS;"],
-    ["a let", "let held: SessionRecords | undefined;"],
-    ["a var", "var held = sessionRecords;"],
-    ["a destructured binding", "const { sessionRecords } = deps;"],
-    ["an export default", "export default UNAVAILABLE_SESSION_RECORDS;"],
-  ])("the census flags %s at module scope (positive control)", (_label, text) => {
-    expect(modulePortHolders("domain/anything.ts", ts.createSourceFile("x.ts", text, ts.ScriptTarget.Latest, true))).toHaveLength(1);
-  });
-
-  it.each([
-    ["an unrelated const", "const MAX = 3;"],
-    ["a function-scope const", "export function f() { const sessionRecords = build(); return sessionRecords; }"],
-    ["the sentinel itself in the port file", "export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = x;"],
+    ["an unrelated const", `export const MAX = 3;`],
+    ["a function-scope const", `${IMPORTS}export function f(): SessionRecords { const port = UNAVAILABLE_SESSION_RECORDS; return port; }`],
+    ["a factory that returns a port", `${IMPORTS}export const make = (): SessionRecords => UNAVAILABLE_SESSION_RECORDS;`],
+    ["an any-typed const", `export const loose: any = 1;`],
+    ["a re-export of the sentinel value itself", `export { UNAVAILABLE_SESSION_RECORDS as same } from "./session-records.js";`],
+    ["an object with no port inside", `export const config = { name: "x", limits: [1, 2], nested: { ok: true } };`],
   ])("the census does not flag %s (negative control)", (_label, text) => {
-    expect(modulePortHolders("domain/session-records.ts", ts.createSourceFile("x.ts", text, ts.ScriptTarget.Latest, true))).toEqual([]);
+    const census = fixtureCensus({ "domain/fixture.ts": text });
+    expect(census.holders.filter((h) => h.startsWith("domain/fixture.ts:")), _label).toEqual([]);
+    expect(census.examined, "positive control: the fixture program was scanned").toBeGreaterThan(0);
   });
 
-  it("the sentinel is allowed only in the port file", () => {
-    expect(modulePortHolders("domain/other.ts", ts.createSourceFile("x.ts", "export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = x;", ts.ScriptTarget.Latest, true))).toHaveLength(1);
+  it("the sentinel is held only by its declaration: the same declaration in another file is flagged", () => {
+    const census = fixtureCensus({ "domain/other.ts": `${IMPORTS}export const UNAVAILABLE_SESSION_RECORDS_COPY: SessionRecords = UNAVAILABLE_SESSION_RECORDS;` });
+    expect(census.holders.filter((h) => h.startsWith("domain/other.ts:")), "scoped to the fixture file: the fixture program also reads real src files through type imports").toEqual(["domain/other.ts: module-level `UNAVAILABLE_SESSION_RECORDS_COPY` holds a SessionRecords"]);
+  });
+
+  it("the composition root (startup.ts) is the one place the census does not read", () => {
+    const census = fixtureCensus({ "startup.ts": `${IMPORTS}export const built: SessionRecords = UNAVAILABLE_SESSION_RECORDS;` });
+    expect(census.holders.filter((h) => h.startsWith("startup.ts:")), "scoped to the fixture file: the fixture program also reads real src files through type imports").toEqual([]);
+    const control = fixtureCensus({ "domain/startup.ts": `${IMPORTS}export const built: SessionRecords = UNAVAILABLE_SESSION_RECORDS;` });
+    expect(control.holders.filter((h) => h.startsWith("domain/startup.ts:")), "positive control: the same line one folder down is not the composition root and is flagged").toHaveLength(1);
   });
 });
 
