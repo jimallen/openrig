@@ -198,6 +198,24 @@ describe("parity with SessionRegistry (the two copies of the binding SQL, until 
     }
   });
 
+  /** verify-screen N1 (Q5): the rows above leave `updated_at` out of every comparison and write in one wall-clock second, so a registry copy that stopped stamping would pass them. Here both rows are set to a
+   *  fixed time long before now, so a stamp is the only thing that can move it, and each copy is asked on its own. */
+  it.each([["a full database", full], ["a database before migration 121", preAddress]] as const)("on %s, an update stamps updated_at in the registry's copy as well as the port's", (_n, make) => {
+    const OLD = "2000-01-01 00:00:00";
+    const [a, b] = [make(), make()];
+    const [seatA, seatB] = [a.seat(), b.seat()];
+    a.records.bind(seatA, first());
+    b.registry.updateBinding(seatB, first());
+    for (const [db, seat] of [[a.db, seatA], [b.db, seatB]] as const) db.prepare("UPDATE bindings SET updated_at = ? WHERE node_id = ?").run(OLD, seat);
+    const fromPort = a.records.bind(seatA, { tmuxPane: "%9" });
+    const fromRegistry = b.registry.updateBinding(seatB, { tmuxPane: "%9" });
+    for (const [who, bound] of [["the port", fromPort], ["the registry", fromRegistry]] as const) {
+      expect(bound.updatedAt, `${who} moved updated_at off the fixed old time`).not.toBe(OLD);
+      expect(bound.updatedAt, who).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
+    }
+    for (const [db, seat] of [[a.db, seatA], [b.db, seatB]] as const) expect((rows(db, seat)[0] as { updated_at: string }).updated_at).not.toBe(OLD);
+  });
+
   it("an absent row answers null on both", () => {
     const f = full();
     const seat = f.seat();
