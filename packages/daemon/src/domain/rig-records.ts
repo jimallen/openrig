@@ -59,4 +59,6 @@ export interface RigRecords {
   deletePod(rigId: RigId, podId: string): PersistedEvent;
   /** TRANSITIONAL (deleted at U12d): whether this port writes on `handle`, the connection a domain class that opens its own transaction holds. */
   sharesConnectionWith(handle: object): boolean;
+  /** TRANSITIONAL (deleted at U12d): whether this port writes on the connection `repo` reads, so the composition root asks the port instead of reading `repo.db`. */
+  servesRepository(repo: RigRepository): boolean;
 }

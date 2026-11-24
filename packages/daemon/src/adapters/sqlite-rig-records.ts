@@ -85,4 +85,9 @@ export class SqliteRigRecords implements RigRecords {
   sharesConnectionWith(handle: object): boolean {
     return handle === this.db;
   }
+
+  /** TRANSITIONAL (see RigRecords.servesRepository). */
+  servesRepository(repo: RigRepository): boolean {
+    return repo.db === this.db;
+  }
 }

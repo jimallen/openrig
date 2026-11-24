@@ -550,7 +550,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   }
   // workspaces-pocg.9 U12a-2 (verify-screen2): the rig routes write through rigRecords and broadcast through eventBus; a rigRecords on another
   // connection would commit one database and tell subscribers of another. Optional, as in createApp's other partial compositions: absent stays absent.
-  if (deps.rigRecords !== undefined && !deps.rigRecords.sharesConnectionWith(deps.rigRepo.db)) {
+  if (deps.rigRecords !== undefined && !deps.rigRecords.servesRepository(deps.rigRepo)) {
     throw new Error("createApp: rigRecords must share the same db handle");
   }
   if (deps.rigRepo.db !== deps.sessionReconciler.db) {
