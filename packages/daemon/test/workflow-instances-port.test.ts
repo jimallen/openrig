@@ -430,14 +430,14 @@ describe("time fields at the ports", () => {
     expect(obligation?.receipt?.closedAt).toBe(DMG);
   });
 
-  it("refuses by name a completed time that is not the canonical form on the way in (FrontierChange.completedAt is an Instant)", () => {
+  it("a completed time that is not the canonical form is refused at the mint and never reaches the store; a minted Instant is stored and read back (FrontierChange.completedAt is an Instant)", () => {
     const store = new WorkflowInstanceStore(new SqliteWorkflowInstances(db), () => AT);
     const created = store.create({ workflowName: "wf", workflowVersion: "1", createdBySession: "a@rig" });
     for (const bad of ["2026-11-24 10:00:00", "2026-11-24T10:00:00+01:00", "tomorrow"]) {
-      expect(() => store.updateFrontier(created.instanceId, [], "completed", { completedAt: bad })).toThrow(InvalidTimeValueError);
+      expect(() => store.updateFrontier(created.instanceId, [], "completed", { completedAt: parseInstant(bad, "test.completedAt") })).toThrow(InvalidTimeValueError);
     }
     expect(store.getByIdOrThrow(created.instanceId).completedAt).toBeNull();
-    store.updateFrontier(created.instanceId, [], "completed", { completedAt: GOOD });
+    store.updateFrontier(created.instanceId, [], "completed", { completedAt: parseInstant(GOOD, "test.completedAt") });
     expect(store.getByIdOrThrow(created.instanceId).completedAt).toBe(GOOD);
   });
 

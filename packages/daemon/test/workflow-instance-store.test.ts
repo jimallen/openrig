@@ -9,6 +9,7 @@ import {
   WorkflowInstanceStore,
 } from "../src/domain/workflow-instance-store.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { instanceStoreOf } from "./helpers/workflow-stores.js";
 
 describe("WorkflowInstanceStore (PL-004 Phase D)", () => {
@@ -64,7 +65,7 @@ describe("WorkflowInstanceStore (PL-004 Phase D)", () => {
     const inst = store.create({ workflowName: "t", workflowVersion: "1", createdBySession: "a@r" });
     store.updateFrontier(inst.instanceId, [], "completed", {
       lastContinuationDecision: { exit: "done", actor: "a@r" },
-      completedAt: "2026-05-03T08:00:00.000Z",
+      completedAt: parseInstant("2026-05-03T08:00:00.000Z"),
     });
     const after = store.getByIdOrThrow(inst.instanceId);
     expect(after.lastContinuationDecision).toEqual({ exit: "done", actor: "a@r" });

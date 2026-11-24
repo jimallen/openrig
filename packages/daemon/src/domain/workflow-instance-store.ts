@@ -8,7 +8,7 @@
 
 import { ulid } from "ulid";
 import type { QitemId } from "./qitem-id.js";
-import { instantOf, parseInstant } from "./time-values.js";
+import { instantOf, type Instant } from "./time-values.js";
 import type { DamagePolicy, FrontierChange, StoredFailureOccurrence, StoredFrontierBinding, StoredWorkflowInstance, WorkflowInstances } from "./workflow-instances.js";
 import type {
   WorkflowFailureOccurrence,
@@ -228,7 +228,7 @@ export class WorkflowInstanceStore {
       bumpHopCount?: boolean;
       lastContinuationDecision?: Record<string, unknown> | null;
       fallbackSynthesis?: string | null;
-      completedAt?: string | null;
+      completedAt?: Instant | null;
       /**
        * R2: explicit next current_step_id. When provided, OVERWRITES
        * the column (including to NULL by passing the empty string for
@@ -261,7 +261,7 @@ export class WorkflowInstanceStore {
       bumpHopCount: opts.bumpHopCount ?? false,
       lastContinuationDecision: opts.lastContinuationDecision ?? null,
       fallbackSynthesis: opts.fallbackSynthesis ?? null,
-      completedAt: opts.completedAt == null ? null : parseInstant(opts.completedAt, "updateFrontier.completedAt"),
+      completedAt: opts.completedAt ?? null,
       currentStep: currentStepChange(opts.currentStepId),
       expectedVersion: opts.expectedVersion,
       resumeStamp: opts.resumeStamp,

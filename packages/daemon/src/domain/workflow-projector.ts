@@ -58,7 +58,7 @@ import { requiredLifecycleSteps } from "./lifecycle-obligations.js";
 import { shellQuote } from "./shell-quote.js";
 import type { QitemId } from "./qitem-id.js";
 import type { WorkspaceRepository } from "./workspace-repository.js";
-import { instantOf } from "./time-values.js";
+import { instantOf, type Instant } from "./time-values.js";
 
 const WORKFLOW_CONTEXT_SHORTCUT =
   "Context: this workflow packet is a shortcut, not the whole story; inspect additional project, mission, and receipt evidence before choosing an authored exit.";
@@ -722,7 +722,7 @@ export class WorkflowProjector {
       // (`waiting`) on the gate item until resolve/close continues it.
       // Non-routed exits keep today's ladder byte-identically.
       let nextStatus: WorkflowInstance["status"];
-      let completedAt: string | null = null;
+      let completedAt: Instant | null = null;
       if (routes) {
         nextStatus = gateCompile ? "waiting" : "active";
       } else if (effectiveExit === "waiting") {
