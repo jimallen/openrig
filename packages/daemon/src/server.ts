@@ -570,6 +570,15 @@ export function createApp(deps: CreateAppDeps): Hono {
   if (deps.rigRecords !== undefined && !deps.rigRecords.servesRepository(deps.rigRepo)) {
     throw new Error("createApp: rigRecords must share the same db handle");
   }
+  // workspaces-pocg.9.2: the seat routes match a guard row to an outbox row (held-messages, retire-held-message, status heldCount), so a guard and an outbox
+  // on different connections would answer "none held" and "no such message" over rows that exist (measured, U13a D2: held 0, retire 404 against 200). Asked of
+  // the guard's port, not read off a handle, so server.ts holds no new raw-db site. Optional like the other partial compositions: either one absent stays absent.
+  // Not covered, by construction: a guard attached to the adapter AFTER createApp returns (the check runs here, once), and a seatRoutes mounted on a Hono
+  // without createApp (several tests do; they never reach this check).
+  const deliveryGuard = deps.tmuxAdapter?.deliveryGuard;
+  if (deliveryGuard !== undefined && deps.outboxHandler !== undefined && !deliveryGuard.servesOutbox(deps.outboxHandler)) {
+    throw new Error("createApp: deliveryGuard and outboxHandler must share the same db handle");
+  }
   if (deps.rigRepo.db !== deps.sessionReconciler.db) {
     throw new Error("createApp: sessionReconciler must share the same db handle");
   }

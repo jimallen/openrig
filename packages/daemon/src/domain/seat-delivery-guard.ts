@@ -52,6 +52,13 @@ export class SeatDeliveryGuard {
     private readonly resolve: (target: string) => GuardTarget | null,
   ) {}
 
+  /**
+   * workspaces-pocg.9.2: whether `outbox` records on the connection this guard holds. A held message is a guard row (this connection) and an outbox
+   * row (the outbox's), so the seat routes that match one to the other read and retire nothing when the two sit on different connections.
+   * TRANSITIONAL, like OutboxCustody.sharesConnectionWith, which it asks: it goes when the guard and the outbox share one persistence port.
+   */
+  servesOutbox(outbox: { sharesConnectionWith(handle: object): boolean }): boolean { return outbox.sharesConnectionWith(this.db); }
+
   /** Startup-only, before exposing routes or starting writers. A stopped operation cannot
    * retain an in-memory lease. Persisted desired protection applies at the new boundary. */
   recoverActivation(): void {
