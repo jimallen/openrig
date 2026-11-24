@@ -43,6 +43,15 @@ describe("SEAT-INV-2: the binding names the current session, never a closed one"
     expect(seatViolations(seat([s(1, "detached"), s(2, "running")], "name-2@r1"))).toEqual([]);
     expect(seatViolations(seat([s(1, "running"), s(2, "detached")], "name-1@r1"))).toEqual([]);
   });
+  it("is reported when the binding names a LIVE session that is not the current one (two live rows: the newest is current), and not when it names the current one", () => {
+    const twoLive = (bound: string) => seat([s(1, "running"), s(2, "idle")], bound);
+    expect(seatViolations(twoLive("name-1@r1")).map((v) => v.invariant)).toContain("SEAT-INV-2");
+    expect(seatViolations(twoLive("name-2@r1")).map((v) => v.invariant)).not.toContain("SEAT-INV-2");
+    const base = seat([s(1, "running"), s(2, "idle")]);
+    const bind = (name: string) => planBinding(base, { tmuxSession: name, tmuxWindow: null, tmuxPane: null }).kind;
+    expect(bind("name-1@r1"), "live but not current").toBe("refused");
+    expect(bind("name-2@r1")).toBe("bind");
+  });
   it("planBinding refuses a binding onto a closed or a non-current name and accepts one onto the current or an unknown name", () => {
     const base = seat([s(1, "exited"), s(2, "detached"), s(3, "running")]);
     const bind = (name: string | null) => planBinding(base, { tmuxSession: name, tmuxWindow: null, tmuxPane: null }).kind;

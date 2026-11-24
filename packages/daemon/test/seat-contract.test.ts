@@ -208,6 +208,14 @@ describe.each([["in-memory fake", fakeHarness, true], ["SQLite read ACL", sqlite
       expect(h.writer.bindTo(DEV, { tmuxSession: NAME, tmuxWindow: null, tmuxPane: null })).toEqual({ kind: "done" });
     });
 
+    it("SEAT-INV-2: a binding onto a LIVE session that is not the current occupant is refused (two live rows; the newest is current)", () => {
+      const first = sessionName("live-first@r1");
+      h.seed(seatOf(DEV, [session(1, "running", { sessionName: first }), session(2, "idle")]));
+      expect(h.writer.bindTo(DEV, { tmuxSession: first, tmuxWindow: null, tmuxPane: null }).kind).toBe("refused");
+      expect(h.reader.seat(DEV)!.binding).toBeNull();
+      expect(h.writer.bindTo(DEV, { tmuxSession: NAME, tmuxWindow: null, tmuxPane: null })).toEqual({ kind: "done" });
+    });
+
     it("SEAT-INV-2: a binding is written for a seat with none, merges with the stored one, and is refused when it names only a closed session", () => {
       const old = sessionName("old-name@r1");
       h.seed(seatOf(DEV, [session(1, "superseded", { sessionName: old }), session(2, "running")]));
@@ -251,6 +259,42 @@ describe("the SQLite read ACL reads a seat at one moment", () => {
       expect(fired).toBe(true);
       expect(seat.sessions.map((s) => s.sessionName)).toEqual(["old-session@r1"]);
       expect(new SqliteSeatReader(reading).seat(DEV)!.sessions.map((s) => s.sessionName)).toEqual(["new-session@r1"]);
+    } finally { reading.close(); writing.close(); for (const name of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, name)); fs.rmdirSync(dir); }
+  });
+});
+
+describe("the SQLite read ACL reads every seat of a rig at one moment", () => {
+  it("a commit by another connection after the rig's node list is read is not seen in any of its seats", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "seats-snapshot-"));
+    const file = path.join(dir, "seats.db");
+    const reading = createDb(file);
+    const writing = createDb(file);
+    try {
+      migrate(reading, migrationsForFullTestDb);
+      reading.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(RIG, "r1");
+      reading.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('N1', ?, 'dev.impl')").run(RIG);
+      reading.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('N2', ?, 'dev.qa')").run(RIG);
+      reading.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('S1', 'N1', 'old-impl@r1', 'running')").run();
+      reading.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('S2', 'N2', 'old-qa@r1', 'running')").run();
+      let fired = false;
+      // After the rig's node list is read, a second connection commits a rename of both sessions: a torn read would show the new names.
+      const realPrepare = reading.prepare.bind(reading);
+      vi.spyOn(reading, "prepare").mockImplementation((sql: string) => {
+        const statement = realPrepare(sql);
+        if (/FROM nodes WHERE rig_id = \? ORDER BY logical_id/.test(sql)) {
+          const realAll = statement.all.bind(statement);
+          vi.spyOn(statement, "all").mockImplementation((...args: unknown[]) => {
+            const rows = realAll(...args);
+            if (!fired) { fired = true; writing.prepare("UPDATE sessions SET session_name = session_name || '-renamed'").run(); }
+            return rows;
+          });
+        }
+        return statement;
+      });
+      const seats = new SqliteSeatReader(reading).seatsOfRig(RIG);
+      expect(fired).toBe(true);
+      expect(seats.flatMap((x) => x.sessions.map((y) => y.sessionName))).toEqual(["old-impl@r1", "old-qa@r1"]);
+      expect(new SqliteSeatReader(reading).seatsOfRig(RIG).flatMap((x) => x.sessions.map((y) => y.sessionName))).toEqual(["old-impl@r1-renamed", "old-qa@r1-renamed"]);
     } finally { reading.close(); writing.close(); for (const name of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, name)); fs.rmdirSync(dir); }
   });
 });
