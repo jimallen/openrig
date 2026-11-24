@@ -35,6 +35,18 @@ describe("RigDirectory over SQLite: resolveSeat", () => {
     expect(directory.resolveSeat(rig.id, "dev.nobody")).toBeNull();
   });
 
+  it("a node id wins over a logical id: where one seat's logical id is another seat's node id, the reference names the seat that HAS that node id (G1)", () => {
+    const { rigRepo, directory } = fresh();
+    const rig = rigRepo.createRig("d1b-rig");
+    const holder = seat(rigRepo, rig.id, "dev.alpha");
+    // A second seat whose LOGICAL id is the first seat's NODE id: the reference below matches both columns.
+    const lookalike = seat(rigRepo, rig.id, holder.id);
+    expect(lookalike.id).not.toBe(holder.id);
+    expect(directory.resolveSeat(rig.id, holder.id)?.node_id).toBe(holder.id);
+    expect(directory.resolveSeat(rig.id, holder.id)?.logical_id).toBe("dev.alpha");
+    expect(directory.resolveSeat(rig.id, lookalike.id)?.node_id).toBe(lookalike.id);
+  });
+
   it("never reaches another rig's seat, by id or by logical id", () => {
     const { rigRepo, directory } = fresh();
     const one = rigRepo.createRig("d2-one");
