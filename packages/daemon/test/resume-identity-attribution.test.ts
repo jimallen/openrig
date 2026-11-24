@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
+import type { NodeId } from "../src/domain/node-id.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -247,7 +248,7 @@ describe("a hook naming the launch in flight (the route's LaunchStanding view)",
   it("is held, not written; the registration that consumes the launch then writes it", async () => {
     const f = handedOver("codex", "codex_id", "parent-id", false);
     try {
-      const nodeId = (f.db.prepare("SELECT node_id AS n FROM sessions WHERE id = ?").get(f.successorId) as { n: string }).n as never;
+      const nodeId = (f.db.prepare("SELECT node_id AS n FROM sessions WHERE id = ?").get(f.successorId) as { n: string }).n as NodeId;
       const gen = f.appRegistry.reserveOccupantGeneration(nodeId)!;
       expect(gen).toBeTruthy();
       expect(await f.post("codex", "held-id", gen)).toEqual({ status: 200, tokenPersisted: false });

@@ -32,6 +32,8 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { provideSessionRecords } from "./helpers/activity-route-context.js";
 
 // #1077 maintainer review of 6266c2fa (pull/1080#issuecomment-6089024117): a recorded rotation
 // T1 -> T2 vouches only for the process whose first hook qualified it. After the rotation is
@@ -100,6 +102,7 @@ describe("a recorded Claude resume rotation after the qualifying process", () =>
       c.set("agentActivityStore" as never, activity);
       c.set("activityHookToken" as never, "fixture" as never);
       c.set("sessionRegistry" as never, sessionRegistry);
+      provideSessionRecords(c, new SqliteSessionRecords(db, sessionRegistry));
       c.set("eventBus" as never, eventBus);
       await next();
     });

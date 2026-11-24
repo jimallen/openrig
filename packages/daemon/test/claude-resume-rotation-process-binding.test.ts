@@ -27,6 +27,8 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { provideSessionRecords } from "./helpers/activity-route-context.js";
 
 const T1 = "00000000-0000-4000-8000-000000001080";
 const T2 = "00000000-0000-4000-8000-000000001081";
@@ -52,6 +54,7 @@ describe("resume launch marker binds the reporting process", () => {
         c.set("agentActivityStore" as never, activity as never);
         c.set("activityHookToken" as never, "fixture" as never);
         c.set("sessionRegistry" as never, registry as never);
+        provideSessionRecords(c, new SqliteSessionRecords(db, registry));
         c.set("eventBus" as never, eventBus as never);
         await next();
       });

@@ -24,6 +24,8 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { provideSessionRecords } from "./helpers/activity-route-context.js";
 
 const unreadable: NativeProcessLister = async () => { throw new ProcessTableUnavailableError("fixture", new Error("ps exited 1")); };
 const readableWithoutClaude: NativeProcessLister = async () => [
@@ -73,6 +75,7 @@ describe("o9o.72 B: a resume hook on an unreadable process table keeps the armed
       c.set("agentActivityStore" as never, new AgentActivityStore({ db, eventBus }));
       c.set("activityHookToken" as never, "fixture" as never);
       c.set("sessionRegistry" as never, registry);
+      provideSessionRecords(c, new SqliteSessionRecords(db, registry));
       c.set("eventBus" as never, eventBus);
       await next();
     });

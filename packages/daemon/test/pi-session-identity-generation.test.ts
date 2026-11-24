@@ -7,6 +7,8 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { EventBus } from "../src/domain/event-bus.js";
 import type { RigEvent } from "../src/domain/types.js";
 import { activityRoutes } from "../src/routes/activity.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { provideSessionRecords } from "./helpers/activity-route-context.js";
 
 // F1: real runner -> route -> registry with only in-memory persistence and
 // injected runner effects. The independent review first reproduced these four
@@ -44,6 +46,7 @@ function fixture() {
   app.use("*", async (c, next) => {
     c.set("agentActivityStore" as never, store as never);
     c.set("sessionRegistry" as never, registry as never);
+    provideSessionRecords(c, new SqliteSessionRecords(db, registry));
     c.set("eventBus" as never, eventBus as never);
     c.set("activityHookToken" as never, "fixture-token" as never);
     await next();
