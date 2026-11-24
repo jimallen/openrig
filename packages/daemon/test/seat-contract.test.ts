@@ -251,7 +251,7 @@ describe("the SQLite read ACL reads a seat at one moment", () => {
       expect(fired).toBe(true);
       expect(seat.sessions.map((s) => s.sessionName)).toEqual(["old-session@r1"]);
       expect(new SqliteSeatReader(reading).seat(DEV)!.sessions.map((s) => s.sessionName)).toEqual(["new-session@r1"]);
-    } finally { reading.close(); writing.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+    } finally { reading.close(); writing.close(); for (const name of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, name)); fs.rmdirSync(dir); }
   });
 });
 
