@@ -32,6 +32,9 @@ describe("hook policy: where the generation stands", () => {
     expect(decideResumeIdentity(facts({ armedLaunch: "T1" }), report({ runtime: "claude-code", type: "claude_id", claude })))
       .toEqual({ action: "write", type: "claude_id", token: "tok", launch: { consumeLaunch: true, rotation: null } });
   });
+  it("a runtime other than Claude never takes a launch plan, even when evidence rides along", () => {
+    expect(decideResumeIdentity(facts({ armedLaunch: "T1" }), report({ claude: { source: "resume", currentGeneration: true } }))).toEqual(WRITE);
+  });
   it("Claude WITHOUT evidence is the plain write (no launch plan)", () => {
     expect(decideResumeIdentity(facts({ armedLaunch: "T1" }), report({ runtime: "claude-code", type: "claude_id" })))
       .toEqual({ action: "write", type: "claude_id", token: "tok", launch: null });
