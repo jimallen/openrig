@@ -73,6 +73,8 @@ describe("resumeTokenOf and resumeTokenMatches", () => {
     expect(w.records.resumeTokenMatches("a2", "claude_id", "tok-1")).toBe(false);
     expect(w.records.resumeTokenMatches("a1", "  ", "tok-1")).toBe(false);
     expect(w.records.resumeTokenMatches("a1", "claude_id", "  ")).toBe(false);
+    put(w, "a2", { resume_type: "claude_id", resume_token: "  " }); // a row that stores a blank id is still not a match for a blank
+    expect(w.records.resumeTokenMatches("a2", "claude_id", "  ")).toBe(false);
   });
 
   it("parity: the registry answers alike", () => {
@@ -87,16 +89,16 @@ describe("resumeTokenHoldersElsewhere and isForkClaimingHeldToken", () => {
   const seedHolders = (w: World): void => {
     put(w, "a1", { resume_type: "claude_id", resume_token: "shared" });
     put(w, "a2", { resume_type: "claude_id", resume_token: "shared" }); // same node as a1: never counted for a1
-    put(w, "b1", { resume_type: "claude_id", resume_token: " shared " }); // other live node (trim matters)
+    put(w, "b1", { resume_type: "claude_id", resume_token: " shared ", session_name: "seat-z" }); // other live node (trim matters); its name sorts AFTER f1's, against row order
     put(w, "f1", { resume_type: "claude_id", resume_token: "shared" });
     put(w, "o1", { resume_type: "claude_id", resume_token: "shared" }); // archived rig: not counted
   };
 
   it("names the OTHER live seats that hold it, sorted, each once; the row's own node and an archived rig are not counted", () => {
     const w = world(); seedHolders(w);
-    expect(w.records.resumeTokenHoldersElsewhere("a1", "claude_id", "shared")).toEqual(["seat-b", "seat-f"]);
+    expect(w.records.resumeTokenHoldersElsewhere("a1", "claude_id", "shared")).toEqual(["seat-f", "seat-z"]);
     expect(w.records.resumeTokenHoldersElsewhere("b1", "claude_id", "shared")).toEqual(["seat-a", "seat-f"]);
-    expect(w.records.resumeTokenHoldersElsewhere("a1", "claude_id", "  shared  ")).toEqual(["seat-b", "seat-f"]);
+    expect(w.records.resumeTokenHoldersElsewhere("a1", "claude_id", "  shared  ")).toEqual(["seat-f", "seat-z"]);
     expect(w.records.resumeTokenHoldersElsewhere("a1", "codex_id", "shared")).toEqual([]);
     expect(w.records.resumeTokenHoldersElsewhere("a1", "claude_id", "nobody")).toEqual([]);
   });
@@ -115,6 +117,8 @@ describe("resumeTokenHoldersElsewhere and isForkClaimingHeldToken", () => {
     put(w, "a1", { resume_type: "claude_id", resume_token: "only-a" });
     expect(w.records.isForkClaimingHeldToken("f1", "claude_id", "only-a")).toBe(true);
     expect(w.records.isForkClaimingHeldToken("f1", "claude_id", "shared")).toBe(false);
+    put(w, "f1", { resume_type: "claude_id", resume_token: "own-only" }); // the forked row's own id is not another row's
+    expect(w.records.isForkClaimingHeldToken("f1", "claude_id", "own-only")).toBe(false);
   });
 
   it("parity: the registry answers alike", () => {
@@ -235,6 +239,8 @@ describe("launch arming: armedResumeLaunch, recordResumeLaunch, recordResumeLaun
     w.records.recordResumeLaunch("a1", "   ");
     expect(row(w, "a1").resume_launch_token).toBeNull();
     expect(w.records.armedResumeLaunch("no-such")).toBeNull();
+    put(w, "a2", { resume_launch_token: "  raw " });
+    expect(w.records.armedResumeLaunch("a2")).toBe("raw");
     expect(row(w, "b1").resume_launch_token).toBeNull();
   });
 
