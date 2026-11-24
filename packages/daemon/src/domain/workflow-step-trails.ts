@@ -1,6 +1,7 @@
 // workspaces-pocg.9 U9a: the persistence port of the workflow step trail (the append-only workflow_step_trails table). WorkflowStepTrailLog
 // (workflow-step-trail-log.ts) mints the entry; this port is what it asks of the store. It has no update and no delete: a trail is only ever appended.
 
+import type { QitemId } from "./qitem-id.js";
 import type { Instant, StoredTime } from "./time-values.js";
 import type { WorkflowStepTrailEntry } from "./workflow-types.js";
 
@@ -17,7 +18,7 @@ export interface WorkflowStepTrails {
   listInAppendOrder(instanceId: string): StoredStepTrail[];
   count(instanceId: string): number;
   /** Each closed packet and the step that closed it (a packet closed twice keeps the later entry the caller sees last). A store with no trail table answers empty. */
-  listPriorPacketSteps(instanceId: string): Array<{ priorQitemId: string; stepId: string }>;
+  listPriorPacketSteps(instanceId: string): Array<{ priorQitemId: QitemId; stepId: string }>;
   /** Transitional (deleted at U12d): is this store on the connection `handle`? The projector appends inside its own transaction on that connection. */
   sharesConnectionWith(handle: unknown): boolean;
 }

@@ -3,7 +3,7 @@
 // It stores and finds; every judgement (the named error for a refused write, which instance is the slice's primary) stays in the domain.
 import type Database from "better-sqlite3";
 import { RowColumnReader } from "../domain/unreadable-row.js";
-import type { QitemId } from "../domain/qitem-id.js";
+import { qitemId, type QitemId } from "../domain/qitem-id.js";
 import type {
   DamagePolicy,
   FailureResolution,
@@ -444,7 +444,8 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
 
 function rowToInstance(row: InstanceRow, damage: DamagePolicy): StoredWorkflowInstance {
   const columns = new RowColumnReader("workflow_instances", row.instance_id);
-  const currentFrontier = columns.json<QitemId[]>("current_frontier_json", row.current_frontier_json);
+  // A frontier is a list of ids. Valid JSON of any other shape is damage like unparseable text (verify-qa U9c-1 F1), read as an empty list: base's parseJsonStringList did the same.
+  const currentFrontier = columns.strings("current_frontier_json", row.current_frontier_json)?.map((id) => qitemId(id)) ?? null;
   const lastContinuationDecision = columns.json<Record<string, unknown>>("last_continuation_decision_json", row.last_continuation_decision_json);
   const lifecycleBinding = columns.json<Record<string, unknown>>("lifecycle_binding_json", row.lifecycle_binding_json);
   if (damage === "refuse") columns.refuseIfDamaged();

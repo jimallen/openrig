@@ -61,6 +61,27 @@ describe("U9c-1: the instance reads, on the full schema", () => {
     expect(port.findById("none", "mark")).toBeNull();
   });
 
+  it("a frontier that is valid JSON of the wrong shape is damage, read as an empty list and never as the wrong value (verify-qa U9c-1 F1)", () => {
+    for (const [name, text] of [["an object", "{}"], ["a string", "\"q-1\""], ["a number", "5"], ["a non-string element", "[\"q-1\", 5]"], ["a nested list", "[[\"q-1\"]]"]] as const) {
+      port.insert(instance("w", AT, bound("k-w"), { initialFrontier: ["q-1" as QitemId] }));
+      db.prepare("UPDATE workflow_instances SET current_frontier_json = ? WHERE instance_id = 'w'").run(text);
+      expect(() => port.findById("w"), name).toThrow(UnreadableRowError);
+      const marked = port.findById("w", "mark")!;
+      expect(marked.currentFrontier, name).toEqual([]);
+      expect(marked.unreadable, name).toEqual(["current_frontier_json"]);
+      // the call execution-view makes: the list is a list, so the view's .map cannot throw
+      const listed = port.listLifecycleBound().find((i) => i.instanceId === "w")!;
+      expect(Array.isArray(listed.currentFrontier), name).toBe(true);
+      expect(listed.currentFrontier.map((id) => id), name).toEqual([]);
+      db.prepare("DELETE FROM workflow_instances WHERE instance_id = 'w'").run();
+    }
+  });
+
+  it("a frontier of strings still reads as the list", () => {
+    port.insert(instance("ok", AT, null, { initialFrontier: ["q-1" as QitemId, "q-2" as QitemId] }));
+    expect(port.findById("ok")!.currentFrontier).toEqual(["q-1", "q-2"]);
+  });
+
   it("findRevisionReceipt finds the receipt by key and reads a damaged binding as holding none; findDamagedBindingNamingOperation names it (op-1 never matches op-10)", () => {
     port.insert(instance("good", AT, bound("k-good")));
     expect(port.findRevisionReceipt("op-1")).toEqual({ instanceId: "good", receiptJson: JSON.stringify({ operationKey: "op-1", note: "one" }) });

@@ -2,7 +2,7 @@
 // update and no delete method, so the domain boundary that keeps a trail append-only is also the adapter's.
 import type Database from "better-sqlite3";
 import { RowColumnReader } from "../domain/unreadable-row.js";
-import type { QitemId } from "../domain/qitem-id.js";
+import { qitemId, type QitemId } from "../domain/qitem-id.js";
 import { storedTimeOf } from "../domain/time-values.js";
 import type { NewStepTrail, StoredStepTrail, WorkflowStepTrails } from "../domain/workflow-step-trails.js";
 import type { WorkflowExitKind } from "../domain/workflow-types.js";
@@ -67,12 +67,12 @@ export class SqliteWorkflowStepTrails implements WorkflowStepTrails {
     return rows.map(rowToEntry);
   }
 
-  listPriorPacketSteps(instanceId: string): Array<{ priorQitemId: string; stepId: string }> {
+  listPriorPacketSteps(instanceId: string): Array<{ priorQitemId: QitemId; stepId: string }> {
     try {
       const rows = this.db
         .prepare(`SELECT step_id, prior_qitem_id FROM workflow_step_trails WHERE instance_id = ?`)
         .all(instanceId) as Array<{ step_id: string; prior_qitem_id: string }>;
-      return rows.map((row) => ({ priorQitemId: row.prior_qitem_id, stepId: row.step_id }));
+      return rows.map((row) => ({ priorQitemId: qitemId(row.prior_qitem_id), stepId: row.step_id }));
     } catch {
       // A store with no trail table (a harness without the migration) maps nothing: the story's events stay untagged.
       return [];
