@@ -21,6 +21,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const SEAT = "dev-worker@runner-attr";
 const RETIREE_GEN = "11111111-1111-4111-8111-111111111111";
@@ -163,8 +164,9 @@ for (const runtime of ["pi", "omp"] as const) {
         const files = sessionFiles();
         const f = handedOver(runtime, files.parent, false);
         const before = f.rows();
-        vi.spyOn(f.reg, "currentOccupantTenure").mockImplementation(() => { throw new Error("fixture: ledger unreadable"); });
+        const ledgerSpy = vi.spyOn(SqliteSessionRecords.prototype, "currentTenureOf").mockImplementation(() => { throw new Error("fixture: ledger unreadable"); });
         const res = await f.post(files.own, SUCCESSOR_GEN);
+        ledgerSpy.mockRestore();
         expect(res).toEqual({ status: 503, body: { ok: false, code: "generation_resolver_error", tokenPersisted: false, error: `${label} session identity ignored: occupant generation is unavailable.` } });
         expect(f.rows()).toEqual(before);
       });

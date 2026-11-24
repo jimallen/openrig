@@ -16,7 +16,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
-import { provideSessionRecords } from "./helpers/activity-route-context.js";
+import { sessionRecordsContext } from "./helpers/activity-route-context.js";
 
 describe("pda_agent resume tokens", () => {
   it("pda has a resume type, and its token is validated by L0's loopback and agent-name rules", () => {
@@ -55,14 +55,14 @@ describe("the activity hook route never sets a pda seat's resume token", () => {
     };
     const store = { resolveSession: () => ({ sessionId: "sid", rigId: "r", nodeId: "n", sessionName: "seat@rig", runtime: seatRuntime }) };
     const hono = new Hono();
+    hono.use("*", sessionRecordsContext({ ...UNAVAILABLE_SESSION_RECORDS, currentTenureOf: () => null, isForkClaimingHeldToken: () => false,
+        writeResumeToken: (sessionId, type, token) => ({ written: updateResumeToken(sessionId, type, token, "hook") as true }),
+        recordHookSessionIdentity: () => true }));
     hono.use("*", async (c, next) => {
       c.set("agentActivityStore" as never, store as never);
       c.set("activityHookToken" as never, "hook-token" as never);
       c.set("sessionRegistry" as never, sessionRegistry as never);
       // U12c-4b: the route decides through the Session port; this fake writes as a current-generation hook would, through the same mock.
-      provideSessionRecords(c, { ...UNAVAILABLE_SESSION_RECORDS, currentTenureOf: () => null, isForkClaimingHeldToken: () => false,
-        writeResumeToken: (sessionId, type, token) => ({ written: updateResumeToken(sessionId, type, token, "hook") as true }),
-        recordHookSessionIdentity: () => true });
       c.set("eventBus" as never, { emit: vi.fn() } as never);
       await next();
     });

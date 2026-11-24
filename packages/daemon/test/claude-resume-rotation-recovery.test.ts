@@ -33,7 +33,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
-import { provideSessionRecords } from "./helpers/activity-route-context.js";
+import { sessionRecordsContext } from "./helpers/activity-route-context.js";
 
 // #1077 through a real down/up: teardown, NodeLauncher, RestoreOrchestrator, the Claude adapter and
 // the HTTP hook and clear-attention routes, with native observations as fixtures. Claude's
@@ -90,13 +90,13 @@ describe("managed Claude full down/up", () => {
       const rotated = scenario === "legacy-keep" ? token : "00000000-0000-4000-8000-000000001077";
       const activity = new AgentActivityStore({ db, eventBus });
       const hooks = new Hono();
+      hooks.use("*", sessionRecordsContext(new SqliteSessionRecords(db, sessionRegistry)));
       hooks.use("*", async (c, next) => {
         c.set("tmuxAdapter" as never, tmux as never);
         c.set("listProcesses" as never, hookProcesses as never);
         c.set("agentActivityStore" as never, activity as never);
         c.set("activityHookToken" as never, "fixture" as never);
         c.set("sessionRegistry" as never, sessionRegistry as never);
-        provideSessionRecords(c, new SqliteSessionRecords(db, sessionRegistry));
         c.set("eventBus" as never, eventBus as never);
         await next();
       });
