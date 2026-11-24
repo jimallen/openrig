@@ -23,6 +23,8 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
+// The list only falls, except where a unit only reclassifies existing fields (no new bare-string field): that exception needs a CoS ruling, named by date.
+// 2026-11-24 (CoS ruling on pocg.17): six outbox and seat-messaging fields became port types when OutboxHandler and MessageStore moved to adapters; their declarations are unchanged.
 const PENDING_OWNER = "workspaces-pocg.15";
 const PENDING: readonly string[] = [
   "agent-activity-store.ts#OpenToolCall.startedAt",
@@ -42,6 +44,9 @@ const PENDING: readonly string[] = [
   "mission-control/mission-control-write-contract.ts#ClosureApplied.evaluatedAt",
   "mission-control/mission-control-write-contract.ts#ResolutionApplied.evaluatedAt",
   "openrouter-charge.ts#PiProviderCharge.generationCreatedAt",
+  "outbox-handler.ts#OutboxEntry.deliveredAt", // base debt, made a port type by pocg.17 (adapter move); converted by workspaces-pocg.15.1
+  "outbox-handler.ts#OutboxEntry.nativeWrittenAt", // base debt, made a port type by pocg.17 (adapter move); converted by workspaces-pocg.15.1
+  "outbox-handler.ts#OutboxEntry.retiredAt", // base debt, made a port type by pocg.17 (adapter move); converted by workspaces-pocg.15.1
   "pda-usage-ledger.ts#PdaUsageEntry.entryTimestamp",
   "pi-usage-facts.ts#PiUsageFact.entryTimestamp",
   "pi-usage-ledger.ts#PiUsageEntry.entryTimestamp",
@@ -54,6 +59,9 @@ const PENDING: readonly string[] = [
   "rig-event-log.ts#StoredEvent.createdAt",
   "rig-mode/rig-mode-types.ts#OperatorContextModeBinding.setAt",
   "runner-vocabulary.ts#PdaUsageFact.entryTimestamp",
+  "seat-messaging/message-store.ts#OpenSeatSummary.oldestAcceptedAt", // base debt, made a port type by pocg.17 (adapter move); converted by workspaces-pocg.15.1
+  "seat-messaging/message-store.ts#StoredMessage.acceptedAt", // base debt, made a port type by pocg.17 (adapter move); converted by workspaces-pocg.15.1
+  "seat-messaging/ports.ts#GateRecord.recordedAt", // base debt, made a port type by pocg.17 (adapter move); converted by workspaces-pocg.15.1
   "seat-messaging/queued-messages.ts#QueuedRow.nextAttemptAt",
   "seat-messaging/queued-messages.ts#QueuedRow.recordedAt",
   "seat-question-policy.ts#SeatQuestionRow.askedAt",
