@@ -58,6 +58,7 @@ import { requiredLifecycleSteps } from "./lifecycle-obligations.js";
 import { shellQuote } from "./shell-quote.js";
 import type { QitemId } from "./qitem-id.js";
 import type { WorkspaceRepository } from "./workspace-repository.js";
+import { instantOf } from "./time-values.js";
 
 const WORKFLOW_CONTEXT_SHORTCUT =
   "Context: this workflow packet is a shortcut, not the whole story; inspect additional project, mission, and receipt evidence before choosing an authored exit.";
@@ -455,7 +456,7 @@ export class WorkflowProjector {
       };
     }
 
-    const evaluatedAt = this.now().toISOString();
+    const evaluatedAt = instantOf(this.now());
 
     // OPR.0.4.6.FAC1: the bound-rig resolution context — LAZY (building
     // it reads nothing; the snapshot materializes only if tier-3 role
@@ -1071,7 +1072,7 @@ export class WorkflowProjector {
     if (maxHopsTripped) nextSteps = [];
     const isFailureOccurrence = effectiveExit === "failed" && (!mappedTarget || maxHopsTripped);
 
-    const evaluatedAt = this.now().toISOString();
+    const evaluatedAt = instantOf(this.now());
     const emitted: PersistedEvent[] = [];
     let exceptionWake: ReturnType<WorkflowProjector["admitFailureException"]> | null = null;
     const createdPackets: Array<{ qitemId: QitemId; step: WorkflowStepSpec; owner: string; nudge: boolean | undefined; blocked: boolean }> = [];

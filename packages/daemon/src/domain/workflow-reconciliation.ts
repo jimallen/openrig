@@ -38,11 +38,11 @@ const caches = new WeakMap<Database.Database, Map<string, { signature: string; r
 
 /** One derived comparison for CLI/TUI. Unchanged reads stat bound inputs,
  * not recompile every proof/manifest; replacement, deletion and revision invalidate it. */
-export function inspectGraph(db: Database.Database, instanceId: string, specCache: WorkflowSpecCache): GraphReconciliation {
-  return proposal(db, specCache, new WorkflowInstanceStore(db).getByIdOrThrow(instanceId)).view;
+export function inspectGraph(db: Database.Database, store: WorkflowInstanceStore, instanceId: string, specCache: WorkflowSpecCache): GraphReconciliation {
+  return proposal(db, store, specCache, store.getByIdOrThrow(instanceId)).view;
 }
 
-function proposal(db: Database.Database, specCache: WorkflowSpecCache, instance: WorkflowInstance, fresh = false): ReturnType<typeof compare> {
+function proposal(db: Database.Database, store: WorkflowInstanceStore, specCache: WorkflowSpecCache, instance: WorkflowInstance, fresh = false): ReturnType<typeof compare> {
   let cache = caches.get(db);
   if (!cache) { cache = new Map(); caches.set(db, cache); }
   const old = cache.get(instance.instanceId);
@@ -54,12 +54,12 @@ function proposal(db: Database.Database, specCache: WorkflowSpecCache, instance:
       } catch { return [path, "unavailable"]; }
     })]);
   if (!fresh && old?.result.view.status !== "unavailable" && old?.signature === signatureFor(old?.result.compilation?.sources)) return old.result;
-  const result = compare(db, specCache, instance);
+  const result = compare(db, store, specCache, instance);
   cache.set(instance.instanceId, { signature: signatureFor(result.compilation?.sources), result });
   return result;
 }
 
-function compare(db: Database.Database, specCache: WorkflowSpecCache, instance: WorkflowInstance): { view: GraphReconciliation; compilation?: LifecycleCompilation } {
+function compare(db: Database.Database, store: WorkflowInstanceStore, specCache: WorkflowSpecCache, instance: WorkflowInstance): { view: GraphReconciliation; compilation?: LifecycleCompilation } {
   const binding = instance.lifecycleBinding;
   const oldSpec = specCache.getByNameVersion(instance.workflowName, instance.workflowVersion)?.spec;
   const mode = String((binding?.graphSource as { mode?: string } | undefined)?.mode ?? "unbound");
@@ -114,7 +114,6 @@ function compare(db: Database.Database, specCache: WorkflowSpecCache, instance: 
   const completed = new Set((db.prepare(
     "SELECT step_id FROM workflow_step_trails WHERE instance_id = ? AND closure_reason IN ('done', 'handoff')",
   ).all(instance.instanceId) as Array<{ step_id: string }>).map(row => row.step_id));
-  const store = new WorkflowInstanceStore(db);
   const live = store.listFrontierBindings(instance.instanceId);
   const protectedIds = new Set([...completed, ...live.map(row => row.stepId), ...store.listFailureOccurrences(instance.instanceId).map(row => row.stepId)]);
   if (live.length !== instance.currentFrontier.length) view.reasons.push("Current frontier has missing or ambiguous step bindings; resolve custody before revision.");
@@ -170,8 +169,7 @@ function compare(db: Database.Database, specCache: WorkflowSpecCache, instance: 
 
 /** Native effect readback survives lost responses and later authored changes.
  * Receipts live in the existing instance binding; prior specs/step/queue history remain. */
-export function recoverGraphOperation(db: Database.Database, key: string): { kind: string; receipt: Record<string, unknown>; instance: WorkflowInstance } | null {
-  const store = new WorkflowInstanceStore(db);
+export function recoverGraphOperation(db: Database.Database, store: WorkflowInstanceStore, key: string): { kind: string; receipt: Record<string, unknown>; instance: WorkflowInstance } | null {
   const created = store.getByLifecycleOperationKey(key);
   if (created) return { kind: "instantiate", instance: created, receipt: {
     operationKey: key, instanceId: created.instanceId, entryQitemId: created.lifecycleBinding?.entryQitemId,
@@ -192,13 +190,13 @@ export function recoverGraphOperation(db: Database.Database, key: string): { kin
   return null;
 }
 
-export function reviseGraph(db: Database.Database, bus: EventBus, input: {
+export function reviseGraph(db: Database.Database, bus: EventBus, store: WorkflowInstanceStore, input: {
   instanceId: string; operationKey: string; expectedVersion: number; expectedDigest: string; actorSession: string; reason: string;
 }, specCache: WorkflowSpecCache) {
   const fail = (message: string, details?: Record<string, unknown>): never => { throw new WorkflowInstanceError("lifecycle_revision_conflict", message, details); };
   if (typeof input.operationKey !== "string" || !input.operationKey.trim() || typeof input.actorSession !== "string" || !input.actorSession.trim() || typeof input.reason !== "string" || !input.reason.trim() || !Number.isSafeInteger(input.expectedVersion) || typeof input.expectedDigest !== "string" || !input.expectedDigest)
     fail("Revision needs the inspected version/digest, stable operation key, actor and decision. Run rig workflow revise <instance>.");
-  const prior = recoverGraphOperation(db, input.operationKey);
+  const prior = recoverGraphOperation(db, store, input.operationKey);
   if (prior) {
     if (prior.kind !== "revision" || prior.instance.instanceId !== input.instanceId ||
         prior.receipt.expectedVersion !== input.expectedVersion || prior.receipt.compiledInputDigest !== input.expectedDigest ||
@@ -208,10 +206,10 @@ export function reviseGraph(db: Database.Database, bus: EventBus, input: {
   }
   let receipt!: Record<string, unknown>;
   bus.withNotifyEnvelope(register => {
-    if (recoverGraphOperation(db, input.operationKey)) fail("Operation committed concurrently; recover its exact key before another attempt.");
-    const store = new WorkflowInstanceStore(db), instance = store.getByIdOrThrow(input.instanceId);
+    if (recoverGraphOperation(db, store, input.operationKey)) fail("Operation committed concurrently; recover its exact key before another attempt.");
+    const instance = store.getByIdOrThrow(input.instanceId);
     if (instance.version !== input.expectedVersion) fail("The instance progressed since inspection. Inspect again before choosing a revision.", { expectedVersion: input.expectedVersion, actualVersion: instance.version });
-    const { view, compilation } = proposal(db, specCache, instance, true);
+    const { view, compilation } = proposal(db, store, specCache, instance, true);
     if (view.proposedDigest !== input.expectedDigest) fail("Authored input changed since inspection. Inspect the new proposal before applying it.", { expectedDigest: input.expectedDigest, actualDigest: view.proposedDigest });
     if (!view.compatible || view.adopted || !compilation?.workflowSpec) fail("Revision refused; existing work is preserved.", { reconciliation: view });
     const binding = instance.lifecycleBinding!;
@@ -229,5 +227,5 @@ export function reviseGraph(db: Database.Database, bus: EventBus, input: {
     });
     register(bus.persistWithinTransaction({ type: "workflow.revised", instanceId: instance.instanceId, workflowName: instance.workflowName, operationKey: input.operationKey, compiledInputDigest: compilation!.compiledInputDigest, revisedBy: input.actorSession }));
   });
-  return { kind: "revision", receipt, instance: new WorkflowInstanceStore(db).getByIdOrThrow(input.instanceId), replayed: false };
+  return { kind: "revision", receipt, instance: store.getByIdOrThrow(input.instanceId), replayed: false };
 }

@@ -24,6 +24,7 @@ import { workflowSpecsSchema } from "../src/db/migrations/033_workflow_specs.js"
 import { workflowInstancesSchema } from "../src/db/migrations/034_workflow_instances.js";
 import { workflowStepTrailsSchema } from "../src/db/migrations/035_workflow_step_trails.js";
 import { findSliceWorkflowBinding } from "../src/domain/workflow/slice-workflow-binding.js";
+import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 
 function insertInstance(db: Database.Database, opts: {
   instanceId: string;
@@ -112,19 +113,19 @@ describe("PL-slice-story-view-v1 findSliceWorkflowBinding", () => {
   afterEach(() => db.close());
 
   it("returns no binding for empty qitem set", () => {
-    expect(findSliceWorkflowBinding(db, [])).toEqual({ primary: null, additionalInstanceIds: [] });
+    expect(findSliceWorkflowBinding(new SqliteWorkflowInstances(db), [])).toEqual({ primary: null, additionalInstanceIds: [] });
   });
 
   it("returns no binding when no instance touches the slice qitems", () => {
     insertInstance(db, { instanceId: "inst-other", currentFrontier: ["q-other"] });
     insertTrail(db, { trailId: "t1", instanceId: "inst-other", stepId: "discovery", stepRole: "discovery-router", priorQitemId: "q-other" });
-    expect(findSliceWorkflowBinding(db, ["q-slice-1", "q-slice-2"])).toEqual({ primary: null, additionalInstanceIds: [] });
+    expect(findSliceWorkflowBinding(new SqliteWorkflowInstances(db), ["q-slice-1", "q-slice-2"])).toEqual({ primary: null, additionalInstanceIds: [] });
   });
 
   it("trail signal: binds when prior_qitem_id is in slice qitems", () => {
     insertInstance(db, { instanceId: "inst-1", currentFrontier: [], currentStepId: "qa", hopCount: 4, status: "active" });
     insertTrail(db, { trailId: "t1", instanceId: "inst-1", stepId: "discovery", stepRole: "discovery-router", priorQitemId: "q-slice-1" });
-    const result = findSliceWorkflowBinding(db, ["q-slice-1"]);
+    const result = findSliceWorkflowBinding(new SqliteWorkflowInstances(db), ["q-slice-1"]);
     expect(result.primary?.instanceId).toBe("inst-1");
     expect(result.primary?.workflowName).toBe("conveyor");
     expect(result.primary?.currentStepId).toBe("qa");
@@ -135,13 +136,13 @@ describe("PL-slice-story-view-v1 findSliceWorkflowBinding", () => {
   it("trail signal: binds when next_qitem_id is in slice qitems", () => {
     insertInstance(db, { instanceId: "inst-2", currentFrontier: [] });
     insertTrail(db, { trailId: "t2", instanceId: "inst-2", stepId: "delivery", stepRole: "delivery-driver", priorQitemId: "q-prior", nextQitemId: "q-slice-1" });
-    const result = findSliceWorkflowBinding(db, ["q-slice-1"]);
+    const result = findSliceWorkflowBinding(new SqliteWorkflowInstances(db), ["q-slice-1"]);
     expect(result.primary?.instanceId).toBe("inst-2");
   });
 
   it("live frontier signal: binds when current_frontier_json contains a slice qitem", () => {
     insertInstance(db, { instanceId: "inst-live", currentFrontier: ["q-slice-active"], currentStepId: "delivery", status: "active" });
-    const result = findSliceWorkflowBinding(db, ["q-slice-active"]);
+    const result = findSliceWorkflowBinding(new SqliteWorkflowInstances(db), ["q-slice-active"]);
     expect(result.primary?.instanceId).toBe("inst-live");
     expect(result.primary?.currentFrontier).toEqual(["q-slice-active"]);
     expect(result.primary?.status).toBe("active");
@@ -154,7 +155,7 @@ describe("PL-slice-story-view-v1 findSliceWorkflowBinding", () => {
     insertTrail(db, { trailId: "t-old", instanceId: "inst-old", stepId: "x", stepRole: "r", priorQitemId: "q-1" });
     insertTrail(db, { trailId: "t-mid", instanceId: "inst-mid", stepId: "x", stepRole: "r", priorQitemId: "q-1" });
     insertTrail(db, { trailId: "t-new", instanceId: "inst-new", stepId: "x", stepRole: "r", priorQitemId: "q-1" });
-    const result = findSliceWorkflowBinding(db, ["q-1"]);
+    const result = findSliceWorkflowBinding(new SqliteWorkflowInstances(db), ["q-1"]);
     expect(result.primary?.instanceId).toBe("inst-new");
     expect(result.additionalInstanceIds.sort()).toEqual(["inst-mid", "inst-old"]);
   });
@@ -162,7 +163,7 @@ describe("PL-slice-story-view-v1 findSliceWorkflowBinding", () => {
   it("terminal instance with empty frontier still binds via trail history", () => {
     insertInstance(db, { instanceId: "inst-done", status: "completed", currentFrontier: [], currentStepId: null });
     insertTrail(db, { trailId: "t-done", instanceId: "inst-done", stepId: "qa", stepRole: "qa-tester", priorQitemId: "q-final", closureReason: "done" });
-    const result = findSliceWorkflowBinding(db, ["q-final"]);
+    const result = findSliceWorkflowBinding(new SqliteWorkflowInstances(db), ["q-final"]);
     expect(result.primary?.instanceId).toBe("inst-done");
     expect(result.primary?.status).toBe("completed");
     expect(result.primary?.currentStepId).toBeNull();
@@ -175,7 +176,7 @@ describe("PL-slice-story-view-v1 findSliceWorkflowBinding", () => {
        VALUES ('inst-bad', 'x', '1', 'c@r', '2026-05-04T00:00:00.000Z', 'active', 'not-valid-json')`
     ).run();
     insertTrail(db, { trailId: "t-bad", instanceId: "inst-bad", stepId: "x", stepRole: "r", priorQitemId: "q-1" });
-    const result = findSliceWorkflowBinding(db, ["q-1"]);
+    const result = findSliceWorkflowBinding(new SqliteWorkflowInstances(db), ["q-1"]);
     expect(result.primary?.currentFrontier).toEqual([]);
   });
 
@@ -183,7 +184,7 @@ describe("PL-slice-story-view-v1 findSliceWorkflowBinding", () => {
     // Single instance reachable via BOTH signals — should not appear twice.
     insertInstance(db, { instanceId: "inst-both", currentFrontier: ["q-1"] });
     insertTrail(db, { trailId: "t-both", instanceId: "inst-both", stepId: "x", stepRole: "r", priorQitemId: "q-1" });
-    const result = findSliceWorkflowBinding(db, ["q-1"]);
+    const result = findSliceWorkflowBinding(new SqliteWorkflowInstances(db), ["q-1"]);
     expect(result.primary?.instanceId).toBe("inst-both");
     expect(result.additionalInstanceIds).toEqual([]);
   });

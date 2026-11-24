@@ -18,6 +18,7 @@ import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { workflowStores } from "./helpers/workflow-stores.js";
 
 const boundary = `
 lifecycle:
@@ -54,7 +55,7 @@ describe("authored mission boundary with event-first wait", () => {
     jobs = new WatchdogJobsRepository(db);
     queue.attachWatchdogJobsRepository(jobs);
     stopEvents = queue.startWaitReminders();
-    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, watchdogJobsRepo: jobs });
+    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, watchdogJobsRepo: jobs });
     scheduler = new WatchdogScheduler({ jobsRepo: jobs, policyEngine: new WatchdogPolicyEngine({
       jobsRepo: jobs, historyLog: new WatchdogHistoryLog(db), eventBus: bus,
       deliver: async ({ message }) => { delivered.push(message); return { status: "ok" }; },

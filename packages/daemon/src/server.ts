@@ -307,6 +307,9 @@ export interface AppDeps {
   workflowSpecCache?: import("./domain/workflow-spec-cache.js").WorkflowSpecCache;
   /** The stored workflow specs the spec library lists and reviews (the same store the spec cache reads). */
   workflowSpecs?: import("./domain/workflow-specs.js").WorkflowSpecs;
+  /** workspaces-pocg.9 U9a: the workflow instance and step trail stores (the one pair startup built for the runtime). */
+  workflowInstances?: import("./domain/workflow-instances.js").WorkflowInstances;
+  workflowStepTrails?: import("./domain/workflow-step-trails.js").WorkflowStepTrails;
   missionControlReadLayer?: import("./domain/mission-control/mission-control-read-layer.js").MissionControlReadLayer;
   missionControlWriteContract?: import("./domain/mission-control/mission-control-write-contract.js").MissionControlWriteContract;
   missionControlActionLog?: import("./domain/mission-control/mission-control-action-log.js").MissionControlActionLog;
@@ -669,6 +672,8 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("workflowsFolderDir" as never, deps.workflowsFolderDir);
     c.set("workflowSpecCache" as never, deps.workflowSpecCache);
     c.set("workflowSpecs" as never, deps.workflowSpecs);
+    c.set("workflowInstances" as never, deps.workflowInstances);
+    c.set("workflowStepTrails" as never, deps.workflowStepTrails);
     c.set("missionControlReadLayer" as never, deps.missionControlReadLayer);
     c.set("missionControlWriteContract" as never, deps.missionControlWriteContract);
     c.set("missionControlActionLog" as never, deps.missionControlActionLog);

@@ -20,6 +20,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 let root: string, app: Hono, db: ReturnType<typeof createDb>;
 function file(name: string, text: string) { fs.mkdirSync(path.dirname(name), { recursive: true }); fs.writeFileSync(name, text); }
 function source(text: string) { return `---\nid: same-id\nstatus: active\n---\n# Same name\n\n## Intent\n\n${text}\n`; }
@@ -36,9 +37,9 @@ beforeEach(() => {
   for (const id of ["a", "b", "unscoped"]) db.prepare("INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,priority,tier,tags,body) VALUES(?,?,?,?,?,'in-progress','normal','light',?,?)")
     .run(`qitem-${id}`, "2026-09-10T00:00:00Z", "2026-09-10T00:00:00Z", "root@test", `${id}@test`, JSON.stringify(["mission:release-x", "slice:same-id", ...(id === "unscoped" ? [] : [`project:${id}`])]), `${id} work`);
   const projector = new ViewProjector(db, new EventBus(db, new SqliteRigEventLog(db)));
-  projector.setExecutionDeps({ repository: createNodeWorkspaceRepository(), db, specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => path.join(root, "b/missions") });
+  projector.setExecutionDeps({ repository: createNodeWorkspaceRepository(), db, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => path.join(root, "b/missions") });
   const indexer = new SliceIndexer({ db, slicesRoot: path.join(root, "b/missions"), dogfoodEvidenceRoot: null });
-  const detail = new SliceDetailProjector({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
+  const detail = new SliceDetailProjector({ db, workflowInstances: new SqliteWorkflowInstances(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
   app = new Hono();
   app.use("*", async(c, next) => {
     c.set("settingsStore" as never, { resolveOne: (key: string) => ({ value: key === "workspace.root" ? root : path.join(root, "workspace.yaml") }) });

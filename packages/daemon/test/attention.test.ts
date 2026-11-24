@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { instantOf } from "../src/domain/time-values.js";
 import { Hono } from "hono";
 import { mkdirSync, writeFileSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,12 +14,11 @@ import { HealthProjectionService, type HealthDetectorObservation, type HealthObs
 import { readSliceReadiness, recordJudgment } from "../src/domain/proof/judgments.js";
 import { attentionRoutes } from "../src/routes/attention.js";
 import type { AttentionRead } from "../src/attention-surface.js";
-import { WorkflowInstanceStore } from "../src/domain/workflow-instance-store.js";
-import { WorkflowStepTrailLog } from "../src/domain/workflow-step-trail-log.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { instanceStoreOf, provideWorkflowStores, trailLogOf } from "./helpers/workflow-stores.js";
 
 function fixture(extraHealth: (health: HealthDetectorObservation) => HealthObservationSource[] = () => []) {
   const root = mkTemp(join(tmpdir(), "attention-test-"));
@@ -42,6 +42,7 @@ function fixture(extraHealth: (health: HealthDetectorObservation) => HealthObser
   const app = new Hono();
   app.use("*", async (c, next) => {
     c.set("queueRepo" as never, queue as never);
+    provideWorkflowStores(c, queue.db);
     c.set("healthProjection" as never, service as never);
     c.set("settingsStore" as never, { resolveOne: (key: string) => ({ value: key === "workspace.root" ? root : join(root, "workspace.yaml") }) } as never);
     await next();
@@ -127,11 +128,11 @@ it("maps attributed mission outcomes to their exact bound project and keeps curr
   const f = fixture();
   try {
     const p = realpathSync(join(f.root, "a"));
-    const instances = new WorkflowInstanceStore(f.db);
+    const instances = instanceStoreOf(f.db);
     const instance = instances.create({ workflowName: "mission-release", workflowVersion: "1", createdBySession: "judge@fixture", lifecycle: { operationKey: "fixture", compiledInputDigest: "fixture", binding: { identity: { project: "a", mission: "release" }, sources: [{ kind: "project", path: join(p, "project.yaml") }, { kind: "mission", path: join(p, "missions/release/mission.yaml") }] } } });
     f.row("judgment", "judge@fixture", "done");
-    const trail = new WorkflowStepTrailLog(f.db);
-    trail.record({ instanceId: instance.instanceId, stepId: "accept-outcome", stepRole: "judge", closureReason: "done", closedAt: new Date().toISOString(), actorSession: "judge@fixture", priorQitemId: mintQitemId("judgment"), closureEvidence: { summary: "Edition accepted" } });
+    const trail = trailLogOf(f.db);
+    trail.record({ instanceId: instance.instanceId, stepId: "accept-outcome", stepRole: "judge", closureReason: "done", closedAt: instantOf(new Date()), actorSession: "judge@fixture", priorQitemId: mintQitemId("judgment"), closureEvidence: { summary: "Edition accepted" } });
     const id = `workflow:${instance.instanceId}`;
     const first = await f.read(id);
     expect(first.detail?.item).toMatchObject({ project: { id: "a", root: p }, kind: "update" });

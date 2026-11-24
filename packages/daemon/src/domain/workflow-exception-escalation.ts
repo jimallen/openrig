@@ -31,6 +31,7 @@ import {
 import type { ExceptionRoute } from "./workflow-exception-router.js";
 import { workflowHumanDestination, type WorkflowHumanDestination } from "./workflow-human-destination.js";
 import type { QitemId } from "./qitem-id.js";
+import type { WorkflowInstances } from "./workflow-instances.js";
 
 export interface EnsureStuckExceptionInput {
   workflowName: string;
@@ -52,6 +53,8 @@ export type EnsureStuckExceptionItem = (
 
 export interface StuckExceptionDeps {
   db: Database.Database;
+  /** workspaces-pocg.9 U9a: asked the stuck instance's bound rig. (`db` stays for the queue's own recovery lookups, which belong to the queue unit.) */
+  workflowInstances: WorkflowInstances;
   queueRepo: QueueRepository;
   /** The maturity-dial resolution for a cached spec (runtime-owned —
    *  spec lookup + the shipped role resolution live there). null =
@@ -125,10 +128,7 @@ export function makeEnsureStuckExceptionItem(deps: StuckExceptionDeps): EnsureSt
     let detectionBoundRig: string | null = null;
     const stuckInstanceId = exception.deadlineEvidence?.instanceId;
     if (stuckInstanceId) {
-      const row = deps.db
-        .prepare(`SELECT bound_rig FROM workflow_instances WHERE instance_id = ?`)
-        .get(stuckInstanceId) as { bound_rig: string | null } | undefined;
-      detectionBoundRig = row?.bound_rig ?? null;
+      detectionBoundRig = deps.workflowInstances.findBoundRig(stuckInstanceId);
     }
     const route =
       deps.resolveRoute(input.workflowName, input.workflowVersion, "stuck_overdue", detectionBoundRig) ?? {

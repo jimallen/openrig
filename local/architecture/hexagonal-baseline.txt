@@ -84,7 +84,6 @@ src/domain/install-repository.ts better-sqlite3 type upstream
 src/domain/kernel-boot.ts node:fs value upstream
 src/domain/latest-session-name-match.ts better-sqlite3 type fork
 src/domain/lifecycle-manifest.ts node:fs value upstream
-src/domain/lifecycle-obligations.ts better-sqlite3 type upstream
 src/domain/mission-control/mission-control-fleet-cli-capability.ts better-sqlite3 type upstream
 src/domain/mission-control/mission-control-read-layer.ts better-sqlite3 type upstream
 src/domain/mission-control/notification-dispatcher.ts better-sqlite3 type upstream
@@ -237,9 +236,8 @@ src/domain/watchdog-jobs-repository.ts better-sqlite3 type upstream
 src/domain/whoami-service.ts better-sqlite3 type upstream
 src/domain/workflow-exception-escalation.ts better-sqlite3 type upstream
 src/domain/workflow-exception-readiness.ts better-sqlite3 type upstream
-src/domain/workflow-frontier-guard.ts better-sqlite3 type upstream
+src/domain/workflow-guidance.ts node:child_process value upstream
 src/domain/workflow-guidance.ts node:fs value upstream
-src/domain/workflow-instance-store.ts better-sqlite3 type upstream
 src/domain/workflow-planning-context.ts node:fs value upstream
 src/domain/workflow-projector.ts better-sqlite3 type upstream
 src/domain/workflow-reconciliation.ts better-sqlite3 type upstream
@@ -247,8 +245,6 @@ src/domain/workflow-reconciliation.ts node:fs value upstream
 src/domain/workflow-role-context.ts better-sqlite3 type upstream
 src/domain/workflow-runtime.ts better-sqlite3 type upstream
 src/domain/workflow-spec-cache.ts node:fs value upstream
-src/domain/workflow-step-trail-log.ts better-sqlite3 type upstream
-src/domain/workflow/slice-workflow-binding.ts better-sqlite3 type upstream
 src/domain/workflow/starter-spec-loader.ts node:fs value upstream
 src/domain/workspace/default-workspace-scaffold.ts node:fs value upstream
 src/domain/workspace/frontmatter-validator.ts node:fs value upstream

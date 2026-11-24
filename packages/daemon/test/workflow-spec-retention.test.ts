@@ -18,6 +18,7 @@ import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
 import { scanWorkflowSpecFolder, scanWorkflowSpecs } from "../src/domain/spec-library-workflow-scanner.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { workflowStores } from "./helpers/workflow-stores.js";
 
 const spec = (version: string) => `workflow:
   id: wf-keep
@@ -64,7 +65,7 @@ describe("workflow spec file removal keeps versions pinned by unfinished work (#
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     const queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db));
-    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     tick = 0;
     // Each scan caches one second after the latest write, as the scanner sees files on disk.
     cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), () => new Date((base + tick + 1) * 1000));

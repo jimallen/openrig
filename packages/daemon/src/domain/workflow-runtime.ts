@@ -17,6 +17,8 @@ import { lifecycleObligations, requiredLifecycleSteps, type LifecycleObligation 
 
 import type Database from "better-sqlite3";
 import type { WorkflowSpec } from "./workflow-types.js";
+import type { WorkflowInstances } from "./workflow-instances.js";
+import type { WorkflowStepTrails } from "./workflow-step-trails.js";
 import type { EventBus } from "./event-bus.js";
 import type { PersistedEvent } from "./types.js";
 import type { QueueItem, QueueRepository } from "./queue-repository.js";
@@ -77,6 +79,7 @@ import type {
 import { compileProjectLifecycle, type LifecycleCompilation } from "./project-lifecycle-compiler.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
+import { instantOf } from "./time-values.js";
 
 const OPEN_QUEUE_STATES = ["pending", "in-progress", "blocked"] as const;
 
@@ -86,6 +89,9 @@ export interface WorkflowRuntimeDeps {
   workspaceRepository?: WorkspaceRepository;
   /** workspaces-o9o.151: reads hosts.yaml and bearer files under the credential rule (required: wired in startup.ts). */
   credentialFiles: CredentialFileReader;
+  /** workspaces-pocg.9 U9a: the stores of the instance and of its step trail (required: wired in startup.ts). Each must be the store of `db` (checked at construction). */
+  workflowInstances: WorkflowInstances;
+  workflowStepTrails: WorkflowStepTrails;
   db: Database.Database;
   /** The stored workflow specs the spec cache reads and writes (wired in startup.ts over the same connection as `db`). */
   workflowSpecs: WorkflowSpecs;
@@ -163,6 +169,7 @@ export interface InstantiateResult {
 export class WorkflowRuntime {
   readonly specCache: WorkflowSpecCache;
   readonly instanceStore: WorkflowInstanceStore;
+  private readonly workflowInstances: WorkflowInstances;
   readonly trailLog: WorkflowStepTrailLog;
   readonly validator: WorkflowValidator;
   readonly projector: WorkflowProjector;
@@ -192,8 +199,16 @@ export class WorkflowRuntime {
       throw new Error("WorkflowRuntime: workflowSpecs must read the same database connection as db (the spec cache reads workflow_instances to see which versions unfinished work pins)");
     }
     this.specCache = new WorkflowSpecCache(deps.workflowSpecs, this.now);
-    this.instanceStore = new WorkflowInstanceStore(this.db, this.now);
-    this.trailLog = new WorkflowStepTrailLog(this.db);
+    // The projector and the lifecycle revision run these stores' calls inside this runtime's own transaction on this.db (until U12d): a store on another connection would commit outside it.
+    if (!deps.workflowInstances.sharesConnectionWith(deps.db)) {
+      throw new Error("WorkflowRuntime: workflowInstances must be the store of the runtime's own connection (it runs the instance writes inside its transaction on that connection)");
+    }
+    if (!deps.workflowStepTrails.sharesConnectionWith(deps.db)) {
+      throw new Error("WorkflowRuntime: workflowStepTrails must be the store of the runtime's own connection (it runs the trail appends inside its transaction on that connection)");
+    }
+    this.workflowInstances = deps.workflowInstances;
+    this.instanceStore = new WorkflowInstanceStore(deps.workflowInstances, this.now);
+    this.trailLog = new WorkflowStepTrailLog(deps.workflowStepTrails);
     this.validator = new WorkflowValidator();
     this.projector = new WorkflowProjector(
       this.db,
@@ -217,9 +232,9 @@ export class WorkflowRuntime {
     });
   }
 
-  inspectGraph(instanceId: string) { return inspectGraph(this.db, instanceId, this.specCache); }
-  recoverOperation(key: string) { return recoverGraphOperation(this.db, key); }
-  reviseGraph(input: Parameters<typeof reviseGraph>[2]) { return reviseGraph(this.db, this.eventBus, input, this.specCache); }
+  inspectGraph(instanceId: string) { return inspectGraph(this.db, this.instanceStore, instanceId, this.specCache); }
+  recoverOperation(key: string) { return recoverGraphOperation(this.db, this.instanceStore, key); }
+  reviseGraph(input: Parameters<typeof reviseGraph>[3]) { return reviseGraph(this.db, this.eventBus, this.instanceStore, input, this.specCache); }
 
   compileLifecycle(missionPath: string, operationKey?: string): LifecycleCompilation & { exceptionReadiness?: ExceptionReadiness } {
     const compiled = compileProjectLifecycle({ missionPath, operationKey });
@@ -1028,7 +1043,7 @@ export class WorkflowRuntime {
         ? "resume" as const
         : "none" as const,
     }));
-    return { instance, frontier, failures, unknowns, boundaryObligations: lifecycleObligations(this.db, instanceId, instance.lifecycleBinding, spec?.steps ?? [], instance.currentFrontier) };
+    return { instance, frontier, failures, unknowns, boundaryObligations: lifecycleObligations(this.workflowInstances, instanceId, instance.lifecycleBinding, spec?.steps ?? [], instance.currentFrontier) };
   }
 
   async abort(input: { instanceId: string; reason: string; actorSession: string }): Promise<{
@@ -1047,7 +1062,7 @@ export class WorkflowRuntime {
       }
       const spec = this.specCache.getByNameVersion(instance.workflowName, instance.workflowVersion)?.spec;
       const bindingByPacket = new Map(this.instanceStore.listFrontierBindings(instance.instanceId).map((binding) => [binding.packetId, binding]));
-      const closedAt = this.now().toISOString();
+      const closedAt = instantOf(this.now());
       for (const packetId of instance.currentFrontier) {
         const packet = this.queueRepo.getById(packetId);
         if (!packet) throw new WorkflowProjectorError("packet_not_found", `frontier packet ${packetId} not found`, { instanceId: instance.instanceId, packetId });

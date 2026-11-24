@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { parseInstant } from "../src/domain/time-values.js";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -9,6 +10,7 @@ import { workflowStepTrailsSchema } from "../src/db/migrations/035_workflow_step
 import { WorkflowInstanceStore } from "../src/domain/workflow-instance-store.js";
 import { WorkflowStepTrailLog } from "../src/domain/workflow-step-trail-log.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { instanceStoreOf, trailLogOf } from "./helpers/workflow-stores.js";
 
 describe("WorkflowStepTrailLog (PL-004 Phase D; append-only)", () => {
   let db: Database.Database;
@@ -19,8 +21,8 @@ describe("WorkflowStepTrailLog (PL-004 Phase D; append-only)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, queueItemsSchema, workflowInstancesSchema, workflowStepTrailsSchema]);
-    log = new WorkflowStepTrailLog(db);
-    store = new WorkflowInstanceStore(db);
+    log = trailLogOf(db);
+    store = instanceStoreOf(db);
     instanceId = store.create({
       workflowName: "t",
       workflowVersion: "1",
@@ -43,7 +45,7 @@ describe("WorkflowStepTrailLog (PL-004 Phase D; append-only)", () => {
       instanceId,
       stepId: "produce",
       stepRole: "producer",
-      closedAt: "2026-05-03T08:00:00.000Z",
+      closedAt: parseInstant("2026-05-03T08:00:00.000Z"),
       closureReason: "handoff",
       actorSession: "a@r",
       priorQitemId: mintQitemId("q-prior"),
@@ -60,7 +62,7 @@ describe("WorkflowStepTrailLog (PL-004 Phase D; append-only)", () => {
       instanceId,
       stepId: "x",
       stepRole: "r",
-      closedAt: "2026-05-03T08:00:00.000Z",
+      closedAt: parseInstant("2026-05-03T08:00:00.000Z"),
       closureReason: "done",
       actorSession: "a@r",
       priorQitemId: mintQitemId("q-prior"),
@@ -75,7 +77,7 @@ describe("WorkflowStepTrailLog (PL-004 Phase D; append-only)", () => {
       instanceId,
       stepId: "x",
       stepRole: "r",
-      closedAt: "2026-05-03T08:00:00.000Z",
+      closedAt: parseInstant("2026-05-03T08:00:00.000Z"),
       closureReason: "done",
       actorSession: "a@r",
       priorQitemId: mintQitemId("q-prior"),
@@ -85,16 +87,16 @@ describe("WorkflowStepTrailLog (PL-004 Phase D; append-only)", () => {
   });
 
   it("listForInstance returns DESC by closed_at", () => {
-    log.record({ instanceId, stepId: "a", stepRole: "r", closedAt: "2026-05-03T08:00:00.000Z", closureReason: "handoff", actorSession: "a@r", priorQitemId: mintQitemId("q-prior") });
-    log.record({ instanceId, stepId: "b", stepRole: "r", closedAt: "2026-05-03T08:01:00.000Z", closureReason: "handoff", actorSession: "a@r", priorQitemId: mintQitemId("q-prior") });
+    log.record({ instanceId, stepId: "a", stepRole: "r", closedAt: parseInstant("2026-05-03T08:00:00.000Z"), closureReason: "handoff", actorSession: "a@r", priorQitemId: mintQitemId("q-prior") });
+    log.record({ instanceId, stepId: "b", stepRole: "r", closedAt: parseInstant("2026-05-03T08:01:00.000Z"), closureReason: "handoff", actorSession: "a@r", priorQitemId: mintQitemId("q-prior") });
     const list = log.listForInstance(instanceId);
     expect(list[0]?.stepId).toBe("b");
     expect(list[1]?.stepId).toBe("a");
   });
 
   it("listForInstanceInAppendOrder keeps record order when closed_at steps back", () => {
-    log.record({ instanceId, stepId: "a", stepRole: "r", closedAt: "2026-05-03T08:00:00.000Z", closureReason: "handoff", actorSession: "a@r", priorQitemId: mintQitemId("q-prior") });
-    log.record({ instanceId, stepId: "b", stepRole: "r", closedAt: "2026-05-03T07:00:00.000Z", closureReason: "handoff", actorSession: "a@r", priorQitemId: mintQitemId("q-prior") });
+    log.record({ instanceId, stepId: "a", stepRole: "r", closedAt: parseInstant("2026-05-03T08:00:00.000Z"), closureReason: "handoff", actorSession: "a@r", priorQitemId: mintQitemId("q-prior") });
+    log.record({ instanceId, stepId: "b", stepRole: "r", closedAt: parseInstant("2026-05-03T07:00:00.000Z"), closureReason: "handoff", actorSession: "a@r", priorQitemId: mintQitemId("q-prior") });
     expect(log.listForInstanceInAppendOrder(instanceId).map((entry) => entry.stepId)).toEqual(["a", "b"]);
   });
 
@@ -104,7 +106,7 @@ describe("WorkflowStepTrailLog (PL-004 Phase D; append-only)", () => {
         instanceId: "no-such-instance",
         stepId: "x",
         stepRole: "r",
-        closedAt: "2026-05-03T08:00:00.000Z",
+        closedAt: parseInstant("2026-05-03T08:00:00.000Z"),
         closureReason: "done",
         actorSession: "a@r",
         priorQitemId: mintQitemId("q-prior"),
@@ -122,7 +124,7 @@ describe("WorkflowStepTrailLog (PL-004 Phase D; append-only)", () => {
 
   it("countForInstance returns row count for one instance", () => {
     expect(log.countForInstance(instanceId)).toBe(0);
-    log.record({ instanceId, stepId: "x", stepRole: "r", closedAt: "2026-05-03T08:00:00.000Z", closureReason: "done", actorSession: "a@r", priorQitemId: mintQitemId("q-prior") });
+    log.record({ instanceId, stepId: "x", stepRole: "r", closedAt: parseInstant("2026-05-03T08:00:00.000Z"), closureReason: "done", actorSession: "a@r", priorQitemId: mintQitemId("q-prior") });
     expect(log.countForInstance(instanceId)).toBe(1);
   });
 });

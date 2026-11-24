@@ -19,6 +19,7 @@ import { realDeps } from "../src/commands/daemon.js";
 import { workflowCommand, type WorkflowDeps } from "../src/commands/workflow.js";
 import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../../daemon/src/adapters/sqlite-workflow-specs.js";
+import { workflowStores } from "../../daemon/test/helpers/workflow-stores.js";
 
 const ACCEPTANCE_SPEC = `workflow:
   id: cli-acceptance
@@ -57,7 +58,7 @@ describe("workflow project typed acceptance — real CLI to HTTP boundary", () =
       transport: { send: async () => ({ ok: true, verified: true }) },
     });
     queueRepo.attachOutbox(new OutboxHandler(db));
-    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
 
     const app = new Hono();
     app.get("/healthz", (c) => c.json({ status: "ok" }));

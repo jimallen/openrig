@@ -13,6 +13,7 @@ import { Hono } from "hono";
 import { workflowRoutes } from "../src/routes/workflow.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { workflowStores } from "./helpers/workflow-stores.js";
 
 describe("project lifecycle compiler", () => {
   let root: string;
@@ -53,7 +54,7 @@ execution:
     migrate(db, ALL_MIGRATIONS);
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     const queue = new QueueRepository(db, bus, { validateRig: () => true });
-    return { db, runtime: new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue }) };
+    return { db, runtime: new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue }) };
   }
 
   it("keeps a missing project manifest a structured lifecycle 404", async () => {

@@ -59,3 +59,22 @@ export function mintBootEpoch(text: string, where?: string): BootEpoch {
   if (new TextEncoder().encode(text).length > MAX_BOOT_EPOCH_BYTES) throw new InvalidTimeValueError("boot-epoch", text, `longer than ${MAX_BOOT_EPOCH_BYTES} bytes`, where);
   return text as BootEpoch;
 }
+
+/**
+ * A time a store holds, as a port reads it back: `at` is the Instant when the stored text is the canonical form, null when it is not (a damaged or hand-written row, which a read does not refuse),
+ * and `text` is what the store holds, so a listing's serialized form stays byte-identical. A decision reads `at`; only a display reads `text`.
+ */
+export interface StoredTime {
+  readonly at: Instant | null;
+  readonly text: string;
+}
+
+/** The StoredTime of a stored text: the adapter's row mapping. Never throws on a non-canonical text (its `at` is null). */
+export function storedTimeOf(text: string, where?: string): StoredTime {
+  try {
+    return { at: parseInstant(text, where), text };
+  } catch (error) {
+    if (error instanceof InvalidTimeValueError) return { at: null, text };
+    throw error;
+  }
+}

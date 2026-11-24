@@ -173,6 +173,8 @@ import { configureSyncSiteRecorder } from "./domain/sync-site-wrap.js";
 import { RequestPhaseObserver } from "./domain/request-phase-observer.js";
 import { QueueRepository, isBlockerLive } from "./domain/queue-repository.js";
 import { createWorkflowFrontierPredicate } from "./domain/workflow-frontier-guard.js";
+import { SqliteWorkflowInstances } from "./adapters/sqlite-workflow-instances.js";
+import { SqliteWorkflowStepTrails } from "./adapters/sqlite-workflow-step-trails.js";
 import { InboxHandler } from "./domain/inbox-handler.js";
 import { SqliteCompactionStageStore } from "./adapters/sqlite-compaction-stage-store.js";
 import { OutboxHandler, labelForTmuxSend } from "./domain/outbox-handler.js";
@@ -528,6 +530,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // attachTransport().
   // workspaces-6ul: the daemon's settings, passed to every domain object that reads them (the domain's own fallback,
   // DEFAULT_SETTINGS, reads nothing).
+  // workspaces-pocg.9 U9a: the one pair of workflow stores on the daemon's connection, shared by the runtime, the routes, the views and the queue's frontier guard.
+  const workflowInstancesStore = new SqliteWorkflowInstances(db);
+  const workflowStepTrailsStore = new SqliteWorkflowStepTrails(db);
   const daemonSettings = openSettingsStore();
   const queueRepoInstance = new QueueRepository(db, eventBus, {
     settings: daemonSettings,
@@ -536,7 +541,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // OPR.0.4.6.WF3 FR-6 — the frontier close-path guard's predicate,
     // INJECTED here (arch layering pin: the queue never imports the
     // workflow domain; startup wires them — the validateRig precedent).
-    workflowFrontierPredicate: createWorkflowFrontierPredicate(db),
+    workflowFrontierPredicate: createWorkflowFrontierPredicate(workflowInstancesStore),
     // GHOST-STAGE (h): resolve the source seat's atom-B generation for the handoff-nudge Sent: line
     // (same injected-predicate layering — the queue never imports the session domain).
     resolveOccupantGeneration: (sessionName) => sessionRegistry.currentOccupantGenerationForSession(sessionName),
@@ -2044,6 +2049,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     workflowRuntime = new WorkflowRuntime({ workspaceRepository,
       credentialFiles: nodeCredentialFileReader,
       guidanceLibrary: contextPackLibrary,
+      workflowInstances: workflowInstancesStore,
+      workflowStepTrails: workflowStepTrailsStore,
       db,
       workflowSpecs,
       eventBus,
@@ -2073,6 +2080,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       );
       workflowExceptionEnsurer = makeEnsureStuckExceptionItem({
         db,
+        workflowInstances: workflowInstancesStore,
         queueRepo: queueRepoForWorkflow,
         resolveRoute: (name, version, cls, boundRig) =>
           workflowRuntime!.resolveExceptionRouteFor(name, version, cls, boundRig),
@@ -2106,6 +2114,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // `<workspace.specs_root>/workflows`; SettingsStore resolves
     // workspaceSpecsRoot from env > config > workspace-default.
     deps.workflowSpecCache = workflowRuntime.specCache;
+    deps.workflowInstances = workflowInstancesStore;
+    deps.workflowStepTrails = workflowStepTrailsStore;
 
     // OPR.0.3.2.22 Bug 4 — one-time prune of cache rows whose source_path
     // lives in noise directories (.worktrees, node_modules, etc.). The
@@ -2302,6 +2312,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       repository: workspaceRepository,
       db,
       specCache: workflowRuntime?.specCache ?? new WorkflowSpecCache(workflowSpecs),
+      workflowInstances: workflowInstancesStore,
       slicesRoot: () => slicesRoot || null,
       // S19's locked one-oracle contract: the ARBITRATED seat-keyed read every
       // surface (rig ps, node inventory, parked-query) consumes — never
@@ -2328,6 +2339,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       indexer: sliceIndexer,
       actionQuestions: new SqliteMissionControlAuditSearch(db),
       workflowSpecCache: workflowRuntime?.specCache,
+      workflowInstances: workflowInstancesStore,
     });
     deps.sliceIndexer = sliceIndexer;
     if (sliceIndexer.isReady()) {

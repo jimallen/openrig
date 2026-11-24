@@ -1,0 +1,473 @@
+// workspaces-pocg.9 U9a: the SQLite side of the workflow instance port (domain/workflow-instances.ts): workflow_instances (and its later columns, migrations 049, 051 and
+// 052), workflow_frontier_bindings and workflow_failure_occurrences (079), plus the reads of workflow_step_trails and queue_items that are asked from an instance.
+// It stores and finds; every judgement (the named error for a refused write, which instance is the slice's primary) stays in the domain.
+import type Database from "better-sqlite3";
+import { RowColumnReader } from "../domain/unreadable-row.js";
+import type { QitemId } from "../domain/qitem-id.js";
+import type {
+  DamagePolicy,
+  FailureResolution,
+  FrontierChange,
+  FrontierChangeOutcome,
+  InstanceTouchingPackets,
+  LifecycleObligationFacts,
+  LiveFrontierHolder,
+  NewFailureOccurrence,
+  NewFrontierBinding,
+  NewWorkflowInstance,
+  StoredFailureOccurrence,
+  StoredFrontierBinding,
+  StoredWorkflowInstance,
+  WorkflowInstances,
+} from "../domain/workflow-instances.js";
+import { storedTimeOf, type Instant } from "../domain/time-values.js";
+import type { WorkflowInstanceStatus } from "../domain/workflow-types.js";
+
+interface InstanceRow {
+  instance_id: string;
+  workflow_name: string;
+  workflow_version: string;
+  created_by_session: string;
+  created_at: string;
+  status: string;
+  current_frontier_json: string;
+  current_step_id: string | null;
+  hop_count: number;
+  fallback_synthesis: string | null;
+  last_continuation_decision_json: string | null;
+  completed_at: string | null;
+  /** OPR.0.4.6.WF1 FR-5 — optimistic-concurrency version (migration 049). Optional at the row layer: legacy fixtures without the migration read undefined and map to 0. */
+  version?: number;
+  /** OPR.0.4.6.WF5 FR-4 (migration 051) — optional at the row layer like version: legacy fixtures map to 0. */
+  resume_count?: number;
+  hops_baseline?: number;
+  /** OPR.0.4.6.FAC1 (migration 052) — optional at the row layer like version: legacy fixtures map to null (unbound). */
+  bound_rig?: string | null;
+  lifecycle_operation_key?: string | null;
+  compiled_input_digest?: string | null;
+  lifecycle_binding_json?: string | null;
+}
+
+interface FrontierBindingRow {
+  instance_id: string;
+  packet_id: QitemId;
+  step_id: string;
+  branch_drive: number;
+  hop_count: number;
+  hops_baseline: number;
+  created_at: string;
+}
+
+interface FailureOccurrenceRow {
+  occurrence_id: string;
+  instance_id: string;
+  failed_packet_id: QitemId;
+  step_id: string;
+  branch_drive: number;
+  hop_count: number;
+  hops_baseline: number;
+  failure_reason: string | null;
+  status: "unresolved" | "resolved";
+  redrive_packet_id: QitemId | null;
+  resume_decision: string | null;
+  failed_at: string;
+  resolved_at: string | null;
+}
+
+interface TouchingRow {
+  instance_id: string;
+  workflow_name: string;
+  workflow_version: string;
+  status: string;
+  current_frontier_json: string;
+  current_step_id: string | null;
+  hop_count: number;
+  created_at: string;
+  completed_at: string | null;
+}
+
+/** Defensive column probe (the detectQueueColumn house pattern) — older test fixtures bypass the canonical migration list, so a later column may be absent; the guard degrades to legacy unguarded updates there. Production always migrates. */
+function detectInstanceColumn(db: Database.Database, columnName: string): boolean {
+  try {
+    return db
+      .prepare("PRAGMA table_info(workflow_instances)")
+      .all()
+      .some((row) => (row as { name?: string }).name === columnName);
+  } catch {
+    return false;
+  }
+}
+
+function tableExists(db: Database.Database, tableName: string): boolean {
+  try {
+    return db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(tableName) !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+export class SqliteWorkflowInstances implements WorkflowInstances {
+  private readonly hasVersionColumn: boolean;
+  private readonly hasResumeColumns: boolean;
+  private readonly hasBoundRigColumn: boolean;
+  private readonly hasLifecycleColumns: boolean;
+  readonly frontierBindingsAvailable: boolean;
+  readonly failureOccurrencesAvailable: boolean;
+
+  constructor(private readonly db: Database.Database) {
+    this.hasVersionColumn = detectInstanceColumn(db, "version");
+    this.hasResumeColumns = detectInstanceColumn(db, "resume_count");
+    this.hasBoundRigColumn = detectInstanceColumn(db, "bound_rig");
+    this.hasLifecycleColumns = detectInstanceColumn(db, "lifecycle_operation_key");
+    this.frontierBindingsAvailable = tableExists(db, "workflow_frontier_bindings");
+    this.failureOccurrencesAvailable = tableExists(db, "workflow_failure_occurrences");
+  }
+
+  /** The handle this store was built on: the connection the runtime runs its transactions on. */
+  sharesConnectionWith(handle: unknown): boolean {
+    return handle === this.db;
+  }
+
+  insert(instance: NewWorkflowInstance): void {
+    // OPR.0.4.6.FAC1: bound_rig rides the same defensive column probe as version/resume (legacy fixtures without migration 052 keep the legacy INSERT; production always migrates).
+    const boundRigCol = this.hasBoundRigColumn ? ", bound_rig" : "";
+    const boundRigVal = this.hasBoundRigColumn ? ", ?" : "";
+    const lifecycleCols = this.hasLifecycleColumns ? ", lifecycle_operation_key, compiled_input_digest, lifecycle_binding_json" : "";
+    const lifecycleVals = this.hasLifecycleColumns ? ", ?, ?, ?" : "";
+    const params: unknown[] = [
+      instance.instanceId,
+      instance.workflowName,
+      instance.workflowVersion,
+      instance.createdBySession,
+      instance.createdAt,
+      JSON.stringify(instance.initialFrontier),
+      instance.currentStepId,
+    ];
+    if (this.hasBoundRigColumn) params.push(instance.boundRig);
+    if (this.hasLifecycleColumns) {
+      params.push(
+        instance.lifecycle?.operationKey ?? null,
+        instance.lifecycle?.compiledInputDigest ?? null,
+        instance.lifecycle ? JSON.stringify(instance.lifecycle.binding) : null,
+      );
+    }
+    this.db
+      .prepare(
+        `INSERT INTO workflow_instances (
+           instance_id, workflow_name, workflow_version, created_by_session,
+           created_at, status, current_frontier_json, current_step_id, hop_count${boundRigCol}${lifecycleCols}
+         ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, 0${boundRigVal}${lifecycleVals})`,
+      )
+      .run(...(params as never[]));
+  }
+
+  findById(instanceId: string): StoredWorkflowInstance | null {
+    const row = this.db.prepare(`SELECT * FROM workflow_instances WHERE instance_id = ?`).get(instanceId) as InstanceRow | undefined;
+    return row ? rowToInstance(row, "refuse") : null;
+  }
+
+  findByLifecycleOperationKey(operationKey: string): StoredWorkflowInstance | null {
+    if (!this.hasLifecycleColumns) return null;
+    const row = this.db.prepare(`SELECT * FROM workflow_instances WHERE lifecycle_operation_key = ?`).get(operationKey) as InstanceRow | undefined;
+    return row ? rowToInstance(row, "refuse") : null;
+  }
+
+  listByStatus(status: WorkflowInstanceStatus, damage: DamagePolicy): StoredWorkflowInstance[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM workflow_instances WHERE status = ? ORDER BY created_at ASC`)
+      .all(status) as InstanceRow[];
+    return rows.map((row) => rowToInstance(row, damage));
+  }
+
+  listAll(damage: DamagePolicy): StoredWorkflowInstance[] {
+    const rows = this.db.prepare(`SELECT * FROM workflow_instances ORDER BY created_at ASC`).all() as InstanceRow[];
+    return rows.map((row) => rowToInstance(row, damage));
+  }
+
+  reviseLifecycle(instanceId: string, expectedVersion: number, workflowVersion: string, digest: string, binding: Record<string, unknown>): boolean {
+    const result = this.db
+      .prepare("UPDATE workflow_instances SET workflow_version = ?, compiled_input_digest = ?, lifecycle_binding_json = ?, version = version + 1 WHERE instance_id = ? AND version = ?")
+      .run(workflowVersion, digest, JSON.stringify(binding), instanceId, expectedVersion);
+    return result.changes === 1;
+  }
+
+  applyFrontierChange(instanceId: string, change: FrontierChange): FrontierChangeOutcome {
+    const setHop = change.bumpHopCount ? "hop_count = hop_count + 1, " : "";
+    const setResume =
+      change.resumeStamp && this.hasResumeColumns
+        ? `resume_count = ${Number(change.resumeStamp.resumeCount)}, hops_baseline = ${Number(change.resumeStamp.hopsBaseline)}, `
+        : "";
+    const guardVersion = change.expectedVersion !== undefined && this.hasVersionColumn;
+    const setVersion = guardVersion ? "version = version + 1, " : "";
+    const versionWhere = guardVersion ? " AND version = ?" : "";
+    const currentStepClause = change.currentStep === "preserve" ? "" : change.currentStep === "clear" ? "current_step_id = NULL, " : "current_step_id = ?, ";
+    const currentStepValue = typeof change.currentStep === "object" ? change.currentStep.set : undefined;
+    const sql = `UPDATE workflow_instances SET
+           ${setVersion}${setHop}${setResume}${currentStepClause}status = ?, current_frontier_json = ?,
+           last_continuation_decision_json = COALESCE(?, last_continuation_decision_json),
+           fallback_synthesis = COALESCE(?, fallback_synthesis),
+           completed_at = COALESCE(?, completed_at)
+         WHERE instance_id = ?${versionWhere}`;
+    const stmt = this.db.prepare(sql);
+    const params: unknown[] = [];
+    if (currentStepValue !== undefined) params.push(currentStepValue);
+    params.push(
+      change.nextStatus,
+      JSON.stringify(change.nextFrontier),
+      change.lastContinuationDecision ? JSON.stringify(change.lastContinuationDecision) : null,
+      change.fallbackSynthesis,
+      change.completedAt,
+      instanceId,
+    );
+    if (guardVersion) params.push(change.expectedVersion);
+    const info = stmt.run(...(params as never[]));
+    return guardVersion && info.changes === 0 ? "version_conflict" : "applied";
+  }
+
+  insertFrontierBinding(binding: NewFrontierBinding): void {
+    this.db
+      .prepare(
+        `INSERT INTO workflow_frontier_bindings
+       (instance_id, packet_id, step_id, branch_drive, hop_count, hops_baseline, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(binding.instanceId, binding.packetId, binding.stepId, binding.branchDrive, binding.hopCount, binding.hopsBaseline, binding.createdAt);
+  }
+
+  removeFrontierBinding(instanceId: string, packetId: QitemId): void {
+    if (!this.frontierBindingsAvailable) return;
+    this.db.prepare(`DELETE FROM workflow_frontier_bindings WHERE instance_id = ? AND packet_id = ?`).run(instanceId, packetId);
+  }
+
+  findFrontierBinding(instanceId: string, packetId: QitemId): StoredFrontierBinding | null {
+    if (!this.frontierBindingsAvailable) return null;
+    const row = this.db
+      .prepare(`SELECT * FROM workflow_frontier_bindings WHERE instance_id = ? AND packet_id = ?`)
+      .get(instanceId, packetId) as FrontierBindingRow | undefined;
+    return row ? rowToFrontierBinding(row) : null;
+  }
+
+  listFrontierBindings(instanceId: string): StoredFrontierBinding[] {
+    if (!this.frontierBindingsAvailable) return [];
+    const rows = this.db
+      .prepare(`SELECT * FROM workflow_frontier_bindings WHERE instance_id = ? ORDER BY created_at, packet_id`)
+      .all(instanceId) as FrontierBindingRow[];
+    return rows.map(rowToFrontierBinding);
+  }
+
+  insertFailureOccurrence(occurrence: NewFailureOccurrence): void {
+    this.db
+      .prepare(
+        `INSERT INTO workflow_failure_occurrences
+       (occurrence_id, instance_id, failed_packet_id, step_id, branch_drive,
+        hop_count, hops_baseline, failure_reason, status, failed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'unresolved', ?)`,
+      )
+      .run(
+        occurrence.failedPacketId,
+        occurrence.instanceId,
+        occurrence.failedPacketId,
+        occurrence.stepId,
+        occurrence.branchDrive,
+        occurrence.hopCount,
+        occurrence.hopsBaseline,
+        occurrence.failureReason,
+        occurrence.failedAt,
+      );
+  }
+
+  findFailureOccurrence(instanceId: string, occurrenceId: string): StoredFailureOccurrence | null {
+    if (!this.failureOccurrencesAvailable) return null;
+    const row = this.db
+      .prepare(`SELECT * FROM workflow_failure_occurrences WHERE instance_id = ? AND occurrence_id = ?`)
+      .get(instanceId, occurrenceId) as FailureOccurrenceRow | undefined;
+    return row ? rowToFailureOccurrence(row) : null;
+  }
+
+  listFailureOccurrences(instanceId: string, status: "unresolved" | "resolved" | undefined): StoredFailureOccurrence[] {
+    if (!this.failureOccurrencesAvailable) return [];
+    const rows = status
+      ? this.db.prepare(`SELECT * FROM workflow_failure_occurrences WHERE instance_id = ? AND status = ? ORDER BY failed_at, occurrence_id`).all(instanceId, status)
+      : this.db.prepare(`SELECT * FROM workflow_failure_occurrences WHERE instance_id = ? ORDER BY failed_at, occurrence_id`).all(instanceId);
+    return (rows as FailureOccurrenceRow[]).map(rowToFailureOccurrence);
+  }
+
+  resolveFailureOccurrence(instanceId: string, occurrenceId: string, redrivePacketId: QitemId, resumeDecision: string | null, resolvedAt: Instant): FailureResolution {
+    if (!this.failureOccurrencesAvailable) return "unavailable";
+    const info = this.db
+      .prepare(
+        `UPDATE workflow_failure_occurrences
+       SET status = 'resolved', redrive_packet_id = ?, resume_decision = ?, resolved_at = ?
+       WHERE instance_id = ? AND occurrence_id = ? AND status = 'unresolved'`,
+      )
+      .run(redrivePacketId, resumeDecision, resolvedAt, instanceId, occurrenceId);
+    return info.changes === 0 ? "not_unresolved" : "resolved";
+  }
+
+  findLiveFrontierHolder(packetId: QitemId): LiveFrontierHolder | null {
+    // current_frontier is a JSON array column; a frontier membership check is a containment probe on the serialized id. Scoped to LIVE instances only — terminal instances hold no frontier.
+    let row: { instance_id?: string; workflow_name?: string } | undefined;
+    try {
+      row = this.db
+        .prepare(
+          `SELECT instance_id, workflow_name FROM workflow_instances
+           WHERE status IN ('active','waiting') AND current_frontier_json LIKE ?
+           LIMIT 1`,
+        )
+        .get(`%"${packetId}"%`) as typeof row;
+    } catch (err) {
+      // Pre-workflow schemas (no workflow_instances table): nothing to guard — identical to the predicate-absent posture. ONLY that case is tolerated: any other SQL error (e.g. a renamed column)
+      // must fail LOUD — a swallowed error here silently disables a correctness guard (VM-caught: the first draft ate its own wrong-column error and the guard never fired).
+      if (err instanceof Error && /no such table/i.test(err.message)) return null;
+      throw err;
+    }
+    if (!row?.instance_id) return null;
+    return { instanceId: row.instance_id, workflowName: row.workflow_name ?? "(unknown)" };
+  }
+
+  findBoundRig(instanceId: string): string | null {
+    const row = this.db.prepare(`SELECT bound_rig FROM workflow_instances WHERE instance_id = ?`).get(instanceId) as { bound_rig: string | null } | undefined;
+    return row?.bound_rig ?? null;
+  }
+
+  findInstancesTouchingPackets(packetIds: string[]): InstanceTouchingPackets[] {
+    if (packetIds.length === 0) return [];
+    const instanceIds = new Set<string>();
+
+    // Signal 1: trails referencing the packets via prior_qitem_id or next_qitem_id.
+    try {
+      const placeholders = packetIds.map(() => "?").join(",");
+      const trailRows = this.db
+        .prepare(
+          `SELECT DISTINCT instance_id FROM workflow_step_trails
+       WHERE prior_qitem_id IN (${placeholders})
+          OR next_qitem_id  IN (${placeholders})`,
+        )
+        .all(...packetIds, ...packetIds) as Array<{ instance_id: string }>;
+      for (const r of trailRows) instanceIds.add(r.instance_id);
+    } catch {
+      // workflow_step_trails absent — skip
+    }
+
+    // Signal 2: live frontier on a packet (active step packet). current_frontier_json is a JSON array of strings; LIKE '%"qitem"%' is a cheap heuristic that matches the JSON-encoded form.
+    // False positives possible if a qitem id appears as a substring of an unrelated id, but ULID prefix discipline makes collisions astronomically unlikely at single-host MVP scale.
+    try {
+      for (const qid of packetIds) {
+        const liveRows = this.db.prepare(`SELECT instance_id FROM workflow_instances WHERE current_frontier_json LIKE ?`).all(`%${qid}%`) as Array<{ instance_id: string }>;
+        for (const r of liveRows) instanceIds.add(r.instance_id);
+      }
+    } catch {
+      // workflow_instances absent — skip
+    }
+
+    if (instanceIds.size === 0) return [];
+
+    const idList = Array.from(instanceIds);
+    const idPlaceholders = idList.map(() => "?").join(",");
+    let rows: TouchingRow[];
+    try {
+      rows = this.db
+        .prepare(
+          `SELECT instance_id, workflow_name, workflow_version, status,
+              current_frontier_json, current_step_id, hop_count,
+              created_at, completed_at
+         FROM workflow_instances
+         WHERE instance_id IN (${idPlaceholders})
+         ORDER BY created_at DESC, instance_id DESC`,
+        )
+        .all(...idList) as TouchingRow[];
+    } catch {
+      return [];
+    }
+    return rows.map((row) => ({
+      instanceId: row.instance_id,
+      workflowName: row.workflow_name,
+      workflowVersion: row.workflow_version,
+      status: row.status,
+      currentStepId: row.current_step_id,
+      currentFrontierJson: row.current_frontier_json,
+      hopCount: row.hop_count,
+      createdAt: storedTimeOf(row.created_at, "workflow_instances.created_at"),
+      completedAt: row.completed_at === null ? null : storedTimeOf(row.completed_at, "workflow_instances.completed_at"),
+    }));
+  }
+
+  readLifecycleObligationFacts(instanceId: string): LifecycleObligationFacts {
+    const trails = this.db
+      .prepare(
+        `SELECT step_id, closure_reason, closure_evidence_json, actor_session, closed_at
+    FROM workflow_step_trails WHERE instance_id = ? ORDER BY closed_at, trail_id`,
+      )
+      .all(instanceId) as Array<{ step_id: string; closure_reason: string; closure_evidence_json: string | null; actor_session: string; closed_at: string }>;
+    const packets = this.db
+      .prepare(
+        `SELECT b.step_id, b.packet_id, q.state FROM workflow_frontier_bindings b
+    LEFT JOIN queue_items q ON q.qitem_id = b.packet_id WHERE b.instance_id = ?`,
+      )
+      .all(instanceId) as Array<{ step_id: string; packet_id: QitemId; state: string | null }>;
+    return {
+      closures: trails.map((t) => ({ stepId: t.step_id, closureReason: t.closure_reason, closureEvidenceJson: t.closure_evidence_json, actorSession: t.actor_session, closedAt: storedTimeOf(t.closed_at, "workflow_step_trails.closed_at") })),
+      packets: packets.map((p) => ({ stepId: p.step_id, packetId: p.packet_id, queueState: p.state })),
+    };
+  }
+}
+
+function rowToInstance(row: InstanceRow, damage: DamagePolicy): StoredWorkflowInstance {
+  const columns = new RowColumnReader("workflow_instances", row.instance_id);
+  const currentFrontier = columns.json<QitemId[]>("current_frontier_json", row.current_frontier_json);
+  const lastContinuationDecision = columns.json<Record<string, unknown>>("last_continuation_decision_json", row.last_continuation_decision_json);
+  const lifecycleBinding = columns.json<Record<string, unknown>>("lifecycle_binding_json", row.lifecycle_binding_json);
+  if (damage === "refuse") columns.refuseIfDamaged();
+  return {
+    instanceId: row.instance_id,
+    workflowName: row.workflow_name,
+    workflowVersion: row.workflow_version,
+    createdBySession: row.created_by_session,
+    createdAt: storedTimeOf(row.created_at, "workflow_instances.created_at"),
+    status: row.status as WorkflowInstanceStatus,
+    currentFrontier: currentFrontier ?? [],
+    ...(columns.unreadable.length > 0 ? { unreadable: columns.unreadable } : {}),
+    currentStepId: row.current_step_id,
+    hopCount: row.hop_count,
+    fallbackSynthesis: row.fallback_synthesis,
+    lastContinuationDecision,
+    completedAt: row.completed_at === null ? null : storedTimeOf(row.completed_at, "workflow_instances.completed_at"),
+    version: row.version ?? 0,
+    resumeCount: row.resume_count ?? 0,
+    hopsBaseline: row.hops_baseline ?? 0,
+    boundRig: row.bound_rig ?? null,
+    lifecycleOperationKey: row.lifecycle_operation_key ?? null,
+    compiledInputDigest: row.compiled_input_digest ?? null,
+    lifecycleBinding,
+  };
+}
+
+function rowToFrontierBinding(row: FrontierBindingRow): StoredFrontierBinding {
+  return {
+    instanceId: row.instance_id,
+    packetId: row.packet_id,
+    stepId: row.step_id,
+    branchDrive: row.branch_drive,
+    hopCount: row.hop_count,
+    hopsBaseline: row.hops_baseline,
+    createdAt: storedTimeOf(row.created_at, "workflow_frontier_bindings.created_at"),
+  };
+}
+
+function rowToFailureOccurrence(row: FailureOccurrenceRow): StoredFailureOccurrence {
+  return {
+    occurrenceId: row.occurrence_id,
+    instanceId: row.instance_id,
+    failedPacketId: row.failed_packet_id,
+    stepId: row.step_id,
+    branchDrive: row.branch_drive,
+    hopCount: row.hop_count,
+    hopsBaseline: row.hops_baseline,
+    failureReason: row.failure_reason,
+    status: row.status,
+    redrivePacketId: row.redrive_packet_id,
+    resumeDecision: row.resume_decision,
+    failedAt: storedTimeOf(row.failed_at, "workflow_failure_occurrences.failed_at"),
+    resolvedAt: row.resolved_at === null ? null : storedTimeOf(row.resolved_at, "workflow_failure_occurrences.resolved_at"),
+  };
+}

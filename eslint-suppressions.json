@@ -5784,9 +5784,6 @@
   "packages/daemon/src/domain/workflow-instance-store.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 2
-    },
-    "no-useless-assignment": {
-      "count": 1
     }
   },
   "packages/daemon/src/domain/workflow-planning-context.ts": {
@@ -5860,9 +5857,6 @@
   },
   "packages/daemon/src/domain/workflow/slice-workflow-binding.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
-    "no-useless-assignment": {
       "count": 1
     }
   },

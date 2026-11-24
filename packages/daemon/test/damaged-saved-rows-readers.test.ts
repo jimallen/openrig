@@ -30,8 +30,6 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import { MissionControlAuditBrowse } from "../src/domain/mission-control/audit-browse.js";
-import { WorkflowStepTrailLog } from "../src/domain/workflow-step-trail-log.js";
-import { WorkflowInstanceStore } from "../src/domain/workflow-instance-store.js";
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { hasPendingFreshStartup, readFreshStartupPending } from "../src/domain/startup-orchestrator.js";
 import { captureSkippingUnreadable } from "../src/domain/snapshot-capture.js";
@@ -41,6 +39,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { instanceStoreOf, trailLogOf } from "./helpers/workflow-stores.js";
 
 const NOT_JSON = "{not json";
 
@@ -290,14 +289,14 @@ describe("OF-51 stores read for display or audit: a damaged JSON column reads as
   });
 
   describe("workflow", () => {
-    const instance = () => new WorkflowInstanceStore(db).create({ workflowName: "wf", workflowVersion: "1", createdBySession: "a@r" } as never);
+    const instance = () => instanceStoreOf(db).create({ workflowName: "wf", workflowVersion: "1", createdBySession: "a@r" } as never);
 
     // Review N2: the waiting-replay absorption (workflow-projector matchesStoredWaitingDecision) compares a stored trail's
     // closureEvidence; reading damage as null would let a re-park with no evidence be absorbed. Strict, as at base.
     it("step trails: closure_evidence_json stays strict (a decision reader), it is not read as null", () => {
       const inst = instance();
       db.pragma("foreign_keys = OFF"); // the trail's prior qitem is not what this reads
-      const trail = new WorkflowStepTrailLog(db);
+      const trail = trailLogOf(db);
       const bad = trail.record({ instanceId: inst.instanceId, stepId: "s", stepRole: "r", closureReason: "done", closedAt: "2026-05-04T03:01:00.000Z", actorSession: "a@r", priorQitemId: "q", closureEvidence: { ok: true } } as never);
       expect(trail.listForInstance(inst.instanceId)[0]!.closureEvidence, "control: readable").toEqual({ ok: true });
       db.prepare("UPDATE workflow_step_trails SET closure_evidence_json = ? WHERE trail_id = ?").run(NOT_JSON, bad.trailId);

@@ -22,6 +22,7 @@ import * as path from "node:path";
 import { SliceIndexer, SliceListEntry, SliceStatus } from "../domain/slices/slice-indexer.js";
 import { SliceDetailProjector } from "../domain/slices/slice-detail-projector.js";
 import { findSliceWorkflowBinding } from "../domain/workflow/slice-workflow-binding.js";
+import type { WorkflowInstances } from "../domain/workflow-instances.js";
 
 export interface SlicesRoutesDeps {
   indexer: SliceIndexer;
@@ -76,7 +77,8 @@ export function slicesRoutes(): Hono {
         }
         const specName = boundToWorkflow.slice(0, colonIdx);
         const specVersion = boundToWorkflow.slice(colonIdx + 1);
-        const db = deps.indexer.db;
+        const workflowInstances = c.get("workflowInstances" as never) as WorkflowInstances | undefined;
+        if (!workflowInstances) return c.json({ error: "workflow_instances_unavailable" }, 503);
         const before = filtered.length;
         filtered = filtered.filter((slice) => {
           // Re-resolve binding per slice. The indexer's list payload
@@ -85,7 +87,7 @@ export function slicesRoutes(): Hono {
           // membership batch is shared across the whole request).
           const sliceRecord = deps.indexer.get(slice.name);
           if (!sliceRecord || sliceRecord.qitemIds.length === 0) return false;
-          const binding = findSliceWorkflowBinding(db, sliceRecord.qitemIds);
+          const binding = findSliceWorkflowBinding(workflowInstances, sliceRecord.qitemIds);
           return binding.primary?.workflowName === specName
             && binding.primary?.workflowVersion === specVersion;
         });

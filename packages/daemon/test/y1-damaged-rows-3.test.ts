@@ -49,6 +49,8 @@ import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { workflowStores } from "./helpers/workflow-stores.js";
+import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 
 const NOT_JSON = "{not json";
 
@@ -268,10 +270,10 @@ describe("OF-143: the stuck-exception ensurer does not open a second item beside
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')").run();
     const queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db));
-    const runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    const runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     const watchdogJobsRepo = new WatchdogJobsRepository(db);
     const ensureLines: string[] = [];
-    const ensurer = makeEnsureStuckExceptionItem({ db, queueRepo, log: (line: string) => ensureLines.push(line), resolveRoute: (n, v, c) => runtime.resolveExceptionRouteFor(n, v, c), humanFallbackSeat: "human@host" });
+    const ensurer = makeEnsureStuckExceptionItem({ db, workflowInstances: new SqliteWorkflowInstances(db), queueRepo, log: (line: string) => ensureLines.push(line), resolveRoute: (n, v, c) => runtime.resolveExceptionRouteFor(n, v, c), humanFallbackSeat: "human@host" });
     tmp = mkdtempSync(join(tmpdir(), "y1-stuck-"));
     const specPath = join(tmp, "spec.yaml");
     writeFileSync(specPath, SPEC);
@@ -574,7 +576,7 @@ describe("OF-146: a damaged saved column is marked in the daemon's displays, not
       // The live-frontier signal matches on the column text, so a damaged column that still carries the id still binds.
       instance("inst-1", text);
 
-      const { primary } = findSliceWorkflowBinding(db, ["q-1"]);
+      const { primary } = findSliceWorkflowBinding(new SqliteWorkflowInstances(db), ["q-1"]);
 
       expect(primary?.instanceId).toBe("inst-1");
       expect(primary?.currentFrontier).toEqual([]);
@@ -588,14 +590,14 @@ describe("OF-146: a damaged saved column is marked in the daemon's displays, not
       instance("inst-9", '{not json "q-9"');
       const indexer = new SliceIndexer({ slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
 
-      const payload = new SliceDetailProjector({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer }).project(indexer.get("alpha")!);
+      const payload = new SliceDetailProjector({ db, workflowInstances: new SqliteWorkflowInstances(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer }).project(indexer.get("alpha")!);
 
       expect(payload.workflowBinding).toMatchObject({ instanceId: "inst-9", currentFrontier: [], unreadable: ["current_frontier_json"] });
     });
 
     it("control: a readable frontier carries no marker", () => {
       instance("inst-2", '["q-2"]');
-      const { primary } = findSliceWorkflowBinding(db, ["q-2"]);
+      const { primary } = findSliceWorkflowBinding(new SqliteWorkflowInstances(db), ["q-2"]);
       expect(primary?.currentFrontier).toEqual(["q-2"]);
       expect(primary).not.toHaveProperty("unreadable");
     });

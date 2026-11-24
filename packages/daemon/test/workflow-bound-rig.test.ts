@@ -17,10 +17,10 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { WorkflowProjectorError } from "../src/domain/workflow-projector.js";
-import { WorkflowInstanceStore } from "../src/domain/workflow-instance-store.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { workflowStores, instanceStoreOf } from "./helpers/workflow-stores.js";
 
 // OPR.0.4.6.FAC1 commit 2 — the instance is bound to a rig at
 // instantiation (AC-1; ARCH Q4; migration 052).
@@ -102,7 +102,7 @@ describe("FAC-1 C2: workflow instance bound rig (migration 052)", () => {
     writeFileSync(defaultSpecPath, SPEC_WITH_DEFAULT);
     noTargetSpecPath = join(tmp, "no-target.yaml");
     writeFileSync(noTargetSpecPath, SPEC_NO_TARGET);
-    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
   });
 
   afterEach(() => {
@@ -246,7 +246,7 @@ describe("FAC-1 C2: workflow instance bound rig (migration 052)", () => {
       workflowInstancesSchema,
       workflowStepTrailsSchema,
     ]);
-    const store = new WorkflowInstanceStore(legacyDb);
+    const store = instanceStoreOf(legacyDb);
     const instance = store.create({
       workflowName: "legacy",
       workflowVersion: "1",

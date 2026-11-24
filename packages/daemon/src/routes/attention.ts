@@ -10,6 +10,8 @@ import { listProjects, insideProject, projectMission, type ProjectRead } from ".
 import { readMissionReadiness } from "../domain/proof/judgments.js";
 import { WorkflowInstanceStore } from "../domain/workflow-instance-store.js";
 import { WorkflowStepTrailLog } from "../domain/workflow-step-trail-log.js";
+import type { WorkflowInstances } from "../domain/workflow-instances.js";
+import type { WorkflowStepTrails } from "../domain/workflow-step-trails.js";
 import { getNodeInventoryForRigs } from "../domain/node-inventory.js";
 import { archiveWhereClause } from "../domain/rig-repository.js";
 import { seatsWaitingOnInput } from "../domain/seats-waiting-on-input.js";
@@ -139,7 +141,9 @@ export function attentionRoutes(): Hono {
     try {
       if (!queue) throw new Error("Workflow repository unavailable");
       const ids = queue.db.prepare("SELECT instance_id FROM workflow_instances WHERE lifecycle_binding_json IS NOT NULL ORDER BY created_at DESC LIMIT 201").all() as Array<{ instance_id: string }>;
-      const instances = new WorkflowInstanceStore(queue.db), trails = new WorkflowStepTrailLog(queue.db);
+      const workflowInstances = c.get("workflowInstances" as never) as WorkflowInstances | undefined, workflowStepTrails = c.get("workflowStepTrails" as never) as WorkflowStepTrails | undefined;
+      if (!workflowInstances || !workflowStepTrails) throw new Error("Workflow stores unavailable");
+      const instances = new WorkflowInstanceStore(workflowInstances), trails = new WorkflowStepTrailLog(workflowStepTrails);
       result.sources.push({ source: "mission outcomes", state: ids.length > 200 ? "partial" : "available", detail: "At most 200 manifest-bound workflows; attributed terminal receipts, with current workflow state. Unbound historical workflows are excluded." });
       for (const { instance_id: id } of ids.slice(0, 200)) {
         const instance = instances.getByIdOrThrow(id), binding = instance.lifecycleBinding!;

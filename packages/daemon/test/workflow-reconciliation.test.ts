@@ -19,6 +19,9 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { workflowStores } from "./helpers/workflow-stores.js";
+import { instanceStoreOf } from "./helpers/workflow-stores.js";
+import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 
 describe("one preserved running graph and recoverable revision decision", () => {
   let db: ReturnType<typeof createDb>, bus: EventBus, queue: QueueRepository, runtime: WorkflowRuntime;
@@ -44,7 +47,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
     bus = new EventBus(db, new SqliteRigEventLog(db)); sends = [];
     queue = new QueueRepository(db, bus, { validateRig: () => true, transport: { send: async (_to, message) => { sends.push(message); return { ok: true, verified: true }; } } });
     queue.attachOutbox(new OutboxHandler(db));
-    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
+    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
   });
   afterEach(() => { db.close(); rmSync(root, { recursive: true, force: true }); });
   const steps = () => project.lifecycle.profiles.release.workflow.steps as any[];
@@ -75,7 +78,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
     expect(view.composition.boundSlices).toHaveLength(1);
     expect(view.composition.executableSteps.map(s => s.id)).toEqual(["plan", "build", "finish"]);
     expect(view.composition.explanation).toContain("not automatic nested children");
-    expect(inspectGraph(db, run.instanceId, runtime.specCache)).toBe(view);
+    expect(inspectGraph(db, workflowInstances: new SqliteWorkflowInstances(db), run.instanceId, runtime.specCache)).toBe(view);
     const execution = await buildExecutionView({ repository: createNodeWorkspaceRepository(), db, specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => join(root, "missions"), rigsRoot: () => join(root, "no-rigs"), buildInfo: { semver: null, commit: null, dirty: null, builtAt: null } }, { mission: "trial" }) as any;
     expect(execution.lifecycle_instances[0].reconciliation).toEqual(view);
     expect(db.serialize()).toEqual(before);
@@ -152,7 +155,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
     const beforeFailure = db.serialize();
     expect(() => reviseGraph(db, bus, current, runtime.specCache)).toThrow("synthetic write failure");
     expect(db.serialize()).toEqual(beforeFailure);
-    expect(recoverGraphOperation(db, current.operationKey)).toBeNull();
+    expect(recoverGraphOperation(db, instanceStoreOf(db), current.operationKey)).toBeNull();
   });
   it("invalidates proposed-member inspection on removal and recovers a missing source without another manifest edit", async () => {
     const run = await progressed();

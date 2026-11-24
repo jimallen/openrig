@@ -1,0 +1,27 @@
+// workspaces-pocg.9 U9a: the SQLite workflow instance and step trail stores a test hands to the runtime, the store classes, the projector and the views.
+import type Database from "better-sqlite3";
+import { SqliteWorkflowInstances } from "../../src/adapters/sqlite-workflow-instances.js";
+import { SqliteWorkflowStepTrails } from "../../src/adapters/sqlite-workflow-step-trails.js";
+import { WorkflowInstanceStore } from "../../src/domain/workflow-instance-store.js";
+import { WorkflowStepTrailLog } from "../../src/domain/workflow-step-trail-log.js";
+
+/** The two stores of one connection, as the runtime asks for them (`new WorkflowRuntime({ ...workflowStores(db), ... })`). */
+export function workflowStores(db: Database.Database): { workflowInstances: SqliteWorkflowInstances; workflowStepTrails: SqliteWorkflowStepTrails } {
+  return { workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db) };
+}
+
+/** The domain store class over a connection's SQLite store (what tests used to build as `new WorkflowInstanceStore(db, now)`). */
+export function instanceStoreOf(db: Database.Database, now?: () => Date): WorkflowInstanceStore {
+  return new WorkflowInstanceStore(new SqliteWorkflowInstances(db), now);
+}
+
+export function trailLogOf(db: Database.Database): WorkflowStepTrailLog {
+  return new WorkflowStepTrailLog(new SqliteWorkflowStepTrails(db));
+}
+
+/** Puts the two stores of `db` on a Hono request context, where the attention route reads them (`c.get("workflowInstances")`). */
+export function provideWorkflowStores(c: { set: (key: string, value: unknown) => void }, db: Database.Database): void {
+  const stores = workflowStores(db);
+  c.set("workflowInstances", stores.workflowInstances);
+  c.set("workflowStepTrails", stores.workflowStepTrails);
+}

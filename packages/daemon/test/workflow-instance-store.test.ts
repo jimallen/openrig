@@ -9,6 +9,7 @@ import {
   WorkflowInstanceStore,
 } from "../src/domain/workflow-instance-store.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { instanceStoreOf } from "./helpers/workflow-stores.js";
 
 describe("WorkflowInstanceStore (PL-004 Phase D)", () => {
   let db: Database.Database;
@@ -17,7 +18,7 @@ describe("WorkflowInstanceStore (PL-004 Phase D)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowInstancesSchema]);
-    store = new WorkflowInstanceStore(db);
+    store = instanceStoreOf(db);
   });
 
   afterEach(() => db.close());
@@ -82,7 +83,7 @@ describe("WorkflowInstanceStore (PL-004 Phase D)", () => {
   it("survives restart via SQLite (new store instance reads same data)", () => {
     const inst = store.create({ workflowName: "t", workflowVersion: "1", createdBySession: "a@r" });
     store.updateFrontier(inst.instanceId, [mintQitemId("q-x")], "active");
-    const store2 = new WorkflowInstanceStore(db);
+    const store2 = instanceStoreOf(db);
     const restored = store2.getByIdOrThrow(inst.instanceId);
     expect(restored.currentFrontier).toEqual(["q-x"]);
     expect(restored.status).toBe("active");

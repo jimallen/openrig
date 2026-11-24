@@ -8,9 +8,9 @@
 // Pattern mirrors Phase C's WatchdogHistoryLog and Phase A's
 // QueueTransitionLog.
 
-import type Database from "better-sqlite3";
 import { ulid } from "ulid";
-import { RowColumnReader } from "./unreadable-row.js";
+import type { StoredStepTrail, WorkflowStepTrails } from "./workflow-step-trails.js";
+import type { Instant } from "./time-values.js";
 import type { WorkflowExitKind, WorkflowStepTrailEntry } from "./workflow-types.js";
 import type { QitemId } from "./qitem-id.js";
 
@@ -18,7 +18,7 @@ export interface WorkflowStepTrailRecordInput {
   instanceId: string;
   stepId: string;
   stepRole: string;
-  closedAt: string;
+  closedAt: Instant;
   closureReason: WorkflowExitKind;
   closureEvidence?: Record<string, unknown> | null;
   actorSession: string;
@@ -27,21 +27,18 @@ export interface WorkflowStepTrailRecordInput {
   priorQitemId: QitemId;
 }
 
-interface TrailRow {
-  trail_id: string;
-  instance_id: string;
-  step_id: string;
-  step_role: string;
-  closed_at: string;
-  closure_reason: string;
-  closure_evidence_json: string | null;
-  actor_session: string;
-  next_qitem_id: QitemId | null;
-  prior_qitem_id: QitemId;
+/** The shared entry the routes and JSON carry: the closed time serializes as the stored text. */
+function sharedEntry(stored: StoredStepTrail): WorkflowStepTrailEntry {
+  return { ...stored, closedAt: stored.closedAt.text };
 }
 
 export class WorkflowStepTrailLog {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly trails: WorkflowStepTrails) {}
+
+  /** Transitional (U12d): is the store this class asks on the connection `handle`? */
+  sharesConnectionWith(handle: unknown): boolean {
+    return this.trails.sharesConnectionWith(handle);
+  }
 
   /**
    * Append a step trail entry. Returns the persisted entry. Designed
@@ -49,29 +46,8 @@ export class WorkflowStepTrailLog {
    * workflow-projector for the transactional-scribe contract).
    */
   record(input: WorkflowStepTrailRecordInput): WorkflowStepTrailEntry {
-    const trailId = ulid();
-    this.db
-      .prepare(
-        `INSERT INTO workflow_step_trails (
-           trail_id, instance_id, step_id, step_role, closed_at,
-           closure_reason, closure_evidence_json, actor_session,
-           next_qitem_id, prior_qitem_id
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        trailId,
-        input.instanceId,
-        input.stepId,
-        input.stepRole,
-        input.closedAt,
-        input.closureReason,
-        input.closureEvidence ? JSON.stringify(input.closureEvidence) : null,
-        input.actorSession,
-        input.nextQitemId ?? null,
-        input.priorQitemId,
-      );
-    return {
-      trailId,
+    const entry = {
+      trailId: ulid(),
       instanceId: input.instanceId,
       stepId: input.stepId,
       stepRole: input.stepRole,
@@ -82,16 +58,12 @@ export class WorkflowStepTrailLog {
       nextQitemId: input.nextQitemId ?? null,
       priorQitemId: input.priorQitemId,
     };
+    this.trails.append(entry);
+    return { ...entry, closedAt: entry.closedAt };
   }
 
   listForInstance(instanceId: string, limit = 50): WorkflowStepTrailEntry[] {
-    const rows = this.db
-      .prepare(
-        `SELECT * FROM workflow_step_trails WHERE instance_id = ?
-         ORDER BY closed_at DESC, rowid DESC LIMIT ?`,
-      )
-      .all(instanceId, limit) as TrailRow[];
-    return rows.map(rowToEntry);
+    return this.trails.listNewestFirst(instanceId, limit).map(sharedEntry);
   }
 
   /**
@@ -100,36 +72,10 @@ export class WorkflowStepTrailLog {
    * closed_at does not move forward.
    */
   listForInstanceInAppendOrder(instanceId: string): WorkflowStepTrailEntry[] {
-    const rows = this.db
-      .prepare(`SELECT * FROM workflow_step_trails WHERE instance_id = ? ORDER BY rowid`)
-      .all(instanceId) as TrailRow[];
-    return rows.map(rowToEntry);
+    return this.trails.listInAppendOrder(instanceId).map(sharedEntry);
   }
 
   countForInstance(instanceId: string): number {
-    const row = this.db
-      .prepare(`SELECT COUNT(*) AS n FROM workflow_step_trails WHERE instance_id = ?`)
-      .get(instanceId) as { n: number };
-    return row.n;
+    return this.trails.count(instanceId);
   }
-}
-
-function rowToEntry(row: TrailRow): WorkflowStepTrailEntry {
-  // OF-117 (review-u06 N2): closure evidence is a decision reader's input (the idempotent waiting-replay absorption compares
-  // it), so a damaged column refuses by name (UnreadableRowError), never reads as "no evidence" and never a bare SyntaxError.
-  const columns = new RowColumnReader("workflow_step_trails", String(row.trail_id));
-  const closureEvidence = columns.json<Record<string, unknown>>("closure_evidence_json", row.closure_evidence_json);
-  columns.refuseIfDamaged();
-  return {
-    trailId: row.trail_id,
-    instanceId: row.instance_id,
-    stepId: row.step_id,
-    stepRole: row.step_role,
-    closedAt: row.closed_at,
-    closureReason: row.closure_reason as WorkflowExitKind,
-    closureEvidence,
-    actorSession: row.actor_session,
-    nextQitemId: row.next_qitem_id,
-    priorQitemId: row.prior_qitem_id,
-  };
 }

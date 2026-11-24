@@ -29,6 +29,7 @@ import {
   findSliceWorkflowBinding,
   type SliceWorkflowBinding,
 } from "../workflow/slice-workflow-binding.js";
+import type { WorkflowInstances } from "../workflow-instances.js";
 import {
   isScaffoldPlaceholderText,
   GENERIC_SCAFFOLD_ACCEPTANCE,
@@ -216,6 +217,8 @@ export interface SliceDetailProjectorOpts {
    *  projection. When omitted, the projector silently degrades to v0
    *  behavior (everything renders as before; v1 fields are null). */
   workflowSpecCache?: WorkflowSpecCache;
+  /** workspaces-pocg.9 U9a: the workflow instance store, asked which instance binds the slice (required: wired in startup.ts). */
+  workflowInstances: WorkflowInstances;
 }
 
 export class SliceDetailProjector {
@@ -223,16 +226,18 @@ export class SliceDetailProjector {
   private readonly indexer: SliceIndexer;
   private readonly actionQuestions: MissionControlActionQuestions;
   private readonly workflowSpecCache: WorkflowSpecCache | undefined;
+  private readonly workflowInstances: WorkflowInstances;
 
   constructor(opts: SliceDetailProjectorOpts) {
     this.db = opts.db;
+    this.workflowInstances = opts.workflowInstances;
     this.indexer = opts.indexer;
     this.actionQuestions = opts.actionQuestions;
     this.workflowSpecCache = opts.workflowSpecCache;
   }
 
   withIndexer(indexer: SliceIndexer): SliceDetailProjector {
-    return new SliceDetailProjector({ db: this.db, indexer, actionQuestions: this.actionQuestions, workflowSpecCache: this.workflowSpecCache });
+    return new SliceDetailProjector({ db: this.db, indexer, actionQuestions: this.actionQuestions, workflowSpecCache: this.workflowSpecCache, workflowInstances: this.workflowInstances });
   }
 
   project(slice: SliceRecord): SliceDetailPayload {
@@ -241,7 +246,7 @@ export class SliceDetailProjector {
     // step, phase definitions). When unbound or when the spec is no
     // longer cached (operator deleted the spec file, etc.), all v1
     // fields return null and v0 fallbacks apply.
-    const bindingResult = findSliceWorkflowBinding(this.db, slice.qitemIds);
+    const bindingResult = findSliceWorkflowBinding(this.workflowInstances, slice.qitemIds);
     const binding = bindingResult.primary;
     const spec = binding && this.workflowSpecCache
       ? this.tryGetSpec(binding.workflowName, binding.workflowVersion)

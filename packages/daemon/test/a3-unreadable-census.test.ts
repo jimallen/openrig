@@ -29,6 +29,8 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { workflowStores } from "./helpers/workflow-stores.js";
+import { instanceStoreOf } from "./helpers/workflow-stores.js";
 
 const SPEC = `workflow:
   id: a3-census
@@ -59,7 +61,7 @@ describe("workflow-reconciliation recoverGraphOperation (the operation-key idemp
     bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     const queueRepo = new QueueRepository(db, bus, { validateRig: () => true, transport: { send: async () => ({ ok: true, verified: true }) } });
-    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: new WatchdogJobsRepository(db) });
+    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: new WatchdogJobsRepository(db) });
     tmp = mkdtempSync(join(tmpdir(), "a3-census-"));
     specPath = join(tmp, "spec.yaml");
     writeFileSync(specPath, SPEC);
@@ -81,7 +83,7 @@ describe("workflow-reconciliation recoverGraphOperation (the operation-key idemp
     damage(holder.instanceId, "op-lost");
 
     let thrown: unknown;
-    try { recoverGraphOperation(db, "op-lost"); } catch (error) { thrown = error; }
+    try { recoverGraphOperation(db, instanceStoreOf(db), "op-lost"); } catch (error) { thrown = error; }
 
     expect(thrown, "a revision receipt that may sit in an unreadable binding must not read as absent").toBeInstanceOf(UnreadableRowError);
     expect(thrown).toMatchObject({ table: "workflow_instances", rowId: holder.instanceId, columns: ["lifecycle_binding_json"] });
@@ -93,15 +95,15 @@ describe("workflow-reconciliation recoverGraphOperation (the operation-key idemp
     damage(holder.instanceId, "op-other");
     setBinding(readable.instanceId, receipt("op-here"));
 
-    expect(recoverGraphOperation(db, "op-unrelated")).toBeNull();
-    expect(recoverGraphOperation(db, "op-here")).toMatchObject({ kind: "revision", instance: { instanceId: readable.instanceId } });
+    expect(recoverGraphOperation(db, instanceStoreOf(db), "op-unrelated")).toBeNull();
+    expect(recoverGraphOperation(db, instanceStoreOf(db), "op-here")).toMatchObject({ kind: "revision", instance: { instanceId: readable.instanceId } });
   });
 
   it("control: a READABLE binding that merely mentions the key text outside a receipt is not damage", async () => {
     const holder = await instance("holder");
     setBinding(holder.instanceId, JSON.stringify({ note: { operationKey: "op-text" } }));
 
-    expect(recoverGraphOperation(db, "op-text")).toBeNull();
+    expect(recoverGraphOperation(db, instanceStoreOf(db), "op-text")).toBeNull();
   });
 
   it("a readable receipt for the key wins even while another instance's binding is damaged and carries the same text", async () => {
@@ -110,14 +112,14 @@ describe("workflow-reconciliation recoverGraphOperation (the operation-key idemp
     damage(holder.instanceId, "op-shared");
     setBinding(readable.instanceId, receipt("op-shared"));
 
-    expect(recoverGraphOperation(db, "op-shared")).toMatchObject({ kind: "revision", instance: { instanceId: readable.instanceId } });
+    expect(recoverGraphOperation(db, instanceStoreOf(db), "op-shared")).toMatchObject({ kind: "revision", instance: { instanceId: readable.instanceId } });
   });
 
   it("the operation key is matched whole: a damaged binding for op-1 does not refuse op-10", async () => {
     const holder = await instance("holder");
     damage(holder.instanceId, "op-10");
 
-    expect(recoverGraphOperation(db, "op-1")).toBeNull();
+    expect(recoverGraphOperation(db, instanceStoreOf(db), "op-1")).toBeNull();
   });
 
   it("a revision submitted under a key whose receipt may sit in a damaged binding writes nothing", async () => {
@@ -126,7 +128,7 @@ describe("workflow-reconciliation recoverGraphOperation (the operation-key idemp
     damage(holder.instanceId, "op-retry");
     const before = versionOf(target.instanceId);
 
-    expect(() => reviseGraph(db, bus, {
+    expect(() => reviseGraph(db, bus, instanceStoreOf(db), {
       instanceId: target.instanceId, operationKey: "op-retry", expectedVersion: before, expectedDigest: "x", actorSession: "ops@rig", reason: "retry",
     }, runtime.specCache)).toThrow(UnreadableRowError);
     expect(versionOf(target.instanceId)).toBe(before);

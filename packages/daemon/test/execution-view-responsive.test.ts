@@ -13,6 +13,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 
 it("serves health and SQL views while the real execution route waits for Git", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "execution-responsive-"));
@@ -40,7 +41,7 @@ it("serves health and SQL views while the real execution route waits for Git", a
       `worktree_path=${repo}\n`,
     );
     const projector = new ViewProjector(db, new EventBus(db, new SqliteRigEventLog(db)));
-    projector.setExecutionDeps({ repository: createNodeWorkspaceRepository(), db, specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missions, rigsRoot: () => path.join(root, "no-rigs"),
+    projector.setExecutionDeps({ repository: createNodeWorkspaceRepository(), db, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missions, rigsRoot: () => path.join(root, "no-rigs"),
       buildInfo: { semver: null, commit: candidate, dirty: null, builtAt: null } });
     const { app } = createTestApp(db, { appDeps: { viewProjector: projector } });
 

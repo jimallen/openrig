@@ -25,6 +25,7 @@ import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { workflowStores } from "./helpers/workflow-stores.js";
 
 const SPEC = `workflow:
   id: wf5-resume-pipeline
@@ -117,7 +118,7 @@ describe("WF-5 FR-4: resume (redrive)", () => {
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db));
-    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES,
+    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES,
       db, workflowSpecs: new SqliteWorkflowSpecs(db),
       eventBus: bus,
       queueRepo,

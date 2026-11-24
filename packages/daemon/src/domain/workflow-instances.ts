@@ -1,0 +1,134 @@
+// workspaces-pocg.9 U9a: the persistence port of the workflow instance (the workflow_instances, workflow_frontier_bindings and workflow_failure_occurrences tables).
+// WorkflowInstanceStore (workflow-instance-store.ts) decides: it mints the id, reads the clock, turns a refused write into the named error. This port is what it
+// asks of the store, in the domain's words; the SQL, the snake_case row and the legacy-schema probes live in adapters/sqlite-workflow-instances.ts.
+//
+// Questions about other aggregates that are asked FROM a workflow instance (which instance holds this packet in its frontier, which instances touch a slice's
+// packets, what a lifecycle step's trail and packet say) are question families here, on the anchor aggregate's port: no domain file holds a table name.
+
+import type { QitemId } from "./qitem-id.js";
+import type { Instant, StoredTime } from "./time-values.js";
+import type { WorkflowFailureOccurrence, WorkflowFrontierBinding, WorkflowInstance, WorkflowInstanceStatus } from "./workflow-types.js";
+
+/** How a listing treats an instance whose saved JSON columns are damaged (OF-117): refuse it by name, or serve it marked `unreadable`. */
+export type DamagePolicy = "refuse" | "mark";
+
+/** A new instance, as the store records it: always `active`, hop count 0, version 0. */
+export interface NewWorkflowInstance {
+  instanceId: string;
+  workflowName: string;
+  workflowVersion: string;
+  createdBySession: string;
+  createdAt: Instant;
+  initialFrontier: QitemId[];
+  currentStepId: string | null;
+  /** FAC1: the rig name the instance binds to; null = unbound. A store older than migration 052 does not hold it. */
+  boundRig: string | null;
+  lifecycle: { operationKey: string; compiledInputDigest: string; binding: Record<string, unknown> } | null;
+}
+
+/** The change one step makes to an instance: its frontier and status, and the optional stamps that ride the same write. */
+export interface FrontierChange {
+  nextFrontier: QitemId[];
+  nextStatus: WorkflowInstanceStatus;
+  bumpHopCount: boolean;
+  lastContinuationDecision: Record<string, unknown> | null;
+  fallbackSynthesis: string | null;
+  completedAt: Instant | null;
+  /** What happens to the stored current step: kept, emptied, or replaced by `set`. */
+  currentStep: "preserve" | "clear" | { set: string };
+  /** WF1 FR-5: when set, the write applies only to this version and bumps it. A store older than migration 049 has no version and writes unguarded. */
+  expectedVersion: number | undefined;
+  /** WF5 FR-4: the resume stamp. A store older than migration 051 does not hold it. */
+  resumeStamp: { resumeCount: number; hopsBaseline: number } | undefined;
+}
+
+export type FrontierChangeOutcome = "applied" | "version_conflict";
+
+export interface NewFrontierBinding {
+  instanceId: string;
+  packetId: QitemId;
+  stepId: string;
+  branchDrive: number;
+  hopCount: number;
+  hopsBaseline: number;
+  createdAt: Instant;
+}
+
+export interface NewFailureOccurrence {
+  instanceId: string;
+  failedPacketId: QitemId;
+  stepId: string;
+  branchDrive: number;
+  hopCount: number;
+  hopsBaseline: number;
+  failureReason: string | null;
+  failedAt: Instant;
+}
+
+export type FailureResolution = "resolved" | "not_unresolved" | "unavailable";
+
+/** The live instance that holds a packet in its frontier. */
+export interface LiveFrontierHolder {
+  instanceId: string;
+  workflowName: string;
+}
+
+/** The instance as the port reads it: its two times are StoredTime (the shared WorkflowInstance serializes them as the stored text; the store class maps back). */
+export type StoredWorkflowInstance = Omit<WorkflowInstance, "createdAt" | "completedAt"> & { createdAt: StoredTime; completedAt: StoredTime | null };
+export type StoredFrontierBinding = Omit<WorkflowFrontierBinding, "createdAt"> & { createdAt: StoredTime };
+export type StoredFailureOccurrence = Omit<WorkflowFailureOccurrence, "failedAt" | "resolvedAt"> & { failedAt: StoredTime; resolvedAt: StoredTime | null };
+
+/** One instance that touches a slice's packets, as the store holds it. The frontier is the saved text: reading it (and naming damage) is the domain's. */
+export interface InstanceTouchingPackets {
+  instanceId: string;
+  workflowName: string;
+  workflowVersion: string;
+  status: string;
+  currentStepId: string | null;
+  currentFrontierJson: string;
+  hopCount: number;
+  createdAt: StoredTime;
+  completedAt: StoredTime | null;
+}
+
+/** The facts a lifecycle step's obligation is judged from: its closures (oldest first) and the packets bound to it, with the packet's queue state. */
+export interface LifecycleObligationFacts {
+  closures: Array<{ stepId: string; closureReason: string; closureEvidenceJson: string | null; actorSession: string; closedAt: StoredTime }>;
+  packets: Array<{ stepId: string; packetId: QitemId; queueState: string | null }>;
+}
+
+export interface WorkflowInstances {
+  /** WF1/FAC1/WF3 schema features: a store older than the migration that added one lacks it, and a write that needs it is refused by the store class by name. */
+  readonly frontierBindingsAvailable: boolean;
+  readonly failureOccurrencesAvailable: boolean;
+
+  insert(instance: NewWorkflowInstance): void;
+  findById(instanceId: string): StoredWorkflowInstance | null;
+  findByLifecycleOperationKey(operationKey: string): StoredWorkflowInstance | null;
+  listByStatus(status: WorkflowInstanceStatus, damage: DamagePolicy): StoredWorkflowInstance[];
+  listAll(damage: DamagePolicy): StoredWorkflowInstance[];
+  /** True when the revision applied; false when the instance is not at `expectedVersion` (it progressed). */
+  reviseLifecycle(instanceId: string, expectedVersion: number, workflowVersion: string, digest: string, binding: Record<string, unknown>): boolean;
+  applyFrontierChange(instanceId: string, change: FrontierChange): FrontierChangeOutcome;
+
+  insertFrontierBinding(binding: NewFrontierBinding): void;
+  removeFrontierBinding(instanceId: string, packetId: QitemId): void;
+  findFrontierBinding(instanceId: string, packetId: QitemId): StoredFrontierBinding | null;
+  listFrontierBindings(instanceId: string): StoredFrontierBinding[];
+
+  insertFailureOccurrence(occurrence: NewFailureOccurrence): void;
+  findFailureOccurrence(instanceId: string, occurrenceId: string): StoredFailureOccurrence | null;
+  listFailureOccurrences(instanceId: string, status: "unresolved" | "resolved" | undefined): StoredFailureOccurrence[];
+  resolveFailureOccurrence(instanceId: string, occurrenceId: string, redrivePacketId: QitemId, resumeDecision: string | null, resolvedAt: Instant): FailureResolution;
+
+  /** WF3 FR-6: the live (active or waiting) instance that holds this packet in its frontier. A store with no workflow tables holds none; any other read failure is raised. */
+  findLiveFrontierHolder(packetId: QitemId): LiveFrontierHolder | null;
+  /** FAC1: the rig the instance is bound to, or null when it is unbound or unknown. A read that fails is raised: it cannot establish "unbound". */
+  findBoundRig(instanceId: string): string | null;
+  /** Slice Story: the instances that touch any of these packets (a closure's prior or next packet, or a live frontier), newest first. A store without the tables holds none. */
+  findInstancesTouchingPackets(packetIds: string[]): InstanceTouchingPackets[];
+  readLifecycleObligationFacts(instanceId: string): LifecycleObligationFacts;
+
+  /** Transitional (deleted at U12d): is this store on the connection `handle`? The runtime runs its calls inside its own transaction on that connection. */
+  sharesConnectionWith(handle: unknown): boolean;
+}

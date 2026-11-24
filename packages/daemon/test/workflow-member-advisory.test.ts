@@ -25,6 +25,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { workflowStores } from "./helpers/workflow-stores.js";
 
 // OPR.0.4.6.FAC3 C2 — the FR-5 member-exists instantiate ADVISORY
 // (plan v1.1 §3 C2; PRD FR-5 ACs + BR-2). The engine bit (B) of the
@@ -304,7 +305,7 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
     seedSeat(buildRigId, "acme-build", "dev", "cold1", { sessionStatus: null });
     seedSeat(buildRigId, "acme-build", "ops", "term1", { runtime: "terminal" });
     tmp = mkdtempSync(join(tmpdir(), "wf-fac3-advisory-"));
-    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
   });
 
   afterEach(() => {
@@ -532,7 +533,7 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
     minimalDb.prepare(`INSERT INTO rigs (id, name) VALUES ('r-min', 'acme-build')`).run();
     const minimalBus = new EventBus(minimalDb, new SqliteRigEventLog(minimalDb));
     const minimalRepo = new QueueRepository(minimalDb, minimalBus, { validateRig: () => true });
-    const minimalRuntime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db: minimalDb, workflowSpecs: new SqliteWorkflowSpecs(minimalDb), eventBus: minimalBus, queueRepo: minimalRepo });
+    const minimalRuntime = new WorkflowRuntime({ ...workflowStores(minimalDb), credentialFiles: NO_CREDENTIAL_FILES, db: minimalDb, workflowSpecs: new SqliteWorkflowSpecs(minimalDb), eventBus: minimalBus, queueRepo: minimalRepo });
     // The probe itself DOES throw on this schema (the precondition that
     // makes this regression meaningful — if it ever stops throwing, the
     // test still passes but the precondition assert documents the seam).

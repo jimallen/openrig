@@ -24,6 +24,8 @@ import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { createWorkflowFrontierPredicate } from "../src/domain/workflow-frontier-guard.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { workflowStores } from "./helpers/workflow-stores.js";
+import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 
 /**
  * OPR.0.4.6.WF3 FR-6 — the frontier close-path guard (pm ruling:
@@ -87,12 +89,12 @@ describe("workflow frontier close-path guard (WF3 FR-6)", () => {
     // (startup.ts does exactly this).
     queueRepo = new QueueRepository(db, bus, {
       validateRig: () => true,
-      workflowFrontierPredicate: createWorkflowFrontierPredicate(db),
+      workflowFrontierPredicate: createWorkflowFrontierPredicate(new SqliteWorkflowInstances(db)),
     });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db));
-    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     tmp = mkdtempSync(join(tmpdir(), "wf-guard-"));
     specPath = join(tmp, "spec.yaml");
     writeFileSync(specPath, SPEC);
@@ -212,7 +214,7 @@ describe("workflow frontier close-path guard (WF3 FR-6)", () => {
     await runtime.project({ instanceId, currentPacketId: entryPacket, exit: "failed", actorSession: "producer@rig" });
     // The instance failed; its (already-closed) packet is off the live
     // frontier — no guard interference with any later queue hygiene.
-    expect(createWorkflowFrontierPredicate(db)(entryPacket)).toBeNull();
+    expect(createWorkflowFrontierPredicate(new SqliteWorkflowInstances(db))(entryPacket)).toBeNull();
   });
 
   it("THE IMPORT-GRAPH PIN (arch layering rule): queue-repository.ts imports NOTHING from the workflow domain", () => {
