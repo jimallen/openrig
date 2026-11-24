@@ -121,12 +121,16 @@ export function baseRef(argv, env, branches) {
   return integrationBranch(branches);
 }
 
-/** Every per-file, per-rule entry of `current` above `base`'s; a file or rule `base` does not hold is always one. */
-export function recordRaises(base, current) {
+/** Every per-file, per-rule entry of `current` above `base`'s; a file or rule `base` does not hold is always one.
+ *  `renames` maps a file's new path to the path it had at the base (a git rename, `renamedSince`): a renamed file is
+ *  compared with its old path's entries, so a move is not new debt, and a count above its old entry is still a raise.
+ *  A rename is honoured only while the old path is gone from `current`: a copy gets no second credit for one entry. */
+export function recordRaises(base, current, renames = {}) {
   const raises = [];
   for (const [file, rules] of Object.entries(current)) {
+    const was_ = renames[file] !== undefined && !(renames[file] in current) ? renames[file] : file;
     for (const [rule, { count }] of Object.entries(rules)) {
-      const was = base[file]?.[rule];
+      const was = base[was_]?.[rule];
       if (was === undefined || count > was.count) raises.push({ file, rule, base: was?.count ?? null, now: count });
     }
   }
@@ -170,6 +174,31 @@ export function baseRecord(root, ref, git = gitIn(root)) {
   return { mergeBase, record: null };
 }
 
+/** { newPath: oldPath } for every file git sees as renamed between `mergeBase` and the working tree (`git diff -M`).
+ *  A git failure gives no renames: the check then compares by path alone, which is the stricter reading. */
+export function renamedSince(git, mergeBase) {
+  let out;
+  try {
+    out = git(["diff", "-M", "--name-status", "-z", mergeBase]);
+  } catch {
+    return {};
+  }
+  const renames = {};
+  const fields = out.split("\0");
+  for (let i = 0; i < fields.length; i += 1) {
+    const status = fields[i];
+    if (/^R\d*$/.test(status)) {
+      renames[fields[i + 2]] = fields[i + 1];
+      i += 2;
+    } else if (/^C\d*$/.test(status)) {
+      i += 2;
+    } else if (status) {
+      i += 1;
+    }
+  }
+  return renames;
+}
+
 /** The record check, before ESLint runs: { code, lines }. Code 0 passes, 1 a count rose, 2 refused (no base). */
 export function checkRecord(root, record, argv, env, git = gitIn(root)) {
   let ref;
@@ -185,9 +214,11 @@ export function checkRecord(root, record, argv, env, git = gitIn(root)) {
   if (base.record === null) {
     return { code: 0, lines: [`lint:eslint: base ${ref} (merge base ${base.mergeBase}) predates the linter: this range adds it, so its ${SUPPRESSIONS_FILE} is the starting record`] };
   }
-  const raises = recordRaises(base.record, record);
+  const renames = renamedSince(git, base.mergeBase);
+  const raises = recordRaises(base.record, record, renames);
   if (raises.length === 0) {
-    return { code: 0, lines: [`lint:eslint: ${SUPPRESSIONS_FILE} holds no count above the base ${ref} (merge base ${base.mergeBase})`] };
+    const moved = Object.keys(renames).filter((file) => record[file] !== undefined && base.record[renames[file]] !== undefined).length;
+    return { code: 0, lines: [`lint:eslint: ${SUPPRESSIONS_FILE} holds no count above the base ${ref} (merge base ${base.mergeBase})${moved > 0 ? `; ${moved} renamed file${moved === 1 ? "" : "s"} compared with ${moved === 1 ? "its" : "their"} old path${moved === 1 ? "" : "s"}` : ""}`] };
   }
   return { code: 1, lines: [
     `lint:eslint: ${SUPPRESSIONS_FILE} rises above the base ${ref} (merge base ${base.mergeBase}); the record may only fall:`,

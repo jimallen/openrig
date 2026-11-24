@@ -14,7 +14,7 @@ import tseslint from "typescript-eslint";
 import config from "../eslint.config.mjs";
 import {
   BASE_ENV, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV, REST_PEAK_GB, SUPPRESSIONS_FILE, baseRef, cacheKey, checkRecord, eslintExtraArgs,
-  exitOf, extraInputs, groupRuns, integrationBranch, lintableFiles, memoryCapGb, nextToStart, prepareCache, recordRaises,
+  exitOf, extraInputs, groupRuns, integrationBranch, lintableFiles, memoryCapGb, nextToStart, prepareCache, recordRaises, renamedSince,
   ruleTotals, runPlan, runWithinCap, staleEntries,
 } from "./lint-eslint.mjs";
 
@@ -144,6 +144,61 @@ test("the record may only fall: any count above the base's, and any file or rule
     { file: "a.ts", rule: "r3", base: null, now: 1 },
     { file: "c.ts", rule: "r1", base: null, now: 1 },
   ]);
+});
+
+test("a rename carries its old entries: equal or lower passes, any rise, new rule, or non-rename key is still a raise", () => {
+  const base = { "src/a.ts": { r1: { count: 2 }, r2: { count: 1 } } };
+  const moved = { "src/sub/a.ts": { r1: { count: 2 }, r2: { count: 1 } } };
+  assert.deepEqual(recordRaises(base, moved, { "src/sub/a.ts": "src/a.ts" }), [], "a pure rename raises nothing");
+  assert.equal(recordRaises(base, moved, {}).length, 2, "control: with no rename map the same move is two raises");
+  assert.deepEqual(recordRaises(base, { "src/sub/a.ts": { r1: { count: 1 } } }, { "src/sub/a.ts": "src/a.ts" }), []);
+  assert.deepEqual(recordRaises(base, { "src/sub/a.ts": { r1: { count: 3 }, r2: { count: 1 } } }, { "src/sub/a.ts": "src/a.ts" }),
+    [{ file: "src/sub/a.ts", rule: "r1", base: 2, now: 3 }], "a rename that raises a count is a raise");
+  assert.deepEqual(recordRaises(base, { "src/sub/a.ts": { r1: { count: 2 }, r9: { count: 1 } } }, { "src/sub/a.ts": "src/a.ts" }),
+    [{ file: "src/sub/a.ts", rule: "r9", base: null, now: 1 }], "a rename that adds a rule is a raise");
+  assert.deepEqual(recordRaises(base, { "src/other.ts": { r1: { count: 2 } } }, { "src/sub/a.ts": "src/a.ts" }),
+    [{ file: "src/other.ts", rule: "r1", base: null, now: 2 }], "a key that is not the renamed file gets no credit");
+  // A copy: the old path is still in the record, so the new key gets no credit for the same entry.
+  assert.equal(recordRaises(base, { ...base, ...moved }, { "src/sub/a.ts": "src/a.ts" }).length, 2, "a copy is not a rename");
+});
+
+test("renamedSince reads git's renames between the merge base and the working tree; checkRecord uses them", () => {
+  const repo = mkdtempSync(join(tmpdir(), "wwb-rename-"));
+  try {
+    const git = (...args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "user.name=t", "-c", "user.email=t@t.invalid", ...args],
+      { cwd: repo, encoding: "utf8" });
+    const write = (path, text) => {
+      mkdirSync(dirname(join(repo, path)), { recursive: true });
+      writeFileSync(join(repo, path), text);
+    };
+    const body = Array.from({ length: 12 }, (_, i) => `line ${i}\n`).join("");
+    const recorded = { "src/a.ts": { "no-floating-promises": { count: 2 } } };
+    git("init", "-q", "-b", "trunk");
+    write("src/a.ts", body); write("scripts/lint-eslint.mjs", "x\n"); write(SUPPRESSIONS_FILE, JSON.stringify(recorded));
+    git("add", "."); git("commit", "-q", "-m", "the linter and a recorded file");
+    git("branch", "release-1");
+    git("checkout", "-q", "-b", "unit");
+    const rawGit = (args) => execFileSync("git", args, { cwd: repo, encoding: "utf8" });
+    const run = (record) => checkRecord(repo, record, [], {});
+    assert.deepEqual(renamedSince(rawGit, git("merge-base", "release-1", "HEAD").trim()), {}, "control: no rename yet");
+    // The move: a pure rename, staged and not committed, with its record key renamed and its count unchanged.
+    mkdirSync(join(repo, "src/sub"), { recursive: true });
+    git("mv", "src/a.ts", "src/sub/a.ts");
+    const mb = git("merge-base", "release-1", "HEAD").trim();
+    assert.deepEqual(renamedSince(rawGit, mb), { "src/sub/a.ts": "src/a.ts" });
+    const moved = { "src/sub/a.ts": { "no-floating-promises": { count: 2 } } };
+    const passed = run(moved);
+    assert.equal(passed.code, 0);
+    assert.match(passed.lines[0], /1 renamed file compared with its old path/);
+    assert.equal(run({ "src/sub/a.ts": { "no-floating-promises": { count: 1 } } }).code, 0, "a lower count after the move passes");
+    const raisedMove = run({ "src/sub/a.ts": { "no-floating-promises": { count: 3 } } });
+    assert.equal(raisedMove.code, 1, "a rename that raises a count fails");
+    assert.match(raisedMove.lines.join("\n"), /src\/sub\/a\.ts {2}no-floating-promises {2}2 -> 3/);
+    assert.equal(run({ "src/sub/a.ts": { "no-floating-promises": { count: 2 }, "no-unused-vars": { count: 1 } } }).code, 1, "a new rule on the renamed file fails");
+    assert.equal(run({ "src/sub/a.ts": { "no-floating-promises": { count: 2 } }, "src/new.ts": { "no-floating-promises": { count: 1 } } }).code, 1, "a new key that is not a rename fails");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
 });
 
 test("the base is --base, else the environment variable, else the highest release-<N>, else origin/main", () => {

@@ -842,7 +842,7 @@
     "scripts/gate-tiers.test.mjs": 3,
     "scripts/generate-context-packs.test.mjs": 25,
     "scripts/install.test.mjs": 1,
-    "scripts/lint-eslint.test.mjs": 5,
+    "scripts/lint-eslint.test.mjs": 6,
     "scripts/mirror-skills.mjs": 1,
     "scripts/mirror-skills.test.mjs": 16,
     "scripts/portability-report.test.mjs": 3,
