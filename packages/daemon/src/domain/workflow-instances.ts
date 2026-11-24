@@ -103,7 +103,8 @@ export interface WorkflowInstances {
   readonly failureOccurrencesAvailable: boolean;
 
   insert(instance: NewWorkflowInstance): void;
-  findById(instanceId: string): StoredWorkflowInstance | null;
+  /** `damage` defaults to "refuse": a saved JSON column that cannot be read is a named refusal. A caller that must keep serving a damaged row (the keepalive skips a damaged frontier with its own reason) asks for "mark". */
+  findById(instanceId: string, damage?: DamagePolicy): StoredWorkflowInstance | null;
   findByLifecycleOperationKey(operationKey: string): StoredWorkflowInstance | null;
   listByStatus(status: WorkflowInstanceStatus, damage: DamagePolicy): StoredWorkflowInstance[];
   listAll(damage: DamagePolicy): StoredWorkflowInstance[];
@@ -128,6 +129,15 @@ export interface WorkflowInstances {
   /** Slice Story: the instances that touch any of these packets (a closure's prior or next packet, or a live frontier), newest first. A store without the tables holds none. */
   findInstancesTouchingPackets(packetIds: string[]): InstanceTouchingPackets[];
   readLifecycleObligationFacts(instanceId: string): LifecycleObligationFacts;
+
+  /** S06: every instance that carries a lifecycle binding, oldest first (created, then id). Damage is marked, not refused: the execution view reads a damaged binding as empty and passes the instance by. A store older than migration 079 holds none. */
+  listLifecycleBound(): StoredWorkflowInstance[];
+  /** The instance whose lifecycle binding holds a revision receipt of this operation key, with the receipt as the stored text (the caller reads it). A binding that is not valid JSON reads as holding none; `findDamagedBindingNamingOperation` is the guard for that. */
+  findRevisionReceipt(operationKey: string): { instanceId: string; receiptJson: string } | null;
+  /** OF-168: the first instance (by id) whose lifecycle binding is not valid JSON yet still names this operation key as the daemon wrote it, or null. */
+  findDamagedBindingNamingOperation(operationKey: string): string | null;
+  /** The instances that hold this packet in a frontier binding, with the instance's bound rig and its lifecycle binding as the stored text (the caller reads it and names damage). More than one is the caller's "ambiguous membership". */
+  findFrontierMembership(packetId: QitemId): Array<{ stepId: string; instanceId: string; boundRig: string | null; lifecycleBindingJson: string | null }>;
 
   /** Transitional (deleted at U12d): is this store on the connection `handle`? The runtime runs its calls inside its own transaction on that connection. */
   sharesConnectionWith(handle: unknown): boolean;

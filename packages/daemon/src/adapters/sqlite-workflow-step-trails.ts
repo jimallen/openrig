@@ -67,6 +67,18 @@ export class SqliteWorkflowStepTrails implements WorkflowStepTrails {
     return rows.map(rowToEntry);
   }
 
+  listPriorPacketSteps(instanceId: string): Array<{ priorQitemId: string; stepId: string }> {
+    try {
+      const rows = this.db
+        .prepare(`SELECT step_id, prior_qitem_id FROM workflow_step_trails WHERE instance_id = ?`)
+        .all(instanceId) as Array<{ step_id: string; prior_qitem_id: string }>;
+      return rows.map((row) => ({ priorQitemId: row.prior_qitem_id, stepId: row.step_id }));
+    } catch {
+      // A store with no trail table (a harness without the migration) maps nothing: the story's events stay untagged.
+      return [];
+    }
+  }
+
   count(instanceId: string): number {
     const row = this.db.prepare(`SELECT COUNT(*) AS n FROM workflow_step_trails WHERE instance_id = ?`).get(instanceId) as { n: number };
     return row.n;

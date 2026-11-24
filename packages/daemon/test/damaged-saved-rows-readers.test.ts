@@ -41,6 +41,7 @@ import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { instanceStoreOf, trailLogOf } from "./helpers/workflow-stores.js";
+import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 
 const NOT_JSON = "{not json";
 
@@ -311,7 +312,7 @@ describe("OF-51 stores read for display or audit: a damaged JSON column reads as
          VALUES (?, 'wf', '1', 'creator@rig', '2026-05-03T07:00:00Z', 'active', ?)`).run(id, frontier);
       insert("inst-good", JSON.stringify([q.qitemId]));
       insert("inst-bad", NOT_JSON);
-      const policy = makeWorkflowKeepalivePolicy({ db });
+      const policy = makeWorkflowKeepalivePolicy({ db, workflowInstances: new SqliteWorkflowInstances(db) });
       const job = (instanceId: string) => ({
         jobId: "job-1", policy: "workflow-keepalive", target: { session: "registered@rig" }, intervalSeconds: 1800, activeWakeIntervalSeconds: null,
         scanIntervalSeconds: null, lastEvaluationAt: null, lastFireAt: null, registeredBySession: "ops@kernel", registeredAt: "2026-05-03T07:00:00.000Z",

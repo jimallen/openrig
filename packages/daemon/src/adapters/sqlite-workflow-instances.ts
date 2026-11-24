@@ -161,9 +161,9 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
       .run(...(params as never[]));
   }
 
-  findById(instanceId: string): StoredWorkflowInstance | null {
+  findById(instanceId: string, damage: DamagePolicy = "refuse"): StoredWorkflowInstance | null {
     const row = this.db.prepare(`SELECT * FROM workflow_instances WHERE instance_id = ?`).get(instanceId) as InstanceRow | undefined;
-    return row ? rowToInstance(row, "refuse") : null;
+    return row ? rowToInstance(row, damage) : null;
   }
 
   findByLifecycleOperationKey(operationKey: string): StoredWorkflowInstance | null {
@@ -390,6 +390,36 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
       createdAt: storedTimeOf(row.created_at, "workflow_instances.created_at"),
       completedAt: row.completed_at === null ? null : storedTimeOf(row.completed_at, "workflow_instances.completed_at"),
     }));
+  }
+
+  listLifecycleBound(): StoredWorkflowInstance[] {
+    if (!this.hasLifecycleColumns) return [];
+    const rows = this.db
+      .prepare(`SELECT * FROM workflow_instances WHERE lifecycle_binding_json IS NOT NULL ORDER BY created_at, instance_id`)
+      .all() as InstanceRow[];
+    return rows.map((row) => rowToInstance(row, "mark"));
+  }
+
+  findRevisionReceipt(operationKey: string): { instanceId: string; receiptJson: string } | null {
+    const match = this.db
+      .prepare("SELECT wi.instance_id, revision.value AS receipt FROM workflow_instances wi, json_each(CASE WHEN json_valid(wi.lifecycle_binding_json) THEN wi.lifecycle_binding_json ELSE '{}' END, '$.revisionHistory') revision WHERE json_extract(revision.value, '$.operationKey') = ?")
+      .get(operationKey) as { instance_id: string; receipt: string } | undefined;
+    return match ? { instanceId: match.instance_id, receiptJson: match.receipt } : null;
+  }
+
+  findDamagedBindingNamingOperation(operationKey: string): string | null {
+    const damaged = this.db
+      .prepare(`SELECT instance_id FROM workflow_instances WHERE lifecycle_binding_json IS NOT NULL AND NOT json_valid(lifecycle_binding_json)
+    AND instr(lifecycle_binding_json, ?) > 0 ORDER BY instance_id LIMIT 1`)
+      .get(`"operationKey":${JSON.stringify(operationKey)}`) as { instance_id: string } | undefined;
+    return damaged?.instance_id ?? null;
+  }
+
+  findFrontierMembership(packetId: QitemId): Array<{ stepId: string; instanceId: string; boundRig: string | null; lifecycleBindingJson: string | null }> {
+    const rows = this.db
+      .prepare("SELECT f.step_id, i.instance_id, i.bound_rig, i.lifecycle_binding_json FROM workflow_frontier_bindings f JOIN workflow_instances i ON i.instance_id = f.instance_id WHERE f.packet_id = ?")
+      .all(packetId) as Array<{ step_id: string; instance_id: string; bound_rig: string | null; lifecycle_binding_json: string | null }>;
+    return rows.map((row) => ({ stepId: row.step_id, instanceId: row.instance_id, boundRig: row.bound_rig, lifecycleBindingJson: row.lifecycle_binding_json }));
   }
 
   readLifecycleObligationFacts(instanceId: string): LifecycleObligationFacts {

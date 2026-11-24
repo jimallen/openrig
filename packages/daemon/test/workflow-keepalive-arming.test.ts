@@ -50,6 +50,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 
 const SPEC = `workflow:
   id: fr3-arming
@@ -327,7 +328,7 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
       rootObjective: "quiet walk",
       createdBySession: "ops@rig",
     });
-    const policy = makeWorkflowKeepalivePolicy({ db });
+    const policy = makeWorkflowKeepalivePolicy({ db, workflowInstances: new SqliteWorkflowInstances(db) });
     const evaluation = await policy.evaluate(jobFor(inst.instance.instanceId, true));
     expect(evaluation.action).toBe("skip");
     expect(evaluation.reason).toBe("workflow_healthy_deadline_gated");
@@ -348,7 +349,7 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
       inst.entryQitemId,
     );
 
-    const policy = makeWorkflowKeepalivePolicy({ db });
+    const policy = makeWorkflowKeepalivePolicy({ db, workflowInstances: new SqliteWorkflowInstances(db) });
     const evaluation = await policy.evaluate(jobFor(inst.instance.instanceId, true));
     expect(evaluation.action).toBe("send");
     if (evaluation.action !== "send") throw new Error("unreachable");
@@ -374,7 +375,7 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
       rootObjective: "parity walk",
       createdBySession: "ops@rig",
     });
-    const policy = makeWorkflowKeepalivePolicy({ db });
+    const policy = makeWorkflowKeepalivePolicy({ db, workflowInstances: new SqliteWorkflowInstances(db) });
     const evaluation = await policy.evaluate(jobFor(inst.instance.instanceId, false));
     expect(evaluation.action).toBe("send");
     if (evaluation.action !== "send") throw new Error("unreachable");

@@ -34,6 +34,7 @@ import { extractProofContract } from "../src/domain/review/compose.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
+import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
 
 const REPO_ROOT = resolve(import.meta.dirname, "..", "..", "..");
 
@@ -105,7 +106,7 @@ describe("T5 — shared-helper agreement across the three readers (the R3 pin, p
     writeFileSync(join(dir, "IMPLEMENTATION-PRD.md"), tpl.prd);
     writeFileSync(join(dir, "PROGRESS.md"), tpl.progress);
     const indexer = new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: null, db });
-    const projector = new SliceDetailProjector({ db, workflowInstances: new SqliteWorkflowInstances(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)) });
+    const projector = new SliceDetailProjector({ db, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)) });
     const slice = indexer.get("97-crossread");
     expect(slice).toBeTruthy();
     expect(projector.project(slice!).acceptance.totalItems).toBe(0);
@@ -281,7 +282,7 @@ describe("PM dogfood #1 — authored README + pristine PRD: three-reader agreeme
     writeFileSync(join(dir, "PROGRESS.md"), tpl.progress);
     writeFileSync(join(dir, "proof", "qa-verify.md"), QA_ARTIFACT);
     const indexer = new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: null, db: db2 });
-    const projector = new SliceDetailProjector({ db: db2, workflowInstances: new SqliteWorkflowInstances(db2), actionQuestions: new SqliteMissionControlAuditSearch(db2), indexer, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db2)) });
+    const projector = new SliceDetailProjector({ db: db2, workflowInstances: new SqliteWorkflowInstances(db2), workflowStepTrails: new SqliteWorkflowStepTrails(db2), actionQuestions: new SqliteMissionControlAuditSearch(db2), indexer, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db2)) });
     const slice = indexer.get("97-crossread");
     expect(slice).toBeTruthy();
     const row = projector.project(slice!).acceptance.items.find((i) => i.text === "authored deliverable one");

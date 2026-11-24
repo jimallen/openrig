@@ -12,7 +12,8 @@ import { validateModeName, validateRecord } from "./rig-mode-validator.js";
 import { RowColumnReader } from "../unreadable-row.js";
 import { inferCatalogProject, rigFromSession, selectCatalogProject, ProjectReadError } from "../workspace/project-catalog.js";
 import type { SettingsStore } from "../user-settings/settings-store.js";
-import type { QitemId } from "../qitem-id.js";
+import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
+import type { WorkflowInstances } from "../workflow-instances.js";
 
 /** Production wiring for the catalogPath callback: an explicitly configured
  *  workspace.catalog_path (env or config file). When it's only the derived
@@ -69,10 +70,13 @@ function unknown(reason: string, context: OperatingContext | null = null): Opera
 /** One reader over existing mode bindings, queue/workflow identities, and authored work nodes.
  * Preferences never create authorization, rewrite phase, or modify health policy. */
 export class OperatingPostureService {
-  constructor(private readonly db: Database.Database, private readonly modes: RigModeStore,
+  constructor(private readonly db: Database.Database, private readonly workflowInstances: WorkflowInstances, private readonly modes: RigModeStore,
     private readonly workspaceRoot: () => string,
     /** Configured workspace.catalog_path; <workspace>/workspace.yaml when unset. */
-    private readonly catalogPath?: () => string | undefined) {}
+    private readonly catalogPath?: () => string | undefined) {
+    // workspaces-pocg.9 U9c-1: the frontier membership read goes through the instance port, which must read the connection the queue and rig reads use.
+    if (!workflowInstances.sharesConnectionWith(db)) throw new Error("OperatingPostureService: workflowInstances must read the same database connection as db");
+  }
 
   context(input: OperatorContextReadContext): OperatingContext {
     const ctx: OperatingContext = { ...input, phase: { value: null, source: null }, sources: [] };
@@ -109,8 +113,7 @@ export class OperatingPostureService {
       for (const [prefix, key] of [["project:", "projectId"], ["mission:", "missionId"], ["slice:", "workstreamId"], ["workstream:", "workstreamId"]] as const) {
         for (const tag of tags.filter((t: string) => t.startsWith(prefix))) merge(key, tag.slice(prefix.length), "queue:" + ctx.qitemId + "/" + prefix);
       }
-      const workflows = this.db.prepare("SELECT f.step_id, i.instance_id, i.bound_rig, i.lifecycle_binding_json FROM workflow_frontier_bindings f JOIN workflow_instances i ON i.instance_id = f.instance_id WHERE f.packet_id = ?")
-        .all(ctx.qitemId) as Array<{ step_id: string; instance_id: string; bound_rig: string | null; lifecycle_binding_json: string | null }>;
+      const workflows = this.workflowInstances.findFrontierMembership(mintQitemId(ctx.qitemId)).map((m) => ({ step_id: m.stepId, instance_id: m.instanceId, bound_rig: m.boundRig, lifecycle_binding_json: m.lifecycleBindingJson }));
       if (workflows.length > 1) throw new Error("ambiguous workflow membership");
       const workflow = workflows[0];
       if (workflow) {

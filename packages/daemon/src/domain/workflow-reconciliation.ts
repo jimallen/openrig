@@ -54,12 +54,12 @@ function proposal(db: Database.Database, store: WorkflowInstanceStore, specCache
       } catch { return [path, "unavailable"]; }
     })]);
   if (!fresh && old?.result.view.status !== "unavailable" && old?.signature === signatureFor(old?.result.compilation?.sources)) return old.result;
-  const result = compare(db, store, specCache, instance);
+  const result = compare(store, specCache, instance);
   cache.set(instance.instanceId, { signature: signatureFor(result.compilation?.sources), result });
   return result;
 }
 
-function compare(db: Database.Database, store: WorkflowInstanceStore, specCache: WorkflowSpecCache, instance: WorkflowInstance): { view: GraphReconciliation; compilation?: LifecycleCompilation } {
+function compare(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, instance: WorkflowInstance): { view: GraphReconciliation; compilation?: LifecycleCompilation } {
   const binding = instance.lifecycleBinding;
   const oldSpec = specCache.getByNameVersion(instance.workflowName, instance.workflowVersion)?.spec;
   const mode = String((binding?.graphSource as { mode?: string } | undefined)?.mode ?? "unbound");
@@ -111,9 +111,7 @@ function compare(db: Database.Database, store: WorkflowInstanceStore, specCache:
     view.status = "incompatible"; view.reasons.push(...compilation.unknowns);
     return { view, compilation };
   }
-  const completed = new Set((db.prepare(
-    "SELECT step_id FROM workflow_step_trails WHERE instance_id = ? AND closure_reason IN ('done', 'handoff')",
-  ).all(instance.instanceId) as Array<{ step_id: string }>).map(row => row.step_id));
+  const completed = new Set(store.listCompletedStepIds(instance.instanceId));
   const live = store.listFrontierBindings(instance.instanceId);
   const protectedIds = new Set([...completed, ...live.map(row => row.stepId), ...store.listFailureOccurrences(instance.instanceId).map(row => row.stepId)]);
   if (live.length !== instance.currentFrontier.length) view.reasons.push("Current frontier has missing or ambiguous step bindings; resolve custody before revision.");
@@ -169,24 +167,22 @@ function compare(db: Database.Database, store: WorkflowInstanceStore, specCache:
 
 /** Native effect readback survives lost responses and later authored changes.
  * Receipts live in the existing instance binding; prior specs/step/queue history remain. */
-export function recoverGraphOperation(db: Database.Database, store: WorkflowInstanceStore, key: string): { kind: string; receipt: Record<string, unknown>; instance: WorkflowInstance } | null {
+export function recoverGraphOperation(store: WorkflowInstanceStore, key: string): { kind: string; receipt: Record<string, unknown>; instance: WorkflowInstance } | null {
   const created = store.getByLifecycleOperationKey(key);
   if (created) return { kind: "instantiate", instance: created, receipt: {
     operationKey: key, instanceId: created.instanceId, entryQitemId: created.lifecycleBinding?.entryQitemId,
     compiledInputDigest: created.lifecycleBinding?.initialInputDigest ?? created.compiledInputDigest,
     createdAt: created.createdAt, actorSession: created.createdBySession,
   } };
-  const match = db.prepare("SELECT wi.instance_id, revision.value AS receipt FROM workflow_instances wi, json_each(CASE WHEN json_valid(wi.lifecycle_binding_json) THEN wi.lifecycle_binding_json ELSE '{}' END, '$.revisionHistory') revision WHERE json_extract(revision.value, '$.operationKey') = ?")
-    .get(key) as { instance_id: string; receipt: string } | undefined;
-  if (match) return { kind: "revision", instance: store.getByIdOrThrow(match.instance_id), receipt: JSON.parse(match.receipt) };
+  const match = store.findRevisionReceipt(key);
+  if (match) return { kind: "revision", instance: store.getByIdOrThrow(match.instanceId), receipt: JSON.parse(match.receiptJson) };
   // OF-168: the scan above reads a damaged lifecycle binding as `{}`, so a revision receipt kept in one reads as "no such operation".
   // This readback is the idempotency guard (reviseGraph and instantiate go on to apply the effect when it finds nothing), so a
   // damaged binding that still carries this operation key (instr: the quoted key as the daemon wrote it, compact JSON, exact, no
   // wildcards, so op-1 never matches op-10) refuses by name instead of letting the operation run a second time on a guess.
   // Residual: a binding overwritten so that the quoted key text is gone cannot be found here (the same residual as OF-143).
-  const damaged = db.prepare(`SELECT instance_id FROM workflow_instances WHERE lifecycle_binding_json IS NOT NULL AND NOT json_valid(lifecycle_binding_json)
-    AND instr(lifecycle_binding_json, ?) > 0 ORDER BY instance_id LIMIT 1`).get(`"operationKey":${JSON.stringify(key)}`) as { instance_id: string } | undefined;
-  if (damaged) throw new UnreadableRowError("workflow_instances", damaged.instance_id, ["lifecycle_binding_json"]);
+  const damaged = store.findDamagedBindingNamingOperation(key);
+  if (damaged) throw new UnreadableRowError("workflow_instances", damaged, ["lifecycle_binding_json"]);
   return null;
 }
 
@@ -196,7 +192,7 @@ export function reviseGraph(db: Database.Database, bus: EventBus, store: Workflo
   const fail = (message: string, details?: Record<string, unknown>): never => { throw new WorkflowInstanceError("lifecycle_revision_conflict", message, details); };
   if (typeof input.operationKey !== "string" || !input.operationKey.trim() || typeof input.actorSession !== "string" || !input.actorSession.trim() || typeof input.reason !== "string" || !input.reason.trim() || !Number.isSafeInteger(input.expectedVersion) || typeof input.expectedDigest !== "string" || !input.expectedDigest)
     fail("Revision needs the inspected version/digest, stable operation key, actor and decision. Run rig workflow revise <instance>.");
-  const prior = recoverGraphOperation(db, store, input.operationKey);
+  const prior = recoverGraphOperation(store, input.operationKey);
   if (prior) {
     if (prior.kind !== "revision" || prior.instance.instanceId !== input.instanceId ||
         prior.receipt.expectedVersion !== input.expectedVersion || prior.receipt.compiledInputDigest !== input.expectedDigest ||
@@ -206,7 +202,7 @@ export function reviseGraph(db: Database.Database, bus: EventBus, store: Workflo
   }
   let receipt!: Record<string, unknown>;
   bus.withNotifyEnvelope(register => {
-    if (recoverGraphOperation(db, store, input.operationKey)) fail("Operation committed concurrently; recover its exact key before another attempt.");
+    if (recoverGraphOperation(store, input.operationKey)) fail("Operation committed concurrently; recover its exact key before another attempt.");
     const instance = store.getByIdOrThrow(input.instanceId);
     if (instance.version !== input.expectedVersion) fail("The instance progressed since inspection. Inspect again before choosing a revision.", { expectedVersion: input.expectedVersion, actualVersion: instance.version });
     const { view, compilation } = proposal(db, store, specCache, instance, true);

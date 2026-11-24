@@ -143,11 +143,11 @@ describe("workflow instances", () => {
     const good = await instance("good");
     const bad = await instance("bad");
     setColumn(bad.instanceId, "lifecycle_binding_json", NOT_JSON);
-    expect(() => recoverGraphOperation(db, instanceStoreOf(db), "no-such-operation-key")).not.toThrow();
-    expect(recoverGraphOperation(db, instanceStoreOf(db), "no-such-operation-key")).toBeNull();
+    expect(() => recoverGraphOperation(instanceStoreOf(db), "no-such-operation-key")).not.toThrow();
+    expect(recoverGraphOperation(instanceStoreOf(db), "no-such-operation-key")).toBeNull();
     // Control: the readable instance's revision receipt is still found through the same query.
     setColumn(good.instanceId, "lifecycle_binding_json", JSON.stringify({ revisionHistory: [{ operationKey: "op-1", expectedVersion: 0 }] }));
-    expect(recoverGraphOperation(db, instanceStoreOf(db), "op-1")).toMatchObject({ kind: "revision", instance: { instanceId: good.instanceId } });
+    expect(recoverGraphOperation(instanceStoreOf(db), "op-1")).toMatchObject({ kind: "revision", instance: { instanceId: good.instanceId } });
   });
 
   it("failure-exception closing (the redrive's tag scan over every open queue row) is not ended by an unrelated row whose tags are not JSON", async () => {

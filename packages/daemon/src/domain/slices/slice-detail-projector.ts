@@ -30,6 +30,7 @@ import {
   type SliceWorkflowBinding,
 } from "../workflow/slice-workflow-binding.js";
 import type { WorkflowInstances } from "../workflow-instances.js";
+import type { WorkflowStepTrails } from "../workflow-step-trails.js";
 import {
   isScaffoldPlaceholderText,
   GENERIC_SCAFFOLD_ACCEPTANCE,
@@ -219,6 +220,8 @@ export interface SliceDetailProjectorOpts {
   workflowSpecCache?: WorkflowSpecCache;
   /** workspaces-pocg.9 U9a: the workflow instance store, asked which instance binds the slice (required: wired in startup.ts). */
   workflowInstances: WorkflowInstances;
+  /** workspaces-pocg.9 U9c-1: the workflow step trail store, asked which step closed each packet (required: wired in startup.ts; must read `db`). */
+  workflowStepTrails: WorkflowStepTrails;
 }
 
 export class SliceDetailProjector {
@@ -227,17 +230,21 @@ export class SliceDetailProjector {
   private readonly actionQuestions: MissionControlActionQuestions;
   private readonly workflowSpecCache: WorkflowSpecCache | undefined;
   private readonly workflowInstances: WorkflowInstances;
+  private readonly workflowStepTrails: WorkflowStepTrails;
 
   constructor(opts: SliceDetailProjectorOpts) {
     this.db = opts.db;
+    if (!opts.workflowInstances.sharesConnectionWith(opts.db)) throw new Error("SliceDetailProjector: workflowInstances must read the same database connection as db");
+    if (!opts.workflowStepTrails.sharesConnectionWith(opts.db)) throw new Error("SliceDetailProjector: workflowStepTrails must read the same database connection as db");
     this.workflowInstances = opts.workflowInstances;
+    this.workflowStepTrails = opts.workflowStepTrails;
     this.indexer = opts.indexer;
     this.actionQuestions = opts.actionQuestions;
     this.workflowSpecCache = opts.workflowSpecCache;
   }
 
   withIndexer(indexer: SliceIndexer): SliceDetailProjector {
-    return new SliceDetailProjector({ db: this.db, indexer, actionQuestions: this.actionQuestions, workflowSpecCache: this.workflowSpecCache, workflowInstances: this.workflowInstances });
+    return new SliceDetailProjector({ db: this.db, indexer, actionQuestions: this.actionQuestions, workflowSpecCache: this.workflowSpecCache, workflowInstances: this.workflowInstances, workflowStepTrails: this.workflowStepTrails });
   }
 
   project(slice: SliceRecord): SliceDetailPayload {
@@ -320,24 +327,8 @@ export class SliceDetailProjector {
    */
   private buildTrailQitemToStepMap(instanceId: string): Map<string, string> {
     const map = new Map<string, string>();
-    try {
-      const trails = this.db.prepare(
-        `SELECT step_id, prior_qitem_id, next_qitem_id
-           FROM workflow_step_trails
-           WHERE instance_id = ?`
-      ).all(instanceId) as Array<{
-        step_id: string;
-        prior_qitem_id: string;
-        next_qitem_id: string | null;
-      }>;
-      for (const t of trails) {
-        // The prior_qitem_id is the one that closed AT step_id —
-        // events for that qitem belong to step_id's phase.
-        map.set(t.prior_qitem_id, t.step_id);
-      }
-    } catch {
-      // workflow_step_trails absent — empty map (events untagged).
-    }
+    // The prior_qitem_id of each closure is the packet that closed AT step_id: events for that qitem belong to step_id's phase.
+    for (const t of this.workflowStepTrails.listPriorPacketSteps(instanceId)) map.set(t.priorQitemId, t.stepId);
     return map;
   }
 

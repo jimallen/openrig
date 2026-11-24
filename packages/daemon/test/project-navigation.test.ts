@@ -22,6 +22,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
 let root: string, app: Hono, db: ReturnType<typeof createDb>;
 function file(name: string, text: string) { fs.mkdirSync(path.dirname(name), { recursive: true }); fs.writeFileSync(name, text); }
 function source(text: string) { return `---\nid: same-id\nstatus: active\n---\n# Same name\n\n## Intent\n\n${text}\n`; }
@@ -40,7 +41,7 @@ beforeEach(() => {
   const projector = new ViewProjector(db, new EventBus(db, new SqliteRigEventLog(db)));
   projector.setExecutionDeps({ repository: createNodeWorkspaceRepository(), db, queueWakes: sqliteQueuePorts(db).wakes, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => path.join(root, "b/missions") });
   const indexer = new SliceIndexer({ db, slicesRoot: path.join(root, "b/missions"), dogfoodEvidenceRoot: null });
-  const detail = new SliceDetailProjector({ db, workflowInstances: new SqliteWorkflowInstances(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
+  const detail = new SliceDetailProjector({ db, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
   app = new Hono();
   app.use("*", async(c, next) => {
     c.set("settingsStore" as never, { resolveOne: (key: string) => ({ value: key === "workspace.root" ? root : path.join(root, "workspace.yaml") }) });

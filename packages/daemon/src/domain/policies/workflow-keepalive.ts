@@ -30,9 +30,9 @@ import {
   evaluateStepDeadline,
   type WorkflowDeadlineVerdict,
 } from "../workflow-deadline.js";
-import { readStoredJson } from "../stored-json.js";
 import { setOff, shellWord } from "../active-occupant.js";
-import type { QitemId } from "../qitem-id.js";
+import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
+import type { WorkflowInstances } from "../workflow-instances.js";
 
 interface WorkflowKeepaliveContext {
   /** ULID of the workflow_instances row to keep alive. Required. */
@@ -52,16 +52,6 @@ interface WorkflowKeepaliveContext {
   deadline_gated?: boolean;
 }
 
-interface InstanceRow {
-  instance_id: string;
-  workflow_name: string;
-  workflow_version: string;
-  created_by_session: string;
-  status: string;
-  current_frontier_json: string;
-  current_step_id: string | null;
-}
-
 interface QueueOwnerRow {
   qitem_id: QitemId;
   destination_session: string;
@@ -73,6 +63,8 @@ interface QueueOwnerRow {
 
 export interface WorkflowKeepaliveDeps {
   db: Database.Database;
+  /** workspaces-pocg.9 U9c-1: the workflow instance store, asked for the instance and its frontier binding (required: wired in startup.ts; must read `db`). */
+  workflowInstances: WorkflowInstances;
   /** OPR.0.4.6.WF5 FR-2 class (b): when supplied, a non-healthy deadline
    *  verdict ENSURES the durable exception item at detection time as a
    *  side effect of this evaluation. The PolicyEvaluation SHAPE is
@@ -84,7 +76,10 @@ export interface WorkflowKeepaliveDeps {
 }
 
 export function makeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveDeps): Policy {
-  const { db } = deps;
+  const { db, workflowInstances } = deps;
+  if (!workflowInstances.sharesConnectionWith(db)) {
+    throw new Error("makeWorkflowKeepalivePolicy: workflowInstances must read the same database connection as db");
+  }
 
   return {
     name: "workflow-keepalive",
@@ -103,13 +98,8 @@ export function makeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveDeps): Policy
       }
 
       // Audit-row-18 critical assertion: read from SQLite only.
-      const instance = db
-        .prepare(
-          `SELECT instance_id, workflow_name, workflow_version, created_by_session,
-                  status, current_frontier_json, current_step_id
-           FROM workflow_instances WHERE instance_id = ?`,
-        )
-        .get(instanceId) as InstanceRow | undefined;
+      // A damaged saved column is marked, not refused: a damaged frontier skips this evaluation with its own reason below.
+      const instance = workflowInstances.findById(instanceId, "mark");
 
       if (!instance) {
         return {
@@ -131,21 +121,19 @@ export function makeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveDeps): Policy
 
       // OF-51: a damaged frontier column skips this evaluation with its own reason (the job stays active and is retried
       // once the row is repaired); it is neither an empty frontier nor the end of the job.
-      const wholeFrontier = readStoredJson<string[] | null>(instance.current_frontier_json);
-      if (wholeFrontier === undefined) {
+      const wholeFrontier: string[] = instance.currentFrontier;
+      if (instance.unreadable?.includes("current_frontier_json")) {
         return { action: "skip", reason: "workflow_frontier_unreadable", notes: { instanceId } };
       }
       const packetId = context.workflow_packet_id;
-      if (packetId && !(wholeFrontier ?? []).includes(packetId)) {
+      if (packetId && !wholeFrontier.includes(packetId)) {
         return { action: "terminal", reason: "workflow_packet_not_live", notes: { instanceId, packetId } };
       }
-      const frontier = packetId ? [packetId] : (wholeFrontier ?? []);
-      let currentStepId = instance.current_step_id;
+      const frontier = packetId ? [packetId] : wholeFrontier;
+      let currentStepId = instance.currentStepId;
       if (packetId) {
         try {
-          currentStepId = (db.prepare(
-            `SELECT step_id FROM workflow_frontier_bindings WHERE instance_id = ? AND packet_id = ?`,
-          ).get(instanceId, packetId) as { step_id: string } | undefined)?.step_id ?? null;
+          currentStepId = workflowInstances.findFrontierBinding(instanceId, mintQitemId(packetId))?.stepId ?? null;
         } catch {
           currentStepId = null;
         }
@@ -171,7 +159,7 @@ export function makeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveDeps): Policy
       // evidence + re-project steering when overdue.
       const verdict: WorkflowDeadlineVerdict = evaluateStepDeadline(
         {
-          instanceId: instance.instance_id,
+          instanceId: instance.instanceId,
           status: instance.status,
           currentFrontier: frontier,
           currentStepId,
@@ -194,7 +182,7 @@ export function makeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveDeps): Policy
 
       // Combine with explicit additional targets.
       const additionalTargets: string[] = [
-        instance.created_by_session,
+        instance.createdBySession,
         ...((context.observer_sessions ?? []) as string[]),
         ...(context.observer_session ? [context.observer_session] : []),
         ...(job.target?.session ? [job.target.session] : []),
@@ -228,9 +216,9 @@ export function makeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveDeps): Policy
       if (deps.ensureStuckExceptionItem && verdict.state !== "healthy" && verdict.evidence) {
         try {
           const recovery = await deps.ensureStuckExceptionItem({
-            workflowName: instance.workflow_name,
-            workflowVersion: instance.workflow_version,
-            createdBySession: instance.created_by_session,
+            workflowName: instance.workflowName,
+            workflowVersion: instance.workflowVersion,
+            createdBySession: instance.createdBySession,
             verdict,
           });
           if (context.deadline_gated === true && recovery.qitemId) {
@@ -251,16 +239,16 @@ export function makeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveDeps): Policy
         : allSessions.slice(1);
       const message = stuck
         ? buildStuckNudgeMessage({
-            workflowName: instance.workflow_name,
-            workflowVersion: instance.workflow_version,
+            workflowName: instance.workflowName,
+            workflowVersion: instance.workflowVersion,
             verdictState: verdict.state,
             evidence: stuck,
           })
         : (job.message ??
           buildKeepaliveMessage({
-            workflowName: instance.workflow_name,
-            workflowVersion: instance.workflow_version,
-            instanceId: instance.instance_id,
+            workflowName: instance.workflowName,
+            workflowVersion: instance.workflowVersion,
+            instanceId: instance.instanceId,
             status: instance.status,
             allSessions,
           }));
@@ -271,8 +259,8 @@ export function makeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveDeps): Policy
         target: { session: primary },
         message: exceptionItemError ? `${message}\nWorkflow exception item was not admitted: ${exceptionItemError}` : message,
         notes: {
-          instanceId: instance.instance_id,
-          workflowName: instance.workflow_name,
+          instanceId: instance.instanceId,
+          workflowName: instance.workflowName,
           workflowStatus: instance.status,
           frontierLength: frontier.length,
           additionalRoutingTargets: others,

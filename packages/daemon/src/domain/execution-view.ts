@@ -303,11 +303,6 @@ function hasTable(db: Database.Database, table: string): boolean {
   return Boolean(db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(table));
 }
 
-function hasColumn(db: Database.Database, table: string, column: string): boolean {
-  if (!hasTable(db, table)) return false;
-  return db.prepare(`PRAGMA table_info(${table})`).all().some((row) => (row as { name?: string }).name === column);
-}
-
 function lifecycleProjectAction(input: {
   instanceId: string;
   packetId: QitemId;
@@ -331,33 +326,22 @@ function lifecycleProjectAction(input: {
  * have no migration-079 columns and therefore return an honest empty list.
  */
 function readLifecycleExecutions(db: Database.Database, wakes: QueueWakes, specCache: WorkflowSpecCache, workflowInstances: WorkflowInstances, mission: string, project?: string): Array<Record<string, unknown>> {
-  if (!hasColumn(db, "workflow_instances", "lifecycle_binding_json")) return [];
-  const rows = db.prepare(
-    `SELECT wi.*, ws.spec_json
-       FROM workflow_instances wi
-       LEFT JOIN workflow_specs ws
-         ON ws.name = wi.workflow_name AND ws.version = wi.workflow_version
-      WHERE wi.lifecycle_binding_json IS NOT NULL
-      ORDER BY wi.created_at, wi.instance_id`,
-  ).all() as Array<Record<string, unknown>>;
-  const hasBindings = hasTable(db, "workflow_frontier_bindings");
-  const hasFailures = hasTable(db, "workflow_failure_occurrences");
+  const instances = workflowInstances.listLifecycleBound();
   const output: Array<Record<string, unknown>> = [];
-  for (const row of rows) {
-    const binding = parseJsonRecord(row["lifecycle_binding_json"]);
-    const identity = isRecord(binding["identity"]) ? binding["identity"] as Record<string, unknown> : {};
+  for (const instance of instances) {
+    const binding = isRecord(instance.lifecycleBinding) ? instance.lifecycleBinding : {};
+    const identity = isRecord(binding["identity"]) ? binding["identity"] : {};
     if (identity["mission"] !== mission || (project && identity["project"] !== project)) continue;
-    const instanceId = String(row["instance_id"]);
-    const frontier = parseJsonStringList(row["current_frontier_json"]).map((id) => mintQitemId(id));
-    const specRoot = parseJsonRecord(row["spec_json"]);
+    const instanceId = instance.instanceId;
+    // A damaged saved frontier reads as empty (the instance was read with the "mark" policy), as it always has here.
+    const frontier = instance.currentFrontier.map((id) => mintQitemId(id));
+    const specRoot = parseJsonRecord(specCache.storedSpecJson(instance.workflowName, instance.workflowVersion));
     const steps = Array.isArray(specRoot["steps"])
       ? (specRoot["steps"] as unknown[]).filter(isRecord)
       : [];
     const unknowns: string[] = [];
     const packets = frontier.map((packetId) => {
-      const matches = hasBindings
-        ? db.prepare(`SELECT * FROM workflow_frontier_bindings WHERE instance_id = ? AND packet_id = ?`).all(instanceId, packetId) as Array<Record<string, unknown>>
-        : [];
+      const matches = workflowInstances.listFrontierBindings(instanceId).filter((bound) => bound.packetId === packetId);
       const packet = db.prepare(
         `SELECT * FROM queue_items WHERE qitem_id = ?`,
       ).get(packetId) as Record<string, unknown> | undefined;
@@ -374,7 +358,7 @@ function readLifecycleExecutions(db: Database.Database, wakes: QueueWakes, specC
       ).get(wake.ref) ?? null : null;
       if (matches.length !== 1) unknowns.push(`frontier packet ${packetId} has ${matches.length} step bindings`);
       if (!packet) unknowns.push(`frontier packet ${packetId} has no queue row`);
-      const stepId = matches.length === 1 ? String(matches[0]!["step_id"]) : null;
+      const stepId = matches.length === 1 ? matches[0]!.stepId : null;
       const step = stepId ? steps.find((candidate) => candidate["id"] === stepId) : undefined;
       const acceptance = step && isRecord(step["acceptance"]) ? step["acceptance"] : null;
       return {
@@ -398,35 +382,30 @@ function readLifecycleExecutions(db: Database.Database, wakes: QueueWakes, specC
           : INDETERMINATE,
       };
     });
-    const failures = hasFailures
-      ? (db.prepare(
-          `SELECT occurrence_id, step_id, failure_reason, status, redrive_packet_id, failed_at, resolved_at
-             FROM workflow_failure_occurrences WHERE instance_id = ? ORDER BY failed_at, occurrence_id`,
-        ).all(instanceId) as Array<Record<string, unknown>>).map((failure) => ({
-          occurrence_id: failure["occurrence_id"],
-          step_id: failure["step_id"],
-          status: failure["status"],
-          failure_reason: failure["failure_reason"],
-          redrive_packet_id: failure["redrive_packet_id"],
-          failed_at: failure["failed_at"],
-          resolved_at: failure["resolved_at"],
-          targeted_action:
-            failure["status"] === "unresolved" &&
-            row["status"] !== "completed" &&
-            row["status"] !== "aborted"
-            ? `rig workflow resume ${instanceId} --occurrence ${String(failure["occurrence_id"])} --actor-session <you>`
-            : null,
-        }))
-      : [];
+    const failures = workflowInstances.listFailureOccurrences(instanceId, undefined).map((failure) => ({
+      occurrence_id: failure.occurrenceId,
+      step_id: failure.stepId,
+      status: failure.status,
+      failure_reason: failure.failureReason,
+      redrive_packet_id: failure.redrivePacketId,
+      failed_at: failure.failedAt.text,
+      resolved_at: failure.resolvedAt === null ? null : failure.resolvedAt.text,
+      targeted_action:
+        failure.status === "unresolved" &&
+        instance.status !== "completed" &&
+        instance.status !== "aborted"
+        ? `rig workflow resume ${instanceId} --occurrence ${failure.occurrenceId} --actor-session <you>`
+        : null,
+    }));
     output.push({
       instance_id: instanceId,
-      workflow_name: row["workflow_name"],
-      workflow_version: row["workflow_version"],
+      workflow_name: instance.workflowName,
+      workflow_version: instance.workflowVersion,
       description: specRoot["description"] ?? null,
       steps: steps.map((step) => ({ id: step["id"], objective: step["objective"] ?? null, next_hop: step["next_hop"] ?? null })),
-      status: row["status"],
-      operation_key: row["lifecycle_operation_key"],
-      compiled_input_digest: row["compiled_input_digest"],
+      status: instance.status,
+      operation_key: instance.lifecycleOperationKey,
+      compiled_input_digest: instance.compiledInputDigest,
       identity,
       sources: Array.isArray(binding["sources"]) ? binding["sources"] : [],
       dependencies: Array.isArray(binding["dependencies"]) ? binding["dependencies"] : [],
@@ -452,15 +431,6 @@ function parseJsonRecord(value: unknown): Record<string, unknown> {
   }
 }
 
-function parseJsonStringList(value: unknown): string[] {
-  if (typeof value !== "string") return [];
-  try {
-    const parsed = JSON.parse(value) as unknown;
-    return Array.isArray(parsed) && parsed.every((item) => typeof item === "string") ? parsed : [];
-  } catch {
-    return [];
-  }
-}
 
 /** The manifest arrangement is optional. Missing means compatibility fallback;
  * malformed means the same fallback plus ONE named warning cell in `sources`.

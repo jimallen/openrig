@@ -140,7 +140,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
     expect(recovered.status).toBe(200);
     expect(await recovered.json()).toMatchObject({ kind: "revision", receipt: { operationKey: input.operationKey, previousDigest: run.compiledInputDigest }, instance: { instanceId: run.instanceId } });
     expect(reviseGraph(db, bus, instanceStoreOf(db), input, runtime.specCache).replayed).toBe(true);
-    expect(recoverGraphOperation(db, instanceStoreOf(db), "entry")?.receipt.compiledInputDigest).toBe(run.compiledInputDigest);
+    expect(recoverGraphOperation(instanceStoreOf(db), "entry")?.receipt.compiledInputDigest).toBe(run.compiledInputDigest);
     expect(() => reviseGraph(db, bus, instanceStoreOf(db), { ...input, reason: "different decision" }, runtime.specCache)).toThrow("different decision");
     expect(db.serialize()).toEqual(after);
   });
@@ -157,7 +157,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
     const beforeFailure = db.serialize();
     expect(() => reviseGraph(db, bus, instanceStoreOf(db), current, runtime.specCache)).toThrow("synthetic write failure");
     expect(db.serialize()).toEqual(beforeFailure);
-    expect(recoverGraphOperation(db, instanceStoreOf(db), current.operationKey)).toBeNull();
+    expect(recoverGraphOperation(instanceStoreOf(db), current.operationKey)).toBeNull();
   });
   it("invalidates proposed-member inspection on removal and recovers a missing source without another manifest edit", async () => {
     const run = await progressed();

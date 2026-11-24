@@ -28,6 +28,7 @@ import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projecto
 import { slicesRoutes } from "../src/routes/slices.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
+import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
 
 function buildApp(opts: { indexer: SliceIndexer; projector: SliceDetailProjector; db: Database.Database }): Hono {
   const app = new Hono();
@@ -103,7 +104,7 @@ describe("GET /api/slices?boundToWorkflow=<name>:<version>", () => {
     slicesRoot = path.join(base, "slices");
     fs.mkdirSync(slicesRoot, { recursive: true });
     const indexer = new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: null, db });
-    const projector = new SliceDetailProjector({ db, workflowInstances: new SqliteWorkflowInstances(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
+    const projector = new SliceDetailProjector({ db, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     app = buildApp({ indexer, projector, db });
   });
 
@@ -229,7 +230,7 @@ describe("qitem-ccf87c0d — boundToWorkflow total queue-scan load contract", ()
       fs.writeFileSync(path.join(dir, "README.md"), `---\nstatus: active\n---\n# t${i}\n`);
     }
     const indexer = new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: null, db });
-    const projector = new SliceDetailProjector({ db, workflowInstances: new SqliteWorkflowInstances(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
+    const projector = new SliceDetailProjector({ db, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     const app = buildApp({ indexer, projector, db });
     const scans = instrumentQueueScans(db);
     const res = await app.request("/api/slices?boundToWorkflow=openrig-velocity:1.0");

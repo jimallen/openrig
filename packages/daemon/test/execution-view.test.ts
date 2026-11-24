@@ -191,7 +191,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     // Optional-call: at base the method does not exist — the RED then lands on
     // show("execution") with the pinned view_not_found, not on wiring.
     (projector as unknown as { setExecutionDeps?: (d: unknown) => void }).setExecutionDeps?.({ repository: createNodeWorkspaceRepository(),
-      db,
+      db, workflowInstances: new SqliteWorkflowInstances(db),
       slicesRoot: () => missionsRoot,
       rigsRoot: () => rigsRoot,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
@@ -950,7 +950,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       ancestry: () => Promise.resolve({ kind: "failed", message: "simulated merge-base failure" }),
     };
     (projector as unknown as { setExecutionDeps: (d: unknown) => void }).setExecutionDeps({
-      db, specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
+      db, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
       slicesRoot: () => missionsRoot,
       rigsRoot: () => rigsRoot,
       buildInfo: { semver: null, commit: "adopt-commit-sha", dirty: null, builtAt: null },

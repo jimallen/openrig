@@ -1442,7 +1442,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const healthPolicy = new HealthPolicyStore(OPENRIG_HOME, () => healthSettingsStore.resolveContextPressurePolicy());
   const healthCheckpoints = new HealthCheckpointSource(OPENRIG_HOME, queueRepoInstance, healthPolicy, undefined, healthSettingsStore.resolveOne("workspace.root").value as string);
   const rigModeStore = new RigModeStore(new SqliteRigModeBindingStore(db));
-  const operatingPosture = new OperatingPostureService(db, rigModeStore,
+  const operatingPosture = new OperatingPostureService(db, workflowInstancesStore, rigModeStore,
     () => healthSettingsStore.resolveOne("workspace.root").value as string,
     configuredCatalogPath(healthSettingsStore));
   const passiveCeremony = new PassiveCeremonySource(healthSettingsStore.resolveOne("workspace.root").value as string, queueRepoInstance, healthPolicy, undefined, healthCheckpoints, { reader: operatingPosture, instanceId: OPENRIG_HOME });
@@ -2359,6 +2359,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       actionQuestions: new SqliteMissionControlAuditSearch(db),
       workflowSpecCache: workflowRuntime?.specCache,
       workflowInstances: workflowInstancesStore,
+      workflowStepTrails: workflowStepTrailsStore,
     });
     deps.sliceIndexer = sliceIndexer;
     if (sliceIndexer.isReady()) {
@@ -2689,6 +2690,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       additionalPolicies: [
         makeWorkflowKeepalivePolicy({
           db,
+          workflowInstances: workflowInstancesStore,
           // OPR.0.4.6.WF5 FR-2 class (b): detection-time exception items,
           // dedup by occurrence; dial resolved via the runtime's cached
           // spec (registered-human selection inside the helper).

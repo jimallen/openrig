@@ -16,6 +16,8 @@ export interface WorkflowStepTrails {
   /** Oldest first, in the order the entries were recorded (which holds even when the closed time does not move forward). */
   listInAppendOrder(instanceId: string): StoredStepTrail[];
   count(instanceId: string): number;
+  /** Each closed packet and the step that closed it (a packet closed twice keeps the later entry the caller sees last). A store with no trail table answers empty. */
+  listPriorPacketSteps(instanceId: string): Array<{ priorQitemId: string; stepId: string }>;
   /** Transitional (deleted at U12d): is this store on the connection `handle`? The projector appends inside its own transaction on that connection. */
   sharesConnectionWith(handle: unknown): boolean;
 }

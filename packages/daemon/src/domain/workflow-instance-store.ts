@@ -115,6 +115,23 @@ export class WorkflowInstanceStore {
     return found ? sharedInstance(found) : null;
   }
 
+  /** The steps this instance closed as done or handed off: the closures the lifecycle obligation facts already read, kept to those two reasons. */
+  listCompletedStepIds(instanceId: string): string[] {
+    return this.instances.readLifecycleObligationFacts(instanceId).closures
+      .filter((closure) => closure.closureReason === "done" || closure.closureReason === "handoff")
+      .map((closure) => closure.stepId);
+  }
+
+  /** The instance whose lifecycle binding holds a revision receipt of this operation key, with the receipt text; null when none does. */
+  findRevisionReceipt(operationKey: string): { instanceId: string; receiptJson: string } | null {
+    return this.instances.findRevisionReceipt(operationKey);
+  }
+
+  /** OF-168: the first instance whose damaged lifecycle binding still names this operation key, or null. */
+  findDamagedBindingNamingOperation(operationKey: string): string | null {
+    return this.instances.findDamagedBindingNamingOperation(operationKey);
+  }
+
   /** Caller wraps cache/binding/receipt/event in one transaction. No packet or trail is rewritten. */
   reviseLifecycle(instanceId: string, expectedVersion: number, workflowVersion: string, digest: string, binding: Record<string, unknown>): void {
     if (!this.instances.reviseLifecycle(instanceId, expectedVersion, workflowVersion, digest, binding)) {

@@ -247,6 +247,10 @@ class MemoryInstances implements WorkflowInstances {
   findBoundRig() { return null; }
   findInstancesTouchingPackets() { return []; }
   readLifecycleObligationFacts() { return { closures: [], packets: [] }; }
+  listLifecycleBound() { return []; }
+  findRevisionReceipt() { return null; }
+  findDamagedBindingNamingOperation() { return null; }
+  findFrontierMembership() { return []; }
   sharesConnectionWith() { return false; }
 }
 
@@ -293,7 +297,7 @@ describe("WorkflowInstanceStore over a fake WorkflowInstances (no SQL)", () => {
 describe("WorkflowStepTrailLog over a fake WorkflowStepTrails (no SQL)", () => {
   it("mints the trail id and hands the port the entry it returns", () => {
     const seen: unknown[] = [];
-    const log = new WorkflowStepTrailLog({ append: (e) => seen.push(e), listNewestFirst: () => [], listInAppendOrder: () => [], count: () => 0, sharesConnectionWith: () => false });
+    const log = new WorkflowStepTrailLog({ append: (e) => seen.push(e), listNewestFirst: () => [], listInAppendOrder: () => [], count: () => 0, listPriorPacketSteps: () => [], sharesConnectionWith: () => false });
     const entry = log.record({ instanceId: "i", stepId: "s", stepRole: "r", closedAt: instantOf(AT), closureReason: "done", actorSession: "a", priorQitemId: "q" as QitemId });
     expect(seen).toEqual([entry]);
     expect(entry).toMatchObject({ closureEvidence: null, nextQitemId: null });

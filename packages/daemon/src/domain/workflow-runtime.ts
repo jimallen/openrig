@@ -243,7 +243,7 @@ export class WorkflowRuntime {
   }
 
   inspectGraph(instanceId: string) { return inspectGraph(this.db, this.instanceStore, instanceId, this.specCache); }
-  recoverOperation(key: string) { return recoverGraphOperation(this.db, this.instanceStore, key); }
+  recoverOperation(key: string) { return recoverGraphOperation(this.instanceStore, key); }
   reviseGraph(input: Parameters<typeof reviseGraph>[3]) { return reviseGraph(this.db, this.eventBus, this.instanceStore, input, this.specCache); }
 
   compileLifecycle(missionPath: string, operationKey?: string): LifecycleCompilation & { exceptionReadiness?: ExceptionReadiness } {
