@@ -400,8 +400,8 @@ module.
   `domain/readiness-timeout.ts:3`).
 - **Rule 14** — the probe's `attention_required` (§3) reaches the restore
   result through `HarnessLaunchResult.recovery` and `evidence` (§1), which
-  become `RestoreNodeResult.status` (`types.ts:457`, `:475`) and
-  `attentionEvidence` (`types.ts:478`). A startup's `continuityOutcome` is a
+  become `RestoreNodeResult.status` (`restore-result.ts:69`, `:87`) and
+  `attentionEvidence` (`restore-result.ts:98`). A startup's `continuityOutcome` is a
   separate field that also allows `forked` (`startup-orchestrator.ts:101`).
 - **Rule 15** — adapters return `ok:false` and never relaunch (§2, §3);
   restore passes `allowFreshFallback: false` for pod-aware resume

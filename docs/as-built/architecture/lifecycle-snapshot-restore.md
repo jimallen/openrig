@@ -29,17 +29,18 @@ fresh-fallback); restore-check is a separate read-only readiness probe.
 ## 1. Snapshot / restore / continuity types
 
 In `packages/daemon/src/domain/types.ts`, except the snapshot types
-(`packages/daemon/src/domain/snapshot-repository.ts`). The spec/projection types live in
+(`packages/daemon/src/domain/snapshot-repository.ts`) and the restore result types
+(`packages/daemon/src/domain/restore-result.ts`). The spec/projection types live in
 `agent-spec-and-startup.md`; the snapshot/restore types live here.
 
-- **NodeRestoreOutcome** (`types.ts:500`) — the per-node restore outcome
+- **NodeRestoreOutcome** (`types.ts:426`) — the per-node restore outcome
   projected into `rig ps`. **9** values
   (`grep '^export type NodeRestoreOutcome' packages/daemon/src/domain/types.ts | grep -o '"[^"]*"' | wc -l`):
   `resumed`, `rebuilt`, `fresh`, `fresh-primed`, `awaiting-decision`,
   `failed`, `attention_required`, `operator_recovered`, `n-a`. The restore
-  result itself, `RestoreNodeResult.status` (`types.ts:475`), has the same
+  result itself, `RestoreNodeResult.status` (`restore-result.ts:87`), has the same
   values without `n-a`: **8**
-  (`grep -E '^  status: "resumed"' packages/daemon/src/domain/types.ts | grep -o '"[^"]*"' | wc -l`).
+  (`grep -E '^  status: "resumed"' packages/daemon/src/domain/restore-result.ts | grep -o '"[^"]*"' | wc -l`).
   Where `restore-orchestrator.ts` sets each one:
   - `resumed` — `baseStatus = "resumed"` after a legacy resume (`:1030`); the
     status is returned only by `finishJoinedResume` (defined `:1320`, called
@@ -62,8 +63,8 @@ In `packages/daemon/src/domain/types.ts`, except the snapshot types
     `:1292`, `:1300`).
   - `operator_recovered` — only from later reconciliation,
     `reconcileNodeRuntimeTruth` (`:1590`, event at `:1727`).
-- **RestoreRigResult** (`types.ts:444`) — the rig-level rollup, **4** values
-  (`grep '^export type RestoreRigResult' packages/daemon/src/domain/types.ts | grep -o '"[^"]*"' | wc -l`):
+- **RestoreRigResult** (`restore-result.ts:42`) — the rig-level rollup, **4** values
+  (`grep '^export type RestoreRigResult' packages/daemon/src/domain/restore-result.ts | grep -o '"[^"]*"' | wc -l`):
   `fully_restored`, `partially_restored`, `failed`, `not_attempted`.
   `rollupRestoreRigResult` (`restore-orchestrator.ts:81`) produces only the
   first three; `not_attempted` is set when pre-restore validation fails
@@ -119,7 +120,7 @@ Restore behavior, each point checked in `restore-orchestrator.ts`:
 
 - Selects the snapshot with `selectRestoreUsable` even when a snapshot id is
   given (`:251–252`), so wrong-rig and unusable snapshots are refused before
-  any mutation. The selection (`RestoreSnapshotSelection`, `types.ts:396`)
+  any mutation. The selection (`RestoreSnapshotSelection`, `restore-result.ts:18`)
   records whether it was explicit or automatic, why, and any newer usable
   alternative; it is carried on the result and on `restore.started`.
 - Restores only the nodes the snapshot's topology roster intends
@@ -129,7 +130,7 @@ Restore behavior, each point checked in `restore-orchestrator.ts`:
   or, for older snapshots, all current nodes. `resolveSnapshotRestoreTopology`
   (`restore-topology.ts:12`) reports every other node as excluded with reason
   `historical_not_in_intended_roster` (`:27`); the result carries
-  `intendedRoster` and `excludedNodes` (`types.ts:440–441`).
+  `intendedRoster` and `excludedNodes` (`restore-result.ts:38–39`).
 - Resolves each node's occupant from the snapshot's recorded active-occupant
   maps, not by picking the newest session row
   (`resolveActiveSnapshotSession`, `active-occupant.ts:74`, called at
@@ -196,7 +197,7 @@ cited here by number with the code that carries them):
   (`packages/daemon/src/domain/profile-resolver.ts:106`) orders the three
   policies, and `resolveRestorePolicy` (`profile-resolver.ts:589`) rejects a
   profile or member value that broadens it.
-- Rule 14 — the outcome set is `RestoreNodeResult.status` (`types.ts:475`,
+- Rule 14 — the outcome set is `RestoreNodeResult.status` (`restore-result.ts:87`,
   §1); `rebuilt` is set only when a checkpoint is written
   (`restore-orchestrator.ts:1097`).
 - Rule 15 — in `restore-orchestrator.ts`, a `resume_if_possible` seat with a

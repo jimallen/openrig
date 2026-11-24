@@ -66,7 +66,7 @@ system-level invariants.
     configurable timeout, using adapter-specific probes (Claude TUI
     indicator, Codex ready message, terminal immediate).
 14. Restore outcome states are a fixed set (`RestoreNodeResult.status`,
-    `types.ts:475`): `resumed`, `rebuilt`, `fresh-primed`,
+    `restore-result.ts:87`): `resumed`, `rebuilt`, `fresh-primed`,
     `awaiting-decision`, `attention_required`, `failed`, plus
     `operator_recovered` (set only by later reconciliation) and `fresh`
     (retained only for the legacy continuity-restoring skip path). `rebuilt` =
