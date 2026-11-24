@@ -42,6 +42,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -1204,7 +1205,7 @@ describe("Slice-05 items 5+6 — real send/capture vs ps running (cross-contract
       expect(cap.ok).toBe(false);
       expect(cap.reason).toBe("session_missing");
       // INVARIANT: ps must not report running the seat send+capture just declared missing.
-      const rig = new PsProjectionService({ db }).getEntries()[0]!;
+      const rig = new PsProjectionService({ db, inventory: inventoryOver(db) }).getEntries()[0]!;
       expect(rig.runningCount).toBe(1); // <-- RED: currently 2 (s1 fabricated running)
     } finally {
       db.close();
@@ -1222,7 +1223,7 @@ describe("Slice-05 items 5+6 — real send/capture vs ps running (cross-contract
       expect(send.reason).toBe("session_missing");
       expect(cap.ok).toBe(false);
       expect(cap.reason).toBe("session_missing");
-      const entry = new PsProjectionService({ db }).getEntries()[0]!;
+      const entry = new PsProjectionService({ db, inventory: inventoryOver(db) }).getEntries()[0]!;
       expect(entry.runningCount).toBe(0); // <-- RED: currently 1 despite the definitive session_missing
       expect(entry.status).not.toBe("running"); // <-- RED
     } finally {

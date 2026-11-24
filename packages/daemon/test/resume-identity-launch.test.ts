@@ -22,6 +22,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 type Launched = Awaited<ReturnType<RuntimeAdapter["launchHarness"]>>;
 const LAUNCHED: Launched = { ok: true, resumeType: "codex_id" };
@@ -56,7 +57,7 @@ describe("workspaces-sl1: a launch's own conversation id, reported while it laun
       checkReady: () => Promise.resolve({ ready: true }),
     });
     return new SeatHandoverService({ sessionRecords: new SqliteSessionRecords(db, built.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-      db, rigRepo: built.rigRepo, sessionRegistry: built.sessionRegistry, discoveryRepo: built.discoveryRepo, eventBus: built.eventBus,
+      db, inventory: inventoryOver(db), rigRepo: built.rigRepo, sessionRegistry: built.sessionRegistry, discoveryRepo: built.discoveryRepo, eventBus: built.eventBus,
       tmuxAdapter, now: () => new Date("2026-04-24T18:30:00.000Z"), newSuccessorId: () => "01SUCCID0", seatCwdFault: () => null,
       runtimeAdapters: { codex },
       resumeTokenCapturer: { captureCodexThreadId: () => Promise.resolve(undefined) },
@@ -195,7 +196,7 @@ describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launc
       checkReady: () => Promise.resolve({ ready: true }),
     });
     return new SeatHandoverService({ sessionRecords: new SqliteSessionRecords(db, built.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-      db, rigRepo: built.rigRepo, sessionRegistry: built.sessionRegistry, discoveryRepo: built.discoveryRepo, eventBus: built.eventBus,
+      db, inventory: inventoryOver(db), rigRepo: built.rigRepo, sessionRegistry: built.sessionRegistry, discoveryRepo: built.discoveryRepo, eventBus: built.eventBus,
       tmuxAdapter, now: () => new Date("2026-04-24T18:30:00.000Z"), newSuccessorId: () => "01SUCCID0", seatCwdFault: () => null,
       runtimeAdapters: { codex },
       resumeTokenCapturer: { captureCodexThreadId: () => Promise.resolve(undefined) },

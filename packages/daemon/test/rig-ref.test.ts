@@ -10,6 +10,7 @@ import { liveSeatGateInputs } from "../src/domain/restore-seat-gates.js";
 import { bundleInstallContext } from "../src/domain/bundle/bundle-install-context.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 describe("rig refs and the rig advice names (OF-135)", () => {
   let db: Database.Database;
@@ -66,7 +67,7 @@ describe("rig refs and the rig advice names (OF-135)", () => {
   it("bundle-install advice: rig up names the team by its handle, rig ps --rig keeps the name it matches (review-x2 F2)", () => {
     const other = rigRepo.createRig("someone-else");
     const team = rigRepo.createRig(other.id); // the team's name is another rig's id, so `rig up` must use the team's id
-    const [useIt] = bundleInstallContext(db, other.id, { name: other.id, version: null, source: "/b.rigbundle" }).resolutions;
+    const [useIt] = bundleInstallContext(db, inventoryOver(db), other.id, { name: other.id, version: null, source: "/b.rigbundle" }).resolutions;
     expect(useIt).toContain(`rig ps --rig ${other.id} --nodes`);
     expect(useIt).toContain(`rig up --existing ${team.id}`);
   });

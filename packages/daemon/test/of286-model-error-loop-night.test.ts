@@ -14,6 +14,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 type Seg = { from: string; to: string; loop: { since: string } | null; observed: boolean };
 // [seat, segments] — from drive.out (real tracker, real event order); relaunch gaps are unobserved (pending sidecar) for 60 s.
@@ -70,7 +71,7 @@ async function night(unobservedGaps: boolean): Promise<string[]> {
     };
     const at: Array<{ t: string; id: string }> = [];
     const n = new SeatModelErrorLoopNotifier({ db, queue: { create: async (i) => { const r = await queue.create(i); at.push({ t: new Date(now).toISOString().slice(11, 19), id: r.qitemId }); return r; } },
-      inventory: () => inventoryOfLiveRigs(db), read: (_rt, s) => read(s), now: () => new Date(now), log: () => undefined });
+      inventory: () => inventoryOfLiveRigs(db, inventoryOver(db)), read: (_rt, s) => read(s), now: () => new Date(now), log: () => undefined });
     for (; now < Date.parse(T("10:00:00")); now += 30_000) await n.tick();
     const rows = db.prepare("SELECT qitem_id, tags, body FROM queue_items WHERE destination_session = 'exec-cos@eztrack'").all() as Array<{ qitem_id: string; tags: string; body: string }>;
     const byId = new Map(rows.map((r) => [r.qitem_id, r]));

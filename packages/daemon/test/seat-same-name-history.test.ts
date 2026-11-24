@@ -5,6 +5,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SeatStatusService } from "../src/domain/seat-status-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 /**
  * Fork regression (measured live, 2026-09-30): rig-here's per-dir restart loop
@@ -34,7 +35,7 @@ describe("seat verbs with same-name rig history", () => {
   it("seat status prefers the running rig when two generations share a session name", () => {
     rigWithCos("history-rig", "stopped");
     const live = rigWithCos("history-rig", "running");
-    const svc = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo });
+    const svc = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, inventory: inventoryOver(rigRepo.db) });
     const out = svc.getStatus("exec-cos@history-rig");
     expect(out.ok).toBe(true);
   });
@@ -42,7 +43,7 @@ describe("seat verbs with same-name rig history", () => {
   it("all generations stopped: unarchived duplicates stay ambiguous until the stale one is archived", () => {
     rigWithCos("history-rig", "stopped");
     rigWithCos("history-rig", "stopped");
-    const svc = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo });
+    const svc = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, inventory: inventoryOver(rigRepo.db) });
     const out = svc.getStatus("exec-cos@history-rig");
     expect(out).toMatchObject({ ok: false, code: "seat_ambiguous" });
   });

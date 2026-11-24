@@ -23,6 +23,7 @@ import type { AgentActivity } from "../src/domain/agent-activity.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
 const COS_TAIL = fixture("of35-exec-cos-pane-tail.txt");
@@ -264,7 +265,7 @@ function harness(pane: string) {
       now: new Date(state.clock),
     } as never)) as never;
     const db = { prepare: () => ({ all: () => [] }) } as never;
-    return attachTerminalActivityAndWork(withA, { db, seatActivity, structuralActivity: structural } as never)[0] as unknown as {
+    return attachTerminalActivityAndWork(withA, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity, structuralActivity: structural } as never)[0] as unknown as {
       agentActivity: AgentActivity;
       activityState: { activity: string; display: string; decidedBy: string | null } | null;
     };

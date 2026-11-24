@@ -25,6 +25,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const LSTART = "Mon Oct 12 21:00:00 2026";
 const LATER = "Mon Oct 12 21:05:00 2026";
@@ -255,7 +256,7 @@ function world(options: WorldOptions = {}) {
   };
 
   const service = new SeatLifecycleService({ host: fixedHostEnvironment(),
-    db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux,
+    db, inventory: inventoryOver(db), rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux,
     runtimeAdapters: { codex: codex as never },
     ...(options.productionLister ? {} : { listProcesses: () => {
       if (tableUnavailable) throw new ProcessTableUnavailableError("fixture", new Error("ps exited 1"));

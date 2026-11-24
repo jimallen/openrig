@@ -13,6 +13,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const NOW = "2026-08-04T12:00:00.000Z";
 const EVENT_AT = "2026-08-04T11:59:00.000Z";
@@ -90,6 +91,7 @@ function fixture(options: FixtureOptions = {}): Fixture {
   const serviceDeps = {
     host: fixedHostEnvironment(),
     db,
+    inventory: inventoryOver(db),
     listRigs: () => [{ id: mintRigId("rig-1") }],
     env: { CODEX_HOME: codexHome } as NodeJS.ProcessEnv,
     now: () => now,
@@ -456,7 +458,7 @@ describe("Slice-04 C4 correction — public-altitude eligibility gate + producer
     const testApp = createTestApp(db, { activityHookToken: TOKEN });
     const warnings: string[] = [];
     const service = new ProviderServiceImpl({ host: fixedHostEnvironment(),
-      db,
+      db, inventory: inventoryOver(db),
       listRigs: () => [{ id: mintRigId("rig-1") }],
       env: { CODEX_HOME: codexHome } as NodeJS.ProcessEnv,
       now: () => options.now ?? NOW,

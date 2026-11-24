@@ -9,6 +9,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 describe("SeatHandoverPlanner", () => {
   let db: Database.Database;
@@ -20,7 +21,7 @@ describe("SeatHandoverPlanner", () => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    planner = new SeatHandoverPlanner({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo });
+    planner = new SeatHandoverPlanner({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, inventory: inventoryOver(rigRepo.db) });
   });
 
   afterEach(() => {

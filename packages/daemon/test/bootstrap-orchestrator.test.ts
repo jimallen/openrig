@@ -35,6 +35,7 @@ import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-read
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { createNodePreflightExec } from "../src/adapters/node-preflight-exec.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 
 /** The seat host bootstrap verifies is hc: `hc --version` on the PATH and a core that answers `hello` (injected, so no
@@ -206,7 +207,7 @@ describe("BootstrapOrchestrator", () => {
     const instantiator = opts?.instantiator ?? createMockInstantiator(db);
 
     return new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
-      db,
+      db, inventory: inventoryOver(db),
       bootstrapRepo,
       runtimeVerifier,
       probeRegistry,
@@ -866,7 +867,7 @@ requirements:
     const packageInstallService = new PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
 
     const orch = new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
-      db, bootstrapRepo, runtimeVerifier, probeRegistry, installPlanner, installExecutor,
+      db, inventory: inventoryOver(db), bootstrapRepo, runtimeVerifier, probeRegistry, installPlanner, installExecutor,
       packageInstallService, rigInstantiator: createMockInstantiator(db) as any, fsOps: realFsOps(),
     });
 
@@ -912,7 +913,7 @@ edges: []
 
     expect(() => {
       new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
-        db,
+        db, inventory: inventoryOver(db),
         bootstrapRepo: new BootstrapRepository(db2), // Wrong db
         runtimeVerifier: new RuntimeVerifier({ exec: vi.fn() as any, db, hcHello }),
         probeRegistry: new RequirementsProbeRegistry(vi.fn() as any),
@@ -1554,7 +1555,7 @@ exports:
       workspaceRepository: createNodeWorkspaceRepository(),
       preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
       host: fixedHostEnvironment(),
-      db, bootstrapRepo, runtimeVerifier, probeRegistry,
+      db, inventory: inventoryOver(db), bootstrapRepo, runtimeVerifier, probeRegistry,
       installPlanner, installExecutor: installExecutor, packageInstallService,
       rigInstantiator: createMockInstantiator(db) as any,
       fsOps: realFsOps(),
@@ -1671,7 +1672,7 @@ ${integrityYaml}
     const mockPodInstantiator = { db, instantiate: vi.fn() };
 
     const orch = new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
-      db,
+      db, inventory: inventoryOver(db),
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), db, hcHello }),
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
@@ -1747,7 +1748,7 @@ edges: []
     };
 
     const orch = new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
-      db,
+      db, inventory: inventoryOver(db),
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), db, hcHello }),
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
@@ -1826,7 +1827,7 @@ edges: []
     };
 
     const orch = new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
-      db,
+      db, inventory: inventoryOver(db),
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), db, hcHello }),
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
@@ -1900,7 +1901,7 @@ edges: []
     };
 
     const orch = new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
-      db,
+      db, inventory: inventoryOver(db),
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), db, hcHello }),
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
@@ -1959,7 +1960,7 @@ edges: []
     };
 
     const orch = new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
-      db,
+      db, inventory: inventoryOver(db),
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), db, hcHello }),
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),

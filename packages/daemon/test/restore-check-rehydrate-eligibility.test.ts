@@ -13,6 +13,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 
 describe("restore-check current-state eligibility correction", () => {
@@ -125,7 +126,7 @@ describe("restore-check current-state eligibility correction", () => {
     if (failure === "eligibility-read") vi.spyOn(eligibility, "assessCurrentStateRehydrateEligibility").mockImplementation(() => { throw new Error("fixture eligibility read failed"); });
     if (failure === "snapshot-read") vi.spyOn(setup.snapshotRepo, "selectRestoreUsable").mockImplementation(() => { throw new Error("fixture snapshot read failed"); });
     const before = changes();
-    const result = createRestoreCheckService(setup.rigRepo, setup.snapshotRepo, new SqliteRigEventLog(setup.rigRepo.db)).check({ noQueue: true, noHooks: true });
+    const result = createRestoreCheckService(setup.rigRepo, inventoryOver(setup.rigRepo.db), setup.snapshotRepo, new SqliteRigEventLog(setup.rigRepo.db)).check({ noQueue: true, noHooks: true });
     expect(result.rigs[0].status).toBe("unknown");
     expect(result.recovery.status).toBe("unknown");
     expect(result.recovery.actions).toEqual([]);

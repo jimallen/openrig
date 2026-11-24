@@ -40,6 +40,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const RIG = (runtime: string) => `version: "0.2"
 name: team
@@ -198,7 +199,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
     const startupOrchestrator = new StartupOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
     inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),
       specSourceTrust: FIXTURE_SPEC_SOURCE_TRUST,
-      db, rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,
+      db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,
       fsOps: { ...guardedAgentRefFsOps, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
       adapters: { [runtime]: adapter },
       tmuxAdapter: tmux,
@@ -208,7 +209,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
       catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     } as never);
     service = new SeatLifecycleService({ host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
+      db, inventory: inventoryOver(db), rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { [runtime]: adapter },
       listProcesses,
       seatStartupSource: inst,
@@ -235,7 +236,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
   const driftEvents = () => (db.prepare("SELECT payload FROM events WHERE type = 'seat.skills_drift_observed' ORDER BY seq").all() as Array<{ payload: string }>)
     .map((row) => JSON.parse(row.payload) as Record<string, unknown>);
   const status = () => {
-    const result = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo }).getStatus(SESSION);
+    const result = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, inventory: inventoryOver(rigRepo.db) }).getStatus(SESSION);
     if (!result.ok) throw new Error(JSON.stringify(result));
     return result.status;
   };
@@ -546,7 +547,7 @@ edges: []
     const startupOrchestrator = new StartupOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
     const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),
       specSourceTrust: FIXTURE_SPEC_SOURCE_TRUST,
-      db, rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,
+      db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,
       fsOps: { ...guardedAgentRefFsOps, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
       adapters: { "claude-code": adapter },
       tmuxAdapter: tmux,
@@ -590,7 +591,7 @@ edges: []
     const completedSeq = rows.filter((r) => r.type === "restore.completed").at(-1)!.seq;
     expect(rows.filter((r) => r.type === "seat.skills_drift_observed").every((r) => r.seq < completedSeq)).toBe(true);
     const statusOf = (seat: string) => {
-      const result = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo }).getStatus(seat);
+      const result = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, inventory: inventoryOver(rigRepo.db) }).getStatus(seat);
       if (!result.ok) throw new Error(JSON.stringify(result));
       return result.status.skills_drift;
     };

@@ -14,17 +14,14 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
-import {
-  attachTerminalActivityAndWork,
-  getNodeInventory,
-  readAssignedWorkBySession,
-} from "../src/domain/node-inventory.js";
+import { attachTerminalActivityAndWork } from "../src/domain/node-inventory.js";
 import {
   countAssignedWorkForSession,
   countPendingWorkForSession,
 } from "../src/domain/ps-projection.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 function seedRig(db: Database.Database, name: string): string {
   const id = `rig-${name}`;
@@ -87,9 +84,9 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     const n = seedNode(db, rig, "dev");
     seedSession(db, n, "dev@rig", "running");
 
-    const baseEntries = getNodeInventory(db, mintRigId(rig));
+    const baseEntries = inventoryOver(db).ofRig(mintRigId(rig));
     const seatActivity = makeSeatActivityFor({ "dev@rig": true });
-    const [entry] = attachTerminalActivityAndWork(baseEntries, { db, seatActivity: seatActivity as never });
+    const [entry] = attachTerminalActivityAndWork(baseEntries, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: seatActivity as never });
 
     expect(entry!.terminalActive).toBe(true);
     expect(entry!.hasAssignedWork).toBe(false);
@@ -102,9 +99,9 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     seedSession(db, n, "dev@rig", "running");
     seedPendingQitem(db, "dev@rig");
 
-    const baseEntries = getNodeInventory(db, mintRigId(rig));
+    const baseEntries = inventoryOver(db).ofRig(mintRigId(rig));
     const seatActivity = makeSeatActivityFor({ "dev@rig": false });
-    const [entry] = attachTerminalActivityAndWork(baseEntries, { db, seatActivity: seatActivity as never });
+    const [entry] = attachTerminalActivityAndWork(baseEntries, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: seatActivity as never });
 
     expect(entry!.terminalActive).toBe(false);
     expect(entry!.hasAssignedWork).toBe(true);
@@ -115,25 +112,25 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     const rig = seedRig(db, "non-inf");
     const n = seedNode(db, rig, "dev");
     seedSession(db, n, "dev@rig", "running");
-    const baseEntries = getNodeInventory(db, mintRigId(rig));
+    const baseEntries = inventoryOver(db).ofRig(mintRigId(rig));
 
     // (a) silent + no work
     let seatActivity = makeSeatActivityFor({ "dev@rig": false });
-    let [entry] = attachTerminalActivityAndWork(baseEntries, { db, seatActivity: seatActivity as never });
+    let [entry] = attachTerminalActivityAndWork(baseEntries, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: seatActivity as never });
     expect(entry!.terminalActive).toBe(false);
     expect(entry!.hasAssignedWork).toBe(false);
 
     // (b) flip ONLY queue (add pending qitem); activity input unchanged.
     //     terminalActive MUST hold steady, hasAssignedWork MUST flip true.
     seedPendingQitem(db, "dev@rig");
-    [entry] = attachTerminalActivityAndWork(getNodeInventory(db, mintRigId(rig)), { db, seatActivity: seatActivity as never });
+    [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: seatActivity as never });
     expect(entry!.terminalActive).toBe(false); // unchanged ⟹ no queue→active inference
     expect(entry!.hasAssignedWork).toBe(true);
 
     // (c) flip ONLY activity (active observation); queue input unchanged.
     //     hasAssignedWork MUST hold steady, terminalActive MUST flip true.
     seatActivity = makeSeatActivityFor({ "dev@rig": true });
-    [entry] = attachTerminalActivityAndWork(getNodeInventory(db, mintRigId(rig)), { db, seatActivity: seatActivity as never });
+    [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: seatActivity as never });
     expect(entry!.terminalActive).toBe(true);
     expect(entry!.hasAssignedWork).toBe(true); // unchanged ⟹ no active→hasWork inference
   });
@@ -143,9 +140,9 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     const n = seedNode(db, rig, "dev");
     seedSession(db, n, "dev@rig", "running");
 
-    const baseEntries = getNodeInventory(db, mintRigId(rig));
+    const baseEntries = inventoryOver(db).ofRig(mintRigId(rig));
     const seatActivity = { getSeatActivity: () => null };
-    const [entry] = attachTerminalActivityAndWork(baseEntries, { db, seatActivity: seatActivity as never });
+    const [entry] = attachTerminalActivityAndWork(baseEntries, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: seatActivity as never });
 
     // null ≠ false: consumers must treat "no signal" distinctly from
     // "definitely idle" so a non-tmux seat doesn't read as idle.
@@ -158,8 +155,8 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     const n = seedNode(db, rig, "dev");
     seedSession(db, n, "dev@rig", "running");
 
-    const baseEntries = getNodeInventory(db, mintRigId(rig));
-    const [entry] = attachTerminalActivityAndWork(baseEntries, { db });
+    const baseEntries = inventoryOver(db).ofRig(mintRigId(rig));
+    const [entry] = attachTerminalActivityAndWork(baseEntries, { assignedWork: () => inventoryOver(db).assignedWorkBySession() });
 
     expect(entry!.terminalActive).toBeUndefined();
     expect(entry!.hasAssignedWork).toBe(false); // queue check still runs
@@ -186,7 +183,7 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
             }
           : null,
     };
-    const [entry] = attachTerminalActivityAndWork(getNodeInventory(db, mintRigId(rig)), { db, seatActivity: seatActivity as never });
+    const [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: seatActivity as never });
 
     expect(entry!.lastActivityAt).toBe("2026-05-16T09:59:12.000Z");
     // C3 — one field only; no ageSeconds sibling on the projected surface.
@@ -199,7 +196,7 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     seedSession(db, n, "dev@rig", "running");
 
     const seatActivity = { getSeatActivity: () => null };
-    const [entry] = attachTerminalActivityAndWork(getNodeInventory(db, mintRigId(rig)), { db, seatActivity: seatActivity as never });
+    const [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: seatActivity as never });
 
     expect(entry!.terminalActive).toBeNull();
     expect(entry!.lastActivityAt).toBeNull();
@@ -210,7 +207,7 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     const n = seedNode(db, rig, "dev");
     seedSession(db, n, "dev@rig", "running");
 
-    const [entry] = attachTerminalActivityAndWork(getNodeInventory(db, mintRigId(rig)), { db });
+    const [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession() });
     expect(entry!.lastActivityAt).toBeUndefined();
   });
 
@@ -222,8 +219,8 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     seedPendingQitem(db, "dev@rig");
     seedPendingQitem(db, "dev@rig");
 
-    const baseEntries = getNodeInventory(db, mintRigId(rig));
-    const [entry] = attachTerminalActivityAndWork(baseEntries, { db });
+    const baseEntries = inventoryOver(db).ofRig(mintRigId(rig));
+    const [entry] = attachTerminalActivityAndWork(baseEntries, { assignedWork: () => inventoryOver(db).assignedWorkBySession() });
     expect(entry!.hasAssignedWork).toBe(true);
     expect(entry!.pendingWorkCount).toBe(3);
   });
@@ -253,7 +250,7 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     // --destination default-dev@my-rig`).
     seedPendingQitem(db, "default-dev@my-rig");
 
-    const [entry] = attachTerminalActivityAndWork(getNodeInventory(db, mintRigId(rig)), { db });
+    const [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession() });
     expect(entry!.canonicalSessionName).toBe("raw-tmux-name");
     expect(entry!.hasAssignedWork).toBe(true);
     expect(entry!.pendingWorkCount).toBe(1);
@@ -265,7 +262,7 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     seedSession(db, n, "raw-tmux-name", "running");
     seedPendingQitem(db, "raw-tmux-name");
 
-    const [entry] = attachTerminalActivityAndWork(getNodeInventory(db, mintRigId(rig)), { db });
+    const [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession() });
     expect(entry!.hasAssignedWork).toBe(true);
     expect(entry!.pendingWorkCount).toBe(1);
   });
@@ -276,7 +273,7 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     seedSession(db, n, "default-dev@my-rig", "running");
     seedPendingQitem(db, "default-dev@my-rig");
 
-    const [entry] = attachTerminalActivityAndWork(getNodeInventory(db, mintRigId(rig)), { db });
+    const [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession() });
     expect(entry!.hasAssignedWork).toBe(true);
     expect(entry!.pendingWorkCount).toBe(1);
   });
@@ -290,7 +287,7 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     // looking up by both must not double-count.
     seedPendingQitem(db, "default-dev@my-rig");
 
-    const [entry] = attachTerminalActivityAndWork(getNodeInventory(db, mintRigId(rig)), { db });
+    const [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession() });
     expect(entry!.pendingWorkCount).toBe(1);
   });
 
@@ -302,7 +299,7 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     seedPendingQitem(db, "default-dev@my-rig");
     seedPendingQitem(db, "default-dev@my-rig");
 
-    const [entry] = attachTerminalActivityAndWork(getNodeInventory(db, mintRigId(rig)), { db });
+    const [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession() });
     expect(entry!.hasAssignedWork).toBe(true);
     // Total = 1 (raw) + 2 (canonical) = 3
     expect(entry!.pendingWorkCount).toBe(3);
@@ -316,7 +313,7 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     // "redo.driver-2" becomes "redo-driver-2".
     seedPendingQitem(db, "redo-driver-2@openrig-velocity");
 
-    const [entry] = attachTerminalActivityAndWork(getNodeInventory(db, mintRigId(rig)), { db });
+    const [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession() });
     expect(entry!.hasAssignedWork).toBe(true);
     expect(entry!.pendingWorkCount).toBe(1);
   });
@@ -339,7 +336,7 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
       VALUES ('q-blocked', ?, ?, 'op@test', 'dev@rig', 'blocked', 'routine', 'routine', 'body')
     `).run(ts, ts);
 
-    const [entry] = attachTerminalActivityAndWork(getNodeInventory(db, mintRigId(rig)), { db });
+    const [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession() });
     expect(entry!.pendingWorkCount).toBe(1);
     expect(entry!.hasAssignedWork).toBe(true);
   });
@@ -352,7 +349,7 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     db.prepare("UPDATE queue_items SET claimed_at = ? WHERE qitem_id = ?")
       .run("2026-08-28 09:24:44", qitemId);
 
-    const [entry] = attachTerminalActivityAndWork(getNodeInventory(db, mintRigId(rig)), { db });
+    const [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession() });
     expect(entry!.hasAssignedWork).toBe(true);
     expect(entry!.assignedWorkCount).toBe(1);
     expect(entry!.pendingWorkCount).toBe(0);
@@ -375,7 +372,7 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
       seedSession(db, n, "dev@rig", "running");
       seedQitem(db, "dev@rig", state);
 
-      const [entry] = attachTerminalActivityAndWork(getNodeInventory(db, mintRigId(rig)), { db });
+      const [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession() });
       expect(entry!.hasAssignedWork).toBe(hasAssignedWork);
       expect(entry!.assignedWorkCount).toBe(assigned);
       expect(entry!.pendingWorkCount).toBe(pending);
@@ -392,13 +389,13 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
       seedQitem(db, "dev@rig", state);
     }
 
-    const [entry] = attachTerminalActivityAndWork(getNodeInventory(db, mintRigId(rig)), { db });
+    const [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession() });
     expect(entry!.hasAssignedWork).toBe(true);
     expect(entry!.assignedWorkCount).toBe(4);
     expect(entry!.pendingWorkCount).toBe(2);
     expect(entry!.inProgressWorkCount).toBe(1);
     expect(entry!.blockedWorkCount).toBe(1);
-    expect(countPendingWorkForSession(db, mintSessionName("dev@rig"))).toBe(2);
+    expect(countPendingWorkForSession(inventoryOver(db), mintSessionName("dev@rig"))).toBe(2);
   });
 
   it("slice 17 batch and per-session computation sites return identical state counts", () => {
@@ -406,8 +403,8 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
       seedQitem(db, "dev@rig", state);
     }
 
-    expect(readAssignedWorkBySession(db).get("dev@rig")).toEqual(
-      countAssignedWorkForSession(db, mintSessionName("dev@rig")),
+    expect(inventoryOver(db).assignedWorkBySession().get("dev@rig")).toEqual(
+      countAssignedWorkForSession(inventoryOver(db), mintSessionName("dev@rig")),
     );
   });
 });

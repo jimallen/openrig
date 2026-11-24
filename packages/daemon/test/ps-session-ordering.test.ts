@@ -4,11 +4,12 @@ import { decodeTime } from "ulid";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { PsProjectionService } from "../src/domain/ps-projection.js";
-import { getNodeInventory } from "../src/domain/node-inventory.js";
+
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 describe("ps session ordering", () => {
   let db: Database.Database;
@@ -50,8 +51,8 @@ describe("ps session ordering", () => {
       if (delta < 0) expect(current.createdAt < old.createdAt).toBe(true);
       vi.setSystemTime(clock + 5_000);
 
-      expect(getNodeInventory(db, mintRigId("r"))[0]!.sessionStatus).toBe(status);
-      expect(new PsProjectionService({ db }).getEntries()[0]).toMatchObject({
+      expect(inventoryOver(db).ofRig(mintRigId("r"))[0]!.sessionStatus).toBe(status);
+      expect(new PsProjectionService({ db, inventory: inventoryOver(db) }).getEntries()[0]).toMatchObject({
         runningCount: status === "running" ? 1 : 0,
         status: status === "running" ? "running" : "stopped",
         lifecycleState: status === "running" ? "running" : "stopped",
@@ -76,8 +77,8 @@ describe("ps session ordering", () => {
       observedAt: new Date().toISOString(),
     });
 
-    expect(getNodeInventory(db, mintRigId("r")).find((node) => node.nodeId === "n")!.sessionStatus).toBe("detached");
-    expect(new PsProjectionService({ db }).getEntries()[0]).toMatchObject({
+    expect(inventoryOver(db).ofRig(mintRigId("r")).find((node) => node.nodeId === "n")!.sessionStatus).toBe("detached");
+    expect(new PsProjectionService({ db, inventory: inventoryOver(db) }).getEntries()[0]).toMatchObject({
       runningCount: 1, nodeCount: 2, status: "partial", lifecycleState: "degraded",
     });
   });
@@ -102,7 +103,7 @@ describe("ps session ordering", () => {
     });
 
     const stored = db.prepare("SELECT * FROM sessions ORDER BY id").all();
-    expect(new PsProjectionService({ db }).getEntries()[0]).toMatchObject({
+    expect(new PsProjectionService({ db, inventory: inventoryOver(db) }).getEntries()[0]).toMatchObject({
       runningCount: withSibling ? 1 : 0,
       status: withSibling ? "partial" : "stopped",
       uptime: withSibling ? "6s" : null,

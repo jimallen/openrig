@@ -14,6 +14,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const GRAPH = `workflow:
   id: dependency-exception
@@ -51,7 +52,7 @@ describe("dependency failure ownership and occurrence-local recovery", () => {
       send: async (_target, body) => { sent.push(body); return { ok: false, reason: "controlled terminal is stopped" }; },
     } });
     queue.attachOutbox(new OutboxHandler(db));
-    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
+    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
     dir = mkdtempSync(join(tmpdir(), "dependency-exception-"));
   });
   afterEach(() => { db.close(); vi.restoreAllMocks(); rmSync(dir, { recursive: true, force: true }); });

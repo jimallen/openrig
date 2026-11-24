@@ -45,6 +45,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const RIG = `version: "0.2"
 name: team
@@ -188,7 +189,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     const startupOrchestrator = new StartupOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
     inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),
       specSourceTrust: { ...FIXTURE_SPEC_SOURCE_TRUST, roots: () => trustedRoots },
-      db, rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,
+      db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,
       fsOps: { ...guardedAgentRefFsOps, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
       adapters: { "claude-code": adapter },
       tmuxAdapter: tmux,
@@ -198,7 +199,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
       catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     } as never);
     service = new SeatLifecycleService({ host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
+      db, inventory: inventoryOver(db), rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { "claude-code": adapter },
       listProcesses: async () => [],
       seatStartupSource: inst,
@@ -264,7 +265,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     retarget("bbbbbbb");
     return { seat, snapshotId };
   }
-  const checkOf = (listed: string[]) => createRestoreCheckService(rigRepo, new SqliteSnapshotRepository(db), new SqliteRigEventLog(db), tmux, { runtimeAdapters: { "claude-code": adapter }, specReader: inst })
+  const checkOf = (listed: string[]) => createRestoreCheckService(rigRepo, inventoryOver(rigRepo.db), new SqliteSnapshotRepository(db), new SqliteRigEventLog(db), tmux, { runtimeAdapters: { "claude-code": adapter }, specReader: inst })
     .checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, ...(listed.length ? { freshLogicalIds: listed.map((id) => mintLogicalId(id)) } : {}) });
 
   /** The refusal restore reports for the seat: the text between "Fresh start refused: " and "No session was started." */

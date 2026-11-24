@@ -35,6 +35,7 @@ import { createNodePreflightExec } from "../src/adapters/node-preflight-exec.js"
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const POD_SPEC = `version: "0.2"
 name: team
@@ -124,7 +125,7 @@ describe("OF-32 PodRigInstantiator records the spec source when it creates the r
     };
     const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),
     catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
-      db, rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus,
+      db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus,
       nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
       startupOrchestrator: new StartupOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux }),
       fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p), guardedRead: nodeGuardedReadOps },
@@ -155,7 +156,7 @@ describe("OF-32 bootstrap chooses the spelling a rig records", () => {
     const db = createFullTestDb();
     const instantiate = vi.fn(async () => ({ ok: true as const, result: { rigId: "rig-1", specName: "team", specVersion: "0.2", nodes: [] } }));
     const orch = new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
-      db,
+      db, inventory: inventoryOver(db),
       bootstrapRepo: new BootstrapRepository(db),
       // Only the pod-aware apply path runs; these satisfy the constructor's same-handle checks.
       runtimeVerifier: { db }, installExecutor: { db }, packageInstallService: { db },

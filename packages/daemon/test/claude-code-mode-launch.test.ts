@@ -7,7 +7,7 @@ import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { claudeProbeCommand, ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
 import { sessionCodeMode, conversationCodeMode, launchCodeMode } from "../src/domain/claude-code-mode.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { getNodeInventory, getNodeDetail } from "../src/domain/node-inventory.js";
+
 import { readFileSync } from "node:fs";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { ClaudeManagedLaunch } from "../src/domain/claude-managed-launch.js";
@@ -18,6 +18,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 // workspaces-o9o.123: a member that declares `code_mode: true` runs Claude Code's Code Mode. Measured on Claude Code 2.1.327
 // (o9o.122): a Code Mode session resumes or forks ONLY with CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 in the environment; without it claude
@@ -420,10 +421,10 @@ describe("finding 4: the resume line OpenRig SHOWS carries the variable for a Co
     const s1 = sessions.registerSession(node.id, mintSessionName("dev-cm@r"));
     db.prepare("UPDATE sessions SET resume_type = 'claude_id', resume_token = 'conv-1' WHERE id = ?").run(s1.id);
     rigRepo.setNodeCodeMode(node.id, !launchedInCodeMode);
-    const entry = getNodeInventory(db, rig.id).find((e) => e.logicalId === "dev.cm")!;
+    const entry = inventoryOver(db).ofRig(rig.id).find((e) => e.logicalId === "dev.cm")!;
     const prefix = launchedInCodeMode ? `${CM} ` : "";
     expect(entry.resumeCommand).toBe(`${prefix}claude --resume 'conv-1'`);
-    const guidance = getNodeDetail(db, rig.id, mintLogicalId("dev.cm"))!.recoveryGuidance!;
+    const guidance = inventoryOver(db).detail(rig.id, mintLogicalId("dev.cm"))!.recoveryGuidance!;
     expect(guidance.commands[0]).toBe(`${prefix}claude --resume 'conv-1' --name='dev-cm@r'`);
     expect(guidance.commands).toContain(`${prefix}claude --resume`);
     db.close();

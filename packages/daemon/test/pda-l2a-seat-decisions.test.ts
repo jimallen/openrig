@@ -37,6 +37,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const withholding = (over: Partial<RuntimeAdapter> = {}): RuntimeAdapter => ({
   runtime: "pda",
@@ -152,7 +153,7 @@ describe("A4: --fresh is refused at the one shared fresh decision", () => {
       h = createRestoreHarness();
       const seat = await h.launchRig();
       const snapshotId = await h.down(seat.rigId);
-      const service = createRestoreCheckService(h.rigRepo, h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: { "claude-code": adapter }, specReader: h.inst });
+      const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: { "claude-code": adapter }, specReader: h.inst });
       const check = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, freshLogicalIds: ["dev.impl"] } as never);
       const pre = check.checks.find((c) => c.check === "rig.team.restore-preconditions")!;
       const launchesBefore = (h.tmux.createSession as unknown as ReturnType<typeof vi.fn>).mock.calls.length;
@@ -234,7 +235,7 @@ describe("census row 15: a seat whose runtime has no fresh start has no handover
     const tmuxCalls: string[] = [];
     const tmux = new Proxy({}, { get: (_t, name) => async () => { tmuxCalls.push(String(name)); return { ok: true }; } }) as TmuxAdapter;
     const service = new SeatHandoverService({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-      db, rigRepo, sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
+      db, inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
       runtimeAdapters: { pda: withholding(), codex: { runtime: "codex" } as unknown as RuntimeAdapter }, sleep: async () => {},
     });
     const rig = rigRepo.createRig("seat-rig");

@@ -11,6 +11,7 @@ import type { ActivityEvidence, RungHealthEvent } from "../src/domain/activity-t
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 // The rig attention total against a Claude seat's hook-reported approval prompt. Real
 // SeatActivityService, AgentActivityStore and PsProjectionService over one test DB and one
@@ -48,7 +49,7 @@ describe("attention total: a declared needs-input rung is not an observed clear"
     svc.onRungHealth((e) => health.push(e));
     // Production auto-declares the runtime's inventory on the first sampler tick or hook.
     svc.declareRungInventory({ seatNodeId: mintNodeId(nodeId), sessionName: mintSessionName(SESSION) }, CLAUDE_ACTIVITY_RUNG_INVENTORY);
-    ps = new PsProjectionService({ db, agentActivity: store, seatActivity: svc });
+    ps = new PsProjectionService({ db, inventory: inventoryOver(db), agentActivity: store, seatActivity: svc });
   });
 
   afterEach(() => {
@@ -146,7 +147,7 @@ describe("attention total: a declared needs-input rung is not an observed clear"
   it("a positive arbitrated count still counts, with no hook store at all", () => {
     hook("Notification", "permission_prompt");
     expect(observe().signal).toBe(true);
-    const oracleOnly = new PsProjectionService({ db, seatActivity: svc });
+    const oracleOnly = new PsProjectionService({ db, inventory: inventoryOver(db), seatActivity: svc });
     expect(oracleOnly.getEntries().find((e) => e.rigId === rigId)!.attentionCount).toBe(1);
   });
 

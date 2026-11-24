@@ -60,6 +60,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const NOT_JSON = "{not json";
 
@@ -500,7 +501,7 @@ describe("workflow readers", () => {
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')").run();
     queueRepo = new QueueRepository(db, bus, { validateRig: () => true, transport: { send: async () => ({ ok: true, verified: true }) } });
-    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     tmp = mkdtempSync(join(tmpdir(), "w1-wf-"));
     specPath = join(tmp, "spec.yaml");
     writeFileSync(specPath, SPEC);

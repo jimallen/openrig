@@ -36,6 +36,7 @@ import { SqliteRigEventLog } from "../../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../../src/adapters/sqlite-rig-records.js";
 import { testOutboxPorts } from "./outbox-ports.js";
 import { NODE_PATH_JUDGE_IO } from "./node-path-judge-io.js";
+import { inventoryOver } from "./seat-inventory.js";
 
 const blockFs = {
   exists: (p: string) => fs.existsSync(p),
@@ -172,7 +173,7 @@ export function createRestoreHarness(): RestoreHarness {
   const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),
     catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     specSourceTrust,
-    db, rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,
+    db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,
     fsOps: { ...guardedAgentRefFsOps, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
     adapters: { "claude-code": adapter },
     tmuxAdapter: tmux,

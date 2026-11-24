@@ -21,6 +21,7 @@ import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 // P14 — the committed money-proof e2e for the seat-handover CUTOVER (r1's LOW-optional). Drives the REAL handover
 // (createSuccessor → terminateRetiree → respawn → commit) against a PRIVATE hc core, proving the retiree's process is DEAD,
@@ -88,7 +89,7 @@ describe("seat-handover cutover money-proof (private hc core, both retiree-exit 
           async checkReady() { return { ready: true }; },
         };
         const service = new SeatHandoverService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES,
-          db, rigRepo, sessionRegistry, discoveryRepo, eventBus,
+          db, inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
           tmuxAdapter: adapter, host: hostOfAdapter(adapter), runtimeAdapters: { codex: marker as any },
           predecessorRecapResolver: () => ({ recap: [{ role: "user", content: "finish A5" }, { role: "assistant", content: "A5 landed; handing to v2" }], recordPath: "/tmp/pred-record.jsonl" }),
           readinessTimeoutMs: 3000, sleep,

@@ -13,6 +13,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const ASOF = "2026-08-04T00:00:00.000Z";
 
@@ -23,7 +24,7 @@ function emptyCodexHomeEnv(): NodeJS.ProcessEnv {
 
 function makeSvc() {
   return new ProviderServiceImpl({ host: fixedHostEnvironment(),
-    db: createFullTestDb(),
+    db: createFullTestDb(), inventory: inventoryOver(createFullTestDb()),
     listRigs: () => [], // no rigs → no seats; getReadModel never touches getNodeInventory
     env: emptyCodexHomeEnv(),
     now: () => ASOF,
@@ -58,7 +59,7 @@ describe("ProviderServiceImpl — production getReadModel/precheck/switch wiring
 
   it("getReadModel surfaces Claude statusline signals from the collectClaudeSignals dep (C3 wiring)", async () => {
     const sig = { provider: "claude" as const, accountRef: "sub", sourceClass: "unknown" as const, authority: "unknown" as const, asOf: ASOF, unknownReason: "claude_no_statusline_cache_yet", automationUse: "do_not_automate" as const };
-    const svc = new ProviderServiceImpl({ host: fixedHostEnvironment(), db: createFullTestDb(), listRigs: () => [], env: emptyCodexHomeEnv(), now: () => ASOF, collectClaudeSignals: () => [sig] });
+    const svc = new ProviderServiceImpl({ host: fixedHostEnvironment(), db: createFullTestDb(), inventory: inventoryOver(createFullTestDb()), listRigs: () => [], env: emptyCodexHomeEnv(), now: () => ASOF, collectClaudeSignals: () => [sig] });
     const model = await svc.getReadModel();
     expect(model.signals).toEqual([sig]);
   });
@@ -76,7 +77,7 @@ describe("ProviderServiceImpl — production getReadModel/precheck/switch wiring
     }
     const reads: string[] = [];
     const svc = new ProviderServiceImpl({ host: fixedHostEnvironment(),
-      db, listRigs: () => [{ id: rig.id }], env: { ...emptyCodexHomeEnv(), HOME: "/h" }, now: () => ASOF,
+      db, inventory: inventoryOver(db), listRigs: () => [{ id: rig.id }], env: { ...emptyCodexHomeEnv(), HOME: "/h" }, now: () => ASOF,
       usageWindows: { enabled: () => true,
         windows: new CodexUsageWindows({ read: async () => ({ ok: false, at: ASOF, reason: "spawn_failed", detail: "not part of this test" }) }),
         claude: new ClaudeUsageWindows({ readIdentity: async () => ({ ok: false, at: ASOF, reason: "auth_status_failed", detail: "the daemon's own home is not this test" }), listSamples: () => [] }) },

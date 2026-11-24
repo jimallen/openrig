@@ -26,6 +26,7 @@ import { STARTUP_TEXT_WAIT_MS } from "../src/domain/startup-orchestrator.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { SeatLostHealthSource, inventoryOfLiveRigs } from "../src/domain/seat-lost-health.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -66,7 +67,7 @@ function fixture(opts: { seats?: string[]; wired?: boolean; excuse?: { baseMs: n
   });
   const store = new SeatIdentityStore(db);
   const reason = (node: string) => store.getForNode(mintNodeId(node))?.reason ?? "(no verdict)";
-  const lost = () => new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(db), waiting: () => null, now: () => new Date("2026-11-04T13:00:00Z") }).read()
+  const lost = () => new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(db, inventoryOver(db)), waiting: () => null, now: () => new Date("2026-11-04T13:00:00Z") }).read()
     .flatMap((o) => (o.kind === "seat-lost" ? [o.sessionName] : []));
   /** `n` polls, each followed by what seat.lost reports at that moment. */
   // The reconciler's timer is created outside every operation, so its polls run outside the lease's async context even while the test body is inside one: the

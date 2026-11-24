@@ -39,6 +39,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 /** The real hc adapter, except that once killSession has really ended a terminal it runs `afterKill` before returning. */
 class GapAdapter extends HcAdapter {
@@ -96,7 +97,7 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
       for (let i = 0; i < POLLS; i++) { await outside(() => rec.reconcileAll()); during.push(lost()); }
     };
     const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRegistry, eventBus, discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, eventBus), tmuxAdapter: hc });
-    const seatService = new SeatLifecycleService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: hc });
+    const seatService = new SeatLifecycleService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRegistry, eventBus, tmuxAdapter: hc });
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db) });
     const teardown = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, tmuxAdapter: hc, snapshotCapture, eventBus });
     return { db, rig, pod, seats, kills, during, lost, store, lifecycle, seatService, teardown, rec };

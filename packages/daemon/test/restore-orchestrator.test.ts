@@ -30,7 +30,7 @@ import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { RestoreOrchestrator, rollupRestoreRigResult } from "../src/domain/restore-orchestrator.js";
 import { deriveRestoreAttemptReceipt } from "../src/domain/restore-attempt-receipt.js";
-import { getNodeInventory } from "../src/domain/node-inventory.js";
+
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { TmuxAdapter, type SessionProbe, type TmuxResult } from "../src/adapters/tmux.js";
@@ -66,6 +66,7 @@ import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 import { nativeProcessListerOf } from "../src/domain/native-process-lineage.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORK_DIR = existingRigRoot("work");
 
@@ -3559,7 +3560,7 @@ describe("RestoreOrchestrator", () => {
     expect(receipt.reconciliations).toEqual([expect.objectContaining({ nodeId: newNode.id, to: "operator_recovered" })]);
     expect(receipt.currentNodes).toEqual([expect.objectContaining({ nodeId: newNode.id, status: "operator_recovered" })]);
     expect(receipt.currentIntendedSetVerdict).toBe("fully_restored");
-    const entry = getNodeInventory(db, rig.id).find((candidate) => candidate.rigId === rig.id && candidate.logicalId === "dev.impl");
+    const entry = inventoryOver(db).ofRig(rig.id).find((candidate) => candidate.rigId === rig.id && candidate.logicalId === "dev.impl");
     expect(entry).toMatchObject({ restoreOutcome: "operator_recovered", continuityOutcome: "resumed" });
   });
 
@@ -6284,7 +6285,7 @@ describe("RestoreOrchestrator", () => {
       expect(receipt.currentNodes.find((n) => n.nodeId === aId)).toMatchObject({ status: "failed" });
       expect(receipt.currentNodes.find((n) => n.nodeId === bId)?.status).not.toBe("failed");
       expect(receipt.currentIntendedSetVerdict).toBe("partially_restored");
-      const inventory = getNodeInventory(db, snap.rigId);
+      const inventory = inventoryOver(db).ofRig(snap.rigId);
       expect(inventory.find((e) => e.logicalId === "seat-a")).toMatchObject({ restoreOutcome: "failed" });
       expect(inventory.find((e) => e.logicalId === "seat-b")?.restoreOutcome).not.toBe("failed");
     });

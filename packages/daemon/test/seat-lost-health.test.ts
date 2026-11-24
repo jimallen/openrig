@@ -21,6 +21,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const NOW = new Date("2026-11-02T12:30:00.000Z");
 const RIG = "01RIGOF200000000000000000A";
@@ -68,7 +69,7 @@ beforeEach(() => {
   db = createFullTestDb();
   sessions = new SessionRegistry(db);
   waiting = {};
-  source = new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(db), waiting: (seat) => waiting[seat] ?? null, now: () => NOW });
+  source = new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(db, inventoryOver(db)), waiting: (seat) => waiting[seat] ?? null, now: () => NOW });
 });
 afterEach(() => db.close());
 
@@ -220,7 +221,7 @@ describe("what is not a lost seat", () => {
   it("a policy that disables seat.lost hides it, and the source does not even read the inventory then", () => {
     seed();
     let reads = 0;
-    source = new SeatLostHealthSource({ inventory: () => { reads += 1; return inventoryOfLiveRigs(db); }, waiting: () => null, now: () => NOW });
+    source = new SeatLostHealthSource({ inventory: () => { reads += 1; return inventoryOfLiveRigs(db, inventoryOver(db)); }, waiting: () => null, now: () => NOW });
     expect(records({ disabled: ["seat.lost"] })).toEqual([]);
     expect(reads, "a disabled detector's source is skipped, not read and filtered").toBe(0);
     expect(records()).toHaveLength(1);

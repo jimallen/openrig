@@ -24,6 +24,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 /** The send QueueRepository takes in its transport option: the slot `terminal` below fills. */
 type TransportSend = NonNullable<NonNullable<ConstructorParameters<typeof QueueRepository>[2]>["transport"]>["send"];
 
@@ -70,7 +71,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
     terminal = vi.fn<TransportSend>(async () => ({ ok: true })); // the transport's own result shape; every row asserts it is never called
     queue = new QueueRepository(db, bus, { validateRig: () => true, transport: { send: terminal } });
     queue.attachOutbox(new OutboxHandler(db));
-    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
+    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
     specPath = join(dir, "workflow.yaml");
     writeFileSync(specPath, spec);
   });

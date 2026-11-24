@@ -40,6 +40,7 @@ import { createNodePreflightExec } from "../src/adapters/node-preflight-exec.js"
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 /** What the instantiator hands its skill reconciler (its constructor dependency), so a mock records typed calls. */
 type SkillReconcileInput = Parameters<NonNullable<ConstructorParameters<typeof PodRigInstantiator>[0]["skillReconciler"]>>[0];
@@ -499,7 +500,7 @@ profiles:
     });
 
     const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
-      db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher, startupOrchestrator: startupOrch,
+      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher, startupOrchestrator: startupOrch,
       fsOps, adapters: { "claude-code": adapter, codex: mockAdapter(), terminal: mockAdapter() },
       tmuxAdapter: tmux,
     });
@@ -764,7 +765,7 @@ profiles:
     const adapter = mockAdapter();
     const fsOps = mockFs(files);
     const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
-      db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
+      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch, fsOps,
       adapters: { "claude-code": adapter },
     });
@@ -798,7 +799,7 @@ profiles:
     const db2 = createFullTestDb();
     const rigRepo = new RigRepository(db);
     expect(() => new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
-      db: db2, rigRepo, podRepo: new PodRepository(db2), sessionRegistry: new SessionRegistry(db2),
+      db: db2, inventory: inventoryOver(db2), rigRepo, podRepo: new PodRepository(db2), sessionRegistry: new SessionRegistry(db2),
       eventBus: new EventBus(db2, new SqliteRigEventLog(db2)), nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: new RigRepository(db2), sessionRegistry: new SessionRegistry(db2), eventBus: new EventBus(db2, new SqliteRigEventLog(db2)), tmuxAdapter: mockTmux() }),
       startupOrchestrator: new StartupOrchestrator({ outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: db2, sessionRegistry: new SessionRegistry(db2), eventBus: new EventBus(db2, new SqliteRigEventLog(db2)), tmuxAdapter: mockTmux() }),
       fsOps: mockFs({}), adapters: {},
@@ -1127,7 +1128,7 @@ profiles:
     if (result.ok) {
       // Verify via node-inventory projection
       const { getNodeInventory } = await import("../src/domain/node-inventory.js");
-      const inventory = getNodeInventory(db, result.result.rigId);
+      const inventory = inventoryOver(db).ofRig(result.result.rigId);
       expect(inventory).toHaveLength(1);
       expect(inventory[0]!.nodeKind).toBe("infrastructure");
       expect(inventory[0]!.runtime).toBe("terminal");
@@ -1245,7 +1246,7 @@ profiles:
       });
       const serviceOrchestrator = new ServiceOrchestrator({ rigRepo, composeAdapter });
       const dbHandle = { db };
-      const bootstrap = new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), db, rigRepo, serviceOrchestrator, bootstrapRepo: dbHandle,
+      const bootstrap = new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), db, inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: dbHandle,
         runtimeVerifier: dbHandle, installExecutor: dbHandle, packageInstallService: dbHandle,
       } as ConstructorParameters<typeof BootstrapOrchestrator>[0]);
       const predecessor = scenario.startsWith("inherited") ? rigRepo.createRig("test-rig") : undefined;
@@ -1306,7 +1307,7 @@ profiles:
     const startupOrch = new StartupOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
     const fsOps = mockFs(files);
     const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
-      db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher, startupOrchestrator: startupOrch,
+      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher, startupOrchestrator: startupOrch,
       fsOps, adapters: { "claude-code": failAdapter, "codex": failAdapter, "terminal": failAdapter },
       tmuxAdapter: tmux,
     });
@@ -1511,7 +1512,7 @@ state: 2-named
       };
     };
     const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
-      db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
+      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({
         [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"),
@@ -1578,7 +1579,7 @@ state: 2-named
         return { ok: false, startupStatus: status, errors: ["Readiness timeout after 30s — harness did not become interactive: x — pane tail not stored"], paneTail: tail };
       };
       const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
-        db: ctx.db, rigRepo: ctx.rigRepo, podRepo: ctx.podRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus, nodeLauncher,
+        db: ctx.db, inventory: inventoryOver(ctx.db), rigRepo: ctx.rigRepo, podRepo: ctx.podRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus, nodeLauncher,
         startupOrchestrator: startupOrch,
         fsOps: mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"), [`${RIG_ROOT}/agents/qa/agent.yaml`]: agentYaml("qa") }),
         adapters: { "claude-code": ctx.adapter, "codex": ctx.codexAdapter, "terminal": mockAdapter("terminal") }, tmuxAdapter: ctx.tmux,
@@ -1649,7 +1650,7 @@ state: 2-named
       };
     };
     const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
-      db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
+      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") }),
       adapters: { "claude-code": adapter, "codex": codexAdapter, "terminal": mockAdapter("terminal") },
@@ -1694,7 +1695,7 @@ state: 2-named
       return origStartNode(input);
     };
     const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
-      db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
+      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({
         [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"),
@@ -1745,7 +1746,7 @@ state: 2-named
       };
     };
     const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
-      db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
+      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") }),
       adapters: { "claude-code": adapter, "codex": codexAdapter, "terminal": mockAdapter("terminal") },
@@ -1787,7 +1788,7 @@ state: 2-named
       };
     };
     const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
-      db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
+      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({
         [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"),

@@ -14,6 +14,7 @@ import {
   computeNodeHealthSummary,
 } from "../src/domain/steering/health-summary.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 describe("Operator Surface Reconciliation v0 — health summary", () => {
   let db: Database.Database;
@@ -28,7 +29,7 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
 
   describe("computeNodeHealthSummary", () => {
     it("returns zeros when no rigs exist", () => {
-      const out = computeNodeHealthSummary({ db, rigRepo });
+      const out = computeNodeHealthSummary({ db, inventory: inventoryOver(db), rigRepo });
       expect(out).toEqual({ total: 0, bySessionStatus: {}, byLifecycle: {}, attentionRequired: 0 });
     });
 
@@ -38,7 +39,7 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
       rigRepo.addNode(rigA.id, mintLogicalId("alpha"), { role: "worker" });
       rigRepo.addNode(rigA.id, mintLogicalId("beta"), { role: "worker" });
       rigRepo.addNode(rigB.id, mintLogicalId("gamma"), { role: "worker" });
-      const out = computeNodeHealthSummary({ db, rigRepo });
+      const out = computeNodeHealthSummary({ db, inventory: inventoryOver(db), rigRepo });
       expect(out.total).toBe(3);
       // Without sessions seeded, sessionStatus defaults to null/unknown.
       expect(Object.values(out.bySessionStatus).reduce((a, b) => a + b, 0)).toBe(3);

@@ -39,6 +39,7 @@ import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow-de
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const SPEC = `workflow:
   id: fr4-sweep
@@ -103,7 +104,7 @@ describe("runWorkflowBootSweep (FR-4)", () => {
     });
     watchdogRepo = new WatchdogJobsRepository(db);
     runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES,
-      db, workflowSpecs: new SqliteWorkflowSpecs(db),
+      db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db),
       eventBus: bus,
       queueRepo,
       watchdogJobsRepo: watchdogRepo,

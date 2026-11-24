@@ -11,7 +11,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
-import { getNodeInventory } from "../src/domain/node-inventory.js";
+
 import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
@@ -35,6 +35,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const SEAT_DIR = existingRigRoot("project");
 
@@ -142,7 +143,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     listProcesses = async () => [{ pid: 4242, ppid: 1, pgid: 4242, tpgid: 4242,
       executableName: "codex", command: "/opt/native/codex -m model", startedAt: "Sat Jan  1 12:00:00 2000" }];
     service = new SeatLifecycleService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(),
-      db,
+      db, inventory: inventoryOver(db),
       rigRepo,
       sessionRegistry,
       eventBus,
@@ -669,10 +670,10 @@ describe("SeatLifecycleService.launchFresh", () => {
     expect(tmux.createSession).not.toHaveBeenCalled();
     expect(sessionRegistry.getBindingForNode(seat.node.id)).toBeNull();
     expect(db.prepare("SELECT COUNT(*) AS count FROM sessions WHERE node_id = ?").get(seat.node.id)).toEqual({ count: 1 });
-    expect(getNodeInventory(db, seat.rig.id).find((entry) => entry.nodeId === seat.node.id)).toMatchObject({
+    expect(inventoryOver(db).ofRig(seat.rig.id).find((entry) => entry.nodeId === seat.node.id)).toMatchObject({
       sessionStatus: "exited", intentionallyStopped: false,
     });
-    expect(new PsProjectionService({ db }).getEntries().find((entry) => entry.rigId === seat.rig.id)).toMatchObject({
+    expect(new PsProjectionService({ db, inventory: inventoryOver(db) }).getEntries().find((entry) => entry.rigId === seat.rig.id)).toMatchObject({
       lifecycleState: "degraded", status: "partial", nodeCount: 2, runningCount: 1,
     });
   });
@@ -881,7 +882,7 @@ describe("SeatLifecycleService.launchFresh", () => {
       verdict: "verified",
       evidence: { registeredPane: "%fresh" },
     });
-    expect(getNodeInventory(db, seat.rig.id)[0]).toMatchObject({
+    expect(inventoryOver(db).ofRig(seat.rig.id)[0]).toMatchObject({
       lifecycleState: "running",
       occupantLifecycle: "active",
       startupStatus: "ready",
@@ -967,7 +968,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     expect(result).toMatchObject({ ok: false, code: "attention_required", status: "attention_required", sessionName: seat.sessionName });
     expect(alive.has(seat.sessionName)).toBe(true);
     expect(sessionRegistry.getBindingForNode(seat.node.id)?.tmuxPane).toBe("%fresh");
-    expect(getNodeInventory(db, seat.rig.id)[0]).toMatchObject({
+    expect(inventoryOver(db).ofRig(seat.rig.id)[0]).toMatchObject({
       lifecycleState: "attention_required",
       sessionStatus: "running",
       startupStatus: "attention_required",

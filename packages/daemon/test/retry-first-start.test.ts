@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const root = existingRigRoot("first-start");
 const skillIds = ["development-team", "systematic-debugging", "test-driven-development", "verification-before-completion"];
@@ -52,7 +53,7 @@ async function failedAdd(memberOverrides?: Record<string, unknown>) {
   const failure = db.prepare("SELECT * FROM events WHERE node_id = ? AND type = 'node.startup_failed'").get(node.id);
   expect(firstSession.resumeToken).toBeNull();
   setup.snapshotCapture.captureSnapshot(rig.id, "manual");
-  const lifecycle = new SeatLifecycleService({ host: fixedHostEnvironment(), ...setup, db, tmuxAdapter: tmux });
+  const lifecycle = new SeatLifecycleService({ host: fixedHostEnvironment(), ...setup, db, inventory: inventoryOver(db), tmuxAdapter: tmux });
   // Models the separately authorized normal shell exit; no real process exists.
   tmux.probeSession = vi.fn(async () => ({ state: "absent" as const }));
   const clean = await lifecycle.cleanSeat({ seatRef: "dev-pi@first-start", reason: "Projection failed before native launch; shell has exited" });
@@ -241,7 +242,7 @@ describe("explicit first-start retry after projection failure", () => {
       const specPath = join(trust.dir, "spec", "rig.yaml");
       writeFileSync(specPath, `version: "0.2"\nname: first-start\npods:\n  - id: dev\n    label: Dev\n    members:\n      - id: pi\n        runtime: pi\n        agent_ref: local:agent\n        profile: default\n        model: provider/model\n        cwd: ${root}\n        env_passthrough: [OPENAI_API_KEY]\n        pi:\n          link_operator_models: true\n`);
       f.rigRepo.setRigSpecSource(f.rig.id, specPath);
-      const lifecycle = new SeatLifecycleService({ host: fixedHostEnvironment(), ...f, db: f.db, tmuxAdapter: f.tmux, mcpTrust: { io: trust.io, specRoots: () => [join(trust.dir, "spec")] } });
+      const lifecycle = new SeatLifecycleService({ host: fixedHostEnvironment(), ...f, db: f.db, inventory: inventoryOver(f.db), tmuxAdapter: f.tmux, mcpTrust: { io: trust.io, specRoots: () => [join(trust.dir, "spec")] } });
       const result = await lifecycle.applySpec({ seatRef: "dev-pi@first-start", yes: true, actor: "jim@host" });
       expect(result, JSON.stringify(result)).toMatchObject({ ok: true, written: true });
       return f;

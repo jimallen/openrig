@@ -16,6 +16,7 @@ import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.j
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 describe("PeriodicSnapshotScheduler", () => {
   let db: Database.Database;
@@ -241,7 +242,7 @@ describe("PsProjectionService periodic snapshot status", () => {
 
   it("periodicSnapshotActive=false and interval=0 by default (scheduler not started)", async () => {
     const { PsProjectionService } = await import("../src/domain/ps-projection.js");
-    const svc = new PsProjectionService({ db });
+    const svc = new PsProjectionService({ db, inventory: inventoryOver(db) });
     const rig = new RigRepository(db).createRig("test-rig");
     const entries = svc.getEntries();
     const entry = entries.find((e) => e.rigId === rig.id);
@@ -253,7 +254,7 @@ describe("PsProjectionService periodic snapshot status", () => {
 
   it("periodicSnapshotActive=true and interval matches after setPeriodicSnapshotState", async () => {
     const { PsProjectionService } = await import("../src/domain/ps-projection.js");
-    const svc = new PsProjectionService({ db });
+    const svc = new PsProjectionService({ db, inventory: inventoryOver(db) });
     svc.setPeriodicSnapshotState(true, 300);
     const rig = new RigRepository(db).createRig("active-rig");
     const entries = svc.getEntries();
@@ -270,7 +271,7 @@ describe("PsProjectionService periodic snapshot status", () => {
     const snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);
     const capture = new SnapshotCapture({ db, rigRepo, sessionRegistry: sessionReg, eventBus, snapshotRepo, checkpointStore });
-    const svc = new PsProjectionService({ db });
+    const svc = new PsProjectionService({ db, inventory: inventoryOver(db) });
     const rig = rigRepo.createRig("count-rig");
     rigRepo.addNode(rig.id, mintLogicalId("w"), { role: "worker" });
     capture.captureSnapshot(rig.id, "auto-periodic");

@@ -11,6 +11,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 /**
  * OPR.0.4.3.26 — VIEW-ONLY switch-client retarget. The service holds only
@@ -81,7 +82,7 @@ describe("SeatSwitchClientService", () => {
   it("retargets the single attached client to <session>:0 and returns view-only success", async () => {
     seedLiveSeat();
     const { adapter, probes } = spyTmux({ clients: [client("/dev/ttys003", "wrong-view")] });
-    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter });
+    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(rigRepo.db) });
 
     const result = await service.switchClient({ seatRef: "dev-impl@seat-rig" });
 
@@ -103,7 +104,7 @@ describe("SeatSwitchClientService", () => {
     it("is refused as not supported on this host: it probes nothing, and never reads as a tmux probe failure", async () => {
       seedLiveSeat();
       const { adapter, probes, mutators } = spyTmux({ clients: [client("/dev/ttys003", "wrong-view")] });
-      const result = await new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, tmuxAdapter: adapter, host: fixedHostEnvironment({ hostKind: "hc" }) }).switchClient({ seatRef: "dev-impl@seat-rig" });
+      const result = await new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, tmuxAdapter: adapter, host: fixedHostEnvironment({ hostKind: "hc" }), inventory: inventoryOver(rigRepo.db) }).switchClient({ seatRef: "dev-impl@seat-rig" });
       expect(result).toMatchObject({ ok: false, code: "not_supported_on_host" });
       if (result.ok) throw new Error("expected a refusal");
       expect(result.message).not.toMatch(/probe failed|list-clients/);
@@ -114,14 +115,14 @@ describe("SeatSwitchClientService", () => {
 
     it("still resolves the seat first: an unknown seat is not found, not unsupported", async () => {
       const { adapter } = spyTmux();
-      const result = await new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, tmuxAdapter: adapter, host: fixedHostEnvironment({ hostKind: "hc" }) }).switchClient({ seatRef: "ghost@seat-rig" });
+      const result = await new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, tmuxAdapter: adapter, host: fixedHostEnvironment({ hostKind: "hc" }), inventory: inventoryOver(rigRepo.db) }).switchClient({ seatRef: "ghost@seat-rig" });
       expect(result).toMatchObject({ ok: false, code: "seat_not_found" });
     });
 
     it("control: the same seat on a tmux host still retargets", async () => {
       seedLiveSeat();
       const { adapter } = spyTmux({ clients: [client("/dev/ttys003", "wrong-view")] });
-      const result = await new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter }).switchClient({ seatRef: "dev-impl@seat-rig" });
+      const result = await new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(rigRepo.db) }).switchClient({ seatRef: "dev-impl@seat-rig" });
       expect(result.ok).toBe(true);
     });
   });
@@ -136,7 +137,7 @@ describe("SeatSwitchClientService", () => {
       return "1|sibling-window|1|1\n";
     });
     probes.listWindows.mockImplementation((target) => actual.listWindows(target));
-    const result = await new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter })
+    const result = await new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(rigRepo.db) })
       .switchClient({ seatRef: "dev-impl@seat-rig", toWindow: 1 });
     expect(result).toMatchObject({ ok: false, code: "tmux_probe_failed" });
     expect(probes.switchClient).not.toHaveBeenCalled();
@@ -153,7 +154,7 @@ describe("SeatSwitchClientService", () => {
       return "";
     });
     probes.switchClient.mockImplementation((clientName, target) => actual.switchClient(clientName, target));
-    const result = await new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter })
+    const result = await new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(rigRepo.db) })
       .switchClient({ seatRef: "dev-impl@seat-rig" });
     expect(result).toMatchObject({ ok: false, code: "switch_failed" });
     expect(movedToSibling).toBe(false);
@@ -163,7 +164,7 @@ describe("SeatSwitchClientService", () => {
   it("VIEW-ONLY invariant: never calls a session/binding mutation adapter method", async () => {
     seedLiveSeat();
     const { adapter, mutators } = spyTmux({ clients: [client("/dev/ttys003", "wrong-view")] });
-    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter });
+    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(rigRepo.db) });
 
     const result = await service.switchClient({ seatRef: "dev-impl@seat-rig" });
     expect(result.ok).toBe(true);
@@ -191,7 +192,7 @@ describe("SeatSwitchClientService", () => {
         { index: 1, name: "logs", panes: 1, active: true },
       ],
     });
-    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter });
+    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(rigRepo.db) });
 
     const result = await service.switchClient({ seatRef: "dev-impl@seat-rig", toWindow: 1 });
 
@@ -207,7 +208,7 @@ describe("SeatSwitchClientService", () => {
       clients: [client("/dev/ttys003", "wrong-view")],
       windows: [{ index: 0, name: "main", panes: 1, active: true }],
     });
-    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter });
+    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(rigRepo.db) });
 
     const result = await service.switchClient({ seatRef: "dev-impl@seat-rig", toWindow: 5 });
 
@@ -220,7 +221,7 @@ describe("SeatSwitchClientService", () => {
   it("honest no_client error (suggest attach) when no client is attached", async () => {
     seedLiveSeat();
     const { adapter, probes } = spyTmux({ clients: [] });
-    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter });
+    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(rigRepo.db) });
 
     const result = await service.switchClient({ seatRef: "dev-impl@seat-rig" });
 
@@ -236,7 +237,7 @@ describe("SeatSwitchClientService", () => {
     const { adapter, probes } = spyTmux({
       clients: [client("/dev/ttys003", "a"), client("/dev/ttys007", "b")],
     });
-    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter });
+    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(rigRepo.db) });
 
     const result = await service.switchClient({ seatRef: "dev-impl@seat-rig" });
 
@@ -255,7 +256,7 @@ describe("SeatSwitchClientService", () => {
     const { adapter, probes } = spyTmux({
       clients: [client("/dev/ttys003", "a"), client("/dev/ttys007", "b")],
     });
-    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter });
+    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(rigRepo.db) });
 
     const result = await service.switchClient({ seatRef: "dev-impl@seat-rig", client: "/dev/ttys007" });
 
@@ -268,7 +269,7 @@ describe("SeatSwitchClientService", () => {
   it("client_not_found lists attached clients when --client names none of them", async () => {
     seedLiveSeat();
     const { adapter, probes } = spyTmux({ clients: [client("/dev/ttys003", "a")] });
-    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter });
+    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(rigRepo.db) });
 
     const result = await service.switchClient({ seatRef: "dev-impl@seat-rig", client: "/dev/ttys999" });
 
@@ -282,7 +283,7 @@ describe("SeatSwitchClientService", () => {
   it("session_not_found points to routing repair (reconcile/handover) and never switches", async () => {
     seedLiveSeat();
     const { adapter, probes } = spyTmux({ hasSession: false, clients: [client("/dev/ttys003", "a")] });
-    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter });
+    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(rigRepo.db) });
 
     const result = await service.switchClient({ seatRef: "dev-impl@seat-rig" });
 
@@ -298,7 +299,7 @@ describe("SeatSwitchClientService", () => {
     const rig = rigRepo.createRig("seat-rig");
     rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
     const { adapter, probes, mutators } = spyTmux({ clients: [client("/dev/ttys003", "a")] });
-    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter });
+    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(rigRepo.db) });
 
     // No session registered -> resolve by the logical-id form (there is no
     // canonical session name to match on yet).
@@ -313,7 +314,7 @@ describe("SeatSwitchClientService", () => {
 
   it("propagates seat_not_found for an unknown seat", async () => {
     const { adapter } = spyTmux();
-    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter });
+    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(rigRepo.db) });
 
     const result = await service.switchClient({ seatRef: "ghost@seat-rig" });
 
@@ -328,7 +329,7 @@ describe("SeatSwitchClientService", () => {
       hasSessionThrows: new Error("EACCES: permission denied"),
       clients: [client("/dev/ttys003", "a")],
     });
-    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter });
+    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(rigRepo.db) });
 
     const result = await service.switchClient({ seatRef: "dev-impl@seat-rig" });
 
@@ -343,7 +344,7 @@ describe("SeatSwitchClientService", () => {
     const { adapter, probes } = spyTmux({ clients: [client("/dev/ttys003", "a")] });
     // Adapter intentionally rethrows unexpected probe failures (permission/socket).
     probes.listClients.mockRejectedValueOnce(new Error("error connecting to /private/tmp/tmux-501/default (Permission denied)"));
-    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter });
+    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(rigRepo.db) });
 
     const result = await service.switchClient({ seatRef: "dev-impl@seat-rig" });
 
@@ -359,7 +360,7 @@ describe("SeatSwitchClientService", () => {
     seedLiveSeat();
     const { adapter, probes } = spyTmux({ clients: [client("/dev/ttys003", "a")] });
     probes.listWindows.mockRejectedValueOnce(new Error("EACCES: permission denied"));
-    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter });
+    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(rigRepo.db) });
 
     const result = await service.switchClient({ seatRef: "dev-impl@seat-rig", toWindow: 1 });
 
@@ -376,7 +377,7 @@ describe("SeatSwitchClientService", () => {
       clients: [client("/dev/ttys003", "a")],
       switchResult: { ok: false, code: "session_not_found", message: "can't find session" },
     });
-    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter });
+    const service = new SeatSwitchClientService({ eventLog: new SqliteRigEventLog(rigRepo.db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(rigRepo.db) });
 
     const result = await service.switchClient({ seatRef: "dev-impl@seat-rig" });
 

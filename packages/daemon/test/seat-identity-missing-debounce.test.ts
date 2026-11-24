@@ -15,6 +15,7 @@ import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.j
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { SeatLostHealthSource, inventoryOfLiveRigs } from "../src/domain/seat-lost-health.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -49,7 +50,7 @@ function fixture(seatNames = [A]) {
   const rec = new SeatIdentityReconciler({ db, tmux: host, host: hostOfAdapter(host), now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)) });
   const store = new SeatIdentityStore(db);
   const reason = (node: string) => store.getForNode(mintNodeId(node))?.reason ?? "(no verdict)";
-  const lost = () => new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(db), waiting: () => null, now: () => new Date("2026-11-04T13:00:00Z") }).read().flatMap((o) => (o.kind === "seat-lost" ? [o.sessionName] : []));
+  const lost = () => new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(db, inventoryOver(db)), waiting: () => null, now: () => new Date("2026-11-04T13:00:00Z") }).read().flatMap((o) => (o.kind === "seat-lost" ? [o.sessionName] : []));
   return { db, core, rec, store, reason, lost };
 }
 

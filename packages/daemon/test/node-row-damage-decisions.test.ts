@@ -13,6 +13,7 @@ import { captureSkippingUnreadable } from "../src/domain/snapshot-capture.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const closers: Array<() => void> = [];
 afterEach(() => { for (const close of closers.splice(0)) close(); });
@@ -57,7 +58,7 @@ async function failedAdd() {
   const added = await setup.podInstantiator.addMemberToPod(rig.id, "dev", member, root);
   expect(added).toMatchObject({ ok: true, result: { node: { status: "failed", logicalId: "dev.pi" } } });
   const node = setup.rigRepo.getRig(rig.id)!.nodes.find(n => n.logicalId === "dev.pi")!;
-  const lifecycle = new SeatLifecycleService({ host: fixedHostEnvironment(), ...setup, db, tmuxAdapter: tmux });
+  const lifecycle = new SeatLifecycleService({ host: fixedHostEnvironment(), ...setup, db, inventory: inventoryOver(db), tmuxAdapter: tmux });
   tmux.probeSession = vi.fn(async () => ({ state: "absent" as const }));
   const clean = await lifecycle.cleanSeat({ seatRef: "dev-pi@first-start", reason: "Projection failed before native launch; shell has exited" });
   expect(clean.ok).toBe(true);

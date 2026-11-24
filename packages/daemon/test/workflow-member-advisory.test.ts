@@ -26,6 +26,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 // OPR.0.4.6.FAC3 C2 — the FR-5 member-exists instantiate ADVISORY
 // (plan v1.1 §3 C2; PRD FR-5 ACs + BR-2). The engine bit (B) of the
@@ -305,7 +306,7 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
     seedSeat(buildRigId, "acme-build", "dev", "cold1", { sessionStatus: null });
     seedSeat(buildRigId, "acme-build", "ops", "term1", { runtime: "terminal" });
     tmp = mkdtempSync(join(tmpdir(), "wf-fac3-advisory-"));
-    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
   });
 
   afterEach(() => {
@@ -490,15 +491,15 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
   // ---------- the probe unit surface ----------
 
   it("rigMemberExists: true for real/cold/terminal members; false for a typo member or an unknown rig", () => {
-    expect(rigMemberExists(db, "acme-build", "dev-builder1@acme-build")).toBe(true);
-    expect(rigMemberExists(db, "acme-build", "dev-cold1@acme-build")).toBe(true);
-    expect(rigMemberExists(db, "acme-build", "ops-term1@acme-build")).toBe(true);
-    expect(rigMemberExists(db, "acme-build", "dev-typo1@acme-build")).toBe(false);
-    expect(rigMemberExists(db, "ghost-rig", "dev-x@ghost-rig")).toBe(false);
+    expect(rigMemberExists(db, inventoryOver(db), "acme-build", "dev-builder1@acme-build")).toBe(true);
+    expect(rigMemberExists(db, inventoryOver(db), "acme-build", "dev-cold1@acme-build")).toBe(true);
+    expect(rigMemberExists(db, inventoryOver(db), "acme-build", "ops-term1@acme-build")).toBe(true);
+    expect(rigMemberExists(db, inventoryOver(db), "acme-build", "dev-typo1@acme-build")).toBe(false);
+    expect(rigMemberExists(db, inventoryOver(db), "ghost-rig", "dev-x@ghost-rig")).toBe(false);
     // The compare is the DERIVED canonical coordinate — a raw string
     // that is not a coordinate of any member misses even when a session
     // by that raw name might exist (the Q5 one-string rule).
-    expect(rigMemberExists(db, "acme-build", "not-a-coordinate")).toBe(false);
+    expect(rigMemberExists(db, inventoryOver(db), "acme-build", "not-a-coordinate")).toBe(false);
   });
 
   // ---------- advisory-never-throw (VM-caught, run-1) ----------
@@ -533,11 +534,11 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
     minimalDb.prepare(`INSERT INTO rigs (id, name) VALUES ('r-min', 'acme-build')`).run();
     const minimalBus = new EventBus(minimalDb, new SqliteRigEventLog(minimalDb));
     const minimalRepo = new QueueRepository(minimalDb, minimalBus, { validateRig: () => true });
-    const minimalRuntime = new WorkflowRuntime({ ...workflowStores(minimalDb), credentialFiles: NO_CREDENTIAL_FILES, db: minimalDb, workflowSpecs: new SqliteWorkflowSpecs(minimalDb), eventBus: minimalBus, queueRepo: minimalRepo });
+    const minimalRuntime = new WorkflowRuntime({ ...workflowStores(minimalDb), credentialFiles: NO_CREDENTIAL_FILES, db: minimalDb, inventory: inventoryOver(minimalDb), workflowSpecs: new SqliteWorkflowSpecs(minimalDb), eventBus: minimalBus, queueRepo: minimalRepo });
     // The probe itself DOES throw on this schema (the precondition that
     // makes this regression meaningful — if it ever stops throwing, the
     // test still passes but the precondition assert documents the seam).
-    expect(() => rigMemberExists(minimalDb, "acme-build", "dev-typo1@acme-build")).toThrow();
+    expect(() => rigMemberExists(minimalDb, inventoryOver(minimalDb), "acme-build", "dev-typo1@acme-build")).toThrow();
     const result = await minimalRuntime.instantiate({
       specPath: writeSpec("never-throw.yaml", TYPO_SPEC),
       rootObjective: "t",

@@ -35,6 +35,7 @@ import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 describe("SeatHandoverService", () => {
   let db: Database.Database;
@@ -120,7 +121,7 @@ describe("SeatHandoverService", () => {
     extra: Record<string, unknown> = {}): SeatHandoverService {
     return new SeatHandoverService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES,
       ...extra,
-      db,
+      db, inventory: inventoryOver(db),
       rigRepo,
       sessionRegistry,
       discoveryRepo,
@@ -874,7 +875,7 @@ describe("SeatHandoverService", () => {
 
     function claudeService(): SeatHandoverService {
       return new SeatHandoverService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-        db, rigRepo, sessionRegistry, discoveryRepo, eventBus,
+        db, inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: tmux(),
         now: () => new Date("2026-04-24T18:30:00.000Z"),
         newSuccessorId: () => "01SUCCID0",
@@ -920,7 +921,7 @@ describe("SeatHandoverService", () => {
     try {
       seedSeat({ runtime: "claude-code", model: "opus" });
       const service = new SeatHandoverService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-        db, rigRepo, sessionRegistry, discoveryRepo, eventBus,
+        db, inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: tmux(),
         now: () => new Date("2026-04-24T18:30:00.000Z"),
         newSuccessorId: () => "01SUCCID0",
@@ -1036,7 +1037,7 @@ describe("SeatHandoverService", () => {
     sendKeys.mockImplementation(async () => { orderedCalls.push("submit"); return { ok: true }; });
     const sleepSpy = async (ms: number) => { sleeps.push(ms); if (orderedCalls[orderedCalls.length - 1] === "send_text") orderedCalls.push(`sleep(${ms})`); };
     service = new SeatHandoverService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-      db, rigRepo, sessionRegistry, discoveryRepo, eventBus,
+      db, inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
       tmuxAdapter: tmux(),
       now: () => new Date("2026-04-24T18:30:00.000Z"),
       newSuccessorId: () => "01SUCCID0",

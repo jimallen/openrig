@@ -63,6 +63,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 /** A two-step spec: the entry step hands off, so project(handoff) exercises the
  *  projector's ROUTES branch (:466). */
@@ -144,7 +145,7 @@ function makeHarness(): Harness {
   // could not tell "not staged" from "nowhere to stage it".
   repo.attachOutbox(outbox);
   const runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES,
-    db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: repo,
+    db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: repo,
     exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" },
   });
   const mc = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({

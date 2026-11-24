@@ -1,13 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
-import { getNodeInventory, getNodeDetail, getNodeInventoryWithContext, getNodeDetailWithContext } from "../src/domain/node-inventory.js";
+
 import { setDaemonTmuxServer } from "../src/adapters/tmux-server.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { ContextUsage } from "../src/domain/types.js";
 import type { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 function seedPodAwareRig(db: Database.Database, opts?: { rigName?: string }) {
   const rigName = opts?.rigName ?? "test-rig";
@@ -101,7 +102,7 @@ describe("Node Inventory Projection", () => {
     seedSession(db, "node-1", "dev-impl@test-rig");
     seedSession(db, "node-2", "infra-server@test-rig");
 
-    const entries = getNodeInventory(db, mintRigId("rig-1"));
+    const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
     expect(entries).toHaveLength(2);
     expect(entries.find((e) => e.logicalId === "dev.impl")?.nodeId).toBe("node-1");
     expect(entries.map((e) => e.logicalId).sort()).toEqual(["dev.impl", "infra.server"]);
@@ -113,7 +114,7 @@ describe("Node Inventory Projection", () => {
     seedPodAwareRig(db);
     seedSession(db, "node-1", "dev-impl@test-rig");
 
-    const entries = getNodeInventory(db, mintRigId("rig-1"));
+    const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
     const agentEntry = entries.find((e) => e.logicalId === "dev.impl");
     expect(agentEntry?.canonicalSessionName).toBe("dev-impl@test-rig");
   });
@@ -124,7 +125,7 @@ describe("Node Inventory Projection", () => {
     seedSession(db, "node-1", "dev-impl@test-rig");
     seedSession(db, "node-2", "infra-server@test-rig");
 
-    const entries = getNodeInventory(db, mintRigId("rig-1"));
+    const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
     const agent = entries.find((e) => e.logicalId === "dev.impl");
     const infra = entries.find((e) => e.logicalId === "infra.server");
     expect(agent?.nodeKind).toBe("agent");
@@ -136,7 +137,7 @@ describe("Node Inventory Projection", () => {
     seedPodAwareRig(db);
     seedSession(db, "node-1", "dev-impl@test-rig");
 
-    const entries = getNodeInventory(db, mintRigId("rig-1"));
+    const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
     const entry = entries.find((e) => e.logicalId === "dev.impl");
     expect(entry?.tmuxAttachCommand).toBe("tmux attach -t dev-impl@test-rig");
   });
@@ -146,7 +147,7 @@ describe("Node Inventory Projection", () => {
     seedSession(db, "node-1", "dev-impl@test-rig");
     setDaemonTmuxServer(["-L", "person"]);
     try {
-      const entry = getNodeInventory(db, mintRigId("rig-1")).find((e) => e.logicalId === "dev.impl");
+      const entry = inventoryOver(db).ofRig(mintRigId("rig-1")).find((e) => e.logicalId === "dev.impl");
       expect(entry?.tmuxAttachCommand).toBe("tmux -L person attach -t dev-impl@test-rig");
     } finally {
       setDaemonTmuxServer([]);
@@ -161,7 +162,7 @@ describe("Node Inventory Projection", () => {
       resumeToken: "abc-123-def",
     });
 
-    const entries = getNodeInventory(db, mintRigId("rig-1"));
+    const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
     const entry = entries.find((e) => e.logicalId === "dev.impl");
     expect(entry?.resumeCommand).toBe("claude --resume 'abc-123-def'");
   });
@@ -171,7 +172,7 @@ describe("Node Inventory Projection", () => {
     seedPodAwareRig(db);
     seedSession(db, "node-1", "dev-impl@test-rig");
 
-    const entries = getNodeInventory(db, mintRigId("rig-1"));
+    const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
     const entry = entries.find((e) => e.logicalId === "dev.impl");
     expect(entry?.resumeCommand).toBeNull();
   });
@@ -184,9 +185,9 @@ describe("Node Inventory Projection", () => {
 
     // OPR.0.4.0.26: recoveryGuidance is relocated off the LIST onto the
     // single-node detail path. The LIST entry no longer inlines it.
-    const entry = getNodeInventory(db, mintRigId("rig-1")).find((e) => e.logicalId === "dev.impl");
+    const entry = inventoryOver(db).ofRig(mintRigId("rig-1")).find((e) => e.logicalId === "dev.impl");
     expect(entry?.recoveryGuidance).toBeNull();
-    const detail = getNodeDetail(db, mintRigId("rig-1"), mintLogicalId("dev.impl"));
+    const detail = inventoryOver(db).detail(mintRigId("rig-1"), mintLogicalId("dev.impl"));
     expect(detail?.recoveryGuidance?.summary).toContain("native Claude resume");
     expect(detail?.recoveryGuidance?.commands).toContain("claude --resume 'abc-123-def' --name='dev-impl@test-rig'");
     expect(detail?.recoveryGuidance?.commands).toContain("cd /project");
@@ -203,10 +204,10 @@ describe("Node Inventory Projection", () => {
     ).run("node-codex", "rig-2", "dev.qa", "codex", "/workspace/app", "pod-2", "local:agents/qa", "default", "qa", "1.0.0", "hash");
     seedSession(db, "node-codex", "dev-qa@test-rig");
 
-    const entry = getNodeInventory(db, mintRigId("rig-2")).find((e) => e.logicalId === "dev.qa");
+    const entry = inventoryOver(db).ofRig(mintRigId("rig-2")).find((e) => e.logicalId === "dev.qa");
     expect(entry?.resumeCommand).toBeNull();
     expect(entry?.recoveryGuidance).toBeNull(); // relocated to detail
-    const detail = getNodeDetail(db, mintRigId("rig-2"), mintLogicalId("dev.qa"));
+    const detail = inventoryOver(db).detail(mintRigId("rig-2"), mintLogicalId("dev.qa"));
     expect(detail?.recoveryGuidance?.summary).toContain("codex -s workspace-write resume --last");
     expect(detail?.recoveryGuidance?.summary).toContain("explicit -s workspace-write floor flag");
     expect(detail?.recoveryGuidance?.commands).toEqual(["cd /workspace/app", "codex -s workspace-write resume --last"]);
@@ -225,12 +226,12 @@ describe("Node Inventory Projection", () => {
       resumeToken: "sess-456",
     });
 
-    const entry = getNodeInventory(db, mintRigId("rig-2")).find((e) => e.logicalId === "platform.mac-admin");
+    const entry = inventoryOver(db).ofRig(mintRigId("rig-2")).find((e) => e.logicalId === "platform.mac-admin");
 
     expect(entry?.codexConfigProfile).toBe("sysadmin");
     expect(entry?.resumeCommand).toBe("codex -p 'sysadmin' resume 'sess-456'");
     expect(entry?.recoveryGuidance).toBeNull(); // relocated to detail
-    const detail = getNodeDetail(db, mintRigId("rig-2"), mintLogicalId("platform.mac-admin"));
+    const detail = inventoryOver(db).detail(mintRigId("rig-2"), mintLogicalId("platform.mac-admin"));
     expect(detail?.codexConfigProfile).toBe("sysadmin");
     expect(detail?.recoveryGuidance?.commands).toContain("codex -p 'sysadmin' resume 'sess-456'");
     expect(detail?.recoveryGuidance?.notes).toContain("Preserve Codex config profile: sysadmin");
@@ -241,7 +242,7 @@ describe("Node Inventory Projection", () => {
     seedPodAwareRig(db);
     seedSession(db, "node-1", "dev-impl@test-rig", { startupStatus: "failed" });
 
-    const entries = getNodeInventory(db, mintRigId("rig-1"));
+    const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
     const entry = entries.find((e) => e.logicalId === "dev.impl");
     expect(entry?.startupStatus).toBe("failed");
   });
@@ -264,7 +265,7 @@ describe("Node Inventory Projection", () => {
       },
     });
 
-    const entries = getNodeInventory(db, mintRigId("rig-1"));
+    const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
     const agent = entries.find((e) => e.logicalId === "dev.impl");
     const infra = entries.find((e) => e.logicalId === "infra.server");
     expect(agent?.restoreOutcome).toBe("resumed");
@@ -289,7 +290,7 @@ describe("Node Inventory Projection", () => {
       },
     });
 
-    const entries = getNodeInventory(db, mintRigId("rig-1"));
+    const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
     const node = entries.find((e) => e.logicalId === "dev.impl");
     expect(node?.restoreOutcome).toBe("attention_required");
     expect(node?.lifecycleState).toBe("attention_required");
@@ -315,7 +316,7 @@ describe("Node Inventory Projection", () => {
       },
     });
 
-    const entries = getNodeInventory(db, mintRigId("rig-1"));
+    const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
     const agent = entries.find((e) => e.logicalId === "dev.impl");
     const infra = entries.find((e) => e.logicalId === "infra.server");
     expect(agent?.restoreOutcome).toBe("rebuilt");
@@ -332,7 +333,7 @@ describe("Node Inventory Projection", () => {
       error: "harness launch timeout after 30s",
     });
 
-    const entries = getNodeInventory(db, mintRigId("rig-1"));
+    const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
     const entry = entries.find((e) => e.logicalId === "dev.impl");
     expect(entry?.latestError).toBe("harness launch timeout after 30s");
   });
@@ -346,7 +347,7 @@ describe("Node Inventory Projection", () => {
       error: "old startup failure",
     });
 
-    const entries = getNodeInventory(db, mintRigId("rig-1"));
+    const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
     const entry = entries.find((e) => e.logicalId === "dev.impl");
     expect(entry?.latestError).toBeNull();
   });
@@ -361,7 +362,7 @@ describe("Node Inventory Projection", () => {
       error: "Claude was waiting for trust approval",
     });
 
-    const entries = getNodeInventory(db, mintRigId("rig-1"));
+    const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
     const entry = entries.find((e) => e.logicalId === "dev.impl");
     expect(entry?.startupStatus).toBe("ready");
     expect(entry?.latestError).toBeNull();
@@ -375,7 +376,7 @@ describe("Node Inventory Projection", () => {
     ).run("node-leg", "rig-leg", "worker", "claude-code");
     seedSession(db, "node-leg", "r01-worker");
 
-    const entries = getNodeInventory(db, mintRigId("rig-leg"));
+    const entries = inventoryOver(db).ofRig(mintRigId("rig-leg"));
     expect(entries).toHaveLength(1);
     expect(entries[0]!.canonicalSessionName).toBe("r01-worker");
     expect(entries[0]!.nodeKind).toBe("agent");
@@ -393,7 +394,7 @@ describe("Node Inventory Projection", () => {
       ],
     });
 
-    const detail = getNodeDetail(db, mintRigId("rig-1"), mintLogicalId("dev.impl"));
+    const detail = inventoryOver(db).detail(mintRigId("rig-1"), mintLogicalId("dev.impl"));
     expect(detail).not.toBeNull();
     expect(detail!.startupFiles).toHaveLength(2);
     expect(detail!.startupFiles[0]!.path).toBe("role.md");
@@ -411,7 +412,7 @@ describe("Node Inventory Projection", () => {
     // Event for a different node — should not appear
     seedEvent(db, "rig-1", "node-2", "node.startup_pending", { rigId: "rig-1", nodeId: "node-2" });
 
-    const detail = getNodeDetail(db, mintRigId("rig-1"), mintLogicalId("dev.impl"));
+    const detail = inventoryOver(db).detail(mintRigId("rig-1"), mintLogicalId("dev.impl"));
     expect(detail).not.toBeNull();
     expect(detail!.recentEvents).toHaveLength(2);
     expect(detail!.recentEvents.map((e) => e.type)).toEqual(["node.startup_ready", "node.startup_pending"]);
@@ -429,7 +430,7 @@ describe("Node Inventory Projection", () => {
       ],
     });
 
-    const detail = getNodeDetail(db, mintRigId("rig-1"), mintLogicalId("dev.impl"));
+    const detail = inventoryOver(db).detail(mintRigId("rig-1"), mintLogicalId("dev.impl"));
     expect(detail).not.toBeNull();
     expect(detail!.installedResources).toHaveLength(2);
     expect(detail!.installedResources[0]!.id).toBe("skill-1");
@@ -448,7 +449,7 @@ describe("Node Inventory Projection", () => {
       runtime: "terminal",
     });
 
-    const detail = getNodeDetail(db, mintRigId("rig-1"), mintLogicalId("infra.server"));
+    const detail = inventoryOver(db).detail(mintRigId("rig-1"), mintLogicalId("infra.server"));
     expect(detail).not.toBeNull();
     expect(detail!.infrastructureStartupCommand).toBe("npm run dev");
     expect(detail!.nodeKind).toBe("infrastructure");
@@ -464,7 +465,7 @@ describe("Node Inventory Projection", () => {
       ]),
     });
 
-    const detail = getNodeDetail(db, mintRigId("rig-1"), mintLogicalId("dev.impl"), {
+    const detail = inventoryOver(db).detail(mintRigId("rig-1"), mintLogicalId("dev.impl"), {
       adapters: { "claude-code": adapter },
     });
     expect(detail).not.toBeNull();
@@ -503,7 +504,7 @@ describe("Node Inventory Projection", () => {
       seedPodAwareRig(db);
       seedSession(db, "node-1", "dev-impl@test-rig", { status: "running" });
 
-      const entries = getNodeInventory(db, mintRigId("rig-1"));
+      const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
       const entry = entries.find((e) => e.logicalId === "dev.impl");
       expect(entry?.lifecycleState).toBe("running");
     });
@@ -513,7 +514,7 @@ describe("Node Inventory Projection", () => {
       seedSession(db, "node-1", "dev-impl@test-rig", { status: "detached" });
       seedSnapshotForRig("rig-1", [{ nodeId: "node-1", resumeToken: "abc-123" }]);
 
-      const entries = getNodeInventory(db, mintRigId("rig-1"));
+      const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
       const entry = entries.find((e) => e.logicalId === "dev.impl");
       expect(entry?.lifecycleState).toBe("recoverable");
     });
@@ -524,7 +525,7 @@ describe("Node Inventory Projection", () => {
       // Snapshot has token for a DIFFERENT node, not this one
       seedSnapshotForRig("rig-1", [{ nodeId: "node-2", resumeToken: "xyz-789" }]);
 
-      const entries = getNodeInventory(db, mintRigId("rig-1"));
+      const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
       const entry = entries.find((e) => e.logicalId === "dev.impl");
       expect(entry?.lifecycleState).toBe("detached");
     });
@@ -533,7 +534,7 @@ describe("Node Inventory Projection", () => {
       seedPodAwareRig(db);
       seedSession(db, "node-1", "dev-impl@test-rig", { status: "detached" });
 
-      const entries = getNodeInventory(db, mintRigId("rig-1"));
+      const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
       const entry = entries.find((e) => e.logicalId === "dev.impl");
       expect(entry?.lifecycleState).toBe("detached");
     });
@@ -546,7 +547,7 @@ describe("Node Inventory Projection", () => {
         result: { rigResult: "partially_restored", nodes: [{ nodeId: "node-1", status: "failed" }] },
       });
 
-      const entries = getNodeInventory(db, mintRigId("rig-1"));
+      const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
       const entry = entries.find((e) => e.logicalId === "dev.impl");
       expect(entry?.restoreOutcome).toBe("failed");
       expect(entry?.lifecycleState).toBe("attention_required");
@@ -556,7 +557,7 @@ describe("Node Inventory Projection", () => {
       seedPodAwareRig(db);
       seedSession(db, "node-1", "dev-impl@test-rig", { status: "exited" });
 
-      const entries = getNodeInventory(db, mintRigId("rig-1"));
+      const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
       const entry = entries.find((e) => e.logicalId === "dev.impl");
       expect(entry?.lifecycleState).toBe("detached");
     });
@@ -578,7 +579,7 @@ describe("Node Inventory Projection", () => {
         },
       });
 
-      const entries = getNodeInventory(db, mintRigId("rig-1"));
+      const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
       const agent = entries.find((e) => e.logicalId === "dev.impl");
       expect(agent?.restoreOutcome).toBe("resumed");
     });
@@ -613,7 +614,7 @@ describe("Node Inventory Projection", () => {
         },
       });
 
-      const entries = getNodeInventory(db, mintRigId("rig-1"));
+      const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
       const target = entries.find((e) => e.logicalId === "dev.impl");
       const nonTarget = entries.find((e) => e.logicalId === "infra.server");
       expect(target?.restoreOutcome).toBe("resumed");
@@ -636,7 +637,7 @@ describe("Node Inventory Projection", () => {
         },
       });
 
-      const entries = getNodeInventory(db, mintRigId("rig-1"));
+      const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
       const other = entries.find((e) => e.logicalId === "infra.server");
       expect(other?.restoreOutcome).toBe("n-a");
     });
@@ -652,7 +653,7 @@ describe("Node Inventory Projection", () => {
         reason: "codex auth expired",
       });
 
-      const entries = getNodeInventory(db, mintRigId("rig-1"));
+      const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
       const held = entries.find((e) => e.logicalId === "infra.server");
       expect(held?.heldReason).toBe("codex auth expired");
     });
@@ -660,7 +661,7 @@ describe("Node Inventory Projection", () => {
     it("heldReason is null when no node.held event exists", () => {
       seedPodAwareRig(db);
 
-      const entries = getNodeInventory(db, mintRigId("rig-1"));
+      const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
       const entry = entries.find((e) => e.logicalId === "dev.impl");
       expect(entry?.heldReason).toBeNull();
     });
@@ -675,7 +676,7 @@ describe("Node Inventory Projection", () => {
       });
       seedSession(db, "node-1", "dev-impl@test-rig", { status: "running" });
 
-      const entries = getNodeInventory(db, mintRigId("rig-1"));
+      const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
       const entry = entries.find((e) => e.logicalId === "dev.impl");
       expect(entry?.heldReason).toBeNull();
     });
@@ -705,7 +706,7 @@ describe("Node Inventory Projection", () => {
         },
       }));
 
-      const entries = getNodeInventory(db, mintRigId("rig-1"));
+      const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
       const entry = entries.find((e) => e.logicalId === "dev.impl");
       expect(entry?.heldReason).toBeNull();
     });
@@ -724,7 +725,7 @@ describe("Node Inventory Projection", () => {
         JSON.stringify({ type: "restore.outcome_reconciled", rigId: "rig-1", nodeId: "node-1", attemptId: 1, from: "failed", to: "operator_recovered", evidence: { source: "strict" } }),
       );
 
-      const entries = getNodeInventory(db, mintRigId("rig-1"));
+      const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
       const entry = entries.find((e) => e.logicalId === "dev.impl");
       expect(entry?.restoreOutcome).toBe("operator_recovered");
     });
@@ -741,7 +742,7 @@ describe("Node Inventory Projection", () => {
         result: { snapshotId: "snap-2", nodes: [{ nodeId: "node-1", logicalId: "dev.impl", status: "failed" }], warnings: [] },
       });
 
-      const entries = getNodeInventory(db, mintRigId("rig-1"));
+      const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
       const entry = entries.find((e) => e.logicalId === "dev.impl");
       expect(entry?.restoreOutcome).toBe("failed");
     });
@@ -762,7 +763,7 @@ describe("Node Inventory Projection", () => {
         JSON.stringify({ type: "restore.outcome_reconciled", rigId: "rig-1", nodeId: "node-1", attemptId: 1, from: "failed", to: "operator_recovered", evidence: { source: "strict" } }),
       );
 
-      const entries = getNodeInventory(db, mintRigId("rig-1"));
+      const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
       expect(entries.find((e) => e.logicalId === "dev.impl")?.restoreOutcome).toBe("operator_recovered");
       expect(entries.find((e) => e.logicalId === "infra.server")?.restoreOutcome).toBe("failed");
     });
@@ -775,7 +776,7 @@ describe("Node Inventory Projection", () => {
         result: { snapshotId: "snap-1", nodes: [{ nodeId: "node-1", logicalId: "dev.impl", status: "failed" }], warnings: [] },
       });
 
-      const entries = getNodeInventory(db, mintRigId("rig-1"));
+      const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
       expect(entries.find((e) => e.logicalId === "dev.impl")?.restoreOutcome).toBe("failed");
     });
   });
@@ -828,10 +829,10 @@ describe("OPR.0.4.0.26 — node-list payload source dedupe", () => {
     seedPodAwareRig(db);
     seedSession(db, "node-1", "dev-impl@test-rig", { resumeToken: "abc-123-def" });
 
-    const listEntry = getNodeInventory(db, mintRigId("rig-1")).find((e) => e.logicalId === "dev.impl");
+    const listEntry = inventoryOver(db).ofRig(mintRigId("rig-1")).find((e) => e.logicalId === "dev.impl");
     expect(listEntry?.recoveryGuidance).toBeNull();
 
-    const detail = getNodeDetail(db, mintRigId("rig-1"), mintLogicalId("dev.impl"));
+    const detail = inventoryOver(db).detail(mintRigId("rig-1"), mintLogicalId("dev.impl"));
     expect(detail?.recoveryGuidance).not.toBeNull();
     expect(detail?.recoveryGuidance?.summary).toBeTruthy();
   });
@@ -840,7 +841,7 @@ describe("OPR.0.4.0.26 — node-list payload source dedupe", () => {
     seedPodAwareRig(db);
     seedSession(db, "node-1", "dev-impl@test-rig");
 
-    const listEntry = getNodeInventoryWithContext(db, mintRigId("rig-1"), stubStore())
+    const listEntry = inventoryOver(db).ofRigWithContext(mintRigId("rig-1"), stubStore())
       .find((e) => e.logicalId === "dev.impl");
     const ctx = listEntry?.contextUsage;
     // The heavy blob is gone from the LIST...
@@ -861,18 +862,11 @@ describe("OPR.0.4.0.26 — node-list payload source dedupe", () => {
     seedPodAwareRig(db);
     seedSession(db, "node-1", "dev-impl@test-rig");
     const getIngestHealth = vi.fn(() => ({
-      state: "degraded",
-      reason: "capture_stale",
+      state: "degraded" as const,
+      reason: "capture_stale" as const,
       lastCapturedAt: "2026-08-02T08:00:00.000Z",
     }));
-    const getWithTranscriptHealth = getNodeInventoryWithContext as unknown as (
-      db: Database.Database,
-      rigId: string,
-      contextStore: ContextUsageStore,
-      transcriptStore: { getIngestHealth: typeof getIngestHealth },
-    ) => ReturnType<typeof getNodeInventoryWithContext>;
-
-    const entry = getWithTranscriptHealth(db, "rig-1", stubStore(), { getIngestHealth })
+    const entry = inventoryOver(db).ofRigWithContext(mintRigId("rig-1"), stubStore(), { getIngestHealth })
       .find((candidate) => candidate.logicalId === "dev.impl");
 
     expect(getIngestHealth).toHaveBeenCalledWith("test-rig", "dev-impl@test-rig");
@@ -888,7 +882,7 @@ describe("OPR.0.4.0.26 — node-list payload source dedupe", () => {
     seedPodAwareRig(db);
     seedSession(db, "node-1", "dev-impl@test-rig");
 
-    const detail = getNodeDetailWithContext(db, mintRigId("rig-1"), mintLogicalId("dev.impl"), stubStore());
+    const detail = inventoryOver(db).detailWithContext(mintRigId("rig-1"), mintLogicalId("dev.impl"), stubStore());
     expect(detail?.contextUsage?.currentUsage).toBe(HEAVY_CURRENT_USAGE);
     // Detail also carries full recoveryGuidance.
     expect(detail?.recoveryGuidance).not.toBeNull();
@@ -898,14 +892,14 @@ describe("OPR.0.4.0.26 — node-list payload source dedupe", () => {
     seedPodAwareRig(db);
     seedSession(db, "node-1", "dev-impl@test-rig", { resumeToken: "abc-123-def" });
 
-    const listJson = JSON.stringify(getNodeInventoryWithContext(db, mintRigId("rig-1"), stubStore()));
+    const listJson = JSON.stringify(inventoryOver(db).ofRigWithContext(mintRigId("rig-1"), stubStore()));
     // The heavy currentUsage blob and the per-node guidance prose are NOT in
     // the LIST payload — the two source hogs no longer dominate.
     expect(listJson).not.toContain(HEAVY_BLOB_MARKER);
     expect(listJson).not.toContain("Choose the full conversation option");
     expect(listJson).toContain('"recoveryGuidance":null');
 
-    const detailJson = JSON.stringify(getNodeDetailWithContext(db, mintRigId("rig-1"), mintLogicalId("dev.impl"), stubStore()));
+    const detailJson = JSON.stringify(inventoryOver(db).detailWithContext(mintRigId("rig-1"), mintLogicalId("dev.impl"), stubStore()));
     // The full data remains retrievable on the single-node DETAIL path.
     expect(detailJson).toContain(HEAVY_BLOB_MARKER);
     expect(detailJson).toContain("Choose the full conversation option");

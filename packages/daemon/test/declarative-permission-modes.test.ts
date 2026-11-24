@@ -30,6 +30,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const opened: Database.Database[] = [];
 afterEach(() => {
@@ -1107,7 +1108,7 @@ description: Custom rig policy
     }));
 
     const handoverService = new SeatHandoverService({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-      db,
+      db, inventory: inventoryOver(db),
       rigRepo,
       sessionRegistry: registry,
       discoveryRepo,
@@ -1164,7 +1165,7 @@ describe("SeatStatusService Provenance Reporting", () => {
     registry.registerSession(memberNode.id, mintSessionName("member-seat@provenance-rig"));
     registry.registerSession(rigNode.id, mintSessionName("rig-seat@provenance-rig"));
 
-    const statusService = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo });
+    const statusService = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, inventory: inventoryOver(rigRepo.db) });
 
     // Member-level provenance: member's own builtin:locked is NOT outranked by rig
     const memberStatus = statusService.getStatus("member-seat@provenance-rig");
@@ -1237,7 +1238,7 @@ describe("SeatStatusService Provenance Reporting", () => {
     registry.registerSession(codexNode.id, mintSessionName("codex-seat@fallback-rig"));
     registry.registerSession(piNode.id, mintSessionName("pi-seat@fallback-rig"));
 
-    const statusService = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo });
+    const statusService = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, inventory: inventoryOver(rigRepo.db) });
 
     const codexStatus = statusService.getStatus("codex-seat@fallback-rig");
     expect(codexStatus).toMatchObject({

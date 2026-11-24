@@ -15,6 +15,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 // No provider process runs: the red control supplies the daemon's different vocabulary.
 vi.mock("node:child_process", () => ({ execFile: vi.fn() }));
@@ -49,7 +50,7 @@ describe("S03 F1 unresolved seat support refuses before effects", () => {
   });
   it("refuses the production selection without writing desired state or audit", async () => {
     daemonHelp(); const prepare = vi.fn(() => { throw Error("unexpected DB access"); }); const db = { prepare };
-    const service = new SeatLifecycleService({ host: fixedHostEnvironment(), db, rigRepo: { db }, sessionRegistry: { db }, eventBus: { db }, tmuxAdapter: {} } as any);
+    const service = new SeatLifecycleService({ host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo: { db }, sessionRegistry: { db }, eventBus: { db }, tmuxAdapter: {} } as any);
     vi.spyOn(service as any, "resolveSeat").mockReturnValue({ nodeId: "node", entry: { runtime: "claude-code" } });
     vi.spyOn(service as any, "describe").mockReturnValue({ nodeId: "node", rigId: "rig", logicalId: "owner", rigName: "rig" });
     expect(await service.setPermissions({ seatRef: "owner@rig", mode: "auto", actor: "operator", reason: "selected" }))

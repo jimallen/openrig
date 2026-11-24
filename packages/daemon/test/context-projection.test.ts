@@ -2,10 +2,11 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { ContextUsageStore } from "../src/domain/context-usage-store.js";
-import { getNodeInventoryWithContext, getNodeDetailWithContext } from "../src/domain/node-inventory.js";
+
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 describe("Context Usage Projection", () => {
   let db: Database.Database;
@@ -44,7 +45,7 @@ describe("Context Usage Projection", () => {
     setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@test-rig"));
     store.persist(node.id, KNOWN_USAGE);
 
-    const inventory = getNodeInventoryWithContext(db, rig.id, store);
+    const inventory = inventoryOver(db).ofRigWithContext(rig.id, store);
     const entry = inventory.find((e) => e.logicalId === "dev.impl");
 
     expect(entry?.contextUsage).toBeDefined();
@@ -58,7 +59,7 @@ describe("Context Usage Projection", () => {
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex" });
     setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-qa@test-rig"));
 
-    const inventory = getNodeInventoryWithContext(db, rig.id, store);
+    const inventory = inventoryOver(db).ofRigWithContext(rig.id, store);
     const entry = inventory.find((e) => e.logicalId === "dev.qa");
 
     expect(entry?.contextUsage?.availability).toBe("unknown");
@@ -71,7 +72,7 @@ describe("Context Usage Projection", () => {
     setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@test-rig"));
     store.persist(node.id, KNOWN_USAGE);
 
-    const detail = getNodeDetailWithContext(db, rig.id, mintLogicalId("dev.impl"), store);
+    const detail = inventoryOver(db).detailWithContext(rig.id, mintLogicalId("dev.impl"), store);
     expect(detail?.contextUsage?.availability).toBe("known");
     expect(detail?.contextUsage?.usedPercentage).toBe(67);
     expect(detail?.contextUsage?.contextWindowSize).toBe(200000);

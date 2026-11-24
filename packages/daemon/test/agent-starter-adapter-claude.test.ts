@@ -38,6 +38,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 function mockTmux(): TmuxAdapter {
   return mockShellCommand({
@@ -153,7 +154,7 @@ describe("Agent Starter v1 vertical — real Claude adapter delivery (M2 R2)", (
       });
 
       const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
-        db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
+        db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
         startupOrchestrator: startupOrch, fsOps,
         adapters: {
           "claude-code": claudeAdapter,

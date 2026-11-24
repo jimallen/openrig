@@ -18,6 +18,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const example = parse(readFileSync(new URL("../../../docs/reference/project-release-profile.yaml", import.meta.url), "utf8"));
 // Authored outcome inventory: do not derive the expected set from the fixture under test.
@@ -151,7 +152,7 @@ describe("project-owned boundary profile", () => {
       migrate(db, ALL_MIGRATIONS);
       const bus = new EventBus(db, new SqliteRigEventLog(db));
       const queue = new QueueRepository(db, bus, { validateRig: () => true });
-      const runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
+      const runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
       const created = await runtime.instantiateLifecycle({ missionPath, operationKey: "release", rootObjective: "Ship release", createdBySession: "orch@example" });
       const instanceId = created.instance.instanceId;
       expect(runtime.inspect(instanceId).boundaryObligations.map((s) => s.stepId)).toEqual(successor ? [...ids, "activate-successor"] : ids);

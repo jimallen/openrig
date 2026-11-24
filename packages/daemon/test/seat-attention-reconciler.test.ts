@@ -9,7 +9,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { SeatAttentionReconciler } from "../src/domain/seat-attention-reconciler.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
-import { getNodeInventory } from "../src/domain/node-inventory.js";
+
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -18,6 +18,7 @@ import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 describe("SeatAttentionReconciler", () => {
   let db: Database.Database;
@@ -185,7 +186,7 @@ describe("SeatAttentionReconciler", () => {
       // The missing-pane observation belongs to this freshly registered occupant.
       observedAt: new Date(Math.max(Date.now(), decodeTime(session.id)) + 1).toISOString(),
     });
-    expect(getNodeInventory(db, rig.id)[0]!.lifecycleState).toBe("attention_required");
+    expect(inventoryOver(db).ofRig(rig.id)[0]!.lifecycleState).toBe("attention_required");
 
     const paneReconciler = new SeatAttentionReconciler({
       sessionRegistry,
@@ -204,7 +205,7 @@ describe("SeatAttentionReconciler", () => {
     expect(result.clearedClasses).toEqual(["pane_identity"]);
     expect(sessionRegistry.getBindingForNode(node.id)?.tmuxPane).toBe("%new");
     expect(new SeatIdentityStore(db).getForNode(node.id)?.verdict).toBe("verified");
-    expect(getNodeInventory(db, rig.id)[0]!.lifecycleState).toBe("running");
+    expect(inventoryOver(db).ofRig(rig.id)[0]!.lifecycleState).toBe("running");
   });
 
   it("names pane_identity when the replacement terminal cannot be resolved exactly", async () => {
@@ -223,7 +224,7 @@ describe("SeatAttentionReconciler", () => {
       // The missing-pane observation belongs to this freshly registered occupant.
       observedAt: new Date(Math.max(Date.now(), decodeTime(session.id)) + 1).toISOString(),
     });
-    expect(getNodeInventory(db, rig.id)[0]!.lifecycleState).toBe("attention_required");
+    expect(inventoryOver(db).ofRig(rig.id)[0]!.lifecycleState).toBe("attention_required");
     const paneReconciler = new SeatAttentionReconciler({
       sessionRegistry,
       eventBus,
@@ -246,7 +247,7 @@ describe("SeatAttentionReconciler", () => {
     expect(sessionRegistry.getBindingForNode(node.id)?.tmuxPane).toBe("%old");
     // Re-observation confirmed the whole session missing, rather than just
     // the registered pane process being gone. Preserve that stronger fact.
-    expect(getNodeInventory(db, rig.id)[0]!).toMatchObject({
+    expect(inventoryOver(db).ofRig(rig.id)[0]!).toMatchObject({
       lifecycleState: "detached", sessionStatus: "detached",
       storedSessionStatus: "running", identityVerdict: { reason: "session_missing" },
     });

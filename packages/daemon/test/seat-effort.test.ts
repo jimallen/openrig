@@ -22,6 +22,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const LSTART = "Tue Oct 13 05:49:17 2026";
 // ps prints lstart in local time; the reader parses it the same way.
@@ -202,7 +203,7 @@ describe("SeatLifecycleService.effortReport: four values, each from its own sour
     logsThread = undefined;
     const tmux = { getPanePid: async () => 100 } as unknown as TmuxAdapter;
     service = new SeatLifecycleService({ host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry, eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux, listProcesses: () => rows,
+      db, inventory: inventoryOver(db), rigRepo, sessionRegistry, eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux, listProcesses: () => rows,
       transcripts: {
         readSidecar: () => (transcript ? { ok: true as const, data: { transcript_path: transcript, session_id: sidecarSession } } : { ok: false as const }),
         readCodexTranscriptPath: () => transcript,

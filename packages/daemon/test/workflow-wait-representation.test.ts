@@ -16,6 +16,7 @@ import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const AUTHORED_WAIT_SPEC = readFileSync(
   new URL("./fixtures/workflow-authored-wait.yaml", import.meta.url),
@@ -41,7 +42,7 @@ describe("workflow authored waiting re-presentation", () => {
     queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db));
     watchdogRepo = new WatchdogJobsRepository(db);
-    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: watchdogRepo });
+    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: watchdogRepo });
     tmp = mkdtempSync(join(tmpdir(), "workflow-authored-wait-"));
     specPath = join(tmp, "workflow.yaml");
     writeFileSync(specPath, AUTHORED_WAIT_SPEC);
@@ -94,7 +95,7 @@ describe("workflow authored waiting re-presentation", () => {
     const reconstructedQueue = new QueueRepository(db, reconstructedBus, { validateRig: () => true });
     reconstructedQueue.attachOutbox(new OutboxHandler(db));
     const reconstructed = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES,
-      db, workflowSpecs: new SqliteWorkflowSpecs(db),
+      db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db),
       eventBus: reconstructedBus,
       queueRepo: reconstructedQueue,
       watchdogJobsRepo: watchdogRepo,

@@ -23,6 +23,7 @@ import { shellArgv, commandIn } from "./helpers/shell-argv.js";
 import type { SeatIdentityVerdict } from "../src/domain/types.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const SEATS = ["exec.cos", "build.arch", "build.impl", "build.ux", "verify.ops", "verify.qa", "verify.screen", "verify.sec"];
 const RIG = "cel-identity";
@@ -78,7 +79,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
 
   const guard = () => checkRunningNameGuard({
     findRigsByName: (n) => new RigRepository(db).findRigsByName(n),
-    countRunningSessions: makeRunningSessionCounter(db),
+    countRunningSessions: makeRunningSessionCounter(db, inventoryOver(db)),
   }, RIG);
 
   beforeEach(() => { db = createFullTestDb(); setup = createTestApp(db); nodeIds.length = 0; });
@@ -86,13 +87,13 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
 
   it("all eight seats confirmed gone: the guard passes, the rig reads stopped in ps and in the bundle install context", () => {
     rigId = seed(Array(8).fill("missing"));
-    expect(makeRunningSessionCounter(db)(mintRigId(rigId))).toBe(0);
+    expect(makeRunningSessionCounter(db, inventoryOver(db))(mintRigId(rigId))).toBe(0);
     expect(guard()).toEqual({ ok: true });
     // ps already honoured the verdict (Slice-05 D5); pinned here so the two readings cannot drift apart again.
-    const entry = new PsProjectionService({ db }).getEntries().find((e) => e.rigId === rigId)!;
+    const entry = new PsProjectionService({ db, inventory: inventoryOver(db) }).getEntries().find((e) => e.rigId === rigId)!;
     expect(entry.status).toBe("stopped");
     expect(entry.runningCount).toBe(0);
-    expect(bundleInstallContext(db, RIG, { name: RIG, version: null, source: "x" }).existing[0]!.state).toBe("stopped");
+    expect(bundleInstallContext(db, inventoryOver(db), RIG, { name: RIG, version: null, source: "x" }).existing[0]!.state).toBe("stopped");
     // The rows themselves are untouched: the guard reads the verdict, it never rewrites sessions.status.
     expect((db.prepare("SELECT COUNT(*) AS c FROM sessions WHERE status = 'running'").get() as { c: number }).c).toBe(8);
   });
@@ -148,14 +149,14 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
   it("a node whose lifecycle lease is held keeps counting, however applicable its session_missing verdict", () => {
     rigId = seed(Array(8).fill("missing"));
     const held = new Set([nodeIds[3]!]);
-    expect(makeRunningSessionCounter(db, (id) => held.has(id))(mintRigId(rigId))).toBe(1);
+    expect(makeRunningSessionCounter(db, inventoryOver(db), (id) => held.has(id))(mintRigId(rigId))).toBe(1);
     const verdict = checkRunningNameGuard({
       findRigsByName: (n) => new RigRepository(db).findRigsByName(n),
-      countRunningSessions: makeRunningSessionCounter(db, (id) => held.has(id)),
+      countRunningSessions: makeRunningSessionCounter(db, inventoryOver(db), (id) => held.has(id)),
     }, RIG);
     expect(verdict.ok).toBe(false);
     held.clear();
-    expect(makeRunningSessionCounter(db, (id) => held.has(id))(mintRigId(rigId))).toBe(0);
+    expect(makeRunningSessionCounter(db, inventoryOver(db), (id) => held.has(id))(mintRigId(rigId))).toBe(0);
     // The adapter-side reader: a guard that holds the node counts it; an adapter with no guard excuses nothing extra.
     expect(lifecycleHeldOf(undefined)).toBeUndefined();
     expect(lifecycleHeldOf({ deliveryGuard: { lifecycleHeld: (id) => id === nodeIds[0] } })!(mintNodeId(nodeIds[0]!))).toBe(true);
@@ -216,19 +217,19 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('s-old', ?, 'older-name@x', 'running', '2026-11-10 11:00:00')").run(nodeIds[0]!);
     // ids order the rows: 'a-old' sorts before the seeded 's-...' row, so the seeded row is the newest.
     db.prepare("UPDATE sessions SET id = 'a-old' WHERE id = 's-old'").run();
-    expect(makeRunningSessionCounter(db)(mintRigId(rigId))).toBe(1);
+    expect(makeRunningSessionCounter(db, inventoryOver(db))(mintRigId(rigId))).toBe(1);
   });
 
   it("a newest row that is not running excuses nothing: an older running row counts even with a session_missing verdict on file", () => {
     rigId = seed(Array(8).fill("missing"));
     db.prepare("UPDATE sessions SET status = 'exited' WHERE id = ?").run(`s-${RIG}-0`);
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('a-old', ?, 'older-name@x', 'running', '2026-11-10 11:00:00')").run(nodeIds[0]!);
-    expect(makeRunningSessionCounter(db)(mintRigId(rigId))).toBe(1);
+    expect(makeRunningSessionCounter(db, inventoryOver(db))(mintRigId(rigId))).toBe(1);
   });
 
   it("one seat still verified live among seven gone: still RUNNING, counting exactly the live seat", () => {
     rigId = seed(["missing", "missing", "missing", "verified", "missing", "missing", "missing", "missing"]);
-    expect(makeRunningSessionCounter(db)(mintRigId(rigId))).toBe(1);
+    expect(makeRunningSessionCounter(db, inventoryOver(db))(mintRigId(rigId))).toBe(1);
     const verdict = guard();
     expect(verdict.ok).toBe(false);
     if (!verdict.ok) expect(verdict.runningRig).toMatchObject({ id: rigId, runningSessionCount: 1 });
@@ -241,7 +242,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
     ["a session_missing verdict observed before the current session was registered", "before_session"],
   ])("a seat the daemon cannot observe is NOT dead: %s", (_label, kind) => {
     rigId = seed(Array(8).fill(kind));
-    expect(makeRunningSessionCounter(db)(mintRigId(rigId))).toBe(8);
+    expect(makeRunningSessionCounter(db, inventoryOver(db))(mintRigId(rigId))).toBe(8);
     const verdict = guard();
     expect(verdict.ok).toBe(false);
     if (!verdict.ok) expect(verdict.code).toBe("rig_name_running");
@@ -249,7 +250,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
 
   it("a mixed rig (seven confirmed gone, one unobservable) still blocks: the unobservable seat may be alive", () => {
     rigId = seed(["missing", "missing", "missing", "missing", "unavailable", "missing", "missing", "missing"]);
-    expect(makeRunningSessionCounter(db)(mintRigId(rigId))).toBe(1);
+    expect(makeRunningSessionCounter(db, inventoryOver(db))(mintRigId(rigId))).toBe(1);
     expect(guard().ok).toBe(false);
   });
   // OF-287 review F4/F5: the refusal's commands are pasted into a shell, and the recorded install folder comes from the caller.

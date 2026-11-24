@@ -28,6 +28,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const T0 = Date.parse("2026-11-22T10:00:00.000Z");
 const iso = (minutes: number): string => new Date(T0 + minutes * 60_000).toISOString();
@@ -120,7 +121,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } 
       getById: (id) => queue.getById(mintQitemId(id)),
     },
     // THE production composition (startup.ts hands the same function the real services); tmux is never reached on its capture-free path.
-    inventory: () => { inventoryReads.count += 1; return inventoryOfLiveRigsWithActivity(db, { host: fixedHostEnvironment(),
+    inventory: () => { inventoryReads.count += 1; return inventoryOfLiveRigsWithActivity(db, inventoryOver(db), { host: fixedHostEnvironment(),
       tmuxAdapter: new TmuxAdapter(() => Promise.reject(new Error("tmux must not be reached by the capture-free enrichment"))),
       activityStore: store, seatActivity,
     }, new Date(clock)); },

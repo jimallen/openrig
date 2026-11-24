@@ -28,6 +28,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const KERNEL = (command: string) => `version: "0.2"
 name: kernel
@@ -106,7 +107,7 @@ describe("OF-71 a builtin:terminal seat starts fresh from its re-read spec", () 
     inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),
     catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       specSourceTrust: { ...FIXTURE_SPEC_SOURCE_TRUST, roots: () => [root] },
-      db, rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,
+      db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,
       fsOps: { ...guardedAgentRefFsOps, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
       adapters: { terminal },
       tmuxAdapter: tmux,
@@ -114,7 +115,7 @@ describe("OF-71 a builtin:terminal seat starts fresh from its re-read spec", () 
       skillsRootResolver: () => path.join(root, "no-catalog"),
     } as never);
     service = new SeatLifecycleService({ host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
+      db, inventory: inventoryOver(db), rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { terminal },
       listProcesses: async () => [],
       seatStartupSource: inst,

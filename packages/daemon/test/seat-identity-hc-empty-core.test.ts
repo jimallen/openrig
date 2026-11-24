@@ -17,6 +17,7 @@ import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.j
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { SeatLostHealthSource, inventoryOfLiveRigs } from "../src/domain/seat-lost-health.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const NOW = () => new Date("2026-11-04T12:00:00.000Z");
 const databases: Database.Database[] = [];
@@ -47,7 +48,7 @@ describe("OF-207: the last seat terminal of an hc core", () => {
     const db = seed(runtime);
     await twice(new SeatIdentityReconciler({ db, tmux: hcHost(() => []), host: hostOfAdapter(hcHost(() => [])), now: NOW }));
     expect(new SeatIdentityStore(db).getForNode(mintNodeId("n1"))).toMatchObject({ verdict: "pane_missing", reason: "session_missing", evidenceSource: "tmux_session" });
-    const found = new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(db), waiting: () => null, now: NOW }).read();
+    const found = new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(db, inventoryOver(db)), waiting: () => null, now: NOW }).read();
     expect(found.flatMap((o) => (o.kind === "seat-lost" ? [o.sessionName] : []))).toEqual(["dev-impl@solo-rig"]);
     expect(found, "nothing but the seat-lost finding").toHaveLength(1);
   });
@@ -63,7 +64,7 @@ describe("OF-207: the last seat terminal of an hc core", () => {
     await twice(new SeatIdentityReconciler({ db, tmux: hcHost(() => []), host: hostOfAdapter(hcHost(() => [])), now: NOW }));
     const store = new SeatIdentityStore(db);
     for (let i = 1; i <= count; i++) expect(store.getForNode(mintNodeId(`n${i}`)), `seat n${i}`).toMatchObject({ verdict: "pane_missing", reason: "session_missing" });
-    const lost = new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(db), waiting: () => null, now: NOW }).read();
+    const lost = new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(db, inventoryOver(db)), waiting: () => null, now: NOW }).read();
     expect(lost.filter((o) => o.kind === "seat-lost"), "one seat-lost finding per seat").toHaveLength(count);
   });
 
@@ -77,7 +78,7 @@ describe("OF-207: the last seat terminal of an hc core", () => {
     const db = seed("claude-code");
     await new SeatIdentityReconciler({ db, tmux: hcHost(down), host: hostOfAdapter(hcHost(down)), now: NOW }).reconcileAll();
     expect(new SeatIdentityStore(db).getForNode(mintNodeId("n1"))).toMatchObject({ verdict: "tmux_unavailable", reason: "tmux_unavailable" });
-    expect(new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(db), waiting: () => null, now: NOW }).read()).toEqual([]);
+    expect(new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(db, inventoryOver(db)), waiting: () => null, now: NOW }).read()).toEqual([]);
   });
 
   it("a live seat terminal keeps the seat out of session_missing (positive control for the fix's branch)", async () => {

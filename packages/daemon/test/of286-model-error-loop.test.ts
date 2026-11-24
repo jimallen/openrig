@@ -30,7 +30,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { PsProjectionService, seatNeedsAttention } from "../src/domain/ps-projection.js";
-import { getNodeInventory, attachAgentActivity } from "../src/domain/node-inventory.js";
+import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import { inventoryOfLiveRigs } from "../src/domain/seat-lost-health.js";
 import { SeatModelErrorLoopHealthSource } from "../src/domain/seat-model-error-loop-health.js";
 import { SeatModelErrorLoopNotifier, modelLoopNoticeId } from "../src/domain/seat-model-error-loop-notice.js";
@@ -45,6 +45,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 type AdapterClass = new (options: ConstructorParameters<typeof PiRuntimeAdapter>[0]) => PiRuntimeAdapter;
 const T0 = Date.UTC(2026, 9, 27, 10, 0, 0); // far from wall clock, so a wall-clock reading shows
@@ -608,16 +609,16 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
 
   it("ATTN counts a flagged Pi seat and an OMP seat once each, and a seat with no flag not at all", () => {
     const { db } = world();
-    const ps = new PsProjectionService({ db, agentActivity: store(db, { "verify-qa@eztrack": flag(), "build-omp@eztrack": flag() }) });
+    const ps = new PsProjectionService({ db, inventory: inventoryOver(db), agentActivity: store(db, { "verify-qa@eztrack": flag(), "build-omp@eztrack": flag() }) });
     expect(ps.getEntries().find((e) => e.name === "eztrack")!.attentionCount).toBe(2);
-    expect(new PsProjectionService({ db, agentActivity: store(db, {}) }).getEntries().find((e) => e.name === "eztrack")!.attentionCount).toBe(0);
+    expect(new PsProjectionService({ db, inventory: inventoryOver(db), agentActivity: store(db, {}) }).getEntries().find((e) => e.name === "eztrack")!.attentionCount).toBe(0);
     db.close();
   });
 
   it("the node inventory carries the flag and its line on the flagged seat only; the seat's own activity fields are not touched", async () => {
     const { db, rig } = world();
     const activityStore = store(db, { "verify-qa@eztrack": flag({ gaveUpAt: iso(T0 + 101 * MIN) }) });
-    const base = getNodeInventory(db, rig.id);
+    const base = inventoryOver(db).ofRig(rig.id);
     const attached = await attachAgentActivity(base, { host: fixedHostEnvironment(), tmuxAdapter: {} as TmuxAdapter, activityStore, now: NOW });
     const qa = attached.find((e) => e.logicalId === "verify.qa")!;
     expect(qa.modelErrorLoop).toEqual(describeModelErrorLoop(flag({ gaveUpAt: iso(T0 + 101 * MIN) }), NOW.getTime()));
@@ -633,7 +634,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
   it("a seat that is no longer running is not counted, whatever its sidecar says", () => {
     const { db } = world();
     db.prepare("UPDATE sessions SET status = 'exited' WHERE session_name = 'verify-qa@eztrack'").run();
-    const ps = new PsProjectionService({ db, agentActivity: store(db, { "verify-qa@eztrack": flag() }) });
+    const ps = new PsProjectionService({ db, inventory: inventoryOver(db), agentActivity: store(db, { "verify-qa@eztrack": flag() }) });
     expect(ps.getEntries().find((e) => e.name === "eztrack")!.attentionCount).toBe(0);
     db.close();
   });
@@ -664,7 +665,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
 
   it("seatNeedsAttention counts the flag as attention and nothing else about the seat changes", () => {
     const { db, rig } = world();
-    const qa = getNodeInventory(db, rig.id).find((e) => e.logicalId === "verify.qa")!;
+    const qa = inventoryOver(db).ofRig(rig.id).find((e) => e.logicalId === "verify.qa")!;
     expect(seatNeedsAttention(qa, null, null)).toBe(false);
     expect(seatNeedsAttention(qa, null, null, flag())).toBe(true);
     db.close();
@@ -718,7 +719,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
     let now = T0 + 120 * MIN;
     const notifier = new SeatModelErrorLoopNotifier({
       db, queue: { create: async (input) => { created.push(input); if (opts.queueFails && opts.queueFails.n-- > 0) throw new Error("queue down"); return queue.create(input); } },
-      inventory: () => inventoryOfLiveRigs(db), read: (_rt, s) => reads[s] ?? { observed: true, loop: null }, now: () => new Date(now), log: (l) => log.push(l),
+      inventory: () => inventoryOfLiveRigs(db, inventoryOver(db)), read: (_rt, s) => reads[s] ?? { observed: true, loop: null }, now: () => new Date(now), log: (l) => log.push(l),
     });
     const flagged = (since = T0 + 100 * MIN): PublishedModelErrorLoop => ({ count: 3, total: 4, since: iso(since), lastAt: iso(since + 4 * MIN), lastError: "terminated" });
     return { db, queue, notifier, created, log, reads, flagged, advance: (m: number) => { now += m * MIN; } };
@@ -870,7 +871,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
     const w = setup();
     w.reads[QA] = { observed: true, loop: w.flagged(), launchId: "L1" };
     await w.notifier.tick();
-    const restarted = new SeatModelErrorLoopNotifier({ db: w.db, queue: w.queue, inventory: () => inventoryOfLiveRigs(w.db), read: (_rt, s) => w.reads[s] ?? { observed: true, loop: null }, now: () => new Date(T0 + 130 * MIN), log: () => undefined });
+    const restarted = new SeatModelErrorLoopNotifier({ db: w.db, queue: w.queue, inventory: () => inventoryOfLiveRigs(w.db, inventoryOver(w.db)), read: (_rt, s) => w.reads[s] ?? { observed: true, loop: null }, now: () => new Date(T0 + 130 * MIN), log: () => undefined });
     await restarted.tick();
     expect(rows(w.db)).toHaveLength(1);
   });
@@ -910,7 +911,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
   it("only Pi and OMP seats are read; a failing reader never throws out of a pass", async () => {
     const w = setup();
     const asked: string[] = [];
-    const n = new SeatModelErrorLoopNotifier({ db: w.db, queue: w.queue, inventory: () => inventoryOfLiveRigs(w.db),
+    const n = new SeatModelErrorLoopNotifier({ db: w.db, queue: w.queue, inventory: () => inventoryOfLiveRigs(w.db, inventoryOver(w.db)),
       read: (_rt, s) => { asked.push(s); if (s === "verify-sec@eztrack") throw new Error("boom"); return { observed: true, loop: w.flagged(), launchId: "L1" }; }, now: () => new Date(T0), log: (l) => w.log.push(l) });
     await expect(n.tick()).resolves.toBeUndefined();
     expect(asked.sort()).toEqual(["verify-qa@eztrack", "verify-sec@eztrack"]);
@@ -920,7 +921,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
   it("start() runs passes on its timer and stop() ends them", async () => {
     const w = setup();
     w.reads[QA] = { observed: true, loop: w.flagged(), launchId: "L1" };
-    const n = new SeatModelErrorLoopNotifier({ db: w.db, queue: w.queue, inventory: () => inventoryOfLiveRigs(w.db), read: (_rt, s) => w.reads[s] ?? { observed: true, loop: null }, intervalMs: 5, log: () => undefined, now: () => new Date(T0 + 130 * MIN) });
+    const n = new SeatModelErrorLoopNotifier({ db: w.db, queue: w.queue, inventory: () => inventoryOfLiveRigs(w.db, inventoryOver(w.db)), read: (_rt, s) => w.reads[s] ?? { observed: true, loop: null }, intervalMs: 5, log: () => undefined, now: () => new Date(T0 + 130 * MIN) });
     n.start();
     await new Promise((r) => setTimeout(r, 60));
     n.stop();

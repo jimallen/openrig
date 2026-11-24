@@ -8,6 +8,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { bundleInstallContext } from "../src/domain/bundle/bundle-install-context.js";
 import { shellArgv } from "./helpers/shell-argv.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const OFFERED = { name: "x", version: null, source: "/b.rigbundle" };
 /** The commands of a line as it delimits them: every '...' or `...` span that begins with "rig ". Empty when it sets none off. */
@@ -26,7 +27,7 @@ describe("bundle install context resolutions: commands are delimited (OF-287 nit
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES (?, ?, 'crew-a@r', 'running', '2026-11-10 12:00:00')").run(`s-${rig.id}`, `n-${rig.id}`);
     return rig;
   };
-  const resolutionsOf = (name: string) => bundleInstallContext(db, name, OFFERED).resolutions;
+  const resolutionsOf = (name: string) => bundleInstallContext(db, inventoryOver(db), name, OFFERED).resolutions;
 
   it("a stopped team with a plain name: the exact lines, each command in single quotes and followed only by a comma or a full stop", () => {
     rigRepo.createRig("workshop");

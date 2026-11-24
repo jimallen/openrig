@@ -166,6 +166,7 @@ import { ProcessCensus, censusListerOf } from "../../src/domain/process-census.j
 import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace-repository.js";
 import { testOutboxPorts } from "./outbox-ports.js";
 import { NODE_PATH_JUDGE_IO } from "./node-path-judge-io.js";
+import { inventoryOver } from "./seat-inventory.js";
 
 /** Seam B R6: the canonical full-fixture migration list, exported so file-backed
  *  DB-reopen tests migrate IDENTICALLY to createFullTestDb. */
@@ -374,7 +375,7 @@ export function createTestApp(
   const rigSpecExporter = new RigSpecExporter({ rigRepo, sessionRegistry, podRepo });
   const exec: ExecFn = async () => "";
   const rigSpecPreflight = new RigSpecPreflight({ rigRepo, tmuxAdapter: tmux, host: hostOfAdapter(tmux), exec: exec });
-  const rigInstantiator = new RigInstantiator({ db, rigRepo, sessionRegistry, eventBus, nodeLauncher, preflight: rigSpecPreflight });
+  const rigInstantiator = new RigInstantiator({ db, inventory: inventoryOver(db), rigRepo, sessionRegistry, eventBus, nodeLauncher, preflight: rigSpecPreflight });
 
   // Phase 4: Package install services
   const packageRepo = new PackageRepository(db);
@@ -411,7 +412,7 @@ export function createTestApp(
   const podInstantiator = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(),
     catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     specSourceTrust: FIXTURE_SPEC_SOURCE_TRUST,
-    db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
+    db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
     tmuxAdapter: tmux,
     startupOrchestrator,
     fsOps: lexicalAgentFs(opts?.podInstantiatorFsOps ?? { readFile: () => "", exists: () => false }),
@@ -420,7 +421,7 @@ export function createTestApp(
   });
 
   const bootstrapOrchestrator = new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
-    db, bootstrapRepo, runtimeVerifier, probeRegistry,
+    db, inventory: inventoryOver(db), bootstrapRepo, runtimeVerifier, probeRegistry,
     installPlanner: externalInstallPlanner, installExecutor: externalInstallExecutor,
     packageInstallService, rigInstantiator, fsOps: {
       readFile: (p: string) => fs.readFileSync(p, "utf-8"),
@@ -490,7 +491,7 @@ export function createTestApp(
     discoveryRepo, sessionReconciler, rigExpansionService,
     rigLifecycleService,
     simulatorLifecycle: opts?.simulatorLifecycle,
-    psProjectionService: new PsProjectionService({ db }),
+    psProjectionService: new PsProjectionService({ db, inventory: inventoryOver(db) }),
     upRouter,
     teardownOrchestrator: new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, sessionRecords, tmuxAdapter: tmux, snapshotCapture, eventBus, simulatorLifecycle: opts?.simulatorLifecycle }),
     podInstantiator,
@@ -535,7 +536,7 @@ export function createTestApp(
     bootstrapOrchestrator, bootstrapRepo,
     discoveryRepo, sessionReconciler, rigExpansionService,
     rigLifecycleService,
-    psProjectionService: new PsProjectionService({ db }),
+    psProjectionService: new PsProjectionService({ db, inventory: inventoryOver(db) }),
     upRouter,
     teardownOrchestrator: new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, sessionRecords, tmuxAdapter: tmux, snapshotCapture, eventBus, simulatorLifecycle: opts?.simulatorLifecycle }),
     podInstantiator, podBundleSourceResolver, db, tmuxAdapter: tmux,

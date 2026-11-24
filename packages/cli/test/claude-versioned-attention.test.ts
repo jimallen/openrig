@@ -18,7 +18,7 @@ import { SeatAttentionReconciler } from "../../daemon/src/domain/seat-attention-
 import { SeatIdentityReconciler } from "../../daemon/src/domain/seat-identity-reconciler.js";
 import { SeatIdentityStore } from "../../daemon/src/domain/seat-identity-store.js";
 import { AgentActivityStore } from "../../daemon/src/domain/agent-activity-store.js";
-import { getNodeInventory } from "../../daemon/src/domain/node-inventory.js";
+
 import { sessionAdminRoutes } from "../../daemon/src/routes/sessions.js";
 import type { TmuxAdapter } from "../../daemon/src/adapters/tmux.js";
 import type { NativeProcessRow } from "../../daemon/src/domain/native-process-lineage.js";
@@ -28,6 +28,7 @@ import { forceStartupStatus } from "../../daemon/test/helpers/force-startup-stat
 import { sessionName as mintSessionName } from "../../daemon/src/domain/session-name.js";
 import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "../../daemon/test/helpers/outbox-ports.js";
+import { inventoryOver } from "../../daemon/test/helpers/seat-inventory.js";
 
 afterEach(() => { vi.restoreAllMocks(); process.exitCode = undefined; });
 
@@ -82,7 +83,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
     });
     await new SeatIdentityReconciler({ db, tmux, host: { hostKind: () => "tmux" }, listProcesses }).reconcileAll();
     expect(new SeatIdentityStore(db).getForNode(node.id)?.verdict).toBe(["valid", "no token", "login required"].includes(mode) ? "verified" : "mismatch");
-    expect(getNodeInventory(db, rig.id)[0]?.lifecycleState).toBe("attention_required");
+    expect(inventoryOver(db).ofRig(rig.id)[0]?.lifecycleState).toBe("attention_required");
     const app = new Hono();
     app.use("*", async (c, next) => { c.set("seatAttentionReconciler" as never, clear as never); c.set("terminalBearerToken" as never, "fixture" as never); await next(); });
     app.route("/api/sessions", sessionAdminRoutes);
@@ -103,7 +104,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
     expect(posted).toEqual([`/api/sessions/${encodeURIComponent(name)}/clear-attention`]);
     const result = JSON.parse(String(output.mock.calls.at(-1)?.[0]));
     expect(result.ok).toBe(mode === "valid");
-    expect(getNodeInventory(db, rig.id)[0]?.lifecycleState).toBe(mode === "valid" ? "running" : "attention_required");
+    expect(inventoryOver(db).ofRig(rig.id)[0]?.lifecycleState).toBe(mode === "valid" ? "running" : "attention_required");
     const reconciled = db.prepare("SELECT payload FROM events WHERE type = 'restore.outcome_reconciled'").all() as { payload: string }[];
     expect(reconciled).toHaveLength(mode === "valid" ? 1 : 0);
     if (mode === "valid") {

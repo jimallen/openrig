@@ -27,6 +27,7 @@ import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-reposi
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 function mockTmux(): TmuxAdapter {
   return {
@@ -161,7 +162,7 @@ describe("rig archive affordance (OPR.0.3.3.19)", () => {
       const active = rigRepo.createRig("active").id;
       const archived = rigRepo.createRig("archived").id;
       rigRepo.archiveRig(archived);
-      const ps = new PsProjectionService({ db });
+      const ps = new PsProjectionService({ db, inventory: inventoryOver(db) });
 
       expect(ps.getEntries().map((e) => e.rigId)).toEqual([active]);
       expect(ps.getEntries({ includeArchived: true }).map((e) => e.rigId).sort()).toEqual([active, archived].sort());
@@ -203,8 +204,8 @@ describe("rig archive affordance (OPR.0.3.3.19)", () => {
         expect(repoB.getRigSummaries({ archivedOnly: true })).toEqual([]);
 
         // Same guarantee at the ps-projection seam (the CLI/UI default read).
-        const psA = new PsProjectionService({ db: dbHostA });
-        const psB = new PsProjectionService({ db: dbHostB });
+        const psA = new PsProjectionService({ db: dbHostA, inventory: inventoryOver(dbHostA) });
+        const psB = new PsProjectionService({ db: dbHostB, inventory: inventoryOver(dbHostB) });
         expect(psA.getEntries().some((e) => e.rigId === a1)).toBe(false);
         expect(psA.getEntries({ archivedOnly: true }).map((e) => e.rigId)).toEqual([a1]);
         expect(psB.getEntries({ archivedOnly: true })).toEqual([]);

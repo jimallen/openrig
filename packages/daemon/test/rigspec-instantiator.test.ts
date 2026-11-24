@@ -26,6 +26,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -83,7 +84,7 @@ describe("RigInstantiator", () => {
     const tmux = opts?.tmux ?? mockTmux();
     const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
     const preflight = new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo, tmuxAdapter: tmux, exec: async () => "" });
-    return new RigInstantiator({ db, rigRepo, sessionRegistry, eventBus, nodeLauncher, preflight });
+    return new RigInstantiator({ db, inventory: inventoryOver(db), rigRepo, sessionRegistry, eventBus, nodeLauncher, preflight });
   }
 
   it("valid spec -> rig created with correct name", async () => {
@@ -261,7 +262,7 @@ describe("RigInstantiator", () => {
     const otherRepo = new RigRepository(otherDb);
     const tmux = mockTmux();
     expect(() => new RigInstantiator({
-      db, rigRepo: otherRepo, sessionRegistry, eventBus,
+      db, inventory: inventoryOver(db), rigRepo: otherRepo, sessionRegistry, eventBus,
       nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
       preflight: new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo, tmuxAdapter: tmux, exec: async () => "" }),
     })).toThrow(/same db handle/);
@@ -274,7 +275,7 @@ describe("RigInstantiator", () => {
     const tmux = mockTmux();
     const otherPreflight = new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo: otherRepo, tmuxAdapter: tmux, exec: async () => "" });
     expect(() => new RigInstantiator({
-      db, rigRepo, sessionRegistry, eventBus,
+      db, inventory: inventoryOver(db), rigRepo, sessionRegistry, eventBus,
       nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
       preflight: otherPreflight,
     })).toThrow(/preflight.*same db handle/);
@@ -547,7 +548,7 @@ describe("RigInstantiator", () => {
     });
 
     const preflight = new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo, tmuxAdapter: tmux, exec: async () => "" });
-    const inst = new RigInstantiator({ db, rigRepo, sessionRegistry, eventBus, nodeLauncher, preflight });
+    const inst = new RigInstantiator({ db, inventory: inventoryOver(db), rigRepo, sessionRegistry, eventBus, nodeLauncher, preflight });
     const result = await inst.instantiate(validSpec());
 
     expect(result.ok).toBe(true);

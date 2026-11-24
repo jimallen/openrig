@@ -6,11 +6,12 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
-import { getNodeInventory } from "../src/domain/node-inventory.js";
+
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 // Exercise the real adapter classifier over a delayed, inert tmux reply.
 // Send deliberately omits the optional delivery guard to test the shared writer too.
@@ -63,13 +64,13 @@ describe.each(["capture", "send"] as const)("%s absence observation", verb => {
         const stored = new SeatIdentityStore(db).getForNode(mintNodeId("n"));
         if (change === "current occupant") {
           expect(stored).toMatchObject({ reason: "session_missing", observedAt: new Date(start + 100).toISOString(), evidence: { registeredPane: "%1" } });
-          expect(getNodeInventory(db, mintRigId("r"))[0]!).toMatchObject({
+          expect(inventoryOver(db).ofRig(mintRigId("r"))[0]!).toMatchObject({
             sessionStatus: "detached", storedSessionStatus: "running",
             startupStatus: "ready", lifecycleState: "detached",
           });
         } else {
           expect(stored).toMatchObject({ verdict: "verified", observedAt: new Date(start + 250).toISOString() });
-          expect(getNodeInventory(db, mintRigId("r"))[0]!.startupStatus).toBe("ready");
+          expect(inventoryOver(db).ofRig(mintRigId("r"))[0]!.startupStatus).toBe("ready");
         }
       } finally { db.close(); }
     },

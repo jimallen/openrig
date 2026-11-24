@@ -14,7 +14,7 @@ import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { TmuxAdapter, type TmuxResult } from "../src/adapters/tmux.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { PsProjectionService } from "../src/domain/ps-projection.js";
-import { getNodeInventory } from "../src/domain/node-inventory.js";
+
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
@@ -22,6 +22,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 interface FakeTmux {
   adapter: TmuxAdapter;
@@ -102,7 +103,7 @@ describe("SeatLifecycleService", () => {
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     tmux = fakeTmux();
     service = new SeatLifecycleService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(),
-      db,
+      db, inventory: inventoryOver(db),
       rigRepo,
       sessionRegistry,
       eventBus,
@@ -251,7 +252,7 @@ describe("SeatLifecycleService", () => {
 
   describe("intentional stop in the rig lifecycle", () => {
     function summary(rigId: string) {
-      return new PsProjectionService({ db }).getEntries().find((entry) => entry.rigId === rigId)!;
+      return new PsProjectionService({ db, inventory: inventoryOver(db) }).getEntries().find((entry) => entry.rigId === rigId)!;
     }
 
     it("keeps a rig running after stopping an on-demand seat, with truthful process counts", async () => {
@@ -264,7 +265,7 @@ describe("SeatLifecycleService", () => {
       expect(summary(stopped.rig.id)).toMatchObject({
         lifecycleState: "running", status: "partial", nodeCount: 2, runningCount: 1,
       });
-      expect(getNodeInventory(db, stopped.rig.id).find((entry) => entry.nodeId === stopped.node.id)).toMatchObject({
+      expect(inventoryOver(db).ofRig(stopped.rig.id).find((entry) => entry.nodeId === stopped.node.id)).toMatchObject({
         sessionStatus: "exited", intentionallyStopped: true,
       });
       expect(lineageSnapshot(db, stopped.node.id)).toEqual(lineage);
@@ -286,7 +287,7 @@ describe("SeatLifecycleService", () => {
       expect(summary(stopped.rig.id)).toMatchObject({
         lifecycleState: "degraded", status: "partial", nodeCount: 2, runningCount: 1,
       });
-      expect(getNodeInventory(db, stopped.rig.id).find((entry) => entry.nodeId === stopped.node.id)).toMatchObject({
+      expect(inventoryOver(db).ofRig(stopped.rig.id).find((entry) => entry.nodeId === stopped.node.id)).toMatchObject({
         sessionStatus: "exited", intentionallyStopped: false,
       });
       expect(sessionRegistry.getBindingForNode(stopped.node.id)).toBeNull();
@@ -333,7 +334,7 @@ describe("SeatLifecycleService", () => {
       forceSessionStatus(sessionRegistry, replacement.id, "running");
       sessionRegistry.markDetached(replacement.id);
       expect(summary(stopped.rig.id).lifecycleState).toBe("degraded");
-      expect(getNodeInventory(db, stopped.rig.id).find((entry) => entry.nodeId === stopped.node.id)?.intentionallyStopped).not.toBe(true);
+      expect(inventoryOver(db).ofRig(stopped.rig.id).find((entry) => entry.nodeId === stopped.node.id)?.intentionallyStopped).not.toBe(true);
     });
 
     it("does not reuse stop intent for an ordinary exit after resuming the same session", async () => {
@@ -345,7 +346,7 @@ describe("SeatLifecycleService", () => {
       forceSessionStatus(sessionRegistry, stopped.session.id, "running");
       forceSessionStatus(sessionRegistry, stopped.session.id, "exited");
       expect(summary(stopped.rig.id).lifecycleState).toBe("degraded");
-      expect(getNodeInventory(db, stopped.rig.id).find((entry) => entry.nodeId === stopped.node.id)?.intentionallyStopped).not.toBe(true);
+      expect(inventoryOver(db).ofRig(stopped.rig.id).find((entry) => entry.nodeId === stopped.node.id)?.intentionallyStopped).not.toBe(true);
     });
 
     it("does not exempt a stopped session after a replacement binding appears", async () => {
@@ -357,7 +358,7 @@ describe("SeatLifecycleService", () => {
       });
 
       expect(summary(stopped.rig.id).lifecycleState).toBe("degraded");
-      expect(getNodeInventory(db, stopped.rig.id).find((entry) => entry.nodeId === stopped.node.id)?.intentionallyStopped).toBe(false);
+      expect(inventoryOver(db).ofRig(stopped.rig.id).find((entry) => entry.nodeId === stopped.node.id)?.intentionallyStopped).toBe(false);
     });
 
     it("does not turn cleaning an already-dead seat into an intentional stop", async () => {
@@ -366,7 +367,7 @@ describe("SeatLifecycleService", () => {
       tmux.setAlive(dead.sessionName, false);
       expect((await service.cleanSeat({ seatRef: dead.sessionName, reason: "clean stale binding" })).ok).toBe(true);
       expect(summary(dead.rig.id).lifecycleState).toBe("degraded");
-      expect(getNodeInventory(db, dead.rig.id).find((entry) => entry.nodeId === dead.node.id)?.intentionallyStopped).not.toBe(true);
+      expect(inventoryOver(db).ofRig(dead.rig.id).find((entry) => entry.nodeId === dead.node.id)?.intentionallyStopped).not.toBe(true);
     });
 
     it("does not persist stop intent when the audited stop transaction fails", async () => {
@@ -375,7 +376,7 @@ describe("SeatLifecycleService", () => {
       vi.spyOn(eventBus, "persistWithinTransaction").mockImplementationOnce(() => { throw new Error("audit unavailable"); });
 
       await expect(service.stopSeat({ seatRef: stopped.sessionName, reason: "pause review" })).rejects.toThrow("audit unavailable");
-      const entry = getNodeInventory(db, stopped.rig.id).find((node) => node.nodeId === stopped.node.id)!;
+      const entry = inventoryOver(db).ofRig(stopped.rig.id).find((node) => node.nodeId === stopped.node.id)!;
       expect(entry.sessionStatus).toBe("running");
       expect(entry.intentionallyStopped).not.toBe(true);
       expect(sessionRegistry.getBindingForNode(stopped.node.id)).not.toBeNull();
@@ -626,7 +627,7 @@ describe("SeatLifecycleService", () => {
       const realTmux = new TmuxAdapter(async () => {
         throw new Error("no server running on /private/tmp/tmux-501/default");
       });
-      const svc = new SeatLifecycleService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: realTmux });
+      const svc = new SeatLifecycleService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRegistry, eventBus, tmuxAdapter: realTmux });
       const seat = seatFixture("s5-rig", "dev.impl");
       return { realTmux, svc, seat };
     }
@@ -661,7 +662,7 @@ describe("SeatLifecycleService", () => {
       // non-terminal rows, so its safety probe must cover every row it will
       // touch — probing only the newest fabricates safety for the others.
       const tmuxLocal = fakeTmux();
-      const svcLocal = new SeatLifecycleService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmuxLocal.adapter });
+      const svcLocal = new SeatLifecycleService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmuxLocal.adapter });
       // The fixture session is the OLDER row and stays LIVE in tmux.
       // (seatFixture marks liveness on the OUTER fake; mirror it on this test's own.)
       const seat = seatFixture("s5-rig", "dev.impl");

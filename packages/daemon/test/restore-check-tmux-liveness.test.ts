@@ -23,6 +23,7 @@ import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 
 type Probe = "present" | "absent" | "throw" | "hang";
@@ -278,7 +279,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     expect(RESTORE_CHECK_PROBE_TIMEOUT_MS).toBeLessThanOrEqual(3000);
     const { adapter } = tmuxWith({ "up@partly": "hang", "down@partly": "absent" });
     build(adapter);
-    const service = createRestoreCheckService(rigRepo, snapshotRepo, new SqliteRigEventLog(rigRepo.db), adapter, { probeTimeoutMs: 50 });
+    const service = createRestoreCheckService(rigRepo, inventoryOver(rigRepo.db), snapshotRepo, new SqliteRigEventLog(rigRepo.db), adapter, { probeTimeoutMs: 50 });
     const started = Date.now();
     const settled = await Promise.race([
       service.checkWithLiveness({ rig: "partly", noQueue: true, noHooks: true }),
@@ -300,7 +301,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     try {
       const { adapter } = tmuxWith({ "up@partly": "hang", "down@partly": "absent" });
       build(adapter);
-      const service = createRestoreCheckService(rigRepo, snapshotRepo, new SqliteRigEventLog(rigRepo.db), adapter);
+      const service = createRestoreCheckService(rigRepo, inventoryOver(rigRepo.db), snapshotRepo, new SqliteRigEventLog(rigRepo.db), adapter);
       let result: Awaited<ReturnType<typeof service.checkWithLiveness>> | undefined;
       const pending = service.checkWithLiveness({ rig: "partly", noQueue: true, noHooks: true }).then((r) => { result = r; });
       await vi.advanceTimersByTimeAsync(1999);
@@ -319,7 +320,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     try {
       const { adapter } = tmuxWith({ "up@partly": "present", "down@partly": "throw" });
       build(adapter);
-      const service = createRestoreCheckService(rigRepo, snapshotRepo, new SqliteRigEventLog(rigRepo.db), adapter);
+      const service = createRestoreCheckService(rigRepo, inventoryOver(rigRepo.db), snapshotRepo, new SqliteRigEventLog(rigRepo.db), adapter);
       await service.checkWithLiveness({ rig: "partly", noQueue: true, noHooks: true });
       expect(vi.getTimerCount()).toBe(0);
     } finally {
@@ -388,7 +389,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     }).classifyRunningSessions(rigId);
     expect({ live: classified.live.length, stale: classified.stale.length, unknown: classified.unknown.length })
       .toEqual({ live: bucket === "live" ? 1 : 0, stale: bucket === "stale" ? 1 : 0, unknown: bucket === "unknown" ? 1 : 0 });
-    const result = await createRestoreCheckService(rigRepo, snapshotRepo, new SqliteRigEventLog(rigRepo.db), realTmux(kind)).checkWithLiveness({ rig: "partly", noQueue: true, noHooks: true });
+    const result = await createRestoreCheckService(rigRepo, inventoryOver(rigRepo.db), snapshotRepo, new SqliteRigEventLog(rigRepo.db), realTmux(kind)).checkWithLiveness({ rig: "partly", noQueue: true, noHooks: true });
     const evidence = result.checks.find((c) => c.check === "seat.up@partly.readiness")!;
     if (liveness === "dead") expect(evidence.evidence).toContain("is absent");
     else if (liveness === "unreadable") expect(evidence.evidence).toContain("tmux liveness unknown");

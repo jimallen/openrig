@@ -307,7 +307,7 @@ function arbitratedHarness(initialPane: string) {
       now: new Date(state.clock),
     } as never)) as never;
     const db = { prepare: () => ({ all: () => [] }) };
-    return attachTerminalActivityAndWork(withA, { db, seatActivity, structuralActivity: structural } as never)[0] as unknown as {
+    return attachTerminalActivityAndWork(withA, { assignedWork: () => new Map(), seatActivity, structuralActivity: structural } as never)[0] as unknown as {
       agentActivity: AgentActivity;
       activityState: { activity: string; display: string; decidedBy: string | null; needsInput: { count: number } } | null;
     };

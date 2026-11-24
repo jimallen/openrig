@@ -7,6 +7,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 function data(): SnapshotData {
   return {
@@ -35,7 +36,7 @@ function node(rigId = "rig-1", running = false): NodeInventoryEntry {
 function deps(overrides: Partial<RestoreCheckDeps> = {}): RestoreCheckDeps {
   return {
     listRigs: () => [{ rigId: mintRigId("rig-1"), name: "test-rig" }],
-    getNodeInventory: () => [node()],
+    seatsOfRig: () => [node()],
     getStartupContext: () => ({ status: "ok", runtime: "terminal", resolvedStartupFiles: [], projectionEntries: [] }),
     hasSnapshot: () => true,
     getRestoreInputs: () => ({ snapshot: { id: "chosen-snapshot", kind: "manual", data: data() }, servicesRecord: services() }),
@@ -126,7 +127,7 @@ describe("restore-check consumes the shared snapshot validation", () => {
     });
     const result = new RestoreCheckService(deps({
       listRigs: () => [{ rigId: mintRigId("rig-1"), name: "broken" }, { rigId: mintRigId("rig-2"), name: "healthy" }],
-      getNodeInventory: (id) => [node(id)], getRestoreInputs,
+      seatsOfRig: (id) => [node(id)], getRestoreInputs,
     })).check({ noQueue: true, noHooks: true });
     expect(getRestoreInputs).toHaveBeenCalledTimes(2);
     expect(result.verdict).toBe("not_restorable");
@@ -139,7 +140,7 @@ describe("restore-check consumes the shared snapshot validation", () => {
 
   it("skips added reads only for all-ready recovery polls, never an explicit check", () => {
     const getRestoreInputs = vi.fn(deps().getRestoreInputs);
-    const service = new RestoreCheckService(deps({ getRestoreInputs, getNodeInventory: () => [node("rig-1", true)] }));
+    const service = new RestoreCheckService(deps({ getRestoreInputs, seatsOfRig: () => [node("rig-1", true)] }));
     expect(service.check({ recoveryOnly: true }).recovery.status).toBe("not_needed");
     expect(getRestoreInputs).not.toHaveBeenCalled();
     service.check({});
@@ -149,7 +150,7 @@ describe("restore-check consumes the shared snapshot validation", () => {
   it("validates mixed and empty rigs even in recovery-only mode", () => {
     for (const nodes of [[], [node("rig-1", true), node("rig-1", false)]]) {
       const getRestoreInputs = vi.fn(deps().getRestoreInputs);
-      new RestoreCheckService(deps({ getRestoreInputs, getNodeInventory: () => nodes })).check({ recoveryOnly: true });
+      new RestoreCheckService(deps({ getRestoreInputs, seatsOfRig: () => nodes })).check({ recoveryOnly: true });
       expect(getRestoreInputs).toHaveBeenCalledTimes(1);
     }
   });

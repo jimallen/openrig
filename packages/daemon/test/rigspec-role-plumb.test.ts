@@ -2,10 +2,11 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
-import { getNodeInventory } from "../src/domain/node-inventory.js";
+
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import type { RigSpec } from "../src/domain/types.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 // OPR.0.4.6.FAC1 commit 1 — the role dimension exists end-to-end
 // (AC-4 substrate; BR-4; P2-1 sibling-layer sweep).
@@ -130,7 +131,7 @@ describe("FAC-1 C1: role plumb across ALL THREE node-creation paths (P2-1)", () 
     expect(nodeRole("dev.impl")).toBe("driver");
     expect(nodeRole("dev.helper")).toBeNull();
 
-    const entries = getNodeInventory(db, outcome.result.rigId);
+    const entries = inventoryOver(db).ofRig(outcome.result.rigId);
     const impl = entries.find((e) => e.logicalId === "dev.impl");
     const helper = entries.find((e) => e.logicalId === "dev.helper");
     expect(impl?.role).toBe("driver");
@@ -153,7 +154,7 @@ describe("FAC-1 C1: role plumb across ALL THREE node-creation paths (P2-1)", () 
     });
     expect(expanded.ok).toBe(true);
     expect(nodeRole("qa.reviewer")).toBe("qa");
-    const entry = getNodeInventory(db, rig.id).find((e) => e.logicalId === "qa.reviewer");
+    const entry = inventoryOver(db).ofRig(rig.id).find((e) => e.logicalId === "qa.reviewer");
     expect(entry?.role).toBe("qa");
   });
 
@@ -182,7 +183,7 @@ describe("FAC-1 C1: role plumb across ALL THREE node-creation paths (P2-1)", () 
     expect(roleLess.ok).toBe(true);
     expect(nodeRole("dev.floater")).toBeNull();
 
-    const entries = getNodeInventory(db, rigId);
+    const entries = inventoryOver(db).ofRig(rigId);
     expect(entries.find((e) => e.logicalId === "dev.driver2")?.role).toBe("driver");
     expect(entries.find((e) => e.logicalId === "dev.floater")?.role).toBeNull();
   });
@@ -213,7 +214,7 @@ describe("FAC-1 C1: role plumb across ALL THREE node-creation paths (P2-1)", () 
     expect(nodeRole("dev.planner1")).toBe("planner");
     expect(nodeRole("dev.helper")).toBeNull();
     if (outcome.ok) {
-      const entries = getNodeInventory(db, outcome.result.rigId);
+      const entries = inventoryOver(db).ofRig(outcome.result.rigId);
       expect(entries.find((e) => e.logicalId === "dev.planner1")?.role).toBe("planner");
     }
   });

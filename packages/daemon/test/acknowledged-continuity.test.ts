@@ -8,7 +8,7 @@ import { EventBus } from '../src/domain/event-bus.js';
 import { AgentActivityStore } from '../src/domain/agent-activity-store.js';
 import { SeatAttentionReconciler } from '../src/domain/seat-attention-reconciler.js';
 import { SeatIdentityStore } from '../src/domain/seat-identity-store.js';
-import { getNodeInventory, getNodeInventoryForRigs } from '../src/domain/node-inventory.js';
+
 import { sessionAdminRoutes } from '../src/routes/sessions.js';
 import { SeatStatusService } from '../src/domain/seat-status-service.js';
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -18,6 +18,7 @@ import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: string | null = null) {
@@ -43,7 +44,7 @@ function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: str
   app.use('*',async(c,next)=>{c.set('seatAttentionReconciler' as never,clear as never);c.set('terminalBearerToken' as never,null as never);await next();});
   app.route('/api/sessions',sessionAdminRoutes);
   const inventory=()=>{
-    const i=getNodeInventory(db,rig.id)[0]!;
+    const i=inventoryOver(db).ofRig(rig.id)[0]!;
     return {startupStatus:i.startupStatus,sessionStatus:i.sessionStatus,restoreOutcome:i.restoreOutcome,continuityOutcome:i.continuityOutcome,lifecycleState:i.lifecycleState,occupantLifecycle:i.occupantLifecycle};
   };
   const post=async(reason?:string)=>{
@@ -105,8 +106,8 @@ describe('restore proof binding in the inventory batch', () => {
     f.bus.emit({type:'restore.outcome_reconciled',rigId:f.rig.id,nodeId:f.node.id,attemptId,from:'attention_required',to:'operator_recovered',evidence:proof,...overrides} as never);
   }
   function both(f: ReturnType<typeof fixture>) {
-    const local = getNodeInventory(f.db, f.rig.id)[0]!;
-    const fleet = getNodeInventoryForRigs(f.db,new Set([f.rig.id])).get(f.rig.id)![0]!;
+    const local = inventoryOver(f.db).ofRig(f.rig.id)[0]!;
+    const fleet = inventoryOver(f.db).ofRigs(new Set([f.rig.id])).get(f.rig.id)![0]!;
     expect(fleet).toEqual(local);
     return local;
   }
@@ -115,7 +116,7 @@ describe('restore proof binding in the inventory batch', () => {
     f.db.prepare("UPDATE sessions SET startup_status='ready'").run();
     reconcile(f,receipt(f));
     expect(both(f)).toMatchObject({restoreOutcome:'operator_recovered',continuityOutcome:'resumed',lifecycleState:'running'});
-    const status=new SeatStatusService({ eventLog: new SqliteRigEventLog(f.repo.db),rigRepo:f.repo}).getStatus(f.name);
+    const status=new SeatStatusService({ eventLog: new SqliteRigEventLog(f.repo.db),rigRepo:f.repo, inventory: inventoryOver(f.repo.db)}).getStatus(f.name);
     expect(status).toMatchObject({ok:true,status:{continuity_outcome:'resumed',restore_outcome:'operator_recovered'}});
   });
   it.each([
@@ -150,7 +151,7 @@ describe('restore proof binding in the inventory batch', () => {
     reconcile(f,id);
     reconcile(f,0,{evidence:{source:'operator_attestation',runtimeCwdVerified:false}});
     expect(both(f).continuityOutcome).toBeNull();
-    expect(new SeatStatusService({ eventLog: new SqliteRigEventLog(f.repo.db),rigRepo:f.repo}).getStatus(f.name)).toMatchObject({ok:true,status:{session_status:'running',continuity_outcome:null}});
+    expect(new SeatStatusService({ eventLog: new SqliteRigEventLog(f.repo.db),rigRepo:f.repo, inventory: inventoryOver(f.repo.db)}).getStatus(f.name)).toMatchObject({ok:true,status:{session_status:'running',continuity_outcome:null}});
   });
   it('keeps newer failures and newer reconciliations ordered per node', () => {
     const f=fixture('subset');

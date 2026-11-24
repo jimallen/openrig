@@ -21,12 +21,13 @@ import { psRoutes } from "../../src/routes/ps.js";
 import { rigsRoutes } from "../../src/routes/rigs.js";
 import { createMigratedDb, seedHostShaped } from "../helpers/seed-host-shaped.js";
 import { SqliteRigEventLog } from "../../src/adapters/sqlite-rig-event-log.js";
+import { inventoryOver } from "../helpers/seat-inventory.js";
 
 export function buildStallApp(db: Database.Database): Hono {
   const repo = new RigRepository(db);
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const agentActivity = new AgentActivityStore({ db, eventBus });
-  const psService = new PsProjectionService({ db, agentActivity }); // agentActivity REQUIRED; seatActivity ABSENT
+  const psService = new PsProjectionService({ db, inventory: inventoryOver(db), agentActivity }); // agentActivity REQUIRED; seatActivity ABSENT
 
   const app = new Hono();
   app.use("*", async (c, next) => {

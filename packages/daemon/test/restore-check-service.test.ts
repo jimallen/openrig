@@ -3,7 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
-import { getNodeInventory } from "../src/domain/node-inventory.js";
+
 import { relayEventNames } from "../src/domain/claude-activity-hooks.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import {
@@ -15,6 +15,7 @@ import {
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const RELAY_PATH = "/custom-instance/state/claude-activity-hooks/activity-relay.cjs";
 
@@ -101,7 +102,7 @@ function mockDeps(overrides?: Partial<RestoreCheckDeps & {
   return {
     stateDir: "/custom-instance",
     listRigs: () => [{ rigId: mintRigId("rig-1"), name: "test-rig" }],
-    getNodeInventory: () => [
+    seatsOfRig: () => [
       {
         nodeId: "node-1",
         rigId: "rig-1", rigName: "test-rig", logicalId: "dev.impl",
@@ -146,7 +147,7 @@ describe("RestoreCheckService", () => {
         evidence: { registeredPane: "%1", observedPid: 123, observedCommand: "node", matchedLayer: null },
         sessionName: "dev-impl@test-rig", observedAt: "2026-07-02T12:00:00.000Z",
       });
-      const service = new RestoreCheckService(mockDeps({ getNodeInventory: rigId => getNodeInventory(db, rigId) }));
+      const service = new RestoreCheckService(mockDeps({ seatsOfRig: rigId => inventoryOver(db).ofRig(rigId) }));
       const result = service.check({ noQueue: true, noHooks: true }) as any;
       const check = result.checks.find((entry: { check: string }) => entry.check === "seat.dev-impl@test-rig.readiness");
       expect(check.status).toBe("red");
@@ -173,7 +174,7 @@ describe("RestoreCheckService", () => {
         sessionName: "dev-impl@test-rig", observedAt: "2026-07-02T12:00:00.000Z",
       },
     });
-    const result = new RestoreCheckService(mockDeps({ getNodeInventory: () => [node] }))
+    const result = new RestoreCheckService(mockDeps({ seatsOfRig: () => [node] }))
       .check({ noQueue: true, noHooks: true }) as any;
     const check = result.checks.find((entry: { check: string }) => entry.check === "seat.dev-impl@test-rig.readiness");
     expect(check.status).toBe("red");
@@ -210,7 +211,7 @@ describe("RestoreCheckService", () => {
   it("checkWithLiveness: a rejecting liveness provider is read as unreadable, never thrown to the caller", async () => {
     const probed: string[] = [];
     const service = new RestoreCheckService(mockDeps({
-      getNodeInventory: () => [claudeNode({ sessionStatus: "exited", startupStatus: "ready" })],
+      seatsOfRig: () => [claudeNode({ sessionStatus: "exited", startupStatus: "ready" })],
       probeSeatLiveness: async (name: string) => { probed.push(name); throw new Error("provider exploded (injected)"); },
     }));
     const result = await service.checkWithLiveness({ noQueue: true, noHooks: true });
@@ -293,7 +294,7 @@ describe("RestoreCheckService", () => {
 
   it("getNodeInventory probe error produces verdict unknown", () => {
     const service = new RestoreCheckService(mockDeps({
-      getNodeInventory: () => { throw new Error("query timeout"); },
+      seatsOfRig: () => { throw new Error("query timeout"); },
     }));
     const result = service.check({});
     expect(result.verdict).toBe("unknown");
@@ -934,7 +935,7 @@ describe("RestoreCheckService", () => {
 
   it("terminal/infra node transcript check is exempt without creating a caveat", () => {
     const service = new RestoreCheckService(mockDeps({
-      getNodeInventory: () => [{
+      seatsOfRig: () => [{
         nodeId: "node-1",
         rigId: "rig-1", rigName: "test-rig", logicalId: "infra.board",
         podId: "infra", podNamespace: "infra",
@@ -993,7 +994,7 @@ describe("RestoreCheckService", () => {
       { type: "command", command: `node '${relayPath}'` },
     ] }]])) });
     const service = new RestoreCheckService(mockDeps({
-      getNodeInventory: () => [claudeNode({ cwd })],
+      seatsOfRig: () => [claudeNode({ cwd })],
       getStartupContext: () => startupContextProbe({ projectionEntries: [{
         absolutePath: "/source/openrig-core", effectiveId: "shared:openrig-core",
         category: "runtime_resource", resourceType: "claude_activity_hooks",
@@ -1014,7 +1015,7 @@ describe("RestoreCheckService", () => {
     const settingsPath = path.join(cwd, ".claude", "settings.local.json");
     const relayPath = RELAY_PATH;
     const service = new RestoreCheckService(mockDeps({
-      getNodeInventory: () => [claudeNode({ cwd })],
+      seatsOfRig: () => [claudeNode({ cwd })],
       getStartupContext: () => startupContextProbe({ projectionEntries: [{
         absolutePath: "/source/openrig-core", category: "runtime_resource", resourceType: "claude_activity_hooks",
       }] }),
@@ -1041,7 +1042,7 @@ describe("RestoreCheckService", () => {
     const settingsPath = path.join(cwd, ".claude", "settings.local.json");
     const relayPath = RELAY_PATH;
     const service = new RestoreCheckService(mockDeps({
-      getNodeInventory: () => [claudeNode({ cwd })],
+      seatsOfRig: () => [claudeNode({ cwd })],
       getStartupContext: () => startupContextProbe({ projectionEntries: [{
         absolutePath: "/source/openrig-core", effectiveId: "shared:openrig-core",
         category: "runtime_resource", resourceType: "claude_activity_hooks",
@@ -1063,7 +1064,7 @@ describe("RestoreCheckService", () => {
     const settingsPath = path.join(cwd, ".claude", "settings.local.json");
     const relayPath = RELAY_PATH;
     const service = new RestoreCheckService(mockDeps({
-      getNodeInventory: () => [claudeNode({ cwd })],
+      seatsOfRig: () => [claudeNode({ cwd })],
       getStartupContext: () => startupContextProbe({ projectionEntries: [{
         absolutePath: "/source/openrig-core", effectiveId: "shared:openrig-core",
         category: "runtime_resource", resourceType: "claude_activity_hooks",
@@ -1096,7 +1097,7 @@ describe("RestoreCheckService", () => {
       absolutePath: "/source/openrig-core", effectiveId: "shared:openrig-core", category: "runtime_resource", resourceType: "claude_activity_hooks",
     }] };
     const service = new RestoreCheckService(mockDeps({
-      getNodeInventory: () => [claudeNode({ cwd })],
+      seatsOfRig: () => [claudeNode({ cwd })],
       getStartupContext: () => probe,
       getClaudeActivityHookEvents: () => shipped,
       exists: (candidate) => candidate === settingsPath || candidate === RELAY_PATH || candidate.endsWith("host-infra.json"),
@@ -1116,7 +1117,7 @@ describe("RestoreCheckService", () => {
     const settingsPath = path.join(cwd, ".claude", "settings.local.json");
     const legacy = path.join(cwd, ".openrig", "hooks", "scripts", "activity-relay.cjs");
     const service = new RestoreCheckService(mockDeps({
-      getNodeInventory: () => [claudeNode({ cwd })],
+      seatsOfRig: () => [claudeNode({ cwd })],
       getStartupContext: () => startupContextProbe({ projectionEntries: [{
         absolutePath: "/source/openrig-core", category: "runtime_resource", resourceType: "claude_activity_hooks",
       }] }),
@@ -1139,7 +1140,7 @@ describe("RestoreCheckService", () => {
 
   it("Codex and infrastructure hook checks are green not-applicable without hook repair steps", () => {
     const service = new RestoreCheckService(mockDeps({
-      getNodeInventory: () => [
+      seatsOfRig: () => [
         {
           nodeId: "node-1",
           rigId: "rig-1", rigName: "test-rig", logicalId: "dev.qa",
@@ -1269,7 +1270,7 @@ describe("RestoreCheckService", () => {
 
   it("stopped snapshot-backed rig produces actionable recovery command", () => {
     const service = new RestoreCheckService(mockDeps({
-      getNodeInventory: () => [claudeNode({
+      seatsOfRig: () => [claudeNode({
         canonicalSessionName: mintSessionName("dev-impl@test-rig"),
         sessionStatus: "stopped",
         startupStatus: "failed",
@@ -1309,7 +1310,7 @@ describe("RestoreCheckService", () => {
   ])("a rig that %s is restored by its id in the advised command", (_label, rigs) => {
     const service = new RestoreCheckService(mockDeps({
       listRigs: () => rigs,
-      getNodeInventory: (rigId: string) => rigId !== "rig-1" ? [] : [claudeNode({
+      seatsOfRig: (rigId: string) => rigId !== "rig-1" ? [] : [claudeNode({
         canonicalSessionName: mintSessionName("dev-impl@test-rig"),
         sessionStatus: "stopped",
         startupStatus: "failed",
@@ -1336,7 +1337,7 @@ describe("RestoreCheckService", () => {
         findRigById: (id) => id === "test-rig" ? { rig: rig("test-rig", "other"), archived: true } : id === "rig-1" ? { rig: rig("rig-1", "test-rig"), archived: false } : null,
         findUnarchivedRigsByName: (name) => name === "test-rig" ? [rig("rig-1", "test-rig")] : [],
       },
-      getNodeInventory: (rigId: string) => rigId !== "rig-1" ? [] : [claudeNode({
+      seatsOfRig: (rigId: string) => rigId !== "rig-1" ? [] : [claudeNode({
         canonicalSessionName: mintSessionName("dev-impl@test-rig"),
         sessionStatus: "stopped",
         startupStatus: "failed",
@@ -1356,7 +1357,7 @@ describe("RestoreCheckService", () => {
 
   it("missing canonical session identity with latest snapshot is blocked, not actionable", () => {
     const service = new RestoreCheckService(mockDeps({
-      getNodeInventory: () => [claudeNode({
+      seatsOfRig: () => [claudeNode({
         canonicalSessionName: null,
         sessionStatus: "stopped",
         startupStatus: "failed",
@@ -1406,7 +1407,7 @@ describe("RestoreCheckService", () => {
 
   it("non-ready snapshot-backed node with missing startup context is blocked, not actionable", () => {
     const service = new RestoreCheckService(mockDeps({
-      getNodeInventory: () => [claudeNode({
+      seatsOfRig: () => [claudeNode({
         nodeId: "node-1" as never,
         sessionStatus: "stopped",
         startupStatus: "failed",
@@ -1465,7 +1466,7 @@ describe("RestoreCheckService", () => {
   it("non-ready node with missing required startup file is a red restore-input blocker", () => {
     const requiredPath = path.join(os.tmpdir(), "restore-check-startup-required-missing.md");
     const service = new RestoreCheckService(mockDeps({
-      getNodeInventory: () => [claudeNode({
+      seatsOfRig: () => [claudeNode({
         sessionStatus: "stopped",
         startupStatus: "failed",
         latestError: "seat crashed",
@@ -1509,7 +1510,7 @@ describe("RestoreCheckService", () => {
 
     it("old install removed, current present: green, and evidence names only the running paths", () => {
       const service = new RestoreCheckService(mockDeps({
-        getNodeInventory: () => [stoppedNode()],
+        seatsOfRig: () => [stoppedNode()],
         getStartupContext: () => startupContextProbe({ resolvedStartupFiles: files, projectionEntries: entries }) as never,
         getLatestSnapshot: () => ({ id: "snap-261", kind: "auto-pre-down" }),
         exists: (p) => !p.startsWith("/old-openrig"),
@@ -1524,7 +1525,7 @@ describe("RestoreCheckService", () => {
     it("current built-in genuinely missing on a non-ready seat: still red, reporting the running path", () => {
       const runningCulture = path.join(RUN_ASSETS, "guidance", "CULTURE-default.md");
       const service = new RestoreCheckService(mockDeps({
-        getNodeInventory: () => [stoppedNode()],
+        seatsOfRig: () => [stoppedNode()],
         getStartupContext: () => startupContextProbe({ resolvedStartupFiles: files }) as never,
         getLatestSnapshot: () => ({ id: "snap-261", kind: "auto-pre-down" }),
         exists: (p) => !p.startsWith("/old-openrig") && p !== runningCulture,
@@ -1540,7 +1541,7 @@ describe("RestoreCheckService", () => {
       const culture = [{ path: "culture/CULTURE.md", absolutePath: `${OLD}/specs/rigs/launch/kernel/culture/CULTURE.md`, ownerRoot: `${OLD}/specs/rigs/launch/kernel`, required: true }];
       const runningCulture = path.join(RUN_SPECS, "rigs", "launch", "kernel", "culture", "CULTURE.md");
       const check = (exists: (p: string) => boolean) => (new RestoreCheckService(mockDeps({
-        getNodeInventory: () => [stoppedNode()],
+        seatsOfRig: () => [stoppedNode()],
         getStartupContext: () => startupContextProbe({ resolvedStartupFiles: culture }) as never,
         getLatestSnapshot: () => ({ id: "snap-261", kind: "auto-pre-down" }),
         exists,
@@ -1567,7 +1568,7 @@ describe("RestoreCheckService", () => {
     it("a missing custom file with a built-in basename is reported as stored, still red on a non-ready seat", () => {
       const custom = [{ path: "CULTURE-default.md", absolutePath: "/user-rig/CULTURE-default.md", ownerRoot: "/user-rig", required: true }];
       const service = new RestoreCheckService(mockDeps({
-        getNodeInventory: () => [stoppedNode()],
+        seatsOfRig: () => [stoppedNode()],
         getStartupContext: () => startupContextProbe({ resolvedStartupFiles: custom }) as never,
         getLatestSnapshot: () => ({ id: "snap-261", kind: "auto-pre-down" }),
         exists: (p) => p !== "/user-rig/CULTURE-default.md",
@@ -1640,7 +1641,7 @@ describe("RestoreCheckService", () => {
   it("stopped rig without a usable snapshot is unknown because auto-rehydrate is not inspected", () => {
     const service = new RestoreCheckService(mockDeps({
       hasSnapshot: () => false,
-      getNodeInventory: () => [claudeNode({
+      seatsOfRig: () => [claudeNode({
         canonicalSessionName: mintSessionName("dev-impl@test-rig"),
         sessionStatus: "stopped",
         startupStatus: "failed",
@@ -1673,7 +1674,7 @@ describe("RestoreCheckService", () => {
 
   it("stopped infrastructure node is represented in readiness and prevents ready", () => {
     const service = new RestoreCheckService(mockDeps({
-      getNodeInventory: () => [{
+      seatsOfRig: () => [{
         rigId: "rig-1", rigName: "test-rig", logicalId: "infra.board",
         podId: "infra", podNamespace: "infra",
         canonicalSessionName: "infra-board@test-rig",
@@ -1699,7 +1700,7 @@ describe("RestoreCheckService", () => {
 
   it("running infrastructure node counts ready while transcript-exempt", () => {
     const service = new RestoreCheckService(mockDeps({
-      getNodeInventory: () => [{
+      seatsOfRig: () => [{
         nodeId: "node-1",
         rigId: "rig-1", rigName: "test-rig", logicalId: "infra.board",
         podId: "infra", podNamespace: "infra",
@@ -1726,7 +1727,7 @@ describe("RestoreCheckService", () => {
 
   it("missing canonical session identity blocks ready", () => {
     const service = new RestoreCheckService(mockDeps({
-      getNodeInventory: () => [{
+      seatsOfRig: () => [{
         rigId: "rig-1", rigName: "test-rig", logicalId: "dev.impl",
         podId: "dev", podNamespace: "dev",
         canonicalSessionName: null,
@@ -1962,7 +1963,7 @@ describe("RestoreCheckService", () => {
     // getNodeInventory throw has remediation "Check daemon status" with no
     // explicit remediationSafe — conservative default must produce safe:false
     const service = new RestoreCheckService(mockDeps({
-      getNodeInventory: () => { throw new Error("query timeout"); },
+      seatsOfRig: () => { throw new Error("query timeout"); },
     }));
     const result = service.check({});
 
@@ -1977,7 +1978,7 @@ describe("RestoreCheckService", () => {
 
   it("new readiness repair steps preserve blocking severity versus execution safety", () => {
     const service = new RestoreCheckService(mockDeps({
-      getNodeInventory: () => [{
+      seatsOfRig: () => [{
         rigId: "rig-1", rigName: "test-rig", logicalId: "dev.impl",
         podId: "dev", podNamespace: "dev",
         canonicalSessionName: "dev-impl@test-rig",

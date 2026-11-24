@@ -8,6 +8,7 @@ import type Database from "better-sqlite3";
 import type { NodeInventoryEntry } from "../src/domain/types.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 // OPR.0.5.5.19 A8 — consumers render FROM the taxonomy: the enrichment serves the
 // arbitrated state with display pre-derived through the ONE bridge; ps/TUI consume the
@@ -53,7 +54,7 @@ describe("S19 A8 — the enrichment serves the arbitrated taxonomy state", () =>
       seatNodeId: mintNodeId(SEAT), sessionName: SESSION, rung: "needs-input-chrome", sourceId: "tmux:chrome",
       seq: 2, observedAt: new Date(clock.now).toISOString(), needsInput: { count: 1, reason: "permission prompt" },
     });
-    const [enriched] = attachTerminalActivityAndWork([entryFor(SESSION)], { db: fakeDb(), seatActivity: svc });
+    const [enriched] = attachTerminalActivityAndWork([entryFor(SESSION)], { assignedWork: () => inventoryOver(fakeDb()).assignedWorkBySession(), seatActivity: svc });
     const tax = enriched!.activityState!;
     expect(tax.activity).toBe("working");
     expect(tax.display).toBe("needs-input"); // the ONE bridge: count>0 renders needs-input
@@ -66,12 +67,12 @@ describe("S19 A8 — the enrichment serves the arbitrated taxonomy state", () =>
       tmux: { readPaneLastActivity: async () => null },
       defaultWindowSeconds: 3,
     });
-    const [enriched] = attachTerminalActivityAndWork([entryFor(SESSION)], { db: fakeDb(), seatActivity: svc });
+    const [enriched] = attachTerminalActivityAndWork([entryFor(SESSION)], { assignedWork: () => inventoryOver(fakeDb()).assignedWorkBySession(), seatActivity: svc });
     expect(enriched!.activityState).toBeNull();
   });
 
   it("no service at all → activityState stays undefined (the pre-taxonomy enrichment shape survives — no flag day)", () => {
-    const [enriched] = attachTerminalActivityAndWork([entryFor(SESSION)], { db: fakeDb() });
+    const [enriched] = attachTerminalActivityAndWork([entryFor(SESSION)], { assignedWork: () => inventoryOver(fakeDb()).assignedWorkBySession() });
     expect(enriched!.activityState).toBeUndefined();
     expect(enriched!.terminalActive).toBeUndefined(); // the legacy fields behave exactly as before
   });

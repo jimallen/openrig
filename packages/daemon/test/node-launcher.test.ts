@@ -6,7 +6,7 @@ import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import type Database from "better-sqlite3";
-import { getNodeInventory } from "../src/domain/node-inventory.js";
+
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { coreSchema } from "../src/db/migrations/001_core_schema.js";
@@ -31,6 +31,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -126,7 +127,7 @@ describe("NodeLauncher", () => {
       vi.setSystemTime(Date.now() + 60_000);
       const result = await createLauncher().launchNode(rig.id, mintLogicalId("dev1-impl"));
       expect(result.ok).toBe(true);
-      expect(getNodeInventory(db, rig.id)[0]).toMatchObject({
+      expect(inventoryOver(db).ofRig(rig.id)[0]).toMatchObject({
         startupStatus: "attention_required", identityVerdict: { verdict: "pane_missing", reason: "pane_pid_gone" },
       });
     } finally { vi.useRealTimers(); }

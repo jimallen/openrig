@@ -13,7 +13,7 @@ import { tmuxStub } from "./helpers/tmux-stub.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { getNodeInventory } from "../src/domain/node-inventory.js";
+
 import { StartupOrchestrator, type StartupInput } from "../src/domain/startup-orchestrator.js";
 import type { HarnessLaunchResult, NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { NativeProcessRow } from "../src/domain/native-process-lineage.js";
@@ -23,6 +23,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const T0 = "Wed Oct 28 08:00:00 2026";
 const PANE: NativeProcessRow[] = [
@@ -151,7 +152,7 @@ describe("workspaces-mo3k: a launch that is not a fork rewrites the node's conti
     const fails = adapter(() => ({ ok: false, error: "fixture: launch failed" }));
     expect((await f.orchestrator.startNode(f.input({ adapter: fails, resumeToken: OWN }))).ok).toBe(false);
     expect(f.continuity()).toBeNull();
-    expect(getNodeInventory(db, f.rig.id).find((n) => n.nodeId === f.node.id)?.continuityOutcome).not.toBe("forked");
+    expect(inventoryOver(db).ofRig(f.rig.id).find((n) => n.nodeId === f.node.id)?.continuityOutcome).not.toBe("forked");
   });
 
   it("a fork launch on a seat that already reads 'forked' keeps it", async () => {

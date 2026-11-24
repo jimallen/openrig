@@ -8,6 +8,7 @@ import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import { psRoutes } from "../../daemon/src/routes/ps.js";
 import { PsProjectionService } from "../../daemon/src/domain/ps-projection.js";
 import { createFullTestDb } from "../../daemon/test/helpers/test-app.js";
+import { inventoryOver } from "../../daemon/test/helpers/seat-inventory.js";
 
 let close: (() => Promise<void>) | undefined;
 afterEach(async () => { await close?.(); close = undefined; vi.restoreAllMocks(); });
@@ -21,7 +22,7 @@ async function fixture() {
   db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('archived-n', 'archived', 'builder')").run();
   db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('archived-s', 'archived-n', 'archived-builder', 'running')").run();
   const app = new Hono();
-  app.use("*", async (c, next) => { c.set("psProjectionService" as never, new PsProjectionService({ db }) as never); await next(); });
+  app.use("*", async (c, next) => { c.set("psProjectionService" as never, new PsProjectionService({ db, inventory: inventoryOver(db) }) as never); await next(); });
   app.route("/api/ps", psRoutes);
   const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" });
   await new Promise<void>((resolve) => server.on("listening", resolve));

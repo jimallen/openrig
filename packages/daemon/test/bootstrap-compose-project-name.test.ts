@@ -8,6 +8,7 @@ import { ComposeServicesAdapter } from "../src/adapters/compose-services-adapter
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { createNodePreflightExec } from "../src/adapters/node-preflight-exec.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 
 type PrelaunchHook = (rigId: string, replacedRigIds?: readonly string[]) => Promise<{ ok: boolean; code?: string; message?: string }>;
 type ServiceHookAccess = {
@@ -30,7 +31,7 @@ describe("bootstrap Compose project identity", () => {
       const serviceOrchestrator = new ServiceOrchestrator({ rigRepo, composeAdapter: adapter });
       const dbHandle = { db };
       const orchestrator = new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
-        db, rigRepo, serviceOrchestrator, bootstrapRepo: dbHandle,
+        db, inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: dbHandle,
         runtimeVerifier: dbHandle, installExecutor: dbHandle, packageInstallService: dbHandle,
       } as ConstructorParameters<typeof BootstrapOrchestrator>[0]);
       const store = (id: string, projectName: string) => rigRepo.setServicesRecord(mintRigId(id), {
@@ -135,7 +136,7 @@ edges: []
       // Other stages only participate in constructor DB-handle checks here.
       const dbHandle = { db };
       const orchestrator = new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
-        db, rigRepo, serviceOrchestrator, bootstrapRepo: dbHandle,
+        db, inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: dbHandle,
         runtimeVerifier: dbHandle, installExecutor: dbHandle, packageInstallService: dbHandle,
       } as
         ConstructorParameters<typeof BootstrapOrchestrator>[0]);
