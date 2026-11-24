@@ -7,6 +7,7 @@
 // A refusal is a returned value (code, message, details), never an exception thrown from the adapter; the contract throws it as
 // MissionControlWriteContractError, with the same codes, texts and details the contract used before the move.
 
+import type { Instant } from "../time-values.js";
 import { isTerminalState, type QueueItem, type QueueRepository } from "../queue-repository.js";
 import { isHumanSeatSession } from "../human-route-enforcer.js";
 import type { QitemId } from "../qitem-id.js";
@@ -113,7 +114,7 @@ export function decideClosure(facts: {
   source: QueueItem | null;
   /** Read after the refusals, as the contract read the clock after them. */
   /** The time the adapter read, once, inside its transaction: a value among the facts. A decision calls nothing. */
-  evaluatedAt: string;
+  evaluatedAt: Instant;
 }): MissionControlDecision<ClosurePlan & { evaluatedAt: string }> {
   const { input } = facts;
   const found = mutableSource(facts.source, input.qitemId);
@@ -185,7 +186,7 @@ export function decideAnnotation(facts: {
   input: MissionControlActionInput;
   source: QueueItem | null;
   /** The time the adapter read, once, inside its transaction: a value among the facts. A decision calls nothing. */
-  evaluatedAt: string;
+  evaluatedAt: Instant;
 }): MissionControlDecision<AnnotationPlan & { evaluatedAt: string }> {
   const { input } = facts;
   if (!input.annotation) return refuse("annotation_required", `verb=annotate requires annotation`, { verb: input.verb });
@@ -217,7 +218,7 @@ export function decideResolution(facts: {
   input: MissionControlActionInput;
   source: QueueItem | null;
   /** The time the adapter read, once, inside its transaction: a value among the facts. A decision calls nothing. */
-  evaluatedAt: string;
+  evaluatedAt: Instant;
 }): MissionControlDecision<ResolutionPlan & { evaluatedAt: string; decision: string; source: QueueItem }> {
   const { input } = facts;
   const decision = input.decision?.trim();

@@ -3,6 +3,7 @@
 // plan atomically on its own connection. Rows: the decisions' refusals and plans; atomicity in both directions (a failure after the queue write
 // leaves no audit row, and a failure after the audit row leaves no queue change), for each of the three plan kinds; the same-connection guard
 // at the adapter; and the domain's two files import no database.
+import { parseInstant, type Instant } from "../src/domain/time-values.js";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -119,7 +120,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
     return item;
   }
   const count = (table: string): number => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
-  const evaluatedAt = () => "2026-11-23T12:00:00.000Z";
+  const evaluatedAt = (): Instant => parseInstant("2026-11-23T12:00:00.000Z");
 
   describe("the decisions, over facts alone (no database)", () => {
     it("closure refusals: the qitem is missing, terminal, or a route/handoff names no destination, in the contract's order and words", async () => {
@@ -132,10 +133,10 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
       expect(handoff).toEqual({ ok: false, refusal: { code: "destination_required", message: "verb=handoff requires destinationSession", details: { verb: "handoff" } } });
     });
 
-    it("each closing verb maps to its closure, and a refusal needs no time at all", async () => {
+    it("each closing verb maps to its closure, and a refusal needs no time", async () => {
       const item = await pending();
       const base = { qitemId: item.qitemId, actorSession: "human@r" };
-      expect(decideClosure({ input: { ...base, verb: "approve" }, source: null, evaluatedAt: "not read" }).ok).toBe(false);
+      expect(decideClosure({ input: { ...base, verb: "approve" }, source: null, evaluatedAt: parseInstant("2026-11-23T00:00:00.000Z") }).ok).toBe(false);
       const closing = (verb: "approve" | "deny" | "drop" | "hold", reason?: string) => {
         const decision = decideClosure({ input: { ...base, verb, reason }, source: item, evaluatedAt: evaluatedAt() });
         if (!decision.ok) throw new Error("refused");
@@ -297,7 +298,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
       const store = storeOn();
       const open: boolean[] = [];
       const reads: string[] = [];
-      const clock = (): string => { open.push(db.inTransaction); reads.push("t"); return "2026-11-24T00:00:00.000Z"; };
+      const clock = (): Instant => { open.push(db.inTransaction); reads.push("t"); return parseInstant("2026-11-24T00:00:00.000Z"); };
       const annotated = store.applyAnnotation({ verb: "annotate", qitemId: item.qitemId, actorSession: "human@r", annotation: "n" }, clock);
       expect(annotated.ok && annotated.applied.evaluatedAt).toBe("2026-11-24T00:00:00.000Z");
       const closure = store.applyClosure({ verb: "approve", qitemId: item.qitemId, actorSession: "human@r" }, clock);

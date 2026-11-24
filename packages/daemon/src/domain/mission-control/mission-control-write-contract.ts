@@ -40,6 +40,7 @@
 //                closure_target+handed_off_to=<destination>;
 //                creates new qitem at destination (4-step canonical)
 
+import { instantOf, type Instant } from "../time-values.js";
 import type { QueueItem, QueueRepository } from "../queue-repository.js";
 import { MissionControlActionLogError, type MissionControlActionEntry, type MissionControlVerb } from "./mission-control-action-log.js";
 import type { MissionControlActionInput, MissionControlRefusal } from "./mission-control-write-decisions.js";
@@ -103,9 +104,9 @@ export type MissionControlOutcome<Applied> = { ok: true; applied: Applied } | { 
  * propagates unchanged: the contract translates it.
  */
 export interface MissionControlWriteStore {
-  applyClosure(input: MissionControlActionInput, clock: () => string): MissionControlOutcome<ClosureApplied>;
-  applyAnnotation(input: MissionControlActionInput, clock: () => string): MissionControlOutcome<AnnotationApplied>;
-  applyResolution(input: MissionControlActionInput, clock: () => string): MissionControlOutcome<ResolutionApplied>;
+  applyClosure(input: MissionControlActionInput, clock: () => Instant): MissionControlOutcome<ClosureApplied>;
+  applyAnnotation(input: MissionControlActionInput, clock: () => Instant): MissionControlOutcome<AnnotationApplied>;
+  applyResolution(input: MissionControlActionInput, clock: () => Instant): MissionControlOutcome<ResolutionApplied>;
 }
 
 interface WriteContractDeps {
@@ -119,7 +120,7 @@ export class MissionControlWriteContract {
   private readonly store: MissionControlWriteStore;
   private readonly queueRepo: QueueRepository;
   private readonly now: () => Date;
-  private readonly evaluatedAt = (): string => this.now().toISOString();
+  private readonly evaluatedAt = (): Instant => instantOf(this.now());
 
   constructor(deps: WriteContractDeps) {
     this.store = deps.store;
