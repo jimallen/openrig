@@ -682,10 +682,10 @@ export class SqliteSessionRecords implements SessionRecords {
     })();
   }
 
-  /** U12c-4c: the probe SessionRegistry.reserveOccupantGeneration runs before it mints (copied verbatim: the read, its catch answers false). */
+  /** U12c-4c: the probe SessionRegistry.reserveOccupantGeneration runs before it mints. Any read of the ledger throws when its table is missing, so the existing reader answers it (no new SQL over occupant_tenures: the census holds). */
   tenureLedgerAvailable(): boolean {
     try {
-      this.db.prepare("SELECT 1 FROM occupant_tenures LIMIT 1").get();
+      this.currentTenureOf("" as NodeId);
     } catch {
       return false;
     }
