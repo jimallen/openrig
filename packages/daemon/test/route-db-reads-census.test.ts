@@ -19,7 +19,7 @@ interface Pin extends Sites { owner: string }
 /** The only-falls pin: a file may hold at most this many sites of each kind. Lowering a number is the way a site leaves; raising one, or adding a file, fails the census. */
 const ROUTE_DB_READS: Record<string, Pin> = {
   "routes/agent-images.ts": { member: 0, ctxGet: 1, typed: 2, owner: "workspaces-pocg.9.5 (R3: fork-source node read, session-name lookup)" },
-  "routes/attention.ts": { member: 8, ctxGet: 0, typed: 0, owner: "workspaces-pocg.9.4 (R2: the AttentionBoard read-model)" },
+  "routes/attention.ts": { member: 6, ctxGet: 0, typed: 0, owner: "workspaces-pocg.9.4 (R2: the AttentionBoard read-model)" },
   "routes/bundles.ts": { member: 1, ctxGet: 0, typed: 0, owner: "pocg.9 U3 (bundleInstallContext)" },
   "routes/compaction.ts": { member: 0, ctxGet: 1, typed: 1, owner: "workspaces-pocg.9.5 (R3)" },
   "routes/health-summary.ts": { member: 2, ctxGet: 0, typed: 1, owner: "pocg.9 U6 (computeContextHealthSummary)" },
@@ -27,7 +27,7 @@ const ROUTE_DB_READS: Record<string, Pin> = {
   "routes/rigs.ts": { member: 27, ctxGet: 0, typed: 1, owner: "pocg.9 U12d (inventory), U10 (restore readers), U12a (rig-ref)" },
   "routes/seat.ts": { member: 3, ctxGet: 0, typed: 0, owner: "U13a (message family), U12d (seat services), workspaces-pocg.9.5 (resume-token read)" },
   "routes/sessions.ts": { member: 13, ctxGet: 0, typed: 0, owner: "pocg.9 U12d (inventory), U12c, workspaces-pocg.9.5 (node and queue reads)" },
-  "routes/slices.ts": { member: 2, ctxGet: 0, typed: 0, owner: "pocg.9 U9 / U11 (SliceIndexer)" },
+  "routes/slices.ts": { member: 1, ctxGet: 0, typed: 0, owner: "pocg.9 U9 / U11 (SliceIndexer)" },
   "routes/startup.ts": { member: 12, ctxGet: 0, typed: 1, owner: "pocg.9 U10 (restore readers), U12a" },
   "routes/telemetry.ts": { member: 1, ctxGet: 0, typed: 1, owner: "workspaces-pocg.9.5 (R3), U6" },
   "routes/transcripts.ts": { member: 0, ctxGet: 3, typed: 6, owner: "workspaces-pocg.9.5 (R3a: session-name lookup, U12b)" },
