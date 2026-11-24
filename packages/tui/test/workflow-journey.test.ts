@@ -45,8 +45,8 @@ function fixture() {
   const queue = new QueueRepository(db, bus, { validateRig: () => true });
   const jobs = new WatchdogJobsRepository(db); queue.attachWatchdogJobsRepository(jobs);
   const stop = queue.startWaitReminders();
-  const runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, workflowInstances: new SqliteWorkflowInstances(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, watchdogJobsRepo: jobs });
-  const projection = async () => await buildExecutionView({ repository: createNodeWorkspaceRepository(), db, specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => join(root, "missions") }, { mission }) as unknown as ExecutionViewSnap;
+  const runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, watchdogJobsRepo: jobs });
+  const projection = async () => await buildExecutionView({ repository: createNodeWorkspaceRepository(), db, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => join(root, "missions") }, { mission }) as unknown as ExecutionViewSnap;
   const snapshot = async (): Promise<FleetSnapshot> => ({ ...emptySnapshot(), execution: await projection(), executionMission: mission, hydratedAt: new Date().toISOString(), hosts: [{ name: "fixture", reachable: true, rigs: [{ name: "example", pods: [{ name: "orch", agents: [{ name: "orch.lead", session: owner, spec: "analyst", runtime: "codex", model: "gpt-6", context: null, tokens: null, status: "active", live: true }] }] }] }] });
   return { root, missionPath, project, projectBytes, db, queue, jobs, runtime, projection, snapshot, close: () => { stop(); db.close(); rmSync(root, { recursive: true, force: true }); } };
 }

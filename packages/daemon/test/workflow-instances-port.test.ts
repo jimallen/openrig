@@ -11,6 +11,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { workflowInstancesSchema } from "../src/db/migrations/034_workflow_instances.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -317,7 +318,7 @@ describe("the runtime and the stores' connection", () => {
     const a = createDb(); const b = createDb(); migrate(a, ALL_MIGRATIONS); migrate(b, ALL_MIGRATIONS);
     const bus = new EventBus(a, new SqliteRigEventLog(a));
     const queueRepo = new QueueRepository(a, bus, { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
-    const own = { workflowInstances: new SqliteWorkflowInstances(a), workflowStepTrails: new SqliteWorkflowStepTrails(a) };
+    const own = { workflowInstances: new SqliteWorkflowInstances(a), workflowStepTrails: new SqliteWorkflowStepTrails(a), workflowSpecs: new SqliteWorkflowSpecs(a) };
     const deps = { credentialFiles: NO_CREDENTIAL_FILES, db: a, eventBus: bus, queueRepo, ...own };
     expect(() => new WorkflowRuntime(deps)).not.toThrow();
     expect(() => new WorkflowRuntime({ ...deps, workflowInstances: new SqliteWorkflowInstances(b) })).toThrow(/workflowInstances must be the store of the runtime's own connection/);
