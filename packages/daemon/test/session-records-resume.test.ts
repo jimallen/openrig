@@ -426,10 +426,25 @@ describe("recordHookSessionIdentity", () => {
     const { port, rows } = parity(seed, (w) => w.records.recordHookSessionIdentity("a1", "claude_id", "T2", EV()), (w) => w.registry.recordHookSessionIdentity("a1", "claude_id", "T2", EV()));
     expect(port).toBe(false);
     expect((rows as Array<Record<string, unknown>>).find((r) => r.id === "a1")!.resume_token).toBe("T1");
+    expect((rows as Array<Record<string, unknown>>).find((r) => r.id === "a1")!.resume_rotated_from, "a refused write rotates nothing").toBeNull();
   });
   it("the unavailable port throws for each new method", () => {
     expect(() => UNAVAILABLE_SESSION_RECORDS.recordHookSessionIdentity("a1", "claude_id", "T", { source: null, currentGeneration: true })).toThrow();
     expect(() => UNAVAILABLE_SESSION_RECORDS.isTokenHeldByAnotherRow("a1", "claude_id", "T")).toThrow();
     expect(() => UNAVAILABLE_SESSION_RECORDS.seatHasOtherSession(world().a, "a1")).toThrow();
+  });
+});
+
+describe("the registry's launch hold (the LaunchStanding view until U12c-4c)", () => {
+  it("holds only for the seat's in-flight generation: another generation, and a seat with no launch, hold nothing", () => {
+    const w = world();
+    const gen = w.registry.reserveOccupantGeneration(w.a)!;
+    expect(gen).toBeTruthy();
+    const id = { runtime: "codex", type: "codex_id", token: "T" };
+    expect(w.registry.holdLaunchIdentity(w.a, "gen-other", id)).toBe(false);
+    expect(w.registry.holdLaunchIdentity(w.b, gen, id)).toBe(false);
+    expect(w.registry.holdLaunchIdentity(w.a, gen, id)).toBe(true);
+    expect(w.registry.applyHeldLaunchIdentity(w.a, "a1", gen), "the held entry is consumed once").toBe(true);
+    expect(w.registry.applyHeldLaunchIdentity(w.a, "a1", gen)).toBe(false);
   });
 });
