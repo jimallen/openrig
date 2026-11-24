@@ -110,6 +110,65 @@ describe("SeatInventoryFacts over SQLite: scopes and orders", () => {
   });
 });
 
+describe("SeatInventoryFacts over SQLite: the orders and scopes the first rows left unpinned", () => {
+  it("one rig's seats come in creation order, not name order (mutation M2)", () => {
+    const { db, rigRepo, facts } = fresh();
+    const rig = rigRepo.createRig("ord-rig");
+    const zeta = seat(rigRepo, rig.id, "dev.zeta"); const alpha = seat(rigRepo, rig.id, "dev.alpha");
+    db.prepare("UPDATE nodes SET created_at = ? WHERE id = ?").run("2026-01-01 00:00:00", zeta.id);
+    db.prepare("UPDATE nodes SET created_at = ? WHERE id = ?").run("2026-01-02 00:00:00", alpha.id);
+    expect(facts.seatRows({ rig: rig.id }).map((r) => r.logical_id)).toEqual(["dev.zeta", "dev.alpha"]);
+  });
+
+  it("nodeIdOf answers the asked rig's seat even when another rig made a seat of the same logical id first (mutation M6)", () => {
+    const { rigRepo, facts } = fresh();
+    const first = rigRepo.createRig("same-first"); const second = rigRepo.createRig("same-second");
+    const inFirst = seat(rigRepo, first.id, "dev.same"); const inSecond = seat(rigRepo, second.id, "dev.same");
+    expect(facts.nodeIdOf(second.id, mintLogicalId("dev.same"))).toBe(inSecond.id);
+    expect(facts.nodeIdOf(first.id, mintLogicalId("dev.same"))).toBe(inFirst.id);
+  });
+
+  it("assigned work counts only the open states, per session; a session with only closed work is absent (mutation M7)", () => {
+    const { db, facts } = fresh();
+    const put = (id: string, session: string, state: string) => db.prepare(
+      "INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, tier, body) VALUES (?, '2026-01-01 00:00:00', '2026-01-01 00:00:00', 'op@test', ?, ?, 'routine', 'routine', 'b')",
+    ).run(id, session, state);
+    put("q1", "w@rig", "pending"); put("q2", "w@rig", "in-progress"); put("q3", "w@rig", "blocked"); put("q4", "w@rig", "done"); put("q5", "closed@rig", "done");
+    const counts = facts.assignedWorkBySession();
+    expect(counts.get("w@rig")).toEqual({ assignedWorkCount: 3, pendingWorkCount: 1, inProgressWorkCount: 1, blockedWorkCount: 1 });
+    expect(counts.has("closed@rig")).toBe(false);
+  });
+});
+
+describe("SeatInventory: every read is one snapshot, and an empty set reads nothing", () => {
+  class WatchedFacts extends SqliteSeatInventoryFacts {
+    depth = 0; snapshots = 0; seatRowDepths: number[] = [];
+    override inSnapshot<T>(read: () => T): T { this.snapshots++; this.depth++; try { return super.inSnapshot(read); } finally { this.depth--; } }
+    override seatRows(scope: Parameters<SqliteSeatInventoryFacts["seatRows"]>[0]) { this.seatRowDepths.push(this.depth); return super.seatRows(scope); }
+  }
+  const watched = () => {
+    const base = fresh();
+    const facts = new WatchedFacts(base.db);
+    return { ...base, watched: facts, service: new SeatInventoryService({ facts, seats: new SqliteSeatReader(base.db) }) };
+  };
+
+  it("ofRig, ofRigs and ofAllRigs each read the seat rows inside the facts' snapshot (mutation S2)", () => {
+    const { rigRepo, watched: facts, service } = watched();
+    const rig = rigRepo.createRig("snap-rig");
+    seat(rigRepo, rig.id, "dev.one");
+    service.ofRig(rig.id); service.ofRigs(new Set([rig.id])); service.ofAllRigs();
+    expect(facts.seatRowDepths).toHaveLength(3);
+    expect(facts.seatRowDepths.every((depth) => depth >= 1)).toBe(true);
+  });
+
+  it("ofRigs of an empty set asks the facts for nothing: no seat rows, no snapshot (mutation S1)", () => {
+    const { watched: facts, service } = watched();
+    expect(service.ofRigs(new Set())).toEqual(new Map());
+    expect(facts.seatRowDepths).toEqual([]);
+    expect(facts.snapshots).toBe(0);
+  });
+});
+
 describe("SeatInventory: the three reads of a rig agree", () => {
   it("ofAllRigs().get(rig) and ofRigs({rig}).get(rig) equal ofRig(rig), entry for entry", () => {
     const { rigRepo, registry, inventory } = fresh();
