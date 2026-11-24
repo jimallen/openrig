@@ -92,10 +92,8 @@ describe("applyHeldLaunchIdentity", () => {
   const TENURE: OccupantTenure = { id: "t1", nodeId: A, generationOrdinal: 1, generationUuid: "g1", kind: "initial", nativeSessionIdAtBoot: null, bootAt: "2020-01-01 00:00:00", conversationUuid: "g1" };
   const records = (writes: string[]): SessionRecords => ({
     ...UNAVAILABLE_SESSION_RECORDS,
-    currentTenureOf: () => TENURE,
-    generationRegisteredOn: () => true,
-    isForkClaimingHeldToken: () => false,
-    writeResumeToken: (session, type, token) => { writes.push(`${session}:${type}:${token}`); return { written: true as const }; },
+    resumeIdentityFacts: () => ({ tenure: { readable: true, currentGeneration: TENURE.generationUuid, generationRegistered: true }, forkClaimsHeldToken: false, tokenHeldByAnotherRow: false, armedLaunch: null }),
+    applyResumeIdentityWrite: (session, type, token) => { writes.push(`${session}:${type}:${token}`); return true; },
   });
   it("writes the held identity onto the named session through the decision, and consumes the entry", () => {
     const writes: string[] = [];
@@ -123,7 +121,7 @@ describe("applyHeldLaunchIdentity", () => {
     const l = new InMemoryLaunchLedger();
     l.reserve(A, "g1");
     l.hold(A, "g1", ID);
-    const throwing: SessionRecords = { ...records([]), writeResumeToken: () => { throw new Error("db"); } };
+    const throwing: SessionRecords = { ...records([]), applyResumeIdentityWrite: () => { throw new Error("db"); } };
     expect(applyHeldLaunchIdentity(throwing, l, A, "s9", "g1")).toBe(false);
   });
 });
@@ -155,7 +153,7 @@ describe("wiring: one LaunchGenerations instance", () => {
     const startup = src("../src/startup.ts");
     expect(startup.match(/new LaunchGenerations\(/g)).toHaveLength(1);
     expect(startup.match(/new InMemoryLaunchLedger\(/g)).toHaveLength(1);
-    expect(startup).toMatch(/new NodeLauncher\(\{ workspaceRepository, launchGenerations,/);
+    expect(startup).toMatch(/new NodeLauncher\(\{ seatWriter, workspaceRepository, launchGenerations,/);
     expect(startup).toMatch(/sessionRecords,\n\s+launchGenerations,/);
   });
   it("server.ts puts it on the request context, the seat route builds its handover service from it, and the hook route reads the ledger from it", () => {

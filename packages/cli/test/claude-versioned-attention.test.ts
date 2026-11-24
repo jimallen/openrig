@@ -24,6 +24,7 @@ import { sessionAdminRoutes } from "../../daemon/src/routes/sessions.js";
 import type { TmuxAdapter } from "../../daemon/src/adapters/tmux.js";
 import type { NativeProcessRow } from "../../daemon/src/domain/native-process-lineage.js";
 import { logicalId as mintLogicalId } from "../../daemon/src/domain/logical-id.js";
+import { testLaunchGenerations } from "../../daemon/test/helpers/launch-generations.js";
 import { forceSessionStatus } from "../../daemon/test/helpers/force-session-status.js";
 import { forceStartupStatus } from "../../daemon/test/helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../../daemon/src/domain/session-name.js";
@@ -73,7 +74,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
       capturePaneContent: async () => mode === "login required" ? "Not logged in · Run /login" : "Restored conversation\n❯\n⏵⏵ accept edits on",
       sendText, sendKeys,
     } as unknown as TmuxAdapter;
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, launchGenerations: testLaunchGenerations(db, sessionRegistry), eventBus, tmuxAdapter: tmux });
     const restore = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
       // These launch adapters must never be reached by read-only reconciliation.
       claudeResume: { resume: () => { throw new Error("no launch"); } } as never,

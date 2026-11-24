@@ -99,8 +99,9 @@ describe("NodeLauncher", () => {
     sessionEnv?: Record<string, string | undefined>,
     tmuxOptionDefaults?: TmuxOptionDefaultsApplier,
     shimFiles?: ShimFiles,
+    launchGenerations = testLaunchGenerations(db, sessionRegistry),
   ) {
-    return new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES,
+    return new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations, credentialFiles: TMP_CREDENTIAL_FILES,
       db,
       rigRepo,
       sessionRegistry,
@@ -352,10 +353,11 @@ describe("NodeLauncher", () => {
       expect(snapshot()).toEqual(before);
     });
 
-    it("O1 parity: the launch still registers the session's kind and reserved generation, moves it to running, and applies the held identity, all through the registry", async () => {
+    it("O1 parity: the launch still registers the session's kind and reserved generation, moves it to running, and applies the held identity, through the registry and the injected ledger", async () => {
       const { rig, node } = seedRigWithNode();
-      const applied = vi.spyOn(sessionRegistry, "applyHeldLaunchIdentity");
-      const result = await createLauncher(mockTmuxAdapter({ listPanes: () => Promise.resolve([{ id: "%1" }]) })).launchNode(rig.id, mintLogicalId("dev1-impl"), { occupantKind: "fresh" });
+      const generations = testLaunchGenerations(db, sessionRegistry);
+      const applied = vi.spyOn(generations, "applyHeld");
+      const result = await createLauncher(mockTmuxAdapter({ listPanes: () => Promise.resolve([{ id: "%1" }]) }), undefined, undefined, undefined, generations).launchNode(rig.id, mintLogicalId("dev1-impl"), { occupantKind: "fresh" });
       expect(result.ok).toBe(true);
       const tenure = sessionRegistry.currentOccupantTenure(node.id);
       expect(tenure?.kind).toBe("fresh");
