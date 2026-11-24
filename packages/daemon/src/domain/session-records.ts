@@ -11,6 +11,7 @@
 // TRANSITIONAL. `sharesConnectionWith` is the same-connection guard every consumer that runs this port's calls beside its own `db` keeps until U12d's
 // census deletes the method (pocg9-rules, "Same-connection guards"). The rest of SessionRegistry's surface moves behind this port in the later U12c slices.
 
+import type { SessionNameMatch } from "./session-name-matches.js";
 import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
 import type { LogicalId } from "./logical-id.js";
@@ -72,6 +73,14 @@ export interface SessionRecords {
   launchedCodeModeOf(seat: NodeId, sessionName: string): boolean;
   /** The Claude home the seat's newest session of this name was launched with (null: none recorded). */
   launchedClaudeHomeOf(seat: NodeId, sessionName: string): string | null;
+  /** The mode a session's conversation was launched in (sessions.code_mode = 1). A session with no recorded mode, an unknown id, or a database without the column is not Code Mode. */
+  /** The session row that answers a session name: the newest row of a live rig, or, when no live rig has the name, of an archived one (the one resolution `rig send`, whoami and transcripts share). */
+  sessionByName(sessionName: string): SessionNameMatch | null;
+  sessionCodeModeOf(session: string): boolean;
+  /** The mode of the conversation a launch continues, found by its native id: the newest session row carrying that resume token, other than the row of the launch asking. */
+  conversationCodeModeOf(conversationId: string, launchingSession?: string | null): boolean;
+  /** Record on a session row the mode its conversation runs in (null when off). Best effort: a database without the column keeps the row as it is. */
+  recordCodeMode(session: string, codeMode: boolean): void;
   /** TRANSITIONAL: whether `handle` is the connection this port reads and writes on. Deleted at U12d with its census. */
   sharesConnectionWith(handle: object): boolean;
 }
@@ -104,5 +113,9 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   latestSessionWasIntentionallyStopped: () => { throw new SessionRecordsUnavailableError("latestSessionWasIntentionallyStopped"); },
   launchedCodeModeOf: () => { throw new SessionRecordsUnavailableError("launchedCodeModeOf"); },
   launchedClaudeHomeOf: () => { throw new SessionRecordsUnavailableError("launchedClaudeHomeOf"); },
+  sessionByName: () => { throw new SessionRecordsUnavailableError("sessionByName"); },
+  sessionCodeModeOf: () => { throw new SessionRecordsUnavailableError("sessionCodeModeOf"); },
+  conversationCodeModeOf: () => { throw new SessionRecordsUnavailableError("conversationCodeModeOf"); },
+  recordCodeMode: () => { throw new SessionRecordsUnavailableError("recordCodeMode"); },
   sharesConnectionWith: () => true,
 };

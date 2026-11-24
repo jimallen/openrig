@@ -5,7 +5,6 @@ import { SeatInventoryService } from "./domain/node-inventory.js";
 import { nodeCredentialFileReader } from "./adapters/node-credential-file-reader.js";
 import { nodeRemoteDaemonClient } from "./adapters/remote-daemon-http.js";
 import { slackHttpTransport } from "./adapters/slack-http-transport.js";
-import { sessionCodeMode } from "./domain/claude-code-mode.js";
 import { fileURLToPath } from "node:url";
 import { CodexRolloutOpenCalls } from "./adapters/codex-rollout-open-calls.js";
 import { wirePostRestartPrompt, type PostRestartWiringOptions } from "./domain/post-restart-wiring.js";
@@ -1548,7 +1547,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const resumeMetadataRefresher = new ResumeMetadataRefresher({ listProcesses: lenientListProcesses, listClaudeProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, host: hostEnvironment, sessionRegistry, tmuxAdapter, contextUsageStore, claudeProcessStartedAt, codexHome: configuredCodexHome,
     seatClaudeConfigDir: (session) => seatClaudeHomes.launchedHomeOfSession(session.sessionId),
     // workspaces-o9o.123: a code_mode seat's probe resume sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1.
-    sessionCodeMode: (session) => sessionCodeMode(db, session.sessionId) });
+    sessionCodeMode: (session) => sessionRecords.sessionCodeModeOf(session.sessionId) });
   const sessionReconciler = new SessionReconciler({
     db, rigRepo, sessionRegistry, eventBus, tmuxAdapter, host: hostEnvironment, transcriptStore,
     // OPR.0.4.3.20 FR-3 — adoption-boundary resume-token capture deps

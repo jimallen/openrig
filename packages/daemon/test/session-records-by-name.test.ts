@@ -1,0 +1,55 @@
+// workspaces-pocg.9.7 U12c-5b: SessionRecords.sessionByName answers the one resolution `rig send`, whoami and transcripts share (latest-session-name-match.ts): the newest
+// row of a LIVE rig that has the name, and only when no live rig has it, the newest row of an ARCHIVED one. A recreated rig with the same seat names must never resolve to
+// its archived predecessor, even when the predecessor's row has the larger id.
+import { afterEach, describe, expect, it } from "vitest";
+import type Database from "better-sqlite3";
+import { createFullTestDb } from "./helpers/test-app.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { findLatestSessionNameMatch } from "../src/domain/latest-session-name-match.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+
+const open: Database.Database[] = [];
+afterEach(() => { while (open.length) open.pop()!.close(); });
+
+function world() {
+  const db = createFullTestDb();
+  open.push(db);
+  const rigRepo = new RigRepository(db);
+  const live = rigRepo.createRig("rig-live").id;
+  const old = rigRepo.createRig("rig-old").id;
+  const liveSeat = rigRepo.addNode(live, mintLogicalId("s1")).id;
+  const oldSeat = rigRepo.addNode(old, mintLogicalId("s1")).id;
+  db.prepare("UPDATE rigs SET archived_at = '2020-01-02 00:00:00' WHERE id = ?").run(old);
+  const ins = (id: string, node: string, name: string): void => {
+    db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES (?, ?, ?, 'exited', '2020-01-01 00:00:01')").run(id, node, name);
+  };
+  ins("l1", liveSeat, "shared");
+  ins("l2", liveSeat, "shared");
+  ins("z9", oldSeat, "shared"); // the archived predecessor's row has the LARGER id
+  ins("z8", oldSeat, "only-old");
+  ins("z7", oldSeat, "only-old");
+  return { db, live, old, records: new SqliteSessionRecords(db, new SessionRegistry(db)) };
+}
+
+describe("sessionByName", () => {
+  it("a live rig answers before an archived one, even when the archived row's id is larger; the newest live row wins", () => {
+    const w = world();
+    expect(w.records.sessionByName("shared")).toEqual({ id: "l2", node_id: expect.any(String), session_name: "shared", rig_id: w.live });
+  });
+
+  it("an archived rig answers only when no live rig has the name, newest row first", () => {
+    const w = world();
+    expect(w.records.sessionByName("only-old")).toEqual({ id: "z8", node_id: expect.any(String), session_name: "only-old", rig_id: w.old });
+  });
+
+  it("an unknown name is null", () => {
+    expect(world().records.sessionByName("nothing")).toBeNull();
+  });
+
+  it("answers what the shared resolution function answers (the registry-side copy of the question)", () => {
+    const w = world();
+    for (const name of ["shared", "only-old", "nothing"]) expect(w.records.sessionByName(name)).toEqual(findLatestSessionNameMatch(w.db, name));
+  });
+});

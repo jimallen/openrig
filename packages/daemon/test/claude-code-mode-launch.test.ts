@@ -5,7 +5,8 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { claudeProbeCommand, ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
-import { sessionCodeMode, conversationCodeMode, launchCodeMode } from "../src/domain/claude-code-mode.js";
+import { conversationCodeMode, launchCodeMode } from "../src/domain/claude-code-mode.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 
 import { readFileSync } from "node:fs";
@@ -378,13 +379,14 @@ describe("finding 4: a session records the mode its conversation was launched in
     const onNode = rigRepo.addNode(rig.id, mintLogicalId("dev.on"), { runtime: "claude-code", codeMode: true });
     const on = sessions.registerSession(onNode.id, mintSessionName("dev-on@r"));
     const off = sessions.registerSession(rigRepo.addNode(rig.id, mintLogicalId("dev.off"), { runtime: "claude-code" }).id, mintSessionName("dev-off@r"));
-    expect(sessionCodeMode(db, on.id)).toBe(true);
-    expect(sessionCodeMode(db, off.id)).toBe(false);
+    const records = new SqliteSessionRecords(db, sessions);
+    expect(records.sessionCodeModeOf(on.id)).toBe(true);
+    expect(records.sessionCodeModeOf(off.id)).toBe(false);
     rigRepo.setNodeCodeMode(onNode.id, false);
-    expect(sessionCodeMode(db, on.id)).toBe(true);
-    expect(sessionCodeMode(db, "no-such-session")).toBe(false);
+    expect(records.sessionCodeModeOf(on.id)).toBe(true);
+    expect(records.sessionCodeModeOf("no-such-session")).toBe(false);
     db.exec("ALTER TABLE sessions DROP COLUMN code_mode");
-    expect(sessionCodeMode(db, on.id)).toBe(false);
+    expect(records.sessionCodeModeOf(on.id)).toBe(false);
     db.close();
   });
 
@@ -398,7 +400,7 @@ describe("finding 4: a session records the mode its conversation was launched in
     rigRepo.setNodeCodeMode(node.id, false);
     const restoring = sessions.registerSession(node.id, mintSessionName("dev-cm@r"));
     db.prepare("UPDATE sessions SET resume_token = 'conv-1' WHERE id = ?").run(restoring.id); // the restore row already carries the id
-    expect(sessionCodeMode(db, restoring.id)).toBe(false); // recorded from the withdrawn seat at registration
+    expect(new SqliteSessionRecords(db, sessions).sessionCodeModeOf(restoring.id)).toBe(false); // recorded from the withdrawn seat at registration
     expect(conversationCodeMode(db, "conv-1", restoring.id)).toBe(true); // ...but the conversation it continues is Code Mode
     expect(conversationCodeMode(db, "conv-1")).toBe(false); // without excluding itself, the newest row (its own) answers
     expect(conversationCodeMode(db, "unknown-conv")).toBe(false);
@@ -432,7 +434,7 @@ describe("finding 4: the resume line OpenRig SHOWS carries the variable for a Co
 
   it("the probe's per-session read is wired in startup.ts from the session's own record", () => {
     const startup = readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
-    expect(startup).toContain("sessionCodeMode: (session) => sessionCodeMode(db, session.sessionId)");
+    expect(startup).toContain("sessionCodeMode: (session) => sessionRecords.sessionCodeModeOf(session.sessionId)");
   });
 });
 

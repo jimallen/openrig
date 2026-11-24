@@ -47,7 +47,10 @@ export function claudeCodeModeEnv(codeMode: boolean | undefined): Record<string,
   return codeMode === true ? { [CLAUDE_CODE_MODE_ENV]: "1" } : {};
 }
 
-/** The reads and the one write this module makes of the daemon's database, named here so the domain does not import the driver. */
+/** TRANSITIONAL (workspaces-pocg.9.7 U12c-5b, CoS ruling 2026-11-24 16:36Z, option D). The reads and the one write RestoreOrchestrator and StartupOrchestrator make of the
+ *  daemon's database through this module, until U12c-6 makes `sessionRecords` a required dependency of both and deletes `conversationCodeMode`, `launchCodeMode`,
+ *  `recordSessionCodeMode` and this interface. The port answers the same three questions (SessionRecords.sessionCodeModeOf / conversationCodeModeOf /
+ *  recordCodeMode); session-records-code-mode.test.ts pins the two copies to each other and code-mode-db-census.test.ts lets their callers only fall. */
 export interface CodeModeDb {
   prepare(sql: string): { get(...params: unknown[]): unknown; run(...params: unknown[]): unknown };
 }
@@ -57,16 +60,6 @@ export interface CodeModeDb {
 // probe, the resume line OpenRig shows) uses that recorded mode, and only a FRESH launch takes the seat's declaration (nodes.code_mode).
 // A conversation with no recorded mode (a row from before the column, or a session the person started and OpenRig claimed) is not Code
 // Mode. A read that fails is the same answer, which types every line as it was before code_mode existed.
-
-/** The mode a session's conversation was launched in (sessions.code_mode = 1). The resumability probe asks it per session. */
-export function sessionCodeMode(db: CodeModeDb, sessionId: string): boolean {
-  try {
-    const row = db.prepare("SELECT code_mode AS v FROM sessions WHERE id = ?").get(sessionId) as { v: number | null } | undefined;
-    return row?.v === 1;
-  } catch {
-    return false;
-  }
-}
 
 /** The mode of the conversation a launch continues, found by its native id (the resume token a resume passes, the parent id a fork
  *  passes): the newest session row carrying that id, other than the row of the launch asking (which may already carry it). */

@@ -2,6 +2,8 @@
 // the binding read and write (U12c-2, over its own connection only) and hands the four writes to the SessionRegistry that still writes the session and binding rows on the SAME connection; the registry's other methods move
 // behind this adapter in the later U12c slices, as the rig repository stays the writer of its rows behind SqliteRigRecords. The writes carry no
 // transaction of their own, so an adapter composing a cross-aggregate write runs them inside its own `db.transaction`.
+import { findLatestSessionNameMatch } from "../domain/latest-session-name-match.js";
+import type { SessionNameMatch } from "../domain/session-name-matches.js";
 import type Database from "better-sqlite3";
 import { monotonicFactory } from "ulid";
 import type { NodeId } from "../domain/node-id.js";
@@ -330,6 +332,35 @@ export class SqliteSessionRecords implements SessionRecords {
     const row = this.db.prepare("SELECT claude_config_dir AS dir FROM sessions WHERE node_id = ? AND session_name = ? ORDER BY rowid DESC LIMIT 1")
       .get(seat, sessionName) as { dir: string | null } | undefined;
     return row?.dir ?? null;
+  }
+
+  sessionByName(sessionName: string): SessionNameMatch | null {
+    return findLatestSessionNameMatch(this.db, sessionName);
+  }
+
+  sessionCodeModeOf(session: string): boolean {
+    try {
+      const row = this.db.prepare("SELECT code_mode AS v FROM sessions WHERE id = ?").get(session) as { v: number | null } | undefined;
+      return row?.v === 1;
+    } catch {
+      return false;
+    }
+  }
+
+  conversationCodeModeOf(conversationId: string, launchingSession?: string | null): boolean {
+    try {
+      const row = this.db.prepare("SELECT code_mode AS v FROM sessions WHERE resume_token = ? AND id IS NOT ? ORDER BY rowid DESC LIMIT 1")
+        .get(conversationId, launchingSession ?? null) as { v: number | null } | undefined;
+      return row?.v === 1;
+    } catch {
+      return false;
+    }
+  }
+
+  recordCodeMode(session: string, codeMode: boolean): void {
+    try {
+      this.db.prepare("UPDATE sessions SET code_mode = ? WHERE id = ?").run(codeMode ? 1 : null, session);
+    } catch { /* a reduced-schema database: nothing to record into */ }
   }
 
   /** TRANSITIONAL (see SessionRecords.sharesConnectionWith). */
