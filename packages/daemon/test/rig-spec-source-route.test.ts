@@ -4,6 +4,7 @@
 // that no longer parses, a link replaced by its real path) sends the wrong startup files to a live seat.
 // Deployed entrypoint: server.ts mounts rigSpecSourceRoutes at /api/rigs/:rigId/spec-source; the `rig spec-source`
 // CLI command (index.ts) calls it. The same module the instantiator uses reads the spec (reanchor, realpath, codec, schema).
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -48,7 +49,7 @@ const OPERATOR_TOKEN = "of102-operator-token";
 const PERMISSIVE_IO: PathJudgeIo = {
   lstat: (p) => fs.lstatSync(p), stat: (p) => fs.statSync(p), realpath: (p) => fs.realpathSync(p),
   uid: () => undefined, tempRoots: () => [],
-  exists: (p) => fs.existsSync(p), isExecutable: (p) => { try { fs.accessSync(p, fs.constants.X_OK); return true; } catch { return false; } }, readBytes: (p) => fs.readFileSync(p),
+  exists: (p) => fs.existsSync(p), isExecutable: (p) => { try { fs.accessSync(p, fs.constants.X_OK); return true; } catch { return false; } }, readBytes: (p) => fs.readFileSync(p), guardedRead: nodeGuardedReadOps,
 };
 
 describe("OF-102 rig spec-source route", () => {

@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import fs from "node:fs";
 import nodePath from "node:path";
 import type Database from "better-sqlite3";
 import { RigSpecCodec } from "./rigspec-codec.js";
@@ -10,7 +9,6 @@ import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
 import { PROJECT_RIG_WORKSPACES, projectRigSlug } from "./project-rig.js";
 import { judgeSpecSource, specSourceRefused, specSourceTrustOf, type SpecSourceFiles } from "./recorded-spec-source-judge.js";
 import { checkGuardedFileWith, SPEC_FILE_KIND } from "./culture-file-guard.js";
-import { guardedReadOpsFrom } from "./credential-file.js";
 import {
   commandBinarySha256, mcpArgFilePins, mcpServerPlacementProblem, normalizeMcpServers, serializeMcpServer, specFileTrustProblem, validateMcpServersBlock,
   type McpArgFilePin, type PathJudgeIo, type SeatMcpSelection, type SeatMcpServer,
@@ -130,21 +128,20 @@ export type TrustedSeatSpecRead =
  * parsed, validated whole, and (for an operator-named file) matched to the seat's rig. It returns the seat's member when the
  * spec declares it; what the caller then checks about the member is the caller's. Reads only.
  */
-/** The guarded read over the node:fs this module already imports (its node:fs line is in the hexagonal baseline; retiring it is a
- *  later unit's work). workspaces-ah4: the spec is read as every other reader of a recorded spec reads it, through the guarded reader
- *  with SPEC_FILE_KIND, so a FIFO, a file with more than one hard link and one over the size cap are refused, never read. */
-const SPEC_GUARDED_READ = guardedReadOpsFrom(fs);
-
-/** workspaces-c2w/ah4: the spec source files port for the recorded-spec judge: realpath, and the text through the guarded read. */
-const SEAT_SPEC_SOURCE_FILES: SpecSourceFiles = {
-  realpath: (p) => fs.realpathSync(p),
-  readText: (p) => {
-    const checked = checkGuardedFileWith(SPEC_GUARDED_READ, SPEC_FILE_KIND, p, p);
-    if (checked.ok) return checked.content;
-    if (checked.reason === "not_found") throw Object.assign(new Error(checked.message), { code: "ENOENT" });
-    throw specSourceRefused(checked.message);
-  },
-};
+/** workspaces-c2w/ah4: the spec source files port for the recorded-spec judge, over the path-judge port (workspaces-pocg.10.3): realpath
+ *  from the io, and the text through the guarded read with SPEC_FILE_KIND, so a FIFO, a file with more than one hard link and one over
+ *  the size cap are refused, never read. Built per read from the io the caller passes: there is no module-level file system. */
+function seatSpecSourceFiles(io: PathJudgeIo): SpecSourceFiles {
+  return {
+    realpath: (p) => io.realpath(p),
+    readText: (p) => {
+      const checked = checkGuardedFileWith(io.guardedRead, SPEC_FILE_KIND, p, p);
+      if (checked.ok) return checked.content;
+      if (checked.reason === "not_found") throw Object.assign(new Error(checked.message), { code: "ENOENT" });
+      throw specSourceRefused(checked.message);
+    },
+  };
+}
 
 export function readTrustedSeatSpec(input: {
   specSource: string | null;
@@ -177,7 +174,7 @@ export function readTrustedSeatSpec(input: {
   // it decides what runs just as an operator-named file does (a value recorded by `rig up`, or a file or link changed
   // after `set`, is not trusted for having been recorded). An operator-named file is read with the recorded directory as a
   // root only when the recorded source itself passes.
-  const trust = specSourceTrustOf(SEAT_SPEC_SOURCE_FILES, { specRoots: () => input.trustedSpecRoots ?? [], io: input.io, ...(input.runningInstall ? { runningInstall: input.runningInstall } : {}) }, input.recordedExactDepthRoot);
+  const trust = specSourceTrustOf(seatSpecSourceFiles(input.io), { specRoots: () => input.trustedSpecRoots ?? [], io: input.io, ...(input.runningInstall ? { runningInstall: input.runningInstall } : {}) }, input.recordedExactDepthRoot);
   const runningInstall = input.runningInstall?.() ?? null;
   let recordedPasses = false;
   if (input.specSource && nodePath.isAbsolute(input.specSource)) {
@@ -194,8 +191,8 @@ export function readTrustedSeatSpec(input: {
       // deeper: when the recorded source sits in the shared-docs rigs folder (<rig>/rig.yaml), the folders below it
       // (<rig>/state/<pod>) are Codex state folders a sandboxed seat can write.
       try {
-        const recordedDir = nodePath.dirname(fs.realpathSync(reanchorShippedSpecPath(input.specSource, runningInstall ? nodePath.join(runningInstall, "specs") : undefined)));
-        const operatorDir = nodePath.dirname(fs.realpathSync(specSource));
+        const recordedDir = nodePath.dirname(input.io.realpath(reanchorShippedSpecPath(input.specSource, runningInstall ? nodePath.join(runningInstall, "specs") : undefined)));
+        const operatorDir = nodePath.dirname(input.io.realpath(specSource));
         if (operatorDir === recordedDir) problem = specFileTrustProblem(specSource, [recordedDir], input.node.cwd, input.io, { runningInstall });
       } catch { /* unreadable: not a root */ }
     }
@@ -205,12 +202,12 @@ export function readTrustedSeatSpec(input: {
   }
   let specPath: string;
   try {
-    specPath = fs.realpathSync(operator ? specSource : reanchorShippedSpecPath(specSource));
+    specPath = input.io.realpath(operator ? specSource : reanchorShippedSpecPath(specSource));
   } catch (err) {
     return unavailable(`it could not be read (${(err as NodeJS.ErrnoException).code ?? (err as Error).message}).`);
   }
   // workspaces-ah4: the spec's bytes through the guarded read (SPEC_FILE_KIND), the one rule at every reader of a recorded spec.
-  const checked = checkGuardedFileWith(SPEC_GUARDED_READ, SPEC_FILE_KIND, specPath, specPath);
+  const checked = checkGuardedFileWith(input.io.guardedRead, SPEC_FILE_KIND, specPath, specPath);
   if (!checked.ok) {
     return unavailable(checked.reason === "not_found" ? `it could not be read (ENOENT).` : `it was refused (${checked.message}).`);
   }
@@ -300,7 +297,7 @@ export function readDeclaredMcpServer(input: {
   const argFiles = mcpArgFilePins(declaration.args, input.io, { seatCwd: node.cwd });
   if (!argFiles.ok) return { ok: false, code: "mcp_server_unusable", message: `MCP server "${input.server}" cannot be switched on: ${argFiles.error}.` };
   return { ok: true, entry: { declaration: serializeMcpServer(declaration), specDir, declaredIn: specPath, switchedOnAt: input.now(),
-    commandPath: fs.realpathSync(declaration.command), commandSha256, argFiles: argFiles.pins, specSource: operator ? "operator" : "recorded", specSha256 } };
+    commandPath: input.io.realpath(declaration.command), commandSha256, argFiles: argFiles.pins, specSource: operator ? "operator" : "recorded", specSha256 } };
 }
 
 /**

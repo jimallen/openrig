@@ -2,6 +2,7 @@
 // ports: the path judge (PathJudgeIo) and CatalogRepositoryReads (git's answer, real paths, entries, listings, file text). Every path lives
 // under /fake-7c2, which exists on no host, so a read that bypassed a port would fail or answer differently; each row also records
 // the reads it saw. The real-git rows stay in skill-catalog-git-judged.test.ts.
+import type { GuardedReadOps } from "../src/domain/credential-file.js";
 import { lstatSync, type Stats } from "node:fs";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
@@ -9,6 +10,8 @@ import type { PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
 import type { CatalogRepositoryReads, GitDirectoryAnswer } from "../src/domain/skill-catalog-repository-reads.js";
 import type { CatalogTreeReads } from "../src/domain/skill-catalog-tree-reads.js";
 import { catalogGitDirs, catalogGitProblem } from "../src/domain/skill-catalog.js";
+const noGuardedRead = (): never => { throw new Error("this judgement reads no guarded file"); };
+const NO_GUARDED_READ: GuardedReadOps = { realpath: noGuardedRead, openNoFollow: noGuardedRead, fstat: noGuardedRead, read: noGuardedRead, close: noGuardedRead, pathIdentity: noGuardedRead };
 
 const ME = 1000;
 
@@ -60,6 +63,7 @@ function world(tree: Record<string, FakeEntry>, git: GitDirectoryAnswer, opts: {
     exists: () => { throw new Error("this judgement reads no file existence"); },
     isExecutable: () => { throw new Error("this judgement reads no execute bit"); },
     readBytes: () => { throw new Error("this judgement reads no file bytes"); },
+    guardedRead: NO_GUARDED_READ,
   };
   const reads: CatalogRepositoryReads = {
     gitDirectories: (root) => { seen.push(`git ${root}`); return git; },

@@ -1,4 +1,5 @@
 // workspaces-o9o.11: the domain core of `rig doctor`'s host rows, through in-memory fakes of its ports.
+import type { GuardedReadOps } from "../src/domain/credential-file.js";
 import { readFileSync, statSync, type Stats } from "node:fs";
 import { tmpdir } from "node:os";
 import { describe, expect, it, vi } from "vitest";
@@ -20,6 +21,8 @@ import type { PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
 import { hostReadinessRoutes } from "../src/routes/host-readiness.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+const noGuardedRead = (): never => { throw new Error("this judgement reads no guarded file"); };
+const NO_GUARDED_READ: GuardedReadOps = { realpath: noGuardedRead, openNoFollow: noGuardedRead, fstat: noGuardedRead, read: noGuardedRead, close: noGuardedRead, pathIdentity: noGuardedRead };
 
 const ME = 4242;
 const N = "0123456789abcdef0123456789abcdef";
@@ -177,6 +180,7 @@ function judgeIo(over: Record<string, { mode?: number; uid?: number } | "missing
     exists: () => false, // no folder holds a .git entry: the base judged that against the real disk, where these invented paths are absent
     isExecutable: () => { throw new Error("this judgement reads no execute bit"); },
     readBytes: () => { throw new Error("this judgement reads no file bytes"); },
+    guardedRead: NO_GUARDED_READ,
   };
 }
 

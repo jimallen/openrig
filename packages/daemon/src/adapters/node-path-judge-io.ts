@@ -3,6 +3,7 @@
 // imports no node:fs; the composition root builds one of these and passes it to every consumer. There is no installed global and no default.
 import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync, statSync, type Stats } from "node:fs";
 import nodePath from "node:path";
+import { nodeGuardedReadOps } from "./node-guarded-file-reader.js";
 import type { PathJudgeIo } from "../domain/codex-mcp-servers.js";
 import type { HostEnvironment } from "../domain/host-environment.js";
 
@@ -34,5 +35,6 @@ export function nodePathJudgeIo(host: Pick<HostEnvironment, "tempDir"> | null): 
     exists: (p) => existsSync(p),
     isExecutable: (p) => { try { accessSync(p, constants.X_OK); return true; } catch { return false; } },
     readBytes: (p) => readFileSync(p),
+    guardedRead: nodeGuardedReadOps,
   };
 }

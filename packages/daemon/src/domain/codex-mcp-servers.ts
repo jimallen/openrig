@@ -2,6 +2,7 @@ import { setOff, shellWord } from "./active-occupant.js";
 import { createHash } from "node:crypto";
 import nodePath from "node:path";
 import { parse as parseToml } from "smol-toml";
+import type { GuardedReadOps } from "./credential-file.js";
 import { otherInstallSpecsRoot, runningShippedSpecsRoot } from "./builtin-startup-files.js";
 
 /**
@@ -178,6 +179,8 @@ export interface PathJudgeIo {
   isExecutable(p: string): boolean;
   /** The bytes of a file (links followed). */
   readBytes(p: string): Buffer;
+  /** The guarded read (one descriptor, no symlink at the name, regular file, one link, size cap) a seat's spec is read through. */
+  guardedRead: GuardedReadOps;
 }
 
 /**

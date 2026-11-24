@@ -21,19 +21,17 @@ describe("PathJudgeIo is a port: the domain that judges a path imports no node:f
   const sources = gitFiles("packages/daemon/src/*.ts");
   const domain = sources.filter((f) => f.startsWith("packages/daemon/src/domain/"));
   const judges = domain.filter((f) => /\bPathJudgeIo\b/.test(read(f)));
-  // seat-mcp-servers.ts also reads node:fs directly and keeps its own baseline row; workspaces-pocg.10.3 moves it (out of scope for P3a; CoS ruling 2026-11-24 13:25Z).
-  const OUT_OF_SCOPE = new Set(["packages/daemon/src/domain/seat-mcp-servers.ts"]);
 
   it("positive control: the population is the daemon sources, the domain slice and the judging files are non-empty and include the file that held the fs reads", () => {
     expect(sources.length).toBeGreaterThan(500);
     expect(domain.length).toBeGreaterThan(100);
     expect(judges).toContain("packages/daemon/src/domain/codex-mcp-servers.ts");
     expect(judges.length).toBeGreaterThan(8);
-    expect(FS_IMPORT.test(read("packages/daemon/src/domain/seat-mcp-servers.ts")), "the pattern sees a real value import").toBe(true);
+    expect(FS_IMPORT.test(read("packages/daemon/src/domain/rigspec-instantiator.ts")), "the pattern sees a real value import").toBe(true);
   });
 
-  it("no domain file that names PathJudgeIo imports node:fs, except the one named out of scope", () => {
-    const offenders = judges.filter((f) => !OUT_OF_SCOPE.has(f) && FS_IMPORT.test(read(f)));
+  it("no domain file that names PathJudgeIo imports node:fs (seat-mcp-servers.ts included since workspaces-pocg.10.3)", () => {
+    const offenders = judges.filter((f) => FS_IMPORT.test(read(f)));
     // The profile resolver, instantiator and preflight import node:fs for other reasons (their own baseline rows); the path judgement in them goes through the port.
     const known = new Set(["packages/daemon/src/domain/profile-resolver.ts", "packages/daemon/src/domain/rigspec-instantiator.ts", "packages/daemon/src/domain/rigspec-preflight.ts"]);
     expect(offenders.filter((f) => !known.has(f))).toEqual([]);
