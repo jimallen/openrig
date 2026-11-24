@@ -189,7 +189,7 @@
   "test/missions-routes.test.ts": 2,
   "test/native-claude-delivery.test.ts": 2,
   "test/native-nonce-egress.test.ts": 1,
-  "test/node-inventory.test.ts": 2,
+  "test/node-inventory.test.ts": 1,
   "test/node-launcher.test.ts": 3,
   "test/node-remove-older-live-rows.test.ts": 1,
   "test/non-interruptive.test.ts": 2,
