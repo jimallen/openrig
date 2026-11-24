@@ -434,7 +434,8 @@ describe("finding 4: the resume line OpenRig SHOWS carries the variable for a Co
 
   it("the probe's per-session read is wired in startup.ts from the session's own record", () => {
     const startup = readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
-    expect(startup).toContain("sessionCodeMode: (session) => sessionRecords.sessionCodeModeOf(session.sessionId)");
+    // through the closing `) });` so a suffix such as `&& false` is not matched (build-arch N1, M16)
+    expect(startup).toContain("sessionCodeMode: (session) => sessionRecords.sessionCodeModeOf(session.sessionId) });");
   });
 });
 

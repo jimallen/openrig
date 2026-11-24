@@ -73,9 +73,9 @@ export interface SessionRecords {
   launchedCodeModeOf(seat: NodeId, sessionName: string): boolean;
   /** The Claude home the seat's newest session of this name was launched with (null: none recorded). */
   launchedClaudeHomeOf(seat: NodeId, sessionName: string): string | null;
-  /** The mode a session's conversation was launched in (sessions.code_mode = 1). A session with no recorded mode, an unknown id, or a database without the column is not Code Mode. */
   /** The session row that answers a session name: the newest row of a live rig, or, when no live rig has the name, of an archived one (the one resolution `rig send`, whoami and transcripts share). */
   sessionByName(sessionName: string): SessionNameMatch | null;
+  /** The mode a session's conversation was launched in (sessions.code_mode = 1). A session with no recorded mode, an unknown id, or a database without the column is not Code Mode. */
   sessionCodeModeOf(session: string): boolean;
   /** The mode of the conversation a launch continues, found by its native id: the newest session row carrying that resume token, other than the row of the launch asking. */
   conversationCodeModeOf(conversationId: string, launchingSession?: string | null): boolean;
