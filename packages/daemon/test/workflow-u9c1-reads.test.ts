@@ -65,7 +65,8 @@ describe("U9c-1: the instance reads, on the full schema", () => {
     for (const [name, text] of [["an object", "{}"], ["a string", "\"q-1\""], ["a number", "5"], ["a non-string element", "[\"q-1\", 5]"], ["a nested list", "[[\"q-1\"]]"]] as const) {
       port.insert(instance("w", AT, bound("k-w"), { initialFrontier: ["q-1" as QitemId] }));
       db.prepare("UPDATE workflow_instances SET current_frontier_json = ? WHERE instance_id = 'w'").run(text);
-      expect(() => port.findById("w"), name).toThrow(UnreadableRowError);
+      // marked, not refused: base read these as an empty list and the view still served the row; only unparseable text refuses
+      expect(port.findById("w")!.currentFrontier, name).toEqual([]);
       const marked = port.findById("w", "mark")!;
       expect(marked.currentFrontier, name).toEqual([]);
       expect(marked.unreadable, name).toEqual(["current_frontier_json"]);
@@ -75,6 +76,14 @@ describe("U9c-1: the instance reads, on the full schema", () => {
       expect(listed.currentFrontier.map((id) => id), name).toEqual([]);
       db.prepare("DELETE FROM workflow_instances WHERE instance_id = 'w'").run();
     }
+  });
+
+  it("empty frontier text is marked damaged like a wrong shape, and unparseable text still refuses", () => {
+    port.insert(instance("e", AT, bound("k-e"), { initialFrontier: ["q-1" as QitemId] }));
+    db.prepare("UPDATE workflow_instances SET current_frontier_json = '' WHERE instance_id = 'e'").run();
+    expect(port.findById("e")!.unreadable).toEqual(["current_frontier_json"]);
+    db.prepare("UPDATE workflow_instances SET current_frontier_json = '[oops' WHERE instance_id = 'e'").run();
+    expect(() => port.findById("e")).toThrow(UnreadableRowError);
   });
 
   it("a frontier of strings still reads as the list", () => {

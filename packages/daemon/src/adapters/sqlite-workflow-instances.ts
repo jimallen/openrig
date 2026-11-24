@@ -444,8 +444,13 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
 
 function rowToInstance(row: InstanceRow, damage: DamagePolicy): StoredWorkflowInstance {
   const columns = new RowColumnReader("workflow_instances", row.instance_id);
-  // A frontier is a list of ids. Valid JSON of any other shape is damage like unparseable text (verify-qa U9c-1 F1), read as an empty list: base's parseJsonStringList did the same.
-  const currentFrontier = columns.strings("current_frontier_json", row.current_frontier_json)?.map((id) => qitemId(id)) ?? null;
+  // A frontier is a list of ids. Unparseable text is damage that refuses (columns.json). Text that parses but is not a list of strings
+  // (including "") reads as an empty list, as base's parseJsonStringList did, and is MARKED unreadable without refusing, so the view still
+  // returns the row (verify-screen U9c-1 F1) while the keepalive skips it with workflow_frontier_unreadable (N2).
+  const frontierParsed = row.current_frontier_json === "" ? null : columns.json<unknown>("current_frontier_json", row.current_frontier_json);
+  const frontierIsList = Array.isArray(frontierParsed) && frontierParsed.every((item) => typeof item === "string");
+  const frontierWrongShape = row.current_frontier_json === "" || (frontierParsed !== null && !frontierIsList);
+  const currentFrontier = frontierIsList ? frontierParsed.map((id) => qitemId(id)) : null;
   const lastContinuationDecision = columns.json<Record<string, unknown>>("last_continuation_decision_json", row.last_continuation_decision_json);
   const lifecycleBinding = columns.json<Record<string, unknown>>("lifecycle_binding_json", row.lifecycle_binding_json);
   if (damage === "refuse") columns.refuseIfDamaged();
@@ -457,7 +462,7 @@ function rowToInstance(row: InstanceRow, damage: DamagePolicy): StoredWorkflowIn
     createdAt: storedTimeOf(row.created_at, "workflow_instances.created_at"),
     status: row.status as WorkflowInstanceStatus,
     currentFrontier: currentFrontier ?? [],
-    ...(columns.unreadable.length > 0 ? { unreadable: columns.unreadable } : {}),
+    ...(columns.unreadable.length > 0 || frontierWrongShape ? { unreadable: [...columns.unreadable, ...(frontierWrongShape ? ["current_frontier_json"] : [])] } : {}),
     currentStepId: row.current_step_id,
     hopCount: row.hop_count,
     fallbackSynthesis: row.fallback_synthesis,

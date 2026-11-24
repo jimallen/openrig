@@ -71,6 +71,18 @@ describe("workflow-keepalive policy (PL-004 Phase D; POC parity, SQLite source-o
     expect(out.notes?.frontierLength).toBe(2);
   });
 
+  // U9c-1 F1/N2: a frontier that parses but is not a list of strings (and the empty text) is a damaged frontier: the job skips and is retried once repaired, with or without a packet id. Base crashed or sent on some of these forms.
+  it("a frontier that is not a list of strings, or is empty text, skips as workflow_frontier_unreadable", async () => {
+    const policy = makeWorkflowKeepalivePolicy({ db, workflowInstances: new SqliteWorkflowInstances(db) });
+    for (const text of ["{}", "{\"0\":\"q-1\"}", "\"q-1\"", "5", "true", "[\"q-1\",5]", "[[\"q-1\"]]", "[null]", "", "[oops"]) {
+      db.prepare("UPDATE workflow_instances SET current_frontier_json = ? WHERE instance_id = 'inst-active'").run(text);
+      for (const context of [{ workflow_instance_id: "inst-active" }, { workflow_instance_id: "inst-active", workflow_packet_id: "q-1" }]) {
+        const out = await policy.evaluate(makeJob({ context }));
+        expect(out, `${JSON.stringify(text)} ${JSON.stringify(context)}`).toMatchObject({ action: "skip", reason: "workflow_frontier_unreadable" });
+      }
+    }
+  });
+
   it("waiting status is also eligible (POC parity)", async () => {
     const policy = makeWorkflowKeepalivePolicy({ db, workflowInstances: new SqliteWorkflowInstances(db) });
     const out = await policy.evaluate(

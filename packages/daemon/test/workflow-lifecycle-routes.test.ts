@@ -198,6 +198,16 @@ describe("S06 lifecycle HTTP surface", () => {
     expect(inProject.lifecycle_instances.map((i) => i["instance_id"])).toEqual([firstBody.instance.instanceId]);
     const otherProject = await buildExecutionView(executionDeps, { mission: "release-1.0.0", project: "not-demo" }) as { lifecycle_instances: Array<Record<string, unknown>> };
     expect(otherProject.lifecycle_instances).toEqual([]);
+    // U9c-1 F1 (verify-screen): a frontier that parses but is not a list of strings (or is empty text) leaves the view serving the row with no packets, as base did; unparseable text still refuses.
+    const instanceId = firstBody.instance.instanceId;
+    for (const text of ["{}", "{\"0\":\"q-1\"}", "\"q-1\"", "5", "true", "[\"q-1\",5]", "[[\"q-1\"]]", "[null]", ""]) {
+      db.prepare("UPDATE workflow_instances SET current_frontier_json = ? WHERE instance_id = ?").run(text, instanceId);
+      const view = await buildExecutionView(executionDeps, { mission: "release-1.0.0" }) as { lifecycle_instances: Array<Record<string, unknown>> };
+      expect(view.lifecycle_instances.map((i) => [i["instance_id"], i["frontier_packets"]]), JSON.stringify(text)).toEqual([[instanceId, []]]);
+    }
+    db.prepare("UPDATE workflow_instances SET current_frontier_json = '[oops' WHERE instance_id = ?").run(instanceId);
+    await expect(buildExecutionView(executionDeps, { mission: "release-1.0.0" })).rejects.toThrow(/not readable JSON/);
+    db.prepare("UPDATE workflow_instances SET current_frontier_json = ? WHERE instance_id = ?").run(JSON.stringify([firstBody.entryQitemId]), instanceId);
     const beforeReplay = counts();
     const replay = await app.request("/api/workflow/instantiate-lifecycle", {
       method: "POST",
