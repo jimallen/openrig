@@ -118,6 +118,8 @@ export interface AssignedWorkCounts {
 export type InventoryScope = { rig: RigId } | { rigs: readonly string[] } | "all";
 
 export interface SeatInventoryFacts {
+  /** TRANSITIONAL (deleted at U12d-4 with its census): whether these facts read the connection `handle` is: a database handle, or another reader of the same connection (the seat reader the service takes identity from). */
+  sharesConnectionWith(handle: unknown): boolean;
   /** Run `read` as ONE consistent read: every fact it asks for is as of the same moment. */
   inSnapshot<T>(read: () => T): T;
   /** The seats in `scope` with their newest session and binding. */

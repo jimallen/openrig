@@ -71,6 +71,9 @@ function reconstitute(db: Database.Database, rig: RigId, node: NodeRow): Seat {
 export class SqliteSeatReader implements SeatReader {
   constructor(private readonly db: Database.Database) {}
 
+  /** TRANSITIONAL (see SeatInventoryFacts.sharesConnectionWith). */
+  sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
+
   /** One read transaction per snapshot: the node, session and binding rows of a seat are read at ONE moment, so a second connection committing
    *  between the SELECTs cannot yield a Seat that never existed (an old logical id with a new session). */
   seat(id: SeatId): Seat | null {

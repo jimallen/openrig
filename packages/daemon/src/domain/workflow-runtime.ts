@@ -211,6 +211,10 @@ export class WorkflowRuntime {
     if (!deps.workflowStepTrails.sharesConnectionWith(deps.db)) {
       throw new Error("WorkflowRuntime: workflowStepTrails must be the store of the runtime's own connection (it runs the trail appends inside its transaction on that connection)");
     }
+    // Role resolution reads the inventory's assigned work inside this runtime's own transaction (eventBus.withNotifyEnvelope): an inventory on another connection would choose the next owner from pre-transaction counts.
+    if (!deps.inventory.sharesConnectionWith(deps.db)) {
+      throw new Error("WorkflowRuntime: inventory must read the same database connection as db (role resolution reads assigned work inside the runtime's transaction)");
+    }
     this.workflowInstances = deps.workflowInstances;
     this.instanceStore = new WorkflowInstanceStore(deps.workflowInstances, this.now);
     this.trailLog = new WorkflowStepTrailLog(deps.workflowStepTrails);

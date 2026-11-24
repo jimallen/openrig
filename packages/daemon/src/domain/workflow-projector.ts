@@ -228,7 +228,12 @@ export class WorkflowProjector {
       humanFallbackSeat: WorkflowHumanDestination;
     },
     private readonly guidanceLibrary?: GuidanceInput["library"],
-  ) {}
+  ) {
+    // Role resolution reads the inventory's assigned work inside this projector's own transaction (eventBus.withNotifyEnvelope): an inventory on another connection would choose the next owner from pre-transaction counts.
+    if (!inventory.sharesConnectionWith(db)) {
+      throw new Error("WorkflowProjector: inventory must read the same database connection as db (role resolution reads assigned work inside the projector's transaction)");
+    }
+  }
 
   private nodeRuntimeOf(session: string): string | null {
     return nodeRuntimeOf(this.db, session);

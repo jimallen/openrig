@@ -9,6 +9,8 @@ import type {
   AssignedWorkCounts, BindingRow, InventoryEdgeRow, InventoryEventRow, InventoryRow, InventoryScope, RestoreEventRow, SeatInventoryFacts, SeatRecordColumns, StartupContextRow,
 } from "../domain/seat/seat-inventory-facts.js";
 import type { Snapshot } from "../domain/snapshot-repository.js";
+import { nodeOfSeat, SqliteSeatReader } from "./sqlite-seat-reader.js";
+import { seatId } from "../domain/seat/seat.js";
 import { buildOrientedMap } from "../domain/startup-proof.js";
 import type { NodeOriented } from "../domain/types.js";
 
@@ -17,6 +19,11 @@ const hasColumn = (db: Database.Database, table: string, column: string): boolea
 
 export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
   constructor(private readonly db: Database.Database) {}
+
+  /** TRANSITIONAL (see SeatInventoryFacts.sharesConnectionWith): a handle is this connection, or a SqliteSeatReader on it. */
+  sharesConnectionWith(handle: unknown): boolean {
+    return handle === this.db || (handle instanceof SqliteSeatReader && handle.sharesConnectionWith(this.db));
+  }
 
   inSnapshot<T>(read: () => T): T {
     // A read inside an open transaction joins it; better-sqlite3 turns a nested call into a savepoint.
@@ -172,8 +179,7 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
   }
 
   nodeIdOf(rig: RigId, logicalId: LogicalId): NodeId | null {
-    const row = this.db.prepare("SELECT id FROM nodes WHERE rig_id = ? AND logical_id = ?").get(rig, logicalId) as { id: NodeId } | undefined;
-    return row?.id ?? null;
+    return nodeOfSeat(this.db, seatId(rig, logicalId));
   }
 
   nodeIdsOfRig(rig: RigId): Map<LogicalId, NodeId> {

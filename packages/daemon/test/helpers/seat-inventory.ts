@@ -15,6 +15,8 @@ export function refusingSeatInventory(): SeatInventory {
   return {
     ofRig: refuse("ofRig"), ofRigs: refuse("ofRigs"), ofAllRigs: refuse("ofAllRigs"), detail: refuse("detail"),
     ofRigWithContext: refuse("ofRigWithContext"), detailWithContext: refuse("detailWithContext"), assignedWorkBySession: refuse("assignedWorkBySession"),
+    // It reads nothing, so it can sit on any connection: a fixture that wires a refusing inventory is not asking the same-connection question.
+    sharesConnectionWith: () => true,
   };
 }
 
@@ -36,5 +38,6 @@ export function countingOfRigs(inner: SeatInventory, onBuild: () => void): SeatI
     ofRigWithContext: (...args: Parameters<SeatInventory["ofRigWithContext"]>) => inner.ofRigWithContext(...args),
     detailWithContext: (...args: Parameters<SeatInventory["detailWithContext"]>) => inner.detailWithContext(...args),
     assignedWorkBySession: (...args: Parameters<SeatInventory["assignedWorkBySession"]>) => inner.assignedWorkBySession(...args),
+    sharesConnectionWith: (handle: unknown) => inner.sharesConnectionWith(handle),
   };
 }

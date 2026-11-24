@@ -15,6 +15,28 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteSeatInventoryFacts } from "../src/adapters/sqlite-seat-inventory-facts.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { SeatInventoryService } from "../src/domain/node-inventory.js";
+import { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
+import { WorkflowProjector } from "../src/domain/workflow-projector.js";
+import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { QueueRepository } from "../src/domain/queue-repository.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
+import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
+import { UNAVAILABLE_WORKSPACE_REPOSITORY } from "../src/domain/workspace-repository.js";
+import { PodRepository } from "../src/domain/pod-repository.js";
+import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
+import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
+import { nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
+import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
+import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
+import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
+import { ContextUsageStore } from "../src/domain/context-usage-store.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
@@ -22,7 +44,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import { createFullTestDb, migrationsForFullTestDb } from "./helpers/test-app.js";
+import { createFullTestDb, migrationsForFullTestDb, mockTmuxAdapter } from "./helpers/test-app.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const opened: Database.Database[] = [];
@@ -166,6 +188,97 @@ describe("SeatInventory: every read is one snapshot, and an empty set reads noth
     expect(service.ofRigs(new Set())).toEqual(new Map());
     expect(facts.seatRowDepths).toEqual([]);
     expect(facts.snapshots).toBe(0);
+  });
+});
+
+describe("SeatInventory: the same-connection guards (F1, the review's missing check)", () => {
+  it("the service refuses a seat reader on another connection than its facts", () => {
+    const a = createFullTestDb(); const b = createFullTestDb(); opened.push(a, b);
+    expect(() => new SeatInventoryService({ facts: new SqliteSeatInventoryFacts(a), seats: new SqliteSeatReader(b) })).toThrow(/seat reader must read the same database connection as the facts/);
+    expect(() => new SeatInventoryService({ facts: new SqliteSeatInventoryFacts(a), seats: new SqliteSeatReader(a) })).not.toThrow();
+  });
+
+  it("the inventory answers only for its own connection", () => {
+    const a = createFullTestDb(); const b = createFullTestDb(); opened.push(a, b);
+    const inventory = inventoryOver(a);
+    expect(inventory.sharesConnectionWith(a)).toBe(true);
+    expect(inventory.sharesConnectionWith(b)).toBe(false);
+  });
+
+  const workflowParts = () => {
+    const a = createFullTestDb(); const b = createFullTestDb(); opened.push(a, b);
+    const bus = new EventBus(a, new SqliteRigEventLog(a));
+    const queueRepo = new QueueRepository(a, bus, { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
+    const deps = { credentialFiles: NO_CREDENTIAL_FILES, db: a, eventBus: bus, queueRepo, workflowSpecs: new SqliteWorkflowSpecs(a), workflowInstances: new SqliteWorkflowInstances(a), workflowStepTrails: new SqliteWorkflowStepTrails(a) };
+    return { a, b, bus, queueRepo, deps };
+  };
+
+  it("WorkflowRuntime refuses an inventory on another connection than its db (role resolution runs inside its transaction)", () => {
+    const { a, b, deps } = workflowParts();
+    expect(() => new WorkflowRuntime({ ...deps, inventory: inventoryOver(b) })).toThrow(/WorkflowRuntime: inventory must read the same database connection as db/);
+    expect(() => new WorkflowRuntime({ ...deps, inventory: inventoryOver(a) })).not.toThrow();
+  });
+
+  it("WorkflowProjector refuses an inventory on another connection than its db", () => {
+    const { a, b, bus, queueRepo, deps } = workflowParts();
+    const runtime = new WorkflowRuntime({ ...deps, inventory: inventoryOver(a) });
+    const build = (inventory: ReturnType<typeof inventoryOver>) => new WorkflowProjector(a, inventory, bus, queueRepo, runtime.instanceStore, runtime.trailLog, runtime.specCache, undefined, UNAVAILABLE_WORKSPACE_REPOSITORY);
+    expect(() => build(inventoryOver(b))).toThrow(/WorkflowProjector: inventory must read the same database connection as db/);
+    expect(() => build(inventoryOver(a))).not.toThrow();
+  });
+
+  it("PodRigInstantiator refuses an inventory on another connection than its db (the running-session count runs inside its create transaction)", () => {
+    const a = createFullTestDb(); const b = createFullTestDb(); opened.push(a, b);
+    const rigRepo = new RigRepository(a);
+    const sessionRegistry = new SessionRegistry(a);
+    const eventBus = new EventBus(a, new SqliteRigEventLog(a));
+    const tmux = mockTmuxAdapter();
+    const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: a, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const startupOrchestrator = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: a, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const build = (inventory: ReturnType<typeof inventoryOver>) => new PodRigInstantiator({
+      env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
+      db: a, inventory, rigRepo, podRepo: new PodRepository(a), sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,
+      fsOps: lexicalAgentFs({ readFile: () => "", exists: () => false }), adapters: {}, tmuxAdapter: tmux,
+    });
+    expect(() => build(inventoryOver(b))).toThrow(/PodRigInstantiator: inventory must read the same database connection as db/);
+    expect(() => build(inventoryOver(a))).not.toThrow();
+  });
+});
+
+describe("SeatInventory: detail, ofRigWithContext and detailWithContext are each one snapshot (N2)", () => {
+  class WatchedFacts extends SqliteSeatInventoryFacts {
+    depth = 0; readDepths: number[] = [];
+    override inSnapshot<T>(read: () => T): T { this.depth++; try { return super.inSnapshot(read); } finally { this.depth--; } }
+    override binding(...args: Parameters<SqliteSeatInventoryFacts["binding"]>) { this.readDepths.push(this.depth); return super.binding(...args); }
+    override recentEvents(...args: Parameters<SqliteSeatInventoryFacts["recentEvents"]>) { this.readDepths.push(this.depth); return super.recentEvents(...args); }
+    override nodeIdsOfRig(...args: Parameters<SqliteSeatInventoryFacts["nodeIdsOfRig"]>) { this.readDepths.push(this.depth); return super.nodeIdsOfRig(...args); }
+    override edgesOf(...args: Parameters<SqliteSeatInventoryFacts["edgesOf"]>) { this.readDepths.push(this.depth); return super.edgesOf(...args); }
+  }
+  const watched = () => {
+    const base = fresh();
+    const facts = new WatchedFacts(base.db);
+    const rig = base.rigRepo.createRig("n2-rig");
+    seat(base.rigRepo, rig.id, "dev.one");
+    return { facts, rig, service: new SeatInventoryService({ facts, seats: new SqliteSeatReader(base.db) }) };
+  };
+
+  it("detail reads the binding, the events and the edges inside one snapshot (mutation M2)", () => {
+    const { facts, rig, service } = watched();
+    expect(service.detail(rig.id, mintLogicalId("dev.one"))).not.toBeNull();
+    expect(facts.readDepths.length).toBeGreaterThan(0);
+    expect(facts.readDepths.every((depth) => depth >= 1)).toBe(true);
+  });
+
+  it("ofRigWithContext and detailWithContext read their extra facts inside one snapshot too (mutations M2b, M2c)", () => {
+    const { facts, rig, service } = watched();
+    const store = new ContextUsageStore(opened[opened.length - 1]!, { host: fixedHostEnvironment(), stateDir: os.tmpdir() });
+    facts.readDepths = [];
+    service.ofRigWithContext(rig.id, store);
+    const withContext = facts.readDepths.length;
+    expect(withContext).toBeGreaterThan(0);
+    service.detailWithContext(rig.id, mintLogicalId("dev.one"), store);
+    expect(facts.readDepths.length).toBeGreaterThan(withContext);
+    expect(facts.readDepths.every((depth) => depth >= 1)).toBe(true);
   });
 });
 

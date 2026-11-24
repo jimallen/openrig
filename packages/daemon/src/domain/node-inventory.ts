@@ -1434,10 +1434,19 @@ export interface SeatInventory {
   detailWithContext(rigId: RigId, logicalId: LogicalId, contextUsageStore: ContextUsageStore, opts?: Parameters<typeof detailOf>[3]): NodeDetailEntry | null;
   /** How much open work is assigned to each destination session, by session name. */
   assignedWorkBySession(): Map<string, AssignedWorkCounts>;
+  /** TRANSITIONAL (deleted at U12d-4 with its census): whether this inventory reads the connection `handle` is, for a domain class that reads it inside its own transaction. */
+  sharesConnectionWith(handle: unknown): boolean;
 }
 
 export class SeatInventoryService implements SeatInventory {
-  constructor(private readonly deps: SeatInventoryDeps) {}
+  constructor(private readonly deps: SeatInventoryDeps) {
+    // The inventory reads its seat rows inside facts.inSnapshot and takes identity from the seat reader inside that same snapshot: a reader on another connection would fall outside it.
+    if (!deps.facts.sharesConnectionWith(deps.seats)) {
+      throw new Error("SeatInventoryService: the seat reader must read the same database connection as the facts (identity is read inside the facts' one snapshot)");
+    }
+  }
+
+  sharesConnectionWith(handle: unknown): boolean { return this.deps.facts.sharesConnectionWith(handle); }
 
   ofRig(rigId: RigId): NodeInventoryEntry[] { return inventoryOfRig(this.deps, rigId); }
   ofRigs(rigIds: ReadonlySet<string>): Map<string, NodeInventoryEntry[]> { return inventoryOfRigs(this.deps, rigIds); }
