@@ -165,6 +165,7 @@ import { CodexThreadIdResolver, homeResolverOf } from "../../src/domain/codex-th
 import { ProcessCensus, censusListerOf } from "../../src/domain/process-census.js";
 import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace-repository.js";
 import { testOutboxPorts } from "./outbox-ports.js";
+import { NODE_PATH_JUDGE_IO } from "./node-path-judge-io.js";
 
 /** Seam B R6: the canonical full-fixture migration list, exported so file-backed
  *  DB-reopen tests migrate IDENTICALLY to createFullTestDb. */
@@ -407,7 +408,7 @@ export function createTestApp(
     codex: readyRuntimeAdapter("codex"),
     ...opts?.adapters,
   };
-  const podInstantiator = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),
+  const podInstantiator = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(),
     catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     specSourceTrust: FIXTURE_SPEC_SOURCE_TRUST,
     db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,

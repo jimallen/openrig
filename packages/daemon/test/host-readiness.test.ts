@@ -174,6 +174,9 @@ function judgeIo(over: Record<string, { mode?: number; uid?: number } | "missing
     realpath: (p) => { if (over[p] === "missing") throw Object.assign(new Error("ENOENT"), { code: "ENOENT" }); return p; },
     uid: () => ME,
     tempRoots: () => [],
+    exists: () => false, // no folder holds a .git entry: the base judged that against the real disk, where these invented paths are absent
+    isExecutable: () => { throw new Error("this judgement reads no execute bit"); },
+    readBytes: () => { throw new Error("this judgement reads no file bytes"); },
   };
 }
 

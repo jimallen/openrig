@@ -27,6 +27,7 @@ import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-read
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -78,15 +79,15 @@ describe("the spec member field", () => {
     const notices = (warnings: string[]) => warnings.filter((w) => w.includes("model_overrides"));
 
     it("lists the seat's overrides among the warnings, and a seat without them adds nothing", async () => {
-      const withIt = await rigPreflight({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml("        model_overrides:\n          openai-codex:\n            gpt-6-luna:\n              contextWindow: 820000\n"), rigRoot: ROOT, fsOps: fsOps() });
+      const withIt = await rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml("        model_overrides:\n          openai-codex:\n            gpt-6-luna:\n              contextWindow: 820000\n"), rigRoot: ROOT, fsOps: fsOps() });
       expect(withIt.errors).toEqual([]);
       expect(notices(withIt.warnings)).toEqual([expect.stringMatching(/^verify\.qa: model_overrides openai-codex\/gpt-6-luna contextWindow=820000;/)]);
-      const without = await rigPreflight({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml(""), rigRoot: ROOT, fsOps: fsOps() });
+      const without = await rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml(""), rigRoot: ROOT, fsOps: fsOps() });
       expect(notices(without.warnings)).toEqual([]);
     });
 
     it("refuses an invalid block as a preflight error", async () => {
-      const bad = await rigPreflight({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml("        model_overrides:\n          openai-codex:\n            gpt-6-luna:\n              contextWindow: 0\n"), rigRoot: ROOT, fsOps: fsOps() });
+      const bad = await rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml("        model_overrides:\n          openai-codex:\n            gpt-6-luna:\n              contextWindow: 0\n"), rigRoot: ROOT, fsOps: fsOps() });
       expect(bad.ready).toBe(false);
       expect(bad.errors.join("\n")).toContain("model_overrides");
     });

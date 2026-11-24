@@ -19,6 +19,7 @@ import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 
 const AGENT_YAML = `name: impl
 version: "1.0.0"
@@ -85,7 +86,7 @@ describe("deliberate-none resolution (ruled form 5f37e40f)", () => {
 
 describe("P1 HONESTY CRUX — an ABSENT spec is NEVER rewritten, upgraded, or reported as deliberate_none", () => {
   it("preflight discovery on an ABSENT-policy spec reports absence verbatim — no deliberate_none anywhere", async () => {
-    const result = await rigPreflight({ host: fixedHostEnvironment(),
+    const result = await rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment(),
       catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       rigSpecYaml: rigYaml(""),
       rigRoot: existingRigRoot("probe-root"),
@@ -120,8 +121,8 @@ describe("P1 HONESTY CRUX — an ABSENT spec is NEVER rewritten, upgraded, or re
 
 describe("P2 POSTURE-IDENTITY — absent and none differ ONLY in the record", () => {
   it("discovery: both report launch_posture=floor; only the record wording differs; materialize succeeds identically (201-class outcome both)", async () => {
-    const absent = await rigPreflight({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: rigYaml(""), rigRoot: existingRigRoot("probe-root"), fsOps: fsOps() });
-    const none = await rigPreflight({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: rigYaml("permission_policy: none\n"), rigRoot: existingRigRoot("probe-root"), fsOps: fsOps() });
+    const absent = await rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: rigYaml(""), rigRoot: existingRigRoot("probe-root"), fsOps: fsOps() });
+    const none = await rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: rigYaml("permission_policy: none\n"), rigRoot: existingRigRoot("probe-root"), fsOps: fsOps() });
     expect(absent.ready).toBe(true);
     expect(none.ready).toBe(true);
     const a = absent.warnings.find((w) => w.startsWith("dev.impl: permission_policy"))!;

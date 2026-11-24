@@ -107,7 +107,7 @@ async function runningRig() {
   const readLog: string[] = [];
   const resolverFs: AgentResolverFsOps & { guardedRead: GuardedReadOps } = { readFile: (p) => { readLog.push(p); return fs.readFileSync(p, "utf-8"); }, exists: (p) => fs.existsSync(p), guardedRead: nodeGuardedReadOps };
   const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),
-    catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
+    catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher, startupOrchestrator, fsOps: resolverFs, tmuxAdapter: tmux,
     adapters: { "claude-code": claude, codex: noopAdapter("codex"), terminal: noopAdapter("terminal") },
   } as never);
@@ -141,6 +141,7 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 
 // OF-15 (reworked). TRUST BOUNDARY: the daemon API caller is trusted -- whoever can call it can already start a
 // seat in any folder -- so there is NO folder allowlist, and these tests PIN that (an outside regular file is

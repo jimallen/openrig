@@ -28,6 +28,7 @@ import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-read
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 
 // `rig add` builds a synthetic one-pod spec around the existing pod. That spec never carried the rig's
 // culture_file, and the rig record does not store it, so a seat added to a RUNNING rig got the OpenRig
@@ -108,7 +109,7 @@ async function runningRig() {
   const claude = new ClaudeCodeAdapter({ tmux, fsOps: realFs(home), sleep: async () => {}, sessionIdFactory: () => "sess-add" });
   const resolverFs: AgentResolverFsOps & { guardedRead: GuardedReadOps } = { readFile: (p) => fs.readFileSync(p, "utf-8"), exists: (p) => fs.existsSync(p), guardedRead: nodeGuardedReadOps };
   const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),
-    catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
+    catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher, startupOrchestrator, fsOps: resolverFs, tmuxAdapter: tmux,
     adapters: { "claude-code": claude, codex: noopAdapter("codex"), terminal: noopAdapter("terminal") },
   } as never);

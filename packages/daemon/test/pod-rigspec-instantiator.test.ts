@@ -39,6 +39,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodePreflightExec } from "../src/adapters/node-preflight-exec.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 
 /** What the instantiator hands its skill reconciler (its constructor dependency), so a mock records typed calls. */
 type SkillReconcileInput = Parameters<NonNullable<ConstructorParameters<typeof PodRigInstantiator>[0]["skillReconciler"]>>[0];
@@ -119,7 +120,7 @@ describe("PodRigInstantiator", () => {
       db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher, startupOrchestrator: startupOrch,
       fsOps, adapters: { "claude-code": adapter, "codex": codexAdapter, "terminal": mockAdapter("terminal"), ...(extraAdapters ?? {}) },
       tmuxAdapter: tmux,
-      catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
+      catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       ...(topologyRootResolver ? { topologyRootResolver } : {}),
       ...(onboardingEnabledResolver ? { onboardingEnabledResolver } : {}),
       ...(continuityPolicyMaterializer ? { continuityPolicyMaterializer } : {}),
@@ -497,7 +498,7 @@ profiles:
       [`${RIG_ROOT}/agents/impl/guidance/role.md`]: "# role",
     });
 
-    const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
+    const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
       db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher, startupOrchestrator: startupOrch,
       fsOps, adapters: { "claude-code": adapter, codex: mockAdapter(), terminal: mockAdapter() },
       tmuxAdapter: tmux,
@@ -762,7 +763,7 @@ profiles:
 
     const adapter = mockAdapter();
     const fsOps = mockFs(files);
-    const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
+    const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
       db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch, fsOps,
       adapters: { "claude-code": adapter },
@@ -796,7 +797,7 @@ profiles:
     const db = createFullTestDb();
     const db2 = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    expect(() => new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
+    expect(() => new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
       db: db2, rigRepo, podRepo: new PodRepository(db2), sessionRegistry: new SessionRegistry(db2),
       eventBus: new EventBus(db2, new SqliteRigEventLog(db2)), nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: new RigRepository(db2), sessionRegistry: new SessionRegistry(db2), eventBus: new EventBus(db2, new SqliteRigEventLog(db2)), tmuxAdapter: mockTmux() }),
       startupOrchestrator: new StartupOrchestrator({ outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: db2, sessionRegistry: new SessionRegistry(db2), eventBus: new EventBus(db2, new SqliteRigEventLog(db2)), tmuxAdapter: mockTmux() }),
@@ -1304,7 +1305,7 @@ profiles:
     };
     const startupOrch = new StartupOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
     const fsOps = mockFs(files);
-    const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
+    const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
       db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher, startupOrchestrator: startupOrch,
       fsOps, adapters: { "claude-code": failAdapter, "codex": failAdapter, "terminal": failAdapter },
       tmuxAdapter: tmux,
@@ -1509,7 +1510,7 @@ state: 2-named
         evidence: "Claude is waiting for workspace trust approval before the session can become interactive.",
       };
     };
-    const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
+    const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
       db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({
@@ -1576,7 +1577,7 @@ state: 2-named
         forceStartupStatus(ctx.sessionRegistry, input.sessionId, status);
         return { ok: false, startupStatus: status, errors: ["Readiness timeout after 30s — harness did not become interactive: x — pane tail not stored"], paneTail: tail };
       };
-      const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
+      const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
         db: ctx.db, rigRepo: ctx.rigRepo, podRepo: ctx.podRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus, nodeLauncher,
         startupOrchestrator: startupOrch,
         fsOps: mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"), [`${RIG_ROOT}/agents/qa/agent.yaml`]: agentYaml("qa") }),
@@ -1647,7 +1648,7 @@ state: 2-named
         evidence: "Claude is waiting for workspace trust approval before the session can become interactive.",
       };
     };
-    const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
+    const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
       db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") }),
@@ -1692,7 +1693,7 @@ state: 2-named
       }
       return origStartNode(input);
     };
-    const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
+    const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
       db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({
@@ -1743,7 +1744,7 @@ state: 2-named
         errors: ["terminal failure (NOT trust-gate)"],
       };
     };
-    const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
+    const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
       db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") }),
@@ -1785,7 +1786,7 @@ state: 2-named
         evidence: "trust prompt",
       };
     };
-    const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
+    const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
       db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({

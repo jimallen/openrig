@@ -176,8 +176,8 @@ export interface RigPreflightInput {
   fsOps: GuardedRigSpecFsOps;
   /** Config-resolved managed skill catalog root. Must match runtime resolution. */
   skillsRoot?: string;
-  /** The path judge for the managed skill catalog root (workspaces-n31); node:fs unless a caller (a test) passes another. */
-  catalogPathJudgeIo?: PathJudgeIo;
+  /** The path judge for the managed skill catalog root (workspaces-n31). */
+  catalogPathJudgeIo: PathJudgeIo;
   /** Required outbound port for the catalog git judgement. */
   catalogGitReads: CatalogRepositoryReads;
   catalogTreeReads: CatalogTreeReads;
@@ -189,7 +189,7 @@ export interface RigPreflightInput {
   externalQualifiedIds?: Iterable<string>;
   claudeActivityAssets?: { relayPath?: string; manifestPath?: string };
   inheritedPermissionPolicy?: PreflightSpecContext["inheritedPermissionPolicy"];
-  /** The Codex MCP trust rule's file-system reads; production never passes it. */
+  /** The Codex MCP trust rule's file-system reads. */
   mcpTrustIo?: PreflightSpecContext["mcpTrustIo"];
 }
 
@@ -206,15 +206,15 @@ export interface PreflightSpecContext {
   /** False when the seat's folder is its recorded one (a fresh re-read), not the spec's: the refusal then does not
    *  offer changing the spec's cwd. Absent = first launch, where the spec decides. */
   specDecidesSeatCwd?: boolean;
-  /** The Codex MCP trust rule's file-system reads; production never passes it. */
+  /** The Codex MCP trust rule's file-system reads. */
   mcpTrustIo?: import("./codex-mcp-servers.js").PathJudgeIo;
   rigRoot: string;
   cwdOverride?: string;
   fsOps: GuardedRigSpecFsOps;
   /** Config-resolved managed skill catalog root. Must match runtime resolution. */
   skillsRoot?: string;
-  /** The path judge for the managed skill catalog root (workspaces-n31); node:fs unless a caller (a test) passes another. */
-  catalogPathJudgeIo?: PathJudgeIo;
+  /** The path judge for the managed skill catalog root (workspaces-n31). */
+  catalogPathJudgeIo: PathJudgeIo;
   /** Required outbound port for the catalog git judgement. */
   catalogGitReads: CatalogRepositoryReads;
   catalogTreeReads: CatalogTreeReads;
@@ -350,7 +350,7 @@ export async function rigPreflight(input: RigPreflightInput & { exec?: (cmd: str
     fsOps: input.fsOps,
     ...(input.mcpTrustIo ? { mcpTrustIo: input.mcpTrustIo } : {}),
     skillsRoot: input.skillsRoot,
-    ...(input.catalogPathJudgeIo ? { catalogPathJudgeIo: input.catalogPathJudgeIo } : {}),
+    catalogPathJudgeIo: input.catalogPathJudgeIo,
     catalogGitReads: input.catalogGitReads,
     catalogTreeReads: input.catalogTreeReads,
     ...(input.openrigHome !== undefined ? { openrigHome: input.openrigHome } : {}),
@@ -457,7 +457,7 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
         specRoot: preflightCtx.rigRoot,
         cwdOverride: preflightCtx.cwdOverride,
         skillsRoot: preflightCtx.skillsRoot,
-        ...(preflightCtx.catalogPathJudgeIo ? { catalogPathJudgeIo: preflightCtx.catalogPathJudgeIo } : {}),
+        catalogPathJudgeIo: preflightCtx.catalogPathJudgeIo,
         catalogGitReads: preflightCtx.catalogGitReads,
         catalogTreeReads: preflightCtx.catalogTreeReads,
         ...(preflightCtx.openrigHome !== undefined ? { openrigHome: preflightCtx.openrigHome } : {}),
@@ -518,12 +518,14 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
       // directory or the spec's own directory is refused. A missing binary is only a warning, because
       // nothing runs it until `rig seat set-mcp`, which (like every launch) requires it to exist.
       for (const [name, server] of Object.entries(member.mcpServers ?? {})) {
-        const placement = mcpServerPlacementProblem(server, { seatCwd: configResult.config.cwd, specDir: preflightCtx.rigRoot }, { requireExecutable: false }, preflightCtx.mcpTrustIo);
+        const trustIo = preflightCtx.mcpTrustIo;
+        if (!trustIo) { errors.push(`${pod.id}.${member.id}: mcp_servers.${name}: this daemon has no path trust configured, so its command cannot be judged`); continue; }
+        const placement = mcpServerPlacementProblem(server, { seatCwd: configResult.config.cwd, specDir: preflightCtx.rigRoot }, { requireExecutable: false }, trustIo);
         if (placement) {
           errors.push(`${pod.id}.${member.id}: mcp_servers.${name}: ${placement}`);
           continue;
         }
-        const missing = mcpServerPlacementProblem(server, {}, { requireExecutable: true }, preflightCtx.mcpTrustIo);
+        const missing = mcpServerPlacementProblem(server, {}, { requireExecutable: true }, trustIo);
         if (missing) warnings.push(`${pod.id}.${member.id}: mcp_servers.${name}: ${missing}; it is declared but no seat can switch it on until it exists`);
       }
     }

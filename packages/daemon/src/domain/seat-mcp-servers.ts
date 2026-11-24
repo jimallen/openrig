@@ -156,7 +156,7 @@ export function readTrustedSeatSpec(input: {
   /** Read a surge seat (`<pod>.<member><N>`) as declared by its base member (specMemberForSeat). Off: exact ids only. */
   surgeMembers?: boolean;
   trustedSpecRoots?: string[];
-  io?: PathJudgeIo;
+  io: PathJudgeIo;
   recordedExactDepthRoot?: () => string;
   /** workspaces-o9o.91: the running install's daemon folder (SpecSourceTrust.runningInstall). */
   runningInstall?: () => string | null;
@@ -177,7 +177,7 @@ export function readTrustedSeatSpec(input: {
   // it decides what runs just as an operator-named file does (a value recorded by `rig up`, or a file or link changed
   // after `set`, is not trusted for having been recorded). An operator-named file is read with the recorded directory as a
   // root only when the recorded source itself passes.
-  const trust = specSourceTrustOf(SEAT_SPEC_SOURCE_FILES, { specRoots: () => input.trustedSpecRoots ?? [], ...(input.io ? { io: input.io } : {}), ...(input.runningInstall ? { runningInstall: input.runningInstall } : {}) }, input.recordedExactDepthRoot);
+  const trust = specSourceTrustOf(SEAT_SPEC_SOURCE_FILES, { specRoots: () => input.trustedSpecRoots ?? [], io: input.io, ...(input.runningInstall ? { runningInstall: input.runningInstall } : {}) }, input.recordedExactDepthRoot);
   const runningInstall = input.runningInstall?.() ?? null;
   let recordedPasses = false;
   if (input.specSource && nodePath.isAbsolute(input.specSource)) {
@@ -262,7 +262,7 @@ export function readDeclaredMcpServer(input: {
    *  is added here. Empty: no --spec file is accepted. */
   trustedSpecRoots?: string[];
   /** The trust rule's file-system reads; production never passes it. */
-  io?: PathJudgeIo;
+  io: PathJudgeIo;
   /** The shared-docs rigs folder the recorded source may sit in (exactly <name>/rig.yaml). Default: the daemon's own. */
   recordedExactDepthRoot?: () => string;
   /** workspaces-o9o.91: the running install's daemon folder (SpecSourceTrust.runningInstall). */
@@ -272,7 +272,7 @@ export function readDeclaredMcpServer(input: {
     specSource: input.specSource, rigName: input.rigName, node: input.node, purpose: "MCP servers",
     ...(input.operatorSpecFile !== undefined ? { operatorSpecFile: input.operatorSpecFile } : {}),
     ...(input.trustedSpecRoots ? { trustedSpecRoots: input.trustedSpecRoots } : {}),
-    ...(input.io ? { io: input.io } : {}),
+    io: input.io,
     ...(input.recordedExactDepthRoot ? { recordedExactDepthRoot: input.recordedExactDepthRoot } : {}),
     ...(input.runningInstall ? { runningInstall: input.runningInstall } : {}),
   });
@@ -295,9 +295,9 @@ export function readDeclaredMcpServer(input: {
   const specDir = nodePath.dirname(specPath);
   const place = mcpServerPlacementProblem(declaration, { seatCwd: node.cwd, specDir }, { requireExecutable: true }, input.io);
   if (place) return { ok: false, code: "mcp_server_unusable", message: `MCP server "${input.server}" cannot be switched on: ${place}.` };
-  const commandSha256 = commandBinarySha256(declaration.command);
+  const commandSha256 = commandBinarySha256(declaration.command, input.io);
   if (!commandSha256) return { ok: false, code: "mcp_server_unusable", message: `MCP server "${input.server}" cannot be switched on: its command ${declaration.command} cannot be read to pin its checksum.` };
-  const argFiles = mcpArgFilePins(declaration.args, { seatCwd: node.cwd, ...(input.io ? { io: input.io } : {}) });
+  const argFiles = mcpArgFilePins(declaration.args, input.io, { seatCwd: node.cwd });
   if (!argFiles.ok) return { ok: false, code: "mcp_server_unusable", message: `MCP server "${input.server}" cannot be switched on: ${argFiles.error}.` };
   return { ok: true, entry: { declaration: serializeMcpServer(declaration), specDir, declaredIn: specPath, switchedOnAt: input.now(),
     commandPath: fs.realpathSync(declaration.command), commandSha256, argFiles: argFiles.pins, specSource: operator ? "operator" : "recorded", specSha256 } };

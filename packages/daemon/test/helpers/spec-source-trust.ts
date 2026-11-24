@@ -11,6 +11,7 @@ import type { SpecSourceTrust } from "../../src/domain/recorded-spec-source-judg
 export const PERMISSIVE_JUDGE_IO: PathJudgeIo = {
   lstat: (p) => fs.lstatSync(p), stat: (p) => fs.statSync(p), realpath: (p) => fs.realpathSync(p),
   uid: () => undefined, tempRoots: () => [],
+  exists: (p) => fs.existsSync(p), isExecutable: (p) => { try { fs.accessSync(p, fs.constants.X_OK); return true; } catch { return false; } }, readBytes: (p) => fs.readFileSync(p),
 };
 
 /**

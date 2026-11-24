@@ -34,6 +34,7 @@ import { getDaemonStatus, getDaemonUrl, startDaemon, statusGuardMessage} from ".
 import { resolveWorkPosition, type WorkInstallPlan } from "../lib/work-install.js";
 import {
   NODE_CATALOG_GIT_READS,
+  NODE_PATH_JUDGE_IO,
   NODE_CATALOG_TREE_READS,
   NODE_PROJECTION_FILE_OPS,
   reconcileSkillLoadout,
@@ -319,7 +320,7 @@ Examples:
       if (opts.runtime) {
         const topologySkills = (opts.topology ?? "").split(",").map((id) => id.trim()).filter(Boolean);
         const resolvedSkills = resolveSkillLoadout({
-          ...(options?.catalogPathJudgeIo ? { pathJudgeIo: options.catalogPathJudgeIo } : {}),
+          pathJudgeIo: options?.catalogPathJudgeIo ?? NODE_PATH_JUDGE_IO,
           openrigHome: OPENRIG_HOME, // workspaces-n31: a catalog root inside the OpenRig home is not judged
           catalogGitReads: NODE_CATALOG_GIT_READS,
           catalogTreeReads: NODE_CATALOG_TREE_READS, // workspaces-7c2: the catalog git judgement's reads, through the adapter

@@ -24,6 +24,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 
 const SPEC = (name: string, members: Record<string, string[]>) => `version: "0.2"
 name: ${name}
@@ -47,6 +48,7 @@ const OPERATOR_TOKEN = "of102-operator-token";
 const PERMISSIVE_IO: PathJudgeIo = {
   lstat: (p) => fs.lstatSync(p), stat: (p) => fs.statSync(p), realpath: (p) => fs.realpathSync(p),
   uid: () => undefined, tempRoots: () => [],
+  exists: (p) => fs.existsSync(p), isExecutable: (p) => { try { fs.accessSync(p, fs.constants.X_OK); return true; } catch { return false; } }, readBytes: (p) => fs.readFileSync(p),
 };
 
 describe("OF-102 rig spec-source route", () => {
@@ -69,7 +71,7 @@ describe("OF-102 rig spec-source route", () => {
       put("rigRepo", rigRepo);
       put("eventBus", eventBus);
       if (!opts.withoutRigRecords) put("rigRecords", new SqliteRigRecords(db, rigRepo));
-      put("mcpTrust", { specRoots: () => [...mcpSpecRoots({ home, specLibraryRoots: [trusted] }), ...(opts.extraRoots ?? [])], ...(opts.io ? { io: opts.io } : {}) });
+      put("mcpTrust", { specRoots: () => [...mcpSpecRoots({ home, specLibraryRoots: [trusted] }), ...(opts.extraRoots ?? [])], io: opts.io ?? NODE_PATH_JUDGE_IO });
       await next();
     });
     a.route("/api/rigs/:rigId/spec-source", rigSpecSourceRoutes({ bearerToken: opts.bearerToken, sharedDocsRigsRoot: sharedDocsRigs }));

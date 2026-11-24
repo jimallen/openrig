@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
-import { DEFAULT_PATH_JUDGE_IO } from "../src/domain/codex-mcp-servers.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { defaultInPlaceRestartIo } from "../src/domain/seat-restart-in-place.js";
 import { UNAVAILABLE_HOME_RESOLVER } from "../src/domain/codex-thread-id.js";
 
@@ -38,7 +38,7 @@ afterEach(() => {
 
 describe("F1: the MCP path judgement's sandbox-writable roots come from the host's temp directory, not TMPDIR, TMP or TEMP", () => {
   it("the default (no host installed) names the fixed roots only: no root read from the environment", () => {
-    const roots = DEFAULT_PATH_JUDGE_IO.tempRoots();
+    const roots = NODE_PATH_JUDGE_IO.tempRoots();
     expect(roots).toEqual(expect.arrayContaining(["/tmp", "/var/folders"]));
     for (const fromEnv of [ENV_TMP, `${ENV_TMP}-tmp`, `${ENV_TMP}-temp`]) expect(roots).not.toContain(fromEnv);
   });

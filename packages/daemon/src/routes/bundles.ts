@@ -1,3 +1,4 @@
+import type { PathJudgeIo } from "../domain/codex-mcp-servers.js";
 import fs from "node:fs";
 import { deployedAgentsReleaseRoot } from "../adapters/agents-release-root.js";
 import os from "node:os";
@@ -291,11 +292,12 @@ function integrityFsOps(): IntegrityFsOps {
   };
 }
 
-function podAssemblerFsOps(): PodAssemblerFsOps {
+function podAssemblerFsOps(pathJudgeIo: PathJudgeIo | undefined): PodAssemblerFsOps {
   return {
     ...assemblerFsOps(),
     ...guardedAgentRefFsOps,
     agentsReleaseRoot: deployedAgentsReleaseRoot(),
+    ...(pathJudgeIo ? { pathJudgeIo } : {}),
     realpath: (p) => fs.realpathSync(p),
     readFile: (p) => fs.readFileSync(p, "utf-8"),
     readFileBuffer: (p) => fs.readFileSync(p),
@@ -775,7 +777,7 @@ bundleRoutes.post("/create", async (c) => {
       const effectiveRigRoot = rigRoot ? nodePath.resolve(rigRoot) : nodePath.dirname(nodePath.resolve(specPath));
       const tmpStaging = fs.mkdtempSync(nodePath.join(os.tmpdir(), "pod-bundle-create-"));
       try {
-        const assembler = new PodBundleAssembler({ fsOps: podAssemblerFsOps() });
+        const assembler = new PodBundleAssembler({ fsOps: podAssemblerFsOps(c.get("pathJudgeIo" as never) as PathJudgeIo | undefined) });
         const result = assembler.assemble({ rigRoot: effectiveRigRoot, rigSpecPath: nodePath.resolve(specPath), outputDir: tmpStaging, bundleName, bundleVersion, provenance, compatibility });
 
         // Item 6 / Checkpoint 7.5 (QA-20260601 A2 repair): auto-detect

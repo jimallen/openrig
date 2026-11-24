@@ -6,6 +6,7 @@ import path from "node:path";
 import { resolveLegacyTopologyRigsRoot } from "../src/domain/user-settings/settings-store.js";
 import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
 import { legacySharedDocsNotice } from "../src/shared-docs-root.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 
 // workspaces-o9o.46. A scratch daemon started with its own OPENRIG_HOME created ~/.openrig/shared-docs/rigs/<rig>/state/<pod> in
 // the operator's LIVE home and handed it to a Codex seat as --add-dir: five builders took the shared-docs tree from the account's
@@ -46,7 +47,7 @@ describe("o9o.46: every shared-docs builder follows OPENRIG_HOME, and OPENRIG_SH
     scratchInstance();
     const named = temp("o9o46-named-");
     vi.stubEnv("OPENRIG_SHARED_DOCS_ROOT", named);
-    expect(specSourceTrustOf(nodeSpecSourceFiles, undefined).exactDepthRoot?.()).toBe(path.join(named, "rigs"));
+    expect(specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }).exactDepthRoot?.()).toBe(path.join(named, "rigs"));
     expect(resolveLegacyTopologyRigsRoot()).toBe(path.join(named, "rigs"));
   });
 

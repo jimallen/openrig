@@ -35,6 +35,7 @@ import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapte
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 
 const RIG = (name = "team", agentRef = "local:agents/impl", extra = "") => `version: "0.2"
 name: ${name}
@@ -177,7 +178,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       // The production S04 reconciler, against an explicitly empty catalog.
       skillsRootResolver: () => path.join(root, "no-catalog"),
       skillReconciler: reconciler,
-      catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
+      catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     } as never);
     service = new SeatLifecycleService({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
@@ -773,7 +774,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
 
     it("an instantiator that trusts no root refuses a recorded source: it never fails open (workspaces-c2w: trust is required; no roots is the old absent default)", async () => {
       const seat = await launchRig();
-      (inst as unknown as { deps: { specSourceTrust?: unknown } }).deps.specSourceTrust = specSourceTrustOf(nodeSpecSourceFiles, undefined);
+      (inst as unknown as { deps: { specSourceTrust?: unknown } }).deps.specSourceTrust = specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO });
       const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "no trust wired" });
       expect(result).toMatchObject({ ok: false, code: "startup_source_untrusted" });
       expect(delivered).toEqual([]);

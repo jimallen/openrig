@@ -27,6 +27,7 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 
 const skill = (id: string) => `---\nname: ${id}\ndescription: A portable test skill\n---\n\nRead references/example.md and run scripts/helper.sh.\n`;
 const rigYaml = `version: "0.2"
@@ -265,7 +266,7 @@ describe("bundle-local skills", () => {
       expect(resolved.ok).toBe(true);
       if (!resolved.ok) throw new Error(JSON.stringify(resolved));
       const rig = RigSpecSchema.normalize(RigSpecCodec.parse(rigYaml) as Record<string, unknown>);
-      const result = resolveNodeConfig({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, baseSpec: resolved.resolved, importedSpecs: resolved.imports, collisions: resolved.collisions,
+      const result = resolveNodeConfig({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, baseSpec: resolved.resolved, importedSpecs: resolved.imports, collisions: resolved.collisions,
         profileName: "default", member: rig.pods[0]!.members[0]!, pod: rig.pods[0]!, rig, specRoot, homedir: path.join(root, "home") });
       expect(result.ok, JSON.stringify(result)).toBe(true);
       if (!result.ok) throw new Error(result.errors.join("; "));
@@ -434,7 +435,7 @@ describe("bundle-local skills", () => {
     expect(resolved.ok).toBe(true);
     if (!resolved.ok) throw new Error(JSON.stringify(resolved));
     const rig = RigSpecSchema.normalize(RigSpecCodec.parse(rigYaml) as Record<string, unknown>);
-    const result = resolveNodeConfig({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, baseSpec: resolved.resolved, importedSpecs: resolved.imports, collisions: resolved.collisions,
+    const result = resolveNodeConfig({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, baseSpec: resolved.resolved, importedSpecs: resolved.imports, collisions: resolved.collisions,
       profileName: "default", member: rig.pods[0]!.members[0]!, pod: rig.pods[0]!, rig, specRoot, homedir: path.join(root, "home") });
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error("missing skill was accepted");

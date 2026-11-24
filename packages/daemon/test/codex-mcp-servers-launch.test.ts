@@ -20,6 +20,7 @@ import type { SeatMcpSelection } from "../src/domain/codex-mcp-servers.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 
 // Fixtures stay under the test temp root; TRUST anchors the trust rule there (see mcp-trust-fixture.ts).
 const { dir: scratch, io: TRUST } = mcpTrustFixture("launch");
@@ -308,25 +309,25 @@ describe("placement: temporary directories are refused for the binary", () => {
       const bin = join(dir, "mcpls");
       writeFileSync(bin, "#!/bin/sh\nexit 0\n");
       chmodSync(bin, 0o755);
-      expect(mcpServerPlacementProblem({ command: bin }, {}, { requireExecutable: true })).toMatch(/lies inside the temporary directory .*, which a sandboxed seat can write$/);
+      expect(mcpServerPlacementProblem({ command: bin }, {}, { requireExecutable: true }, NODE_PATH_JUDGE_IO)).toMatch(/lies inside the temporary directory .*, which a sandboxed seat can write$/);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
   it("the production temp roots follow the installed host's temp directory, and a not-yet-installed binary under one is refused", async () => {
-    const { mcpServerPlacementProblem, DEFAULT_PATH_JUDGE_IO, installPathJudgeHost } = await import("../src/domain/codex-mcp-servers.js");
+    const { mcpServerPlacementProblem } = await import("../src/domain/codex-mcp-servers.js");
+    const { nodePathJudgeIo } = await import("../src/adapters/node-path-judge-io.js");
     const fakeTmp = join(scratch, "fake-tmpdir");
     execFileSync("/bin/mkdir", ["-p", "-m", "755", fakeTmp]);
-    installPathJudgeHost(fixedHostEnvironment({ tempDir: fakeTmp }));
-    try {
-      expect(DEFAULT_PATH_JUDGE_IO.tempRoots()).toContain(fakeTmp);
+    {
+      expect(nodePathJudgeIo(fixedHostEnvironment({ tempDir: fakeTmp })).tempRoots()).toContain(fakeTmp);
       // The fixture anchor plus the real temp-root list: only $TMPDIR (the fake one) can match here.
       const io = { ...TRUST, tempRoots: () => [fakeTmp] };
       expect(mcpServerPlacementProblem({ command: join(fakeTmp, "x", "mcpls") }, {}, { requireExecutable: false }, io))
         .toBe(`its command ${join(fakeTmp, "x", "mcpls")} lies inside the temporary directory ${fakeTmp}, which a sandboxed seat can write`);
-    } finally { installPathJudgeHost(null); }
+    }
   });
   it.runIf(process.platform === "darwin")("darwin: a not-yet-installed binary under /var/folders is refused (real reads)", async () => {
     const { mcpServerPlacementProblem } = await import("../src/domain/codex-mcp-servers.js");
-    expect(mcpServerPlacementProblem({ command: "/var/folders/zz/abc/T/mcpls" }, {}, { requireExecutable: false }))
+    expect(mcpServerPlacementProblem({ command: "/var/folders/zz/abc/T/mcpls" }, {}, { requireExecutable: false }, NODE_PATH_JUDGE_IO))
       .toMatch(/^its command \/var\/folders\/zz\/abc\/T\/mcpls lies inside the temporary directory .*, which a sandboxed seat can write$/);
   });
 });
@@ -396,7 +397,7 @@ describe("codexConfigLayerFiles / codexConfigServerNames read names only", () =>
     writeFileSync(join(layers, "home", "p.config.toml"), '[mcp_servers.fromprofile]\ncommand = "/bin/true"\n');
     writeFileSync(join(layers, "proj", ".codex", "config.toml"), '[mcp_servers.fromproject]\ncommand = "/bin/true"\n');
     const files = codexConfigLayerFiles({ sharedCodexHome: join(layers, "home"), seatCwd: join(layers, "proj", "seat"), profileFile: join(layers, "home", "p.config.toml") });
-    const result = codexConfigServerNames(files);
+    const result = codexConfigServerNames(files, NODE_PATH_JUDGE_IO);
     // The walk climbs EVERY ancestor of the seat cwd (the stricter reading, by design), so a run root that sits under the
     // account's home (macOS: a non-temp root, which trusted-scaffold tests need) also reads that home's own
     // ~/.codex/config.toml. Only the layers this test built are asserted; a mutation that loses one of them still fails.
@@ -414,7 +415,7 @@ describe("codexConfigLayerFiles / codexConfigServerNames read names only", () =>
     const { codexConfigServerNames } = await import("../src/domain/codex-mcp-servers.js");
     execFileSync("/bin/mkdir", ["-p", join(layers, "bad")]);
     writeFileSync(join(layers, "bad", "config.toml"), "[mcp_servers.lsp\n");
-    const r = codexConfigServerNames([join(layers, "bad", "config.toml")]);
+    const r = codexConfigServerNames([join(layers, "bad", "config.toml")], NODE_PATH_JUDGE_IO);
     expect(r.ok).toBe(false);
   });
   it("startup wires the same names reader into both Codex launch adapters", () => {
@@ -447,7 +448,7 @@ describe("placement: deny checks hold under any spelling of the path (re-check R
     expect(await judge(`/System/Volumes/Data${join(seatDir, "bin", "mcpls")}`, { seatCwd: seatDir })).toContain("lies inside the seat's working directory");
   });
   it.runIf(process.platform === "darwin")("darwin: $TMPDIR in another letter case (e.g. /VAR/FOLDERS/...) or through the firmlink is still a temp root (real reads)", async () => {
-    const { DEFAULT_PATH_JUDGE_IO } = await import("../src/domain/codex-mcp-servers.js");
+    const { NODE_PATH_JUDGE_IO } = await import("./helpers/node-path-judge-io.js");
     const d = realpathSync(mkdtempSync(join(tmpdir(), "mcp-r2-")));
     try {
       const bin = join(d, "mcpls");
@@ -458,7 +459,7 @@ describe("placement: deny checks hold under any spelling of the path (re-check R
       const tempRoot = realpathSync(tmpdir());
       expect(bin.startsWith(`${tempRoot}/`)).toBe(true);
       for (const spelling of [`${tempRoot.toUpperCase()}${bin.slice(tempRoot.length)}`, `/System/Volumes/Data${bin}`]) {
-        expect(await judge(spelling, {}, DEFAULT_PATH_JUDGE_IO)).toMatch(/lies inside the temporary directory .*, which a sandboxed seat can write$/);
+        expect(await judge(spelling, {}, NODE_PATH_JUDGE_IO)).toMatch(/lies inside the temporary directory .*, which a sandboxed seat can write$/);
       }
     } finally { rmSync(d, { recursive: true, force: true }); }
   });
@@ -480,7 +481,7 @@ describe("codexConfigServerNames reports a config it cannot parse without the fi
       let raw = "";
       try { parseToml(readFileSync(file, "utf-8")); } catch (err) { raw = (err as Error).message; }
       expect(raw).toContain(marker);
-      const result = codexConfigServerNames([file]);
+      const result = codexConfigServerNames([file], NODE_PATH_JUDGE_IO);
       expect(result.ok).toBe(false);
       const error = result.ok ? "" : result.error;
       expect(error).toContain(file);

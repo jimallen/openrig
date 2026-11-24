@@ -22,6 +22,7 @@ import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapte
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 
 const PLUGIN_ROOT = nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core");
 
@@ -71,7 +72,7 @@ function resolveLean(cwd: string, runtime: "claude-code" | "codex", include: str
     resources: { skills: [], guidance: [], subagents: [], plugins: [{ id: "openrig-core", source: { kind: "local", path: PLUGIN_ROOT } }], runtimeResources: [] },
     profiles: { default: { uses: { skills: [], guidance: [], subagents: [], plugins: ["openrig-core"], runtimeResources: [], pluginSkills: { "openrig-core": include } } } },
   };
-  return resolveNodeConfig({
+  return resolveNodeConfig({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO,
     catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     baseSpec: { spec, sourcePath: cwd, hash: "h" }, importedSpecs: [], collisions: [], profileName: "default",
     member: { id: "impl", agentRef: "local:agents/lean", profile: "default", runtime, cwd },

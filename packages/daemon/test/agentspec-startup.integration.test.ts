@@ -23,6 +23,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 
 function mockTmux(): TmuxAdapter {
   return {
@@ -119,7 +120,7 @@ describe("AgentSpec startup integration", () => {
     if (!resolveResult.ok) return;
 
     // 4. Resolve node config (profile + precedence)
-    const configResult = resolveNodeConfig({
+    const configResult = resolveNodeConfig({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO,
       homedir: fixedHostEnvironment().homeDir(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       baseSpec: resolveResult.resolved,
       importedSpecs: resolveResult.imports,
@@ -260,7 +261,7 @@ profiles: {}
     expect(resolveResult.ok).toBe(true);
     if (!resolveResult.ok) return;
 
-    const configResult = resolveNodeConfig({
+    const configResult = resolveNodeConfig({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO,
       homedir: fixedHostEnvironment().homeDir(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       baseSpec: resolveResult.resolved,
       importedSpecs: resolveResult.imports,

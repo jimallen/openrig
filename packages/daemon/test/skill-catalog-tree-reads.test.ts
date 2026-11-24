@@ -10,6 +10,7 @@ import {
 } from "../src/domain/skill-catalog.js";
 import { catalogReadsOver } from "./helpers/catalog-repository-fake.js";
 import { fakeTree } from "./helpers/catalog-tree-fake.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 
 const skill = (name: string) => `---\nname: ${name}\ndescription: Use when testing the tree reader.\n---\n\n# ${name}\n`;
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -114,7 +115,7 @@ describe("the catalog is scanned through both ports, and no disk (workspaces-je6
     [`${ROOT}/alpha`]: { kind: "dir" }, [`${ROOT}/alpha/SKILL.md`]: { kind: "file", text: skill("alpha") },
     ...extra,
   });
-  const resolve = (tree: ReturnType<typeof fakeTree>, git = catalogReadsOver({ root: "/repo", head: "h1" })) => resolveSkillLoadout({
+  const resolve = (tree: ReturnType<typeof fakeTree>, git = catalogReadsOver({ root: "/repo", head: "h1" })) => resolveSkillLoadout({ pathJudgeIo: NODE_PATH_JUDGE_IO,
     catalogRoot: ROOT, rootVerdict: { kind: "protected" }, gitProblem: null, catalogGitReads: git, catalogTreeReads: tree,
   });
 

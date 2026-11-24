@@ -267,7 +267,8 @@ import { deriveActivityUrl } from "./domain/activity-endpoint.js";
 import { ensureActivityHookToken, readActivityEndpointFile, writeActivityEndpointFile } from "./adapters/activity-endpoint-file.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps, nodeSpecSourceFiles } from "./adapters/node-guarded-file-reader.js";
 import { readSeatMcpServers } from "./domain/seat-mcp-servers.js";
-import { installPathJudgeHost, pathJudgeIoOf, codexConfigLayerFiles, codexConfigServerNames, mcpSpecRoots } from "./domain/codex-mcp-servers.js";
+import { nodePathJudgeIo } from "./adapters/node-path-judge-io.js";
+import { codexConfigLayerFiles, codexConfigServerNames, mcpSpecRoots } from "./domain/codex-mcp-servers.js";
 import { NODE_CATALOG_GIT_READS } from "./adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "./adapters/skill-catalog-tree-reads.js";
 import { piRetainedFieldLookups } from "./adapters/pi-retained-field-lookups.js";
@@ -614,8 +615,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const seatTerminalStatus = hcClient ? createSeatTerminalStatusReader(hcClient) : undefined;
   const tmuxAdapter: TmuxAdapter = hcAdapter ?? new TmuxAdapter(opts?.tmuxExec ?? execCommand, undefined, argvExec);
   const hostEnvironment = createNodeHostEnvironment(() => tmuxAdapter.hostKind);
-  // The default MCP path judgement names this host's temp directory as sandbox-writable (never TMPDIR, TMP or TEMP read in the domain).
-  installPathJudgeHost(hostEnvironment);
+  // The MCP path judgement's file-system reads, naming this host's temp directory as sandbox-writable (never TMPDIR, TMP or TEMP read in the domain); every consumer is handed this one.
+  const pathJudgeIo = nodePathJudgeIo(hostEnvironment);
   const cliProbe = createNodeCliProbe();
   const workspaceRepository = createNodeWorkspaceRepository();
   const codexAppServer = createNodeCodexAppServer();
@@ -844,7 +845,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const existingMcpServerNames = (launch: { cwd: string; sessionName: string; profile: string | null }) => codexConfigServerNames(codexConfigLayerFiles({
     sharedCodexHome: codexHome, seatCwd: launch.cwd,
     profileFile: launch.profile ? nodePath.join(codexSeatHomePath(OPENRIG_HOME, launch.sessionName), `${launch.profile}.config.toml`) : null,
-  }));
+  }), pathJudgeIo);
   // workspaces-o9o.46: resolved once at boot, which is also where a tree left at ~/.openrig/shared-docs by a non-default home is
   // reported (once; nothing is moved).
   const sharedDocsRootPath = resolveSharedDocsRoot();
@@ -867,7 +868,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     if (messagePumpEnabled) for (const marker of cleared) seatMessages.reopenCleared(messageId(marker.id), marker.nonce);
   };
   opts?.onCodexReconcileReady?.(reconcileCodexSeat);
-  const codexResume = new CodexResumeAdapter(tmuxAdapter, { listProcesses: nativeListProcesses, reconcileSeatGate: reconcileCodexSeat, prepareTeamWorkspace, seatLaunchEnvironment, codexHome: configuredCodexHome, launchPath: process.env.PATH, detectDaemonSupport: codexDaemonSupportProbe(cliProbe, process.env.PATH, undefined, configuredCodexHome), detectVersion: codexVersionProbe(process.env.PATH, undefined, configuredCodexHome), readNetworkDefault: readCodexNetworkDefault, existingMcpServerNames });
+  const codexResume = new CodexResumeAdapter(tmuxAdapter, { mcpTrustIo: pathJudgeIo, listProcesses: nativeListProcesses, reconcileSeatGate: reconcileCodexSeat, prepareTeamWorkspace, seatLaunchEnvironment, codexHome: configuredCodexHome, launchPath: process.env.PATH, detectDaemonSupport: codexDaemonSupportProbe(cliProbe, process.env.PATH, undefined, configuredCodexHome), detectVersion: codexVersionProbe(process.env.PATH, undefined, configuredCodexHome), readNetworkDefault: readCodexNetworkDefault, existingMcpServerNames });
   // OPR.0.4.6.PI1 — the Pi seat-state root + the compiled runner entry (daemon
   // dist). Shared by the Pi runtime adapter, the resume adapter, and the
   // resume-token capture sidecar reader.
@@ -1060,6 +1061,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const resolverFsOps = {
     ...guardedAgentRefFsOps,
     agentsReleaseRoot: deployedAgentsReleaseRoot(),
+    pathJudgeIo,
     readFile: (p: string) => fs.readFileSync(p, "utf-8"),
     exists: (p: string) => fs.existsSync(p),
     listFiles: (dirPath: string) => {
@@ -1111,7 +1113,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     catch { return null; }
   };
   const claudeAdapter = new ClaudeCodeAdapter({ workspaceRepository, listProcesses: nativeListProcesses, tmux: tmuxAdapter, seatLaunchEnvironment, claudeManagedLaunch, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), writeFileNoFollow, rewriteGuarded: (p: string, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), copyFile: replaceFile, listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, readdir: (dir: string) => fs.readdirSync(dir), statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => fs.chmodSync(p, m), homedir: os.homedir(), lstat: lstatKind, removeFile: (p: string) => fs.unlinkSync(p) }, stateDir: OPENRIG_HOME, collectorAssetPath: nodePath.resolve(import.meta.dirname, "../assets/claude-statusline-context.cjs"), autoDriveProviderPrompts: runtimeSettings.recoveryAutoDriveProviderPrompts, nativeInboxEnabled: nativeClaudeEnabled, activityRelayPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs"), claudeHooksManifestPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/claude.json"), recordProjection: (targetPath: string, content: string) => projectionManifestStore.record({ targetPath, lastHash: hashContent(content), writtenAt: new Date().toISOString() }), projectionLedger: projectionManifestStore, pluginCopyClaims });
-  const codexAdapter = new CodexRuntimeAdapter({ workspaceRepository, resolveHomeDirByPid: resolveHomeByPid, listProcesses: nativeListProcesses, reconcileSeatGate: reconcileCodexSeat, prepareTeamWorkspace, tmux: tmuxAdapter, seatLaunchEnvironment, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => fs.chmodSync(p, m), homedir: daemonHome, lstat: lstatKind, removeFile: (p: string) => fs.unlinkSync(p), writeFileAtomic: writeFileAtomicWithMode, rewriteGuarded: (p, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options) }, codexHome: configuredCodexHome, stateDir: OPENRIG_HOME, launchPath: process.env.PATH, detectDaemonSupport: codexDaemonSupportProbe(cliProbe, process.env.PATH, undefined, configuredCodexHome), detectVersion: codexVersionProbe(process.env.PATH, undefined, configuredCodexHome), readNetworkDefault: readCodexNetworkDefault, readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId), existingMcpServerNames, activityRelayPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs"), configWritePolicy: codexConfigWritePolicy, projectionLedger: projectionManifestStore, pluginCopyClaims,
+  const codexAdapter = new CodexRuntimeAdapter({ mcpTrustIo: pathJudgeIo, workspaceRepository, resolveHomeDirByPid: resolveHomeByPid, listProcesses: nativeListProcesses, reconcileSeatGate: reconcileCodexSeat, prepareTeamWorkspace, tmux: tmuxAdapter, seatLaunchEnvironment, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => fs.chmodSync(p, m), homedir: daemonHome, lstat: lstatKind, removeFile: (p: string) => fs.unlinkSync(p), writeFileAtomic: writeFileAtomicWithMode, rewriteGuarded: (p, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options) }, codexHome: configuredCodexHome, stateDir: OPENRIG_HOME, launchPath: process.env.PATH, detectDaemonSupport: codexDaemonSupportProbe(cliProbe, process.env.PATH, undefined, configuredCodexHome), detectVersion: codexVersionProbe(process.env.PATH, undefined, configuredCodexHome), readNetworkDefault: readCodexNetworkDefault, readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId), existingMcpServerNames, activityRelayPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs"), configWritePolicy: codexConfigWritePolicy, projectionLedger: projectionManifestStore, pluginCopyClaims,
     recordProjection: (targetPath: string, content: string) => projectionManifestStore.record({ targetPath, lastHash: hashContent(content), writtenAt: new Date().toISOString() }) });
   // OPR.0.4.6.PI1 — the RPC-first Pi adapter (runner-in-a-pane). Same fsOps
   // shape as the Codex adapter; seat isolation roots under piStateRoot.
@@ -1299,13 +1301,13 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     },
   );
 
-  const podInstantiator = new PodRigInstantiator({ host: hostEnvironment, env: process.env,
+  const podInstantiator = new PodRigInstantiator({ host: hostEnvironment, catalogPathJudgeIo: pathJudgeIo, mcpTrustIo: pathJudgeIo, env: process.env,
     db, rigRepo, podRepo,
     // OF-103: a recorded spec source is judged again at every fresh-launch read, against the same roots as MCP (lazy:
     // the spec library roots are captured further down, before the library initializer runs).
-    specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => mcpTrust.specRoots(), runningInstall: () => mcpTrust.runningInstall() }),
+    specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => mcpTrust.specRoots(), io: pathJudgeIo, runningInstall: () => mcpTrust.runningInstall() }),
     sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,
-    fsOps: { ...guardedAgentRefFsOps, agentsReleaseRoot: deployedAgentsReleaseRoot(), readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
+    fsOps: { ...guardedAgentRefFsOps, agentsReleaseRoot: deployedAgentsReleaseRoot(), pathJudgeIo, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
     adapters: { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "omp": ompAdapter, "pda": pdaAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() },
     tmuxAdapter,
     agentImageLibrary,
@@ -1662,15 +1664,16 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const mcpTrust = {
     specRoots: () => mcpSpecRoots({ home: daemonHome, specLibraryRoots: [userSpecLibraryRoot, compatibleSpecLibraryRoot, runningSpecs] }),
     runningInstall: () => nodePath.dirname(runningSpecs),
+    io: pathJudgeIo,
   };
   // workspaces-o9o.11: `rig doctor`'s host rows. The probe terminal is the metadata probe's door (a seat-shaped login shell);
   // spec folders are judged against the same trust a fresh launch applies to a recorded spec source.
   const hostReadiness = new HostReadinessService({
     terminal: tmuxAdapter,
-    specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => mcpTrust.specRoots(), runningInstall: () => mcpTrust.runningInstall() }),
+    specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => mcpTrust.specRoots(), io: pathJudgeIo, runningInstall: () => mcpTrust.runningInstall() }),
     catalogRoot: () => String(openSettingsStore().resolveOne("skills.root").value),
     openrigHome: OPENRIG_HOME,
-    pathJudgeIo: pathJudgeIoOf(hostEnvironment),
+    pathJudgeIo,
     catalogGitReads: NODE_CATALOG_GIT_READS,  // workspaces-7c2
     catalogTreeReads: NODE_CATALOG_TREE_READS,
     homeDir: daemonHome,
@@ -1936,6 +1939,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     kernelBootTracker,
     specReviewService,
     mcpTrust,
+    pathJudgeIo,
     // workspaces-o9o.8: what `rig seat lease` registers and a fresh launch's relaunch checks read.
     seatLeases: seatLeaseStore,
     specLibraryService: (() => {

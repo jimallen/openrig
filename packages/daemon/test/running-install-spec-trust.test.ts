@@ -12,7 +12,8 @@ import { chmodSync, copyFileSync, mkdirSync, readdirSync, rmSync, statSync, syml
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { judgeSpecSource, specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
-import { DEFAULT_PATH_JUDGE_IO, specFileTrustProblem } from "../src/domain/codex-mcp-servers.js";
+import { specFileTrustProblem } from "../src/domain/codex-mcp-servers.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { runningShippedSpecsRoot } from "../src/domain/builtin-startup-files.js";
 import { judgeSpecRoots } from "../src/domain/host-readiness.js";
 import { readTrustedSeatSpec } from "../src/domain/seat-mcp-servers.js";
@@ -51,7 +52,7 @@ function scaffold(opts: { prefixGit?: boolean } = {}) {
   if (opts.prefixGit !== false) mkdirSync(join(prefix, ".git"));
   const inst = install(prefix);
   homebrewModes(base);
-  const trust = specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => [inst.specs], runningInstall: () => inst.daemon, io: DEFAULT_PATH_JUDGE_IO });
+  const trust = specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => [inst.specs], runningInstall: () => inst.daemon, io: NODE_PATH_JUDGE_IO });
   return { base, prefix, ...inst, trust };
 }
 
@@ -67,7 +68,7 @@ describe("o9o.91: the running install's own bundled specs are trusted inside an 
 
   it("RED: rig doctor's spec-folder row passes the running install's specs folder under a git-checkout prefix", () => {
     const s = scaffold();
-    expect(judgeSpecRoots(s.trust, DEFAULT_PATH_JUDGE_IO)).toMatchObject({ status: "pass" });
+    expect(judgeSpecRoots(s.trust, NODE_PATH_JUDGE_IO)).toMatchObject({ status: "pass" });
   });
 
   it("the git-checkout prefix is the only thing that changes the answer (control: the same install with no .git)", () => {
@@ -84,7 +85,7 @@ describe("o9o.91: the waiver opens nothing else (negative controls)", () => {
     mkdirSync(join(repo, "specs"));
     writeFileSync(join(repo, "specs", "rig.yaml"), "name: kernel\npods: []\n");
     homebrewModes(repo);
-    const trust = specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => [join(repo, "specs")], runningInstall: () => s.daemon, io: DEFAULT_PATH_JUDGE_IO });
+    const trust = specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => [join(repo, "specs")], runningInstall: () => s.daemon, io: NODE_PATH_JUDGE_IO });
     const r = judgeSpecSource({ specSource: join(repo, "specs", "rig.yaml"), use: "read", rigName: "kernel", seatFolders: [], trust });
     expect(r).toMatchObject({ ok: false, code: "spec_untrusted" });
     expect(!r.ok && r.message).toContain(`lies inside the git work tree ${repo}`);
@@ -116,15 +117,15 @@ describe("o9o.91: the waiver opens nothing else (negative controls)", () => {
 
   it("with no running install named, the git-tree rule applies to the install as before", () => {
     const s = scaffold();
-    const trust = specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => [s.specs], io: DEFAULT_PATH_JUDGE_IO });
+    const trust = specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => [s.specs], io: NODE_PATH_JUDGE_IO });
     const r = judgeSpecSource({ specSource: s.kernel, use: "read", rigName: "kernel", seatFolders: [], trust });
     expect(r).toMatchObject({ ok: false, code: "spec_untrusted" });
   });
 
   it("an operator-named spec file (set-mcp --spec) inside the running install gets the same answer", () => {
     const s = scaffold();
-    expect(specFileTrustProblem(s.kernel, [s.specs], null, DEFAULT_PATH_JUDGE_IO, { runningInstall: s.daemon })).toBeNull();
-    expect(specFileTrustProblem(s.kernel, [s.specs], null, DEFAULT_PATH_JUDGE_IO)).toContain("lies inside the git work tree");
+    expect(specFileTrustProblem(s.kernel, [s.specs], null, NODE_PATH_JUDGE_IO, { runningInstall: s.daemon })).toBeNull();
+    expect(specFileTrustProblem(s.kernel, [s.specs], null, NODE_PATH_JUDGE_IO)).toContain("lies inside the git work tree");
   });
 });
 
@@ -136,9 +137,9 @@ describe("o9o.91: the install is matched by identity, never through a link", () 
     symlinkSync(s.daemon, join(repo, "link"));
     homebrewModes(repo);
     const viaLink = join(repo, "link", "specs", KERNEL);
-    expect(specFileTrustProblem(viaLink, [s.specs], null, DEFAULT_PATH_JUDGE_IO, { runningInstall: s.daemon })).toContain(`lies inside the git work tree ${repo}`);
+    expect(specFileTrustProblem(viaLink, [s.specs], null, NODE_PATH_JUDGE_IO, { runningInstall: s.daemon })).toContain(`lies inside the git work tree ${repo}`);
     // The real spelling of the same file is the install's own, and passes.
-    expect(specFileTrustProblem(s.kernel, [s.specs], null, DEFAULT_PATH_JUDGE_IO, { runningInstall: s.daemon })).toBeNull();
+    expect(specFileTrustProblem(s.kernel, [s.specs], null, NODE_PATH_JUDGE_IO, { runningInstall: s.daemon })).toBeNull();
   });
 });
 
@@ -166,7 +167,7 @@ describe("o9o.91 (verify-sec): a link at ANY level of the typed path forfeits th
     });
     homebrewModes(repo);
     for (const via of viaLinks) {
-      expect(specFileTrustProblem(via.path, [s.specs], null, DEFAULT_PATH_JUDGE_IO, { runningInstall: s.daemon }), via.name).toContain(`lies inside the git work tree ${repo}`);
+      expect(specFileTrustProblem(via.path, [s.specs], null, NODE_PATH_JUDGE_IO, { runningInstall: s.daemon }), via.name).toContain(`lies inside the git work tree ${repo}`);
     }
   });
 
@@ -178,7 +179,7 @@ describe("o9o.91 (verify-sec): a link at ANY level of the typed path forfeits th
     homebrewModes(repo);
     const read = readTrustedSeatSpec({
       specSource: null, operatorSpecFile: join(repo, "install-link", "daemon", "specs", KERNEL), rigName: "kernel",
-      node: { logicalId: mintLogicalId("operator.agent"), cwd: null }, purpose: "MCP servers", trustedSpecRoots: [s.specs], io: DEFAULT_PATH_JUDGE_IO,
+      node: { logicalId: mintLogicalId("operator.agent"), cwd: null }, purpose: "MCP servers", trustedSpecRoots: [s.specs], io: NODE_PATH_JUDGE_IO,
       runningInstall: () => s.daemon,
     });
     expect(read).toMatchObject({ ok: false, kind: "file_untrusted" });
@@ -186,7 +187,7 @@ describe("o9o.91 (verify-sec): a link at ANY level of the typed path forfeits th
 
   it("the install's real spelling, which has no link, keeps the waiver", () => {
     const s = scaffold();
-    expect(specFileTrustProblem(s.kernel, [s.specs], null, DEFAULT_PATH_JUDGE_IO, { runningInstall: s.daemon })).toBeNull();
+    expect(specFileTrustProblem(s.kernel, [s.specs], null, NODE_PATH_JUDGE_IO, { runningInstall: s.daemon })).toBeNull();
   });
 });
 
@@ -195,7 +196,7 @@ describe("o9o.91: set-mcp's operator-named spec carries the install through read
     const s = scaffold();
     const read = (runningInstall?: () => string | null) => readTrustedSeatSpec({
       specSource: null, operatorSpecFile: s.kernel, rigName: "kernel", node: { logicalId: mintLogicalId("operator.agent"), cwd: null },
-      purpose: "MCP servers", trustedSpecRoots: [s.specs], io: DEFAULT_PATH_JUDGE_IO, ...(runningInstall ? { runningInstall } : {}),
+      purpose: "MCP servers", trustedSpecRoots: [s.specs], io: NODE_PATH_JUDGE_IO, ...(runningInstall ? { runningInstall } : {}),
     });
     const withInstall = read(() => s.daemon);
     expect(withInstall.ok || withInstall.kind).not.toBe("file_untrusted");
@@ -210,7 +211,7 @@ describe("o9o.91: rig doctor's fix text names the remedy for the finding's kind"
     mkdirSync(join(repo, ".git"), { recursive: true });
     mkdirSync(join(repo, "specs"));
     homebrewModes(repo);
-    const row = judgeSpecRoots({ roots: () => [join(repo, "specs")], runningInstall: () => s.daemon }, DEFAULT_PATH_JUDGE_IO);
+    const row = judgeSpecRoots({ roots: () => [join(repo, "specs")], runningInstall: () => s.daemon }, NODE_PATH_JUDGE_IO);
     expect(row.status).toBe("fail");
     expect(row.fix).toMatch(/git work tree/);
     expect(row.fix).not.toMatch(/chmod|chown/);
@@ -219,7 +220,7 @@ describe("o9o.91: rig doctor's fix text names the remedy for the finding's kind"
   it("a group-writable spec folder is still told chmod go-w", () => {
     const s = scaffold({ prefixGit: false });
     chmodSync(s.specs, 0o775);
-    const row = judgeSpecRoots(s.trust, DEFAULT_PATH_JUDGE_IO);
+    const row = judgeSpecRoots(s.trust, NODE_PATH_JUDGE_IO);
     expect(row.status).toBe("fail");
     expect(row.fix).toContain("chmod go-w");
     expect(row.fix).not.toMatch(/git work tree/);

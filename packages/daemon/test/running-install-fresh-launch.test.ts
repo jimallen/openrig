@@ -21,7 +21,7 @@ import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
-import { DEFAULT_PATH_JUDGE_IO } from "../src/domain/codex-mcp-servers.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
@@ -93,7 +93,7 @@ describe("o9o.91: a fresh launch from the running install's own spec, under a gi
       checkReady: async () => ({ ready: true }),
     };
     const specRoots = () => [path.join(daemonDir, "specs")];
-    const trust = specSourceTrustOf(nodeSpecSourceFiles, { specRoots, io: DEFAULT_PATH_JUDGE_IO, ...(runningInstall ? { runningInstall } : {}) });
+    const trust = specSourceTrustOf(nodeSpecSourceFiles, { specRoots, io: NODE_PATH_JUDGE_IO, ...(runningInstall ? { runningInstall } : {}) });
     const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
     const startupOrchestrator = new StartupOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
     const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),
@@ -105,14 +105,14 @@ describe("o9o.91: a fresh launch from the running install's own spec, under a gi
       onboardingEnabledResolver: () => false,
       skillsRootResolver: () => path.join(base, "no-catalog"),
       skillReconciler: vi.fn((input: Omit<Parameters<typeof reconcileSkillLoadout>[0], "catalogGitReads">) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS })),
-      catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
+      catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     } as never);
     const service = new SeatLifecycleService({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { "claude-code": adapter },
       listProcesses: async () => [],
       seatStartupSource: inst,
-      mcpTrust: { io: DEFAULT_PATH_JUDGE_IO, specRoots, ...(runningInstall ? { runningInstall } : {}) },
+      mcpTrust: { io: NODE_PATH_JUDGE_IO, specRoots, ...(runningInstall ? { runningInstall } : {}) },
     } as never);
     return { inst, service };
   }

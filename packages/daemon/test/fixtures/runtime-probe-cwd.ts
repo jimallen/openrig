@@ -15,6 +15,7 @@ import type { HostEnvironment } from "../../src/domain/host-environment.js";
 import { fixedHostEnvironment } from "../helpers/host-environment.js";
 import { createNodePreflightExec } from "../../src/adapters/node-preflight-exec.js";
 import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace-repository.js";
+import { NODE_PATH_JUDGE_IO } from "../helpers/node-path-judge-io.js";
 
 const [root, mode, runtime] = process.argv.slice(2) as [string, string, string];
 const work = path.join(root, "working");
@@ -40,7 +41,7 @@ edges: []
 `;
 const fsOps = { exists: fs.existsSync, readFile: (p: string) => fs.readFileSync(p, "utf8") };
 // The production startup executor, through the same core used by rig up.
-const core = await rigPreflight({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml, rigRoot, fsOps: lexicalAgentFs(fsOps), exec: execPreflightCommand });
+const core = await rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml, rigRoot, fsOps: lexicalAgentFs(fsOps), exec: execPreflightCommand });
 // The production synchronous executor, through the real route.
 const app = new Hono<{ Variables: { hostEnvironment: HostEnvironment } }>();
 app.use("*", async (c, next) => {

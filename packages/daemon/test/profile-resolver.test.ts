@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import { lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, type Stats } from "node:fs";
-import { DEFAULT_PATH_JUDGE_IO, type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import { type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveNodeConfig, type ResolutionContext } from "../src/domain/profile-resolver.js";
@@ -72,7 +73,7 @@ function makeCtx(overrides?: Partial<ResolutionContext>): ResolutionContext {
     pod: makePod(),
     rig: makeRig(),
     homedir: fixedHostEnvironment().homeDir(),
-    catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
+    catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogPathJudgeIo: NODE_PATH_JUDGE_IO,
     ...overrides,
   };
 }
@@ -913,7 +914,7 @@ describe("managed catalog selection composition", () => {
         st.mode = (st.mode & ~0o7777) | (open && p === gitDir ? 0o775 : st.mode & 0o7777 & ~0o022);
         return st;
       };
-      const judge = (open: boolean): PathJudgeIo => ({ ...DEFAULT_PATH_JUDGE_IO, lstat: shown(lstatSync, open), stat: shown(statSync, open), uid: () => me });
+      const judge = (open: boolean): PathJudgeIo => ({ ...NODE_PATH_JUDGE_IO, lstat: shown(lstatSync, open), stat: shown(statSync, open), uid: () => me });
       const spec = makeSpec({
         resources: { skills: [], guidance: [], subagents: [], plugins: [], runtimeResources: [] },
         profiles: { default: { uses: { skills: [], guidance: [], subagents: [], plugins: [], runtimeResources: [] } } },
@@ -949,7 +950,7 @@ describe("managed catalog selection composition", () => {
         st.mode = (st.mode & ~0o7777) | (st.mode & 0o7777 & ~0o022);
         return st;
       };
-      const judge: PathJudgeIo = { ...DEFAULT_PATH_JUDGE_IO, lstat: shown(lstatSync), stat: shown(statSync), uid: () => me };
+      const judge: PathJudgeIo = { ...NODE_PATH_JUDGE_IO, lstat: shown(lstatSync), stat: shown(statSync), uid: () => me };
       const spec = makeSpec({
         resources: { skills: [], guidance: [], subagents: [], plugins: [], runtimeResources: [] },
         profiles: { default: { uses: { skills: [], guidance: [], subagents: [], plugins: [], runtimeResources: [] } } },

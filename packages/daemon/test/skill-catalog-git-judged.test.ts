@@ -10,7 +10,8 @@ import { lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, st
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { DEFAULT_PATH_JUDGE_IO, type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import { type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { judgeCatalogGit } from "../src/domain/host-readiness.js";
 import { CATALOG_GIT_FIX, catalogGitProblem, resolveSkillLoadout } from "../src/domain/skill-catalog.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
@@ -49,7 +50,7 @@ function presented(over: Record<string, { mode?: number; uid?: number }> = {}): 
     st.mode = (st.mode & ~0o7777) | (o?.mode ?? (st.mode & 0o7777 & ~0o022));
     return st;
   };
-  return { ...DEFAULT_PATH_JUDGE_IO, lstat: shown(lstatSync), stat: shown(statSync), uid: () => ME };
+  return { ...NODE_PATH_JUDGE_IO, lstat: shown(lstatSync), stat: shown(statSync), uid: () => ME };
 }
 
 const refusedFor = (result: ReturnType<typeof resolveSkillLoadout>, text: string): void => {

@@ -17,6 +17,7 @@ import type { RigSpecPodMember } from "../src/domain/types.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 
 describe("expandCwd", () => {
   const env = { WORK: "/srv/work", NAME: "proj" };
@@ -123,7 +124,7 @@ describe("cwd resolution: an existing literal path wins, otherwise the expansion
     function profileCwd(cwd: string, specRoot?: string, cwdOverride?: string): string {
       const member: RigSpecPodMember = { id: "impl", agentRef: "local:agents/test", profile: "default", runtime: "claude-code", cwd };
       const pod = { id: "dev", label: "Dev", members: [member], edges: [] };
-      const ctx: ResolutionContext = {
+      const ctx: ResolutionContext = { catalogPathJudgeIo: NODE_PATH_JUDGE_IO,
         catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
         baseSpec: {
           spec: {

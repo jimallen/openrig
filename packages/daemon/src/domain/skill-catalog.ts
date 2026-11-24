@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import nodePath from "node:path";
 import { parse as parseYaml } from "yaml";
 import { guardedFileOpsFrom, readCredentialFileWith, rewriteGuardedFileWith, writeReplacingWith, type CredentialFilePolicy, type GuardedFileOps, type NodeFsWriteLike } from "./credential-file.js";
-import { DEFAULT_PATH_JUDGE_IO, unprotectedChainProblem, type PathJudgeIo } from "./codex-mcp-servers.js";
+import { unprotectedChainProblem, type PathJudgeIo } from "./codex-mcp-servers.js";
 import { parseSkillFrontmatter } from "./skill-discovery.js";
 import type { CatalogTreeReads, TreeDirent, TreeStat } from "./skill-catalog-tree-reads.js";
 import { CATALOG_GIT_FIX, catalogGitDirsWith, catalogGitProblemWith, insideRealHome, type CatalogGitDirs } from "./skill-catalog-git-judge.js";
@@ -346,7 +346,7 @@ export type CatalogRootVerdict =
   | { kind: "protected" }
   | { kind: "refused"; why: string };
 
-export function catalogRootVerdict(catalogRoot: string, io: PathJudgeIo = DEFAULT_PATH_JUDGE_IO, openrigHome?: string): CatalogRootVerdict {
+export function catalogRootVerdict(catalogRoot: string, io: PathJudgeIo, openrigHome?: string): CatalogRootVerdict {
   let real: string;
   try { real = io.realpath(catalogRoot); } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
@@ -376,7 +376,7 @@ export function catalogGitDirs(catalogRoot: string, git: CatalogRepositoryReads,
 
 /** Whether the catalog's git directory could be changed by another user (see catalogGitProblemWith). */
 export function catalogGitProblem(
-  catalogRoot: string, git: CatalogRepositoryReads, tree: CatalogTreeReads, io: PathJudgeIo = DEFAULT_PATH_JUDGE_IO, openrigHome?: string, dirs?: CatalogGitDirs,
+  catalogRoot: string, git: CatalogRepositoryReads, tree: CatalogTreeReads, io: PathJudgeIo, openrigHome?: string, dirs?: CatalogGitDirs,
 ): string | null {
   return catalogGitProblemWith(catalogRoot, io, git, tree, openrigHome, dirs ?? catalogGitDirsWith(catalogRoot, git, tree));
 }
@@ -389,7 +389,7 @@ export function resolveSkillLoadout(input: {
   projectSkills?: string[];
   allowMissingTopology?: boolean;
   /** The path judge's reads (workspaces-n31); node:fs unless a caller passes another. */
-  pathJudgeIo?: PathJudgeIo;
+  pathJudgeIo: PathJudgeIo;
   /** The OpenRig home (workspaces-n31): a root that resolves inside it is not judged. Absent, every root is judged. */
   openrigHome?: string;
   /** The verdict a caller already decided for this run (workspaces-n31, verify-sec2 F1): honoured, never decided again. */

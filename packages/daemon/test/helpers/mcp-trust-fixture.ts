@@ -1,7 +1,8 @@
 import { chmodSync, mkdtempSync, realpathSync, type Stats } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath, { join } from "node:path";
-import { DEFAULT_PATH_JUDGE_IO, type PathJudgeIo } from "../../src/domain/codex-mcp-servers.js";
+import { type PathJudgeIo } from "../../src/domain/codex-mcp-servers.js";
+import { NODE_PATH_JUDGE_IO } from "./node-path-judge-io.js";
 
 /**
  * A 0700 fixture directory under the test temp root, plus the PathJudgeIo that anchors the Codex MCP trust rule
@@ -25,10 +26,10 @@ export function mcpTrustFixture(label: string): { dir: string; io: PathJudgeIo }
   return {
     dir,
     io: {
-      ...DEFAULT_PATH_JUDGE_IO,
+      ...NODE_PATH_JUDGE_IO,
       tempRoots: () => [],
-      stat: (p) => anchor(DEFAULT_PATH_JUDGE_IO.stat(p), p),
-      lstat: (p) => anchor(DEFAULT_PATH_JUDGE_IO.lstat(p), p),
+      stat: (p) => anchor(NODE_PATH_JUDGE_IO.stat(p), p),
+      lstat: (p) => anchor(NODE_PATH_JUDGE_IO.lstat(p), p),
     },
   };
 }

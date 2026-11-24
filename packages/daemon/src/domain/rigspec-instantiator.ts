@@ -398,8 +398,10 @@ interface PodInstantiatorDeps {
   onboardingEnabledResolver?: () => boolean;
   /** S04 — live config resolver for the authoritative managed skill catalog. */
   skillsRootResolver?: () => string;
-  /** The path judge for the managed skill catalog root (workspaces-n31); node:fs unless a test passes another. */
-  catalogPathJudgeIo?: PathJudgeIo;
+  /** The path judge for the managed skill catalog root (workspaces-n31). */
+  catalogPathJudgeIo: PathJudgeIo;
+  /** The Codex MCP trust rule's file-system reads (preflight judges a declared server's place with them). */
+  mcpTrustIo?: PathJudgeIo;
   /** Required outbound port for the catalog git judgement; the daemon passes the node adapter and tests pass an adapter or fake. */
   catalogGitReads: CatalogRepositoryReads;
   /** The file tree's reads (workspaces-je62), a sibling of the git port; the daemon passes the node adapter. */
@@ -558,9 +560,10 @@ export class PodRigInstantiator {
   }
 
   /** The catalog root's path judge, for every context that resolves a skill loadout (workspaces-n31). */
-  catalogJudge(): { catalogPathJudgeIo?: PathJudgeIo; catalogGitReads: CatalogRepositoryReads; catalogTreeReads: CatalogTreeReads; openrigHome?: string } {
+  catalogJudge(): { catalogPathJudgeIo: PathJudgeIo; mcpTrustIo?: PathJudgeIo; catalogGitReads: CatalogRepositoryReads; catalogTreeReads: CatalogTreeReads; openrigHome?: string } {
     return {
-      ...(this.deps.catalogPathJudgeIo ? { catalogPathJudgeIo: this.deps.catalogPathJudgeIo } : {}),
+      catalogPathJudgeIo: this.deps.catalogPathJudgeIo,
+      ...(this.deps.mcpTrustIo ? { mcpTrustIo: this.deps.mcpTrustIo } : {}),
       catalogGitReads: this.deps.catalogGitReads,
       catalogTreeReads: this.deps.catalogTreeReads,
       ...(this.deps.openrigHome !== undefined ? { openrigHome: this.deps.openrigHome } : {}),

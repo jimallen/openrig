@@ -13,7 +13,7 @@ import { privateTmuxEnv } from "./helpers/private-tmux-env.js";
 import { HostReadinessService, type HostReadinessIo } from "../src/domain/host-readiness.js";
 import { daemonRuntimeProbe, seatRuntimeProbe } from "../src/adapters/seat-runtime-probe.js";
 import { redactPaneText } from "../src/domain/launch-failure-report.js";
-import { DEFAULT_PATH_JUDGE_IO } from "../src/domain/codex-mcp-servers.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
@@ -62,7 +62,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("rig doctor's seat-sh
     const daemonEnv = { PATH: process.env.PATH, HOME: base! };
     return new HostReadinessService({
       catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
-      terminal: tmuxAdapter, io, specSourceTrust: { roots: () => [] }, pathJudgeIo: DEFAULT_PATH_JUDGE_IO, homeDir: base!, startMs: 3000, finishMs: 15000,
+      terminal: tmuxAdapter, io, specSourceTrust: { roots: () => [] }, pathJudgeIo: NODE_PATH_JUDGE_IO, homeDir: base!, startMs: 3000, finishMs: 15000,
       seatRuntimeProbeOn: (path) => seatRuntimeProbe({ seatPath: async () => path, daemonEnv }),
       daemonRuntimeProbe: daemonRuntimeProbe({ daemonEnv }),
     });
@@ -160,7 +160,7 @@ describe.skipIf(!HAS_TMUX || !HAS_ZSH || process.platform === "win32")("the seat
     const daemonEnv = { PATH: process.env.PATH, HOME: root };
     const service = new HostReadinessService({
       catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
-      terminal: adapter, io, specSourceTrust: { roots: () => [] }, pathJudgeIo: DEFAULT_PATH_JUDGE_IO, homeDir: root, startMs: 5000, finishMs: 15000,
+      terminal: adapter, io, specSourceTrust: { roots: () => [] }, pathJudgeIo: NODE_PATH_JUDGE_IO, homeDir: root, startMs: 5000, finishMs: 15000,
       seatRuntimeProbeOn: (path) => seatRuntimeProbe({ seatPath: async () => path, daemonEnv }),
       daemonRuntimeProbe: daemonRuntimeProbe({ daemonEnv }),
     });

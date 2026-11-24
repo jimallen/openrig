@@ -16,7 +16,7 @@
 // Recording adds a fifth: the typed path must be what a launch reads (OF-104).
 import nodePath from "node:path";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
-import { DEFAULT_PATH_JUDGE_IO, specFileTrustProblem, type PathJudgeIo } from "./codex-mcp-servers.js";
+import { specFileTrustProblem, type PathJudgeIo } from "./codex-mcp-servers.js";
 import { RigSpecCodec } from "./rigspec-codec.js";
 import { resolveSharedDocsRigsRoot } from "../openrig-compat.js";
 
@@ -52,18 +52,18 @@ export interface SpecSourceTrust {
    *  it does not make its specs untrusted, since it encloses the code the daemon runs too; null or absent waives nothing. A launch
    *  reads a packaged spec from this install's specs folder. */
   runningInstall?: () => string | null;
-  io?: PathJudgeIo;
+  io: PathJudgeIo;
 }
 
 /** The trust the daemon applies to a recorded spec source, built from the MCP trust it already carries and the spec source files
  *  port the caller hands in. The shared-docs rigs folder is the daemon's own and never comes from a caller. */
-export function specSourceTrustOf(files: SpecSourceFiles, mcp: { specRoots?: () => string[]; io?: PathJudgeIo; runningInstall?: () => string | null } | undefined, exactDepthRoot?: () => string): SpecSourceTrust {
+export function specSourceTrustOf(files: SpecSourceFiles, mcp: { specRoots?: () => string[]; io: PathJudgeIo; runningInstall?: () => string | null }, exactDepthRoot?: () => string): SpecSourceTrust {
   return {
     files,
-    roots: () => [...(mcp?.specRoots?.() ?? [])],
+    roots: () => [...(mcp.specRoots?.() ?? [])],
     exactDepthRoot: exactDepthRoot ?? resolveSharedDocsRigsRoot,
-    ...(mcp?.runningInstall ? { runningInstall: mcp.runningInstall } : {}),
-    ...(mcp?.io ? { io: mcp.io } : {}),
+    ...(mcp.runningInstall ? { runningInstall: mcp.runningInstall } : {}),
+    io: mcp.io,
   };
 }
 
@@ -136,7 +136,7 @@ export function judgeSpecSource(input: {
   seatFolders: readonly string[];
   trust: SpecSourceTrust;
 }): SpecSourceJudgement {
-  const io = input.trust.io ?? DEFAULT_PATH_JUDGE_IO;
+  const io = input.trust.io;
   const runningInstall = input.trust.runningInstall?.() ?? null;
   // The running install's specs folder: where a launch reads a packaged spec from (the default is the daemon's own).
   const specsRoot = runningInstall ? nodePath.join(runningInstall, "specs") : undefined;

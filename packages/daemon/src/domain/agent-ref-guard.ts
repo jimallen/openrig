@@ -3,7 +3,7 @@ import type { GuardedReadOps } from "./credential-file.js";
 import { checkGuardedFileWith, type GuardedFileKind } from "./culture-file-guard.js";
 import { runningShippedSpecsRoot } from "./builtin-startup-files.js";
 import { confineUnderRoot, isInside, realOrSame } from "./confined-ref.js";
-import { DEFAULT_PATH_JUDGE_IO, untrustedPathProblem, type PathJudgeIo } from "./codex-mcp-servers.js";
+import { untrustedPathProblem, type PathJudgeIo } from "./codex-mcp-servers.js";
 
 /**
  * TRUST BOUNDARY (read this before changing anything here). Same decision as culture-file-guard.ts.
@@ -101,7 +101,7 @@ export interface AgentRefFs {
   /** The folder an `agents-release:` ref is relative to: production hands it `<home>/.agents-release/current`
    *  (adapters/agents-release-root.ts). Unset, an `agents-release:` ref is refused rather than guessed. */
   agentsReleaseRoot?: string;
-  /** How an `agents-release:` persona folder is judged; the production judge when unset (tests judge a temp fixture). */
+  /** How an `agents-release:` persona folder is judged: the file-system reads of the path trust rule. Absent: such a ref is refused. */
   pathJudgeIo?: PathJudgeIo;
 }
 
@@ -201,7 +201,8 @@ export function resolveAgentRefDir(ref: string, baseDir: string, fs: AgentRefFs,
     }
     // A missing folder is left to the resolver's own "not found"; one that exists must be the user's, unshared and outside
     // any checkout or temp folder.
-    const judged = untrustedPathProblem(confined.typed, "the persona folder", {}, fs.pathJudgeIo ?? DEFAULT_PATH_JUDGE_IO);
+    if (!fs.pathJudgeIo) return { ok: false, kind: "refused", message: `agent_ref "${ref}": this daemon has no path judge configured, so the persona folder cannot be judged` };
+    const judged = untrustedPathProblem(confined.typed, "the persona folder", {}, fs.pathJudgeIo);
     if (judged?.kind === "untrusted") return { ok: false, kind: "refused", message: `agent_ref "${ref}": ${judged.why}` };
     return { ok: true, dir: asTyped(fs, confined.typed, confined.real), importRoot: confined.root };
   }

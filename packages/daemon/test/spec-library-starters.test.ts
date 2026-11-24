@@ -12,6 +12,7 @@ import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 
 const SPECS_ROOT = resolve(import.meta.dirname, "../specs");
 
@@ -262,7 +263,7 @@ describe("Starter specs", () => {
 
     for (const file of RIG_SPECS) {
       const yaml = readFileSync(join(SPECS_ROOT, file), "utf-8");
-      const input: RigPreflightInput = {
+      const input: RigPreflightInput = { catalogPathJudgeIo: NODE_PATH_JUDGE_IO,
         host: fixedHostEnvironment(),
         catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
         rigSpecYaml: yaml,
@@ -296,7 +297,7 @@ describe("Starter specs", () => {
 
     for (const file of PROOF_RIG_SPECS) {
       const yaml = readFileSync(join(SPECS_ROOT, file), "utf-8");
-      const input: RigPreflightInput = {
+      const input: RigPreflightInput = { catalogPathJudgeIo: NODE_PATH_JUDGE_IO,
         host: fixedHostEnvironment(),
         catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
         rigSpecYaml: yaml,

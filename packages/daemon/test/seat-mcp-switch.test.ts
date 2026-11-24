@@ -28,6 +28,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 
 const fakeTmux = () => ({ probeSession: async () => ({ state: "absent" }) } as unknown as TmuxAdapter);
 
@@ -416,7 +417,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
       try {
         const file = join(d, "rig.yaml");
         fs.copyFileSync(goodSpec(), file);
-        const plain = new SeatLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(), mcpTrust: { specRoots: () => [d] } });
+        const plain = new SeatLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(), mcpTrust: { specRoots: () => [d], io: NODE_PATH_JUDGE_IO } });
         await refusedAndNothingStored(seat("eztrack", { spec: false }), file, "the temporary directory", plain);
       } finally { rmSync(d, { recursive: true, force: true }); }
     });

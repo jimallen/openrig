@@ -7,7 +7,8 @@ import { resolveAgentRef, type AgentResolverFsOps } from "../src/domain/agent-re
 import { agentPreflight } from "../src/domain/agent-preflight.js";
 import { PERSONA_FILE_MAX_BYTES } from "../src/domain/agent-ref-guard.js";
 import { guardedAgentRefFsOps } from "../src/adapters/node-guarded-file-reader.js";
-import { DEFAULT_PATH_JUDGE_IO, type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import { type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { deployedAgentsReleaseRoot } from "../src/adapters/agents-release-root.js";
 
 // The cap is pinned as a LITERAL: a test that reads the constant from the module it tests moves with a mutant.
@@ -480,7 +481,7 @@ describe("agents-release: refs resolve inside the deployed agents release (works
     const above = (p: string) => { const rel = nodePath.relative(root, nodePath.resolve(p)); return rel.startsWith("..") || nodePath.isAbsolute(rel); };
     const patch = (p: string, st: fs.Stats) => (over[nodePath.resolve(p)] ? Object.assign(Object.create(Object.getPrototypeOf(st)), st, over[nodePath.resolve(p)]) as fs.Stats : st);
     return {
-      ...DEFAULT_PATH_JUDGE_IO,
+      ...NODE_PATH_JUDGE_IO,
       tempRoots: () => [],
       lstat: (p) => patch(p, above(p) ? fs.statSync(root) : fs.lstatSync(p)),
       stat: (p) => patch(p, above(p) ? fs.statSync(root) : fs.statSync(p)),
@@ -580,7 +581,7 @@ describe("agents-release: refs resolve inside the deployed agents release (works
   });
 
   it("AR10: with the production judge, a release under a temp folder is refused (the rule is wired to the real io)", () => {
-    refusedWith(resolveAgentRef("agents-release:agents/rsi-steward", nodePath.join(root, "rig"), at(DEFAULT_PATH_JUDGE_IO)), "ref_refused", /persona folder/);
+    refusedWith(resolveAgentRef("agents-release:agents/rsi-steward", nodePath.join(root, "rig"), at(NODE_PATH_JUDGE_IO)), "ref_refused", /persona folder/);
   });
 
   it("AR11: a scheme that only looks like agents-release: is not one", () => {
@@ -618,13 +619,13 @@ describe("census pins: every production filesystem the resolver is given carries
     expect(src("startup.ts")).toMatch(/const resolverFsOps = \{\s*\.\.\.guardedAgentRefFsOps,/);
     expect(src("startup.ts")).toMatch(/new PodRigInstantiator\(\{[\s\S]*?fsOps: \{ \.\.\.guardedAgentRefFsOps,/);
     expect(src("routes/rigspec.ts")).toMatch(/const fsOps = \{ \.\.\.guardedAgentRefFsOps,/);
-    expect(src("routes/bundles.ts")).toMatch(/function podAssemblerFsOps\(\)[\s\S]*?\.\.\.guardedAgentRefFsOps,/);
+    expect(src("routes/bundles.ts")).toMatch(/function podAssemblerFsOps\([\s\S]*?\.\.\.guardedAgentRefFsOps,/);
   });
 
   it("workspaces-o9o.53: each of the four hands the resolver the deployed agents release, from the adapter", () => {
     expect(src("startup.ts")).toMatch(/const resolverFsOps = \{\s*\.\.\.guardedAgentRefFsOps,\s*agentsReleaseRoot: deployedAgentsReleaseRoot\(\),/);
     expect(src("startup.ts")).toMatch(/new PodRigInstantiator\(\{[\s\S]*?fsOps: \{ \.\.\.guardedAgentRefFsOps, agentsReleaseRoot: deployedAgentsReleaseRoot\(\),/);
     expect(src("routes/rigspec.ts")).toMatch(/const fsOps = \{ \.\.\.guardedAgentRefFsOps, agentsReleaseRoot: deployedAgentsReleaseRoot\(\),/);
-    expect(src("routes/bundles.ts")).toMatch(/function podAssemblerFsOps\(\)[\s\S]*?\.\.\.guardedAgentRefFsOps,\s*agentsReleaseRoot: deployedAgentsReleaseRoot\(\),/);
+    expect(src("routes/bundles.ts")).toMatch(/function podAssemblerFsOps\([\s\S]*?\.\.\.guardedAgentRefFsOps,\s*agentsReleaseRoot: deployedAgentsReleaseRoot\(\),/);
   });
 });

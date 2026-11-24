@@ -8,7 +8,8 @@ import { lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, st
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { DEFAULT_PATH_JUDGE_IO, type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import { type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { CATALOG_ROOT_FIX, catalogRootVerdict, resolveSkillLoadout } from "../src/domain/skill-catalog.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
@@ -42,7 +43,7 @@ function presented(over: Record<string, { mode?: number; uid?: number }> = {}, o
     st.mode = (st.mode & ~0o7777) | (o?.mode ?? (st.mode & 0o7777 & ~0o022));
     return st;
   };
-  return { ...DEFAULT_PATH_JUDGE_IO, lstat: shown(lstatSync, "lstat"), stat: shown(statSync, "stat"), uid: () => ME };
+  return { ...NODE_PATH_JUDGE_IO, lstat: shown(lstatSync, "lstat"), stat: shown(statSync, "stat"), uid: () => ME };
 }
 
 /** The first folder, from `p` up, that the real filesystem leaves writable by group or others or owned by someone else: what the real
@@ -58,7 +59,7 @@ function firstUnprotected(p: string): string {
 describe("the managed skill catalog root is judged before anything is read from it (workspaces-n31)", () => {
   it("with no path judge given, the real one refuses a catalog under the temp root and names the first unprotected folder", () => {
     const { catalog } = fixture();
-    const result = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"] });
+    const result = resolveSkillLoadout({ pathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"] });
     expect(result).toMatchObject({ ok: false, errors: [{ code: "catalog_root_unprotected", path: catalog }] });
     if (result.ok) return;
     const message = result.errors[0]!.message;
@@ -110,17 +111,17 @@ describe("the managed skill catalog root is judged before anything is read from 
   it("a root that does not exist is not judged: nothing is read from it, as before", () => {
     const { root } = fixture();
     const absent = join(root, "no-such-catalog");
-    expect(catalogRootVerdict(absent)).toEqual({ kind: "absent" });
-    expect(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: absent })).toMatchObject({ ok: true, loadout: { entries: [] } });
+    expect(catalogRootVerdict(absent, NODE_PATH_JUDGE_IO)).toEqual({ kind: "absent" });
+    expect(resolveSkillLoadout({ pathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: absent })).toMatchObject({ ok: true, loadout: { entries: [] } });
   });
 
   it("CoS ruling (A): a root that resolves inside the OpenRig home is not judged, even under the temp root (instance-privacy covers it)", () => {
     const { root, catalog } = fixture();
     // The real judge, as in the first row, but with the fixture's own folder as the OpenRig home: the catalog lies inside it.
-    const result = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], openrigHome: root });
+    const result = resolveSkillLoadout({ pathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], openrigHome: root });
     expect(result.ok).toBe(true);
     // Control: the same catalog with no home given is judged, and refused (so the pass above is the home's doing).
-    expect(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"] })).toMatchObject({ ok: false, errors: [{ code: "catalog_root_unprotected" }] });
+    expect(resolveSkillLoadout({ pathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"] })).toMatchObject({ ok: false, errors: [{ code: "catalog_root_unprotected" }] });
   });
 
   it("CoS ruling (A): a link inside the OpenRig home that points to a catalog outside it counts as outside, and is judged and refused", () => {
@@ -129,14 +130,14 @@ describe("the managed skill catalog root is judged before anything is read from 
     mkdirSync(home);
     const linked = join(home, "skills");
     symlinkSync(catalog, linked); // written inside the home, resolved outside it (root/skills)
-    const result = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: linked, projectSkills: ["s1"], openrigHome: home });
+    const result = resolveSkillLoadout({ pathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: linked, projectSkills: ["s1"], openrigHome: home });
     expect(result).toMatchObject({ ok: false, errors: [{ code: "catalog_root_unprotected", path: linked }] });
     expect(JSON.stringify(result)).toContain(`the managed skill catalog root ${linked} is not protected`);
   });
 
   it("an OpenRig home that does not resolve holds nothing: every root is judged (fail closed)", () => {
     const { root, catalog } = fixture();
-    const verdict = catalogRootVerdict(catalog, DEFAULT_PATH_JUDGE_IO, join(root, "no-such-home"));
+    const verdict = catalogRootVerdict(catalog, NODE_PATH_JUDGE_IO, join(root, "no-such-home"));
     expect(verdict.kind).toBe("refused");
     expect(verdict.kind === "refused" ? verdict.why : "").toContain(`the managed skill catalog root ${catalog} is not protected`);
   });
@@ -146,16 +147,16 @@ describe("the managed skill catalog root is judged before anything is read from 
     let raced = false;
     return {
       io: {
-        ...DEFAULT_PATH_JUDGE_IO,
+        ...NODE_PATH_JUDGE_IO,
         realpath: (p: string) => {
           if (p === catalog && !raced) {
-            try { return DEFAULT_PATH_JUDGE_IO.realpath(p); } catch (err) {
+            try { return NODE_PATH_JUDGE_IO.realpath(p); } catch (err) {
               renameSync(staged, catalog); // the catalog lands at the root's path the moment after it was found absent
               raced = true;
               throw err;
             }
           }
-          return DEFAULT_PATH_JUDGE_IO.realpath(p);
+          return NODE_PATH_JUDGE_IO.realpath(p);
         },
       },
       raced: () => raced,
@@ -175,9 +176,9 @@ describe("the managed skill catalog root is judged before anything is read from 
 
   it("a root that cannot be resolved for any reason but its absence is refused, named (never read as absent)", () => {
     const { catalog } = fixture();
-    const io: PathJudgeIo = { ...DEFAULT_PATH_JUDGE_IO, realpath: (p: string) => {
+    const io: PathJudgeIo = { ...NODE_PATH_JUDGE_IO, realpath: (p: string) => {
       if (p === catalog) throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
-      return DEFAULT_PATH_JUDGE_IO.realpath(p);
+      return NODE_PATH_JUDGE_IO.realpath(p);
     } };
     const result = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: io });
     expect(result).toMatchObject({ ok: false, errors: [{ code: "catalog_root_unprotected", path: catalog }] });

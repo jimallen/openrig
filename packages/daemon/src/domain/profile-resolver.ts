@@ -79,7 +79,7 @@ export interface ResolutionContext {
   /** Config-resolved managed skill catalog root. */
   skillsRoot?: string;
   /** The path judge for the managed skill catalog root (workspaces-n31); node:fs unless a caller (a test) passes another. */
-  catalogPathJudgeIo?: PathJudgeIo;
+  catalogPathJudgeIo: PathJudgeIo;
   /** Required outbound port for the catalog git judgement; production passes the adapter and tests pass an adapter or fake. */
   catalogGitReads: CatalogRepositoryReads;
   /** The file tree's reads (workspaces-je62), a sibling of the git port. */
@@ -227,6 +227,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
     allowMissingTopology: true,
     rootVerdict,
     gitProblem: unprotectedCatalogGit,   // workspaces-g9q: decided once above, with the same judge and home
+    pathJudgeIo: ctx.catalogPathJudgeIo,
     catalogGitReads: ctx.catalogGitReads,
     catalogTreeReads: ctx.catalogTreeReads,
   });

@@ -49,6 +49,7 @@ export function rigSpecSourceRoutes(opts?: RigSpecSourceRoutesOpts): Hono {
   const service = (c: { get: (key: string) => unknown }) => {
     // The MCP trust roots (released copies, spec library) and their judging io, read here, never widened for them.
     const mcpTrust = c.get("mcpTrust" as never) as SeatLifecycleDeps["mcpTrust"] | undefined;
+    if (!mcpTrust) return null;
     return new RigSpecSourceService({
       rigRepo: c.get("rigRepo" as never) as RigRepository,
       rigRecords: c.get("rigRecords") as RigRecords | undefined,
@@ -57,8 +58,12 @@ export function rigSpecSourceRoutes(opts?: RigSpecSourceRoutesOpts): Hono {
     });
   };
 
+  const unconfigured = { ok: false, code: "path_trust_unconfigured", message: "This daemon has no path trust configured, so a spec source cannot be judged." } as const;
+
   router.get("/", (c) => {
-    const result = service(c).show(mintRigId(c.req.param("rigId")!));
+    const svc = service(c);
+    if (!svc) return c.json(unconfigured, 503);
+    const result = svc.show(mintRigId(c.req.param("rigId")!));
     return c.json(result, result.ok ? 200 : 404);
   });
 
@@ -66,7 +71,9 @@ export function rigSpecSourceRoutes(opts?: RigSpecSourceRoutesOpts): Hono {
     const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
     const transport = transportSenderSession(c);
     const operator = transport ?? (typeof body["operator"] === "string" ? body["operator"].trim() : "");
-    const result = service(c).set({
+    const svc = service(c);
+    if (!svc) return c.json(unconfigured, 503);
+    const result = svc.set({
       rigId: mintRigId(c.req.param("rigId")!),
       path: typeof body["path"] === "string" ? body["path"] : "",
       operator,

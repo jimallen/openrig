@@ -57,6 +57,9 @@ function world(tree: Record<string, FakeEntry>, git: GitDirectoryAnswer, opts: {
     realpath: (p) => { seen.push(`realpath ${p}`); return real(p); },
     uid: () => ME,
     tempRoots: () => [],
+    exists: () => { throw new Error("this judgement reads no file existence"); },
+    isExecutable: () => { throw new Error("this judgement reads no execute bit"); },
+    readBytes: () => { throw new Error("this judgement reads no file bytes"); },
   };
   const reads: CatalogRepositoryReads = {
     gitDirectories: (root) => { seen.push(`git ${root}`); return git; },

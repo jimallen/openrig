@@ -14,6 +14,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 
 const DEMO_ROOT = path.resolve(__dirname, "../../../demo");
 
@@ -102,7 +103,7 @@ describe("Demo fixture validation", () => {
       readFile: (p: string) => fs.readFileSync(p, "utf-8"),
       exists: (p: string) => fs.existsSync(p),
     });
-    const result = await rigPreflight({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml, rigRoot: DEMO_ROOT, fsOps });
+    const result = await rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml, rigRoot: DEMO_ROOT, fsOps });
     const agentErrors = result.errors.filter((e: string) => e.includes("agent_ref resolution failed"));
     expect(agentErrors).toHaveLength(0);
     // Full preflight should pass (may have runtime warnings in test env, but ready should be true

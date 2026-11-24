@@ -98,10 +98,12 @@ describe("startup.ts hands the real HostEnvironment to everything that asks the 
   });
 });
 
-// workspaces-pocg.3 step 3 (battery follow-up): the default MCP path judgement takes its temp directory from the host startup installs; a startup that built the host and never
-// installed it would leave production on the fixed roots only. The F1 rows pin the judgement; this pins the one call that feeds it.
-describe("startup.ts installs the path-judge host", () => {
-  it("calls installPathJudgeHost with the host it builds", () => {
-    expect(startup).toContain("installPathJudgeHost(hostEnvironment);");
+// workspaces-pocg.3 step 3 (battery follow-up), reshaped by pocg.10.1 (P3a): the MCP path judgement takes its temp directory from the host startup builds its io from. There is no
+// installed global any more: startup builds ONE io from the host and hands it to every consumer, so a startup that built the host and never gave it to the io would leave production on the
+// fixed roots only. The temp-root rows pin the adapter; this pins the one call that feeds it.
+describe("startup.ts builds the path-judge io from the host", () => {
+  it("builds one nodePathJudgeIo from the host it builds, and installs no global", () => {
+    expect(startup).toContain("const pathJudgeIo = nodePathJudgeIo(hostEnvironment);");
+    expect(startup).not.toMatch(/installPathJudgeHost|pathJudgeIoOf|DEFAULT_PATH_JUDGE_IO/);
   });
 });

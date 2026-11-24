@@ -1,9 +1,8 @@
 import { setOff, shellWord } from "./active-occupant.js";
 import { createHash } from "node:crypto";
-import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync, statSync, type Stats } from "node:fs";
+import type { Stats } from "node:fs";
 import nodePath from "node:path";
 import { parse as parseToml } from "smol-toml";
-import type { HostEnvironment } from "./host-environment.js";
 import { otherInstallSpecsRoot, runningShippedSpecsRoot } from "./builtin-startup-files.js";
 
 /**
@@ -153,10 +152,6 @@ function inside(child: string, parent: string): boolean {
   return rel === "" || (!rel.startsWith("..") && !nodePath.isAbsolute(rel));
 }
 
-function realOrSelf(p: string): string {
-  try { return realpathSync(p); } catch { return nodePath.resolve(p); }
-}
-
 /** The file-system reads the trust judgement makes; injectable so a test can present a foreign owner. */
 export interface PathJudgeIo {
   lstat(p: string): Stats;
@@ -165,37 +160,12 @@ export interface PathJudgeIo {
   uid(): number | undefined;
   /** Directories a sandboxed Codex seat may write (its writable roots besides its cwd). */
   tempRoots(): string[];
-}
-
-/** The roots a sandboxed seat may always write, as written (macOS links /tmp and /var into /private). The host's own temp directory is added to these. */
-const FIXED_TEMP_ROOTS = ["/tmp", "/private/tmp", "/var/folders", "/private/var/folders"];
-
-/** The fixed roots and the host's temp directory, as written and resolved. Named from the HostEnvironment, never from TMPDIR, TMP or TEMP. */
-export function pathJudgeTempRoots(host: Pick<HostEnvironment, "tempDir"> | null): string[] {
-  const roots = [...FIXED_TEMP_ROOTS, ...(host ? [host.tempDir()] : [])].filter(Boolean);
-  const out = new Set<string>();
-  for (const r of roots) {
-    out.add(nodePath.resolve(r));
-    try { out.add(realpathSync(r)); } catch { /* absent on this host */ }
-  }
-  return [...out];
-}
-
-/** The host the default judgement takes its temp directory from; the composition root installs it once (none installed: the fixed roots only). */
-let installedTempHost: Pick<HostEnvironment, "tempDir"> | null = null;
-export function installPathJudgeHost(host: Pick<HostEnvironment, "tempDir"> | null): void { installedTempHost = host; }
-
-export const DEFAULT_PATH_JUDGE_IO: PathJudgeIo = {
-  lstat: (p) => lstatSync(p),
-  stat: (p) => statSync(p),
-  realpath: (p) => realpathSync(p),
-  uid: () => (typeof process.getuid === "function" ? process.getuid() : undefined),
-  tempRoots: () => pathJudgeTempRoots(installedTempHost),
-};
-
-/** The same judgement with an explicit host's temp directory (what the composition root passes). */
-export function pathJudgeIoOf(host: Pick<HostEnvironment, "tempDir">): PathJudgeIo {
-  return { ...DEFAULT_PATH_JUDGE_IO, tempRoots: () => pathJudgeTempRoots(host) };
+  /** Whether a path exists (links followed). */
+  exists(p: string): boolean;
+  /** Whether the current user may execute the file (X_OK). */
+  isExecutable(p: string): boolean;
+  /** The bytes of a file (links followed). */
+  readBytes(p: string): Buffer;
 }
 
 /**
@@ -220,7 +190,7 @@ export function untrustedPathProblem(
   file: string,
   what: string,
   roots: { seatCwd?: string | null; specDir?: string | null; runningInstall?: string | null },
-  io: PathJudgeIo = DEFAULT_PATH_JUDGE_IO,
+  io: PathJudgeIo,
 ): { kind: "missing" } | { kind: "untrusted"; why: string; rule: UntrustedRule } | null {
   const written = nodePath.resolve(file);
   let real: string;
@@ -266,7 +236,7 @@ export function mcpServerPlacementProblem(
   server: Pick<CodexMcpServerDeclaration, "command">,
   roots: { seatCwd?: string | null; specDir?: string | null },
   opts: { requireExecutable: boolean },
-  io: PathJudgeIo = DEFAULT_PATH_JUDGE_IO,
+  io: PathJudgeIo,
 ): string | null {
   const what = "its command";
   const judged = untrustedPathProblem(server.command, what, roots, io);
@@ -281,7 +251,7 @@ export function mcpServerPlacementProblem(
     try {
       const real = io.realpath(server.command);
       if (!io.stat(real).isFile()) return `its command ${server.command} is not a regular file`;
-      accessSync(real, constants.X_OK);
+      if (!io.isExecutable(real)) throw new Error("not executable");
     } catch {
       return `its command ${server.command} is not executable`;
     }
@@ -329,7 +299,7 @@ function unfollowedIdentityOf(p: string, io: PathJudgeIo): string | null {
 }
 
 /** "dev:ino" of a path (links followed); null when it cannot be stat'ed. */
-export function identityOf(p: string, io: PathJudgeIo = DEFAULT_PATH_JUDGE_IO): string | null {
+export function identityOf(p: string, io: PathJudgeIo): string | null {
   try { const st = io.stat(p); return `${st.dev}:${st.ino}`; } catch { return null; }
 }
 
@@ -350,12 +320,12 @@ function ancestorIdentities(p: string, io: PathJudgeIo): string[] {
 /** The nearest enclosing git work tree or `.workspaces` directory (any letter case) of a path; null when none. The walk stops at
  *  the running install's daemon folder (`installId`, its dev:ino): what encloses the install does not count (o9o.91). The caller
  *  passes `installId` only for a path with no link in it, since lstat would follow a link in an earlier component. */
-function controlledTree(p: string, installId: string | null = null, io: PathJudgeIo = DEFAULT_PATH_JUDGE_IO): string | null {
+function controlledTree(p: string, installId: string | null = null, io: PathJudgeIo): string | null {
   let d = nodePath.dirname(p);
   for (;;) {
     if (installId !== null && unfollowedIdentityOf(d, io) === installId) return null;
     if (nodePath.basename(d).toLowerCase() === ".workspaces") return `the seat workspaces directory ${d}`;
-    if (existsSync(nodePath.join(d, ".git"))) return `the git work tree ${d}`;
+    if (io.exists(nodePath.join(d, ".git"))) return `the git work tree ${d}`;
     const up = nodePath.dirname(d);
     if (up === d) return null;
     d = up;
@@ -376,7 +346,7 @@ export function specFileTrustProblem(
   file: string,
   trustedRoots: string[],
   seatCwd: string | null,
-  io: PathJudgeIo = DEFAULT_PATH_JUDGE_IO,
+  io: PathJudgeIo,
   opts: { runningInstall?: string | null } = {},
 ): string | null {
   let real: string;
@@ -448,12 +418,13 @@ export const MCP_CONFIG_FLAGS: readonly string[] = ["--config", "--config-file",
  */
 export function mcpArgFilePins(
   args: string[],
+  /** The file-system reads the pins and the placement rule make. */
+  io: PathJudgeIo,
   /** Where a pinned file may lie: judged with the binary's rule (untrustedPathProblem), minus the spec directory
    *  (a config legitimately sits beside the spec in a release). Omitted: no placement judgement (unit use only). */
-  place?: { seatCwd: string | null; io?: PathJudgeIo },
+  place?: { seatCwd: string | null },
 ): { ok: true; pins: McpArgFilePin[] } | { ok: false; error: string } {
   const pins: McpArgFilePin[] = [];
-  const io = place?.io ?? DEFAULT_PATH_JUDGE_IO;
   // A hard link elsewhere could change a pinned file's bytes after the pin, unless nobody but root can write
   // either name: root-owned, not group/other-writable, in a chain of root-owned, not group/other-writable
   // directories (a system binary such as /usr/bin/<tool> with many links stays allowed).
@@ -471,12 +442,12 @@ export function mcpArgFilePins(
     if (!nodePath.isAbsolute(value)) return null;
     let real: string;
     try {
-      real = realpathSync(value);
-      const st = statSync(real);
+      real = io.realpath(value);
+      const st = io.stat(real);
       if (!st.isFile()) return null;
       if (st.nlink > 1 && !rootControlled(real)) return { linked: st.nlink };
     } catch { return null; }
-    try { return { realPath: real, sha256: createHash("sha256").update(readFileSync(real)).digest("hex") }; } catch { return "unreadable"; }
+    try { return { realPath: real, sha256: createHash("sha256").update(io.readBytes(real)).digest("hex") }; } catch { return "unreadable"; }
   };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
@@ -493,7 +464,7 @@ export function mcpArgFilePins(
       continue;
     }
     if (place) {
-      const judged = untrustedPathProblem(value, "the config file", { seatCwd: place.seatCwd }, place.io);
+      const judged = untrustedPathProblem(value, "the config file", { seatCwd: place.seatCwd }, io);
       if (judged?.kind === "untrusted") return { ok: false, error: judged.why };
     }
     pins.push({ arg, realPath: hit.realPath, sha256: hit.sha256 });
@@ -506,8 +477,8 @@ export function mcpArgFilePins(
 }
 
 /** What differs between the pins recorded at switch-on and the files now; null when identical. */
-export function mcpArgFileProblem(args: string[], pinned: McpArgFilePin[], place?: { seatCwd: string | null; io?: PathJudgeIo }): string | null {
-  const now = mcpArgFilePins(args, place);
+export function mcpArgFileProblem(args: string[], pinned: McpArgFilePin[], io: PathJudgeIo, place?: { seatCwd: string | null }): string | null {
+  const now = mcpArgFilePins(args, io, place);
   if (!now.ok) return now.error;
   const key = (list: McpArgFilePin[]) => JSON.stringify(list.map((p) => [p.arg, p.realPath]));
   if (key(now.pins) !== key(pinned)) {
@@ -523,9 +494,9 @@ export function mcpArgFileProblem(args: string[], pinned: McpArgFilePin[], place
 }
 
 /** sha256 (hex) of the file a command resolves to now; null when it cannot be read. */
-export function commandBinarySha256(command: string): string | null {
+export function commandBinarySha256(command: string, io: PathJudgeIo): string | null {
   try {
-    return createHash("sha256").update(readFileSync(realpathSync(command))).digest("hex");
+    return createHash("sha256").update(io.readBytes(io.realpath(command))).digest("hex");
   } catch {
     return null;
   }
@@ -562,9 +533,9 @@ export function prepareSeatMcpLaunchArgs(
   /** The sandbox this launch actually passes (observed from its posture flags); null when a profile decides. */
   sandbox: string | null,
   /** Server names other Codex config layers already define; asked only when a server is switched on. */
-  existingNames?: () => ReturnType<typeof codexConfigServerNames>,
-  /** The trust rule's file-system reads; production never passes it (tests anchor fixtures with it). */
-  io: PathJudgeIo = DEFAULT_PATH_JUDGE_IO,
+  existingNames: (() => ReturnType<typeof codexConfigServerNames>) | undefined,
+  /** The trust rule's file-system reads. Absent: a switched-on server is refused (nothing can be judged). */
+  io: PathJudgeIo | undefined,
 ): { ok: true; arg: string; warnings: string[] } | { ok: false; error: string } {
   if (!selection) return { ok: true, arg: "", warnings: [] };
   if (!selection.ok) return { ok: false, error: `Codex MCP servers for this seat cannot be read: ${selection.error}` };
@@ -582,19 +553,20 @@ export function prepareSeatMcpLaunchArgs(
       return { ok: false, error: `Codex MCP server "${server.name}" for this seat cannot start: a server named "${server.name}" is already defined in ${definedIn}, and Codex would merge that definition (its env, cwd or transport) into this one; remove or rename it there, or ${remedy}` };
     }
     const again = `switch it on again to accept the new binary (${setOff(`rig seat set-mcp <seat> ${shellWord(server.name)} on --reason ...`)}), or ${remedy}`;
+    if (!io) return { ok: false, error: `Codex MCP server "${server.name}" for this seat cannot start: this daemon has no path trust configured, so its command cannot be judged; ${remedy}` };
     const place = mcpServerPlacementProblem(server.declaration, { seatCwd, specDir: server.specDir }, { requireExecutable: true }, io);
     if (place) {
       return { ok: false, error: `Codex MCP server "${server.name}" for this seat cannot start: ${place}; ${/does not exist$/.test(place) ? again : remedy}` };
     }
     // The binary pinned at switch-on, recomputed at every launch: an upgrade, an edit or a retargeted link
     // is refused until an operator switches the server on again.
-    const now = commandBinarySha256(server.declaration.command);
+    const now = commandBinarySha256(server.declaration.command, io);
     if (now !== server.commandSha256) {
       return { ok: false, error: `Codex MCP server "${server.name}" for this seat cannot start: its command ${server.declaration.command} now resolves to a binary whose sha256 (${now ?? "unreadable"}) differs from the one switched on (${server.commandSha256}); ${again}` };
     }
     // The config files its args name, pinned the same way (OF-50): content, real path (a retargeted link) and
     // the set of files must all be as switched on.
-    const fileProblem = mcpArgFileProblem(server.declaration.args, server.argFiles, { seatCwd, io });
+    const fileProblem = mcpArgFileProblem(server.declaration.args, server.argFiles, io, { seatCwd });
     if (fileProblem) {
       return { ok: false, error: `Codex MCP server "${server.name}" for this seat cannot start: ${fileProblem}; if the change is intended, check the config file and switch it on again (${setOff(`rig seat set-mcp <seat> ${shellWord(server.name)} on --reason ...`)}), or ${remedy}` };
     }
@@ -630,13 +602,13 @@ export function codexConfigLayerFiles(input: { sharedCodexHome: string; seatCwd:
 /** Server NAMES already defined in those files (name -> first file defining it). Each existing file is
  *  parsed and only the keys of its `mcp_servers` table are kept; no value is returned, logged or stored. A
  *  file that exists but cannot be read or parsed is an error: a same-named server cannot be ruled out. */
-export function codexConfigServerNames(files: string[]): { ok: true; names: Map<string, string> } | { ok: false; error: string } {
+export function codexConfigServerNames(files: string[], io: PathJudgeIo): { ok: true; names: Map<string, string> } | { ok: false; error: string } {
   const names = new Map<string, string>();
   for (const file of files) {
-    if (!existsSync(file)) continue;
+    if (!io.exists(file)) continue;
     let table: unknown;
     try {
-      table = (parseToml(readFileSync(file, "utf-8")) as Record<string, unknown>)["mcp_servers"];
+      table = (parseToml(io.readBytes(file).toString("utf-8")) as Record<string, unknown>)["mcp_servers"];
     } catch (err) {
       return { ok: false, error: `${file} cannot be read to rule out a same-named server (${(err as Error).message.split("\n")[0]})` };
     }
