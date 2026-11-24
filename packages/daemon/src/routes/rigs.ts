@@ -51,7 +51,7 @@ import type { PodRigInstantiator } from "../domain/rigspec-instantiator.js";
 import { convergeOp } from "../domain/topology-converge.js";
 import type { RigLifecycleService } from "../domain/rig-lifecycle-service.js";
 import { rigAdviceHandleIn } from "../domain/rig-ref.js";
-import { RigEdgeService } from "../domain/rig-edge-service.js";
+import { listRigEdges, RigEdgeService } from "../domain/rig-edge-service.js";
 import { transportSenderSession } from "./require-sender-identity.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
@@ -884,20 +884,24 @@ rigsRoutes.post("/:rigId/pods/:podNamespace/members", async (c) => {
 // GET/POST /api/rigs/:rigId/edges - read or add one edge between existing seats (`rig edge list|add`). Same posture as the
 // other rig mutations (add_member, node removal): the /api browser boundary, and the actor from the transport identity when
 // present else the body's operator. The write and its rig.edge_added audit event are one transaction (RigEdgeService).
-function edgeService(c: { get: (key: string) => unknown }): RigEdgeService {
+function edgeService(c: { get: (key: string) => unknown }): RigEdgeService | null {
   const rigRepo = getRepo(c);
-  return new RigEdgeService({ db: rigRepo.db, rigRepo, eventBus: c.get("eventBus" as never) as EventBus });
+  const rigRecords = c.get("rigRecords") as RigRecords | undefined;
+  if (!rigRecords) return null;
+  return new RigEdgeService({ db: rigRepo.db, rigRepo, eventBus: c.get("eventBus" as never) as EventBus, rigRecords });
 }
 
 rigsRoutes.get("/:rigId/edges", (c) => {
-  const result = edgeService(c).list(mintRigId(c.req.param("rigId")!));
+  const result = listRigEdges(getRepo(c), mintRigId(c.req.param("rigId")!));
   return c.json(result, result.ok ? 200 : 404);
 });
 
 rigsRoutes.post("/:rigId/edges", async (c) => {
   const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
   const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
-  const result = edgeService(c).add({
+  const service = edgeService(c);
+  if (!service) return c.json({ error: "rig records unavailable" }, 503);
+  const result = service.add({
     rigId: mintRigId(c.req.param("rigId")!), from: body["from"], to: body["to"], kind: body["kind"],
     reason: str(body["reason"]), operator: transportSenderSession(c) ?? str(body["operator"]),
   });

@@ -1,4 +1,4 @@
-// workspaces-pocg.9 U12a-1a: the RigRecords port and its SQLite adapter. One contract table of rows over the real adapter (the port has no fake
+// workspaces-pocg.9 U12a-1a, U12a-2: the RigRecords port and its SQLite adapter. One contract table of rows over the real adapter (the port has no fake
 // yet: its only consumers, the lifecycle and the spec-source service, are tested over this adapter), the atomicity rows, the same-connection
 // guard rows (the adapter's own, the spec-source service's, and the honest "unavailable" shape where the port is not wired).
 import { readFileSync } from "node:fs";
@@ -6,6 +6,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
+import type { RigId } from "../src/domain/rig-id.js";
+import { PodRepository } from "../src/domain/pod-repository.js";
+import { RigEdgeService } from "../src/domain/rig-edge-service.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
@@ -136,6 +140,133 @@ describe("RigRecords over SQLite: deleteRig", () => {
     expect(() => records.deleteRig(rig.id)).toThrow(/refused/);
     expect(rigRepo.getRig(rig.id)).not.toBeNull();
     expect(eventsOf(db, "rig.deleted")).toEqual([]);
+  });
+});
+
+const seat = (rigRepo: RigRepository, rigId: RigId, logicalId: string, podId?: string) =>
+  rigRepo.addNode(rigId, mintLogicalId(logicalId), { role: "worker", runtime: "codex", cwd: "/tmp", ...(podId ? { podId } : {}) });
+const orderOf = (db: Database.Database) => (db.prepare("SELECT type FROM events ORDER BY seq").all() as Array<{ type: string }>).map((row) => row.type);
+
+describe("RigRecords over SQLite: addEdge (U12a-2)", () => {
+  it("stores the edge and rig.edge_added together and returns both", () => {
+    const { db, rigRepo, records } = fresh();
+    const rig = rigRepo.createRig("e1-rig");
+    const a = seat(rigRepo, rig.id, "a.lead");
+    const b = seat(rigRepo, rig.id, "b.worker");
+    const done = records.addEdge(rig.id, { sourceId: a.id, targetId: b.id, kind: "delegates_to", from: "a.lead", to: "b.worker", reason: "why", operator: "op@r" });
+    expect(rigRepo.getRig(rig.id)!.edges.map((edge) => [edge.id, edge.sourceId, edge.targetId, edge.kind])).toEqual([[done.edgeId, a.id, b.id, "delegates_to"]]);
+    expect(done.event).toMatchObject({ type: "rig.edge_added", rigId: rig.id, edgeId: done.edgeId, from: "a.lead", to: "b.worker", kind: "delegates_to", reason: "why", operator: "op@r" });
+    expect(eventsOf(db, "rig.edge_added")).toHaveLength(1);
+  });
+
+  it("an event that cannot be written leaves no edge", () => {
+    const { db, rigRepo, records } = fresh();
+    const rig = rigRepo.createRig("e2-rig");
+    const a = seat(rigRepo, rig.id, "a.lead");
+    const b = seat(rigRepo, rig.id, "b.worker");
+    breakEvents(db);
+    expect(() => records.addEdge(rig.id, { sourceId: a.id, targetId: b.id, kind: "delegates_to", from: "a.lead", to: "b.worker", reason: null, operator: null })).toThrow();
+    expect(rigRepo.getRig(rig.id)!.edges).toEqual([]);
+  });
+});
+
+describe("RigRecords over SQLite: removeNode (U12a-2)", () => {
+  it("stores each session.detached, then node.removed, deletes the node, then names the seats that remain; the events come back in storage order", () => {
+    const { db, rigRepo, records } = fresh();
+    const rig = rigRepo.createRig("n1-rig");
+    const keep = seat(rigRepo, rig.id, "keep.one");
+    const gone = seat(rigRepo, rig.id, "gone.two");
+    const events = records.removeNode(rig.id, gone.id, ["newest@n1-rig", "older@n1-rig"]);
+    expect(events.map((event) => event.type)).toEqual(["session.detached", "session.detached", "node.removed", "topology.roster_recorded"]);
+    expect(events.map((event) => ("sessionName" in event ? event.sessionName : null))).toEqual(["newest@n1-rig", "older@n1-rig", null, null]);
+    expect(events.map((event) => event.seq)).toEqual([...events.map((event) => event.seq)].sort((x, y) => x - y));
+    expect(events[3]).toMatchObject({ type: "topology.roster_recorded", intendedNodeIds: [keep.id], source: "materialized_topology" });
+    expect(rigRepo.getRig(rig.id)!.nodes.map((node) => node.id)).toEqual([keep.id]);
+    expect(orderOf(db)).toEqual(events.map((event) => event.type));
+  });
+
+  it("with no session to detach it stores node.removed and the roster only", () => {
+    const { rigRepo, records } = fresh();
+    const rig = rigRepo.createRig("n2-rig");
+    const only = seat(rigRepo, rig.id, "only.one");
+    expect(records.removeNode(rig.id, only.id, []).map((event) => event.type)).toEqual(["node.removed", "topology.roster_recorded"]);
+    expect(rigRepo.getRig(rig.id)!.nodes).toEqual([]);
+  });
+
+  it("an event that cannot be written leaves the node in place", () => {
+    const { db, rigRepo, records } = fresh();
+    const rig = rigRepo.createRig("n3-rig");
+    const one = seat(rigRepo, rig.id, "one.seat");
+    breakEvents(db);
+    expect(() => records.removeNode(rig.id, one.id, ["s@n3-rig"])).toThrow();
+    expect(rigRepo.getRig(rig.id)!.nodes).toHaveLength(1);
+  });
+
+  it("a delete that fails after the events were stored takes every one of them back", () => {
+    const { db, rigRepo, records } = fresh();
+    const rig = rigRepo.createRig("n4-rig");
+    const one = seat(rigRepo, rig.id, "one.seat");
+    db.exec("CREATE TRIGGER refuse_node_delete BEFORE DELETE ON nodes BEGIN SELECT RAISE(ABORT, 'refused'); END");
+    expect(() => records.removeNode(rig.id, one.id, ["s@n4-rig"])).toThrow(/refused/);
+    expect(rigRepo.getRig(rig.id)!.nodes).toHaveLength(1);
+    expect(orderOf(db)).toEqual([]);
+  });
+});
+
+describe("RigRecords over SQLite: deletePod (U12a-2)", () => {
+  it("stores pod.deleted FIRST, then removes the pod, and its seat keeps its row unpodded", () => {
+    const { db, rigRepo, records } = fresh();
+    const rig = rigRepo.createRig("p1-rig");
+    const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev");
+    const member = seat(rigRepo, rig.id, "dev.impl", pod.id);
+    const event = records.deletePod(rig.id, pod.id);
+    expect(event).toMatchObject({ type: "pod.deleted", rigId: rig.id, podId: pod.id });
+    expect(new PodRepository(db).getPodsForRig(rig.id)).toEqual([]);
+    expect(rigRepo.getRig(rig.id)!.nodes.map((node) => [node.id, node.podId])).toEqual([[member.id, null]]);
+    expect(orderOf(db)).toEqual(["pod.deleted"]);
+  });
+
+  it("an event that cannot be written leaves the pod in place", () => {
+    const { db, rigRepo, records } = fresh();
+    const rig = rigRepo.createRig("p2-rig");
+    const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev");
+    breakEvents(db);
+    expect(() => records.deletePod(rig.id, pod.id)).toThrow();
+    expect(new PodRepository(db).getPodsForRig(rig.id)).toHaveLength(1);
+  });
+
+  it("a delete that fails after the event was stored takes the event back with it", () => {
+    const { db, rigRepo, records } = fresh();
+    const rig = rigRepo.createRig("p3-rig");
+    const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev");
+    db.exec("CREATE TRIGGER refuse_pod_delete BEFORE DELETE ON pods BEGIN SELECT RAISE(ABORT, 'refused'); END");
+    expect(() => records.deletePod(rig.id, pod.id)).toThrow(/refused/);
+    expect(new PodRepository(db).getPodsForRig(rig.id)).toHaveLength(1);
+    expect(eventsOf(db, "pod.deleted")).toEqual([]);
+  });
+});
+
+describe("RigEdgeService: the same-connection guard on rigRecords, and the route where the port is not wired (U12a-2)", () => {
+  it("refuses a rigRecords that writes on another connection, and accepts its own", () => {
+    const one = fresh();
+    const other = fresh();
+    const bus = new EventBus(one.db, new SqliteRigEventLog(one.db));
+    const build = (rigRecords: SqliteRigRecords) => () => new RigEdgeService({ db: one.db, rigRepo: one.rigRepo, eventBus: bus, rigRecords });
+    expect(build(other.records)).toThrow("RigEdgeService: rigRecords must share the same db handle");
+    expect(build(one.records)).not.toThrow();
+  });
+
+  it("POST /api/rigs/:id/edges answers 503 and adds nothing, while GET still lists", async () => {
+    const db = createFullTestDb();
+    opened.push(db);
+    const setup = createTestApp(db, { appDeps: { rigRecords: undefined } });
+    const rig = setup.rigRepo.createRig("q-rig");
+    seat(setup.rigRepo, rig.id, "a.lead");
+    seat(setup.rigRepo, rig.id, "b.worker");
+    const post = await setup.app.request(`/api/rigs/${rig.id}/edges`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "a.lead", to: "b.worker", kind: "delegates_to" }) });
+    expect(post.status).toBe(503);
+    expect(setup.rigRepo.getRig(rig.id)!.edges).toEqual([]);
+    expect((await setup.app.request(`/api/rigs/${rig.id}/edges`)).status).toBe(200);
   });
 });
 

@@ -533,68 +533,12 @@ export class RigLifecycleService {
       .filter((name) => keepSession || name !== node.latest_session_name);
 
     const removedSeats = this.simulatorLifecycle?.seatsForRemoval(rigId, node.node_id) ?? [];
-    const persisted: Array<{ type: "session.detached" | "node.removed"; seq: number; createdAt: string }> = [];
-    const persistedOlder: Array<{ name: string; seq: number; createdAt: string }> = [];
-    let rosterEvent: ReturnType<EventBus["persistWithinTransaction"]> | null = null;
-    const tx = this.db.transaction(() => {
-      if (node.latest_session_name && !keepSession) {
-        const detached = this.eventBus.persistWithinTransaction({
-          type: "session.detached",
-          rigId,
-          nodeId: node.node_id,
-          sessionName: node.latest_session_name,
-        });
-        persisted.push({ type: "session.detached", seq: detached.seq, createdAt: detached.createdAt });
-      }
-      for (const name of olderDetached) {
-        const detached = this.eventBus.persistWithinTransaction({
-          type: "session.detached", rigId, nodeId: node.node_id, sessionName: name,
-        });
-        persistedOlder.push({ name, seq: detached.seq, createdAt: detached.createdAt });
-      }
-      const removed = this.eventBus.persistWithinTransaction({
-        type: "node.removed",
-        rigId,
-        nodeId: node.node_id,
-      });
-      persisted.push({ type: "node.removed", seq: removed.seq, createdAt: removed.createdAt });
-      this.rigRepo.deleteNode(node.node_id);
-      rosterEvent = this.eventBus.persistWithinTransaction({
-        type: "topology.roster_recorded",
-        rigId,
-        intendedNodeIds: this.rigRepo.getRig(rigId)?.nodes.map((candidate) => candidate.id) ?? [],
-        source: "materialized_topology",
-      });
-    });
-    tx();
-
-    for (const event of persisted) {
-      if (event.type === "session.detached" && node.latest_session_name) {
-        this.eventBus.notifySubscribers({
-          type: "session.detached",
-          rigId,
-          nodeId: node.node_id,
-          sessionName: node.latest_session_name,
-          seq: event.seq,
-          createdAt: event.createdAt,
-        });
-      }
-      if (event.type === "node.removed") {
-        for (const older of persistedOlder) {
-          this.eventBus.notifySubscribers({
-            type: "session.detached", rigId, nodeId: node.node_id, sessionName: older.name, seq: older.seq, createdAt: older.createdAt,
-          });
-        }
-        this.eventBus.notifySubscribers({
-          type: "node.removed",
-          rigId,
-          nodeId: node.node_id,
-          seq: event.seq,
-          createdAt: event.createdAt,
-        });
-      }
-    }
-    if (rosterEvent) this.eventBus.notifySubscribers(rosterEvent);
+    // The newest session's detach is stored first, then each older one's, then node.removed and the roster, in one commit (RigRecords.removeNode).
+    const events = this.rigRecords.removeNode(rigId, node.node_id, [
+      ...(node.latest_session_name && !keepSession ? [node.latest_session_name] : []),
+      ...olderDetached,
+    ]);
+    for (const event of events) this.eventBus.notifySubscribers(event);
     // OF-208: the node row is gone; erase its attributed, shut-down simulators (queued, never throws, never delays this reply).
     void this.simulatorLifecycle?.eraseForRemovedSeats(removedSeats, "seat_removed");
 
@@ -766,27 +710,7 @@ export class RigLifecycleService {
       });
     }
 
-    let persistedSeq = 0;
-    let persistedAt = "";
-    const tx = this.db.transaction(() => {
-      const event = this.eventBus.persistWithinTransaction({
-        type: "pod.deleted",
-        rigId,
-        podId: pod.id,
-      });
-      persistedSeq = event.seq;
-      persistedAt = event.createdAt;
-      this.db.prepare("DELETE FROM pods WHERE id = ?").run(pod.id);
-    });
-    tx();
-
-    this.eventBus.notifySubscribers({
-      type: "pod.deleted",
-      rigId,
-      podId: pod.id,
-      seq: persistedSeq,
-      createdAt: persistedAt,
-    });
+    this.eventBus.notifySubscribers(this.rigRecords.deletePod(rigId, pod.id));
 
     return {
       ok: true,

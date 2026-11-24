@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import type { EventBus } from "./event-bus.js";
-import type { PersistedEvent } from "./types.js";
+import type { RigRecords } from "./rig-records.js";
 import { VALID_EDGE_KINDS } from "./rigspec-schema.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
@@ -23,18 +23,23 @@ export type AddRigEdgeResult =
   | { ok: true; created: boolean; edge: RigEdgeView }
   | { ok: false; code: "rig_not_found" | "node_not_found" | "invalid_kind" | "self_edge" | "would_cycle" | "validation_failed"; message: string };
 
+/** The rig's edges by logical id: a read of the record, so it needs no write port. */
+export function listRigEdges(rigRepo: RigRepository, rigId: RigId): { ok: true; edges: RigEdgeView[] } | { ok: false; code: "rig_not_found"; message: string } {
+  const rig = rigRepo.getRig(rigId);
+  if (!rig) return { ok: false, code: "rig_not_found", message: `Rig '${rigId}' not found.` };
+  const logical = new Map(rig.nodes.map((n) => [n.id, n.logicalId]));
+  return { ok: true, edges: rig.edges.map((e) => ({ id: e.id, from: logical.get(e.sourceId) ?? e.sourceId, to: logical.get(e.targetId) ?? e.targetId, kind: e.kind })) };
+}
+
 /** Add one edge between two EXISTING seats of a rig. `rig remove` + `rig add` loses a seat's cross-pod edges and `rig add` accepts
  *  only pod-local ones, so this is the one way to put one back. Endpoints are node logical ids (or node ids). Re-adding an existing
- *  edge is an honest no-op (created:false, no event). The check, the insert and the audit event are one transaction. */
+ *  edge is an honest no-op (created:false, no event). The check runs first; the insert and the audit event are one commit through RigRecords. */
 export class RigEdgeService {
-  constructor(private readonly deps: { db: Database.Database; rigRepo: RigRepository; eventBus: EventBus }) {}
-
-  list(rigId: RigId): { ok: true; edges: RigEdgeView[] } | { ok: false; code: "rig_not_found"; message: string } {
-    const rig = this.deps.rigRepo.getRig(rigId);
-    if (!rig) return { ok: false, code: "rig_not_found", message: `Rig '${rigId}' not found.` };
-    const logical = new Map(rig.nodes.map((n) => [n.id, n.logicalId]));
-    return { ok: true, edges: rig.edges.map((e) => ({ id: e.id, from: logical.get(e.sourceId) ?? e.sourceId, to: logical.get(e.targetId) ?? e.targetId, kind: e.kind })) };
+  constructor(private readonly deps: { db: Database.Database; rigRepo: RigRepository; eventBus: EventBus; rigRecords: RigRecords }) {
+    if (!deps.rigRecords.sharesConnectionWith(deps.db)) throw new Error("RigEdgeService: rigRecords must share the same db handle");
   }
+
+  list(rigId: RigId): ReturnType<typeof listRigEdges> { return listRigEdges(this.deps.rigRepo, rigId); }
 
   add(input: { rigId: RigId; from: unknown; to: unknown; kind: unknown; reason?: string | null; operator?: string | null }): AddRigEdgeResult {
     const { from, to, kind } = input;
@@ -81,16 +86,11 @@ export class RigEdgeService {
       }
     }
 
-    let persisted: PersistedEvent | null = null;
-    let edgeId = "";
-    this.deps.db.transaction(() => {
-      edgeId = this.deps.rigRepo.addEdge(rig.rig.id, source.id, target.id, kind).id;
-      persisted = this.deps.eventBus.persistWithinTransaction({
-        type: "rig.edge_added", rigId: rig.rig.id, edgeId, from: source.logicalId, to: target.logicalId, kind,
-        reason: input.reason ?? null, operator: input.operator ?? null,
-      });
-    })();
-    if (persisted) this.deps.eventBus.notifySubscribers(persisted);
+    const { edgeId, event } = this.deps.rigRecords.addEdge(rig.rig.id, {
+      sourceId: source.id, targetId: target.id, kind, from: source.logicalId, to: target.logicalId,
+      reason: input.reason ?? null, operator: input.operator ?? null,
+    });
+    this.deps.eventBus.notifySubscribers(event);
     return { ok: true, created: true, edge: view(edgeId) };
   }
 }

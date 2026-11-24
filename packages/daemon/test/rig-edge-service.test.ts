@@ -13,6 +13,8 @@ import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { RigEdgeService } from "../src/domain/rig-edge-service.js";
+import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
+import type { RigRecords } from "../src/domain/rig-records.js";
 import { defaultResolveOrchestrator } from "../src/domain/queue-owner.js";
 import { rigsRoutes } from "../src/routes/rigs.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
@@ -30,6 +32,7 @@ describe("rig edge add / list", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
   let eventBus: EventBus;
+  let rigRecords: SqliteRigRecords;
   let service: RigEdgeService;
   let rigId: string;
 
@@ -39,7 +42,8 @@ describe("rig edge add / list", () => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    service = new RigEdgeService({ db, rigRepo, eventBus });
+    rigRecords = new SqliteRigRecords(db, rigRepo);
+    service = new RigEdgeService({ db, rigRepo, eventBus, rigRecords });
     const rig = rigRepo.createRig("kernel");
     rigId = rig.id;
     for (const logicalId of seats) rigRepo.addNode(rig.id, mintLogicalId(logicalId), { role: "worker", runtime: "codex", cwd: WORK_DIR });
@@ -195,8 +199,8 @@ describe("rig edge add / list", () => {
 
   describe("HTTP", () => {
     function app() {
-      const a = new Hono<{ Variables: { rigRepo: RigRepository; eventBus: EventBus } }>();
-      a.use("*", async (c, next) => { c.set("rigRepo", rigRepo); c.set("eventBus", eventBus); await next(); });
+      const a = new Hono<{ Variables: { rigRepo: RigRepository; eventBus: EventBus; rigRecords: RigRecords } }>();
+      a.use("*", async (c, next) => { c.set("rigRepo", rigRepo); c.set("eventBus", eventBus); c.set("rigRecords", rigRecords); await next(); });
       a.route("/api/rigs", rigsRoutes);
       return a;
     }

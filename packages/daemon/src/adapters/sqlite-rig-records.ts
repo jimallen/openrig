@@ -1,16 +1,21 @@
 // The SQLite adapter of RigRecords (workspaces-pocg.9 U12a-1a). It owns the transaction: the record's change and the event are written
 // on one connection, the event through appendEventInTransaction (U7 rule A). The rig repository stays the writer of the rows.
 import type Database from "better-sqlite3";
+import type { NodeId } from "../domain/node-id.js";
+import { PodRepository } from "../domain/pod-repository.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { RigRepository } from "../domain/rig-repository.js";
-import type { Committed, RigRecords, SpecSourceAudit, SpecSourceCommitted, UnarchiveCommitted } from "../domain/rig-records.js";
+import type { Committed, EdgeCommitted, EdgeToAdd, RigRecords, SpecSourceAudit, SpecSourceCommitted, UnarchiveCommitted } from "../domain/rig-records.js";
 import type { PersistedEvent } from "../domain/types.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 
 export class SqliteRigRecords implements RigRecords {
+  private readonly podRepo: PodRepository;
+
   constructor(private readonly db: Database.Database, private readonly rigRepo: RigRepository) {
     // The check the spec-source service used to make over the repository and the event bus (same text), now over the one connection this adapter writes on.
     if (rigRepo.db !== db) throw new Error("SqliteRigRecords: the rig repository must share the adapter's db handle");
+    this.podRepo = new PodRepository(db);
   }
 
   archiveRig(rigId: RigId): Committed {
@@ -42,6 +47,37 @@ export class SqliteRigRecords implements RigRecords {
       if (from === to) return { from, event: null };
       this.rigRepo.setRigSpecSource(rigId, to);
       return { from, event: appendEventInTransaction(this.db, { type: "rig.spec_source_changed", rigId, from, to, ...audit }) };
+    })();
+  }
+
+  addEdge(rigId: RigId, edge: EdgeToAdd): EdgeCommitted {
+    return this.db.transaction((): EdgeCommitted => {
+      const edgeId = this.rigRepo.addEdge(rigId, edge.sourceId, edge.targetId, edge.kind).id;
+      const event = appendEventInTransaction(this.db, {
+        type: "rig.edge_added", rigId, edgeId, from: edge.from, to: edge.to, kind: edge.kind, reason: edge.reason, operator: edge.operator,
+      });
+      return { edgeId, event };
+    })();
+  }
+
+  removeNode(rigId: RigId, nodeId: NodeId, detachedSessionNames: readonly string[]): PersistedEvent[] {
+    return this.db.transaction((): PersistedEvent[] => {
+      const events: PersistedEvent[] = [];
+      for (const sessionName of detachedSessionNames) events.push(appendEventInTransaction(this.db, { type: "session.detached", rigId, nodeId, sessionName }));
+      events.push(appendEventInTransaction(this.db, { type: "node.removed", rigId, nodeId }));
+      this.rigRepo.deleteNode(nodeId);
+      events.push(appendEventInTransaction(this.db, {
+        type: "topology.roster_recorded", rigId, intendedNodeIds: this.rigRepo.getRig(rigId)?.nodes.map((node) => node.id) ?? [], source: "materialized_topology",
+      }));
+      return events;
+    })();
+  }
+
+  deletePod(rigId: RigId, podId: string): PersistedEvent {
+    return this.db.transaction((): PersistedEvent => {
+      const event = appendEventInTransaction(this.db, { type: "pod.deleted", rigId, podId });
+      this.podRepo.deletePod(podId);
+      return event;
     })();
   }
 

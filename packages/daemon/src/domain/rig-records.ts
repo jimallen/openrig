@@ -4,7 +4,8 @@
 // not at all. The adapter owns the transaction and writes the event on the same connection (adapters/sqlite-rig-records.ts); a caller gets the
 // persisted event back and tells its subscribers AFTER the commit. Nothing here opens, begins or commits a transaction for the caller.
 //
-// Not here yet: the edge, node and pod writes (U12a-2).
+// The edge, node and pod writes joined in U12a-2. Still not here: the detach transaction, which also writes the session registry (U12d).
+import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { PersistedEvent } from "./types.js";
@@ -26,6 +27,19 @@ export interface SpecSourceAudit {
 /** `from` is what was recorded before; `event` is null when `to` was already recorded and nothing changed. */
 export interface SpecSourceCommitted { from: string | null; event: PersistedEvent | null }
 
+/** One edge between two seats, as the `rig.edge_added` event tells of it: the seats by node id (the record) and by logical id (the event), and who asked. */
+export interface EdgeToAdd {
+  sourceId: NodeId;
+  targetId: NodeId;
+  kind: string;
+  from: string;
+  to: string;
+  reason: string | null;
+  operator: string | null;
+}
+
+export interface EdgeCommitted { edgeId: string; event: PersistedEvent }
+
 export interface RigRecords {
   /** Archive the rig record; the `rig.archived` event is stored only if the record changed. */
   archiveRig(rigId: RigId): Committed;
@@ -35,6 +49,14 @@ export interface RigRecords {
   deleteRig(rigId: RigId): PersistedEvent;
   /** Record `to` as the rig's spec source; the `rig.spec_source_changed` event is stored only if it differs from what was recorded. */
   setSpecSource(rigId: RigId, to: string, audit: SpecSourceAudit): SpecSourceCommitted;
+  /** Add one edge; the `rig.edge_added` event is stored with it, or neither is. The caller has already checked the seats, the kind and the launch order. */
+  addEdge(rigId: RigId, edge: EdgeToAdd): EdgeCommitted;
+  /** Remove one seat's record: a `session.detached` event for each name in `detachedSessionNames` (in that order), then `node.removed`, then the
+   *  node row goes, then `topology.roster_recorded` names the seats that remain, all in one commit. The events come back in storage order,
+   *  for the caller to tell its subscribers after the commit. Killing the sessions and rerouting work is the caller's, before this. */
+  removeNode(rigId: RigId, nodeId: NodeId, detachedSessionNames: readonly string[]): PersistedEvent[];
+  /** Delete one pod's record: the `pod.deleted` event is stored first, then the pod goes, in one commit (its seats keep their rows, unpodded). */
+  deletePod(rigId: RigId, podId: string): PersistedEvent;
   /** TRANSITIONAL (deleted at U12d): whether this port writes on `handle`, the connection a domain class that opens its own transaction holds. */
   sharesConnectionWith(handle: object): boolean;
 }
