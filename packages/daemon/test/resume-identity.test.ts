@@ -79,6 +79,11 @@ describe("hook policy: where the generation stands", () => {
     expect(f.calls.writes).toEqual([]);
     expect(f.calls.holds).toEqual([{ generation: "gen-new", identity: { runtime: "codex", type: "codex_id", token: "tok", claude: { source: "startup", currentGeneration: false } } }]);
   });
+  it("a generation both registered on the seat AND in flight is superseded, never held", () => {
+    const f = fixture({ registered: [CURRENT, "gen-x"], inFlight: "gen-x" });
+    expect(decideResumeIdentity(f.records, f.launches, report({ generation: "gen-x" }))).toEqual({ refused: null, written: false });
+    expect(f.calls.holds).toEqual([]);
+  });
   it("launching with a null token holds nothing", () => {
     const f = fixture({ inFlight: "gen-new" });
     expect(decideResumeIdentity(f.records, f.launches, report({ generation: "gen-new", token: null }))).toEqual({ refused: null, written: false });

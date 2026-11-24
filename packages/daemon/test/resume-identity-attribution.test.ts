@@ -40,7 +40,7 @@ function handedOver(runtime: string, resumeType: string, retireeId: string, fork
   const successor = reg.registerSession(node.id, mintSessionName(SEAT), "handover", SUCCESSOR_GEN);
   forceSessionStatus(reg, successor.id, "running");
   if (forked) db.prepare("UPDATE nodes SET continuity_outcome = 'forked' WHERE id = ?").run(node.id);
-  const { app } = createTestApp(db, { activityHookToken: "tok" });
+  const { app, sessionRegistry: appRegistry } = createTestApp(db, { activityHookToken: "tok" });
   const post = async (runtimeName: string, sessionId: string, generation?: string) => {
     const res = await app.request("/api/activity/hooks", {
       method: "POST",
@@ -51,7 +51,7 @@ function handedOver(runtime: string, resumeType: string, retireeId: string, fork
     return { status: res.status, tokenPersisted: body.tokenPersisted };
   };
   const rows = () => db.prepare("SELECT id, status, resume_token FROM sessions ORDER BY id").all() as Row[];
-  return { db, reg, post, rows, retireeId: retiree.id, successorId: successor.id };
+  return { db, reg, appRegistry, post, rows, retireeId: retiree.id, successorId: successor.id };
 }
 
 describe("workspaces-sl1: the resume-id write is decided once, for every runtime", () => {
@@ -240,4 +240,23 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
       });
     });
   }
+});
+
+// U12c-4b: a hook that names the generation of a launch IN FLIGHT is held by the route's LaunchStanding view and written nowhere until the registration that consumes the launch applies it.
+describe("a hook naming the launch in flight (the route's LaunchStanding view)", () => {
+  it("is held, not written; the registration that consumes the launch then writes it", async () => {
+    const f = handedOver("codex", "codex_id", "parent-id", false);
+    try {
+      const nodeId = (f.db.prepare("SELECT node_id AS n FROM sessions WHERE id = ?").get(f.successorId) as { n: string }).n as never;
+      const gen = f.appRegistry.reserveOccupantGeneration(nodeId)!;
+      expect(gen).toBeTruthy();
+      expect(await f.post("codex", "held-id", gen)).toEqual({ status: 200, tokenPersisted: false });
+      expect(f.rows().find((r) => r.id === f.successorId)!.resume_token, "written nowhere yet").toBeNull();
+      // The registration that consumes the launch mints the tenure for that generation and then applies the held identity onto its row.
+      const registered = f.reg.registerSession(nodeId, mintSessionName(SEAT), "handover", gen);
+      forceSessionStatus(f.reg, registered.id, "running");
+      expect(f.appRegistry.applyHeldLaunchIdentity(nodeId, registered.id, gen)).toBe(true);
+      expect(f.rows().find((r) => r.id === registered.id)!.resume_token, "the held identity lands at registration").toBe("held-id");
+    } finally { f.db.close(); }
+  });
 });
