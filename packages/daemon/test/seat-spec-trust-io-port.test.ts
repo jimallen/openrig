@@ -10,6 +10,7 @@ import type { GuardedReadOps } from "../src/domain/credential-file.js";
 import { readTrustedSeatSpec } from "../src/domain/seat-mcp-servers.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodePathJudgeIo } from "../src/adapters/node-path-judge-io.js";
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { checkGuardedFileWith, SPEC_FILE_KIND } from "../src/domain/culture-file-guard.js";
 import { PERMISSIVE_JUDGE_IO } from "./helpers/spec-source-trust.js";
 
@@ -70,6 +71,8 @@ describe("workspaces-pocg.10.3: seat-spec trust reads through the io port", () =
   it("the node adapter binds the guarded read: it resolves and reads a real spec file", () => {
     const spec = fs.realpathSync(specAt());
     const { guardedRead } = nodePathJudgeIo(null);
+    // the binding itself (verify-arch N1, M7): the adapter hands out the shared reader's ops, not a lookalike that still reads a regular file
+    expect(guardedRead).toBe(nodeGuardedReadOps);
     expect(guardedRead.realpath(spec)).toBe(spec);
     const checked = checkGuardedFileWith(guardedRead, SPEC_FILE_KIND, spec, spec);
     expect(checked.ok && checked.content).toBe(SPEC);
