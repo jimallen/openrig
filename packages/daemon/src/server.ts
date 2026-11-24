@@ -582,6 +582,12 @@ export function createApp(deps: CreateAppDeps): Hono {
   if (deliveryGuard !== undefined && deps.outboxHandler !== undefined && !deliveryGuard.servesOutbox(deps.outboxHandler)) {
     throw new Error("createApp: deliveryGuard and outboxHandler must share the same db handle");
   }
+  // workspaces-pocg.9.12 (verify-sec review of pocg.9.2): SessionTransport.attempt builds its own OutboxHandler over its own connection, so a transport and the
+  // route outbox on different connections commit a message in one database and look for it in the other (measured: the same 0/0/404). Asked of the transport's
+  // port, not read off a handle. Optional like the guard check above: either one absent stays absent; a transport swapped in after createApp returns is not covered.
+  if (deps.sessionTransport !== undefined && deps.outboxHandler !== undefined && !deps.sessionTransport.servesOutbox(deps.outboxHandler)) {
+    throw new Error("createApp: sessionTransport and outboxHandler must share the same db handle");
+  }
   if (deps.rigRepo.db !== deps.sessionReconciler.db) {
     throw new Error("createApp: sessionReconciler must share the same db handle");
   }

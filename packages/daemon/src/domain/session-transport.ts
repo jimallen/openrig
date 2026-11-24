@@ -1348,6 +1348,10 @@ export class SessionTransport {
   private seatTerminalStatus?: SeatTerminalStatusReader;
   private codexOpenCalls?: SeatOpenCallsSource;
 
+  /** TRANSITIONAL (workspaces-pocg.9.12, until U12d): true when this transport's own outbox work (attempt counts, message state) lands on the connection
+   *  the given outbox writes on. createApp asks this instead of reading `db`, so server.ts holds no new raw-db site. */
+  servesOutbox(outbox: { sharesConnectionWith(handle: object): boolean }): boolean { return outbox.sharesConnectionWith(this.db); }
+
   constructor(deps: SessionTransportDeps) {
     assertOutboxPortsShare(deps.db, deps.outboxPorts, "SessionTransport");
     this.outboxPorts = deps.outboxPorts;
