@@ -15,7 +15,7 @@
 
 import type Database from "better-sqlite3";
 import type { RigRepository } from "../rig-repository.js";
-import { getNodeInventory } from "../node-inventory.js";
+import type { SeatInventory } from "../node-inventory.js";
 
 export interface NodeHealthSummary {
   /** Total nodes across all rigs. */
@@ -45,14 +45,14 @@ const FRESHNESS_THRESHOLD_S = 300;
 const URGENCY_CRITICAL_PCT = 80;
 const URGENCY_WARNING_PCT = 60;
 
-export function computeNodeHealthSummary(deps: { db: Database.Database; rigRepo: RigRepository }): NodeHealthSummary {
+export function computeNodeHealthSummary(deps: { db: Database.Database; rigRepo: RigRepository; inventory: SeatInventory }): NodeHealthSummary {
   const rigs = deps.rigRepo.listRigs();
   const bySessionStatus: Record<string, number> = {};
   const byLifecycle: Record<string, number> = {};
   let total = 0;
   let attentionRequired = 0;
   for (const rig of rigs) {
-    const inventory = getNodeInventory(deps.db, rig.id);
+    const inventory = deps.inventory.ofRig(rig.id);
     for (const node of inventory) {
       total++;
       const sessionStatus = node.sessionStatus ?? "unknown";

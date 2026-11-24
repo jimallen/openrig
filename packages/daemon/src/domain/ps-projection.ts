@@ -4,9 +4,8 @@ import type { AgentActivity } from "./agent-activity.js";
 import { identityVerdictConfirmsSessionMissing } from "./types.js";
 import {
   countAssignedWorkForEntry,
-  getNodeInventoryForAllRigs,
-  readAssignedWorkBySession,
   type AssignedWorkCounts,
+  type SeatInventory,
 } from "./node-inventory.js";
 import { archiveWhereClause, type RigArchiveFilter } from "./rig-repository.js";
 import type { SeatActivityService } from "./seat-activity-service.js";
@@ -238,6 +237,7 @@ export function isEffectivelyRunning(node: NodeInventoryEntry): boolean {
  */
 export class PsProjectionService {
   readonly db: Database.Database;
+  private readonly inventory: SeatInventory;
   private readonly seatActivity: SeatActivityService | null;
   /** OPR.0.4.4.21 — synchronous hook-activity lookup for the attention
    *  predicate's `needs_input` signal. Optional: absent → the signal
@@ -246,8 +246,9 @@ export class PsProjectionService {
   private periodicSnapshotActive = false;
   private periodicSnapshotIntervalSeconds = 0;
 
-  constructor(deps: { db: Database.Database; seatActivity?: SeatActivityService; agentActivity?: AgentActivityStore }) {
+  constructor(deps: { db: Database.Database; inventory: SeatInventory; seatActivity?: SeatActivityService; agentActivity?: AgentActivityStore }) {
     this.db = deps.db;
+    this.inventory = deps.inventory;
     this.seatActivity = deps.seatActivity ?? null;
     this.agentActivity = deps.agentActivity ?? null;
   }
@@ -288,10 +289,10 @@ export class PsProjectionService {
     // bounded by distinct destination sessions (seat count), so read it ONCE here
     // instead of one countNodesWithPendingWork query per rig. Per-rig hasWorkCount
     // is then a pure JS derivation over the already-fetched inventory below.
-    const assignedByDest = readAssignedWorkBySession(this.db);
+    const assignedByDest = this.inventory.assignedWorkBySession();
     // FS-1 W1.2: node inventory for ALL rigs built in ONE batched pass (was one
     // getNodeInventory query-set PER RIG — the rig-level N+1); indexed per rig below.
-    const inventoryByRig = getNodeInventoryForAllRigs(this.db);
+    const inventoryByRig = this.inventory.ofAllRigs();
 
     // Read the current registration's timestamp once per node, in one batch.
     // Uptime membership comes from the same effective-running inventory below.
@@ -405,15 +406,15 @@ export class PsProjectionService {
  * Compatibility helper: count pending-only qitems for one canonical session.
  * The wider assigned-work projection uses countAssignedWorkForSession below.
  */
-export function countPendingWorkForSession(db: Database.Database, canonicalSessionName: SessionName): number {
-  return countAssignedWorkForSession(db, canonicalSessionName).pendingWorkCount;
+export function countPendingWorkForSession(inventory: Pick<SeatInventory, "assignedWorkBySession">, canonicalSessionName: SessionName): number {
+  return countAssignedWorkForSession(inventory, canonicalSessionName).pendingWorkCount;
 }
 
 export function countAssignedWorkForSession(
-  db: Database.Database,
+  inventory: Pick<SeatInventory, "assignedWorkBySession">,
   canonicalSessionName: SessionName,
 ): AssignedWorkCounts {
-  return readAssignedWorkBySession(db).get(canonicalSessionName) ?? {
+  return inventory.assignedWorkBySession().get(canonicalSessionName) ?? {
     assignedWorkCount: 0,
     pendingWorkCount: 0,
     inProgressWorkCount: 0,

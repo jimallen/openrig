@@ -1,4 +1,5 @@
 import type { RigRepository } from "./rig-repository.js";
+import type { SeatInventory } from "./node-inventory.js";
 import { SeatStatusService, type SeatStatus, type SeatStatusResult } from "./seat-status-service.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
@@ -65,8 +66,8 @@ export type SeatHandoverPlanResult =
 export class SeatHandoverPlanner {
   private statusService: SeatStatusService;
 
-  constructor(deps: { rigRepo: RigRepository; eventLog: RigEventLog }) {
-    this.statusService = new SeatStatusService({ rigRepo: deps.rigRepo, eventLog: deps.eventLog });
+  constructor(deps: { rigRepo: RigRepository; eventLog: RigEventLog; inventory: SeatInventory }) {
+    this.statusService = new SeatStatusService({ rigRepo: deps.rigRepo, eventLog: deps.eventLog, inventory: deps.inventory });
   }
 
   plan(input: {

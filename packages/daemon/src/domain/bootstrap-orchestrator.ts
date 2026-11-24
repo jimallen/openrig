@@ -1,5 +1,6 @@
 import { RigRepository } from "./rig-repository.js";
 import { makeRunningSessionCounter, lifecycleHeldOf, goneGenerationRefusal, setOff } from "./running-name-guard.js";
+import type { SeatInventory } from "./node-inventory.js";
 import { shellWord } from "./active-occupant.js";
 import { applyProjectRig, prepareProjectRigWorkspaces, PROJECT_RIG_WORKSPACES, flatSpecProjectRigError } from "./project-rig.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
@@ -86,6 +87,8 @@ import type { WorkspaceRepository } from "./workspace-repository.js";
 
 interface BootstrapOrchestratorDeps {
   db: Database.Database;
+  /** The seat inventory (U12d-3a): the running-name guard reads which seats are confirmed gone. */
+  inventory: SeatInventory;
   /** The workspace repository the project rig's exclude entry is written through (startup.ts hands the node adapter). */
   workspaceRepository: WorkspaceRepository;
   /** The host's temp directory, where a bundle is unpacked to read its manifest. */
@@ -203,7 +206,7 @@ export class BootstrapOrchestrator {
 
           try {
             const parsedSpec = parsePodBundleManifest(rawYaml) as Record<string, unknown>;
-            const context = bundleInstallContext(this.deps.db, typeof parsedSpec?.name === "string" ? parsedSpec.name : "", {
+            const context = bundleInstallContext(this.deps.db, this.deps.inventory, typeof parsedSpec?.name === "string" ? parsedSpec.name : "", {
               name: podSource.manifest.name, version: podSource.manifest.version, source: sourceRef,
             }, lifecycleHeldOf(this.deps.podInstantiator?.["deps"]?.tmuxAdapter));
             // The refusal's own ways forward replace the context's "retry to replace the stopped team" for a crashed team (plan and apply).
@@ -262,7 +265,7 @@ export class BootstrapOrchestrator {
               if (replacingOwnTarget && tmux?.probeSession) {
                 // The instantiator repeats this under its name lock. This early
                 // read keeps a known-live or uncertain old session's files intact.
-                const stopped = await confirmStoppedGenerations(this.deps.db, context.existing.map(rig => rig.rigId), tmux.probeSession.bind(tmux), lifecycleHeldOf(tmux));
+                const stopped = await confirmStoppedGenerations(this.deps.db, this.deps.inventory, context.existing.map(rig => rig.rigId), tmux.probeSession.bind(tmux), lifecycleHeldOf(tmux));
                 if (!stopped.ok) {
                   const message = `Could not confirm the existing team is stopped: ${stopped.reason}. No target files were written and no team was created.`;
                   stages.push({ stage: "import_rig", status: "failed", detail: { code: "generation_unconfirmed", message } });
@@ -750,7 +753,7 @@ export class BootstrapOrchestrator {
       opts = { ...opts, cwdOverride: undefined };
       // Only stopped rigs: a running one meets the instantiator's running-name refusal.
       const repo = new RigRepository(this.deps.db);
-      const countRunning = makeRunningSessionCounter(this.deps.db, lifecycleHeldOf(podInstantiator["deps"]?.tmuxAdapter));
+      const countRunning = makeRunningSessionCounter(this.deps.db, this.deps.inventory, lifecycleHeldOf(podInstantiator["deps"]?.tmuxAdapter));
       const existing = repo.findUnarchivedRigsByName(projectRig.rigName);
       if (existing.length > 0 && existing.every((rig) => countRunning(rig.id) === 0)) {
         // A same-named rig whose seats work elsewhere belongs to another project: neither

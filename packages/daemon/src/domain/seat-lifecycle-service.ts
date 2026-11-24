@@ -15,7 +15,7 @@ import type { EventBus } from "./event-bus.js";
 import { shellQuote } from "./shell-quote.js";
 import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "./session-records.js";
 import type { NodeInventoryEntry, PersistedEvent } from "./types.js";
-import { deriveCanonicalFromEntry, getNodeInventory } from "./node-inventory.js";
+import { deriveCanonicalFromEntry, type SeatInventory } from "./node-inventory.js";
 import { deriveSessionName, parseSessionName, type SessionName } from "./session-name.js";
 import type { NodeLauncher } from "./node-launcher.js";
 import { writeStartupContext, type StartupOrchestrator } from "./startup-orchestrator.js";
@@ -68,6 +68,8 @@ const unclaimGuidance = (_sessionId: string) => "End the adopted session yoursel
 export interface ClaudeHomeRead { exists: (p: string) => boolean; isDirectory: (p: string) => boolean; readFile: (p: string) => string }
 
 export interface SeatLifecycleDeps {
+  /** The seat inventory (U12d-3a): the seats of a rig with their derived state. */
+  inventory: SeatInventory;
   /** What `set-claude-home` reads to say what a home lacks. Absent: no findings are reported. */
   claudeHomeRead?: ClaudeHomeRead;
   /** Per-seat Codex MCP servers: the roots an operator-named spec (--spec) must lie under, and (tests only) the
@@ -398,6 +400,7 @@ function heldRelaunchRefusal(checks: RelaunchChecks, seat: string): (SeatRefusal
 
 export class SeatLifecycleService {
   private readonly db: Database.Database;
+  private readonly inventory: SeatInventory;
   private readonly rigRepo: RigRepository;
   private readonly sessionRegistry: SessionRegistry;
   private readonly sessionRecords: SessionRecords;
@@ -427,6 +430,7 @@ export class SeatLifecycleService {
     if (deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("SeatLifecycleService: sessionRecords must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("SeatLifecycleService: eventBus must share the same db handle");
     this.db = deps.db;
+    this.inventory = deps.inventory;
     this.mcpTrust = deps.mcpTrust;
     this.claudeHomeRead = deps.claudeHomeRead;
     this.rigRepo = deps.rigRepo;
@@ -2447,7 +2451,7 @@ export class SeatLifecycleService {
       // OF-135: a rig id first, then a name; an id ref is matched as `<member>@<that rig's name>` (see seatRefRigs).
       return seatRefRigs(this.rigRepo, parsed.rig).flatMap((rig) => {
         const asNamed = `${localRef}@${rig.name}`;
-        return getNodeInventory(this.db, rig.id).filter((entry) =>
+        return this.inventory.ofRig(rig.id).filter((entry) =>
           entry.canonicalSessionName === asNamed
           || deriveCanonicalFromEntry(entry) === asNamed
           || entry.logicalId === localRef,
@@ -2455,7 +2459,7 @@ export class SeatLifecycleService {
       });
     }
     return this.rigRepo.listRigs().flatMap((rig) =>
-      getNodeInventory(this.db, rig.id).filter((entry) =>
+      this.inventory.ofRig(rig.id).filter((entry) =>
         entry.canonicalSessionName === ref || entry.logicalId === ref,
       ),
     );

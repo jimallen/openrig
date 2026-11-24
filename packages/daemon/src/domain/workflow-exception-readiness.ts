@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import type { SeatInventory } from "./node-inventory.js";
 import type { WorkflowSpec } from "./workflow-types.js";
 import type { LifecycleGraphSource } from "./project-lifecycle-compiler.js";
 import { exceptionPolicy, resolveExceptionRoute, type ExceptionRouteInput } from "./workflow-exception-router.js";
@@ -27,7 +28,7 @@ export interface ExceptionReadiness {
 /** Read the same lazy resolver as detection. Failed reads stay unavailable;
  * inspection never writes, routes work, or imposes an admission gate. */
 export function inspectExceptionReadiness(input: {
-  db: Database.Database; spec: WorkflowSpec; source: string; boundRig?: string | null;
+  db: Database.Database; inventory: SeatInventory; spec: WorkflowSpec; source: string; boundRig?: string | null;
   hostDefault: () => ExceptionRouteInput["hostDialDefault"];
   humanFallbackSeat?: ExceptionRouteInput["humanFallbackSeat"];
   instanceId?: string;
@@ -36,7 +37,7 @@ export function inspectExceptionReadiness(input: {
   const role = spec.exception_routing?.orchestrator_role ?? null;
   const selected = role === null ? "missing" : Object.hasOwn(spec.roles, role) ? "selected" : "undeclared";
   const selection = { state: selected, role, source: input.source + ".orchestrator_role", entryRole: spec.entry?.role ?? null } as ExceptionReadiness["selection"];
-  const ctx = roleResolutionContext(input.db, input.boundRig ?? spec.target?.rig);
+  const ctx = roleResolutionContext(input.db, input.inventory, input.boundRig ?? spec.target?.rig);
   const routes: ExceptionReadiness["routes"] = [];
   // These are the two admitted exception classes. Human gates already carry
   // their own explicit decision obligation and do not mint another exception.
@@ -65,7 +66,7 @@ export function inspectExceptionReadiness(input: {
       let identity = route.humanRouted ? "registered-human" : "declared-agent";
       if (roleResolution === "preferred-target") {
         const rig = destinationSession.split("@")[1];
-        identity = rig && rigMemberExists(input.db, rig, destinationSession) ? "declared-member" : "unregistered";
+        identity = rig && rigMemberExists(input.db, input.inventory, rig, destinationSession) ? "declared-member" : "unregistered";
       }
       routes.push({ exceptionClass, state: identity === "unregistered" ? "unregistered" : "ready", roleResolution,
         destinationSession, position, resolvedVia, identity,

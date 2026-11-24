@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import { RigRepository } from "../rig-repository.js";
 import { makeRunningSessionCounter, setOff, type LifecycleHeld } from "../running-name-guard.js";
 import { shellWord } from "../active-occupant.js";
+import type { SeatInventory } from "../node-inventory.js";
 import fs from "node:fs";
 import path from "node:path";
 import { parsePodBundleManifest } from "./bundle-types.js";
@@ -16,9 +17,9 @@ export interface BundleInstallContext {
 
 /** Read the same session predicate as the import guard. A stored rig is not necessarily running. */
 export function bundleInstallContext(
-  db: Database.Database, rigName: string, offered: BundleInstallContext["offered"], lifecycleHeld?: LifecycleHeld,
+  db: Database.Database, inventory: SeatInventory, rigName: string, offered: BundleInstallContext["offered"], lifecycleHeld?: LifecycleHeld,
 ): BundleInstallContext {
-  const running = makeRunningSessionCounter(db, lifecycleHeld);
+  const running = makeRunningSessionCounter(db, inventory, lifecycleHeld);
   const rigs = new RigRepository(db);
   const unarchived = new Set(rigs.findUnarchivedRigsByName(rigName).map(rig => rig.id));
   const existing = rigs.findRigsByName(rigName)

@@ -12,7 +12,7 @@ import { WorkflowInstanceStore } from "../domain/workflow-instance-store.js";
 import { WorkflowStepTrailLog } from "../domain/workflow-step-trail-log.js";
 import type { WorkflowInstances } from "../domain/workflow-instances.js";
 import type { WorkflowStepTrails } from "../domain/workflow-step-trails.js";
-import { getNodeInventoryForRigs } from "../domain/node-inventory.js";
+import { seatInventoryOf } from "./seat-inventory-of.js";
 import { archiveWhereClause } from "../domain/rig-repository.js";
 import { seatsWaitingOnInput } from "../domain/seats-waiting-on-input.js";
 import type { SeatActivityService } from "../domain/seat-activity-service.js";
@@ -75,7 +75,7 @@ export function attentionRoutes(): Hono {
       if (!queue) throw new Error("Seat inventory unavailable");
       if (!oracle && !hooks) throw new Error("Seat activity sources unavailable");
       const rigIds = new Set((queue.db.prepare(`SELECT id FROM rigs WHERE ${archiveWhereClause("archived_at")}`).all() as Array<{ id: string }>).map(r => r.id));
-      const seats = [...getNodeInventoryForRigs(queue.db, rigIds).values()].flat();
+      const seats = [...seatInventoryOf(c).ofRigs(rigIds).values()].flat();
       const now = new Date();
       const waiting = seatsWaitingOnInput(seats, {
         arbitrated: oracle && typeof oracle.getSeatStateBySession === "function" ? s => oracle.getSeatStateBySession(s) : undefined,
@@ -179,7 +179,7 @@ export function attentionRoutes(): Hono {
       const seatScopeRigs = new Set(shown.flatMap(r => r.scope.type === "seat" ? [r.scope.rigId] : []));
       const seatsByRig = new Map<string, Map<string, SeatName>>();
       if (queue) {
-        for (const [rigId, entries] of getNodeInventoryForRigs(queue.db, seatScopeRigs)) {
+        for (const [rigId, entries] of seatInventoryOf(c).ofRigs(seatScopeRigs)) {
           seatsByRig.set(rigId, new Map(entries.map(n => [n.nodeId, { sessionName: n.canonicalSessionName, logicalId: n.logicalId }])));
         }
       }

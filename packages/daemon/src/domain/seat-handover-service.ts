@@ -1,4 +1,5 @@
 import type { CredentialFileReader } from "./credential-file.js";
+import type { SeatInventory } from "./node-inventory.js";
 import { conversationCodeMode, recordSessionCodeMode } from "./claude-code-mode.js";
 import type Database from "better-sqlite3";
 import { claudeConfigDirLaunchRefusal } from "./claude-config-dir.js";
@@ -171,6 +172,8 @@ interface BindingOwnerRow {
 export type SeatHandoverTerminal = SeatDelivery & Pick<PaneObservation, "capturePaneScreen"> & Pick<SessionLifecycle, "probeSession"> & SuccessorTerminal;
 
 interface SeatHandoverServiceDeps {
+  /** The seat inventory (U12d-3a): the seat status the planner and the service read. */
+  inventory: SeatInventory;
   /** The host: which terminal host the daemon runs on, and its home, which the successor launcher uses for a Codex seat's folders. */
   host: Pick<HostEnvironment, "hostKind" | "homeDir">;
   /** The daemon's settings, for the successor launcher this service builds (the readiness window); DEFAULT_SETTINGS when absent
@@ -329,8 +332,8 @@ export class SeatHandoverService {
     this.appliedLaunchObservations = new AppliedLaunchObservationStore(deps.db);
     this.now = deps.now ?? (() => new Date());
     this.runtimeAdapters = deps.runtimeAdapters ?? {};
-    this.statusService = new SeatStatusService({ rigRepo: deps.rigRepo, eventLog: deps.eventBus.eventLog });
-    this.planner = new SeatHandoverPlanner({ rigRepo: deps.rigRepo, eventLog: deps.eventBus.eventLog });
+    this.statusService = new SeatStatusService({ rigRepo: deps.rigRepo, eventLog: deps.eventBus.eventLog, inventory: deps.inventory });
+    this.planner = new SeatHandoverPlanner({ rigRepo: deps.rigRepo, eventLog: deps.eventBus.eventLog, inventory: deps.inventory });
     this.seatCwdFault = deps.seatCwdFault ?? ((cwd) => getSeatCwdFault(cwd));
     this.replacementChecks = deps.replacementChecks ?? null;
     this.successorLauncher = deps.successorLauncher ?? new SuccessorSessionLauncher(deps.tmuxAdapter, deps.discoveryRepo, {

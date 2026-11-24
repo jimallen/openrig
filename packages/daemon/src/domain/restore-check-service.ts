@@ -260,7 +260,7 @@ export interface RestoreCheckDeps {
    *  Absent: advice reads `listRigs`, which knows no archived rig. */
   rigRefs?: RigRefLookup;
   /** Get node inventory for a rig (ADR-0002: NodeInventory projection) */
-  getNodeInventory: (rigId: RigId) => NodeInventoryEntry[];
+  seatsOfRig: (rigId: RigId) => NodeInventoryEntry[];
   /** Get persisted startup context for a node */
   getStartupContext: (nodeId: NodeId) => StartupContextProbeResult;
   /** Check if a snapshot exists for a rig */
@@ -383,7 +383,7 @@ export class RestoreCheckService {
       try {
         for (const rig of this.deps.listRigs()) {
           if (opts.rig && rig.name !== opts.rig) continue;
-          for (const node of this.deps.getNodeInventory(rig.rigId)) {
+          for (const node of this.deps.seatsOfRig(rig.rigId)) {
             if (node.canonicalSessionName) names.add(node.canonicalSessionName);
           }
         }
@@ -513,7 +513,7 @@ export class RestoreCheckService {
       // Per-seat checks — probe error produces unknown, not not_restorable
       let nodes: NodeInventoryEntry[];
       try {
-        nodes = this.deps.getNodeInventory(rig.rigId);
+        nodes = this.deps.seatsOfRig(rig.rigId);
       } catch (err) {
         return this.buildUnknown([
           ...checks,
@@ -717,7 +717,7 @@ export class RestoreCheckService {
       // a seat it starts fresh comes back on its own saved setup, and replays the snapshot's copy only when it has none
       // (or it cannot be read). Restore finds the seat by logical id and reads the LIVE node's saved context (a seat
       // removed and grown back has a new node id); predict it the same way.
-      const liveNodeIdByLogicalId = new Map(this.deps.getNodeInventory(rig.rigId).map((entry) => [entry.logicalId, entry.nodeId]));
+      const liveNodeIdByLogicalId = new Map(this.deps.seatsOfRig(rig.rigId).map((entry) => [entry.logicalId, entry.nodeId]));
       const parity = this.deps.restoreParity;
       const listed = { freshLogicalIds: opts.freshLogicalIds, startupFrom: opts.startupFrom };
       const validation = validatePreRestore(input.snapshot.data, {

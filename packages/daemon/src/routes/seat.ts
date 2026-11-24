@@ -1,4 +1,5 @@
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
+import { seatInventoryOf } from "./seat-inventory-of.js";
 import { STARTUP_FROM_FORMS, parseStartupFrom, type SeatStartupSpecReader, type StartupFrom } from "../domain/seat-startup-source.js";
 import type { OutboxCustody } from "../domain/outbox-handler.js";
 import { Hono } from "hono";
@@ -105,7 +106,7 @@ seatRoutes.post("/retire-held-message/:seatRef/:id", async c => {
 
 seatRoutes.get("/status/:seatRef", (c) => {
   const rigRepo = c.get("rigRepo" as never) as RigRepository;
-  const service = new SeatStatusService({ rigRepo, eventLog: (c.get("eventBus" as never) as EventBus).eventLog });
+  const service = new SeatStatusService({ rigRepo, eventLog: (c.get("eventBus" as never) as EventBus).eventLog, inventory: seatInventoryOf(c) });
   const result = service.getStatus(c.req.param("seatRef")!);
 
   if (result.ok) {
@@ -131,6 +132,7 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
   const rigRepo = c.get("rigRepo" as never) as RigRepository;
   const handoverTmux = c.get("tmuxAdapter" as never) as TmuxAdapter;
   const service = new SeatHandoverService({
+    inventory: seatInventoryOf(c),
     settings: openSettingsStore(),
     credentialFiles: nodeCredentialFileReader, // workspaces-o9o.151: judges a codex successor seat's auth.json link
     db: rigRepo.db,
@@ -293,6 +295,7 @@ export function seatLifecycleService(c: { get(key: never): unknown }): SeatLifec
   const rigRepo = c.get("rigRepo" as never) as RigRepository;
   const seatLeases = c.get("seatLeases" as never) as SeatLeaseStore | undefined;
   return new SeatLifecycleService({
+    inventory: seatInventoryOf(c),
     host: c.get("hostEnvironment" as never) as HostEnvironment,
     db: rigRepo.db,
     rigRepo,
@@ -565,6 +568,7 @@ seatRoutes.post("/switch-client/:seatRef", async (c) => {
   const tmuxAdapter = c.get("tmuxAdapter" as never) as TmuxAdapter;
   const service = new SeatSwitchClientService({
     rigRepo,
+    inventory: seatInventoryOf(c),
     eventLog: (c.get("eventBus" as never) as EventBus).eventLog,
     tmuxAdapter,
     host: createNodeHostEnvironment(() => tmuxAdapter.hostKind),

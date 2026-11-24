@@ -27,7 +27,7 @@ import type Database from "better-sqlite3";
 import {
   attachTerminalActivityAndWork,
   deriveCanonicalFromEntry,
-  getNodeInventory,
+  type SeatInventory,
 } from "./node-inventory.js";
 import { selectRoleSeat, type RoleSeatCandidateFacts } from "./workflow-role-resolver.js";
 import { RigId } from "./rig-id.js";
@@ -48,10 +48,11 @@ export interface RoleResolutionContext {
  * Build the (lazy) resolution context for a bound instance.
  * Returns undefined for unbound instances so call sites can thread
  * `instance.boundRig` straight through:
- *   `roleResolutionContext(db, instance.boundRig)`
+ *   `roleResolutionContext(db, inventory, instance.boundRig)`
  */
 export function roleResolutionContext(
   db: Database.Database,
+  inventory: SeatInventory,
   boundRig: string | null | undefined,
 ): RoleResolutionContext | undefined {
   if (!boundRig) return undefined;
@@ -62,7 +63,7 @@ export function roleResolutionContext(
         .prepare(`SELECT id FROM rigs WHERE name = ? ORDER BY created_at LIMIT 1`)
         .get(boundRig) as { id: RigId } | undefined;
       if (!rig) return null;
-      const entries = attachTerminalActivityAndWork(getNodeInventory(db, rig.id), { db });
+      const entries = attachTerminalActivityAndWork(inventory.ofRig(rig.id), { assignedWork: () => inventory.assignedWorkBySession() });
       return entries.map((e) => ({
         logicalId: e.logicalId,
         role: e.role,
@@ -136,6 +137,7 @@ export function rigDeclaresRole(
  */
 export function rigMemberExists(
   db: Database.Database,
+  inventory: SeatInventory,
   rigName: string,
   sessionRef: string,
 ): boolean {
@@ -143,7 +145,7 @@ export function rigMemberExists(
     .prepare(`SELECT id FROM rigs WHERE name = ? ORDER BY created_at LIMIT 1`)
     .get(rigName) as { id: RigId } | undefined;
   if (!rig) return false;
-  return getNodeInventory(db, rig.id).some(
+  return inventory.ofRig(rig.id).some(
     (e) => deriveCanonicalFromEntry(e) === sessionRef,
   );
 }

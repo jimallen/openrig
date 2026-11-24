@@ -119,7 +119,7 @@ import { reviewRoutes } from "./routes/review.js";
 import { rigModeRoutes } from "./routes/rig-mode.js";
 import { missionsRoutes } from "./routes/missions.js";
 import { terminalRoutes, rigTerminalRoutes } from "./routes/terminal.js";
-import { getNodeInventory } from "./domain/node-inventory.js";
+import type { SeatInventory } from "./domain/node-inventory.js";
 import { filesRoutes } from "./routes/files.js";
 import { progressRoutes } from "./routes/progress.js";
 import { scopeAuditRoutes } from "./routes/scope-audit.js";
@@ -187,6 +187,8 @@ export interface AppDeps {
   eventBus: EventBus;
   /** The rig record's atomic writes (archive, unarchive, spec source). Absent: those routes answer 503, never a silent no-op. */
   rigRecords?: RigRecords | undefined;
+  /** The seat inventory read model (U12d-3a): the routes read the seats of a rig, with their derived state, through it. */
+  seatInventory: SeatInventory;
   nodeLauncher: NodeLauncher;
   /** Seat-scoped explicit fresh launch composes the same startup owner as rig launch. */
   startupOrchestrator?: import("./domain/startup-orchestrator.js").StartupOrchestrator;
@@ -638,10 +640,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("runtimeSessionEnv" as never, deps.runtimeSessionEnv);
     // S10 — the in-daemon gateway subsystem handle (health surface + dispatch seam).
     c.set("gatewaySubsystem" as never, deps.gatewaySubsystem);
-    c.set(
-      "nodeInventoryFn" as never,
-      (rigId: RigId) => getNodeInventory(deps.rigRepo.db, rigId),
-    );
+    c.set("seatInventory" as never, deps.seatInventory);
     c.set("snapshotCapture" as never, deps.snapshotCapture);
     c.set("snapshotRepo" as never, deps.snapshotRepo);
     c.set("providerService" as never, deps.providerService);

@@ -1,4 +1,5 @@
 import { captureSkippingUnreadable } from "../domain/snapshot-capture.js";
+import { seatInventoryOf } from "./seat-inventory-of.js";
 import type { NativeProcessLister } from "../domain/native-process-lineage.js";
 import { restoreLeaseJudge } from "./restore-lease-judge.js";
 import { fragmentRelaunchChecksRefusal } from "../domain/relaunch-checks.js";
@@ -19,9 +20,6 @@ import type { SnapshotCapture } from "../domain/snapshot-capture.js";
 import type { RestoreOrchestrator } from "../domain/restore-orchestrator.js";
 import { projectRigToGraph, type InventoryOverlay, type CurrentQitemSummary } from "../domain/graph-projection.js";
 import {
-  getNodeInventory,
-  getNodeInventoryForRigs,
-  getNodeInventoryWithContext,
   attachAgentActivity,
   attachTerminalActivityAndWork,
 } from "../domain/node-inventory.js";
@@ -298,7 +296,7 @@ rigsRoutes.get("/summary", (c) => {
   //   - Live per request; NO cache/staleness (getRigSummaries + fold read live db).
   return projectionLane.run(() => {
     const summaries = repo.getRigSummaries({ includeArchived, archivedOnly });
-    const invByRig = getNodeInventoryForRigs(repo.db, new Set(summaries.map((s) => s.id)));
+    const invByRig = seatInventoryOf(c).ofRigs(new Set(summaries.map((s) => s.id)));
     const enriched = summaries.map((s) => {
       const inventory = invByRig.get(s.id) ?? [];
       const lifecycleState = deriveRigLifecycleFromInventory(inventory);
@@ -329,7 +327,7 @@ rigsRoutes.get("/:id/status", async (c) => {
   const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(repo.db, rig, snapshot), undefined, Date.now(), readFreshOccupantRelations(repo.db, (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), new Map(), readPreviewContinuity(repo.db, rig), rigAdviceHandleIn(repo.db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name));
 
   // ps-lifecycle — per-node lifecycleState (never from pane text).
-  const nodes: SeatLifecycleInput[] = getNodeInventory(repo.db, rig.rig.id).map((e) => ({
+  const nodes: SeatLifecycleInput[] = seatInventoryOf(c).ofRig(rig.rig.id).map((e) => ({
     logicalId: e.logicalId,
     runtime: e.runtime,
     lifecycleState: e.lifecycleState,
@@ -339,7 +337,7 @@ rigsRoutes.get("/:id/status", async (c) => {
   // contributes nothing (fold still reads plan + lifecycle) rather than 500-ing.
   let recovery: RecoveryPlan | null = null;
   try {
-    recovery = (await createRestoreCheckService(repo, snapshotRepo, (c.get("eventBus" as never) as EventBus).eventLog, c.get("tmuxAdapter" as never) as TmuxAdapter | undefined, {
+    recovery = (await createRestoreCheckService(repo, seatInventoryOf(c), snapshotRepo, (c.get("eventBus" as never) as EventBus).eventLog, c.get("tmuxAdapter" as never) as TmuxAdapter | undefined, {
       runtimeAdapters: (c.get("runtimeAdapters" as never) as Record<string, RuntimeAdapter> | undefined) ?? {},
       specReader: (c.get("podInstantiator" as never) as SeatStartupSpecReader | undefined) ?? null,
       listProcesses: c.get("listProcesses" as never) as NativeProcessLister | undefined,
@@ -450,8 +448,8 @@ rigsRoutes.get("/:id/graph", async (c) => {
   const ctxStore = c.get("contextUsageStore" as never) as ContextUsageStore | undefined;
   const transcriptStore = c.get("transcriptStore" as never) as TranscriptStore | undefined;
   const inventory = ctxStore
-    ? getNodeInventoryWithContext(getRepo(c).db, rigId, ctxStore, transcriptStore)
-    : getNodeInventory(getRepo(c).db, rigId);
+    ? seatInventoryOf(c).ofRigWithContext(rigId, ctxStore, transcriptStore)
+    : seatInventoryOf(c).ofRig(rigId);
 
   // PL-019 item 4: enrich inventory with agentActivity at graph-payload time
   // so UI consumers receive activity in a single fetch (no separate
@@ -476,7 +474,7 @@ rigsRoutes.get("/:id/graph", async (c) => {
     ? await attachAgentActivity(inventory, { ...inventoryCaptureOptions(getRepo(c).db, c.get("shadowCapture" as never) as ShadowCapture | undefined), tmuxAdapter, host: createNodeHostEnvironment(() => tmuxAdapter.hostKind), activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService, captureFallback: graphFull })
     : inventory;
   const inventoryWithActivity = attachTerminalActivityAndWork(inventoryWithActivityOnly, {
-    db: getRepo(c).db,
+    assignedWork: () => seatInventoryOf(c).assignedWorkBySession(),
     seatActivity: seatActivityService,
   });
 
@@ -539,7 +537,7 @@ function recordPorts(c: { get: (key: string) => unknown }) {
   const repo = getRepo(c);
   const eventBus = c.get("eventBus") as EventBus;
   const rigs: RigDirectory = { find: (id) => { const rig = repo.getRig(id); return rig ? { name: rig.rig.name } : null; } };
-  const states: RigStates = { seats: (id) => getNodeInventory(repo.db, id) };
+  const states: RigStates = { seats: (id) => seatInventoryOf(c).ofRig(id) };
   // Archive, unarchive and delete are the RigRecords port's. Where the daemon did not wire it they answer 503 (see the two routes), never a silent no-op.
   const rigRecords = c.get("rigRecords") as RigRecords | undefined;
   const transitions = rigRecords ? rigRecordTransitionsOver(rigRecords) : null;
@@ -746,8 +744,7 @@ rigsRoutes.post("/:id/up", async (c) => {
   }
 
   // Compute attach command from first running/resumed node (same logic as /api/up)
-  const { getNodeInventory } = await import("../domain/node-inventory.js");
-  const inventory = getNodeInventory(repo.db, rigId);
+  const inventory = seatInventoryOf(c).ofRig(rigId);
   const firstRunning = inventory.find((n) => n.canonicalSessionName && n.sessionStatus === "running");
   const attachCommand = firstRunning?.tmuxAttachCommand ?? inventory.find((n) => n.canonicalSessionName)?.tmuxAttachCommand ?? null;
 

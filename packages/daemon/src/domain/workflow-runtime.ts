@@ -1,4 +1,5 @@
 import { setOff } from "./active-occupant.js";
+import type { SeatInventory } from "./node-inventory.js";
 import { readWorkflowGuidance, type GuidanceInput } from "./workflow-guidance.js";
 import { findLatestSessionNameMatch } from "./latest-session-name-match.js";
 import { exceptionConfigurationSource, inspectExceptionReadiness, type ExceptionReadiness } from "./workflow-exception-readiness.js";
@@ -95,6 +96,8 @@ export interface WorkflowRuntimeDeps {
   db: Database.Database;
   /** The stored workflow specs the spec cache reads and writes (wired in startup.ts over the same connection as `db`). */
   workflowSpecs: WorkflowSpecs;
+  /** The seat inventory (U12d-3a): role resolution reads the seats of the bound rig. */
+  inventory: SeatInventory;
   eventBus: EventBus;
   queueRepo: QueueRepository;
   now?: () => Date;
@@ -177,6 +180,7 @@ export class WorkflowRuntime {
   private readonly guidanceLibrary?: GuidanceInput["library"];
   private readonly workspaceRepository: WorkspaceRepository;
   private readonly db: Database.Database;
+  private readonly inventory: SeatInventory;
   private readonly eventBus: EventBus;
   private readonly queueRepo: QueueRepository;
   private readonly now: () => Date;
@@ -188,6 +192,7 @@ export class WorkflowRuntime {
     this.guidanceLibrary = deps.guidanceLibrary;
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.db = deps.db;
+    this.inventory = deps.inventory;
     this.eventBus = deps.eventBus;
     this.queueRepo = deps.queueRepo;
     this.now = deps.now ?? (() => new Date());
@@ -212,6 +217,7 @@ export class WorkflowRuntime {
     this.validator = new WorkflowValidator();
     this.projector = new WorkflowProjector(
       this.db,
+      this.inventory,
       this.eventBus,
       this.queueRepo,
       this.instanceStore,
@@ -243,7 +249,7 @@ export class WorkflowRuntime {
   }
 
   private readExceptionReadiness(spec: WorkflowSpec, source: string, boundRig?: string | null, instanceId?: string) {
-    return inspectExceptionReadiness({ db: this.db, spec, source, boundRig, instanceId,
+    return inspectExceptionReadiness({ db: this.db, inventory: this.inventory, spec, source, boundRig, instanceId,
       hostDefault: () => this.exceptionDial?.hostDefault() ?? null, humanFallbackSeat: this.exceptionDial?.humanFallbackSeat });
   }
 
@@ -355,7 +361,7 @@ export class WorkflowRuntime {
     const specRow = this.specCache.getByNameVersion(workflowName, workflowVersion);
     if (!specRow) return null;
     const spec = specRow.spec;
-    const roleCtx = roleResolutionContext(this.db, boundRig ?? null);
+    const roleCtx = roleResolutionContext(this.db, this.inventory, boundRig ?? null);
     return resolveExceptionRoute({
       exceptionClass,
       spec,
@@ -682,7 +688,7 @@ export class WorkflowRuntime {
           if (!rigIsRegistered(parsed.rig)) continue;
           let memberExists: boolean;
           try {
-            memberExists = rigMemberExists(this.db, parsed.rig, target);
+            memberExists = rigMemberExists(this.db, this.inventory, parsed.rig, target);
           } catch {
             // ADVISORY-NEVER-THROW (VM-caught, run-1): the probe rides the
             // full inventory projection, which can error on a
@@ -727,7 +733,7 @@ export class WorkflowRuntime {
     // packet is actually created now (the first routing decision), so
     // this is resolve-once, not eager pre-resolution. A tier-3 failure
     // here re-throws under the entry error code, candidates preserved.
-    const entryRoleCtx = roleResolutionContext(this.db, boundRig);
+    const entryRoleCtx = roleResolutionContext(this.db, this.inventory, boundRig);
     let entryGate: GateCompileResult | null;
     let entryOwner: string | null;
     try {
@@ -1219,7 +1225,7 @@ export class WorkflowRuntime {
         spec,
         step,
         (session) => nodeRuntimeOf(this.db, session),
-        roleResolutionContext(this.db, instance.boundRig),
+        roleResolutionContext(this.db, this.inventory, instance.boundRig),
       );
       if (!owner) {
         throw new WorkflowProjectorError(
@@ -1462,7 +1468,7 @@ export class WorkflowRuntime {
       if (!specRow) throw new WorkflowProjectorError("spec_not_cached", `workflow spec ${instance.workflowName}@${instance.workflowVersion} is not cached`);
       const step = specRow.spec.steps.find((candidate) => candidate.id === occurrence.stepId);
       if (!step) throw new WorkflowProjectorError("resume_step_missing_from_spec", `failed step "${occurrence.stepId}" no longer exists`, { instanceId: instance.instanceId, stepId: occurrence.stepId });
-      const owner = resolveDefaultOwner(specRow.spec, step, (session) => nodeRuntimeOf(this.db, session), roleResolutionContext(this.db, instance.boundRig));
+      const owner = resolveDefaultOwner(specRow.spec, step, (session) => nodeRuntimeOf(this.db, session), roleResolutionContext(this.db, this.inventory, instance.boundRig));
       if (!owner) throw new WorkflowProjectorError("next_owner_unresolved", `cannot resolve owner for failed step "${step.id}"`);
       const redrivePacketId = newQitemId();
       const created = this.queueRepo.createWithinTransaction({

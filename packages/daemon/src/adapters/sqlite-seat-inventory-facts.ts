@@ -1,0 +1,236 @@
+// The SQLite adapter of SeatInventoryFacts (workspaces-pocg.9 U12d-3a). Every statement here moved from domain/node-inventory.ts unchanged; what a
+// fact MEANS stays in the domain. Read-only: it owns no write, and `inSnapshot` runs the caller's reads in one deferred transaction.
+import type Database from "better-sqlite3";
+import type { LogicalId } from "../domain/logical-id.js";
+import type { NodeId } from "../domain/node-id.js";
+import type { RigId } from "../domain/rig-id.js";
+import { findLatestUsableSnapshot, findLatestUsableSnapshotsForAllRigs } from "../domain/rig-repository.js";
+import type {
+  AssignedWorkCounts, BindingRow, InventoryEdgeRow, InventoryEventRow, InventoryRow, InventoryScope, RestoreEventRow, SeatInventoryFacts, SeatRecordColumns, StartupContextRow,
+} from "../domain/seat/seat-inventory-facts.js";
+import type { Snapshot } from "../domain/snapshot-repository.js";
+import { buildOrientedMap } from "../domain/startup-proof.js";
+import type { NodeOriented } from "../domain/types.js";
+
+const hasColumn = (db: Database.Database, table: string, column: string): boolean =>
+  (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name?: string }>).some((row) => row.name === column);
+
+export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
+  constructor(private readonly db: Database.Database) {}
+
+  inSnapshot<T>(read: () => T): T {
+    // A read inside an open transaction joins it; better-sqlite3 turns a nested call into a savepoint.
+    return this.db.transaction(read)();
+  }
+
+  seatRows(scope: InventoryScope): InventoryRow[] {
+    if (scope === "all") return this.runSeatRowQuery("", "n.rig_id, n.created_at", []);
+    if ("rig" in scope) return this.runSeatRowQuery("WHERE n.rig_id = ?", "n.created_at", [scope.rig]);
+    const placeholders = scope.rigs.map(() => "?").join(", ");
+    return this.runSeatRowQuery(`WHERE n.rig_id IN (${placeholders})`, "n.rig_id, n.created_at", scope.rigs);
+  }
+
+  private runSeatRowQuery(whereClause: string, orderClause: string, params: readonly string[]): InventoryRow[] {
+    const db = this.db;
+    // Join nodes with newest session (max ULID = max session.id string comparison) and the rig name
+    const codexConfigProfileSelect = hasColumn(db, "nodes", "codex_config_profile") ? "n.codex_config_profile" : "NULL";
+    // Fixtures that list their migrations by hand may stop before 121 (hc terminal address). Without the column an hc
+    // verdict simply cannot apply (fail-open, as for an absent verdict); production always has it.
+    const terminalAddressSelect = hasColumn(db, "bindings", "terminal_address") ? "b.terminal_address" : "NULL";
+    // workspaces-o9o.123: the mode the latest conversation was launched in (migration 133); reduced-schema fixtures stop short of it.
+    const sessionCodeModeSelect = hasColumn(db, "sessions", "code_mode") ? "s.code_mode" : "NULL";
+    const sessionClaudeConfigDirSelect = hasColumn(db, "sessions", "claude_config_dir") ? "s.claude_config_dir" : "NULL";
+    const stmt = db.prepare(`
+    SELECT
+      n.id as node_id,
+      n.rig_id,
+      r.name as rig_name,
+      n.logical_id,
+      n.pod_id,
+      p.namespace as pod_namespace,
+      n.role,
+      n.runtime,
+      n.model,
+      ${codexConfigProfileSelect} as codex_config_profile,
+      n.agent_ref,
+      n.profile,
+      n.cwd,
+      n.restore_policy,
+      n.resolved_spec_name,
+      n.resolved_spec_version,
+      n.resolved_spec_hash,
+      n.occupant_lifecycle,
+      n.continuity_outcome,
+      n.handover_result,
+      n.previous_occupant,
+      n.handover_at,
+      s.id as session_id,
+      s.session_name,
+      s.created_at as session_created_at,
+      s.status as session_status,
+      s.intentionally_stopped,
+      s.startup_status,
+      s.resume_type,
+      s.resume_token,
+      ${sessionCodeModeSelect} as session_code_mode,
+      ${sessionClaudeConfigDirSelect} as session_claude_config_dir,
+      s.startup_completed_at,
+      b.attachment_type as binding_attachment_type,
+      b.id as binding_id,
+      b.tmux_pane as binding_tmux_pane,
+      ${terminalAddressSelect} as binding_terminal_address
+    FROM nodes n
+    JOIN rigs r ON r.id = n.rig_id
+    LEFT JOIN pods p ON p.id = n.pod_id
+    LEFT JOIN sessions s ON s.node_id = n.id
+      AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1)
+    LEFT JOIN bindings b ON b.node_id = n.id
+    ${whereClause}
+    ORDER BY ${orderClause}
+  `);
+    return stmt.all(...params) as InventoryRow[];
+  }
+
+  usableSnapshot(rig: RigId): Snapshot | null {
+    return findLatestUsableSnapshot(this.db, rig);
+  }
+
+  usableSnapshots(): Map<string, Snapshot> {
+    return findLatestUsableSnapshotsForAllRigs(this.db);
+  }
+
+  /** PL-007: defensive, since migration 038 may not be applied in older fixtures that bypass the canonical migration list. */
+  workspaceJson(rig: RigId): string | null {
+    try {
+      const row = this.db.prepare("SELECT workspace_json FROM rigs WHERE id = ?").get(rig) as { workspace_json: string | null } | undefined;
+      return row?.workspace_json ? row.workspace_json : null;
+    } catch {
+      return null;
+    }
+  }
+
+  workspaceJsonOfAllRigs(): Map<string, string> {
+    const out = new Map<string, string>();
+    try {
+      const rows = this.db.prepare("SELECT id, workspace_json FROM rigs").all() as Array<{ id: string; workspace_json: string | null }>;
+      for (const row of rows) if (row.workspace_json) out.set(row.id, row.workspace_json);
+    } catch { /* column/table absent: empty, as the per-rig read answers null */ }
+    return out;
+  }
+
+  // One batch for either the selected rig or the fleet. Keep the outcome arm's existing partial indexes; exclude the rig-only index for starts
+  // (NULL node_id) so the node/type index can select them, with a scan fallback if it is absent. UNION ALL adds attempt boundaries without a
+  // per-node receipt query. Ascending seq: the fold overwrites in order, which preserves the former newest-node, first-wins result.
+  restoreEvents(rig?: RigId): RestoreEventRow[] {
+    const filter = rig ? " AND rig_id = ?" : "";
+    const startsFilter = rig ? " AND +rig_id = ?" : "";
+    return this.db.prepare(`
+    SELECT type, payload, seq, rig_id, node_id FROM events
+      WHERE type IN ('restore.completed', 'restore.subset_completed', 'restore.outcome_reconciled')${filter}
+    UNION ALL
+    SELECT type, payload, seq, rig_id, node_id FROM events
+      WHERE node_id IS NULL AND type = 'restore.started'${startsFilter}
+    ORDER BY seq ASC
+  `).all(...(rig ? [rig, rig] : [])) as RestoreEventRow[];
+  }
+
+  orientedSeats(): Map<string, NodeOriented> {
+    return buildOrientedMap(this.db);
+  }
+
+  latestStartupFailure(rig: RigId, node: NodeId): string | null {
+    const row = this.db.prepare(
+      "SELECT payload FROM events WHERE rig_id = ? AND node_id = ? AND type = 'node.startup_failed' ORDER BY seq DESC LIMIT 1",
+    ).get(rig, node) as { payload: string } | undefined;
+    return row?.payload ?? null;
+  }
+
+  latestHeldEvent(node: NodeId): { seq: number; payload: string } | null {
+    const row = this.db.prepare(
+      "SELECT seq, payload FROM events WHERE node_id = ? AND type = 'node.held' ORDER BY seq DESC LIMIT 1",
+    ).get(node) as { seq: number; payload: string } | undefined;
+    return row ?? null;
+  }
+
+  restoreReceiptsAfter(rig: RigId, seq: number): string[] {
+    // restore.completed / restore.subset_completed are rig-scoped (no top-level nodeId), so the caller reads the payloads for node containment.
+    return (this.db.prepare(
+      "SELECT payload FROM events WHERE rig_id = ? AND type IN ('restore.completed', 'restore.subset_completed') AND seq > ? ORDER BY seq DESC",
+    ).all(rig, seq) as Array<{ payload: string }>).map((row) => row.payload);
+  }
+
+  latestSessionCodeMode(node: NodeId): boolean {
+    if (!hasColumn(this.db, "sessions", "code_mode")) return false;
+    const row = this.db.prepare("SELECT code_mode AS v FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1").get(node) as { v: number | null } | undefined;
+    return row?.v === 1;
+  }
+
+  latestSessionClaudeConfigDir(node: NodeId): string | null {
+    if (!hasColumn(this.db, "sessions", "claude_config_dir")) return null;
+    const row = this.db.prepare("SELECT claude_config_dir AS v FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1").get(node) as { v: string | null } | undefined;
+    return row?.v ?? null;
+  }
+
+  nodeIdOf(rig: RigId, logicalId: LogicalId): NodeId | null {
+    const row = this.db.prepare("SELECT id FROM nodes WHERE rig_id = ? AND logical_id = ?").get(rig, logicalId) as { id: NodeId } | undefined;
+    return row?.id ?? null;
+  }
+
+  nodeIdsOfRig(rig: RigId): Map<LogicalId, NodeId> {
+    const rows = this.db.prepare("SELECT id, logical_id FROM nodes WHERE rig_id = ?").all(rig) as Array<{ id: NodeId; logical_id: LogicalId }>;
+    return new Map(rows.map((row) => [row.logical_id, row.id]));
+  }
+
+  binding(node: NodeId): BindingRow | null {
+    return (this.db.prepare("SELECT * FROM bindings WHERE node_id = ?").get(node) as BindingRow | undefined) ?? null;
+  }
+
+  startupContext(node: NodeId): StartupContextRow | null {
+    return (this.db.prepare("SELECT * FROM node_startup_context WHERE node_id = ?").get(node) as StartupContextRow | undefined) ?? null;
+  }
+
+  seatRecordColumns(node: NodeId): SeatRecordColumns {
+    try {
+      return (this.db.prepare("SELECT package_refs, session_source_json FROM nodes WHERE id = ?").get(node) as SeatRecordColumns | undefined) ?? {};
+    } catch {
+      return {}; // an older fixture without session_source_json: nothing to surface
+    }
+  }
+
+  recentEvents(node: NodeId, limit: number): InventoryEventRow[] {
+    return this.db.prepare("SELECT * FROM events WHERE node_id = ? ORDER BY seq DESC LIMIT ?").all(node, limit) as InventoryEventRow[];
+  }
+
+  edgesOf(rig: RigId, node: NodeId): InventoryEdgeRow[] {
+    return this.db.prepare(
+      "SELECT e.kind, e.source_id, e.target_id, src.logical_id as src_logical, tgt.logical_id as tgt_logical " +
+      "FROM edges e " +
+      "JOIN nodes src ON src.id = e.source_id " +
+      "JOIN nodes tgt ON tgt.id = e.target_id " +
+      "WHERE e.rig_id = ? AND (e.source_id = ? OR e.target_id = ?)",
+    ).all(rig, node, node) as InventoryEdgeRow[];
+  }
+
+  assignedWorkBySession(): Map<string, AssignedWorkCounts> {
+    const rows = this.db.prepare(`
+    SELECT destination_session,
+      COUNT(*) as assigned_count,
+      SUM(CASE WHEN state = 'pending' THEN 1 ELSE 0 END) as pending_count,
+      SUM(CASE WHEN state = 'in-progress' THEN 1 ELSE 0 END) as in_progress_count,
+      SUM(CASE WHEN state = 'blocked' THEN 1 ELSE 0 END) as blocked_count
+    FROM queue_items
+    WHERE state IN ('pending', 'in-progress', 'blocked')
+    GROUP BY destination_session
+  `).all() as Array<{ destination_session: string; assigned_count: number; pending_count: number; in_progress_count: number; blocked_count: number }>;
+    const out = new Map<string, AssignedWorkCounts>();
+    for (const r of rows) {
+      out.set(r.destination_session, {
+        assignedWorkCount: r.assigned_count,
+        pendingWorkCount: r.pending_count,
+        inProgressWorkCount: r.in_progress_count,
+        blockedWorkCount: r.blocked_count,
+      });
+    }
+    return out;
+  }
+}

@@ -1,15 +1,16 @@
 import type { CaptureObserver, ObservedBinding } from "./capture-observer.js";
 import type { SeatOpenCallsSource } from "./codex-open-calls.js";
-import type Database from "better-sqlite3";
 import { decodeTime } from "ulid";
 import { resolveActiveOccupantRow } from "./active-occupant.js";
 import type { BindingAttachmentType, NodeInventoryEntry, NodeRestoreOutcome, NodeOriented, NodeLifecycleState, Binding, NodeRecoveryGuidance, WorkspaceSpec, SeatIdentityVerdict, SeatIdentityVerdictKind, SeatActivity } from "./types.js";
 import type { AgentActivity } from "./agent-activity.js";
 import type { RestoreResult } from "./restore-result.js";
 import type { Snapshot } from "./snapshot-repository.js";
+import type { SeatReader } from "./seat/seat-reader.js";
+import type { SeatIdentity } from "./seat/seat.js";
+import type { AssignedWorkCounts, BindingRow, InventoryRow, RestoreEventRow, SeatInventoryFacts, StartupContextRow } from "./seat/seat-inventory-facts.js";
+export type { AssignedWorkCounts, InventoryRow } from "./seat/seat-inventory-facts.js";
 import { identityVerdictConfirmsSessionMissing } from "./types.js";
-import { SeatIdentityStore } from "./seat-identity-store.js";
-import { buildOrientedMap } from "./startup-proof.js";
 import type { RuntimeAdapter } from "./runtime-adapter.js";
 import type { ContextUsageStore } from "./context-usage-store.js";
 import type { TranscriptStore } from "./transcript-store.js";
@@ -22,7 +23,7 @@ import type { SessionTransportTerminal } from "./session-transport.js";
 import { probeSessionActivity, mapPaneState } from "./session-transport.js";
 import type { StructuralObservation } from "./seat-structural-activity-service.js";
 import type { BackgroundJobs } from "./session-transport.js";
-import { findLatestUsableSnapshot, findLatestUsableSnapshotsForAllRigs, readSavedPackageRefs, readSavedSessionSource } from "./rig-repository.js";
+import { readSavedPackageRefs, readSavedSessionSource } from "./rig-repository.js";
 import { resolveNodeWorkspace } from "./workspace/workspace-resolver.js";
 import { deriveCanonicalSessionName, type SessionName } from "./session-name.js";
 import { buildNativeResumeCommand, buildClaudeResumePickerCommand, buildCodexResumeCore } from "./native-resume-probe.js";
@@ -32,104 +33,7 @@ import type { RigId } from "./rig-id.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 import { isVendor, type NativeRuntime, nativeRuntimeOf } from "./runtime.js";
 
-// -- Row types for SQL results --
-
-interface InventoryRow {
-  node_id: NodeId;
-  rig_id: RigId;
-  rig_name: string;
-  logical_id: LogicalId;
-  pod_id: string | null;
-  pod_namespace: string | null;
-  role: string | null;
-  runtime: string | null;
-  model: string | null;
-  codex_config_profile: string | null;
-  agent_ref: string | null;
-  profile: string | null;
-  cwd: string | null;
-  restore_policy: string | null;
-  resolved_spec_name: string | null;
-  resolved_spec_version: string | null;
-  resolved_spec_hash: string | null;
-  occupant_lifecycle: string | null;
-  continuity_outcome: string | null;
-  handover_result: string | null;
-  previous_occupant: string | null;
-  handover_at: string | null;
-  // Newest session fields (may be null if no session)
-  session_id: string | null;
-  session_name: SessionName | null;
-  session_created_at: string | null;
-  session_status: string | null;
-  intentionally_stopped: number | null;
-  startup_status: string | null;
-  resume_type: string | null;
-  resume_token: string | null;
-  session_code_mode?: number | null;
-  /** workspaces-8ul: the Claude config home the latest conversation was launched with (sessions.claude_config_dir). */
-  session_claude_config_dir?: string | null;
-  startup_completed_at: string | null;
-  binding_attachment_type: string | null;
-  binding_id: string | null;
-  binding_tmux_pane: string | null;
-  /** Set when the seat is bound to an hc terminal (migration 121); NULL for tmux and external_cli rows. */
-  binding_terminal_address: string | null;
-}
-
-interface EventRow {
-  seq: number;
-  rig_id: RigId;
-  node_id: NodeId;
-  type: string;
-  payload: string;
-  created_at: string;
-}
-
-interface StartupContextRow {
-  node_id: NodeId;
-  projection_entries_json: string;
-  resolved_files_json: string;
-  startup_actions_json: string;
-  runtime: string;
-}
-
-interface BindingRow {
-  id: string;
-  node_id: NodeId;
-  attachment_type: string | null;
-  tmux_session: SessionName | null;
-  tmux_window: string | null;
-  tmux_pane: string | null;
-  /** Absent on a database that stops before migration 121. */
-  terminal_address?: string | null;
-  external_session_name: SessionName | null;
-  updated_at: string;
-}
-
 // -- Helpers --
-
-function sessionsHaveCodeMode(db: Database.Database): boolean {
-  return (db.prepare("PRAGMA table_info(sessions)").all() as Array<{ name?: string }>).some((row) => row.name === "code_mode");
-}
-
-/** The Code Mode of the seat's latest conversation (the same row the inventory list joins), false when none is recorded. */
-function latestSessionCodeMode(db: Database.Database, nodeId: NodeId): boolean {
-  if (!sessionsHaveCodeMode(db)) return false;
-  const row = db.prepare("SELECT code_mode AS v FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1").get(nodeId) as { v: number | null } | undefined;
-  return row?.v === 1;
-}
-
-function sessionsHaveClaudeConfigDir(db: Database.Database): boolean {
-  return (db.prepare("PRAGMA table_info(sessions)").all() as Array<{ name?: string }>).some((row) => row.name === "claude_config_dir");
-}
-
-/** workspaces-8ul: the Claude config home of the seat's latest conversation (the same row the inventory list joins), null when none. */
-function latestSessionClaudeConfigDir(db: Database.Database, nodeId: NodeId): string | null {
-  if (!sessionsHaveClaudeConfigDir(db)) return null;
-  const row = db.prepare("SELECT claude_config_dir AS v FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1").get(nodeId) as { v: string | null } | undefined;
-  return row?.v ?? null;
-}
 
 function computeResumeCommand(runtime: string | null, resumeToken: string | null, codexConfigProfile?: string | null, codeMode?: boolean, claudeConfigDir?: string | null): string | null {
   return buildNativeResumeCommand(runtime, resumeToken, null, codexConfigProfile, codeMode, claudeConfigDir);
@@ -347,19 +251,7 @@ function eventObject(value: unknown): Record<string, any> | undefined {
 // Ascending seq with overwrites preserves the former newest-node, first-wins
 // fold. Evidence is never borrowed
 // from an older reconciliation when a newer acknowledgment wins.
-function buildRestoreOutcomeMap(db: Database.Database, rigId?: RigId): Map<string, RestoreProjection> {
-  const filter = rigId ? " AND rig_id = ?" : "";
-  const startsFilter = rigId ? " AND +rig_id = ?" : "";
-  const rows = db.prepare(`
-    SELECT type, payload, seq, rig_id, node_id FROM events
-      WHERE type IN ('restore.completed', 'restore.subset_completed', 'restore.outcome_reconciled')${filter}
-    UNION ALL
-    SELECT type, payload, seq, rig_id, node_id FROM events
-      WHERE node_id IS NULL AND type = 'restore.started'${startsFilter}
-    ORDER BY seq ASC
-  `).all(...(rigId ? [rigId, rigId] : [])) as {
-    type: string; payload: string; seq: number; rig_id: RigId; node_id: NodeId | null;
-  }[];
+function buildRestoreOutcomeMap(rows: readonly RestoreEventRow[]): Map<string, RestoreProjection> {
   const map = new Map<string, RestoreProjection>();
   const attempts = new Map<string, {
     seq: number;
@@ -435,23 +327,18 @@ function mapStatus(status: string): NodeRestoreOutcome {
   return "n-a";
 }
 
-function deriveHeldReason(db: Database.Database, rigId: RigId, nodeId: NodeId, sessionStatus: string | null): string | null {
+function deriveHeldReason(facts: SeatInventoryFacts, rigId: RigId, nodeId: NodeId, sessionStatus: string | null): string | null {
   if (sessionStatus === "running") return null;
 
-  const heldRow = db.prepare(
-    "SELECT seq, payload FROM events WHERE node_id = ? AND type = 'node.held' ORDER BY seq DESC LIMIT 1"
-  ).get(nodeId) as { seq: number; payload: string } | undefined;
+  const heldRow = facts.latestHeldEvent(nodeId);
   if (!heldRow) return null;
 
   // Superseded by a later rig-scoped restore event containing this node.
   // restore.completed/restore.subset_completed are rig-scoped (no top-level nodeId),
-  // so query by rig_id and parse payloads for node containment.
-  const laterRestoreRows = db.prepare(
-    "SELECT payload FROM events WHERE rig_id = ? AND type IN ('restore.completed', 'restore.subset_completed') AND seq > ? ORDER BY seq DESC"
-  ).all(rigId, heldRow.seq) as { payload: string }[];
-  for (const row of laterRestoreRows) {
+  // so the receipts are read by rig and their payloads parsed for node containment.
+  for (const payload of facts.restoreReceiptsAfter(rigId, heldRow.seq)) {
     try {
-      const event = JSON.parse(row.payload) as { result: { nodes: Array<{ nodeId: NodeId }> } };
+      const event = JSON.parse(payload) as { result: { nodes: Array<{ nodeId: NodeId }> } };
       if (event.result?.nodes?.some((n) => n.nodeId === nodeId)) return null;
     } catch { continue; }
   }
@@ -464,15 +351,12 @@ function deriveHeldReason(db: Database.Database, rigId: RigId, nodeId: NodeId, s
   }
 }
 
-function getLatestError(db: Database.Database, rigId: RigId, nodeId: NodeId): string | null {
-  const row = db.prepare(
-    "SELECT payload FROM events WHERE rig_id = ? AND node_id = ? AND type = 'node.startup_failed' ORDER BY seq DESC LIMIT 1"
-  ).get(rigId, nodeId) as { payload: string } | undefined;
-
-  if (!row) return null;
+function getLatestError(facts: SeatInventoryFacts, rigId: RigId, nodeId: NodeId): string | null {
+  const payload = facts.latestStartupFailure(rigId, nodeId);
+  if (payload === null) return null;
 
   try {
-    const event = JSON.parse(row.payload) as { error?: string };
+    const event = JSON.parse(payload) as { error?: string };
     return event.error ?? null;
   } catch {
     return null;
@@ -546,130 +430,44 @@ export function applicableVerdict<V extends Omit<SeatIdentityVerdict, "nodeId">>
 
 // -- Public API --
 
+/** What the inventory is built from: the facts port, and the seat reader that owns the identity observations of the seats. */
+export interface SeatInventoryDeps {
+  facts: SeatInventoryFacts;
+  seats: Pick<SeatReader, "identityOfRig" | "identityOfAllRigs">;
+}
+
+/** PL-007: the rig's typed workspace block from its stored JSON; absent or malformed is no workspace (null). */
+function parseWorkspace(json: string | null | undefined): WorkspaceSpec | null {
+  if (!json) return null;
+  try { return JSON.parse(json) as WorkspaceSpec; } catch { return null; }
+}
+
 /**
- * Get the canonical node inventory for a rig.
+ * The canonical inventory of one rig's seats.
  * Single source of truth consumed by CLI, UI, and MCP.
  */
-export function getNodeInventory(db: Database.Database, rigId: RigId): NodeInventoryEntry[] {
-  // Resolve the rig's latest usable snapshot once for the whole projection so per-node
-  // recoverability checks share the same source of truth without N extra queries.
-  const usableSnapshot = findLatestUsableSnapshot(db, rigId);
-  // PL-007: rig's typed workspace block (if declared) loaded once per
-  // projection so per-node kind resolution shares one parse.
-  const workspaceSpec = readRigWorkspaceJson(db, rigId);
-  // OPR.0.4.3.19: the persisted per-node liveness identity verdicts, read once
-  // per projection (cheap indexed read, defensive to a missing table). Gates
-  // the running/active green derivations below.
-  const identityVerdicts = new SeatIdentityStore(db).getForRig(rigId);
-  // FS-1 W1.3 S1/S2 — the per-node restore-outcome + oriented reads built ONCE
-  // for the rig (was a query per node inside the rows.map). rig-scoped restore
-  // map = the prior WHERE rig_id=? filter; oriented map is node-scoped/global.
-  const restoreOutcomes = buildRestoreOutcomeMap(db, rigId);
-  const orienteds = buildOrientedMap(db);
+function inventoryOfRig(d: SeatInventoryDeps, rigId: RigId): NodeInventoryEntry[] {
+  return d.facts.inSnapshot(() => {
+    // Resolve the rig's latest usable snapshot once for the whole projection so per-node
+    // recoverability checks share the same source of truth without N extra queries.
+    const usableSnapshot = d.facts.usableSnapshot(rigId);
+    // PL-007: rig's typed workspace block (if declared) loaded once per
+    // projection so per-node kind resolution shares one parse.
+    const workspaceSpec = parseWorkspace(d.facts.workspaceJson(rigId));
+    // OPR.0.4.3.19: the persisted per-node liveness identity verdicts, read once
+    // per projection. Gates the running/active green derivations below.
+    const identityVerdicts = d.seats.identityOfRig(rigId);
+    // FS-1 W1.3 S1/S2 - the per-node restore-outcome + oriented reads built ONCE
+    // for the rig (was a query per node inside the rows.map).
+    const restoreOutcomes = buildRestoreOutcomeMap(d.facts.restoreEvents(rigId));
+    const orienteds = d.facts.orientedSeats();
 
-  const rows = queryInventoryRows(db, rigId);
+    const rows = d.facts.seatRows({ rig: rigId });
 
-  return rows.map((row) =>
-    buildInventoryEntry(db, row, { usableSnapshot, workspaceSpec, identityVerdicts, restoreOutcomes, orienteds }),
-  );
-}
-
-/**
- * FS-1 W1.2 — the shared inventory-row query. Extracted verbatim from the prior
- * inline `getNodeInventory` SELECT so the single-rig and all-rigs paths run the
- * IDENTICAL query.
- *   - `rigId` given → one rig (`WHERE n.rig_id = ?`, `ORDER BY n.created_at`) —
- *     byte-identical to the prior per-rig read.
- *   - `rigId` omitted → ALL rigs in one pass (no WHERE; `ORDER BY n.rig_id,
- *     n.created_at` so JS grouping preserves each rig's `created_at` order,
- *     matching the per-rig ordering exactly).
- * The latest-session subquery (`s2.node_id = n.id ORDER BY id DESC LIMIT 1`)
- * rides the W1.1 index (051, idx_sessions_node_created_id).
- */
-function runInventoryRowQuery(db: Database.Database, whereClause: string, orderClause: string, params: readonly string[]): InventoryRow[] {
-  // Join nodes with newest session (max ULID = max session.id string comparison)
-  // and the rig name
-  const hasCodexConfigProfile = db.prepare("PRAGMA table_info(nodes)").all()
-    .some((row) => (row as { name?: string }).name === "codex_config_profile");
-  const codexConfigProfileSelect = hasCodexConfigProfile
-    ? "n.codex_config_profile"
-    : "NULL";
-  // Fixtures that list their migrations by hand may stop before 121 (hc terminal address). Without the column an hc
-  // verdict simply cannot apply (fail-open, as for an absent verdict); production always has it.
-  const hasTerminalAddress = db.prepare("PRAGMA table_info(bindings)").all()
-    .some((row) => (row as { name?: string }).name === "terminal_address");
-  const terminalAddressSelect = hasTerminalAddress ? "b.terminal_address" : "NULL";
-  // workspaces-o9o.123: the mode the latest conversation was launched in (migration 133); reduced-schema fixtures stop short of it.
-  const sessionCodeModeSelect = sessionsHaveCodeMode(db) ? "s.code_mode" : "NULL";
-  const sessionClaudeConfigDirSelect = sessionsHaveClaudeConfigDir(db) ? "s.claude_config_dir" : "NULL";
-  const stmt = db.prepare(`
-    SELECT
-      n.id as node_id,
-      n.rig_id,
-      r.name as rig_name,
-      n.logical_id,
-      n.pod_id,
-      p.namespace as pod_namespace,
-      n.role,
-      n.runtime,
-      n.model,
-      ${codexConfigProfileSelect} as codex_config_profile,
-      n.agent_ref,
-      n.profile,
-      n.cwd,
-      n.restore_policy,
-      n.resolved_spec_name,
-      n.resolved_spec_version,
-      n.resolved_spec_hash,
-      n.occupant_lifecycle,
-      n.continuity_outcome,
-      n.handover_result,
-      n.previous_occupant,
-      n.handover_at,
-      s.id as session_id,
-      s.session_name,
-      s.created_at as session_created_at,
-      s.status as session_status,
-      s.intentionally_stopped,
-      s.startup_status,
-      s.resume_type,
-      s.resume_token,
-      ${sessionCodeModeSelect} as session_code_mode,
-      ${sessionClaudeConfigDirSelect} as session_claude_config_dir,
-      s.startup_completed_at,
-      b.attachment_type as binding_attachment_type,
-      b.id as binding_id,
-      b.tmux_pane as binding_tmux_pane,
-      ${terminalAddressSelect} as binding_terminal_address
-    FROM nodes n
-    JOIN rigs r ON r.id = n.rig_id
-    LEFT JOIN pods p ON p.id = n.pod_id
-    LEFT JOIN sessions s ON s.node_id = n.id
-      AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1)
-    LEFT JOIN bindings b ON b.node_id = n.id
-    ${whereClause}
-    ORDER BY ${orderClause}
-  `);
-  return stmt.all(...params) as InventoryRow[];
-}
-
-// Single-rig (WHERE n.rig_id=?) or ALL-rigs (no WHERE). Byte-identical SQL/order to
-// the prior inline read; existing single-rig callers are unchanged.
-function queryInventoryRows(db: Database.Database, rigId?: RigId): InventoryRow[] {
-  return runInventoryRowQuery(
-    db,
-    rigId ? "WHERE n.rig_id = ?" : "",
-    rigId ? "n.created_at" : "n.rig_id, n.created_at",
-    rigId ? [rigId] : [],
-  );
-}
-
-// Scoped to a rig-id SET — every IN value bound as a parameter; per-rig created_at
-// order preserved (same ORDER BY as the all-rigs path). Callers guarantee a
-// non-empty list (empty set → getNodeInventoryForRigs returns early, no query run).
-function queryInventoryRowsForRigs(db: Database.Database, rigIds: readonly string[]): InventoryRow[] {
-  const placeholders = rigIds.map(() => "?").join(", ");
-  return runInventoryRowQuery(db, `WHERE n.rig_id IN (${placeholders})`, "n.rig_id, n.created_at", rigIds);
+    return rows.map((row) =>
+      buildInventoryEntry(d.facts, row, { usableSnapshot, workspaceSpec, identityVerdicts, restoreOutcomes, orienteds }),
+    );
+  });
 }
 
 /** Per-rig setup context an inventory row is built against. FS-1 W1.2: the
@@ -680,7 +478,7 @@ function queryInventoryRowsForRigs(db: Database.Database, rigIds: readonly strin
 interface InventoryBuildContext {
   usableSnapshot: Snapshot | null;
   workspaceSpec: WorkspaceSpec | null;
-  identityVerdicts: Map<string, SeatIdentityVerdict>;
+  identityVerdicts: ReadonlyMap<LogicalId, SeatIdentity>;
   // FS-1 W1.3 S1/S2 — the once-per-rig-batched per-node reads, keyed by node_id.
   // Built ONCE per projection (rig-scoped for single-rig, all-rigs for the
   // batched path) and looked up O(1) here instead of a query per node.
@@ -694,7 +492,7 @@ interface InventoryBuildContext {
  * effective status so readers can distinguish absence from registration history.
  */
 function buildInventoryEntry(
-  db: Database.Database,
+  facts: SeatInventoryFacts,
   row: InventoryRow,
   ctx: InventoryBuildContext,
 ): NodeInventoryEntry {
@@ -715,7 +513,8 @@ function buildInventoryEntry(
   // (null) — a STALE verdict becomes fail-open (never down-ranks a running
   // seat), it does NOT itself down-rank. Only a MATCHING mismatch/pane_missing
   // verdict down-ranks.
-  const identityVerdict = applicableVerdict(identityVerdicts.get(row.node_id) ?? null, row);
+  const observed = identityVerdicts.get(row.logical_id);
+  const identityVerdict = applicableVerdict(observed ? { nodeId: row.node_id, ...observed } : null, row);
   // Keep registry history intact; only an applicable, explicit absence changes
   // the current status. Unavailable tmux and process mismatches are not absence.
   const sessionStatus = row.session_status === "running" && identityVerdictConfirmsSessionMissing(identityVerdict)
@@ -777,7 +576,7 @@ function buildInventoryEntry(
     // the single-node detail path (getNodeDetail / GET
     // /api/rigs/:rigId/nodes/:logicalId) — relocation, not loss.
     recoveryGuidance: null,
-    latestError: row.startup_status === "ready" ? null : getLatestError(db, row.rig_id, row.node_id),
+    latestError: row.startup_status === "ready" ? null : getLatestError(facts, row.rig_id, row.node_id),
     // Extended fields
     model: row.model,
     agentRef: row.agent_ref,
@@ -798,57 +597,30 @@ function buildInventoryEntry(
     // OPR.0.4.3.19 — the liveness identity verdict (third axis). null when
     // never observed; carries evidence on mismatch/missing.
     identityVerdict,
-    heldReason: deriveHeldReason(db, row.rig_id, row.node_id, sessionStatus),
+    heldReason: deriveHeldReason(facts, row.rig_id, row.node_id, sessionStatus),
   };
 }
 
-/** FS-1 W1.2 — all-rigs batched form of `readRigWorkspaceJson`: one query,
- *  `rigId → WorkspaceSpec`. Rigs with no/malformed workspace are absent (callers
- *  default to null — byte-identical to `readRigWorkspaceJson`'s null return). */
-function readAllRigWorkspaceJson(db: Database.Database): Map<string, WorkspaceSpec> {
-  const out = new Map<string, WorkspaceSpec>();
-  try {
-    const rows = db.prepare("SELECT id, workspace_json FROM rigs").all() as Array<{ id: string; workspace_json: string | null }>;
-    for (const row of rows) {
-      if (!row.workspace_json) continue;
-      try { out.set(row.id, JSON.parse(row.workspace_json) as WorkspaceSpec); } catch { /* malformed → absent → caller null (matches per-rig) */ }
-    }
-  } catch { /* column/table absent → empty → caller null (matches per-rig defensive path) */ }
-  return out;
-}
-
 /**
- * FS-1 W1.2 — the rig-level N+1 collapse. Builds inventory for ALL rigs in a
- * bounded, rig-count-INDEPENDENT set of queries: 3 batched setup reads
- * (snapshots / workspaces / identity verdicts) + 1 all-rigs node SELECT, grouped
- * by rig_id. Every entry is built through the SAME `buildInventoryEntry` that the
- * per-rig `getNodeInventory` uses, so `getNodeInventoryForAllRigs(db).get(rigId)`
- * is byte-identical to `getNodeInventory(db, rigId)` — the collapse changes only
- * HOW the context + rows are fetched (batched vs per-rig), never how an entry is
- * derived. Per-node reads inside `buildInventoryEntry` (`deriveRestoreOutcome`
- * etc.) remain per-node and ride the 047 index — NOT the rig-level N+1 removed here.
+ * FS-1 W1.2 — the rig-level N+1 collapse. Builds inventory for the PROVIDED rows (all rigs, or a selected rig set) in a bounded,
+ * rig-count-INDEPENDENT set of reads: 3 batched setup reads (snapshots / workspaces / identity verdicts), EXACTLY one fleet startup-orientation
+ * and one fleet restore-outcome scan, then a NodeInventoryEntry per row through the SAME `buildInventoryEntry` the per-rig path uses, grouped by
+ * rig_id with per-rig created_at order preserved. A rig's entries are byte-identical regardless of which caller ran.
  */
-// Shared batched builder — the common body of the all-rigs and scoped-rigs paths.
-// Builds the fleet setup maps + EXACTLY one fleet startup-orientation
-// (buildOrientedMap) and one fleet restore-outcome (buildRestoreOutcomeMap) scan
-// ONCE, then builds a NodeInventoryEntry for each PROVIDED row via the SAME
-// buildInventoryEntry, grouped by rig_id with per-rig created_at order preserved.
-// `rows` decides the scope (all rigs vs a selected rig set); entry derivation is
-// identical, so a rig's entries are byte-identical regardless of which caller ran.
-function buildInventoryMapFromRows(db: Database.Database, rows: InventoryRow[]): Map<string, NodeInventoryEntry[]> {
-  const snapshotByRig = findLatestUsableSnapshotsForAllRigs(db);
-  const workspaceByRig = readAllRigWorkspaceJson(db);
-  const verdictsByRig = new SeatIdentityStore(db).getForAllRigs();
+function inventoryByRig(d: SeatInventoryDeps, rows: InventoryRow[]): Map<string, NodeInventoryEntry[]> {
+  const snapshotByRig = d.facts.usableSnapshots();
+  const workspaceByRig = d.facts.workspaceJsonOfAllRigs();
+  const verdictsByRig = d.seats.identityOfAllRigs();
   // FS-1 W1.3 S1/S2 — the per-node reads built ONCE (O(1) queries, not O(nodes)).
   // Restore map unscoped: a nodeId is referenced only by its own rig's restore
   // events, so each node's value equals the single-rig path.
-  const restoreOutcomes = buildRestoreOutcomeMap(db); // one fleet restore-outcome scan
-  const orienteds = buildOrientedMap(db);             // one fleet startup-orientation scan
+  const restoreOutcomes = buildRestoreOutcomeMap(d.facts.restoreEvents()); // one fleet restore-outcome scan
+  const orienteds = d.facts.orientedSeats();                                // one fleet startup-orientation scan
   const out = new Map<string, NodeInventoryEntry[]>();
   for (const row of rows) {
-    const entry = buildInventoryEntry(db, row, {
+    const entry = buildInventoryEntry(d.facts, row, {
       usableSnapshot: snapshotByRig.get(row.rig_id) ?? null,
-      workspaceSpec: workspaceByRig.get(row.rig_id) ?? null,
+      workspaceSpec: parseWorkspace(workspaceByRig.get(row.rig_id)),
       identityVerdicts: verdictsByRig.get(row.rig_id) ?? new Map(),
       restoreOutcomes,
       orienteds,
@@ -860,34 +632,15 @@ function buildInventoryMapFromRows(db: Database.Database, rows: InventoryRow[]):
   return out;
 }
 
-export function getNodeInventoryForAllRigs(db: Database.Database): Map<string, NodeInventoryEntry[]> {
-  return buildInventoryMapFromRows(db, queryInventoryRows(db));
+function inventoryOfAllRigs(d: SeatInventoryDeps): Map<string, NodeInventoryEntry[]> {
+  return d.facts.inSnapshot(() => inventoryByRig(d, d.facts.seatRows("all")));
 }
 
-// slice-04 — inventory for a SELECTED set of rigs only (e.g. the rigs a summary
-// actually returns), so the per-node fold never widens to rigs the caller excluded
-// (e.g. archived). Retains exactly one fleet startup-orientation + one fleet
-// restore-outcome scan via the shared builder. Empty set → empty Map, NO scans and
-// no invalid `IN ()`. getNodeInventoryForRigs(db, {r}).get(r) is byte-identical to
-// the all-rigs path's entry list for r (same rows, same builder).
-export function getNodeInventoryForRigs(db: Database.Database, rigIds: ReadonlySet<string>): Map<string, NodeInventoryEntry[]> {
+// slice-04 — inventory for a SELECTED set of rigs only (e.g. the rigs a summary actually returns), so the per-node fold never widens to rigs
+// the caller excluded (e.g. archived). Empty set → empty Map, NO scans and no invalid `IN ()`.
+function inventoryOfRigs(d: SeatInventoryDeps, rigIds: ReadonlySet<string>): Map<string, NodeInventoryEntry[]> {
   if (rigIds.size === 0) return new Map();
-  return buildInventoryMapFromRows(db, queryInventoryRowsForRigs(db, [...rigIds]));
-}
-
-/** PL-007 — read the rig's typed workspace block from `rigs.workspace_json`
- *  defensively. Migration 038 may not yet be applied in older test fixtures
- *  that bypass the canonical migration list, so a missing column returns
- *  null cleanly. */
-function readRigWorkspaceJson(db: Database.Database, rigId: RigId): WorkspaceSpec | null {
-  try {
-    const row = db.prepare("SELECT workspace_json FROM rigs WHERE id = ?")
-      .get(rigId) as { workspace_json: string | null } | undefined;
-    if (!row || !row.workspace_json) return null;
-    return JSON.parse(row.workspace_json) as WorkspaceSpec;
-  } catch {
-    return null;
-  }
+  return d.facts.inSnapshot(() => inventoryByRig(d, d.facts.seatRows({ rigs: [...rigIds] })));
 }
 
 /** OF-45: the three saved startup columns of a node-detail read, each parsed and held to "a list of objects". */
@@ -919,8 +672,8 @@ function readSavedStartupColumns(row: StartupContextRow):
  * The adapter dependency is optional — when provided, uses live listInstalled;
  * otherwise falls back to projection entries from startup context.
  */
-export function getNodeDetail(
-  db: Database.Database,
+function detailOf(
+  d: SeatInventoryDeps,
   rigId: RigId,
   logicalId: LogicalId,
   opts?: {
@@ -930,19 +683,16 @@ export function getNodeDetail(
   },
 ): NodeDetailEntry | null {
   // Get the inventory entry first
-  const allEntries = getNodeInventory(db, rigId);
+  const allEntries = inventoryOfRig(d, rigId);
   const entry = allEntries.find((e) => e.logicalId === logicalId);
   if (!entry) return null;
 
   // Find the node ID
-  const nodeRow = db.prepare(
-    "SELECT id FROM nodes WHERE rig_id = ? AND logical_id = ?"
-  ).get(rigId, logicalId) as { id: NodeId } | undefined;
-  if (!nodeRow) return null;
-  const nodeId = nodeRow.id;
+  const nodeId = d.facts.nodeIdOf(rigId, logicalId);
+  if (!nodeId) return null;
 
   // Binding
-  const bindingRow = db.prepare("SELECT * FROM bindings WHERE node_id = ?").get(nodeId) as BindingRow | undefined;
+  const bindingRow: BindingRow | null = d.facts.binding(nodeId);
   const binding: Binding | null = bindingRow ? {
     id: bindingRow.id,
     nodeId,
@@ -956,9 +706,7 @@ export function getNodeDetail(
   } : null;
 
   // Startup context
-  const ctxRow = db.prepare(
-    "SELECT * FROM node_startup_context WHERE node_id = ?"
-  ).get(nodeId) as StartupContextRow | undefined;
+  const ctxRow: StartupContextRow | null = d.facts.startupContext(nodeId);
 
   // OF-45: one seat's unreadable saved row must not fail the whole node-detail route. Same split OF-36 draws: a column
   // that is not JSON, and a column that parses but is not what this read dereferences, are both "unreadable"; the row is
@@ -972,10 +720,7 @@ export function getNodeDetail(
   const projectionEntries = startupRead?.ok ? startupRead.projectionEntries : [];
 
   // OF-45: the node row's own damaged columns, surfaced (rig-repository reads them as empty plus this reason).
-  let nodeColumns: { package_refs?: string | null; session_source_json?: string | null } = {};
-  try {
-    nodeColumns = db.prepare("SELECT package_refs, session_source_json FROM nodes WHERE id = ?").get(nodeId) as typeof nodeColumns ?? {};
-  } catch { /* an older fixture without session_source_json: nothing to surface */ }
+  const nodeColumns = d.facts.seatRecordColumns(nodeId);
   const packageRefsUnreadable = readSavedPackageRefs(nodeColumns.package_refs).unreadable ?? null;
   const sessionSourceUnreadable = readSavedSessionSource(nodeColumns.session_source_json).unreadable ?? null;
 
@@ -1010,9 +755,7 @@ export function getNodeDetail(
   }
 
   // Recent events (last 20 for this node)
-  const eventRows = db.prepare(
-    "SELECT * FROM events WHERE node_id = ? ORDER BY seq DESC LIMIT 20"
-  ).all(nodeId) as EventRow[];
+  const eventRows = d.facts.recentEvents(nodeId, 20);
 
   const recentEvents = eventRows.map((r) => {
     let payload: Record<string, unknown> = {};
@@ -1044,13 +787,7 @@ export function getNodeDetail(
     }));
 
   // Edges: outgoing and incoming for this node
-  const edgeRows = db.prepare(
-    "SELECT e.kind, e.source_id, e.target_id, src.logical_id as src_logical, tgt.logical_id as tgt_logical " +
-    "FROM edges e " +
-    "JOIN nodes src ON src.id = e.source_id " +
-    "JOIN nodes tgt ON tgt.id = e.target_id " +
-    "WHERE e.rig_id = ? AND (e.source_id = ? OR e.target_id = ?)"
-  ).all(rigId, nodeId, nodeId) as Array<{ kind: string; source_id: string; target_id: string; src_logical: LogicalId; tgt_logical: LogicalId }>;
+  const edgeRows = d.facts.edgesOf(rigId, nodeId);
 
   const nodeSessionMap = new Map(allEntries.map((e) => [e.logicalId, e.canonicalSessionName]));
   const outgoing: NodeDetailEdge[] = [];
@@ -1084,8 +821,8 @@ export function getNodeDetail(
       cwd: entry.cwd,
       sessionName: entry.canonicalSessionName,
       codexConfigProfile: entry.codexConfigProfile,
-      codeMode: latestSessionCodeMode(db, nodeId),
-      claudeConfigDir: latestSessionClaudeConfigDir(db, nodeId),
+      codeMode: d.facts.latestSessionCodeMode(nodeId),
+      claudeConfigDir: d.facts.latestSessionClaudeConfigDir(nodeId),
     }),
     binding,
     startupFiles,
@@ -1107,19 +844,16 @@ export function getNodeDetail(
  * Context-aware wrapper: returns inventory with context usage attached.
  * Uses one daemon-owned ContextUsageStore for all reads.
  */
-export function getNodeInventoryWithContext(
-  db: Database.Database,
+function inventoryOfRigWithContext(
+  d: SeatInventoryDeps,
   rigId: RigId,
   contextUsageStore: ContextUsageStore,
   transcriptStore?: Pick<TranscriptStore, "getIngestHealth">,
 ): NodeInventoryEntry[] {
-  const entries = getNodeInventory(db, rigId);
+  const entries = inventoryOfRig(d, rigId);
 
   // Find node IDs for batch read
-  const nodeRows = db.prepare(
-    "SELECT id, logical_id FROM nodes WHERE rig_id = ?"
-  ).all(rigId) as Array<{ id: NodeId; logical_id: LogicalId }>;
-  const nodeIdByLogicalId = new Map(nodeRows.map((r) => [r.logical_id, r.id]));
+  const nodeIdByLogicalId = d.facts.nodeIdsOfRig(rigId);
 
   const contextEntries = entries.map((e) => ({
     nodeId: nodeIdByLogicalId.get(e.logicalId) ?? "",
@@ -1153,22 +887,20 @@ export function getNodeInventoryWithContext(
 /**
  * Context-aware wrapper: returns node detail with context usage attached.
  */
-export function getNodeDetailWithContext(
-  db: Database.Database,
+function detailOfWithContext(
+  d: SeatInventoryDeps,
   rigId: RigId,
   logicalId: LogicalId,
   contextUsageStore: ContextUsageStore,
-  opts?: Parameters<typeof getNodeDetail>[3],
+  opts?: Parameters<typeof detailOf>[3],
 ): NodeDetailEntry | null {
-  const detail = getNodeDetail(db, rigId, logicalId, opts);
+  const detail = detailOf(d, rigId, logicalId, opts);
   if (!detail) return null;
 
-  const nodeRow = db.prepare(
-    "SELECT id FROM nodes WHERE rig_id = ? AND logical_id = ?"
-  ).get(rigId, logicalId) as { id: NodeId } | undefined;
+  const nodeId = d.facts.nodeIdOf(rigId, logicalId);
 
-  if (nodeRow) {
-    detail.contextUsage = contextUsageStore.getForNode(nodeRow.id, detail.canonicalSessionName);
+  if (nodeId) {
+    detail.contextUsage = contextUsageStore.getForNode(nodeId, detail.canonicalSessionName);
   } else {
     detail.contextUsage = contextUsageStore.unknownUsage("no_data");
   }
@@ -1208,7 +940,8 @@ export function backgroundJobsLiftingIdle(
 export function attachTerminalActivityAndWork(
   entries: NodeInventoryEntry[],
   deps: {
-    db: Database.Database;
+    /** The open work assigned to each destination session (the inventory's `assignedWorkBySession`). */
+    assignedWork: () => Map<string, AssignedWorkCounts>;
     seatActivity?: SeatActivityService;
     /** OF-34 — the cached structural observation, read ONLY to let an arbitrated idle yield to a
      *  background job in this DISPLAY projection. SeatActivityService itself is not changed: the
@@ -1218,7 +951,7 @@ export function attachTerminalActivityAndWork(
   },
 ): NodeInventoryEntry[] {
   const seatActivity = deps.seatActivity ?? null;
-  const assignedByDest = readAssignedWorkBySession(deps.db);
+  const assignedByDest = deps.assignedWork();
   return entries.map((entry) => {
     const sessionMissing = identityVerdictConfirmsSessionMissing(entry.identityVerdict);
     let terminalActive: boolean | null | undefined = sessionMissing ? false : undefined;
@@ -1300,13 +1033,6 @@ export function attachTerminalActivityAndWork(
  * when both forms are identical (managed seats whose
  * canonicalSessionName already equals the derived canonical form).
  */
-export interface AssignedWorkCounts {
-  assignedWorkCount: number;
-  pendingWorkCount: number;
-  inProgressWorkCount: number;
-  blockedWorkCount: number;
-}
-
 export function countAssignedWorkForEntry(
   entry: NodeInventoryEntry,
   assignedByDest: Map<string, AssignedWorkCounts>,
@@ -1343,35 +1069,6 @@ export function deriveCanonicalFromEntry(entry: NodeInventoryEntry): SessionName
   const pod = entry.logicalId.slice(0, dotIdx);
   const member = entry.logicalId.slice(dotIdx + 1);
   return deriveCanonicalSessionName(pod, member, entry.rigName);
-}
-
-export function readAssignedWorkBySession(db: Database.Database): Map<string, AssignedWorkCounts> {
-  const rows = db.prepare(`
-    SELECT destination_session,
-      COUNT(*) as assigned_count,
-      SUM(CASE WHEN state = 'pending' THEN 1 ELSE 0 END) as pending_count,
-      SUM(CASE WHEN state = 'in-progress' THEN 1 ELSE 0 END) as in_progress_count,
-      SUM(CASE WHEN state = 'blocked' THEN 1 ELSE 0 END) as blocked_count
-    FROM queue_items
-    WHERE state IN ('pending', 'in-progress', 'blocked')
-    GROUP BY destination_session
-  `).all() as Array<{
-    destination_session: string;
-    assigned_count: number;
-    pending_count: number;
-    in_progress_count: number;
-    blocked_count: number;
-  }>;
-  const out = new Map<string, AssignedWorkCounts>();
-  for (const r of rows) {
-    out.set(r.destination_session, {
-      assignedWorkCount: r.assigned_count,
-      pendingWorkCount: r.pending_count,
-      inProgressWorkCount: r.in_progress_count,
-      blockedWorkCount: r.blocked_count,
-    });
-  }
-  return out;
 }
 
 export async function attachAgentActivity(
@@ -1719,4 +1416,40 @@ export function identityVerdictDownranksRunning(
   verdict: SeatIdentityVerdictKind | null | undefined,
 ): boolean {
   return verdict === "mismatch" || verdict === "pane_missing";
+}
+
+/** The seat inventory read model, in the domain's words (workspaces-pocg.9 U12d-3a). Each call is one consistent read. */
+export interface SeatInventory {
+  /** Every seat of the rig, in creation order, with its derived lifecycle, restore outcome and held reason. */
+  ofRig(rigId: RigId): NodeInventoryEntry[];
+  /** The same for a selected set of rigs, by rig id; an empty set reads nothing. */
+  ofRigs(rigIds: ReadonlySet<string>): Map<string, NodeInventoryEntry[]>;
+  /** The same for every rig, by rig id. */
+  ofAllRigs(): Map<string, NodeInventoryEntry[]>;
+  /** One seat in full (binding, startup files, recent events, peers, edges), or null when the rig has no such seat. */
+  detail(rigId: RigId, logicalId: LogicalId, opts?: Parameters<typeof detailOf>[3]): NodeDetailEntry | null;
+  /** `ofRig` with each seat's context usage (and, given a transcript store, its ingest health) attached. */
+  ofRigWithContext(rigId: RigId, contextUsageStore: ContextUsageStore, transcriptStore?: Pick<TranscriptStore, "getIngestHealth">): NodeInventoryEntry[];
+  /** `detail` with the seat's context usage attached. */
+  detailWithContext(rigId: RigId, logicalId: LogicalId, contextUsageStore: ContextUsageStore, opts?: Parameters<typeof detailOf>[3]): NodeDetailEntry | null;
+  /** How much open work is assigned to each destination session, by session name. */
+  assignedWorkBySession(): Map<string, AssignedWorkCounts>;
+}
+
+export class SeatInventoryService implements SeatInventory {
+  constructor(private readonly deps: SeatInventoryDeps) {}
+
+  ofRig(rigId: RigId): NodeInventoryEntry[] { return inventoryOfRig(this.deps, rigId); }
+  ofRigs(rigIds: ReadonlySet<string>): Map<string, NodeInventoryEntry[]> { return inventoryOfRigs(this.deps, rigIds); }
+  ofAllRigs(): Map<string, NodeInventoryEntry[]> { return inventoryOfAllRigs(this.deps); }
+  detail(rigId: RigId, logicalId: LogicalId, opts?: Parameters<typeof detailOf>[3]): NodeDetailEntry | null {
+    return this.deps.facts.inSnapshot(() => detailOf(this.deps, rigId, logicalId, opts));
+  }
+  ofRigWithContext(rigId: RigId, contextUsageStore: ContextUsageStore, transcriptStore?: Pick<TranscriptStore, "getIngestHealth">): NodeInventoryEntry[] {
+    return this.deps.facts.inSnapshot(() => inventoryOfRigWithContext(this.deps, rigId, contextUsageStore, transcriptStore));
+  }
+  detailWithContext(rigId: RigId, logicalId: LogicalId, contextUsageStore: ContextUsageStore, opts?: Parameters<typeof detailOf>[3]): NodeDetailEntry | null {
+    return this.deps.facts.inSnapshot(() => detailOfWithContext(this.deps, rigId, logicalId, contextUsageStore, opts));
+  }
+  assignedWorkBySession(): Map<string, AssignedWorkCounts> { return this.deps.facts.assignedWorkBySession(); }
 }

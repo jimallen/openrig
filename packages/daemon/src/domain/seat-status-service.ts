@@ -1,7 +1,7 @@
 import type { RigEventLog } from "./rig-event-log.js";
 import type { RigRepository } from "./rig-repository.js";
 import { rigAdviceHandle, seatRefRigs } from "./rig-ref.js";
-import { deriveCanonicalFromEntry, getNodeInventory } from "./node-inventory.js";
+import { deriveCanonicalFromEntry, type SeatInventory } from "./node-inventory.js";
 import { parseSessionName } from "./session-name.js";
 import type { NodeInventoryEntry, SeatIdentityVerdict } from "./types.js";
 import { NativePermissionStore, type StoredNativePermissionSelection, type ResolvedSeatPermission } from "./native-permission-store.js";
@@ -58,10 +58,12 @@ interface SeatMatch {
 
 export class SeatStatusService {
   private rigRepo: RigRepository;
+  private readonly inventory: SeatInventory;
   private eventLog: RigEventLog;
 
-  constructor(deps: { rigRepo: RigRepository; eventLog: RigEventLog }) {
+  constructor(deps: { rigRepo: RigRepository; eventLog: RigEventLog; inventory: SeatInventory }) {
     this.rigRepo = deps.rigRepo;
+    this.inventory = deps.inventory;
     this.eventLog = deps.eventLog;
     if (!deps.eventLog.sharesConnectionWith(deps.rigRepo.db)) throw new Error("SeatStatusService: the event log must write through the same database connection as the rig repository's");
   }
@@ -127,7 +129,7 @@ export class SeatStatusService {
   }
 
   private entriesForRig(rigId: RigId): NodeInventoryEntry[] {
-    return getNodeInventory(this.rigRepo.db, rigId);
+    return this.inventory.ofRig(rigId);
   }
 
   private projectStatus(seatRef: string, entry: NodeInventoryEntry): SeatStatus {

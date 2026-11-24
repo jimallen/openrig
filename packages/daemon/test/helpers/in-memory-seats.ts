@@ -26,6 +26,18 @@ export class InMemorySeats implements SeatReader, SeatWriter {
     this.identities.set(seatKey(id), identity);
   }
 
+  identityOfAllRigs(): ReadonlyMap<RigId, ReadonlyMap<LogicalId, SeatIdentity>> {
+    const out = new Map<RigId, Map<LogicalId, SeatIdentity>>();
+    for (const h of this.seats.values()) {
+      const found = this.identities.get(seatKey(h.seat.id));
+      if (!found) continue;
+      let seats = out.get(h.seat.id.rig);
+      if (!seats) { seats = new Map(); out.set(h.seat.id.rig, seats); }
+      seats.set(h.seat.id.logicalId, found);
+    }
+    return out;
+  }
+
   identityOfRig(rig: RigId): ReadonlyMap<LogicalId, SeatIdentity> {
     const out = new Map<LogicalId, SeatIdentity>();
     for (const h of this.seats.values()) {

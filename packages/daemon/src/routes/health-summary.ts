@@ -11,6 +11,8 @@
 // Environment shows the REAL running daemon version (never the UI bundle
 // version, which would silently drift on a version mismatch).
 
+import { seatInventoryOf } from "./seat-inventory-of.js";
+import type { SeatInventory } from "../domain/node-inventory.js";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "../domain/rig-repository.js";
@@ -23,6 +25,7 @@ import { getDaemonVersion } from "../domain/daemon-version.js";
 export interface HealthSummaryRoutesDeps {
   db: Database.Database;
   rigRepo: RigRepository;
+  inventory: SeatInventory;
 }
 
 export function healthSummaryRoutes(): Hono {
@@ -31,7 +34,7 @@ export function healthSummaryRoutes(): Hono {
   function getDeps(c: { get: (key: string) => unknown }): HealthSummaryRoutesDeps | null {
     const rigRepo = c.get("rigRepo" as never) as RigRepository | undefined;
     if (!rigRepo) return null;
-    return { db: rigRepo.db, rigRepo };
+    return { db: rigRepo.db, rigRepo, inventory: seatInventoryOf(c) };
   }
 
   app.get("/nodes", (c) => {

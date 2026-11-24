@@ -15,4 +15,6 @@ export interface SeatReader {
   currentOccupant(id: SeatId): SeatSession | null;
   /** The identity observation of every seat of the rig that has one, by logical id (a seat never observed is absent). One read, no per-seat query. */
   identityOfRig(rig: RigId): ReadonlyMap<LogicalId, SeatIdentity>;
+  /** `identityOfRig` for every rig at once (one read), by rig id; a rig whose seats have no observation is absent (U12d-3a: the fleet inventory). */
+  identityOfAllRigs(): ReadonlyMap<RigId, ReadonlyMap<LogicalId, SeatIdentity>>;
 }

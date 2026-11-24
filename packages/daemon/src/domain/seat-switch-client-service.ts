@@ -1,4 +1,5 @@
 import type { RigEventLog } from "./rig-event-log.js";
+import type { SeatInventory } from "./node-inventory.js";
 import { setOff } from "./active-occupant.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { PaneObservation, SessionControl, SessionLifecycle, TerminalClient, TerminalWindow } from "./seat-terminal.js";
@@ -82,12 +83,14 @@ export type SeatSwitchClientTerminal = Pick<SessionLifecycle, "hasSession"> & Pi
 
 export class SeatSwitchClientService {
   private rigRepo: RigRepository;
+  private readonly inventory: SeatInventory;
   private tmuxAdapter: SeatSwitchClientTerminal;
   private host: Pick<HostEnvironment, "hostKind">;
   private eventLog: RigEventLog;
 
-  constructor(deps: { rigRepo: RigRepository; eventLog: RigEventLog; tmuxAdapter: SeatSwitchClientTerminal; host: Pick<HostEnvironment, "hostKind"> }) {
+  constructor(deps: { rigRepo: RigRepository; eventLog: RigEventLog; inventory: SeatInventory; tmuxAdapter: SeatSwitchClientTerminal; host: Pick<HostEnvironment, "hostKind"> }) {
     this.rigRepo = deps.rigRepo;
+    this.inventory = deps.inventory;
     this.eventLog = deps.eventLog;
     this.tmuxAdapter = deps.tmuxAdapter;
     this.host = deps.host;
@@ -109,7 +112,7 @@ export class SeatSwitchClientService {
 
   async switchClient(req: SeatSwitchClientRequest): Promise<SeatSwitchClientResult> {
     // 1. Resolve seat -> canonical session, READ-ONLY (no binding mutation).
-    const statusService = new SeatStatusService({ rigRepo: this.rigRepo, eventLog: this.eventLog });
+    const statusService = new SeatStatusService({ rigRepo: this.rigRepo, eventLog: this.eventLog, inventory: this.inventory });
     const status = statusService.getStatus(req.seatRef);
     if (!status.ok) {
       // Propagate the read-only resolution errors verbatim (seat_ref_required /

@@ -1,4 +1,5 @@
 import { inventoryCaptureOptions, type ShadowCapture } from "../domain/shadow-capture.js";
+import { seatInventoryOf } from "./seat-inventory-of.js";
 import type { SnapshotCapture } from "../domain/snapshot-capture.js";
 import { captureCurrentStateForSeat } from "../domain/rehydrate-eligibility.js";
 import { Hono } from "hono";
@@ -16,10 +17,6 @@ import type { SeatStructuralActivityService } from "../domain/seat-structural-ac
 import {
   attachAgentActivity,
   attachTerminalActivityAndWork,
-  getNodeInventory,
-  getNodeDetail,
-  getNodeInventoryWithContext,
-  getNodeDetailWithContext,
 } from "../domain/node-inventory.js";
 import type { ContextUsageStore } from "../domain/context-usage-store.js";
 import type { RigLifecycleService } from "../domain/rig-lifecycle-service.js";
@@ -128,8 +125,8 @@ nodesRoutes.get("/", observeInventoryHandler, async (c) => {
   const contextUsageStore = c.get("contextUsageStore" as never) as ContextUsageStore | undefined;
   const transcriptStore = c.get("transcriptStore" as never) as TranscriptStore | undefined;
   const inventory = contextUsageStore
-    ? getNodeInventoryWithContext(deps.rigRepo.db, rigId, contextUsageStore, transcriptStore)
-    : getNodeInventory(deps.rigRepo.db, rigId);
+    ? seatInventoryOf(c).ofRigWithContext(rigId, contextUsageStore, transcriptStore)
+    : seatInventoryOf(c).ofRig(rigId);
   // Slice 15 — enrich with the two new orthogonal primitives. Order is
   // independent (each enrichment reads its own source), so the chain
   // composes cleanly with attachAgentActivity. The non-inference
@@ -164,7 +161,7 @@ nodesRoutes.get("/", observeInventoryHandler, async (c) => {
     captureFallback: full,
   });
   const withTerminalAndWork = attachTerminalActivityAndWork(withActivity, {
-    db: deps.rigRepo.db,
+    assignedWork: () => seatInventoryOf(c).assignedWorkBySession(),
     seatActivity: deps.seatActivityService,
     structuralActivity: deps.seatStructuralActivityService,
   });
@@ -187,14 +184,14 @@ nodesRoutes.get("/:logicalId", async (c) => {
   if (!rig) return c.json({ error: `Rig "${rigId}" not found. List rigs with: rig ps` }, 404);
   const contextUsageStore = c.get("contextUsageStore" as never) as ContextUsageStore | undefined;
   const detail = contextUsageStore
-    ? getNodeDetailWithContext(deps.rigRepo.db, rigId, logicalId, contextUsageStore)
-    : getNodeDetail(deps.rigRepo.db, rigId, logicalId);
+    ? seatInventoryOf(c).detailWithContext(rigId, logicalId, contextUsageStore)
+    : seatInventoryOf(c).detail(rigId, logicalId);
   if (!detail) return c.json({ error: `Node "${logicalId}" not found in rig "${rigId}". Check node IDs with: rig ps --nodes` }, 404);
   // Node DETAIL is a single node — the per-node tmux capture is cheap here, so
   // detail always runs the full fallback (freshest needs_input for the one seat).
   const [detailWithActivity] = await attachAgentActivity([detail], { ...inventoryCaptureOptions(deps.rigRepo.db, deps.shadowCapture), tmuxAdapter: deps.tmuxAdapter, host: createNodeHostEnvironment(() => deps.tmuxAdapter.hostKind), activityStore: deps.agentActivityStore, seatActivity: deps.seatActivityService, backgroundJobActivity: deps.seatStructuralActivityService, seatTerminalStatus: deps.seatTerminalStatus, codexOpenCalls: deps.codexOpenCalls, captureFallback: true });
   const [detailWithTerminalAndWork] = attachTerminalActivityAndWork(detailWithActivity ? [detailWithActivity] : [detail], {
-    db: deps.rigRepo.db,
+    assignedWork: () => seatInventoryOf(c).assignedWorkBySession(),
     seatActivity: deps.seatActivityService,
   });
   Object.assign(detail, {

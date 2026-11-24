@@ -11,7 +11,7 @@ import {
   AGENT_ACTIVITY_FRESHNESS_MS,
   type AgentActivityStore,
 } from "../agent-activity-store.js";
-import { getNodeInventory } from "../node-inventory.js";
+import type { SeatInventory } from "../node-inventory.js";
 import { readCodexAuthMetadata, type CodexAuthMetadata } from "./codex-auth-reader.js";
 import { collectFourBlockReadModel, type ProviderSeat } from "./provider-collect.js";
 import { configuredSeatAccounts } from "./provider-seat-accounts.js";
@@ -33,6 +33,8 @@ import type { NodeId } from "../node-id.js";
 
 export interface ProviderServiceImplDeps {
   db: Database.Database;
+  /** The seat inventory (U12d-3a): the seats of every rig with their derived state. */
+  inventory: SeatInventory;
   /** The host, for the home a seat's accounts are read under when the environment names none. */
   host: Pick<HostEnvironment, "homeDir">;
   /** The rig universe (rigRepo.listRigs()) — each rig's node-inventory contributes seats. */
@@ -162,7 +164,7 @@ export class ProviderServiceImpl implements ProviderService {
   private listSeats(): ProviderSeat[] {
     const seats: ProviderSeat[] = [];
     for (const rig of this.deps.listRigs()) {
-      for (const entry of getNodeInventory(this.deps.db, rig.id)) {
+      for (const entry of this.deps.inventory.ofRig(rig.id)) {
         if (!entry.canonicalSessionName) continue;
         seats.push({
           seatSession: entry.canonicalSessionName,

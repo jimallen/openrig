@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { getNodeInventory } from "./node-inventory.js";
+import type { SeatInventory } from "./node-inventory.js";
 import { identityVerdictConfirmsSessionMissing } from "./types.js";
 import { rigAdviceHandle, type RigRefLookup } from "./rig-ref.js";
 import { setOff, shellPath, shellWord } from "./active-occupant.js";
@@ -154,7 +154,7 @@ export function goneGenerationRefusal(
  *  window is exactly a lifecycle lease, so a held node keeps counting here.
  *  No verdict, `tmux_unavailable`, a verdict about another pane or an earlier
  *  occupant, or any other reason: the row still counts. Never writes. */
-export function makeRunningSessionCounter(db: Database.Database, lifecycleHeld?: LifecycleHeld): (rigId: RigId) => number {
+export function makeRunningSessionCounter(db: Database.Database, inventory: SeatInventory, lifecycleHeld?: LifecycleHeld): (rigId: RigId) => number {
   return (rigId: RigId): number => {
     const rows = db.prepare(
       `SELECT s.id AS id, s.node_id AS nodeId,
@@ -162,7 +162,7 @@ export function makeRunningSessionCounter(db: Database.Database, lifecycleHeld?:
          FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ? AND s.status = 'running'`,
     ).all(rigId) as Array<{ id: string; nodeId: NodeId; newestId: string }>;
     if (rows.length === 0) return 0;
-    const gone = new Set(getNodeInventory(db, rigId)
+    const gone = new Set(inventory.ofRig(rigId)
       .filter((entry) => identityVerdictConfirmsSessionMissing(entry.identityVerdict) && !lifecycleHeld?.(entry.nodeId))
       .map((entry) => entry.nodeId));
     return rows.filter((row) => !(gone.has(row.nodeId) && row.id === row.newestId)).length;
@@ -210,11 +210,12 @@ export type StoppedGenerationsVerdict =
  */
 export async function confirmStoppedGenerations(
   db: Database.Database,
+  inventory: SeatInventory,
   unarchivedRigIds: RigId[],
   probe: (sessionName: string) => Promise<{ state: string; cause?: string }>,
   lifecycleHeld?: LifecycleHeld,
 ): Promise<StoppedGenerationsVerdict> {
-  const running = makeRunningSessionCounter(db, lifecycleHeld);
+  const running = makeRunningSessionCounter(db, inventory, lifecycleHeld);
   for (const rigId of unarchivedRigIds) {
     if (running(rigId) > 0) return { ok: false, rigId, reason: "it has a running session" };
     const names = (db.prepare(`

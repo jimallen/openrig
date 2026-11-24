@@ -12,6 +12,7 @@ import {
 import { describePdaHolder, type RigRepository } from "./rig-repository.js";
 import type { PdaBinding } from "./runner-vocabulary.js";
 import { checkRunningNameGuard, confirmStoppedGenerations, goneGenerationRefusal, lifecycleHeldOf, makeRunningSessionCounter, setOff } from "./running-name-guard.js";
+import type { SeatInventory } from "./node-inventory.js";
 import { shellWord } from "./active-occupant.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
@@ -29,6 +30,8 @@ const LAUNCH_DEPENDENCY_KINDS = new Set(["delegates_to", "spawned_by"]);
 
 interface RigInstantiatorDeps {
   db: Database.Database;
+  /** The seat inventory (U12d-3a): the running-name guard reads which seats are confirmed gone. */
+  inventory: SeatInventory;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   eventBus: EventBus;
@@ -39,6 +42,7 @@ interface RigInstantiatorDeps {
 
 export class RigInstantiator {
   readonly db: Database.Database;
+  private inventory: SeatInventory;
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
   private eventBus: EventBus;
@@ -64,6 +68,7 @@ export class RigInstantiator {
     }
 
     this.db = deps.db;
+    this.inventory = deps.inventory;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
     this.eventBus = deps.eventBus;
@@ -86,7 +91,7 @@ export class RigInstantiator {
     // name-exists check downstream still owns the all-stopped case on this path).
     const nameGuard = checkRunningNameGuard({
       findRigsByName: (n) => this.rigRepo.findRigsByName(n),
-      countRunningSessions: makeRunningSessionCounter(this.db, lifecycleHeldOf(this.tmuxAdapter)),
+      countRunningSessions: makeRunningSessionCounter(this.db, this.inventory, lifecycleHeldOf(this.tmuxAdapter)),
     }, spec.name);
     if (!nameGuard.ok) return nameGuard;
 
@@ -360,6 +365,8 @@ function defaultCultureStartupFile(): ResolvedStartupFile {
 
 interface PodInstantiatorDeps {
   db: Database.Database;
+  /** The seat inventory (U12d-3a): the running-name guard reads which seats are confirmed gone. */
+  inventory: SeatInventory;
   /** The host, for the home a seat's authored `~` cwd means. */
   host: Pick<HostEnvironment, "homeDir">;
   /** The environment the agent-starter registry root is read from; the composition root passes the process environment. */
@@ -723,7 +730,7 @@ export class PodRigInstantiator {
     if (!opts?.targetRigId) {
       const nameGuard = checkRunningNameGuard({
         findRigsByName: (n) => this.deps.rigRepo.findRigsByName(n),
-        countRunningSessions: makeRunningSessionCounter(this.db, lifecycleHeldOf(this.deps.tmuxAdapter)),
+        countRunningSessions: makeRunningSessionCounter(this.db, this.deps.inventory, lifecycleHeldOf(this.deps.tmuxAdapter)),
       }, rigSpec.name);
       if (!nameGuard.ok) return nameGuard;
     }
@@ -1421,7 +1428,7 @@ export class PodRigInstantiator {
     // all-stopped generations pass through (name reuse unchanged).
     const nameGuard = checkRunningNameGuard({
       findRigsByName: (n) => this.deps.rigRepo.findRigsByName(n),
-      countRunningSessions: makeRunningSessionCounter(this.db, lifecycleHeldOf(this.deps.tmuxAdapter)),
+      countRunningSessions: makeRunningSessionCounter(this.db, this.deps.inventory, lifecycleHeldOf(this.deps.tmuxAdapter)),
     }, rigSpec.name);
     if (!nameGuard.ok) return nameGuard;
 
@@ -1471,7 +1478,7 @@ export class PodRigInstantiator {
       if (refusal) return { ok: false, code: "generation_unconfirmed", message: refusal.message };
     }
     if (priorGenerations.length > 0) {
-      const stopped = await confirmStoppedGenerations(this.db, priorGenerations, tmuxProbe!, lifecycleHeldOf(this.deps.tmuxAdapter));
+      const stopped = await confirmStoppedGenerations(this.db, this.deps.inventory, priorGenerations, tmuxProbe!, lifecycleHeldOf(this.deps.tmuxAdapter));
       if (!stopped.ok) {
         return {
           ok: false,
@@ -1509,7 +1516,7 @@ export class PodRigInstantiator {
           const current = this.deps.rigRepo.findUnarchivedRigsByName(rigSpec.name).map((rig) => rig.id).sort();
           if (current.join(",") !== [...priorGenerations].sort().join(",")) throw new GenerationChanged(rigSpec.name);
           for (const id of archivedGenerations) {
-            if (makeRunningSessionCounter(this.db, lifecycleHeldOf(this.deps.tmuxAdapter))(id) > 0 || !this.deps.rigRepo.archiveRig(id)) throw new GenerationChanged(rigSpec.name);
+            if (makeRunningSessionCounter(this.db, this.deps.inventory, lifecycleHeldOf(this.deps.tmuxAdapter))(id) > 0 || !this.deps.rigRepo.archiveRig(id)) throw new GenerationChanged(rigSpec.name);
           }
         }
         const created = this.deps.rigRepo.createRig(rigSpec.name, opts?.installRoot);

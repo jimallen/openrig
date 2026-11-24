@@ -1,5 +1,6 @@
 import type { PathJudgeIo } from "../domain/codex-mcp-servers.js";
 import fs from "node:fs";
+import { seatInventoryOf } from "./seat-inventory-of.js";
 import { deployedAgentsReleaseRoot } from "../adapters/agents-release-root.js";
 import os from "node:os";
 import nodePath from "node:path";
@@ -1151,7 +1152,7 @@ bundleRoutes.post("/install", async (c) => {
   // The check fails CLOSED on extraction failure (handled above) and
   // fail-OPEN on missing rig name in the bundle (no rig name to compare).
   if (!force && installMeta && rigRepo) {
-    const context = bundleInstallContext(rigRepo.db, installMeta.rigName ?? "", {
+    const context = bundleInstallContext(rigRepo.db, seatInventoryOf(c), installMeta.rigName ?? "", {
       name: String(installMeta.bundleManifest.name ?? installMeta.rigName ?? ""),
       version: typeof installMeta.bundleManifest.version === "string" ? installMeta.bundleManifest.version : null,
       source: bundlePath,

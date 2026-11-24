@@ -21,10 +21,22 @@ import type { SeatReader } from "../domain/seat/seat-reader.js";
 interface NodeRow { id: NodeId; logical_id: string; runtime: string | null }
 interface SessionRow { id: string; session_name: string; status: string; startup_status: string; intentionally_stopped: number }
 interface IdentityRow {
+  rig_id?: string;
   logical_id: string; verdict: string; evidence_source: string | null; reason: string | null; registered_pane: string | null;
   observed_pid: number | null; observed_command: string | null; matched_layer: number | null; session_name: string | null; observed_at: string;
 }
 interface BindingRow { tmux_session: string | null; tmux_window: string | null; tmux_pane: string | null }
+
+function identityOf(row: IdentityRow): SeatIdentity {
+  return {
+    verdict: row.verdict as SeatIdentity["verdict"],
+    evidenceSource: row.evidence_source as SeatIdentity["evidenceSource"],
+    reason: row.reason as SeatIdentity["reason"],
+    evidence: { registeredPane: row.registered_pane, observedPid: row.observed_pid, observedCommand: row.observed_command, matchedLayer: row.matched_layer },
+    sessionName: row.session_name,
+    observedAt: row.observed_at,
+  };
+}
 
 /** The node row of a seat position, or null. The adapters' own lookup; the id it returns never leaves them. */
 export function nodeOfSeat(db: Database.Database, id: SeatId): NodeId | null {
@@ -91,15 +103,26 @@ export class SqliteSeatReader implements SeatReader {
     } catch {
       return out;
     }
+    for (const row of rows) out.set(logicalId(row.logical_id), identityOf(row));
+    return out;
+  }
+
+  /** The same read for every rig in one query (the fleet inventory), grouped by rig. */
+  identityOfAllRigs(): ReadonlyMap<RigId, ReadonlyMap<LogicalId, SeatIdentity>> {
+    const out = new Map<RigId, Map<LogicalId, SeatIdentity>>();
+    let rows: IdentityRow[];
+    try {
+      rows = this.db.prepare(
+        "SELECT n.rig_id AS rig_id, n.logical_id AS logical_id, v.verdict, v.evidence_source, v.reason, v.registered_pane, v.observed_pid, v.observed_command, v.matched_layer, v.session_name, v.observed_at FROM seat_identity_verdicts v JOIN nodes n ON n.id = v.node_id",
+      ).all() as IdentityRow[];
+    } catch {
+      return out;
+    }
     for (const row of rows) {
-      out.set(logicalId(row.logical_id), {
-        verdict: row.verdict as SeatIdentity["verdict"],
-        evidenceSource: row.evidence_source as SeatIdentity["evidenceSource"],
-        reason: row.reason as SeatIdentity["reason"],
-        evidence: { registeredPane: row.registered_pane, observedPid: row.observed_pid, observedCommand: row.observed_command, matchedLayer: row.matched_layer },
-        sessionName: row.session_name,
-        observedAt: row.observed_at,
-      });
+      const rig = rigId(row.rig_id!);
+      let seats = out.get(rig);
+      if (!seats) { seats = new Map(); out.set(rig, seats); }
+      seats.set(logicalId(row.logical_id), identityOf(row));
     }
     return out;
   }

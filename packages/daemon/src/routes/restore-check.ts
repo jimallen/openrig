@@ -18,7 +18,8 @@ import { classifyRunningSessions } from "../domain/restore-running-sessions.js";
 import { SessionRegistry } from "../domain/session-registry.js";
 import type { RuntimeAdapter } from "../domain/runtime-adapter.js";
 import { relayEventNames } from "../domain/claude-activity-hooks.js";
-import { getNodeInventory } from "../domain/node-inventory.js";
+import { seatInventoryOf } from "./seat-inventory-of.js";
+import type { SeatInventory } from "../domain/node-inventory.js";
 import { resolveLegacyTopologyRigsRoot } from "../domain/user-settings/settings-store.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import { createNodeHostEnvironment } from "../adapters/node-host-environment.js";
@@ -191,6 +192,7 @@ export function restoreParityDeps(rigRepo: RigRepository, runtimeAdapters: Recor
  */
 export function createRestoreCheckService(
   rigRepo: RigRepository,
+  inventory: SeatInventory,
   snapshotRepo: SnapshotRepository,
   eventLog: RigEventLog,
   tmuxAdapter?: TmuxAdapter,
@@ -240,9 +242,9 @@ export function createRestoreCheckService(
       const rigs = rigRepo.listRigs();
       return rigs.map((r) => ({ rigId: r.id, name: r.name }));
     },
-    getNodeInventory: (rigId: RigId) => {
+    seatsOfRig: (rigId: RigId) => {
       const nodeIdByLogicalId = getNodeIdMap(rigRepo.db, rigId);
-      return getNodeInventory(rigRepo.db, rigId).map((entry) => ({
+      return inventory.ofRig(rigId).map((entry) => ({
         ...entry,
         nodeId: nodeIdByLogicalId.get(entry.logicalId) ?? null,
       })) as NodeInventoryEntry[];
@@ -334,7 +336,7 @@ restoreCheckRoutes.get("/", async (c) => {
   }
 
   try {
-    const service = createRestoreCheckService(deps.rigRepo, deps.snapshotRepo, deps.eventLog, c.get("tmuxAdapter" as never) as TmuxAdapter | undefined, {
+    const service = createRestoreCheckService(deps.rigRepo, seatInventoryOf(c), deps.snapshotRepo, deps.eventLog, c.get("tmuxAdapter" as never) as TmuxAdapter | undefined, {
       runtimeAdapters: (c.get("runtimeAdapters" as never) as Record<string, RuntimeAdapter> | undefined) ?? {},
       specReader: (c.get("podInstantiator" as never) as SeatStartupSpecReader | undefined) ?? null,
       listProcesses: c.get("listProcesses" as never) as NativeProcessLister | undefined,

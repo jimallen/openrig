@@ -1,4 +1,5 @@
 import { captureSkippingUnreadable } from "../domain/snapshot-capture.js";
+import { seatInventoryOf } from "./seat-inventory-of.js";
 import { leaseJudgeOf } from "./restore-lease-judge.js";
 import nodePath from "node:path";
 import { Hono } from "hono";
@@ -88,6 +89,7 @@ function getDeps(c: { get: (key: string) => unknown }) {
   return {
     bootstrapOrchestrator: c.get("bootstrapOrchestrator" as never) as BootstrapOrchestrator,
     bootstrapRepo: c.get("bootstrapRepo" as never) as BootstrapRepository,
+    seatInventory: seatInventoryOf(c),
     eventBus: c.get("eventBus" as never) as EventBus,
     upRouter: c.get("upRouter" as never) as UpCommandRouter,
     rigRepo: c.get("rigRepo" as never) as RigRepository,
@@ -215,8 +217,7 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
   }
 
   // Compute attach command from first running node (same logic as /api/rigs/:id/up)
-  const { getNodeInventory } = await import("../domain/node-inventory.js");
-  const inventory = getNodeInventory(deps.rigRepo.db, rigId);
+  const inventory = deps.seatInventory.ofRig(rigId);
   const firstRunning = inventory.find((n) => n.canonicalSessionName && n.sessionStatus === "running");
   const attachCommand = firstRunning?.tmuxAttachCommand ?? inventory.find((n) => n.canonicalSessionName)?.tmuxAttachCommand ?? null;
 
@@ -461,8 +462,7 @@ upRoutes.post("/", async (c) => {
         // Compute attach command from first running node
         let attachCommand: string | null = null;
         if (result.rigId) {
-          const { getNodeInventory } = await import("../domain/node-inventory.js");
-          const inventory = getNodeInventory(bootstrapRepo.db, result.rigId);
+                  const inventory = seatInventoryOf(c).ofRig(result.rigId);
           const firstRunning = inventory.find((n) => n.canonicalSessionName && n.sessionStatus === "running");
           attachCommand = firstRunning?.tmuxAttachCommand ?? inventory.find((n) => n.canonicalSessionName)?.tmuxAttachCommand ?? null;
         }
@@ -477,8 +477,7 @@ upRoutes.post("/", async (c) => {
         // Compute attach command from first running node
         let attachCommand: string | null = null;
         if (result.rigId) {
-          const { getNodeInventory } = await import("../domain/node-inventory.js");
-          const inventory = getNodeInventory(bootstrapRepo.db, result.rigId);
+                  const inventory = seatInventoryOf(c).ofRig(result.rigId);
           const firstRunning = inventory.find((n) => n.canonicalSessionName && n.sessionStatus === "running");
           attachCommand = firstRunning?.tmuxAttachCommand ?? inventory.find((n) => n.canonicalSessionName)?.tmuxAttachCommand ?? null;
         }
@@ -493,8 +492,7 @@ upRoutes.post("/", async (c) => {
         // The advice names how each seat is reached on ITS host (`hc attach` for an hc terminal), not always tmux.
         const attachBySession = new Map<string, string | null>();
         if (result.rigId) {
-          const { getNodeInventory } = await import("../domain/node-inventory.js");
-          for (const n of getNodeInventory(bootstrapRepo.db, result.rigId)) {
+                  for (const n of seatInventoryOf(c).ofRig(result.rigId)) {
             if (n.canonicalSessionName) attachBySession.set(n.canonicalSessionName, n.tmuxAttachCommand);
           }
         }
