@@ -14,8 +14,8 @@
 import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
 import type { LogicalId } from "./logical-id.js";
-import type { StatusTransitionResult } from "./session-registry.js";
-import type { Binding, BindingFields } from "./types.js";
+import type { LatestLiveSession, LatestNodeSession, StatusTransitionResult } from "./session-registry.js";
+import type { Binding, BindingFields, Session } from "./types.js";
 
 /** The seat that owns a tmux session name, with the rig it sits in. A rig name is not unique, so "the same rig" is decided on `rig_id`. */
 export interface SessionOwner {
@@ -50,6 +50,28 @@ export interface SessionRecords {
   /** Bind the seat: a new row when it has none, else a partial update where each field left out keeps the row's value. The write is its own atomic step
    *  (a savepoint under a caller's transaction, so a caller's rollback undoes it). Returns the row as written. */
   bind(seat: NodeId, fields: BindingFields): Binding;
+  /** Every session row of the rig, oldest first (by creation time), whatever its status. */
+  sessionsOfRig(rig: RigId): Session[];
+  /** The seat's NEWEST session row (by id alone), whatever its status; null for a seat that never ran. */
+  latestSessionOf(seat: NodeId): LatestNodeSession | null;
+  /** Per seat of the rig, its newest session row (by creation time, then id) when that row is live (running, idle or unknown). */
+  latestLiveSessionsOfRig(rig: RigId): LatestLiveSession[];
+  /** The live rows that are NOT their seat's newest row: an older occupant that outlived a newer row. Oldest first. */
+  olderLiveSessionsOfRig(rig: RigId): LatestLiveSession[];
+  /** The live rows that have a LATER live row on the same seat: a seat's older duplicate occupants. A seat's only live row is never in it. Oldest first. */
+  supersededLiveSessionsOfRig(rig: RigId): LatestLiveSession[];
+  /** Per seat of the rig, the tmux names of its live adopted (`claimed`) rows, whichever row is newest. */
+  claimedLiveSessionNamesOfRig(rig: RigId): Map<string, Set<string>>;
+  /** The runtime of the seat a session name belongs to: the running row of that name, else the newest one. Null when no row names it. */
+  runtimeOfSessionName(sessionName: string): string | null;
+  /** Has the seat ever had a session row, whatever its status? */
+  hasSessionHistory(seat: NodeId): boolean;
+  /** Whether the seat's newest session row (by id) was intentionally stopped. An unreadable answer is false. */
+  latestSessionWasIntentionallyStopped(seat: NodeId): boolean;
+  /** The Code Mode the seat's newest session of this name runs in (false: none recorded). */
+  launchedCodeModeOf(seat: NodeId, sessionName: string): boolean;
+  /** The Claude home the seat's newest session of this name was launched with (null: none recorded). */
+  launchedClaudeHomeOf(seat: NodeId, sessionName: string): string | null;
   /** TRANSITIONAL: whether `handle` is the connection this port reads and writes on. Deleted at U12d with its census. */
   sharesConnectionWith(handle: object): boolean;
 }
@@ -71,5 +93,16 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   clearBinding: () => { throw new SessionRecordsUnavailableError("clearBinding"); },
   bindingOf: () => { throw new SessionRecordsUnavailableError("bindingOf"); },
   bind: () => { throw new SessionRecordsUnavailableError("bind"); },
+  sessionsOfRig: () => { throw new SessionRecordsUnavailableError("sessionsOfRig"); },
+  latestSessionOf: () => { throw new SessionRecordsUnavailableError("latestSessionOf"); },
+  latestLiveSessionsOfRig: () => { throw new SessionRecordsUnavailableError("latestLiveSessionsOfRig"); },
+  olderLiveSessionsOfRig: () => { throw new SessionRecordsUnavailableError("olderLiveSessionsOfRig"); },
+  supersededLiveSessionsOfRig: () => { throw new SessionRecordsUnavailableError("supersededLiveSessionsOfRig"); },
+  claimedLiveSessionNamesOfRig: () => { throw new SessionRecordsUnavailableError("claimedLiveSessionNamesOfRig"); },
+  runtimeOfSessionName: () => { throw new SessionRecordsUnavailableError("runtimeOfSessionName"); },
+  hasSessionHistory: () => { throw new SessionRecordsUnavailableError("hasSessionHistory"); },
+  latestSessionWasIntentionallyStopped: () => { throw new SessionRecordsUnavailableError("latestSessionWasIntentionallyStopped"); },
+  launchedCodeModeOf: () => { throw new SessionRecordsUnavailableError("launchedCodeModeOf"); },
+  launchedClaudeHomeOf: () => { throw new SessionRecordsUnavailableError("launchedClaudeHomeOf"); },
   sharesConnectionWith: () => true,
 };
