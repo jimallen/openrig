@@ -132,6 +132,8 @@ export interface SeatIdentityReconcilerDeps {
   /** Which terminal host the daemon runs on: an hc host with no sessions listed is not read as every seat gone. */
   host: Pick<HostEnvironment, "hostKind">;
   now?: () => Date;
+  /** Where a poll that failed is reported (default: console.error). The timer never lets a failed poll become an unhandled rejection. */
+  log?: (message: string) => void;
   listProcesses?: NativeProcessLister;
   /** OF-235: true while the delivery guard's lifecycle lease holds this seat (`SeatDeliveryGuard.lifecycleHeld`). Absent: no seat is ever excused. */
   lifecycleHeld?: (nodeId: NodeId) => boolean;
@@ -159,6 +161,7 @@ export class SeatIdentityReconciler {
   private readonly tmux: SeatIdentityReconcilerDeps["tmux"];
   private readonly host: Pick<HostEnvironment, "hostKind">;
   private readonly now: () => Date;
+  private readonly log: (message: string) => void;
   private readonly seatWriter: SeatWriter;
   private readonly listProcesses: NativeProcessLister;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -181,6 +184,7 @@ export class SeatIdentityReconciler {
     this.tmux = deps.tmux;
     this.host = deps.host;
     this.now = deps.now ?? (() => new Date());
+    this.log = deps.log ?? ((message: string) => console.error(message));
     this.seatWriter = deps.seatWriter;
     this.listProcesses = deps.listProcesses ?? UNAVAILABLE_NATIVE_LISTER;
     this.lifecycleHeld = deps.lifecycleHeld;
@@ -516,7 +520,11 @@ export class SeatIdentityReconciler {
   start(intervalMs: number = DEFAULT_IDENTITY_POLL_INTERVAL_MS): void {
     if (this.timer) return;
     this.timer = setInterval(() => {
-      void this.reconcileAll();
+      // reconcileAll throws on a fault (a prune that cannot land is never a silent skip); the timer is the edge that must survive it, since an
+      // unhandled rejection exits the daemon (workspaces-pocg.10.5.1, verify-screen N1).
+      this.reconcileAll().catch((error: unknown) => {
+        this.log(`seat identity reconcile failed: ${error instanceof Error ? error.message : String(error)}`);
+      });
     }, intervalMs);
     if (this.timer && typeof this.timer === "object" && "unref" in this.timer) {
       (this.timer as NodeJS.Timeout).unref();

@@ -74,6 +74,30 @@ describe("SeatIdentityReconciler writes through the SeatWriter port", () => {
     expect(f.kept[0]).toEqual([seatId(rigId("RIG-A"), logicalId("dev.impl")), seatId(rigId("RIG-B"), logicalId("dev.impl"))]);
   });
 
+  it("the timer survives a reconcileAll that rejects: the fault is logged, never an unhandled rejection (verify-screen N1)", async () => {
+    vi.useFakeTimers();
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const f = fixture();
+      const logged: string[] = [];
+      const failing = { ...f.writer, keepIdentityVerdictsOnly: () => { throw new Error("database is locked"); } };
+      const rec = new SeatIdentityReconciler({ seatWriter: failing, host: fixedHostEnvironment(), db: f.db, tmux: { listSessions: vi.fn(() => Promise.reject(new Error("no server running"))), getPanePid: vi.fn(() => Promise.resolve(null)), getPaneCommand: vi.fn(() => Promise.resolve(null)) }, now: NOW, log: (m) => { logged.push(m); } });
+      await expect(rec.reconcileAll()).rejects.toThrow("database is locked"); // the method itself still throws
+      rec.start(50);
+      await vi.advanceTimersByTimeAsync(120);
+      rec.stop();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(logged.length).toBeGreaterThanOrEqual(1);
+      expect(logged[0]).toContain("database is locked");
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+      vi.useRealTimers();
+    }
+  });
+
   it("with no running seat it still prunes (an empty live set drops every stored observation) and records nothing", async () => {
     const f = fixture();
     f.db.prepare("UPDATE sessions SET status = 'exited'").run();
