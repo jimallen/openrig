@@ -1127,7 +1127,6 @@ profiles:
     expect(result.ok).toBe(true);
     if (result.ok) {
       // Verify via node-inventory projection
-      const { getNodeInventory } = await import("../src/domain/node-inventory.js");
       const inventory = inventoryOver(db).ofRig(result.result.rigId);
       expect(inventory).toHaveLength(1);
       expect(inventory[0]!.nodeKind).toBe("infrastructure");

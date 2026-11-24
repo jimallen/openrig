@@ -476,7 +476,9 @@ export function createTestApp(
 
   const hostEnvironment = fixedHostEnvironment();
   const resolveHomeDirByPid = homeResolverOf(processTable);
+  const seatInventory = inventoryOver(db);
   const testAppDeps = {
+    seatInventory,
     hostEnvironment,
     sessionRecords,
     listProcesses, resolveHomeDirByPid,
@@ -536,7 +538,8 @@ export function createTestApp(
     bootstrapOrchestrator, bootstrapRepo,
     discoveryRepo, sessionReconciler, rigExpansionService,
     rigLifecycleService,
-    psProjectionService: new PsProjectionService({ db, inventory: inventoryOver(db) }),
+    seatInventory,
+    psProjectionService: new PsProjectionService({ db, inventory: seatInventory }),
     upRouter,
     teardownOrchestrator: new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, sessionRecords, tmuxAdapter: tmux, snapshotCapture, eventBus, simulatorLifecycle: opts?.simulatorLifecycle }),
     podInstantiator, podBundleSourceResolver, db, tmuxAdapter: tmux,
