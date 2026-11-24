@@ -24,8 +24,6 @@ const ROUTE_DB_READS: Record<string, Pin> = {
   "routes/bundles.ts": { member: 1, ctxGet: 0, typed: 0, owner: "pocg.9 U3 (bundleInstallContext)" },
   "routes/compaction.ts": { member: 0, ctxGet: 1, typed: 1, owner: "workspaces-pocg.9.5 (R3)" },
   "routes/health-summary.ts": { member: 2, ctxGet: 0, typed: 1, owner: "pocg.9 U6 (computeContextHealthSummary)" },
-  "routes/mission-control.ts": { member: 0, ctxGet: 1, typed: 4, owner: "workspaces-pocg.9.5 (R3: tableExists and audit reads over U2's ports)" },
-  "routes/queue.ts": { member: 0, ctxGet: 1, typed: 1, owner: "workspaces-pocg.9.5 (R3: the /whoami role read)" },
   "routes/restore-check.ts": { member: 15, ctxGet: 0, typed: 3, owner: "workspaces-pocg.9.6 (R4: move the service to the domain, then ports), U10, U12b" },
   "routes/rigs.ts": { member: 27, ctxGet: 0, typed: 1, owner: "pocg.9 U12d (inventory), U10 (restore readers), U12a (rig-ref)" },
   "routes/seat.ts": { member: 3, ctxGet: 0, typed: 0, owner: "U13a (message family), U12d (seat services), workspaces-pocg.9.5 (resume-token read)" },

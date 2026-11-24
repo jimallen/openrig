@@ -337,6 +337,10 @@ export interface AppDeps {
   /** Operator Surface Reconciliation v0 — steering composer (item 1). */
   steeringComposer?: import("./domain/steering/steering-composer.js").SteeringComposer;
   missionControlAuditBrowse?: import("./domain/mission-control/audit-browse.js").MissionControlAuditBrowse;
+  /** workspaces-pocg.9.5: the sessions the destination picker offers. Absent: GET /api/mission-control/destinations answers an empty list. */
+  missionControlDestinations?: import("./domain/mission-control/destinations.js").MissionControlDestinationSources;
+  /** workspaces-pocg.9.5: what a node's last startup saved, for the whoami role orientation. Absent: the role is "unknown", never "no-record". */
+  savedStartupContexts?: import("./domain/saved-startup-contexts.js").SavedStartupContexts;
   missionControlNotificationDispatcher?: import("./domain/mission-control/notification-dispatcher.js").MissionControlNotificationDispatcher;
   /**
    * PL-005 Phase B: bearer token (or null for loopback-only mode).
@@ -676,6 +680,8 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("progressIndexer" as never, deps.progressIndexer);
     c.set("steeringComposer" as never, deps.steeringComposer);
     c.set("missionControlAuditBrowse" as never, deps.missionControlAuditBrowse);
+    c.set("missionControlDestinations" as never, deps.missionControlDestinations);
+    c.set("savedStartupContexts" as never, deps.savedStartupContexts);
     c.set("missionControlNotificationDispatcher" as never, deps.missionControlNotificationDispatcher);
     c.set("specReviewService" as never, deps.specReviewService);
     c.set("specLibraryService" as never, deps.specLibraryService);

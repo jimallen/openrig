@@ -41,11 +41,11 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import type Database from "better-sqlite3";
 import { parseFrontmatter } from "./slices/slice-indexer.js";
 import { reanchorBuiltinStartupFile } from "./builtin-startup-files.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { NodeId } from "./node-id.js";
+import type { SavedStartupContexts } from "./saved-startup-contexts.js";
 
 export interface RoleOrientation {
   state: "unknown" | "no-record" | "not-declared" | "missing" | "present";
@@ -63,14 +63,13 @@ export interface RoleOrientation {
 }
 
 /** Read the caller's explicit role bindings, not startup content or a guessed basename. */
-export function deriveRole(db: Database.Database | undefined, nodeId: NodeId | null): RoleOrientation {
+export function deriveRole(contexts: SavedStartupContexts | undefined, nodeId: NodeId | null): RoleOrientation {
   const unknown = (reason: string): RoleOrientation => ({ state: "unknown", reason, files: [] });
-  if (!db || !nodeId) return unknown("calling node unavailable");
+  if (!contexts || !nodeId) return unknown("calling node unavailable");
   try {
-    const row = db.prepare("SELECT resolved_files_json, created_at FROM node_startup_context WHERE node_id = ?")
-      .get(nodeId) as { resolved_files_json: string; created_at: string } | undefined;
-    if (!row) return { state: "no-record", files: [] };
-    const entries: unknown = JSON.parse(row.resolved_files_json);
+    const saved = contexts.resolvedFilesOf(nodeId);
+    if (!saved) return { state: "no-record", files: [] };
+    const entries: unknown = saved.entries;
     if (!Array.isArray(entries) || entries.some(entry => !entry || typeof entry !== "object"
       || Array.isArray(entry) || (entry.orientation !== undefined && entry.orientation !== "role"))) {
       return unknown("malformed startup record");
@@ -94,7 +93,7 @@ export function deriveRole(db: Database.Database | undefined, nodeId: NodeId | n
     return {
       state: files.some(file => file.state === "unknown") ? "unknown"
         : files.some(file => file.state === "missing") ? "missing" : files.length ? "present" : "not-declared",
-      recordedAt: row.created_at,
+      recordedAt: saved.recordedAt,
       note: "Timestamp is the startup-context record write/attempt, not verified successful launch or current-byte equivalence to the spec.",
       files,
     };

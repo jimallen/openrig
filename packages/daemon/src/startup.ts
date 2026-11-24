@@ -238,6 +238,8 @@ import { SqliteRigModeBindingStore } from "./adapters/sqlite-rig-mode-binding-st
 import { SqliteMissionControlActionStore } from "./adapters/sqlite-mission-control-action-store.js";
 import { SqliteMissionControlWriteStore } from "./adapters/sqlite-mission-control-write-store.js";
 import { SqliteMissionControlAuditSearch } from "./adapters/sqlite-mission-control-audit-search.js";
+import { SqliteMissionControlDestinations } from "./adapters/sqlite-mission-control-destinations.js";
+import { SqliteSavedStartupContexts } from "./adapters/sqlite-saved-startup-contexts.js";
 import { OperatingPostureService, configuredCatalogPath } from "./domain/rig-mode/operating-posture.js";
 import { MissionControlActionLog } from "./domain/mission-control/mission-control-action-log.js";
 import { MissionControlWriteContract } from "./domain/mission-control/mission-control-write-contract.js";
@@ -2176,6 +2178,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // notification dispatcher + bearer-token plumbing.
     const mcAuditBrowse = new MissionControlAuditBrowse(new SqliteMissionControlAuditSearch(db));
     deps.missionControlAuditBrowse = mcAuditBrowse;
+    deps.missionControlDestinations = new SqliteMissionControlDestinations(db);
+    deps.savedStartupContexts = new SqliteSavedStartupContexts(db);
 
     // Bearer token from createDaemon options is propagated to the
     // routes constructor via deps so the auth middleware is mounted

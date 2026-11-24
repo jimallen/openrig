@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
+import { SqliteMissionControlDestinations } from "../src/adapters/sqlite-mission-control-destinations.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { coreSchema } from "../src/db/migrations/001_core_schema.js";
@@ -81,7 +82,7 @@ function buildApp(opts: {
   const app = new Hono();
   app.use("*", async (c, next) => {
     c.set("eventBus" as never, opts.bus);
-    c.set("db" as never, db);
+    c.set("missionControlDestinations" as never, new SqliteMissionControlDestinations(db));
     c.set("missionControlReadLayer" as never, readLayer);
     c.set("missionControlWriteContract" as never, writeContract);
     c.set("missionControlActionLog" as never, actionLog);

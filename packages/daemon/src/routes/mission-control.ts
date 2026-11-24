@@ -1,6 +1,5 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import type Database from "better-sqlite3";
 import type { EventBus } from "../domain/event-bus.js";
 import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
 import { LOCAL_HOST_ID, getSelfHostId } from "../domain/hosts/fanout-contract.js";
@@ -34,8 +33,7 @@ import {
 import type { MissionControlNotificationDispatcher } from "../domain/mission-control/notification-dispatcher.js";
 import { resolveActorWithDeferral, resolveRecordedProvenance } from "./require-sender-identity.js";
 import type { QitemId } from "../domain/qitem-id.js";
-import type { LogicalId } from "../domain/logical-id.js";
-import type { SessionName } from "../domain/session-name.js";
+import { listDestinations, type MissionControlDestinationSources } from "../domain/mission-control/destinations.js";
 
 /**
  * Mission Control HTTP routes (PL-005 Phase A). Backs the integrated
@@ -61,16 +59,6 @@ export interface MissionControlRoutesOpts {
    * check guarantees this).
    */
   bearerToken?: string | null;
-}
-
-export interface MissionControlDestination {
-  sessionName: string;
-  label: string;
-  source: "topology" | "queue";
-  rigName?: string | null;
-  logicalId?: LogicalId | null;
-  runtime?: string | null;
-  status?: string | null;
 }
 
 export function missionControlRoutes(opts?: MissionControlRoutesOpts): Hono {
@@ -106,125 +94,8 @@ export function missionControlRoutes(opts?: MissionControlRoutesOpts): Hono {
   function getEventBus(c: { get: (key: string) => unknown }): EventBus {
     return c.get("eventBus" as never) as EventBus;
   }
-  function getDb(c: { get: (key: string) => unknown }): Database.Database | undefined {
-    return c.get("db" as never) as Database.Database | undefined;
-  }
-
-  function tableExists(db: Database.Database, tableName: string): boolean {
-    const row = db
-      .prepare("SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = ?")
-      .get(tableName) as { present: number } | undefined;
-    return Boolean(row);
-  }
-
-  function listDestinations(
-    db: Database.Database,
-    operatorSeatFallback?: string | null,
-  ): MissionControlDestination[] {
-    const destinations = new Map<string, MissionControlDestination>();
-    const addDestination = (candidate: MissionControlDestination) => {
-      const sessionName = candidate.sessionName.trim();
-      if (!sessionName) return;
-      const existing = destinations.get(sessionName);
-      if (!existing || candidate.source === "topology") {
-        destinations.set(sessionName, { ...candidate, sessionName });
-      }
-    };
-
-    if (tableExists(db, "sessions") && tableExists(db, "nodes") && tableExists(db, "rigs")) {
-      const rows = db
-        .prepare(
-          `
-            SELECT
-              s.session_name,
-              s.status,
-              n.logical_id,
-              n.runtime,
-              r.name AS rig_name
-            FROM sessions s
-            JOIN nodes n ON n.id = s.node_id
-            JOIN rigs r ON r.id = n.rig_id
-            WHERE s.session_name IS NOT NULL AND TRIM(s.session_name) != ''
-            ORDER BY r.name COLLATE NOCASE, n.logical_id COLLATE NOCASE, s.session_name COLLATE NOCASE
-          `,
-        )
-        .all() as Array<{
-          session_name: SessionName;
-          status: string | null;
-          logical_id: LogicalId | null;
-          runtime: string | null;
-          rig_name: string | null;
-        }>;
-
-      for (const row of rows) {
-        const topologyLabel =
-          row.logical_id && row.rig_name ? `${row.logical_id}@${row.rig_name}` : null;
-        addDestination({
-          sessionName: row.session_name,
-          label:
-            topologyLabel && topologyLabel !== row.session_name
-              ? `${topologyLabel} - ${row.session_name}`
-              : row.session_name,
-          source: "topology",
-          rigName: row.rig_name,
-          logicalId: row.logical_id,
-          runtime: row.runtime,
-          status: row.status,
-        });
-      }
-    }
-
-    if (tableExists(db, "queue_items")) {
-      const rows = db
-        .prepare(
-          `
-            SELECT DISTINCT TRIM(session_name) AS session_name
-            FROM (
-              SELECT source_session AS session_name FROM queue_items
-              UNION
-              SELECT destination_session AS session_name FROM queue_items
-              UNION
-              SELECT handed_off_to AS session_name FROM queue_items
-              UNION
-              SELECT handed_off_from AS session_name FROM queue_items
-            )
-            WHERE session_name IS NOT NULL AND TRIM(session_name) != ''
-            ORDER BY session_name COLLATE NOCASE
-          `,
-        )
-        .all() as Array<{ session_name: SessionName }>;
-
-      for (const row of rows) {
-        addDestination({
-          sessionName: row.session_name,
-          label: row.session_name,
-          source: "queue",
-        });
-      }
-    }
-
-    // V0.3.1 slice 05 — belt-and-suspenders for kernel-down state: if
-    // the configured operator seat isn't in the topology + queue
-    // history yet (fresh install, kernel hasn't booted, or kernel
-    // crashed), still include it so the picker can route to the
-    // seat the rest of the daemon's mission-control read layer will
-    // resolve. Source label intentionally stays "queue" so the picker
-    // sort order keeps live topology entries on top.
-    if (operatorSeatFallback) {
-      const trimmed = operatorSeatFallback.trim();
-      if (trimmed && !destinations.has(trimmed)) {
-        destinations.set(trimmed, {
-          sessionName: trimmed,
-          label: trimmed,
-          source: "queue",
-        });
-      }
-    }
-
-    return [...destinations.values()].sort((a, b) => {
-      if (a.source !== b.source) return a.source === "topology" ? -1 : 1;
-      return a.label.localeCompare(b.label);
-    });
+  function getDestinationSources(c: { get: (key: string) => unknown }): MissionControlDestinationSources | undefined {
+    return c.get("missionControlDestinations" as never) as MissionControlDestinationSources | undefined;
   }
 
   function errorResponse(
@@ -278,10 +149,10 @@ export function missionControlRoutes(opts?: MissionControlRoutesOpts): Hono {
   // always offers the configured operator seat even when the kernel
   // hasn't booted yet.
   app.get("/destinations", (c) => {
-    const db = getDb(c);
-    if (!db) return c.json({ destinations: [] });
+    const sources = getDestinationSources(c);
+    if (!sources) return c.json({ destinations: [] });
     const operatorSeat = getReadLayer(c).getDefaultOperatorSession();
-    return c.json({ destinations: listDestinations(db, operatorSeat) });
+    return c.json({ destinations: listDestinations(sources.read(), operatorSeat) });
   });
 
   // SSE for mission_control.* events. MUST precede /views/:view-name

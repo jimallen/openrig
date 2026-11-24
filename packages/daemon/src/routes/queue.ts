@@ -24,7 +24,7 @@ import { nodeRemoteDaemonClient } from "../adapters/remote-daemon-http.js";
 import type { SettingsStore } from "../domain/user-settings/settings-store.js";
 import { deriveCurrentWork, deriveRole, deriveWorkCandidates, type RoleOrientation } from "../domain/current-work.js";
 import type { WhoamiService } from "../domain/whoami-service.js";
-import type Database from "better-sqlite3";
+import type { SavedStartupContexts } from "../domain/saved-startup-contexts.js";
 import type { HumanQuestion } from "../domain/human-questions.js";
 import { queryLimit } from "./query-limit.js";
 import { UnreadableRowError } from "../domain/unreadable-row.js";
@@ -900,7 +900,7 @@ export function queueRoutes(): Hono {
     try {
       const identity = (c.get("whoamiService" as never) as WhoamiService | undefined)
         ?.resolve({ sessionName: transportSenderSession(c) ?? session, compact: true });
-      role = deriveRole(c.get("db" as never) as Database.Database | undefined, identity?.identity.nodeId ?? null);
+      role = deriveRole(c.get("savedStartupContexts" as never) as SavedStartupContexts | undefined, identity?.identity.nodeId ?? null);
     } catch { /* Ambiguous/unavailable identity is not an absent role declaration. */ }
     // OPR.0.7.0.12: labelled work candidates for the refocus packet, only on request, so the
     // default answer is unchanged. In-progress rows are the candidate evidence, so they come

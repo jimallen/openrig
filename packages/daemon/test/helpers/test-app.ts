@@ -142,6 +142,8 @@ import { PodBundleSourceResolver } from "../../src/domain/bundle-source-resolver
 import { AgentActivityStore } from "../../src/domain/agent-activity-store.js";
 import { SeatAttentionReconciler } from "../../src/domain/seat-attention-reconciler.js";
 import { createApp, createAppWithWebSocket } from "../../src/server.js";
+import { SqliteMissionControlDestinations } from "../../src/adapters/sqlite-mission-control-destinations.js";
+import { SqliteSavedStartupContexts } from "../../src/adapters/sqlite-saved-startup-contexts.js";
 import fs from "node:fs";
 import { lexicalAgentFs } from "./lexical-agent-fs.js";
 import { openSettingsStore } from "../../src/adapters/node-settings-file.js";
@@ -484,6 +486,8 @@ export function createTestApp(
     contextUsageStore,
     healthProjection,
     whoamiService,
+    missionControlDestinations: new SqliteMissionControlDestinations(db),
+    savedStartupContexts: new SqliteSavedStartupContexts(db),
     agentActivityStore,
     seatAttentionReconciler,
     seatStructuralActivityService: opts?.seatStructuralActivityService,
