@@ -101,7 +101,7 @@ async function runningRig() {
   const sessionRegistry = new SessionRegistry(db);
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const tmux = mockTmux();
-  const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+  const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
   const startupOrchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
   const claude = new ClaudeCodeAdapter({ tmux, fsOps: realFs(home), sleep: async () => {}, sessionIdFactory: () => "sess-add" });
   const readLog: string[] = [];
@@ -144,6 +144,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { testLaunchGenerations } from "./helpers/launch-generations.js";
 
 // OF-15 (reworked). TRUST BOUNDARY: the daemon API caller is trusted -- whoever can call it can already start a
 // seat in any folder -- so there is NO folder allowlist, and these tests PIN that (an outside regular file is

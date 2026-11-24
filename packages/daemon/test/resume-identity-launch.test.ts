@@ -57,7 +57,7 @@ describe("workspaces-sl1: a launch's own conversation id, reported while it laun
       launchHarness: (): Promise<Launched> => { const launch = onLaunch; onLaunch = () => Promise.resolve(LAUNCHED); return launch(); },
       checkReady: () => Promise.resolve({ ready: true }),
     });
-    return new SeatHandoverService({ sessionRecords: new SqliteSessionRecords(db, built.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
+    return new SeatHandoverService({ launchGenerations: built.launchGenerations, sessionRecords: new SqliteSessionRecords(db, built.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       db, inventory: inventoryOver(db), rigRepo: built.rigRepo, sessionRegistry: built.sessionRegistry, discoveryRepo: built.discoveryRepo, eventBus: built.eventBus,
       tmuxAdapter, now: () => new Date("2026-04-24T18:30:00.000Z"), newSuccessorId: () => "01SUCCID0", seatCwdFault: () => null,
       runtimeAdapters: { codex },
@@ -82,7 +82,7 @@ describe("workspaces-sl1: a launch's own conversation id, reported while it laun
   /** The successor's generation: the one the handover reserves for its launch (on the launched process's environment). Read it
    *  once the reservation has happened. */
   function reservation(): () => string {
-    const spy = vi.spyOn(built.sessionRegistry, "reserveOccupantGeneration");
+    const spy = vi.spyOn(built.launchGenerations, "reserve");
     return () => {
       const generation: unknown = spy.mock.results[0]?.value;
       if (typeof generation !== "string") throw new Error("the handover reserved no generation");
@@ -196,7 +196,7 @@ describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launc
       launchHarness: (): Promise<Launched> => { const launch = onLaunch; onLaunch = () => Promise.resolve(LAUNCHED); return launch(); },
       checkReady: () => Promise.resolve({ ready: true }),
     });
-    return new SeatHandoverService({ sessionRecords: new SqliteSessionRecords(db, built.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
+    return new SeatHandoverService({ launchGenerations: built.launchGenerations, sessionRecords: new SqliteSessionRecords(db, built.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       db, inventory: inventoryOver(db), rigRepo: built.rigRepo, sessionRegistry: built.sessionRegistry, discoveryRepo: built.discoveryRepo, eventBus: built.eventBus,
       tmuxAdapter, now: () => new Date("2026-04-24T18:30:00.000Z"), newSuccessorId: () => "01SUCCID0", seatCwdFault: () => null,
       runtimeAdapters: { codex },
@@ -230,11 +230,11 @@ describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launc
    *  Returns what was thrown (if anything), the launch seen in flight, and the node's in-flight launch afterwards. */
   async function failingHandover(inject: () => void, launch?: () => Promise<Launched>) {
     const { node, retiree } = seedSeat();
-    const reserve = vi.spyOn(built.sessionRegistry, "reserveOccupantGeneration");
+    const reserve = vi.spyOn(built.launchGenerations, "reserve");
     let during: string | null = null;
     onLaunch = launch ?? (async () => {
       const generation = reserve.mock.results[0]!.value as string;
-      during = built.sessionRegistry.inFlightLaunch(node.id);
+      during = built.launchGenerations.ledger.inFlight(node.id);
       await hook("handover-own-id", generation);
       return LAUNCHED;
     });
@@ -243,7 +243,7 @@ describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launc
     try { await service().handover({ seatRef: SEAT, reason: "context-wall", source: "fresh" }); }
     catch (error) { thrown = error instanceof Error ? error.message : String(error); }
     const generation: unknown = reserve.mock.results[0]?.value;
-    return { node, retiree, thrown, generation, during, after: built.sessionRegistry.inFlightLaunch(node.id) };
+    return { node, retiree, thrown, generation, during, after: built.launchGenerations.ledger.inFlight(node.id) };
   }
 
   it("the discovery record failing to write after the successor launched", async () => {
@@ -341,7 +341,7 @@ describe("workspaces-sl1: node-launcher holds its launch's id the same way", () 
     db = createFullTestDb();
     const box: { built?: ReturnType<typeof createTestApp>; during?: string | null; nodeId?: string } = {};
     const createSession = vi.fn(async (_name: string, _cwd: string, env: Record<string, string | undefined>) => {
-      box.during = box.built!.sessionRegistry.inFlightLaunch(mintNodeId(env["OPENRIG_NODE_ID"] ?? ""));
+      box.during = box.built!.launchGenerations.ledger.inFlight(mintNodeId(env["OPENRIG_NODE_ID"] ?? ""));
       await box.built!.app.request("/api/activity/hooks", {
         method: "POST",
         headers: { "content-type": "application/json", "x-openrig-activity-token": "tok" },
@@ -358,13 +358,13 @@ describe("workspaces-sl1: node-launcher holds its launch's id the same way", () 
     if (fail === "tmux option defaults") {
       vi.spyOn(tmuxOptionDefaults, "applyToFreshSession").mockImplementation(() => Promise.reject(new Error("synthetic tmux option defaults exception")));
     }
-    const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, box.built.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo: box.built.rigRepo, sessionRegistry: box.built.sessionRegistry,
+    const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, box.built.sessionRegistry), launchGenerations: box.built.launchGenerations, host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo: box.built.rigRepo, sessionRegistry: box.built.sessionRegistry,
       eventBus: box.built.eventBus, tmuxAdapter: tmux, tmuxOptionDefaults });
     const rig = box.built.rigRepo.createRig("nl-rig");
     const node = box.built.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: tmpdir() });
     const old = box.built.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@nl-rig"));
     forceSessionStatus(box.built.sessionRegistry, old.id, "exited");
-    const reserve = vi.spyOn(box.built.sessionRegistry, "reserveOccupantGeneration");
+    const reserve = vi.spyOn(box.built.launchGenerations, "reserve");
     return { built: box.built, launcher, rigId: rig.id, nodeId: node.id, reserve, during: () => box.during };
   }
 
@@ -376,7 +376,7 @@ describe("workspaces-sl1: node-launcher holds its launch's id the same way", () 
       catch (error) { thrown = error instanceof Error ? error.message : String(error); }
       expect(thrown).toBe(`synthetic ${fail} exception`);
       expect(d.during(), "control: the launch was in flight while tmux made the session").toBe(d.reserve.mock.results[0]?.value);
-      expect(d.built.sessionRegistry.inFlightLaunch(d.nodeId)).toBeNull();
+      expect(d.built.launchGenerations.ledger.inFlight(d.nodeId)).toBeNull();
     });
   }
 });

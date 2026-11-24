@@ -682,6 +682,16 @@ export class SqliteSessionRecords implements SessionRecords {
     })();
   }
 
+  /** U12c-4c: the probe SessionRegistry.reserveOccupantGeneration runs before it mints (copied verbatim: the read, its catch answers false). */
+  tenureLedgerAvailable(): boolean {
+    try {
+      this.db.prepare("SELECT 1 FROM occupant_tenures LIMIT 1").get();
+    } catch {
+      return false;
+    }
+    return true;
+  }
+
   // U12c-4b: the hook identity writes, copied verbatim from SessionRegistry (the decision itself is the domain function in resume-identity.ts).
 
   /** workspaces-sl1: does a session row other than `sessionId` hold this id? Needs no fork state (nodes.continuity_outcome). */

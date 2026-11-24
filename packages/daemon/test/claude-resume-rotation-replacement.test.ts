@@ -35,6 +35,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { sessionRecordsContext } from "./helpers/activity-route-context.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { testLaunchGenerations } from "./helpers/launch-generations.js";
 
 // #1077 maintainer review of 6266c2fa (pull/1080#issuecomment-6089024117): a recorded rotation
 // T1 -> T2 vouches only for the process whose first hook qualified it. After the rotation is
@@ -176,7 +177,7 @@ describe("a recorded Claude resume rotation after the qualifying process", () =>
     };
     const adapter = new ClaudeCodeAdapter({ tmux, listProcesses: readiness, sleep: async () => {}, claudeManagedLaunch: managed,
       fsOps: { exists: () => false, readFile: () => "", writeFile: () => {}, mkdirp: () => {}, copyFile: () => {} } });
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
     const restore = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux, claudeResume: new ClaudeResumeAdapter(tmux, { listProcesses, maxWaitMs: 0, sleep: async () => {}, claudeManagedLaunch: managed }),
       codexResume: new CodexResumeAdapter(tmux), listProcesses });

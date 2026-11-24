@@ -1,4 +1,5 @@
 import { CredentialFileRefusedError, type CredentialFileReader } from "./credential-file.js";
+import type { LaunchGenerations } from "./launch-ledger.js";
 import type Database from "better-sqlite3";
 import { claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, seatClaudeConfigDirEnv, type ClaudeHomeReader } from "./claude-config-dir.js";
 import type { RigRepository } from "./rig-repository.js";
@@ -64,6 +65,8 @@ interface NodeLauncherDeps {
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
+  /** U12c-4c: the in-flight launch ledger's service, shared with SeatHandoverService and the hook route (one instance, built in the composition root). */
+  launchGenerations: LaunchGenerations;
   eventBus: EventBus;
   tmuxAdapter: SeatTerminalSurface;
   transcriptStore?: TranscriptStore;
@@ -100,6 +103,7 @@ export class NodeLauncher {
   readonly db: Database.Database;
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
+  private readonly launchGenerations: LaunchGenerations;
   private eventBus: EventBus;
   private tmuxAdapter: SeatTerminalSurface;
   private transcriptStore: TranscriptStore | null;
@@ -139,6 +143,7 @@ export class NodeLauncher {
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
+    this.launchGenerations = deps.launchGenerations;
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
     this.transcriptStore = deps.transcriptStore ?? null;
@@ -219,7 +224,7 @@ export class NodeLauncher {
     // 3. Reserve the source-bound occupant generation before the process starts. Reservation is
     // side-effect-free and fail-open: an unavailable ledger yields null and the launch remains valid.
     // workspaces-sl1: also the node's in-flight launch: a hook naming it before the registration below is held for that registration.
-    const occupantGeneration = this.sessionRegistry.reserveOccupantGeneration(node.id);
+    const occupantGeneration = this.launchGenerations.reserve(node.id);
     try {
 
       // Create tmux session with OpenRig identity env vars. A duplicate is a
@@ -343,7 +348,7 @@ export class NodeLauncher {
           createdSessionId = session.id;
           this.sessionRegistry.transition(session.id, "running");
           // workspaces-sl1: the id this launch's hook reported before the row existed lands on it now.
-          this.sessionRegistry.applyHeldLaunchIdentity(node.id, session.id, occupantGeneration);
+          this.launchGenerations.applyHeld(node.id, session.id, occupantGeneration);
           this.sessionRegistry.updateBinding(node.id, {
             tmuxSession: sessionName,
             ...paneBindingFields(this.host.hostKind(), paneObservation.ok ? paneObservation.pane : null),
@@ -396,7 +401,7 @@ export class NodeLauncher {
     } finally {
       // workspaces-sl1 (verify-qa2, second review, F2): every exit drops the launch, a throw included. After the registration
       // consumed it (applyHeldLaunchIdentity) this is a no-op: abandonLaunch drops only this exact generation while still in flight.
-      this.sessionRegistry.abandonLaunch(node.id, occupantGeneration);
+      this.launchGenerations.abandon(node.id, occupantGeneration);
     }
   }
 }

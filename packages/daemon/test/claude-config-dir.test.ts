@@ -33,6 +33,7 @@ import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { testLaunchGenerations } from "./helpers/launch-generations.js";
 
 /** A test double that implements only what the code under test calls. */
 function partial<T>(implemented: Partial<T>): T { return implemented as T; }
@@ -150,7 +151,7 @@ describe("persistence and the fresh launch env", () => {
       hasSession: async () => false, sendText: async () => ({ ok: true as const }), sendKeys: async () => ({ ok: true as const }),
     });
     const openrigHome = scratch("ccd-openrig-");
-    return new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux, sessionEnv: { OPENRIG_HOME: openrigHome } });
+    return new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), launchGenerations: testLaunchGenerations(db, new SessionRegistry(db)), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux, sessionEnv: { OPENRIG_HOME: openrigHome } });
   }
 
   it("a seat with a home launches with CLAUDE_CONFIG_DIR set to it; a seat without one gets none", async () => {
@@ -178,7 +179,7 @@ describe("persistence and the fresh launch env", () => {
         killSession: async () => ({ ok: true as const }), listPanes: async () => [],
         hasSession: async () => false, sendText: async () => ({ ok: true as const }), sendKeys: async () => ({ ok: true as const }),
       });
-      return new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
+      return new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), launchGenerations: testLaunchGenerations(db, new SessionRegistry(db)), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
         sessionEnv: { OPENRIG_HOME: scratch("ccd-openrig-") }, claudeHomeRead: fsRead });
     }
     function home(settings?: string): string {

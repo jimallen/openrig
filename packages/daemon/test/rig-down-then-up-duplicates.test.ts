@@ -33,6 +33,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { testLaunchGenerations } from "./helpers/launch-generations.js";
 
 const SEAT = "dev.impl";
 const ADOPTED = "dev-adopted@team";
@@ -157,7 +158,7 @@ describe("rig up --existing after rig down, for a seat with more than one live r
     expect(node.error).toContain(`rig seat launch 'dev.impl@team' --fresh --reason "<why>"`);
 
     const eventBus = new EventBus(h.db, new SqliteRigEventLog(h.db));
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, eventBus, tmuxAdapter: h.tmux });
+    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), launchGenerations: testLaunchGenerations(h.db, h.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, eventBus, tmuxAdapter: h.tmux });
     const startupOrchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), outboxPorts: testOutboxPorts(h.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: h.db, sessionRegistry: h.sessionRegistry, eventBus, tmuxAdapter: h.tmux, sleep: async () => undefined });
     const service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), sessionRecords: new SqliteSessionRecords(h.db, h.sessionRegistry),
       db: h.db, inventory: inventoryOver(h.db), rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, eventBus, tmuxAdapter: h.tmux, nodeLauncher, startupOrchestrator,

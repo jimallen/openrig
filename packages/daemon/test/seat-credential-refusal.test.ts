@@ -22,6 +22,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { testLaunchGenerations } from "./helpers/launch-generations.js";
 
 let dir: string;
 beforeEach(() => { dir = fs.realpathSync(fs.mkdtempSync(nodePath.join(os.tmpdir(), "seat-refusal-"))); });
@@ -46,7 +47,7 @@ describe("(a) a refused shared Codex login stops the launch: no session is creat
     const rig = rigRepo.createRig("refusal-rig");
     rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
     const tmux = new CountingTmux();
-    const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(),
+    const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), launchGenerations: testLaunchGenerations(db, new SessionRegistry(db)), host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
       sessionEnv: { OPENRIG_HOME: nodePath.join(dir, "openrig"), CODEX_HOME: codex }, credentialFiles: nodeCredentialFileReader,
     });
@@ -73,7 +74,7 @@ describe("Jim's edge (CoS 17:47Z): the shared CODEX_HOME/auth.json is judged its
     const rig = rigRepo.createRig("refusal-rig");
     rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
     const tmux = new CountingTmux();
-    const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(),
+    const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), launchGenerations: testLaunchGenerations(db, new SessionRegistry(db)), host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
       sessionEnv: { OPENRIG_HOME: openrigHome, CODEX_HOME: codex }, credentialFiles: nodeCredentialFileReader,
     });

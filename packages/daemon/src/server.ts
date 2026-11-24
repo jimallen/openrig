@@ -181,6 +181,8 @@ export interface AppDeps {
   sessionRegistry: SessionRegistry;
   /** The Session aggregate's port (U12c); routes read it from the app context, never from a module. */
   sessionRecords: import("./domain/session-records.js").SessionRecords;
+  /** U12c-4c: the in-flight launch ledger's service; the launch paths and the hook route share this one instance. */
+  launchGenerations: import("./domain/launch-ledger.js").LaunchGenerations;
   /** P7 — daemon lifecycle record store + this boot's epoch (heartbeat + clean-shutdown). */
   daemonLifecycleStore: DaemonLifecycle;
   daemonBootEpoch: BootEpoch;
@@ -631,6 +633,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("authStatusCommand" as never, deps.authStatusCommand);
     c.set("sessionRegistry" as never, deps.sessionRegistry);
     c.set("sessionRecords" as never, deps.sessionRecords);
+    c.set("launchGenerations" as never, deps.launchGenerations);
     c.set("eventBus" as never, deps.eventBus);
     c.set("rigRecords" as never, deps.rigRecords);
     c.set("nodeLauncher" as never, deps.nodeLauncher);

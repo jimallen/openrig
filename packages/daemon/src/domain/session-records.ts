@@ -149,6 +149,8 @@ export interface SessionRecords {
   resumeIdentityFacts(query: ResumeIdentityQuery): ResumeIdentityRecordFacts;
   /** Apply an accepted identity: the write at hook rank and, in the same atomic step, what a Claude hook settles on the row (the launch it consumes, the rotation it proves), as the decision planned it. True when an id was written. */
   applyResumeIdentityWrite(session: string, type: string, token: string, launch: ResumeLaunchPlan | null): boolean;
+  /** Can the occupant-tenure ledger be read at all? False when its table is missing or the read fails (a launch then carries no generation). */
+  tenureLedgerAvailable(): boolean;
   /** TRANSITIONAL: whether `handle` is the connection this port reads and writes on. Deleted at U12d with its census. */
   sharesConnectionWith(handle: object): boolean;
 }
@@ -206,5 +208,6 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   writeResumeToken: () => { throw new SessionRecordsUnavailableError("writeResumeToken"); },
   resumeIdentityFacts: () => { throw new SessionRecordsUnavailableError("resumeIdentityFacts"); },
   applyResumeIdentityWrite: () => { throw new SessionRecordsUnavailableError("applyResumeIdentityWrite"); },
+  tenureLedgerAvailable: () => { throw new SessionRecordsUnavailableError("tenureLedgerAvailable"); },
   sharesConnectionWith: () => true,
 };

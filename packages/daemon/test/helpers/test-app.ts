@@ -169,6 +169,7 @@ import { testOutboxPorts } from "./outbox-ports.js";
 import { NODE_PATH_JUDGE_IO } from "./node-path-judge-io.js";
 import { inventoryOver } from "./seat-inventory.js";
 import { SqliteSeatWriter } from "../../src/adapters/sqlite-seat-writer.js";
+import { testLaunchGenerations } from "./launch-generations.js";
 
 /** Seam B R6: the canonical full-fixture migration list, exported so file-backed
  *  DB-reopen tests migrate IDENTICALLY to createFullTestDb. */
@@ -353,12 +354,13 @@ export function createTestApp(
   const pdaUsage = () => new SqlitePdaUsage(rigRepo.db);
   const sessionRegistry = new SessionRegistry(db);
   const sessionRecords = new SqliteSessionRecords(db, sessionRegistry);
+  const launchGenerations = testLaunchGenerations(db, sessionRegistry);
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const queueRepo = new QueueRepository(db, eventBus, sqliteQueuePorts(db));
   const tmux = opts?.tmux ?? mockTmuxAdapter();
   // Default root: resolves through OPENRIG_HOME to the hermetic per-run test home (test/hermetic-env.setup.ts).
   const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles() });
-  const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
+  const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations, credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
   const snapshotRepo = new SqliteSnapshotRepository(db);
   const checkpointStore = new SqliteCheckpointStore(db);
   const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
@@ -484,6 +486,7 @@ export function createTestApp(
     seatWriter: new SqliteSeatWriter(db, sessionRegistry),
     hostEnvironment,
     sessionRecords,
+    launchGenerations,
     listProcesses, resolveHomeDirByPid,
     generationCensus: new ProcessCensus({ freshnessMs: 0, list: censusListerOf(processTable) }),
     generationThreadIds: new CodexThreadIdResolver({ host: hostEnvironment, resolveHomeDirByPid }),
@@ -534,7 +537,7 @@ export function createTestApp(
   const app = built.app;
   return {
     seatLookup, piUsage, pdaUsage,
-    app, listenerOptions: built.listenerOptions, hostEnvironment, listProcesses, resolveHomeDirByPid, generationCensus: testAppDeps.generationCensus, generationThreadIds: testAppDeps.generationThreadIds, authStatusCommand: nodeAuthStatusCommand, rigRepo, sessionRegistry, sessionRecords, eventBus, nodeLauncher, snapshotRepo,
+    app, listenerOptions: built.listenerOptions, hostEnvironment, listProcesses, resolveHomeDirByPid, generationCensus: testAppDeps.generationCensus, generationThreadIds: testAppDeps.generationThreadIds, authStatusCommand: nodeAuthStatusCommand, rigRepo, sessionRegistry, sessionRecords, launchGenerations, eventBus, nodeLauncher, snapshotRepo,
     snapshotCapture, checkpointStore, restoreOrchestrator,
     rigSpecExporter, rigSpecPreflight, rigInstantiator,
     packageRepo, installRepo, installEngine, installVerifier,

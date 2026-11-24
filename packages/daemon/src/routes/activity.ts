@@ -3,7 +3,8 @@ import { Hono, type Context } from "hono";
 import type { AgentActivityStore } from "../domain/agent-activity-store.js";
 import type { RunnerIdentityRefusal, SessionRegistry } from "../domain/session-registry.js";
 import type { SessionRecords } from "../domain/session-records.js";
-import { attributeResumeIdentity, recordHookResumeIdentity, type LaunchStanding } from "../domain/resume-identity.js";
+import { attributeResumeIdentity, recordHookResumeIdentity } from "../domain/resume-identity.js";
+import type { LaunchGenerations } from "../domain/launch-ledger.js";
 import type { EventBus } from "../domain/event-bus.js";
 import { verifyStartupProof } from "../domain/startup-proof.js";
 import type { ActivityEvidence } from "../domain/activity-taxonomy.js";
@@ -34,11 +35,6 @@ import type { SessionName } from "../domain/session-name.js";
  *  oracle should not consume (unknown = noise, never evidence). needs_input becomes
  *  COUNT+reason on the hooks rung — never an activity value (the taxonomy's binding
  *  exclusion); the turn's working/idle stays whatever other evidence says. */
-/** U12c-4b: the resume-identity decision is a domain function over the Session port; the launch in flight it reads and holds into is the registry's ledger until U12c-4c moves it. */
-function launchStandingOf(registry: SessionRegistry): LaunchStanding {
-  return { inFlight: (seat) => registry.inFlightLaunch(seat), hold: (seat, generation, identity) => registry.holdLaunchIdentity(seat, generation, identity) };
-}
-
 export function evidenceFromHookActivity(input: {
   seatNodeId: NodeId;
   sessionName: SessionName;
@@ -423,7 +419,7 @@ activityRoutes.post("/hooks", async (c) => {
         ? validation.token : null;
       // workspaces-kpp: the registry decides, under the runner policy: the occupant-generation gate first (its refusal wins over
       // any file eligibility), then sl1's fork-only rule, then the write. tokenPersisted reports the stored state.
-      const decision = attributeResumeIdentity(c.get("sessionRecords" as never) as SessionRecords, launchStandingOf(sessionRegistry), {
+      const decision = attributeResumeIdentity(c.get("sessionRecords" as never) as SessionRecords, (c.get("launchGenerations" as never) as LaunchGenerations).ledger, {
         sessionId: resolved.sessionId, nodeId: resolved.nodeId, runtime: "omp", type: "omp_session_file", token: materialized,
         generation: stringOrNull(body.generation),
       });
@@ -453,7 +449,7 @@ activityRoutes.post("/hooks", async (c) => {
       // workspaces-kpp: the registry decides, under the runner policy (generation gate, then sl1's fork-only rule, then the write).
       const validation = validateResumeToken("pi", stringOrNull(body.sessionFile));
       const token = validation.ok ? validation.token : null;
-      const decision = attributeResumeIdentity(c.get("sessionRecords" as never) as SessionRecords, launchStandingOf(sessionRegistry), {
+      const decision = attributeResumeIdentity(c.get("sessionRecords" as never) as SessionRecords, (c.get("launchGenerations" as never) as LaunchGenerations).ledger, {
         sessionId: resolved.sessionId, nodeId: resolved.nodeId, runtime: "pi", type: "pi_session_file", token,
         generation: stringOrNull(body.generation),
       });
@@ -511,7 +507,7 @@ activityRoutes.post("/hooks", async (c) => {
     }
     // workspaces-sl1: the registry decides the write (resume-identity attribution): a superseded generation and a fork claiming an id
     // another row holds are refused there, for every runtime.
-    const persistHook = (type: string, token: string): boolean => recordHookResumeIdentity(c.get("sessionRecords" as never) as SessionRecords, launchStandingOf(sessionRegistry), {
+    const persistHook = (type: string, token: string): boolean => recordHookResumeIdentity(c.get("sessionRecords" as never) as SessionRecords, (c.get("launchGenerations" as never) as LaunchGenerations).ledger, {
       sessionId: resolved.sessionId, nodeId: resolved.nodeId, runtime, type, token, generation,
       ...(runtime === "claude-code" ? { claude: { source, currentGeneration, resumeLaunch, launchedProcess, launchedProcessUnknown } } : {}),
     });

@@ -16,8 +16,8 @@ describe("S20 P5 current-occupant observer contract", () => {
 
     // workspaces-sl1: the reservation is the node's in-flight launch, so it names the node
     expect(registry.match(/reserveOccupantGeneration\(nodeId: NodeId\):/g)).toHaveLength(1);
-    expect(launcher.match(/reserveOccupantGeneration\(node\.id\)/g)).toHaveLength(1);
-    expect(handover.match(/reserveOccupantGeneration\(node\.id\)/g)).toHaveLength(1);
+    expect(launcher.match(/launchGenerations\.reserve\(node\.id\)/g)).toHaveLength(1);
+    expect(handover.match(/launchGenerations\.reserve\(node\.id\)/g)).toHaveLength(1);
     expect(launcher).toMatch(/OPENRIG_OCCUPANT_GENERATION:\s*occupantGeneration/);
     expect(successor).toMatch(/OPENRIG_OCCUPANT_GENERATION:\s*input\.occupantGeneration/);
     expect(relay).toMatch(/const generation = firstString\(env\.OPENRIG_OCCUPANT_GENERATION/);

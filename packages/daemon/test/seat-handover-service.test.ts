@@ -37,6 +37,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { testLaunchGenerations } from "./helpers/launch-generations.js";
 
 describe("SeatHandoverService", () => {
   let db: Database.Database;
@@ -120,7 +121,7 @@ describe("SeatHandoverService", () => {
 
   function newService(adapter: TmuxAdapter = tmux(), occupantInvalidator: OccupantInvalidator = { invalidateRetiringOccupant }, seatCwdFault: () => SeatCwdFault | null = () => null,
     extra: Record<string, unknown> = {}): SeatHandoverService {
-    return new SeatHandoverService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES,
+    return new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES,
       ...extra,
       db, inventory: inventoryOver(db),
       rigRepo,
@@ -875,7 +876,7 @@ describe("SeatHandoverService", () => {
     afterEach(() => { rmSync(claudeHome, { recursive: true, force: true }); });
 
     function claudeService(): SeatHandoverService {
-      return new SeatHandoverService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
+      return new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
         db, inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: tmux(),
         now: () => new Date("2026-04-24T18:30:00.000Z"),
@@ -921,7 +922,7 @@ describe("SeatHandoverService", () => {
     const home = mkdtempSync(`${tmpdir()}/sh-shim-home-`);
     try {
       seedSeat({ runtime: "claude-code", model: "opus" });
-      const service = new SeatHandoverService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
+      const service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
         db, inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: tmux(),
         now: () => new Date("2026-04-24T18:30:00.000Z"),
@@ -1037,7 +1038,7 @@ describe("SeatHandoverService", () => {
     sendText.mockImplementation(async () => { orderedCalls.push("send_text"); return { ok: true }; });
     sendKeys.mockImplementation(async () => { orderedCalls.push("submit"); return { ok: true }; });
     const sleepSpy = async (ms: number) => { sleeps.push(ms); if (orderedCalls[orderedCalls.length - 1] === "send_text") orderedCalls.push(`sleep(${ms})`); };
-    service = new SeatHandoverService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
+    service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       db, inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
       tmuxAdapter: tmux(),
       now: () => new Date("2026-04-24T18:30:00.000Z"),

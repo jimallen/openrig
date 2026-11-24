@@ -37,6 +37,7 @@ import { resolveExternal } from "./domain/gateway/external-admission.js";
 import { loadHumanRegistry } from "./domain/gateway/human-registry.js";
 import { EventBus } from "./domain/event-bus.js";
 import { NodeLauncher } from "./domain/node-launcher.js";
+import { InMemoryLaunchLedger, LaunchGenerations } from "./domain/launch-ledger.js";
 import { seatRestartEnv } from "./domain/seat-restart-env.js";
 import { createNodeHostEnvironment } from "./adapters/node-host-environment.js";
 import { createNodeProcessTable } from "./adapters/node-process-table.js";
@@ -815,7 +816,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // OF-183: only the host's installed daemon may change the shared ~/.codex/config.toml (see codex-config-write-policy.ts).
   const { startupCodexConfigWritePolicy } = await import("./domain/codex-config-write-policy.js");
   const codexConfigWritePolicy = startupCodexConfigWritePolicy(import.meta.dirname, OPENRIG_HOME, hostEnvironment);
-  const nodeLauncher = new NodeLauncher({ seatWriter, workspaceRepository,
+  // U12c-4c: the in-flight launch ledger, built ONCE here and shared by NodeLauncher, SeatHandoverService (through the seat route) and the hook route (workspaces-pocg.9.7).
+  const launchGenerations = new LaunchGenerations({ records: sessionRecords, ledger: new InMemoryLaunchLedger(), ids: { next: () => randomUUID() } });
+  const nodeLauncher = new NodeLauncher({ seatWriter, workspaceRepository, launchGenerations,
     host: hostEnvironment,
     credentialFiles: nodeCredentialFileReader, // workspaces-o9o.151: judges a codex seat's auth.json link
     db,
@@ -1746,6 +1749,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatWriter,
     authStatusCommand,
     sessionRecords,
+    launchGenerations,
     rigRepo,
     sessionRegistry,
     daemonLifecycleStore,

@@ -1,4 +1,5 @@
 import type { CredentialFileReader } from "./credential-file.js";
+import type { LaunchGenerations } from "./launch-ledger.js";
 import type { SeatInventory } from "./node-inventory.js";
 import type Database from "better-sqlite3";
 import { claudeConfigDirLaunchRefusal } from "./claude-config-dir.js";
@@ -181,6 +182,8 @@ interface SeatHandoverServiceDeps {
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
+  /** U12c-4c: the in-flight launch ledger's service, shared with NodeLauncher and the hook route (one instance, built in the composition root). */
+  launchGenerations: LaunchGenerations;
   /** The Session aggregate's port (U12c): who else owns a tmux session name. Absent means unavailable: the first ownership question throws. */
   sessionRecords?: SessionRecords;
   discoveryRepo: DiscoveryRepository;
@@ -286,6 +289,7 @@ export class SeatHandoverService {
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
   private readonly sessionRecords: SessionRecords;
+  private readonly launchGenerations: LaunchGenerations;
   private discoveryRepo: DiscoveryRepository;
   private eventBus: EventBus;
   private tmuxAdapter: SeatHandoverTerminal;
@@ -315,6 +319,7 @@ export class SeatHandoverService {
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
+    this.launchGenerations = deps.launchGenerations;
     this.sessionRecords = deps.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS;
     this.discoveryRepo = deps.discoveryRepo;
     this.eventBus = deps.eventBus;
@@ -535,8 +540,8 @@ export class SeatHandoverService {
     // ledger row; commit consumes it, while every failed pre-commit branch remains unregistered.
     // workspaces-sl1: the reservation is also the node's in-flight launch: a hook naming it is held for the commit, never written to
     // the retiree's row. Every exit below that does not commit drops it.
-    const occupantGeneration = this.sessionRegistry.reserveOccupantGeneration(node.id);
-    const abandonLaunch = () => this.sessionRegistry.abandonLaunch(node.id, occupantGeneration);
+    const occupantGeneration = this.launchGenerations.reserve(node.id);
+    const abandonLaunch = () => this.launchGenerations.abandon(node.id, occupantGeneration);
     try {
       // workspaces-o9o.123, finding 4: a fork continues the forked conversation, so the successor runs in the mode that conversation was
       // launched in (its session row); a fresh or rebuilt successor is a new conversation and takes the seat's declaration.
@@ -1319,7 +1324,7 @@ export class SeatHandoverService {
       // workspaces-sl1: the id the successor's hook reported while it launched (its exact generation, held by the registry, never
       // written to the retiree's row) lands on the successor's row now, through the registry's one decision; after the continuity
       // above, so a fork never takes an id another row holds.
-      this.sessionRegistry.applyHeldLaunchIdentity(input.node.id, newSession.id, input.occupantGeneration);
+      this.launchGenerations.applyHeld(input.node.id, newSession.id, input.occupantGeneration);
 
       // Ghost-stage (e) re-key seam — the rebind is done; now invalidate the RETIRING occupant's
       // seat-name-keyed stores so the successor never inherits a ghost (drained compaction stage, frozen

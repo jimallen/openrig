@@ -1,3 +1,4 @@
+import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
@@ -75,7 +76,7 @@ async function fixture() {
   await guard.lifecycle([nodes.worker!.id], async () => {
     sessionRegistry.clearBinding(nodes.worker!.id);
     guard.rebindLifecycle(nodes.worker!.id);
-    expect(await new NodeLauncher({ host: fixedHostEnvironment(), ...deps, credentialFiles: TMP_CREDENTIAL_FILES }).launchNode(rig.id, mintLogicalId("worker"), {
+    expect(await new NodeLauncher({ host: fixedHostEnvironment(), ...deps, launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES }).launchNode(rig.id, mintLogicalId("worker"), {
       cwd: INERT_DIR, sessionName: mintSessionName("worker@fixture"),
     })).toMatchObject({ ok: true, binding: { tmuxPane: "%0" } });
   });
