@@ -331,14 +331,14 @@ describe("the seat routes read held messages through the outbox in their context
     expect(held.status).toBe(503);expect(await held.json()).toEqual({error:"Outbox unavailable"});
     const retire=await f.post("/api/seat/retire-held-message/worker@test/any-id",{reason:"x"});
     expect(retire.status).toBe(503);expect(await retire.json()).toEqual({error:"Outbox unavailable"});
-    const status=await (await f.app.request("/api/seat/status/worker@test")).json();
+    const status=(await (await f.app.request("/api/seat/status/worker@test")).json()) as {typingGuard:object};
     expect(status.typingGuard).toMatchObject({desired:true,effective:true});expect(status.typingGuard).not.toHaveProperty("heldCount");
   });
   it("with the outbox wired the same three answer from it (control)",async()=>{
     const f=httpFixture(true);
     expect((await f.post("/api/seat/set-typing-guard/worker@test",{enabled:true,reason:"draft"})).status).toBe(200);
     expect((await f.app.request("/api/seat/held-messages/worker@test")).status).toBe(200);
-    expect((await (await f.app.request("/api/seat/status/worker@test")).json()).typingGuard).toMatchObject({heldCount:0});
+    expect(((await (await f.app.request("/api/seat/status/worker@test")).json()) as {typingGuard:object}).typingGuard).toMatchObject({heldCount:0});
   });
 });
 describe("supported route effects and lifecycle preflight",()=>{
