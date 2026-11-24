@@ -45,7 +45,7 @@ const core = await rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: 
 // The production synchronous executor, through the real route.
 const app = new Hono<{ Variables: { hostEnvironment: HostEnvironment } }>();
 app.use("*", async (c, next) => {
-  c.set("podInstantiator" as never, { resolveSkillsRoot: () => undefined, catalogJudge: () => ({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS }) } as never);
+  c.set("podInstantiator" as never, { resolveSkillsRoot: () => undefined, catalogJudge: () => ({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS }) } as never);
   c.set("hostEnvironment", fixedHostEnvironment());
   await next();
 });
@@ -71,7 +71,7 @@ const bootstrap = new BootstrapOrchestrator({ workspaceRepository: createNodeWor
   host: fixedHostEnvironment(),
   db, bootstrapRepo: { db, createRun: () => ({ id: "probe" }), updateRunStatus: () => {} },
   runtimeVerifier: { db }, installExecutor: { db }, packageInstallService: { db }, fsOps,
-  podInstantiator: { deps: { fsOps }, resolveSkillsRoot: () => undefined, catalogJudge: () => ({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS }) },
+  podInstantiator: { deps: { fsOps }, resolveSkillsRoot: () => undefined, catalogJudge: () => ({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS }) },
 } as never);
 const bootstrapApp = new Hono();
 bootstrapApp.use("*", async (c, next) => {
