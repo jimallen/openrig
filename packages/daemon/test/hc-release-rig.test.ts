@@ -28,6 +28,7 @@ import { hostOfAdapter } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 function refuse(): never { throw new Error("hc stand-in: no exec"); }
 
@@ -78,7 +79,7 @@ describe("rig release of a seat that reconcile-session claimed on an hc host (W3
     const rig = rigRepo.createRig("hc-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal", cwd: "/tmp" });
     registry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SESSION, terminalAddress: "t3" });
-    const reconciler = new SessionReconciler({ db, rigRepo, sessionRegistry: registry, eventBus, tmuxAdapter: host, host: hostOfAdapter(host) });
+    const reconciler = new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, registry), db, rigRepo, sessionRegistry: registry, eventBus, tmuxAdapter: host, host: hostOfAdapter(host) });
     const out = await reconciler.reconcileSession({ sessionName: SESSION, rigId: rig.id, logicalId: mintLogicalId("dev.impl") });
     expect(out.ok).toBe(true);
     return { rigId: rig.id, nodeId: node.id };

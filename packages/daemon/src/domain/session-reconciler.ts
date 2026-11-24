@@ -13,7 +13,8 @@ import {
   paneObservationVerdict,
   type PaneBindingObservation,
 } from "./pane-binding-observation.js";
-import { SeatIdentityStore } from "./seat-identity-store.js";
+import { identityOfVerdict, seatId } from "./seat/seat.js";
+import type { SeatWriter } from "./seat/seat-writer.js";
 import { paneBindingFields } from "./binding-pane.js";
 import { probePresence, type SessionPresence } from "./session-liveness.js";
 import type { LogicalId } from "./logical-id.js";
@@ -67,6 +68,9 @@ interface SessionReconcilerDeps {
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   eventBus: EventBus;
+  /** Where a pane that cannot be resolved is recorded as the seat's identity observation (workspaces-pocg.10.5.2). It is called inside the
+   *  reconcile transaction, so it must write on the same connection: the constructor refuses one that does not. */
+  seatWriter: SeatWriter;
   tmuxAdapter?: SessionReconcilerTerminal;
   /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
   host: Pick<HostEnvironment, "hostKind">;
@@ -100,6 +104,7 @@ export class SessionReconciler {
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
   private eventBus: EventBus;
+  private readonly seatWriter: SeatWriter;
   private tmuxAdapter: SessionReconcilerTerminal | null;
   private host: Pick<HostEnvironment, "hostKind">;
   private transcriptStore: TranscriptStore | null;
@@ -113,10 +118,12 @@ export class SessionReconciler {
     if (deps.db !== deps.rigRepo.db) throw new Error("SessionReconciler: rigRepo must share the same db handle");
     if (deps.db !== deps.sessionRegistry.db) throw new Error("SessionReconciler: sessionRegistry must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("SessionReconciler: eventBus must share the same db handle");
+    if (!deps.seatWriter.sharesConnectionWith(deps.db)) throw new Error("SessionReconciler: seatWriter must share the same db handle");
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
     this.eventBus = deps.eventBus;
+    this.seatWriter = deps.seatWriter;
     this.tmuxAdapter = deps.tmuxAdapter ?? null;
     this.host = deps.host;
     this.transcriptStore = deps.transcriptStore ?? null;
@@ -139,25 +146,26 @@ export class SessionReconciler {
   }
 
   private persistPaneBinding(
-    nodeId: NodeId,
+    node: { id: NodeId; rig_id: RigId; logical_id: LogicalId },
+
     sessionName: string,
     observation: PaneBindingObservation,
     sessionId: string,
     tmuxWindow?: string | null,
   ): void {
-    this.sessionRegistry.updateBinding(nodeId, {
+    this.sessionRegistry.updateBinding(node.id, {
       tmuxSession: sessionName,
       ...(tmuxWindow ? { tmuxWindow } : {}),
       // hc registers the terminal's address, never a tmux pane; the attachment type follows the host even when the observation failed.
       ...paneBindingFields(this.tmuxAdapter ? this.host.hostKind() : undefined, observation.ok ? observation.pane : null),
     });
     if (!observation.ok) {
-      new SeatIdentityStore(this.db).upsert(paneObservationVerdict({
-        nodeId,
+      this.seatWriter.recordIdentityVerdict(seatId(node.rig_id, node.logical_id), identityOfVerdict(paneObservationVerdict({
+        nodeId: node.id,
         sessionId,
         sessionName,
         observation,
-      }));
+      })));
     }
   }
 
@@ -412,7 +420,7 @@ export class SessionReconciler {
           this.sessionRegistry.markSuperseded(row.id);
         }
         const session = this.sessionRegistry.registerClaimedSession(nodeRow!.id, sessionName, undefined, undefined, undefined, launchedHome, launchedCodeMode);
-        this.persistPaneBinding(nodeRow!.id, sessionName, paneObservation, session.id);
+        this.persistPaneBinding(nodeRow!, sessionName, paneObservation, session.id);
         sessionId = session.id;
         persistedEvent = this.eventBus.persistWithinTransaction({
           type: "node.reconciled",

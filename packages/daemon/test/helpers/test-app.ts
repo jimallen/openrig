@@ -168,6 +168,7 @@ import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace
 import { testOutboxPorts } from "./outbox-ports.js";
 import { NODE_PATH_JUDGE_IO } from "./node-path-judge-io.js";
 import { inventoryOver } from "./seat-inventory.js";
+import { SqliteSeatWriter } from "../../src/adapters/sqlite-seat-writer.js";
 
 /** Seam B R6: the canonical full-fixture migration list, exported so file-backed
  *  DB-reopen tests migrate IDENTICALLY to createFullTestDb. */
@@ -435,7 +436,7 @@ export function createTestApp(
   });
 
   const discoveryRepo = new SqliteDiscoveryRepository(db);
-  const sessionReconciler = new SessionReconciler({ db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore });
+  const sessionReconciler = new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore });
   const rigExpansionService = new RigExpansionService({ db, rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry });
   const rigLifecycleService = new RigLifecycleService({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRegistry, sessionRecords, discoveryRepo, eventBus, queueRepo, tmuxAdapter: tmux, host: hostOfAdapter(tmux), simulatorLifecycle: opts?.simulatorLifecycle });
   const contextUsageStore = new ContextUsageStore(db, { host: hostOfAdapter(tmux), stateDir: "/tmp/openrig-test" });

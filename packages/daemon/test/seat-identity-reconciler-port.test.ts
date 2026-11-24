@@ -23,6 +23,7 @@ function recordingWriter() {
     recordIdentityVerdict: (id, verdict) => { verdicts.push({ id, verdict }); return DONE; },
     recordIdentityMismatch: unused,
     keepIdentityVerdictsOnly: (live) => { kept.push([...live]); },
+    sharesConnectionWith: () => true,
   };
   return { writer, verdicts, kept };
 }

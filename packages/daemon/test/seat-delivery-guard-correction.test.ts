@@ -17,6 +17,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 // Real services and private SQLite; terminal/file effects are injected, never executed.
 function fixture(hooks: { file?: () => Promise<void>; exec?: (command: string) => Promise<string>; realPanes?: boolean } = {}) {
@@ -40,7 +41,7 @@ function fixture(hooks: { file?: () => Promise<void>; exec?: (command: string) =
   tmux.probeSession = async () => ({ state: "present" });
   const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const deps = { db, tmuxAdapter: tmux, host: fixedHostEnvironment(), rigRepo, sessionRegistry, eventBus };
-  const claim = new SessionReconciler(deps);
+  const claim = new SessionReconciler({ ...deps, seatWriter: new SqliteSeatWriter(db, sessionRegistry) });
   const teardown = new RigTeardownOrchestrator({ ...deps, rigRecords: new SqliteRigRecords(db, rigRepo), snapshotCapture: { db, captureSnapshot: () => ({ id: "private" }) } as never });
   const transport = new SessionTransport({ ...deps, outboxPorts: testOutboxPorts(db), sleep: async () => {} });
   return { ...deps, tmux, guard, commands, claim, teardown, transport, outbox: new OutboxHandler(db) };

@@ -24,6 +24,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 const seat = "writer@test-rig", node = "test-node";
 const input = { sessionName: seat, runtime: "claude-code", usedPercentage: 90 };
@@ -89,7 +90,7 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
     sleep: async ms => { clock += ms; await onSleep?.(); },
     resolveOccupantGeneration: s => primaryMiss ? null : registry.currentOccupantGenerationForSession(s),
   });
-  const claim = new SessionReconciler({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: registry,
+  const claim = new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, registry), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: registry,
     eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux });
   const app = new Hono();
   app.use("*", async (c, next) => {

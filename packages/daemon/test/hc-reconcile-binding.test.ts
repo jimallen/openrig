@@ -19,6 +19,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 function refuse(): never { throw new Error("hc stand-in: no exec"); }
 
@@ -51,7 +52,7 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
   });
   afterEach(() => { db.close(); });
 
-  const reconciler = (host: TmuxAdapter) => new SessionReconciler({ db, rigRepo, sessionRegistry: registry, eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: host, host: hostOfAdapter(host) });
+  const reconciler = (host: TmuxAdapter) => new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, registry), db, rigRepo, sessionRegistry: registry, eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: host, host: hostOfAdapter(host) });
   const row = (nodeId: string) => db.prepare("SELECT attachment_type, tmux_pane, terminal_address FROM bindings WHERE node_id = ?")
     .get(nodeId) as { attachment_type: string; tmux_pane: string | null; terminal_address: string | null };
 
@@ -86,6 +87,21 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
     const out = await reconciler(new HcHostStandIn(() => new Error("core unreachable"))).reconcileSession({ sessionName: SESSION, rigId: mintRigId(rigId), logicalId: mintLogicalId("dev.impl") });
     expect(out.ok).toBe(true);
     expect(row(nodeId)).toEqual({ attachment_type: "hc", tmux_pane: null, terminal_address: null });
+  });
+
+  it("workspaces-pocg.10.5.2: a pane that cannot be resolved is recorded as the seat's identity observation, through the SeatWriter, in the reconcile transaction", async () => {
+    const { rigId, nodeId } = seat();
+    registry.registerSession(mintNodeId(nodeId), mintSessionName(SESSION));
+    const out = await reconciler(new HcHostStandIn(() => new Error("core unreachable"))).reconcileSession({ sessionName: SESSION, rigId: mintRigId(rigId), logicalId: mintLogicalId("dev.impl") });
+    expect(out.ok).toBe(true);
+    expect(db.prepare("SELECT verdict, reason, session_name FROM seat_identity_verdicts WHERE node_id = ?").get(nodeId)).toEqual({ verdict: "tmux_unavailable", reason: "tmux_unavailable", session_name: SESSION });
+  });
+
+  it("workspaces-pocg.10.5.2: a SeatWriter on another connection is refused at construction", () => {
+    const other = createDb();
+    try {
+      expect(() => new SessionReconciler({ seatWriter: new SqliteSeatWriter(other, new SessionRegistry(other)), db, rigRepo, sessionRegistry: registry, eventBus: new EventBus(db, new SqliteRigEventLog(db)), host: hostOfAdapter(new HcHostStandIn(() => [])) })).toThrow(/seatWriter must share the same db handle/);
+    } finally { other.close(); }
   });
 
   it("control: on a tmux host the pane id still goes in tmux_pane", async () => {

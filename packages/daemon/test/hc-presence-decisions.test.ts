@@ -21,6 +21,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 /** The host environment a seat host of that kind answers as (the adapter's own kind is what startup hands the domain). */
 const hostOf = (adapter: TmuxAdapter) => fixedHostEnvironment({ hostKind: adapter.hostKind });
@@ -79,7 +80,7 @@ describe("SessionReconciler.reconcileSession (rig reconcile-session)", () => {
     registry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: "dev-impl@hc-rig", terminalAddress: "t3" });
     return { rigId: rig.id, nodeId: node.id };
   }
-  const reconcile = (host: TmuxAdapter, rigId: string) => new SessionReconciler({ db, rigRepo, sessionRegistry: registry, eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: host, host: hostOf(host) })
+  const reconcile = (host: TmuxAdapter, rigId: string) => new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, registry), db, rigRepo, sessionRegistry: registry, eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: host, host: hostOf(host) })
     .reconcileSession({ sessionName: "dev-impl@hc-rig", rigId: mintRigId(rigId), logicalId: mintLogicalId("dev.impl") });
   const rowCount = (table: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
 
