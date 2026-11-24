@@ -726,7 +726,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("permissionDriftObserver" as never, permissionDriftObserver);
     c.set("contextUsageStore" as never, deps.contextUsageStore);
     c.set("mcpTrust" as never, deps.mcpTrust);
-    c.set("pathJudgeIo" as never, deps.pathJudgeIo);
+    c.set("pathJudgeIo", deps.pathJudgeIo);
     c.set("seatLeases" as never, deps.seatLeases);
     c.set("healthProjection" as never, deps.healthProjection);
     c.set("healthDiagnosis" as never, deps.healthDiagnosis);

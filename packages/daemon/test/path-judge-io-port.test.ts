@@ -1,4 +1,4 @@
-import { accessSync, chmodSync, constants, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, mkdirSync, mkdtempSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
@@ -60,7 +60,6 @@ describe("PathJudgeIo is a port: the domain that judges a path imports no node:f
 
 describe("the node adapter answers the three reads the judgement gained exactly as node:fs does", () => {
   const dir = mkdtempSync(nodePath.join(tmpdir(), "pji-"));
-  afterAll(() => rmSync(dir, { recursive: true, force: true }));
   const io = nodePathJudgeIo(null);
   const exe = nodePath.join(dir, "run.sh");
   const plain = nodePath.join(dir, "plain.txt");
@@ -68,6 +67,8 @@ describe("the node adapter answers the three reads the judgement gained exactly 
   writeFileSync(exe, "#!/bin/sh\n"); chmodSync(exe, 0o755);
   writeFileSync(plain, "hello\u0000bytes"); chmodSync(plain, 0o644);
   mkdirSync(sub);
+  // The test made exactly these three entries, so it removes exactly these three, and the directory: no recursive delete of a computed path.
+  afterAll(() => { unlinkSync(exe); unlinkSync(plain); rmdirSync(sub); rmdirSync(dir); });
   const missing = nodePath.join(dir, "absent");
   const nodeExecutable = (p: string): boolean => { try { accessSync(p, constants.X_OK); return true; } catch { return false; } };
 

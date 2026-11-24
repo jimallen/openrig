@@ -777,7 +777,7 @@ bundleRoutes.post("/create", async (c) => {
       const effectiveRigRoot = rigRoot ? nodePath.resolve(rigRoot) : nodePath.dirname(nodePath.resolve(specPath));
       const tmpStaging = fs.mkdtempSync(nodePath.join(os.tmpdir(), "pod-bundle-create-"));
       try {
-        const assembler = new PodBundleAssembler({ fsOps: podAssemblerFsOps(c.get("pathJudgeIo" as never) as PathJudgeIo | undefined) });
+        const assembler = new PodBundleAssembler({ fsOps: podAssemblerFsOps(c.get("pathJudgeIo")) });
         const result = assembler.assemble({ rigRoot: effectiveRigRoot, rigSpecPath: nodePath.resolve(specPath), outputDir: tmpStaging, bundleName, bundleVersion, provenance, compatibility });
 
         // Item 6 / Checkpoint 7.5 (QA-20260601 A2 repair): auto-detect
