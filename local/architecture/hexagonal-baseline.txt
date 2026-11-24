@@ -89,7 +89,6 @@ src/domain/mission-control/notification-dispatcher.ts better-sqlite3 type upstre
 src/domain/model-divergence/effective-model-readers.ts node:fs value upstream
 src/domain/native-claude-setting.ts node:fs value fork
 src/domain/native-permission-store.ts better-sqlite3 type upstream
-src/domain/node-inventory.ts better-sqlite3 type upstream
 src/domain/node-launcher.ts better-sqlite3 type upstream
 src/domain/own-startup-replay.ts better-sqlite3 type fork
 src/domain/package-install-service.ts better-sqlite3 type upstream
