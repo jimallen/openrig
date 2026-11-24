@@ -1,5 +1,6 @@
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
+import { seatWriterOf } from "./seat-writer-of.js";
 import { STARTUP_FROM_FORMS, parseStartupFrom, type SeatStartupSpecReader, type StartupFrom } from "../domain/seat-startup-source.js";
 import type { OutboxCustody } from "../domain/outbox-handler.js";
 import { Hono } from "hono";
@@ -296,6 +297,7 @@ export function seatLifecycleService(c: { get(key: never): unknown }): SeatLifec
   const seatLeases = c.get("seatLeases" as never) as SeatLeaseStore | undefined;
   return new SeatLifecycleService({
     inventory: seatInventoryOf(c),
+    seatWriter: seatWriterOf(c),
     host: c.get("hostEnvironment" as never) as HostEnvironment,
     db: rigRepo.db,
     rigRepo,

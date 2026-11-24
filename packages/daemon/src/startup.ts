@@ -471,6 +471,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // U12d-3a: the seat inventory read model, built once over the daemon's connection and handed to every reader of it.
   const seatInventory = new SeatInventoryService({ facts: new SqliteSeatInventoryFacts(db), seats: new SqliteSeatReader(db) });
   const sessionRegistry = new SessionRegistry(db);
+  // The seat context's one writer (workspaces-pocg.10.5.6): every class that records seat state through the port is handed this instance.
+  const seatWriter = new SqliteSeatWriter(db, sessionRegistry);
   const sessionRecords = new SqliteSessionRecords(db, sessionRegistry);
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   // The rig record's atomic writes (workspaces-pocg.9 U12a-1a): built here, on the connection the repository holds, and refused otherwise.
@@ -694,7 +696,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const readinessSettings = openSettingsStore();
   const seatIdentityReconciler = new SeatIdentityReconciler({ listProcesses: nativeListProcesses,
     db,
-    seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+    seatWriter,
     tmux: tmuxAdapter,
     host: hostEnvironment,
     // OF-235: a seat a lifecycle operation holds is not reported lost while the operation runs.
@@ -953,7 +955,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
   // workspaces-o9o.8/o9o.71: one seat lease store, read by the seat routes (rig seat lease, rig seat launch) and by restore.
   const seatLeaseStore = new SeatLeaseStore(nodePath.join(OPENRIG_HOME, "state", "seat-leases"));
-  const restoreOrchestrator = new RestoreOrchestrator({ outboxPorts, workspaceRepository, listProcesses: nativeListProcesses,
+  const restoreOrchestrator = new RestoreOrchestrator({ seatWriter, outboxPorts, workspaceRepository, listProcesses: nativeListProcesses,
     settings: daemonSettings,
     db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
     checkpointStore, nodeLauncher, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, claudeResume, codexResume, piResume, ompResume, pdaResume,
@@ -1644,7 +1646,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     });
   }
   const { SeatAttentionReconciler } = await import("./domain/seat-attention-reconciler.js");
-  const seatAttentionReconciler = new SeatAttentionReconciler({ listProcesses: nativeListProcesses,
+  const seatAttentionReconciler = new SeatAttentionReconciler({ seatWriter, listProcesses: nativeListProcesses,
     sessionRegistry, eventBus, agentActivityStore, db, tmux: tmuxAdapter,
     reconcileRestoreOutcome: (rigId, nodeId) => restoreOrchestrator.reconcileNodeRuntimeTruth(rigId, nodeId),
     sendVerify: async (session, text, opts) => {
@@ -1740,6 +1742,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     hostEnvironment,
     listProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, generationCensus, generationThreadIds,
     seatInventory,
+    seatWriter,
     authStatusCommand,
     sessionRecords,
     rigRepo,

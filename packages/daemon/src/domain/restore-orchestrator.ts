@@ -39,6 +39,8 @@ import { AppliedLaunchObservationStore } from "./applied-launch-observation-stor
 import { classifyPaneRuntimeMatch } from "./seat-identity-reconciler.js";
 import { isShellForeground } from "./shell-classifier.js";
 import { rebindAndVerifyPaneIdentity } from "./seat-attention-reconciler.js";
+import { seatId } from "./seat/seat.js";
+import type { SeatWriter } from "./seat/seat-writer.js";
 import { SeatIdentityStore } from "./seat-identity-store.js";
 import { validatePreRestore, startupInputFindings, type FreshSeatStartupOverride } from "./restore-preconditions.js";
 import { newestUsableSnapshotCopy, noUsableCopyMessage, noUsableCopyRemedy, seatStartupForRestore, unreadableSnapshotsNote, type SeatStartupForRestore } from "./own-startup-replay.js";
@@ -195,6 +197,8 @@ interface RestoreOrchestratorDeps {
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
+  /** Where the pane identity check records what it observed (workspaces-pocg.10.5.6); the rebind-and-verify callers pass it on, and the identity writes of this class move onto it (workspaces-pocg.10.5.5). */
+  seatWriter: SeatWriter;
   eventBus: EventBus;
   snapshotRepo: SnapshotRepository;
   snapshotCapture: SnapshotCapture;
@@ -242,6 +246,7 @@ export class RestoreOrchestrator {
   private activeRestores = new Set<string>();
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
+  private readonly seatWriter: SeatWriter;
   private eventBus: EventBus;
   private snapshotRepo: SnapshotRepository;
   private snapshotCapture: SnapshotCapture;
@@ -294,6 +299,7 @@ export class RestoreOrchestrator {
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
+    this.seatWriter = deps.seatWriter;
     this.eventBus = deps.eventBus;
     this.snapshotRepo = deps.snapshotRepo;
     this.snapshotCapture = deps.snapshotCapture;
@@ -1890,7 +1896,7 @@ export class RestoreOrchestrator {
                 ? ((startupResult.continuityOutcome === "resumed" || nativeContinuityProved) ? "resumed" : baseStatus)
                 : baseStatus;
               if (finalStatus === "resumed") {
-                return this.finishJoinedResume(node, sessionName, resumeToken, launchResult?.session.id,
+                return this.finishJoinedResume(rigId, node, sessionName, resumeToken, launchResult?.session.id,
                   isPodAware && node.runtime === "claude-code");
               }
               return { nodeId: node.id, logicalId: node.logicalId, status: finalStatus };
@@ -1973,7 +1979,7 @@ export class RestoreOrchestrator {
     }
 
     if (baseStatus === "resumed") {
-      return this.finishJoinedResume(node, sessionName, resumeToken, launchResult?.session.id);
+      return this.finishJoinedResume(rigId, node, sessionName, resumeToken, launchResult?.session.id);
     }
     return { nodeId: node.id, logicalId: node.logicalId, status: baseStatus, ...(startupPaneTail ? { paneTail: startupPaneTail } : {}) };
   }
@@ -1981,6 +1987,7 @@ export class RestoreOrchestrator {
   /** A native resume is only a full success after the restored terminal is
    * rebound and its process identity agrees with the declared seat runtime. */
   private async finishJoinedResume(
+    rigId: RigId,
     node: SnapshotData["nodes"][number],
     sessionName: SessionName,
     resumeToken: string | null,
@@ -1990,7 +1997,9 @@ export class RestoreOrchestrator {
     const identity = await rebindAndVerifyPaneIdentity({
       db: this.db,
       sessionRegistry: this.sessionRegistry,
+      seatWriter: this.seatWriter,
       tmux: this.tmuxAdapter,
+      seat: seatId(rigId, node.logicalId),
       nodeId: node.id,
       sessionName,
       runtime: node.runtime ?? null,
@@ -2408,14 +2417,17 @@ export class RestoreOrchestrator {
     // Resolve runtime and prove exact native-token process lineage. Executable
     // basename alone is never sufficient for no-input recovery.
     const nodeRow = this.db.prepare(
-      "SELECT runtime FROM nodes WHERE id = ?"
-    ).get(nodeId) as { runtime: string | null } | undefined;
+      "SELECT runtime, logical_id FROM nodes WHERE id = ?"
+    ).get(nodeId) as { runtime: string | null; logical_id: LogicalId } | undefined;
     const runtime = nodeRow?.runtime ?? null;
+    if (!nodeRow) return { ok: false, code: "node_not_found", detail: `Node ${nodeId} no longer exists.` };
     // One exact-lineage check per process, accepting the stored token or the recorded rotation.
     const identity = await rebindAndVerifyPaneIdentity({
       db: this.db,
       sessionRegistry: this.sessionRegistry,
+      seatWriter: this.seatWriter,
       tmux: this.tmuxAdapter,
+      seat: seatId(rigId, nodeRow.logical_id),
       nodeId,
       sessionName,
       runtime,

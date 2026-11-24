@@ -19,6 +19,8 @@ import { CodexThreadIdResolver, resolveCodexDbPaths } from "./codex-thread-id.js
 import { isShellForeground } from "./shell-classifier.js";
 import { terminatePaneInPlace, type PaneCutoverTiming } from "./pane-cutover.js";
 import { rebindAndVerifyPaneIdentity } from "./seat-attention-reconciler.js";
+import { seatId } from "./seat/seat.js";
+import type { SeatWriter } from "./seat/seat-writer.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { RunningCodexLaunch } from "./running-codex-launch.js";
 import { emittedEffortFromArgv } from "./seat-effort.js";
@@ -89,6 +91,8 @@ export interface InPlaceRestartDeps {
   host: Pick<HostEnvironment, "homeDir" | "accountHomeDir">;
   db: BetterSqlite3.Database;
   sessionRegistry: SessionRegistry;
+  /** Where the replacement's identity check records what it observed (workspaces-pocg.10.5.6). */
+  seatWriter: SeatWriter;
   eventBus: EventBus;
   tmux: InPlaceRestartTmux;
   codex: InPlaceCodexLauncher;
@@ -660,8 +664,8 @@ export class CodexInPlaceRestart {
 
   private async verifyReplacement(target: InPlaceRestartTarget, report: InPlaceRestartReport, oldExe: string | null): Promise<InPlaceRestartReport> {
     const identity = await rebindAndVerifyPaneIdentity({
-      db: this.deps.db, sessionRegistry: this.deps.sessionRegistry, tmux: this.deps.tmux,
-      nodeId: target.seat.nodeId, sessionName: target.sessionName, runtime: "codex",
+      db: this.deps.db, sessionRegistry: this.deps.sessionRegistry, seatWriter: this.deps.seatWriter, tmux: this.deps.tmux,
+      seat: seatId(target.seat.rigId, target.seat.logicalId), nodeId: target.seat.nodeId, sessionName: target.sessionName, runtime: "codex",
       expectedResumeToken: report.conversationId, requireExactResumeLineage: true, listProcesses: this.listProcesses,
     });
     // The pane as the identity check just observed it: a respawn on hc mints a new terminal address, and the check has already

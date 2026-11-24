@@ -11,6 +11,9 @@ import type { AgentActivity } from "./agent-activity.js";
 import { classifyPaneRuntimeMatch } from "./seat-identity-reconciler.js";
 import { registeredPaneOf, registeredPaneSql } from "./binding-pane.js";
 import { SeatIdentityStore } from "./seat-identity-store.js";
+import { identityOfVerdict, seatId, type SeatId } from "./seat/seat.js";
+import type { SeatWriter } from "./seat/seat-writer.js";
+import type { LogicalId } from "./logical-id.js";
 import { verifyClaudePaneProcess, verifyClaudePaneRuntime, verifyCodexPaneProcess, type NativeProcessRow, type NativeProcessLister, type ClaudeResumeRotation, findExactNativeResumeProcess, UNAVAILABLE_NATIVE_LISTER } from "./native-process-lineage.js";
 import { isShellForeground } from "./shell-classifier.js";
 import type { RigId } from "./rig-id.js";
@@ -41,7 +44,11 @@ function storedRotation(db: Database.Database, nodeId: NodeId, expectedToken: st
 export async function rebindAndVerifyPaneIdentity(input: {
   db: Database.Database;
   sessionRegistry: SessionRegistry;
+  /** Where the observed identity is recorded (workspaces-pocg.10.5.6): the seat context's writer, by SeatId. */
+  seatWriter: SeatWriter;
   tmux: PaneIdentityTmux;
+  /** The seat the verdict is recorded under. The node id below still keys the binding and resume-rotation reads, which go through SessionRegistry and stay node-keyed. */
+  seat: SeatId;
   nodeId: NodeId;
   sessionName: string;
   runtime: string | null;
@@ -54,7 +61,6 @@ export async function rebindAndVerifyPaneIdentity(input: {
   now?: () => Date;
 }): Promise<PaneIdentityReconcileResult> {
   const observedAt = (input.now ?? (() => new Date()))().toISOString();
-  const identityStore = new SeatIdentityStore(input.db);
   let panes: Awaited<ReturnType<PaneIdentityTmux["listPanes"]>>;
   try {
     panes = await input.tmux.listPanes(input.sessionName);
@@ -63,7 +69,7 @@ export async function rebindAndVerifyPaneIdentity(input: {
   }
   if (panes.length !== 1) {
     const registeredPane = registeredPaneOf(input.sessionRegistry.getBindingForNode(input.nodeId));
-    identityStore.upsert({
+    input.seatWriter.recordIdentityVerdict(input.seat, identityOfVerdict({
       nodeId: input.nodeId,
       verdict: panes.length === 0 ? "pane_missing" : "mismatch",
       evidenceSource: "tmux_session",
@@ -71,7 +77,7 @@ export async function rebindAndVerifyPaneIdentity(input: {
       evidence: { registeredPane, observedPid: null, observedCommand: null, matchedLayer: null },
       sessionName: input.sessionName,
       observedAt,
-    });
+    }));
     return {
       ok: false,
       detail: panes.length === 0
@@ -185,7 +191,7 @@ export async function rebindAndVerifyPaneIdentity(input: {
       ? { terminalAddress: pane.id }
       : { tmuxPane: pane.id }),
   });
-  identityStore.upsert(verdict);
+  input.seatWriter.recordIdentityVerdict(input.seat, identityOfVerdict(verdict));
 
   if (verdict.verdict === "pane_missing") {
     return { ok: false, detail: `tmux pane '${pane.id}' has no live process` };
@@ -248,6 +254,8 @@ interface ClearAttentionDeps {
   sendVerify?: SendVerifyFn;
   capture?: CaptureFn;
   db?: Database.Database;
+  /** Records the identity the pane check observes (workspaces-pocg.10.5.6). Absent beside `db`/`tmux`: the pane check is unavailable, answered as such, never skipped. */
+  seatWriter?: SeatWriter;
   tmux?: PaneIdentityTmux;
   listProcesses?: NativeProcessLister;
   reconcileRestoreOutcome?: (rigId: RigId, nodeId: NodeId) => Promise<
@@ -363,7 +371,7 @@ export class SeatAttentionReconciler {
     // session to one concrete live pane. The same proof is strong enough to
     // clear any coexisting historical startup/restore attention class.
     if (identityClassActive) {
-      if (!this.deps.db || !this.deps.tmux) {
+      if (!this.deps.db || !this.deps.tmux || !this.deps.seatWriter) {
         return {
           ok: false,
           code: "not_demonstrably_responsive",
@@ -373,7 +381,9 @@ export class SeatAttentionReconciler {
       const identity = await rebindAndVerifyPaneIdentity({
         db: this.deps.db,
         sessionRegistry,
+        seatWriter: this.deps.seatWriter,
         tmux: this.deps.tmux,
+        seat: seatId(session.rigId, session.logicalId),
         nodeId: session.nodeId,
         sessionName,
         runtime: session.runtime,
@@ -571,6 +581,7 @@ export class SeatAttentionReconciler {
     id: string;
     nodeId: NodeId;
     rigId: RigId;
+    logicalId: LogicalId;
     startupStatus: string;
     sessionStatus: string;
     runtime: string | null;
@@ -580,7 +591,7 @@ export class SeatAttentionReconciler {
   } | null {
     const latest = findLatestSessionNameMatch(this.deps.sessionRegistry.db, sessionName);
     const row = latest ? this.deps.sessionRegistry.db.prepare(
-      `SELECT s.id, s.node_id, n.rig_id, n.runtime, s.resume_token, ${registeredPaneSql(this.deps.sessionRegistry.db)} AS tmux_pane, s.startup_status, s.status,
+      `SELECT s.id, s.node_id, n.rig_id, n.logical_id, n.runtime, s.resume_token, ${registeredPaneSql(this.deps.sessionRegistry.db)} AS tmux_pane, s.startup_status, s.status,
               (SELECT e.payload FROM events e WHERE e.node_id = s.node_id AND e.type IN ('node.startup_attention_required','node.startup_failed') ORDER BY e.seq DESC LIMIT 1) as latest_error_payload
        FROM sessions s
        JOIN nodes n ON n.id = s.node_id
@@ -590,6 +601,7 @@ export class SeatAttentionReconciler {
       id: string;
       node_id: NodeId;
       rig_id: RigId;
+      logical_id: LogicalId;
       startup_status: string;
       status: string;
       runtime: string | null;
@@ -614,6 +626,7 @@ export class SeatAttentionReconciler {
       id: row.id,
       nodeId: row.node_id,
       rigId: row.rig_id,
+      logicalId: row.logical_id,
       startupStatus: row.startup_status ?? "pending",
       sessionStatus: row.status ?? "unknown",
       runtime: row.runtime,

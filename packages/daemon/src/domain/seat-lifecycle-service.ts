@@ -25,6 +25,8 @@ import { projectRereadSkills, readStoredStartupContext, resolveFreshSeatStartup,
 import type { RuntimeAdapter } from "./runtime-adapter.js";
 import type { OccupantInvalidator } from "./occupant-invalidator.js";
 import { rebindAndVerifyPaneIdentity } from "./seat-attention-reconciler.js";
+import { seatId } from "./seat/seat.js";
+import type { SeatWriter } from "./seat/seat-writer.js";
 import { messageId } from "./seat-messaging/ports.js";
 import { parseSqliteUtcMs } from "./sqlite-time.js";
 import { observeSolePane } from "./pane-binding-observation.js";
@@ -84,6 +86,8 @@ export interface SeatLifecycleDeps {
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
+  /** Where the pane identity check after a fresh launch, and the in-place restart it builds, record what they observed (workspaces-pocg.10.5.6). */
+  seatWriter: SeatWriter;
   /** The Session aggregate's port (U12c): who else owns a tmux session name. Absent means unavailable: the first ownership question throws. */
   sessionRecords?: SessionRecords;
   eventBus: EventBus;
@@ -403,6 +407,7 @@ export class SeatLifecycleService {
   private readonly inventory: SeatInventory;
   private readonly rigRepo: RigRepository;
   private readonly sessionRegistry: SessionRegistry;
+  private readonly seatWriter: SeatWriter;
   private readonly sessionRecords: SessionRecords;
   private readonly eventBus: EventBus;
   private readonly tmuxAdapter: SeatTerminal;
@@ -435,6 +440,7 @@ export class SeatLifecycleService {
     this.claudeHomeRead = deps.claudeHomeRead;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
+    this.seatWriter = deps.seatWriter;
     this.sessionRecords = deps.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS;
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
@@ -1881,7 +1887,9 @@ export class SeatLifecycleService {
     const identity = await rebindAndVerifyPaneIdentity({
       db: this.db,
       sessionRegistry: this.sessionRegistry,
+      seatWriter: this.seatWriter,
       tmux: this.tmuxAdapter,
+      seat: seatId(seat.rigId, seat.logicalId),
       nodeId: node.id,
       sessionName: canonicalSessionName,
       runtime: node.runtime,
@@ -2162,7 +2170,7 @@ export class SeatLifecycleService {
     const activity = this.activityOracle?.getSeatState ? this.activityOracle as { getSeatState(nodeId: NodeId): ArbitratedSeatState | null } : null;
     return new CodexInPlaceRestart({
       host: this.host,
-      db: this.db, sessionRegistry: this.sessionRegistry, eventBus: this.eventBus, tmux: this.tmuxAdapter,
+      db: this.db, sessionRegistry: this.sessionRegistry, seatWriter: this.seatWriter, eventBus: this.eventBus, tmux: this.tmuxAdapter,
       codex: adapter as InPlaceCodexLauncher, activity, listProcesses: this.listProcesses, resolveHomeDirByPid: this.resolveHomeDirByPid,
       io: this.inPlaceRestartIo, timing: this.inPlaceRestartTiming, daemonStartedAt: this.inPlaceRestartDaemonStartedAt,
     });

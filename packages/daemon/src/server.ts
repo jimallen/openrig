@@ -120,6 +120,7 @@ import { rigModeRoutes } from "./routes/rig-mode.js";
 import { missionsRoutes } from "./routes/missions.js";
 import { terminalRoutes, rigTerminalRoutes } from "./routes/terminal.js";
 import type { SeatInventory } from "./domain/node-inventory.js";
+import type { SeatWriter } from "./domain/seat/seat-writer.js";
 import { filesRoutes } from "./routes/files.js";
 import { progressRoutes } from "./routes/progress.js";
 import { scopeAuditRoutes } from "./routes/scope-audit.js";
@@ -188,6 +189,8 @@ export interface AppDeps {
   rigRecords?: RigRecords | undefined;
   /** The seat inventory read model (U12d-3a): the routes read the seats of a rig, with their derived state, through it. */
   seatInventory: SeatInventory;
+  /** The seat context's writer (workspaces-pocg.10.5.6): the routes that build a SeatLifecycleService hand it on. */
+  seatWriter: SeatWriter;
   nodeLauncher: NodeLauncher;
   /** Seat-scoped explicit fresh launch composes the same startup owner as rig launch. */
   startupOrchestrator?: import("./domain/startup-orchestrator.js").StartupOrchestrator;
@@ -640,6 +643,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     // S10 — the in-daemon gateway subsystem handle (health surface + dispatch seam).
     c.set("gatewaySubsystem" as never, deps.gatewaySubsystem);
     c.set("seatInventory" as never, deps.seatInventory);
+    c.set("seatWriter" as never, deps.seatWriter);
     c.set("snapshotCapture" as never, deps.snapshotCapture);
     c.set("snapshotRepo" as never, deps.snapshotRepo);
     c.set("providerService" as never, deps.providerService);
