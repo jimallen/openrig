@@ -98,6 +98,8 @@ describe("session reads: the port and the registry's copy answer alike, and both
     const viaPort = w.records.latestLiveSessionsOfRig(w.rigA);
     expect(ids(viaPort).sort()).toEqual(["c2", "e1"]);
     expect(ids(w.registry.getLatestLiveSessions(w.rigA)).sort()).toEqual(["c2", "e1"]);
+    // the registry's copy field by field (cwd, runtime, resume, origin), not by id only: a registry-only mapping change dies here too
+    expect(w.registry.getLatestLiveSessions(w.rigA)).toEqual(viaPort);
     expect(viaPort.find((s) => s.sessionId === "c2")).toEqual({ nodeId: w.seat("s3"), sessionId: "c2", sessionName: "s3-second", status: "unknown", runtime: "pi", resumeType: null, resumeToken: null, cwd: "/w/s3", origin: "claimed" });
     expect(ids(w.records.latestLiveSessionsOfRig(w.rigB))).toEqual(["d1"]);
   });
@@ -107,6 +109,7 @@ describe("session reads: the port and the registry's copy answer alike, and both
     // a1 (newest a2 is exited), b1 and b2 (newest b3 is exited), c1, e9 and f1 (newest f2 is detached); ordered by created_at then id
     expect(ids(viaPort)).toEqual(["a1", "b1", "c1", "e9", "f1", "b2"]);
     expect(ids(w.registry.getOlderLiveSessions(w.rigA))).toEqual(ids(viaPort));
+    expect(w.registry.getOlderLiveSessions(w.rigA)).toEqual(viaPort);
     expect(ids(w.records.olderLiveSessionsOfRig(w.rigB))).toEqual([]);
   });
 
@@ -114,6 +117,7 @@ describe("session reads: the port and the registry's copy answer alike, and both
     const viaPort = w.records.supersededLiveSessionsOfRig(w.rigA);
     expect(ids(viaPort)).toEqual(["b1", "c1", "e9"]);
     expect(ids(w.registry.getSupersededLiveSessions(w.rigA))).toEqual(ids(viaPort));
+    expect(w.registry.getSupersededLiveSessions(w.rigA)).toEqual(viaPort);
   });
 
   it("claimedLiveSessionNamesOfRig: per seat, the names of its live adopted rows only", () => {
@@ -155,25 +159,29 @@ describe("session reads: the port and the registry's copy answer alike, and both
     expect(w.registry.runtimeOfSessionName("twice")).toBe("codex");
   });
 
-  it("live-row filters and tie orders on one seat: an older exited row, two same-time live rows inserted out of id order, an exited adopted row", () => {
+  it("live-row filters and tie orders on one seat: an older exited row, two same-time live rows inserted out of id order, an exited adopted row and a live one", () => {
     const ins = (id: string, name: string, status: string, origin: string, at: string): void => {
       w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, origin, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, w.seat("s6"), name, status, origin, at);
     };
     ins("k9", "k-nine", "running", "launched", "2020-01-01 00:00:01");
     ins("k1", "k-one", "running", "launched", "2020-01-01 00:00:01");
     ins("k5", "k-five", "running", "launched", "2020-01-01 00:00:03");
+    ins("k0", "k-adopted", "running", "claimed", "2020-01-01 00:00:01");
     ins("a0", "k-exited", "exited", "launched", "2020-01-01 00:00:00");
     ins("k7", "k-claimed-exited", "exited", "claimed", "2020-01-01 00:00:00");
     const onS6 = (xs: Array<{ sessionId: string; nodeId: string }>): string[] => xs.filter((x) => x.nodeId === w.seat("s6")).map((x) => x.sessionId);
     // older: live rows that are not the seat's newest row; the exited a0 and k7 are not live; f2 (detached) is not live
-    expect(onS6(w.records.olderLiveSessionsOfRig(w.rigA))).toEqual(["f1", "k1", "k9"]);
-    expect(onS6(w.registry.getOlderLiveSessions(w.rigA))).toEqual(["f1", "k1", "k9"]);
+    expect(onS6(w.records.olderLiveSessionsOfRig(w.rigA))).toEqual(["f1", "k0", "k1", "k9"]);
+    expect(onS6(w.registry.getOlderLiveSessions(w.rigA))).toEqual(["f1", "k0", "k1", "k9"]);
+    expect(w.registry.getOlderLiveSessions(w.rigA)).toEqual(w.records.olderLiveSessionsOfRig(w.rigA));
     // superseded: live rows with a later live row; a0 and k7 are exited
-    expect(onS6(w.records.supersededLiveSessionsOfRig(w.rigA))).toEqual(["f1", "k1", "k9"]);
-    expect(onS6(w.registry.getSupersededLiveSessions(w.rigA))).toEqual(["f1", "k1", "k9"]);
+    expect(onS6(w.records.supersededLiveSessionsOfRig(w.rigA))).toEqual(["f1", "k0", "k1", "k9"]);
+    expect(onS6(w.registry.getSupersededLiveSessions(w.rigA))).toEqual(["f1", "k0", "k1", "k9"]);
+    expect(w.registry.getSupersededLiveSessions(w.rigA)).toEqual(w.records.supersededLiveSessionsOfRig(w.rigA));
+    expect(w.records.supersededLiveSessionsOfRig(w.rigA).find((x) => x.sessionId === "k0")?.origin).toBe("claimed");
     // claimed: the exited adopted row is not a live name
-    expect(w.records.claimedLiveSessionNamesOfRig(w.rigA).has(w.seat("s6"))).toBe(false);
-    expect(w.registry.getClaimedLiveSessionNames(w.rigA).has(w.seat("s6"))).toBe(false);
+    expect([...(w.records.claimedLiveSessionNamesOfRig(w.rigA).get(w.seat("s6")) ?? [])]).toEqual(["k-adopted"]);
+    expect([...(w.registry.getClaimedLiveSessionNames(w.rigA).get(w.seat("s6")) ?? [])]).toEqual(["k-adopted"]);
   });
 
   it("hasSessionHistory: any row of any status counts; a seat that never ran has none", () => {
