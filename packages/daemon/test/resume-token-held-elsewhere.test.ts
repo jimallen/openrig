@@ -207,7 +207,9 @@ describe("the writers: each reaches the rule through the primitive", () => {
       const text = readFileSync(f, "utf8");
       return /UPDATE\s+sessions\s+SET[^"`;]*\bresume_token\s*=/.test(text) || /INSERT\s+INTO\s+sessions\s*\([^)]*\bresume_token\b/.test(text);
     }).map((f) => path.relative(src, f));
-    expect(writes).toEqual(["domain/session-registry.ts"]);
+    // U12c-4a (TRANSITIONAL until U12c-6): the SessionRecords adapter carries a verbatim copy of the registry's two writers (writeResumeToken, recordResumeAttempt), each through the same holder rule
+    // (parity rows in session-records-resume.test.ts). U12c-6 deletes the registry's copies and this list returns to the adapter alone.
+    expect(writes).toEqual(["adapters/sqlite-session-records.ts", "domain/session-registry.ts"]);
   });
 });
 
