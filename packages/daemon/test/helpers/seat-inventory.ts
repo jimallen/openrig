@@ -25,3 +25,16 @@ export function seatInventoryMiddleware(inventory: SeatInventory) {
     await next();
   };
 }
+
+/** The same inventory, counting every `ofRigs` build: a test that pins how many inventory builds a request costs. */
+export function countingOfRigs(inner: SeatInventory, onBuild: () => void): SeatInventory {
+  return {
+    ofRig: (...args: Parameters<SeatInventory["ofRig"]>) => inner.ofRig(...args),
+    ofRigs: (...args: Parameters<SeatInventory["ofRigs"]>) => { onBuild(); return inner.ofRigs(...args); },
+    ofAllRigs: (...args: Parameters<SeatInventory["ofAllRigs"]>) => inner.ofAllRigs(...args),
+    detail: (...args: Parameters<SeatInventory["detail"]>) => inner.detail(...args),
+    ofRigWithContext: (...args: Parameters<SeatInventory["ofRigWithContext"]>) => inner.ofRigWithContext(...args),
+    detailWithContext: (...args: Parameters<SeatInventory["detailWithContext"]>) => inner.detailWithContext(...args),
+    assignedWorkBySession: (...args: Parameters<SeatInventory["assignedWorkBySession"]>) => inner.assignedWorkBySession(...args),
+  };
+}

@@ -17,16 +17,10 @@ import type { AttentionRead } from "../src/attention-surface.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { countingOfRigs, inventoryOver } from "./helpers/seat-inventory.js";
 
 // verify-sec (9cx review): count the seat-inventory builds the route makes. The wrapper passes every call through unchanged.
 const inventoryBuilds = vi.hoisted(() => ({ count: 0 }));
-vi.mock("../src/domain/node-inventory.js", async (importOriginal) => {
-  const original = await importOriginal<typeof import("../src/domain/node-inventory.js")>();
-  return { ...original, getNodeInventoryForRigs: (...args: Parameters<typeof original.getNodeInventoryForRigs>) => {
-    inventoryBuilds.count++;
-    return original.getNodeInventoryForRigs(...args);
-  } };
-});
 
 // ULID-shaped ids, as the live daemon writes them: the defect was these reaching the screen.
 const RIG = "01M7WME022TAH1G2FZXAQXVZ6B";
@@ -62,6 +56,7 @@ async function scopes(...scoped: HealthScope[]): Promise<string[]> {
   const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
     c.set("queueRepo", queue);
+    c.set("seatInventory", countingOfRigs(inventoryOver(db), () => { inventoryBuilds.count++; }));
     c.set("healthProjection", service);
     c.set("settingsStore", { resolveOne: () => ({ value: "/nonexistent-9cx-workspace/workspace.yaml" }) });
     await next();

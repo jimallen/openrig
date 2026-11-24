@@ -28,6 +28,7 @@ import type { NewStepTrail } from "../src/domain/workflow-step-trails.js";
 import { WorkflowStepTrailLog } from "../src/domain/workflow-step-trail-log.js";
 import { findSliceWorkflowBinding } from "../src/domain/workflow/slice-workflow-binding.js";
 import { lifecycleObligations } from "../src/domain/lifecycle-obligations.js";
+import { refusingSeatInventory } from "./helpers/seat-inventory.js";
 
 let minted = 0;
 /** A fresh, distinct packet id. */
@@ -321,7 +322,7 @@ describe("the runtime and the stores' connection", () => {
     const bus = new EventBus(a, new SqliteRigEventLog(a));
     const queueRepo = new QueueRepository(a, bus, { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
     const own = { workflowInstances: new SqliteWorkflowInstances(a), workflowStepTrails: new SqliteWorkflowStepTrails(a), workflowSpecs: new SqliteWorkflowSpecs(a) };
-    const deps = { credentialFiles: NO_CREDENTIAL_FILES, db: a, eventBus: bus, queueRepo, ...own };
+    const deps = { credentialFiles: NO_CREDENTIAL_FILES, inventory: refusingSeatInventory(), db: a, eventBus: bus, queueRepo, ...own };
     expect(() => new WorkflowRuntime(deps)).not.toThrow();
     expect(() => new WorkflowRuntime({ ...deps, workflowInstances: new SqliteWorkflowInstances(b) })).toThrow(/workflowInstances must be the store of the runtime's own connection/);
     expect(() => new WorkflowRuntime({ ...deps, workflowStepTrails: new SqliteWorkflowStepTrails(b) })).toThrow(/workflowStepTrails must be the store of the runtime's own connection/);
