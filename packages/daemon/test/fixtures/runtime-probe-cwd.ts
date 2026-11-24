@@ -16,7 +16,7 @@ import { fixedHostEnvironment } from "../helpers/host-environment.js";
 import { createNodePreflightExec } from "../../src/adapters/node-preflight-exec.js";
 import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace-repository.js";
 import { NODE_PATH_JUDGE_IO } from "../helpers/node-path-judge-io.js";
-import { inventoryOver } from "../helpers/seat-inventory.js";
+import { refusingSeatInventory } from "../helpers/seat-inventory.js";
 
 const [root, mode, runtime] = process.argv.slice(2) as [string, string, string];
 const work = path.join(root, "working");
@@ -70,7 +70,7 @@ fs.writeFileSync(sourceRef, yaml);
 const db = {};
 const bootstrap = new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
   host: fixedHostEnvironment(),
-  db, inventory: inventoryOver(db), bootstrapRepo: { db, createRun: () => ({ id: "probe" }), updateRunStatus: () => {} },
+  db, inventory: refusingSeatInventory(), bootstrapRepo: { db, createRun: () => ({ id: "probe" }), updateRunStatus: () => {} },
   runtimeVerifier: { db }, installExecutor: { db }, packageInstallService: { db }, fsOps,
   podInstantiator: { deps: { fsOps }, resolveSkillsRoot: () => undefined, catalogJudge: () => ({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS }) },
 } as never);

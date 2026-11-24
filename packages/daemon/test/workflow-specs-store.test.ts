@@ -19,6 +19,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { instantOf } from "../src/domain/time-values.js";
 import type { WorkflowSpecWrite } from "../src/domain/workflow-specs.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
+import { refusingSeatInventory } from "./helpers/seat-inventory.js";
 
 const T1 = instantOf(new Date("2026-11-23T10:00:00.000Z"));
 const T2 = instantOf(new Date("2026-11-23T11:00:00.000Z"));
@@ -176,7 +177,7 @@ describe("the runtime and the domain files (workspaces-pocg.9 U9b)", () => {
     const a = createDb(); const b = createDb(); migrate(a, ALL_MIGRATIONS); migrate(b, ALL_MIGRATIONS);
     const bus = new EventBus(a, new SqliteRigEventLog(a));
     const queueRepo = new QueueRepository(a, bus, { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
-    const deps = { ...workflowStores(a), credentialFiles: NO_CREDENTIAL_FILES, db: a, eventBus: bus, queueRepo };
+    const deps = { ...workflowStores(a), credentialFiles: NO_CREDENTIAL_FILES, inventory: refusingSeatInventory(), db: a, eventBus: bus, queueRepo };
     expect(() => new WorkflowRuntime({ ...deps, workflowSpecs: new SqliteWorkflowSpecs(b) })).toThrow(/workflowSpecs must read the same database connection/);
     expect(() => new WorkflowRuntime({ ...deps, workflowSpecs: new SqliteWorkflowSpecs(a) })).not.toThrow();
     a.close(); b.close();
