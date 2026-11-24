@@ -1,6 +1,5 @@
 import { setOff, shellWord } from "./active-occupant.js";
 import { createHash } from "node:crypto";
-import type { Stats } from "node:fs";
 import nodePath from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { otherInstallSpecsRoot, runningShippedSpecsRoot } from "./builtin-startup-files.js";
@@ -153,9 +152,22 @@ function inside(child: string, parent: string): boolean {
 }
 
 /** The file-system reads the trust judgement makes; injectable so a test can present a foreign owner. */
+/** What the path judgement reads from a file's status: the owner, the mode bits, the identity (device and inode), the link count and the kind.
+ *  The node adapter's fs.Stats satisfies it; the domain names the shape and imports no node:fs. */
+export interface PathStat {
+  uid: number;
+  mode: number;
+  dev: number;
+  ino: number;
+  nlink: number;
+  isFile(): boolean;
+  isDirectory(): boolean;
+  isSymbolicLink(): boolean;
+}
+
 export interface PathJudgeIo {
-  lstat(p: string): Stats;
-  stat(p: string): Stats;
+  lstat(p: string): PathStat;
+  stat(p: string): PathStat;
   realpath(p: string): string;
   uid(): number | undefined;
   /** Directories a sandboxed Codex seat may write (its writable roots besides its cwd). */
@@ -214,7 +226,7 @@ export function unprotectedChainProblem(
     for (const [chain, read] of [[written, (p: string) => io.lstat(p)], [real, (p: string) => io.stat(p)]] as const) {
       let p = chain;
       for (;;) {
-        let st: Stats;
+        let st: PathStat;
         try { st = read(p); } catch { return { kind: "untrusted", why: `${what} ${file}: ${p} cannot be inspected`, rule: "inspect" }; }
         if (st.uid !== uid && st.uid !== 0) return { kind: "untrusted", why: `${what} ${file} is not protected: ${p} is owned by uid ${st.uid}, not by you or root`, rule: "owner" };
         if (!st.isSymbolicLink() && (st.mode & 0o022) !== 0) return { kind: "untrusted", why: `${what} ${file} is not protected: ${p} is writable by group or others`, rule: "mode" };
@@ -350,7 +362,7 @@ export function specFileTrustProblem(
   opts: { runningInstall?: string | null } = {},
 ): string | null {
   let real: string;
-  let st: Stats;
+  let st: PathStat;
   try { real = io.realpath(file); st = io.stat(real); } catch { return null; } // unreadable: the caller's read reports it
   if (!st.isFile()) return `the spec file ${file} is not a regular file`;
   if (st.nlink > 1) return `the spec file ${file} has ${st.nlink} hard links; a link elsewhere could change it`;
@@ -430,7 +442,7 @@ export function mcpArgFilePins(
   // directories (a system binary such as /usr/bin/<tool> with many links stays allowed).
   const rootControlled = (real: string): boolean => {
     try {
-      const sealed = (st: Stats) => st.uid === 0 && (st.mode & 0o022) === 0;
+      const sealed = (st: PathStat) => st.uid === 0 && (st.mode & 0o022) === 0;
       if (!sealed(io.stat(real))) return false;
       for (let dir = nodePath.dirname(real); ; dir = nodePath.dirname(dir)) {
         if (!sealed(io.stat(dir))) return false;

@@ -20,6 +20,7 @@ import { runtimeVersionProbeCwd } from "../adapters/preflight-exec.js";
 import { RigSpecParseError, validateRigSpecImport } from "../domain/spec-validation-service.js";
 import { guardedAgentRefFsOps } from "../adapters/node-guarded-file-reader.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
+import "./path-judge-context.js";
 
 export const rigspecImportRoutes = new Hono();
 

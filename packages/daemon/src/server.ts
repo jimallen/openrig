@@ -77,6 +77,7 @@ import type { AskService } from "./domain/ask-service.js";
 import type { WakeResolveService } from "./domain/wake-resolve-service.js";
 import { specReviewRoutes } from "./routes/spec-review.js";
 import { specLibraryRoutes } from "./routes/spec-library.js";
+import "./routes/path-judge-context.js";
 // Phase 3a slice 3.3 — plugin discovery routes (read-only).
 // SC-29 EXCEPTION #8 verbatim: see packages/daemon/src/routes/plugins.ts
 // header for full declaration.

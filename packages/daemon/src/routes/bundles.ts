@@ -39,6 +39,7 @@ import { normalizePreconditionsBlock, type BundlePrecondition } from "../domain/
 import { assertShippableSubstance } from "../domain/agent-resolver.js";
 import { checkCultureFile, checkVendoredFile, guardedAgentRefFsOps, productionVendoredReadDeps } from "../adapters/node-guarded-file-reader.js";
 import { collectVendoredTree, readContainedVendoredFile, readContainedVendoredFileWithMode, VendoredFileRefused, VendoredTreeBudget } from "../domain/vendored-file-guard.js";
+import "./path-judge-context.js";
 
 /**
  * Compare two dotted numeric version strings (semver-ish). Returns -1 if
