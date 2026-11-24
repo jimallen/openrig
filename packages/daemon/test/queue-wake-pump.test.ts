@@ -256,7 +256,7 @@ describe("a wake on a seat the pump serves", () => {
 
     it("U20-R1: a repository with the pump attached and NO outbox gives the BASE answer for an existing pump-owned row (open, retained:pump), read on its own connection, and its ladder tick stays clean (it used to throw, clean -> failed)", async () => {
       const { qitemId } = await baton();
-      const bare = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+      const bare = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
       bare.attachMessagePump(pumpHandOff, new MessageObligations());
       const reference = repo.pumpedWake(mintQitemId(qitemId));
       expect(reference).toMatchObject({ kind: "open", nudgeResult: "retained:pump" });
