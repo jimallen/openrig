@@ -23,7 +23,7 @@ import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { carryIdOf, carryOriginOf, redeliveryLabel } from "../src/domain/seat-messaging/message-store.js";
-import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
+import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { PREVIOUS_OCCUPANT_LABEL } from "../src/domain/seat-messaging/message-label.js";
@@ -494,7 +494,7 @@ describe("o9o.7 review finding 2: a carried blocker wake stays wanted while its 
       clock: () => Date.now(), log: () => undefined, ports: { gateFor: () => null, hopFor: () => null },
     });
     const obligations = new MessageObligations();
-    queue.attachMessagePump(new PumpHandOff(store, pump, { gateFor: () => null, hopFor: () => null }), obligations);
+    queue.attachMessagePump(new PumpHandOff(store, pump, { gateFor: () => null, hopFor: () => null }), obligations, (own) => new OutboxHandler(own));
     const wakeId = `${WAKE_INTENT_PREFIX}blocker-${transitionId}`;
     const asked = (id: string, redeliveryOf: string | null) => obligations.whyNoLongerWanted({ id: messageId(id), seat: SEAT, messageClass: "content", attempts: 0, occupantGeneration: null, auditPointer: item.qitemId, redeliveryOf });
 

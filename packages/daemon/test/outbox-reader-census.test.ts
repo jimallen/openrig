@@ -43,9 +43,9 @@ describe("pocg.20: the domain holds no outbox_entries query outside the custody'
     expect(code(`// ${TABLE} in a comment\n/* ${TABLE} */\nconst x = 1;`)).not.toContain(TABLE);
   });
 
-  it("the composition root hands the queue repository its pump-row reader (the base answer with no custody attached)", () => {
+  it("the composition root hands the queue repository its pump-row reader with the pump (the base answer with no custody attached)", () => {
     const startup = fs.readFileSync(nodePath.join(SRC, "startup.ts"), "utf8");
-    expect(startup).toMatch(/new QueueRepository\(db, eventBus, \{[\s\S]{0,200}pumpedNudgesReaderOf: \(\w+\) => new OutboxHandler\(\w+\)/);
+    expect(startup).toMatch(/queueRepoInstance\.attachMessagePump\(tmuxAdapter\.messageHandOff, messageObligations, \((\w+)\) => new OutboxHandler\(\1\)\)/);
   });
 
   it("the composition root hands the watchdog obligation the outbox port", () => {

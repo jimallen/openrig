@@ -788,8 +788,8 @@ export class QueueRepository {
    *     best-effort {@link maybeNudge} when no store is attached (P34 made that
    *     fallback real code rather than a promise in a comment). */
   private outbox: OutboxCustody | undefined;
-  /** Builds the pump's row reader over this repository's own connection, for use when no custody is attached (see pumpedWake). Handed in by the composition root. */
-  private readonly pumpedNudgesReaderOf: ((db: Database.Database) => Pick<OutboxCustody, "pumpedNudgesFor">) | undefined;
+  /** Builds the pump's row reader over this repository's own connection, for use when no custody is attached (see pumpedWake). Handed in with the pump (attachMessagePump). */
+  private pumpedNudgesReaderOf: ((db: Database.Database) => Pick<OutboxCustody, "pumpedNudgesFor">) | undefined;
   private pumpRowReader: Pick<OutboxCustody, "pumpedNudgesFor"> | undefined;
   private resolveOccupantGeneration?: (sessionName: string) => string | null;
   private readonly wakeRepo: QueueWakeRepository;
@@ -850,12 +850,6 @@ export class QueueRepository {
        * is omitted (never forged).
        */
       resolveOccupantGeneration?: (sessionName: string) => string | null;
-      /**
-       * The pump's rows are the outbox's. With no custody attached the repository still reads them on its OWN connection
-       * (the base answer), through the reader this builds; the composition root hands in the outbox adapter's. Absent with
-       * no custody attached: the repository knows no pump rows (pumpedWake answers null), never builds a reader itself.
-       */
-      pumpedNudgesReaderOf?: (db: Database.Database) => Pick<OutboxCustody, "pumpedNudgesFor">;
       loadHumanRegistry?: () => LoadResult;
       /** The daemon's settings (pickup, waiting and wake-ladder timings); DEFAULT_SETTINGS when absent (workspaces-6ul). */
       settings?: SettingsReader;
@@ -870,7 +864,6 @@ export class QueueRepository {
     this.transport = opts?.transport;
     this.workflowFrontierPredicate = opts?.workflowFrontierPredicate;
     this.resolveOccupantGeneration = opts?.resolveOccupantGeneration;
-    this.pumpedNudgesReaderOf = opts?.pumpedNudgesReaderOf;
     this.loadHumanRegistryFn = opts?.loadHumanRegistry ?? (() => loadHumanRegistry());
     this.settings = opts?.settings ?? DEFAULT_SETTINGS;
     this.hasTargetRepoColumn = detectQueueColumn(db, "target_repo");
@@ -939,8 +932,11 @@ export class QueueRepository {
    */
   /** The pump carries wakes to the seats it serves (S4d). Each wake family says what it stands for, read at every attempt, so a closed item
    *  ends its wake. Registered before the pump starts. */
-  attachMessagePump(handOff: MessageHandOff, obligations: MessageObligations): void {
+  attachMessagePump(handOff: MessageHandOff, obligations: MessageObligations, pumpedNudgesReaderOf: (db: Database.Database) => Pick<OutboxCustody, "pumpedNudgesFor">): void {
     this.messageHandOff = handOff;
+    // The pump's rows are the outbox's. With no custody attached the repository still reads them on its OWN connection (the base answer), through the
+    // reader the composition root hands in with the pump: a pump without one does not compile, so no composition answers null where the base answered.
+    this.pumpedNudgesReaderOf = pumpedNudgesReaderOf;
     obligations.register(WAKE_INTENT_PREFIX, ({ id, auditPointer }) => this.whyWakeNotWanted(id, auditPointer));
     // A plain nudge can carry a parked owner's decision, so a claim does not end it; only the item's close does.
     obligations.register(PLAIN_NUDGE_PREFIX, ({ auditPointer }) => {
@@ -1178,12 +1174,11 @@ export class QueueRepository {
    */
   pumpedWake(qitemId: QitemId): PumpedWake | null {
     const handOff = this.messageHandOff;
-    if (!handOff) return null;
+    const readerOf = this.pumpedNudgesReaderOf;
+    if (!handOff || !readerOf) return null;
     // The pump's rows are the outbox's, and this repository reads them on its OWN connection whether or not custody is attached (the base answer): the question is
     // put to the outbox's reader, which is the attached custody or, with none, a reader over this same connection.
-    const reader = this.outbox ?? (this.pumpRowReader ??= this.pumpedNudgesReaderOf?.(this.db));
-    if (!reader) return null;
-    const rows = reader.pumpedNudgesFor(qitemId);
+    const rows = (this.outbox ?? (this.pumpRowReader ??= readerOf(this.db))).pumpedNudgesFor(qitemId);
     const open = rows.find((row) => row.state === "accepted" || row.state === "attempting" || (row.delivery === "retained" && handOff.takes(row.seat)));
     if (open) return { kind: "open", nudgeResult: PUMP_NUDGE_RESULT, sinceMs: Date.parse(open.at) };
     const last = rows.filter((row) => row.state !== null && row.evidence !== "superseded").at(-1);
