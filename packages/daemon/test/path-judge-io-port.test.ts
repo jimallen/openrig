@@ -21,7 +21,7 @@ describe("PathJudgeIo is a port: the domain that judges a path imports no node:f
   const sources = gitFiles("packages/daemon/src/*.ts");
   const domain = sources.filter((f) => f.startsWith("packages/daemon/src/domain/"));
   const judges = domain.filter((f) => /\bPathJudgeIo\b/.test(read(f)));
-  // seat-mcp-servers.ts also reads node:fs directly and keeps its own baseline row; a later unit moves it (out of scope for P3a).
+  // seat-mcp-servers.ts also reads node:fs directly and keeps its own baseline row; workspaces-pocg.10.3 moves it (out of scope for P3a; CoS ruling 2026-11-24 13:25Z).
   const OUT_OF_SCOPE = new Set(["packages/daemon/src/domain/seat-mcp-servers.ts"]);
 
   it("positive control: the population is the daemon sources, the domain slice and the judging files are non-empty and include the file that held the fs reads", () => {

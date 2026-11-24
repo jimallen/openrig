@@ -70,7 +70,7 @@ const kinds = ["fresh", "fork", "resume", "restore", "last"] as const;
 type Kind = typeof kinds[number];
 const cwd = "/seat-dir";
 
-function fixture(kind: Kind, selection: SeatMcpSelection | undefined, opts: { posture?: "floor" | "full_bypass"; profile?: string; nodeId?: string; names?: Map<string, string> } = {}) {
+function fixture(kind: Kind, selection: SeatMcpSelection | undefined, opts: { posture?: "floor" | "full_bypass"; profile?: string; nodeId?: string; names?: Map<string, string>; noIo?: boolean } = {}) {
   const names = opts.names ? () => ({ ok: true as const, names: opts.names! }) : undefined;
   const tmux = mockTmux();
   const nodeId = opts.nodeId ?? "n1";
@@ -80,9 +80,9 @@ function fixture(kind: Kind, selection: SeatMcpSelection | undefined, opts: { po
     verifyProfilePreflight: async (name) => ({ ok: true, profile: name }), resolveGitAddDirs: async () => [],
     ...(reader ? { readSeatMcpServers: reader } : {}),
     ...(names ? { existingMcpServerNames: names } : {}),
-    mcpTrustIo: TRUST,
+    ...(opts.noIo ? {} : { mcpTrustIo: TRUST }),
   } as ConstructorParameters<typeof CodexRuntimeAdapter>[0]);
-  const restore = new CodexResumeAdapter(tmux, { sleep: async () => {}, maxWaitMs: 0, exec: async () => "", ...(names ? { existingMcpServerNames: names } : {}), mcpTrustIo: TRUST });
+  const restore = new CodexResumeAdapter(tmux, { sleep: async () => {}, maxWaitMs: 0, exec: async () => "", ...(names ? { existingMcpServerNames: names } : {}), ...(opts.noIo ? {} : { mcpTrustIo: TRUST }) });
   const posture = opts.posture ?? "floor";
   const binding: NodeBinding = {
     id: "b1", nodeId: mintNodeId(nodeId), tmuxSession: mintSessionName("r01-ops"), tmuxWindow: null, tmuxPane: null,
@@ -173,6 +173,34 @@ describe("quoting and argv fidelity", () => {
     // ps flattens argv with spaces; identity proof re-splits that line.
     expect(codexCommandResumeToken(["/usr/local/bin/codex", ...argv].join(" "))).toBe("thread-7");
   });
+});
+
+describe("a daemon with no path trust configured refuses a switched-on server before anything reaches the pane (workspaces-pocg.10.1, verify-sec F1)", () => {
+  // The adapters take their PathJudgeIo as a constructor option; a daemon built without it cannot judge the server's command, so it must refuse and never fall back to
+  // emitting the override unjudged. Every launch path is a separate call site of the same refusal.
+  for (const kind of kinds) {
+    it(`${kind}: refused with the no-trust remedy, and no terminal command is sent`, async () => {
+      const refused = fixture(kind, ON, { noIo: true });
+      const result = await refused.run() as { ok: boolean; error?: string; message?: string };
+      expect(result.ok).toBe(false);
+      expect(result.error ?? result.message).toBe('Codex MCP server "lsp" for this seat cannot start: this daemon has no path trust configured, so its command cannot be judged; turn it off with: rig seat set-mcp <seat> lsp off');
+      expect(refused.commands()).toEqual([]);
+    });
+
+    it(`${kind}: control - with the path trust configured the same selection launches and sends its one command`, async () => {
+      const on = fixture(kind, ON);
+      await on.run();
+      expect(on.commands()).toHaveLength(1);
+      expect(on.commands()[0]).toContain(EXPECTED);
+    });
+
+    it(`${kind}: control - a seat with nothing switched on launches without the path trust (the refusal is only for a server that needs judging)`, async () => {
+      const none = fixture(kind, { ok: true, servers: [] }, { noIo: true });
+      await none.run();
+      expect(none.commands()).toHaveLength(1);
+      expect(none.commands()[0]).not.toContain("mcp_servers");
+    });
+  }
 });
 
 describe("a selection that is unreadable, malformed or misplaced refuses the launch with the remedy", () => {
