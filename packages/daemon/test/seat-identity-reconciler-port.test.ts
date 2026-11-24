@@ -44,7 +44,7 @@ describe("SeatIdentityReconciler writes through the SeatWriter port", () => {
     seed(db, "N2", "RIG-B", "dev.impl", "dev-impl@rig-b");
     const w = recordingWriter();
     // tmux entirely unreachable: every running seat is recorded as `tmux_unavailable`, with no per-seat probing to set up.
-    const tmux = { listSessions: vi.fn(async () => { throw new Error("no server running"); }), getPanePid: vi.fn(async () => null), getPaneCommand: vi.fn(async () => null) };
+    const tmux = { listSessions: vi.fn(() => Promise.reject(new Error("no server running"))), getPanePid: vi.fn(() => Promise.resolve(null)), getPaneCommand: vi.fn(() => Promise.resolve(null)) };
     const rec = new SeatIdentityReconciler({ seatWriter: w.writer, host: fixedHostEnvironment(), db, tmux, now: NOW });
     return { db, rec, ...w };
   }

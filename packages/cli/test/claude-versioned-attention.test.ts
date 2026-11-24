@@ -16,6 +16,7 @@ import { NodeLauncher } from "../../daemon/src/domain/node-launcher.js";
 import { RestoreOrchestrator } from "../../daemon/src/domain/restore-orchestrator.js";
 import { SeatAttentionReconciler } from "../../daemon/src/domain/seat-attention-reconciler.js";
 import { SeatIdentityReconciler } from "../../daemon/src/domain/seat-identity-reconciler.js";
+import { SqliteSeatWriter } from "../../daemon/src/adapters/sqlite-seat-writer.js";
 import { SeatIdentityStore } from "../../daemon/src/domain/seat-identity-store.js";
 import { AgentActivityStore } from "../../daemon/src/domain/agent-activity-store.js";
 
@@ -81,7 +82,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
     const clear = new SeatAttentionReconciler({ db, sessionRegistry, eventBus, agentActivityStore: new AgentActivityStore({ db, eventBus }), tmux, listProcesses,
       reconcileRestoreOutcome: (rigId, nodeId) => restore.reconcileNodeRuntimeTruth(rigId, nodeId),
     });
-    await new SeatIdentityReconciler({ db, tmux, host: { hostKind: () => "tmux" }, listProcesses }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), db, tmux, host: { hostKind: () => "tmux" }, listProcesses }).reconcileAll();
     expect(new SeatIdentityStore(db).getForNode(node.id)?.verdict).toBe(["valid", "no token", "login required"].includes(mode) ? "verified" : "mismatch");
     expect(inventoryOver(db).ofRig(rig.id)[0]?.lifecycleState).toBe("attention_required");
     const app = new Hono();
