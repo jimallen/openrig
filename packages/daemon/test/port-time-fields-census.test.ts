@@ -1,0 +1,264 @@
+// pocg.9.9: a census over the domain's port types. A time-named property (…At, …Time, …Timestamp) typed as a bare
+// `string` or `string | null` is the defect three units failed review on in one week (U9b cachedAt, U9a
+// completedAt/closedAt, R3b-1 recordedAt): P15 (handoffs/pocg9-rules.md "Time") says a time that crosses a port is an
+// `Instant` / `BootEpoch`, the pure brands of domain/time-values.ts, minted and validated at the adapter boundary.
+//
+// The instrument is the TypeScript AST, not a regex:
+//   port       an exported domain interface that a class under src/adapters `implements`
+//   port type  a port, plus every domain interface or type literal named anywhere in a port member's type, followed
+//              to a fixed point (a name is resolved across the whole domain, so a same-named type in two files is
+//              over-approximated, never missed)
+//   offender   a property signature on a port type whose name ends in At, Time or Timestamp and whose type is `string`
+//              (or a union of `string` with null and undefined). A branded `string & {...}` (Instant) is an
+//              intersection, so it is not an offender.
+//
+// PENDING is an only-falls list: it names today's offenders as `file#Type.field` and it can only shrink. An offender
+// that is not listed fails (a new bare-string time field cannot cross a port); a listed one that is gone fails too, so
+// the list is tight and a fixed offender is deleted from it in the same commit. Every entry is owned by
+// workspaces-pocg.15 (typed value objects for epochs and timestamps in domain ports); each is retired as the unit
+// that ports its aggregate retypes it. The census is test-only: it changes no product code.
+import { describe, expect, it } from "vitest";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+
+const PENDING_OWNER = "workspaces-pocg.15";
+const PENDING: readonly string[] = [
+  "agent-activity-store.ts#OpenToolCall.startedAt",
+  "agent-activity.ts#AgentActivity.eventAt",
+  "agent-activity.ts#AgentActivity.sampledAt",
+  "classification-attempts.ts#ClassificationAttempt.createdAt",
+  "classification-attempts.ts#ClassificationAttempt.updatedAt",
+  "classification-ports.ts#NewClassifierLease.acquiredAt",
+  "classification-ports.ts#NewClassifierLease.expiresAt",
+  "classifier-lease-manager.ts#ClassifierLease.acquiredAt",
+  "classifier-lease-manager.ts#ClassifierLease.expiresAt",
+  "discovery-types.ts#DiscoveredSession.firstSeenAt",
+  "discovery-types.ts#DiscoveredSession.lastSeenAt",
+  "mission-control/audit-browse.ts#OperatorActionRecord.actedAt",
+  "mission-control/mission-control-action-log.ts#MissionControlActionEntry.actedAt",
+  "mission-control/mission-control-write-contract.ts#AnnotationApplied.evaluatedAt",
+  "mission-control/mission-control-write-contract.ts#ClosureApplied.evaluatedAt",
+  "mission-control/mission-control-write-contract.ts#ResolutionApplied.evaluatedAt",
+  "openrouter-charge.ts#PiProviderCharge.generationCreatedAt",
+  "pda-usage-ledger.ts#PdaUsageEntry.entryTimestamp",
+  "pi-usage-facts.ts#PiUsageFact.entryTimestamp",
+  "pi-usage-ledger.ts#PiUsageEntry.entryTimestamp",
+  "provider/claude-usage-windows.ts#ClaudeWindowSample.resetsAt",
+  "provider/claude-usage-windows.ts#ClaudeWindowSample.sampledAt",
+  "provider/claude-usage-windows.ts#DisagreeingSeat.observedAt",
+  "provider/claude-usage-windows.ts#DisagreeingSeat.resetsAt",
+  "provider/claude-usage-windows.ts#Pick.observedAt",
+  "provider/claude-usage-windows.ts#Pick.resetsAt",
+  "rig-event-log.ts#StoredEvent.createdAt",
+  "rig-mode/rig-mode-types.ts#OperatorContextModeBinding.setAt",
+  "runner-vocabulary.ts#PdaUsageFact.entryTimestamp",
+  "seat-messaging/queued-messages.ts#QueuedRow.nextAttemptAt",
+  "seat-messaging/queued-messages.ts#QueuedRow.recordedAt",
+  "seat-question-policy.ts#SeatQuestionRow.askedAt",
+  "seat-question-policy.ts#SeatQuestionRow.dueAt",
+  "seat-question-policy.ts#SeatQuestionRow.loggedAt",
+  "seat-question-policy.ts#SeatQuestionRow.notedAt",
+  "seat-question-policy.ts#SeatQuestionRow.settledAt",
+  "snapshot-repository.ts#Snapshot.createdAt",
+  "snapshot-repository.ts#UnreadableSnapshot.createdAt",
+  "types.ts#Binding.updatedAt",
+  "types.ts#Checkpoint.createdAt",
+  "types.ts#ContinuityState.lastSyncAt",
+  "types.ts#ContinuityState.updatedAt",
+  "types.ts#Edge.createdAt",
+  "types.ts#EnvReceipt.capturedAt",
+  "types.ts#Pod.createdAt",
+  "types.ts#Rig.createdAt",
+  "types.ts#Rig.updatedAt",
+  "types.ts#Session.createdAt",
+  "types.ts#Session.lastSeenAt",
+  "types.ts#Session.startupCompletedAt",
+  "usage-samples.ts#ContextCostSample.capturedAt",
+  "usage-samples.ts#ContextCostSample.sampledAt",
+  "usage-samples.ts#ContextSampleInput.sampledAt",
+  "usage-samples.ts#ProviderWindowSampleInput.resetsAt",
+  "usage-samples.ts#UsageSeriesRow.capturedAt",
+  "usage-samples.ts#UsageSeriesRow.resetsAt",
+  "usage-samples.ts#UsageSeriesRow.sampledAt",
+];
+
+type Sources = { adapters: Record<string, string>; domain: Record<string, string> };
+type Decl = { file: string; name: string; members: ts.NodeArray<ts.TypeElement> };
+type Measure = { ports: string[]; reach: string[]; offenders: string[] };
+
+const TIME_NAME = /(At|Time|Timestamp)$/;
+
+function parse(file: string, text: string): ts.SourceFile {
+  return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+}
+
+// `string`, or a union of string with null and undefined: a bare string that no brand narrows.
+function isBareString(t: ts.TypeNode): boolean {
+  if (t.kind === ts.SyntaxKind.StringKeyword) return true;
+  if (ts.isParenthesizedTypeNode(t)) return isBareString(t.type);
+  if (ts.isUnionTypeNode(t)) {
+    const rest = t.types.filter((x) => x.kind !== ts.SyntaxKind.UndefinedKeyword && !(ts.isLiteralTypeNode(x) && x.literal.kind === ts.SyntaxKind.NullKeyword));
+    return rest.length > 0 && rest.every(isBareString);
+  }
+  return false;
+}
+
+function referencedNames(node: ts.Node): string[] {
+  const out: string[] = [];
+  const visit = (n: ts.Node): void => {
+    if (ts.isTypeReferenceNode(n)) out.push(n.typeName.getText());
+    ts.forEachChild(n, visit);
+  };
+  visit(node);
+  return out;
+}
+
+function measure(sources: Sources): Measure {
+  const implemented = new Set<string>();
+  for (const [file, text] of Object.entries(sources.adapters)) {
+    const visit = (n: ts.Node): void => {
+      if (ts.isClassDeclaration(n)) {
+        for (const h of n.heritageClauses ?? []) {
+          if (h.token !== ts.SyntaxKind.ImplementsKeyword) continue;
+          for (const t of h.types) implemented.add(t.expression.getText());
+        }
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(parse(file, text));
+  }
+  const decls = new Map<string, Decl[]>();
+  for (const [file, text] of Object.entries(sources.domain)) {
+    const add = (name: string, members: ts.NodeArray<ts.TypeElement>): void => {
+      const list = decls.get(name) ?? [];
+      list.push({ file, name, members });
+      decls.set(name, list);
+    };
+    const visit = (n: ts.Node): void => {
+      if (ts.isInterfaceDeclaration(n)) add(n.name.text, n.members);
+      else if (ts.isTypeAliasDeclaration(n) && ts.isTypeLiteralNode(n.type)) add(n.name.text, n.type.members);
+      ts.forEachChild(n, visit);
+    };
+    visit(parse(file, text));
+  }
+  const ports = [...implemented].filter((n) => decls.has(n)).sort();
+  const reach = new Set(ports);
+  const queue = [...ports];
+  for (let name = queue.pop(); name !== undefined; name = queue.pop()) {
+    for (const d of decls.get(name) ?? []) {
+      for (const m of d.members) {
+        for (const t of referencedNames(m)) {
+          if (decls.has(t) && !reach.has(t)) {
+            reach.add(t);
+            queue.push(t);
+          }
+        }
+      }
+    }
+  }
+  const offenders: string[] = [];
+  for (const name of [...reach].sort()) {
+    for (const d of decls.get(name) ?? []) {
+      for (const m of d.members) {
+        if (!ts.isPropertySignature(m) || !m.type) continue;
+        if (!ts.isIdentifier(m.name) && !ts.isStringLiteral(m.name)) continue;
+        if (TIME_NAME.test(m.name.text) && isBareString(m.type)) offenders.push(`${d.file}#${name}.${m.name.text}`);
+      }
+    }
+  }
+  return { ports, reach: [...reach].sort(), offenders: offenders.sort() };
+}
+
+function readTree(dir: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const walk = (d: string): void => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const full = path.join(d, e.name);
+      if (e.isDirectory()) walk(full);
+      else if (e.isFile() && full.endsWith(".ts") && !full.endsWith(".d.ts")) out[path.relative(dir, full).split(path.sep).join("/")] = fs.readFileSync(full, "utf8");
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+const fixture = (row: string, extra = ""): Sources => ({
+  adapters: { "sqlite-things.ts": "export class SqliteThings implements Things {}" },
+  domain: { "things.ts": `export interface Things { get(): Row; }\nexport interface Row { ${row} }\n${extra}` },
+});
+
+describe("port time-field census (pocg.9.9)", () => {
+  describe("the instrument (fixtures)", () => {
+    it("flags a bare string time field on a type a port returns", () => {
+      expect(measure(fixture("fooAt: string;")).offenders).toEqual(["things.ts#Row.fooAt"]);
+    });
+
+    it("flags string | null, an optional property and a readonly one, and each of the three name endings", () => {
+      expect(measure(fixture("readonly aAt: string | null; bTime?: string; cTimestamp: string | undefined;")).offenders).toEqual([
+        "things.ts#Row.aAt",
+        "things.ts#Row.bTime",
+        "things.ts#Row.cTimestamp",
+      ]);
+    });
+
+    it("does not flag a branded Instant, a number, a Date, or a string field whose name is not a time name", () => {
+      const extra = 'export type Instant = string & { readonly __instant: unique symbol };';
+      const row = "a: Instant; bAt: Instant | null; cAt: number; dAt: Date; eName: string; fat: string; gAtX: string;";
+      expect(measure(fixture(row, extra)).offenders).toEqual([]);
+    });
+
+    it("follows a type the port names through a method parameter, a nested type and a type literal", () => {
+      const s: Sources = {
+        adapters: { "a.ts": "class A implements Port {}" },
+        domain: {
+          "port.ts": "export interface Port { put(input: Input): void; list(): Page[]; }\nexport interface Input { when: Nested; }\nexport type Nested = { startedAt: string };\nexport interface Page { rows: Array<Leaf>; }\nexport interface Leaf { closedAt: string }",
+        },
+      };
+      expect(measure(s).offenders).toEqual(["port.ts#Leaf.closedAt", "port.ts#Nested.startedAt"]);
+    });
+
+    it("does not flag a type no port reaches (the scope control)", () => {
+      const s = fixture("ok: string;", "export interface Island { fooAt: string }");
+      expect(measure(s).offenders).toEqual([]);
+    });
+
+    it("does not treat an interface no adapter implements as a port", () => {
+      const s: Sources = { adapters: {}, domain: { "x.ts": "export interface Lonely { get(): Row } export interface Row { fooAt: string }" } };
+      const m = measure(s);
+      expect(m.ports).toEqual([]);
+      expect(m.offenders).toEqual([]);
+    });
+  });
+
+  describe("the domain at this commit", () => {
+    const srcDir = fileURLToPath(new URL("../src", import.meta.url));
+    const found = measure({ adapters: readTree(path.join(srcDir, "adapters")), domain: readTree(path.join(srcDir, "domain")) });
+
+    it("positive control: the instrument reads real ports, their types and the known offenders", () => {
+      expect(found.ports.length).toBeGreaterThan(40);
+      expect(found.reach.length).toBeGreaterThan(found.ports.length);
+      expect(found.ports).toContain("SeatQuestionRepository");
+      expect(found.ports).toContain("WorkflowSpecs");
+      expect(found.offenders.length).toBeGreaterThan(0);
+      expect(PENDING.length).toBeGreaterThan(0);
+    });
+
+    it("no port type adds a bare-string time field: every offender is on the pending list", () => {
+      const pending = new Set(PENDING);
+      const added = found.offenders.filter((o) => !pending.has(o));
+      expect(added, `a port type declares a time field as a bare string (retype it as Instant or BootEpoch, domain/time-values.ts): ${added.join(", ")}`).toEqual([]);
+    });
+
+    it(`the pending list only falls: every entry is still an offender (${PENDING_OWNER} retires them as they are retyped)`, () => {
+      const present = new Set(found.offenders);
+      const gone = PENDING.filter((p) => !present.has(p));
+      expect(gone, `these are no longer bare-string time fields on a port type: delete them from PENDING: ${gone.join(", ")}`).toEqual([]);
+    });
+
+    it("the pending list is sorted and has no duplicate", () => {
+      expect([...PENDING]).toEqual([...new Set(PENDING)].sort());
+    });
+  });
+});
