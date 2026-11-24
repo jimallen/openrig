@@ -50,6 +50,16 @@ describe("OutboxEntry deliveredAt, retiredAt, nativeWrittenAt are Instants, with
     expect(new OutboxHandler(db).listForSender("a@r", 10).map((e) => e.outboxId)).toEqual(["o2"]);
   });
 
+  it("a text that is not exactly canonical ISO or SQLite UTC is no Instant: null with the raw text (impossible date, offset, no ms, no Z, T without Z)", () => {
+    const bad = ["2031-02-30T00:00:00.000Z", "2031-03-04T00:00:00+02:00", "2031-03-04T00:00:00Z", "2031-03-04T00:00:00.000", "2031-02-30 00:00:00", "2031-03-04 00:00:00.000"];
+    bad.forEach((text, i) => {
+      insert(`ob${i}`, { delivered_at: text });
+      const entry = new OutboxHandler(db).getById(`ob${i}`)!;
+      expect(entry.deliveredAt, text).toBeNull();
+      expect(entry.deliveredAtText, text).toBe(text);
+    });
+  });
+
   it("an unset time is null in both", () => {
     insert("o3");
     const entry = new OutboxHandler(db).getById("o3")!;

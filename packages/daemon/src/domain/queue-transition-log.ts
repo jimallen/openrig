@@ -4,7 +4,7 @@
 import type { ClosureReason } from "./hot-potato-enforcer.js";
 import { isHumanSeatSessionRef, parseSessionName } from "./session-name.js";
 import type { QitemId } from "./qitem-id.js";
-import { InvalidTimeValueError, parseInstant, parseSqliteUtcInstant, type Instant } from "./time-values.js";
+import { storedInstantOf, type Instant } from "./time-values.js";
 
 export const OWNER_NOTIFICATION_LEVELS = ["RECORD", "NOTICE", "ALERT"] as const;
 export type OwnerNotificationLevel = (typeof OWNER_NOTIFICATION_LEVELS)[number];
@@ -176,17 +176,7 @@ export function projectRecentTransitions(
  * anything else is null, so a damaged row still lists and reading history never throws (CoS ruling 2026-11-24, as U9b and R3b-1).
  */
 export function storedTransitionInstant(text: string): Instant | null {
-  try {
-    return parseInstant(text);
-  } catch (e) {
-    if (!(e instanceof InvalidTimeValueError)) throw e;
-  }
-  try {
-    return parseSqliteUtcInstant(text);
-  } catch (e) {
-    if (!(e instanceof InvalidTimeValueError)) throw e;
-    return null;
-  }
+  return storedInstantOf(text);
 }
 
 /** The prefix `rig queue block --continuation` writes on the park transition, matched exactly. */

@@ -69,6 +69,25 @@ export interface StoredTime {
   readonly text: string;
 }
 
+/**
+ * The one reading of a stored time as a moment: canonical ISO text (parseInstant) or SQLite's own UTC datetime text (parseSqliteUtcInstant, lossless: UTC by definition); anything else,
+ * an impossible date, an offset spelling, missing milliseconds or Z, free text, is null, so a damaged row still lists and a read never throws. The readers of stored times
+ * (storedTransitionInstant, storedInstantOrNull) are this one function; storedTimeOf differs only in being canonical-ISO-only (it never reads SQLite's UTC text).
+ */
+export function storedInstantOf(text: string): Instant | null {
+  try {
+    return parseInstant(text);
+  } catch (e) {
+    if (!(e instanceof InvalidTimeValueError)) throw e;
+  }
+  try {
+    return parseSqliteUtcInstant(text);
+  } catch (e) {
+    if (!(e instanceof InvalidTimeValueError)) throw e;
+    return null;
+  }
+}
+
 /** The StoredTime of a stored text: the adapter's row mapping. Never throws on a non-canonical text (its `at` is null). */
 export function storedTimeOf(text: string, where?: string): StoredTime {
   try {
