@@ -24,7 +24,7 @@ const AUDITED_SAFE: Record<string, string> = {
 function floatingTimers(): { sites: number; floats: string[] } {
   const cfgPath = fileURLToPath(new URL("../tsconfig.json", import.meta.url));
   const root = dirname(cfgPath);
-  const cfg = ts.readConfigFile(cfgPath, ts.sys.readFile);
+  const cfg = ts.readConfigFile(cfgPath, (f) => ts.sys.readFile(f));
   const parsed = ts.parseJsonConfigFileContent(cfg.config, ts.sys, root);
   const program = ts.createProgram(parsed.fileNames, parsed.options);
   const checker = program.getTypeChecker();

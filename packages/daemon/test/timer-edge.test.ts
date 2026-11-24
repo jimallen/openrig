@@ -26,7 +26,8 @@ describe("runTimerTask", () => {
   });
   it("a non-Error rejection is logged as text", async () => {
     const lines: string[] = [];
-    runTimerTask("x", () => Promise.reject("plain"), (l) => lines.push(l));
+    const plain: unknown = "plain";
+    runTimerTask("x", () => Promise.resolve().then(() => { throw plain; }), (l) => lines.push(l));
     await settle();
     expect(lines).toEqual(["[x] timer task failed: plain"]);
   });

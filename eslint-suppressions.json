@@ -4774,11 +4774,6 @@
       "count": 1
     }
   },
-  "packages/daemon/src/domain/gateway/slack/socket-inbound.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 3
-    }
-  },
   "packages/daemon/src/domain/gateway/slack/state-store.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
