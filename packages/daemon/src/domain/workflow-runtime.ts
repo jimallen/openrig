@@ -60,7 +60,7 @@ import {
 import type { WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
 import { disarmAllWorkflowKeepalives, disarmWorkflowKeepalive, ensureWorkflowKeepaliveArmed } from "./workflow-keepalive-arming.js";
 import { evaluateStepDeadline, type WorkflowDeadlineVerdict } from "./workflow-deadline.js";
-import { isUnreadableRowError } from "./unreadable-row.js";
+import { isUnreadableRowError, UnreadableRowError } from "./unreadable-row.js";
 import { findDamagedTagRows } from "./damaged-tag-rows.js";
 import {
   rigDeclaresRole,
@@ -167,6 +167,11 @@ export interface InstantiateResult {
    */
   advisories: string[];
   replayed?: boolean;
+}
+
+/** U9c-1 (verify-screen O1): a writer of the frontier must not overwrite one the read layer marked damaged. The read serves it as [] with the mark; writing from that would silently replace the evidence. Base threw before writing here. */
+function refuseDamagedFrontier(instance: { instanceId: string; unreadable?: readonly string[] }): void {
+  if (instance.unreadable?.includes("current_frontier_json")) throw new UnreadableRowError("workflow_instances", instance.instanceId, ["current_frontier_json"]);
 }
 
 export class WorkflowRuntime {
@@ -1067,6 +1072,7 @@ export class WorkflowRuntime {
     const closedPacketIds: string[] = [];
     this.eventBus.withNotifyEnvelope((register) => {
       const instance = this.instanceStore.getByIdOrThrow(input.instanceId);
+      refuseDamagedFrontier(instance);
       if (instance.status === "completed" || instance.status === "aborted") {
         throw new WorkflowProjectorError("instance_not_abortable", `instance ${instance.instanceId} is ${instance.status}`, { instanceId: instance.instanceId, status: instance.status });
       }
@@ -1181,6 +1187,7 @@ export class WorkflowRuntime {
 
     this.eventBus.withNotifyEnvelope((register) => {
       const instance = this.instanceStore.getByIdOrThrow(input.instanceId);
+      refuseDamagedFrontier(instance);
       if (instance.status !== "failed") {
         throw new WorkflowProjectorError(
           "instance_not_failed",
@@ -1465,6 +1472,7 @@ export class WorkflowRuntime {
     const wakes: Array<{ qitemId: QitemId; session: string; nudge: boolean | undefined }> = [];
     this.eventBus.withNotifyEnvelope((register) => {
       const instance = this.instanceStore.getByIdOrThrow(input.instanceId);
+      refuseDamagedFrontier(instance);
       if (instance.status === "completed" || instance.status === "aborted") {
         throw new WorkflowProjectorError("instance_not_resumable", `instance ${instance.instanceId} is ${instance.status}`, { instanceId: instance.instanceId, status: instance.status });
       }
@@ -1557,6 +1565,7 @@ export class WorkflowRuntime {
 
     this.eventBus.withNotifyEnvelope((register) => {
       const instance = this.instanceStore.getByIdOrThrow(input.instanceId);
+      refuseDamagedFrontier(instance);
       if (instance.status !== "active" && instance.status !== "waiting") {
         throw new WorkflowProjectorError(
           "instance_not_active",
