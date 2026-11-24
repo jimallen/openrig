@@ -18,6 +18,8 @@ import { activityRoutes } from "../src/routes/activity.js";
 import { RunnerCore, interpretChargesReply, interpretUsageFactsReply, type RunnerIo } from "../src/adapters/pi-runner.js";
 import { OpenRouterChargeLookup } from "../src/adapters/pi-openrouter-charge.js";
 import { chunkUsagePost } from "../src/domain/usage-post-limits.js";
+import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
+import { setContextValue } from "./helpers/context.js";
 
 const SESSION = "devpi-a@rig";
 const TOKEN = "hook-token";
@@ -40,7 +42,7 @@ function runner(script?: (payload: Record<string, any>, n: number) => boolean | 
   hono.use("*", async (c, next) => {
     c.set("agentActivityStore" as never, { resolveSession: () => ({ sessionId: "sid", rigId: "r", nodeId: "node-1", sessionName: SESSION, runtime: "pi" }) } as never);
     c.set("activityHookToken" as never, TOKEN as never);
-    c.set("sessionRegistry" as never, { db: d } as never);
+    setContextValue(c, "piUsage", () => new SqlitePiUsage(d));
     await next();
   });
   hono.route("/api/activity", activityRoutes);

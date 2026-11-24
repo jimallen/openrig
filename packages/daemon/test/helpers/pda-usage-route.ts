@@ -8,6 +8,9 @@ import { migrate } from "../../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../../src/db/all-migrations.js";
 import { activityRoutes } from "../../src/routes/activity.js";
 import { derivePdaCost, type PdaUsageFact, type PdaUsagePayload } from "../../src/adapters/pda-runner-protocol.js";
+import { SqlitePiUsage } from "../../src/adapters/sqlite-pi-usage.js";
+import { SqlitePdaUsage } from "../../src/adapters/sqlite-pda-usage.js";
+import { setContextValue } from "./context.js";
 
 export const PDA_USAGE_TOKEN = "hook-token";
 export const PDA_SEAT = "research@rig";
@@ -69,7 +72,8 @@ export function pdaUsageApp(opts: { runtime?: string | null; setting?: boolean |
   hono.use("*", async (c, next) => {
     c.set("agentActivityStore" as never, store as never);
     c.set("activityHookToken" as never, PDA_USAGE_TOKEN as never);
-    c.set("sessionRegistry" as never, { db } as never);
+    setContextValue(c, "piUsage", () => new SqlitePiUsage(db));
+    setContextValue(c, "pdaUsage", () => new SqlitePdaUsage(db));
     c.set("settingsStore" as never, (setting === "absent" ? undefined : settingsStore) as never);
     await next();
   });

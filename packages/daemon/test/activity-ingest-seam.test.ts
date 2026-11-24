@@ -9,6 +9,8 @@ import type { AdapterRungInventory } from "../src/domain/activity-taxonomy.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteSeatLookup } from "../src/adapters/sqlite-seat-lookup.js";
+import { setContextValue } from "./helpers/context.js";
 
 // OPR.0.5.5.19 A4 — ingest unification: hook events reach the ONE oracle through the
 // adapter seam; AgentActivityStore is reduced to the raw-event recorder. The store's
@@ -73,6 +75,7 @@ function makeApp(clock: { now: number }) {
     c.set("agentActivityStore" as never, fakeStore as never);
     c.set("activityHookToken" as never, TOKEN as never);
     c.set("seatActivityService" as never, svc as never);
+    setContextValue(c, "seatLookup", new SqliteSeatLookup(db));
     await next();
   });
   app.route("/api/activity", activityRoutes);

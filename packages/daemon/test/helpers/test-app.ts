@@ -155,6 +155,9 @@ import { SqliteRigEventLog } from "../../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../../src/adapters/sqlite-rig-directory.js";
 import { SqliteUsageSamples } from "../../src/adapters/sqlite-usage-samples.js";
+import { SqlitePiUsage } from "../../src/adapters/sqlite-pi-usage.js";
+import { SqlitePdaUsage } from "../../src/adapters/sqlite-pda-usage.js";
+import { SqliteSeatLookup } from "../../src/adapters/sqlite-seat-lookup.js";
 import { createNodeProcessTable } from "../../src/adapters/node-process-table.js";
 import { nativeProcessListerOf } from "../../src/domain/native-process-lineage.js";
 import { CodexThreadIdResolver, homeResolverOf } from "../../src/domain/codex-thread-id.js";
@@ -339,6 +342,9 @@ export function createTestApp(
   },
 ) {
   const rigRepo = new RigRepository(db);
+  const seatLookup = new SqliteSeatLookup(rigRepo.db);
+  const piUsage = () => new SqlitePiUsage(rigRepo.db);
+  const pdaUsage = () => new SqlitePdaUsage(rigRepo.db);
   const sessionRegistry = new SessionRegistry(db);
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const queueRepo = new QueueRepository(db, eventBus);
@@ -493,6 +499,7 @@ export function createTestApp(
     seatAttentionReconciler,
     seatStructuralActivityService: opts?.seatStructuralActivityService,
     activityHookToken: opts?.activityHookToken,
+    seatLookup, piUsage, pdaUsage,
     eventLoopMonitor: opts?.eventLoopMonitor,
     routeTimingRecorder: opts?.routeTimingRecorder,
     // Hermeticity (hotfix qitem-20260822230440-da0d2ad6 FIX 2): default to a
@@ -515,6 +522,7 @@ export function createTestApp(
     : { app: createApp(testAppDeps as never) };
   const app = built.app;
   return {
+    seatLookup, piUsage, pdaUsage,
     app, listenerOptions: built.listenerOptions, hostEnvironment, listProcesses, resolveHomeDirByPid, generationCensus: testAppDeps.generationCensus, generationThreadIds: testAppDeps.generationThreadIds, authStatusCommand: nodeAuthStatusCommand, rigRepo, sessionRegistry, eventBus, nodeLauncher, snapshotRepo,
     snapshotCapture, checkpointStore, restoreOrchestrator,
     rigSpecExporter, rigSpecPreflight, rigInstantiator,

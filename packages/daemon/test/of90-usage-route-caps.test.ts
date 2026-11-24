@@ -16,6 +16,8 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { activityRoutes } from "../src/routes/activity.js";
 import { validPiUsageFact } from "../src/domain/pi-usage-ledger.js";
 import { pdaFact, pdaPayload, pdaUsageApp } from "./helpers/pda-usage-route.js";
+import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
+import { setContextValue } from "./helpers/context.js";
 
 const MAX_FACTS = 5000;
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
@@ -33,7 +35,7 @@ function piApp() {
   hono.use("*", async (c, next) => {
     c.set("agentActivityStore" as never, store as never);
     c.set("activityHookToken" as never, TOKEN as never);
-    c.set("sessionRegistry" as never, { db: d } as never);
+    setContextValue(c, "piUsage", () => new SqlitePiUsage(d));
     await next();
   });
   hono.route("/api/activity", activityRoutes);

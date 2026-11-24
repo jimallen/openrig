@@ -4,6 +4,7 @@ import { activityRoutes } from "../src/routes/activity.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { setContextValue } from "./helpers/context.js";
 
 // OPR.0.5.5.19 A7 — the /api/activity/parked surface: read-only join of the oracle and
 // the queue's obligation face, with the honest 503/404 refusals.
@@ -33,10 +34,12 @@ function makeApp(opts: { withDeps: boolean; rows?: Array<{ qitemId: string; stat
     if (opts.withDeps) {
       c.set("seatActivityService" as never, svc as never);
       c.set("queueRepo" as never, { list: () => opts.rows ?? [] } as never);
-      c.set("rigRepo" as never, { db: { prepare: (sql: string) => ({
-        get: () => ({ id: "rig-1", name: "v-openrig-build" }),
-        all: () => (sql.includes("SELECT name FROM rigs") ? [] : [{ node_id: SEAT, session_name: SESSION }]),
-      }) } } as never);
+      setContextValue(c, "seatLookup", {
+        latestSessionOfSeat: () => undefined,
+        rigNamed: () => ({ id: "rig-1", name: "v-openrig-build" }),
+        rigNames: () => [],
+        runningSeatsOfRig: () => [{ nodeId: SEAT, sessionName: SESSION }],
+      });
     }
     await next();
   });

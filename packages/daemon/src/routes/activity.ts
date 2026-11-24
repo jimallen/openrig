@@ -12,8 +12,8 @@ import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { claudeHookFromLaunchedProcess, watchProcessTable, type ClaudeLaunchedProcess, type NativeProcessLister } from "../domain/native-process-lineage.js";
 import { transportSenderSession } from "./require-sender-identity.js";
 import { validPiProviderCharge, validPiUsageFact, type PiUsage } from "../domain/pi-usage-ledger.js";
-import { SqlitePiUsage } from "../adapters/sqlite-pi-usage.js";
-import { SqlitePdaUsage } from "../adapters/sqlite-pda-usage.js";
+import type { PdaUsage } from "../domain/pda-usage-ledger.js";
+import type { SeatLookup } from "../domain/seat-lookup.js";
 import { QUESTION_KEY_PATTERN, QUESTION_WAIT_MAX_BODY_BYTES, SeatQuestionRefusal } from "../domain/seat-question-policy.js";
 import { ACTIVITY_HOOK_MAX_BODY_BYTES, USAGE_MAX_BODY_BYTES, USAGE_MAX_FACTS } from "../domain/usage-post-limits.js";
 import { pdaSeatCosts } from "../domain/usage-series.js";
@@ -118,8 +118,8 @@ async function piUsageRequest(c: Context, what: string, needs: (usage: PiUsage) 
   Promise<{ error: Response } | { body: Record<string, unknown>; usage: PiUsage; seat: { sessionName: SessionName; nodeId: NodeId }; piSessionId: string }> {
   const store = c.get("agentActivityStore" as never) as AgentActivityStore | undefined;
   const expectedToken = c.get("activityHookToken" as never) as string | undefined;
-  const sessionRegistry = c.get("sessionRegistry" as never) as SessionRegistry | undefined;
-  if (!store || !expectedToken || !sessionRegistry || !needs(new SqlitePiUsage(sessionRegistry.db))) {
+  const piUsage = c.get("piUsage" as never) as (() => PiUsage) | undefined;
+  if (!store || !expectedToken || !piUsage || !needs(piUsage())) {
     return { error: c.json({ ok: false, code: "pi_usage_unconfigured", error: `${what} aren't accepted by this daemon.` }, 503) };
   }
   const authHeader = c.req.header("authorization");
@@ -139,7 +139,7 @@ async function piUsageRequest(c: Context, what: string, needs: (usage: PiUsage) 
   if (!resolved || resolved.runtime !== "pi") {
     return { error: c.json({ ok: false, code: "session_not_found", error: `No managed Pi seat named ${sessionName}` }, 404) };
   }
-  return { body, usage: new SqlitePiUsage(sessionRegistry.db), seat: resolved, piSessionId };
+  return { body, usage: piUsage(), seat: resolved, piSessionId };
 }
 
 // OPR.0.7.0.2 (cost reporting, Pi atom): a Pi runner started with --usage-facts (usage.pi_cost_facts on) posts the
@@ -200,8 +200,8 @@ function pdaCostFactsEnabled(c: Context): boolean {
 activityRoutes.post("/pda-usage", async (c) => {
   const store = c.get("agentActivityStore" as never) as AgentActivityStore | undefined;
   const expectedToken = c.get("activityHookToken" as never) as string | undefined;
-  const sessionRegistry = c.get("sessionRegistry" as never) as SessionRegistry | undefined;
-  if (!store || !expectedToken || !sessionRegistry || !new SqlitePdaUsage(sessionRegistry.db).holdsEntries()) {
+  const pdaUsage = c.get("pdaUsage" as never) as (() => PdaUsage) | undefined;
+  if (!store || !expectedToken || !pdaUsage || !pdaUsage().holdsEntries()) {
     return c.json({ ok: false, code: "pda_usage_unconfigured", error: "pda usage facts aren't accepted by this daemon." }, 503);
   }
   const authHeader = c.req.header("authorization");
@@ -228,7 +228,7 @@ activityRoutes.post("/pda-usage", async (c) => {
   if (tooMany) return tooMany;
   const facts = (body.facts as unknown[]).map(parsePdaUsageFact);
   const valid = facts.filter((fact): fact is NonNullable<typeof fact> => fact !== null);
-  const result = new SqlitePdaUsage(sessionRegistry.db).record({
+  const result = pdaUsage().record({
     seatSession: seat.sessionName, nodeId: seat.nodeId, generation: stringOrNull(body.generation), agent, facts: valid,
   }, new Date().toISOString());
   return c.json({ ok: true, ...result, rejected: facts.length - valid.length });
@@ -239,8 +239,8 @@ activityRoutes.post("/pda-usage", async (c) => {
 // Readable with the setting off: what was recorded while it was on stays visible.
 activityRoutes.get("/pda-usage", (c) => {
   const store = c.get("agentActivityStore" as never) as AgentActivityStore | undefined;
-  const sessionRegistry = c.get("sessionRegistry" as never) as SessionRegistry | undefined;
-  if (!store || !sessionRegistry || !new SqlitePdaUsage(sessionRegistry.db).holdsEntries()) {
+  const pdaUsage = c.get("pdaUsage" as never) as (() => PdaUsage) | undefined;
+  if (!store || !pdaUsage || !pdaUsage().holdsEntries()) {
     return c.json({ ok: false, code: "pda_usage_unconfigured", error: "pda usage facts aren't held by this daemon." }, 503);
   }
   const sessionName = stringOrNull(c.req.query("sessionName"));
@@ -251,7 +251,7 @@ activityRoutes.get("/pda-usage", (c) => {
   if (!seat || seat.runtime !== "pda") {
     return c.json({ ok: false, code: "session_not_found", error: `No managed pda seat named ${sessionName}` }, 404);
   }
-  return c.json({ ok: true, sessionName: seat.sessionName, cost: pdaSeatCosts(new SqlitePdaUsage(sessionRegistry.db), seat.sessionName)[0] ?? null });
+  return c.json({ ok: true, sessionName: seat.sessionName, cost: pdaSeatCosts(pdaUsage(), seat.sessionName)[0] ?? null });
 });
 
 // Native comms step 3: the routes the activity relay posts a Claude seat's inbox endpoint (SessionStart) and the native
@@ -577,12 +577,13 @@ activityRoutes.post("/hooks", async (c) => {
 
   // OF-162: a prompt submitted by the CURRENT occupant means Claude has persisted its transcript, so a resume id kept
   // `unproven` after an unverified first message now names a real conversation.
+  const seatLookup = c.get("seatLookup" as never) as SeatLookup;
   const proofEvent = result.event as { nodeId?: NodeId; runtime?: string } | undefined;
   const proofRuntime = proofEvent?.runtime ?? stringOrNull(body.runtime);
   if (proofEvent?.nodeId && proofRuntime === "claude-code" && result.activity.rawEvent === "UserPromptSubmit" && result.activity.generation != null) {
     const sessionRegistry = c.get("sessionRegistry" as never) as SessionRegistry | undefined;
     try {
-      const row = store.db.prepare("SELECT id FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1").get(proofEvent.nodeId) as { id: string } | undefined;
+      const row = seatLookup.latestSessionOfSeat(proofEvent.nodeId);
       if (row && sessionRegistry?.currentOccupantTenure(proofEvent.nodeId)?.generationUuid === result.activity.generation) {
         sessionRegistry.confirmResumeProven(row.id);
       }
@@ -601,13 +602,10 @@ activityRoutes.post("/hooks", async (c) => {
   // current oracle. The store may resolve nodeId to a newer session even when
   // the emitter supplied an old sessionName, so check both identities before
   // declaring an inventory (which would reactivate a retired seat).
-  const currentSession = oracle && emitted?.nodeId
-    ? store.db.prepare("SELECT session_name, status FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1")
-      .get(emitted.nodeId) as { session_name: SessionName; status: string } | undefined
-    : undefined;
+  const currentSession = oracle && emitted?.nodeId ? seatLookup.latestSessionOfSeat(emitted.nodeId) : undefined;
   const suppliedSessionName = stringOrNull(body.sessionName);
   if (oracle && emitted?.nodeId && emitted.sessionName
-      && currentSession?.status === "running" && currentSession.session_name === emitted.sessionName
+      && currentSession?.status === "running" && currentSession.sessionName === emitted.sessionName
       && (!suppliedSessionName || suppliedSessionName === emitted.sessionName)) {
     // A same-name relaunch can have a different registered occupant generation.
     // Honor the store's positive mismatch verdict, while preserving legacy hooks
@@ -658,8 +656,8 @@ activityRoutes.get("/parked", (c) => {
         getParkWakeStatus: (qitemId: QitemId) => import("../domain/queue-wake-repository.js").ParkWakeStatus | null;
       }
     | undefined;
-  const rigRepo = c.get("rigRepo" as never) as { db: import("better-sqlite3").Database } | undefined;
-  if (!oracle || !queueRepo || !rigRepo) {
+  const seatLookup = c.get("seatLookup" as never) as SeatLookup | undefined;
+  if (!oracle || !queueRepo || !seatLookup) {
     return c.json({
       ok: false,
       code: "parked_query_unconfigured",
@@ -703,9 +701,9 @@ activityRoutes.get("/parked", (c) => {
       error: "The parked diagnosis is rig-scoped and no rig coordinate could be resolved — pass ?rig=<name> (CLI: --rig), target a seat by its canonical session name (?seat=name@rig), or call from a seat shell so the session identity carries the rig.",
     }, 400);
   }
-  const rigRow = rigRepo.db.prepare("SELECT id, name FROM rigs WHERE name = ?").get(scope.rig) as { id: string; name: string } | undefined;
+  const rigRow = seatLookup.rigNamed(scope.rig);
   if (!rigRow) {
-    const known = (rigRepo.db.prepare("SELECT name FROM rigs ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
+    const known = seatLookup.rigNames();
     return c.json({
       ok: false,
       code: "rig_not_found",
@@ -713,27 +711,20 @@ activityRoutes.get("/parked", (c) => {
     }, 404);
   }
 
-  const seats = rigRepo.db.prepare(`
-    SELECT n.id AS node_id, s.session_name AS session_name
-    FROM nodes n
-    JOIN rigs r ON r.id = n.rig_id
-    JOIN sessions s ON s.node_id = n.id
-      AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1)
-    WHERE s.status = 'running' AND s.session_name IS NOT NULL AND r.name = ?
-  `).all(scope.rig) as Array<{ node_id: NodeId; session_name: SessionName }>;
+  const seats = seatLookup.runningSeatsOfRig(scope.rig);
 
   if (seatParam) {
-    const match = seats.find((s) => s.node_id === seatParam || s.session_name === seatParam);
+    const match = seats.find((s) => s.nodeId === seatParam || s.sessionName === seatParam);
     if (!match) {
       return c.json({
         ok: false,
         code: "seat_not_found",
-        error: `No running seat in rig "${scope.rig}" matches "${seatParam}" — pass a node id or canonical session name (known in scope: ${seats.map((s) => s.session_name).join(", ") || "(none running)"}).`,
+        error: `No running seat in rig "${scope.rig}" matches "${seatParam}" — pass a node id or canonical session name (known in scope: ${seats.map((s) => s.sessionName).join(", ") || "(none running)"}).`,
       }, 404);
     }
     return c.json({
       ok: true,
-      seat: diagnoseSeatParked(deps, { seatNodeId: match.node_id, sessionName: match.session_name }),
+      seat: diagnoseSeatParked(deps, { seatNodeId: match.nodeId, sessionName: match.sessionName }),
       scope,
       limit: PARKED_OBLIGATION_LIMIT,
     });
@@ -741,7 +732,7 @@ activityRoutes.get("/parked", (c) => {
   return c.json({
     ok: true,
     rig: {
-      ...diagnoseRigParked(deps, seats.map((s) => ({ seatNodeId: s.node_id, sessionName: s.session_name }))),
+      ...diagnoseRigParked(deps, seats.map((s) => ({ seatNodeId: s.nodeId, sessionName: s.sessionName }))),
       scope,
     },
   });

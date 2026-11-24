@@ -21,6 +21,7 @@ import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { SqlitePdaUsage } from "../src/adapters/sqlite-pda-usage.js";
+import { setContextValue } from "./helpers/context.js";
 
 const TOKEN = "hook-token";
 const SESSION = mintSessionName("devpi-a@rig");
@@ -69,7 +70,7 @@ function pipeline(opts: {
   hono.use("*", async (c, next) => {
     c.set("agentActivityStore" as never, { resolveSession: () => ({ sessionId: "sid", rigId: "r", nodeId: "node-1", sessionName: SESSION, runtime: "pi" }) } as never);
     c.set("activityHookToken" as never, TOKEN as never);
-    c.set("sessionRegistry" as never, { db: d } as never);
+    setContextValue(c, "piUsage", () => new SqlitePiUsage(d));
     await next();
   });
   hono.route("/api/activity", activityRoutes);

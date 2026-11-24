@@ -23,6 +23,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteSeatLookup } from "../src/adapters/sqlite-seat-lookup.js";
 
 const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -52,7 +53,7 @@ function fixture(runtime = "claude-code") {
   const app = new Hono();
   app.use("*", async (c, next) => {
     for (const [key, value] of Object.entries({ agentActivityStore: store, seatActivityService: oracle,
-      activityHookToken: "local-fixture-token", sessionRegistry, eventBus: bus })) c.set(key as never, value as never);
+      activityHookToken: "local-fixture-token", sessionRegistry, eventBus: bus, seatLookup: new SqliteSeatLookup(db) })) c.set(key as never, value as never);
     await next();
   });
   app.route("/activity", activityRoutes);

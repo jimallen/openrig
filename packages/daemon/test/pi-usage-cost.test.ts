@@ -22,6 +22,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { SqlitePdaUsage } from "../src/adapters/sqlite-pda-usage.js";
+import { setContextValue } from "./helpers/context.js";
 
 const usage = (input: number, output: number, cost?: number) => ({
   input, output, cacheRead: 5, cacheWrite: 1, totalTokens: input + output + 6,
@@ -384,7 +385,7 @@ describe("POST /api/activity/pi-usage", () => {
     hono.use("*", async (c, next) => {
       c.set("agentActivityStore" as never, fakeStore as never);
       c.set("activityHookToken" as never, TOKEN as never);
-      c.set("sessionRegistry" as never, { db: d } as never);
+      setContextValue(c, "piUsage", () => new SqlitePiUsage(d));
       await next();
     });
     hono.route("/api/activity", activityRoutes);
@@ -418,7 +419,7 @@ describe("runner → authenticated route → SQLite → cost view", () => {
     hono.use("*", async (c, next) => {
       c.set("agentActivityStore" as never, { resolveSession: () => ({ sessionId: "sid", rigId: "r", nodeId: "node-1", sessionName: SESSION, runtime: "pi" }) } as never);
       c.set("activityHookToken" as never, TOKEN as never);
-      c.set("sessionRegistry" as never, { db: d } as never);
+      setContextValue(c, "piUsage", () => new SqlitePiUsage(d));
       await next();
     });
     hono.route("/api/activity", activityRoutes);

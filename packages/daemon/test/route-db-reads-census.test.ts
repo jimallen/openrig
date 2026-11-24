@@ -3,7 +3,7 @@
 // Instrument: a TypeScript AST walk (not a grep) over every .ts under src/routes/ plus src/server.ts (which mounts them and sets the "db" context key).
 // A site is (member) a property access named `db` (`rigRepo.db`, `queue.db`, `deps.X.db`), (ctxGet) `c.get("db")` with `as` casts and parentheses unwrapped,
 // or (typed) a `Database` / `Database.Database` / `import("better-sqlite3").Database` type reference. Comments and strings never count.
-// Measured at release-7 b3db1c876: 72 files scanned (71 under routes/ + server.ts), 183 sites in 19 files (145 in routes/, 38 in server.ts). The first
+// Measured at release-7 b3db1c876: 72 files scanned (71 under routes/ + server.ts), 183 sites in 19 files (145 in routes/, 38 in server.ts); workspaces-pocg.9.3 took activity.ts to 0 (172 in 18 files). The first
 // plan count (181 = 143 + 38) used an instrument that missed the two `import("better-sqlite3").Database` type references (activity.ts, restore-check.ts).
 // The plan and the grouping by owning aggregate: handoffs/workspaces-pocg.9.1.md (the "owner" below names the unit or bead that removes the sites).
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -18,7 +18,6 @@ interface Pin extends Sites { owner: string }
 
 /** The only-falls pin: a file may hold at most this many sites of each kind. Lowering a number is the way a site leaves; raising one, or adding a file, fails the census. */
 const ROUTE_DB_READS: Record<string, Pin> = {
-  "routes/activity.ts": { member: 11, ctxGet: 0, typed: 1, owner: "workspaces-pocg.9.3 (R1: usage ports to the root, session and rig lookups)" },
   "routes/agent-images.ts": { member: 0, ctxGet: 1, typed: 2, owner: "workspaces-pocg.9.5 (R3: fork-source node read, session-name lookup)" },
   "routes/attention.ts": { member: 8, ctxGet: 0, typed: 0, owner: "workspaces-pocg.9.4 (R2: the AttentionBoard read-model)" },
   "routes/bundles.ts": { member: 1, ctxGet: 0, typed: 0, owner: "pocg.9 U3 (bundleInstallContext)" },

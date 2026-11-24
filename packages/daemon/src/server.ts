@@ -421,6 +421,11 @@ export interface AppDeps {
   claudeNativeInbox?: import("./domain/claude-native-inbox.js").ClaudeNativeInbox;
   seatAttentionReconciler?: import("./domain/seat-attention-reconciler.js").SeatAttentionReconciler;
   activityHookToken?: string;
+  /** workspaces-pocg.9.3 (R1): the activity routes' questions about a seat's sessions and its rig, and the usage ledgers they post to (built per request, as the
+   *  telemetry routes build theirs), so the routes read no raw database handle. Built at the composition root over the rig repository's connection. */
+  seatLookup: import("./domain/seat-lookup.js").SeatLookup;
+  piUsage: () => import("./domain/pi-usage-ledger.js").PiUsage;
+  pdaUsage: () => import("./domain/pda-usage-ledger.js").PdaUsage;
   serviceOrchestrator?: import("./domain/service-orchestrator.js").ServiceOrchestrator;
   composeAdapter?: import("./adapters/compose-services-adapter.js").ComposeServicesAdapter;
   uiDistDir?: string | null;
@@ -716,6 +721,9 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("seatTerminalStatus" as never, deps.seatTerminalStatus);
     c.set("codexOpenCalls" as never, deps.codexOpenCalls);
     c.set("activityHookToken" as never, deps.activityHookToken);
+    c.set("seatLookup" as never, deps.seatLookup);
+    c.set("piUsage" as never, deps.piUsage);
+    c.set("pdaUsage" as never, deps.pdaUsage);
     c.set("serviceOrchestrator" as never, deps.serviceOrchestrator);
     c.set("composeAdapter" as never, deps.composeAdapter);
     c.set("kernelBootTracker" as never, deps.kernelBootTracker);

@@ -96,6 +96,9 @@ import { ClaudeUsageWindows } from "./domain/provider/claude-usage-windows.js";
 import { SqliteUsageSamples } from "./adapters/sqlite-usage-samples.js";
 import { SqliteWorkflowSpecs } from "./adapters/sqlite-workflow-specs.js";
 import { WorkflowSpecCache } from "./domain/workflow-spec-cache.js";
+import { SqlitePiUsage } from "./adapters/sqlite-pi-usage.js";
+import { SqlitePdaUsage } from "./adapters/sqlite-pda-usage.js";
+import { SqliteSeatLookup } from "./adapters/sqlite-seat-lookup.js";
 import { prepareCodexTeamWorkspace } from "./domain/codex-team-workspace.js";
 import { PiResumeAdapter } from "./adapters/pi-resume.js";
 import { OmpResumeAdapter } from "./adapters/omp-resume.js";
@@ -1907,6 +1910,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     claudeNativeInbox,
     seatAttentionReconciler,
     activityHookToken: resolvedActivityHookToken,
+    seatLookup: new SqliteSeatLookup(rigRepo.db),
+    piUsage: () => new SqlitePiUsage(rigRepo.db),
+    pdaUsage: () => new SqlitePdaUsage(rigRepo.db),
     contextUsageStore,
     healthProjection,
     healthDiagnosis,

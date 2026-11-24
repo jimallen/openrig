@@ -5,6 +5,8 @@ import { activityRoutes } from "../src/routes/activity.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteSeatLookup } from "../src/adapters/sqlite-seat-lookup.js";
+import { setContextValue } from "./helpers/context.js";
 
 // WAVE O FIX R1 — B2 (R2 verdict 508e383d): `rig parked` claimed rig scope while folding
 // EVERY running rig in the daemon. R2's effect discriminator, preserved: one idle seat in
@@ -63,7 +65,7 @@ describe("Wave-O B2 — parked diagnosis is RIG-SCOPED with the scope named", ()
     app.use("*", async (c, next) => {
       c.set("seatActivityService" as never, svc as never);
       c.set("queueRepo" as never, queueRepo as never);
-      c.set("rigRepo" as never, { db } as never);
+      setContextValue(c, "seatLookup", new SqliteSeatLookup(db));
       await next();
     });
     app.route("/api/activity", activityRoutes);

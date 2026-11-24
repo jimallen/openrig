@@ -29,6 +29,8 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteSeatLookup } from "../src/adapters/sqlite-seat-lookup.js";
+import { setContextValue } from "./helpers/context.js";
 
 const cleanups: Array<() => void | Promise<void>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0)) await cleanup(); });
@@ -54,6 +56,7 @@ function seat(runtime: "pda" | "codex" = "pda") {
     c.set("agentActivityStore" as never, store as never);
     c.set("activityHookToken" as never, "fixture-token" as never);
     c.set("seatActivityService" as never, oracle as never);
+    setContextValue(c, "seatLookup", new SqliteSeatLookup(db));
     await next();
   });
   app.route("/api/activity", activityRoutes);
