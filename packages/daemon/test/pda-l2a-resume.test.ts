@@ -57,7 +57,7 @@ describe("the activity hook route never sets a pda seat's resume token", () => {
     const hono = new Hono();
     hono.use("*", sessionRecordsContext({ ...UNAVAILABLE_SESSION_RECORDS,
         resumeIdentityFacts: () => ({ tenure: { readable: true, currentGeneration: null, generationRegistered: false }, forkClaimsHeldToken: false, tokenHeldByAnotherRow: false, armedLaunch: null }),
-        applyResumeIdentityWrite: (sessionId, type, token) => updateResumeToken(sessionId, type, token, "hook") as boolean }));
+        applyResumeIdentityWrite: (sessionId, type, token) => updateResumeToken(sessionId, type, token, "hook") }));
     hono.use("*", async (c, next) => {
       c.set("agentActivityStore" as never, store as never);
       c.set("activityHookToken" as never, "hook-token" as never);
