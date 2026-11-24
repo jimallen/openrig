@@ -187,6 +187,17 @@ describe("S06 lifecycle HTTP surface", () => {
       failure_occurrences: [],
       unknowns: [],
     }]);
+    // U9c-1: the project filter of the lifecycle read — the bound project keeps its instance, another project drops it.
+    const executionDeps = { repository: createNodeWorkspaceRepository(),
+      db, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
+      slicesRoot: () => join(root, "missions"),
+      rigsRoot: () => join(root, "rigs"),
+      buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
+    };
+    const inProject = await buildExecutionView(executionDeps, { mission: "release-1.0.0", project: "demo" }) as { lifecycle_instances: Array<Record<string, unknown>> };
+    expect(inProject.lifecycle_instances.map((i) => i["instance_id"])).toEqual([firstBody.instance.instanceId]);
+    const otherProject = await buildExecutionView(executionDeps, { mission: "release-1.0.0", project: "not-demo" }) as { lifecycle_instances: Array<Record<string, unknown>> };
+    expect(otherProject.lifecycle_instances).toEqual([]);
     const beforeReplay = counts();
     const replay = await app.request("/api/workflow/instantiate-lifecycle", {
       method: "POST",

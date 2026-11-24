@@ -37,6 +37,7 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
+import { workflowLifecycleParallelSchema } from "../src/db/migrations/079_workflow_lifecycle_parallel.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import {
   findArmedKeepaliveJob,
@@ -367,6 +368,27 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
       .deadline as Record<string, unknown>;
     expect(deadlineNotes.state).toBe("overdue-unclaimed");
     expect(deadlineNotes.packetId).toBe(inst.entryQitemId);
+  });
+
+  it("U9c-1: a per-packet job takes the step from the packet's frontier binding, and reads no step (null) when the binding row is gone", async () => {
+    const inst = await runtime.instantiate({ specPath, rootObjective: "packet step", createdBySession: "ops@rig" });
+    const past = new Date(Date.now() - (WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS + 60) * 1000).toISOString();
+    db.prepare(`UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?`).run(past, inst.entryQitemId);
+    const job = (): PolicyJob => ({ ...jobFor(inst.instance.instanceId, true), context: { workflow_instance_id: inst.instance.instanceId, workflow_packet_id: inst.entryQitemId, deadline_gated: true } });
+    // This harness migrates no lifecycle tables; add them, then bind the entry packet to a step by hand.
+    migrate(db, [workflowLifecycleParallelSchema]);
+    db.prepare("INSERT INTO workflow_frontier_bindings (instance_id, packet_id, step_id, created_at) VALUES (?, ?, 'bound-step', ?)").run(inst.instance.instanceId, inst.entryQitemId, new Date().toISOString());
+    const bound = { step_id: "bound-step" };
+    // The adapter probes its tables once, so it is built after the migration.
+    const policy = makeWorkflowKeepalivePolicy({ db, workflowInstances: new SqliteWorkflowInstances(db) });
+    const stepOf = async (): Promise<unknown> => {
+      const evaluation = await policy.evaluate(job());
+      if (evaluation.action !== "send") throw new Error("expected a send, got " + evaluation.action);
+      return ((evaluation.notes as Record<string, unknown>).deadline as Record<string, unknown>).stepId;
+    };
+    expect(await stepOf()).toBe(bound.step_id);
+    db.prepare("DELETE FROM workflow_frontier_bindings WHERE instance_id = ? AND packet_id = ?").run(inst.instance.instanceId, inst.entryQitemId);
+    expect(await stepOf()).toBeNull();
   });
 
   it("NON-gated (operator-registered) + healthy → shipped always-send POC parity unchanged", async () => {
