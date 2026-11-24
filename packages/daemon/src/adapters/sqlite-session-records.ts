@@ -16,8 +16,9 @@ import { INACTIVE_SESSION_STATUSES, LIVE_SESSION_STATUSES, sqlStatusList } from 
 import { hasTerminalAddress } from "../domain/binding-pane.js";
 import type { Binding, BindingFields, Session } from "../domain/types.js";
 import type { ClaudeLaunchedProcess } from "../domain/native-process-lineage.js";
-import { CLAUDE_RESUME_ROTATION_COLUMNS, CLEAR_ROTATION_ON_TOKEN_CHANGE, RESUME_PROVENANCE_RANK, UNPROVEN_RESUME_STATUS, claudeResumeRotation } from "../domain/session-registry.js";
+import { CLAUDE_RESUME_ROTATION_COLUMNS, UNPROVEN_RESUME_STATUS, claudeResumeRotation } from "../domain/session-registry.js";
 import type { ResumeTokenWrite } from "../domain/session-registry.js";
+import { decideResumeAttempt, decideResumeTokenWrite, resumeAttemptTarget, type ResumeWriteProvenance, type StoredResume, type StoredResumeFact } from "../domain/resume-token-policy.js";
 import type { ResumeIdentityQuery, ResumeIdentityRecordFacts, ResumeLaunchPlan, TenureFact } from "../domain/resume-identity.js";
 
 const ulid = monotonicFactory();
@@ -550,19 +551,35 @@ export class SqliteSessionRecords implements SessionRecords {
    * Only fill an empty session row: a concurrent hook/operator write is
    * stronger evidence and must win. */
   recordResumeAttempt(sessionId: string, type: string, token: string): boolean {
-    const normalizedType = type.trim();
-    const normalizedToken = token.trim();
-    if (!normalizedType || !normalizedToken) return false;
-    if (this.resumeTokenHeldElsewhere(sessionId, normalizedType, normalizedToken)) return false; // workspaces-dnec
-    const result = this.db
-      .prepare(
-        "UPDATE sessions SET resume_type = ?, resume_token = ?, resume_provenance = NULL, " +
-          "resume_last_verified = NULL, resume_last_probe_status = NULL, resume_rotated_from = NULL, resume_rotated_process = NULL " +
-          "WHERE id = ? AND (resume_token IS NULL OR trim(resume_token) = '') " +
-          "AND resume_provenance IS NULL AND resume_last_verified IS NULL AND resume_last_probe_status IS NULL",
-      )
-      .run(normalizedType, normalizedToken, sessionId);
-    return result.changes > 0;
+    const target = resumeAttemptTarget(type, token);
+    if (!target) return false;
+    return this.db.transaction((): boolean => {
+      const read = this.readStoredResume(sessionId);
+      const plan = decideResumeAttempt({ heldElsewhere: this.resumeTokenHeldElsewhere(sessionId, target.type, target.token), stored: read.fact }, target);
+      if (plan.action === "refuse") return false;
+      if (plan.action === "unreadable") throw read.fault;
+      return this.db
+        .prepare(
+          "UPDATE sessions SET resume_type = ?, resume_token = ?, resume_provenance = NULL, " +
+            "resume_last_verified = NULL, resume_last_probe_status = NULL, resume_rotated_from = NULL, resume_rotated_process = NULL WHERE id = ?",
+        )
+        .run(plan.type, plan.token, sessionId).changes > 0;
+    })();
+  }
+
+  /** The row's stored resume state, as the write policies read it; a faulting read is recorded as "unreadable" with its error, for the adapter to rethrow if the decision reaches it. */
+  private readStoredResume(sessionId: string): { fact: StoredResumeFact; fault: unknown } {
+    try {
+      return { fact: this.storedResume(sessionId), fault: null };
+    } catch (fault) {
+      return { fact: "unreadable", fault };
+    }
+  }
+
+  private storedResume(sessionId: string): StoredResume | null {
+    const row = this.db.prepare("SELECT resume_token, resume_provenance, resume_last_verified, resume_last_probe_status FROM sessions WHERE id = ?").get(sessionId) as
+      { resume_token: string | null; resume_provenance: string | null; resume_last_verified: string | null; resume_last_probe_status: string | null } | undefined;
+    return row ? { token: row.resume_token, provenance: row.resume_provenance, lastVerified: row.resume_last_verified, probeStatus: row.resume_last_probe_status } : null;
   }
 
   /** OF-162: keep this Claude session's resume id, but not as a usable one. Called when a fresh launch's first message
@@ -634,48 +651,35 @@ export class SqliteSessionRecords implements SessionRecords {
 
   /** updateResumeToken, saying why a write did not happen (workspaces-dnec, verify-qa2 F1-F5): a caller that reports or records the
    *  outcome reads this, so a refused write is never reported as persisted. `held_by_other_seat` names the seats (never the token). */
-  writeResumeToken(sessionId: string, type: string, token: string, provenance?: "hook" | "scrape" | "operator" | "adoption",
+  writeResumeToken(sessionId: string, type: string, token: string, provenance?: ResumeWriteProvenance,
     opts?: { allowHeldByOtherSeat?: boolean }): ResumeTokenWrite {
-    if (typeof token !== "string" || token.trim().length === 0) return { written: false, reason: "empty_token" };
-    if (opts?.allowHeldByOtherSeat !== true) {
-      let heldBy: string[];
-      try {
-        heldBy = this.resumeTokenHoldersElsewhere(sessionId, type, token);
-      } catch {
-        return { written: false, reason: "holders_unreadable" }; // fail closed, as resumeTokenHeldElsewhere
+    return this.db.transaction((): ResumeTokenWrite => {
+      const input = { type, token, provenance, allowHeldByOtherSeat: opts?.allowHeldByOtherSeat };
+      let holdersElsewhere: string[] | null = [];
+      if (opts?.allowHeldByOtherSeat !== true && typeof token === "string") {
+        try {
+          holdersElsewhere = this.resumeTokenHoldersElsewhere(sessionId, type, token);
+        } catch {
+          holdersElsewhere = null; // fail closed, as resumeTokenHeldElsewhere
+        }
       }
-      if (heldBy.length > 0) return { written: false, reason: "held_by_other_seat", heldBy };
-    }
-    if (provenance) {
-      const existing = this.db.prepare(
-        "SELECT resume_provenance FROM sessions WHERE id = ?"
-      ).get(sessionId) as { resume_provenance: string | null } | undefined;
-      const existingProv = existing?.resume_provenance ?? null;
-      if (existingProv) {
-        const existingRank = RESUME_PROVENANCE_RANK[existingProv] ?? -1;
-        const newRank = RESUME_PROVENANCE_RANK[provenance] ?? -1;
-        if (newRank < existingRank) return { written: false, reason: "lower_rank" }; // lower-rank cannot overwrite higher-rank
-      }
-    }
-    const prov = provenance ?? null;
-    // workspaces-dgrz: true only when the UPDATE changed a row; a session id that names no row is no write. An unchanged token
-    // re-written on a real row still changes it (the stamps below), so it stays a write.
-    // OPR.0.4.3.20 FR-6 — stamp-on-verify (+ equal-value-refresh): a token
-    // (re-)derived from live state IS a verification, so refresh the freshness
-    // marker + mark the last probe `resumable` on EVERY successful write, even
-    // when the token value is unchanged (a re-verified-but-unchanged token must
-    // not look untouched). The plan reads these to compute present/stale.
-    const changed = this.db
-      .prepare(
-        "UPDATE sessions SET resume_type = ?, resume_token = ?, resume_provenance = COALESCE(?, resume_provenance), " +
-          // OF-162: re-writing the SAME token (a late SessionStart hook) must not certify a conversation that was never
-          // persisted; only a token change, or `confirmResumeProven`, lifts the `unproven` mark.
-          `resume_last_verified = CASE WHEN resume_token IS ? AND resume_last_probe_status = '${UNPROVEN_RESUME_STATUS}' THEN resume_last_verified ELSE datetime('now') END, ` +
-          `resume_last_probe_status = CASE WHEN resume_token IS ? AND resume_last_probe_status = '${UNPROVEN_RESUME_STATUS}' THEN '${UNPROVEN_RESUME_STATUS}' ELSE 'resumable' END, ` +
-          `${CLEAR_ROTATION_ON_TOKEN_CHANGE} WHERE id = ?`,
-      )
-      .run(type, token, prov, token, token, token, token, sessionId).changes > 0;
-    return changed ? { written: true } : { written: false, reason: "no_row" };
+      const read = this.readStoredResume(sessionId);
+      const plan = decideResumeTokenWrite({ holdersElsewhere, stored: read.fact }, input);
+      if (plan.action === "refuse") return plan.refusal;
+      if (plan.action === "unreadable") throw read.fault;
+      // workspaces-dgrz: true only when the UPDATE changed a row. An unchanged token re-written on a real row still changes it (the stamps below), so it stays a write.
+      // OPR.0.4.3.20 FR-6 stamp-on-verify (+ equal-value-refresh) and OF-162 (the unproven re-write) are the plan's `certify`; the rotation drop is its `clearRotation`.
+      const changed = this.db
+        .prepare(
+          "UPDATE sessions SET resume_type = ?, resume_token = ?, resume_provenance = COALESCE(?, resume_provenance), " +
+            "resume_last_verified = CASE WHEN ? THEN datetime('now') ELSE resume_last_verified END, " +
+            "resume_last_probe_status = CASE WHEN ? THEN 'resumable' ELSE resume_last_probe_status END, " +
+            "resume_rotated_from = CASE WHEN ? THEN NULL ELSE resume_rotated_from END, " +
+            "resume_rotated_process = CASE WHEN ? THEN NULL ELSE resume_rotated_process END WHERE id = ?",
+        )
+        .run(plan.type, plan.token, plan.provenance, plan.certify ? 1 : 0, plan.certify ? 1 : 0, plan.clearRotation ? 1 : 0, plan.clearRotation ? 1 : 0, sessionId).changes > 0;
+      return changed ? { written: true } : { written: false, reason: "no_row" };
+    })();
   }
 
   // U12c-4b: the hook identity writes, copied verbatim from SessionRegistry (the decision itself is the domain function in resume-identity.ts).

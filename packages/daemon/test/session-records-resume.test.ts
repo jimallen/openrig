@@ -284,6 +284,19 @@ describe("launch arming: armedResumeLaunch, recordResumeLaunch, recordResumeLaun
 });
 
 describe("writeResumeToken", () => {
+  it("a fault reading the stored state surfaces only when no earlier rule refused (U12c-4d)", () => {
+    const w = world();
+    const real = w.db.prepare.bind(w.db);
+    const prepare = vi.spyOn(w.db, "prepare").mockImplementation((sql: string) => {
+      if (sql.startsWith("SELECT resume_token, resume_provenance, resume_last_verified")) throw new Error("stored");
+      return real(sql);
+    });
+    expect(() => w.records.writeResumeToken("a1", "claude_id", "TOK", "hook")).toThrow("stored");
+    expect(w.records.writeResumeToken("a1", "claude_id", "  ", "hook")).toEqual({ written: false, reason: "empty_token" });
+    expect(() => w.records.recordResumeAttempt("a1", "claude_id", "TOK")).toThrow("stored");
+    expect(w.records.recordResumeAttempt("a1", "claude_id", " ")).toBe(false);
+    prepare.mockRestore();
+  });
   const WRITE = (w: World, prov?: "hook" | "scrape" | "operator" | "adoption", opts?: { allowHeldByOtherSeat?: boolean }) => w.records.writeResumeToken("a1", "claude_id", "tok-new", prov, opts);
   const REG = (w: World, prov?: "hook" | "scrape" | "operator" | "adoption", opts?: { allowHeldByOtherSeat?: boolean }) => w.registry.writeResumeToken("a1", "claude_id", "tok-new", prov, opts);
 
