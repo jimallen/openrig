@@ -14,7 +14,7 @@ describe("(i-c) wiring pin — startup injects the real target-generation resolv
   );
 
   it("passes resolveTargetGeneration to the WatchdogPolicyEngine, wired to the live occupant-generation", () => {
-    expect(src).toMatch(/resolveTargetGeneration:\s*\(s\)\s*=>\s*sessionRegistry\.currentOccupantGenerationForSession\(s\)/);
+    expect(src).toMatch(/resolveTargetGeneration:\s*\(s\)\s*=>\s*sessionRecords\.currentGenerationOfSessionName\(s\),/);
   });
 
   it("passes the queue's terminal-timer resolver to the pre-delivery seam", () => {
