@@ -12,6 +12,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { buildSlackGatewayWire } from "../src/domain/gateway/slack/slack-subsystem.js";
 import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
 import { resolveSlackHandle } from "../src/domain/gateway/human-registry.js";
@@ -31,7 +32,7 @@ describe("echo registration for every post", () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "slack-echo-reg-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { loadHumanRegistry: () => registry });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
   });
   afterEach(() => { for (const stop of stops.splice(0)) stop(); db.close(); rmSync(home, { recursive: true, force: true }); });
 

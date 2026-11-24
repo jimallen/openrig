@@ -11,6 +11,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { archiveAgedTerminalTransitions } from "../src/domain/queue-retention.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { buildOutboundMessage, escapeSlackText, reconcileToken } from "../src/domain/gateway/slack/message.js";
 import { subsystemSlackDeliver } from "../src/domain/gateway/slack/slack-delivery.js";
 import { SeenStore } from "../src/domain/gateway/slack/state-store.js";
@@ -36,7 +37,7 @@ describe("complete human notifications", () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "complete-human-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { loadHumanRegistry: () => registry });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
   });
   afterEach(() => { for (const stop of stops.splice(0)) stop(); db.close(); rmSync(home, { recursive: true, force: true }); });
 

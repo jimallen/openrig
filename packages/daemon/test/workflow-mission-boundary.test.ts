@@ -10,6 +10,7 @@ import { migrate } from "../src/db/migrate.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
@@ -51,7 +52,7 @@ describe("authored mission boundary with event-first wait", () => {
 
   function wire() {
     const bus = new EventBus(db, new SqliteRigEventLog(db));
-    queue = new QueueRepository(db, bus, { validateRig: () => true });
+    queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     queue.attachOutbox(new OutboxHandler(db));
     jobs = new WatchdogJobsRepository(db);
     queue.attachWatchdogJobsRepository(jobs);

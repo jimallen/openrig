@@ -20,6 +20,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
@@ -96,7 +97,7 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
       kills.push({ name, held: seat ? guard.lifecycleHeld(mintNodeId(seat.nodeId)) : false });
       for (let i = 0; i < POLLS; i++) { await outside(() => rec.reconcileAll()); during.push(lost()); }
     };
-    const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRegistry, eventBus, discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, eventBus), tmuxAdapter: hc });
+    const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRegistry, eventBus, discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db)), tmuxAdapter: hc });
     const seatService = new SeatLifecycleService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRegistry, eventBus, tmuxAdapter: hc });
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db) });
     const teardown = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, tmuxAdapter: hc, snapshotCapture, eventBus });

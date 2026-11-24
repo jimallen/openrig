@@ -32,6 +32,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository, type QueueItem, type QueueNudgeTransport } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { escalationDedupTag, runWakeLadderTick } from "../src/domain/queue-wake-ladder.js";
 import { LADDER_ATTEMPT_PREFIX, LADDER_RUNG_PREFIX } from "../src/domain/queue-stuck-sweep.js";
 import { RESERVE_PREFIX, REFUSED_PREFIX } from "../src/domain/policies/parked-owner-consumer.js";
@@ -75,7 +76,7 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
   beforeEach(() => {
     db = new Database(":memory:");
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     calls = [];
     lines = [];
   });
@@ -290,7 +291,7 @@ describe("OF-136: damaged wake intents do not starve the good ones behind them",
     migrate(db, ALL_MIGRATIONS);
     bus = new EventBus(db, new SqliteRigEventLog(db));
     outbox = new OutboxHandler(db);
-    repo = new QueueRepository(db, bus, { validateRig: () => true });
+    repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     repo.attachOutbox(outbox);
   });
   afterEach(() => db.close());
@@ -355,7 +356,7 @@ describe("OF-136: one damaged events.payload row does not throw for every row as
       const db = createDb();
       migrate(db, [coreSchema, eventsSchema, queueItemsSchema, outboxEntriesSchema]);
       const bus = new EventBus(db, new SqliteRigEventLog(db));
-      const repo = new QueueRepository(db, bus);
+      const repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
       repo.attachOutbox(new OutboxHandler(db));
       const claimed = new Date(Date.now() - 5 * 60_000).toISOString();
       const created = new Date(Date.now() - 10 * 60_000).toISOString();
@@ -500,7 +501,7 @@ describe("workflow readers", () => {
     migrate(db, ALL_MIGRATIONS);
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')").run();
-    queueRepo = new QueueRepository(db, bus, { validateRig: () => true, transport: { send: async () => ({ ok: true, verified: true }) } });
+    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, transport: { send: async () => ({ ok: true, verified: true }) } });
     runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     tmp = mkdtempSync(join(tmpdir(), "w1-wf-"));
     specPath = join(tmp, "spec.yaml");

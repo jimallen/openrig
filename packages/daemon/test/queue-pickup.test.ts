@@ -17,6 +17,7 @@ import { resolve } from "node:path";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { QueueRepository, type QueueItem } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { ViewProjector } from "../src/domain/view-projector.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
@@ -41,7 +42,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
   beforeEach(() => {
     db = new Database(":memory:");
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { settings: openSettingsStore(), validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true });
     priorEnv = process.env[THRESHOLD_ENV];
     delete process.env[THRESHOLD_ENV];
   });

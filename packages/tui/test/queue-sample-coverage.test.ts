@@ -5,6 +5,7 @@ import { migrate } from "../../daemon/src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../../daemon/src/db/all-migrations.js";
 import { EventBus } from "../../daemon/src/domain/event-bus.js";
 import { QueueRepository } from "../../daemon/src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../../daemon/src/adapters/sqlite-queue-ports.js";
 import { queueRoutes } from "../../daemon/src/routes/queue.js";
 import { DaemonClient } from "../src/daemon-client.js";
 import { hydrateSnapshot } from "../src/hydrate.js";
@@ -20,7 +21,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
 function fixture(rig = "selected", seat = "dev.worker") {
   const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
-  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
+  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   const app = new Hono();
   app.use("*", async (c, next) => { c.set("queueRepo" as never, repo); await next(); });
   app.route("/api/queue", queueRoutes());

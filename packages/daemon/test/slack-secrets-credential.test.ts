@@ -14,6 +14,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
@@ -76,7 +77,7 @@ describe("a refused secrets file disables Slack only (o9o.151, CoS decision 3)",
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const lines: string[] = [];
-    const wire = buildSlackGatewayWire({ home, queueRepo: new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { loadHumanRegistry: () => ({ ok: true as const, entities: [] }) }), credentialFiles: reader, transport: noSlackHttp, log: (l: string) => lines.push(l) });
+    const wire = buildSlackGatewayWire({ home, queueRepo: new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => ({ ok: true as const, entities: [] }) }), credentialFiles: reader, transport: noSlackHttp, log: (l: string) => lines.push(l) });
     return { status: wire.status?.() ?? {}, log: lines.join("\n"), secrets };
   }
 

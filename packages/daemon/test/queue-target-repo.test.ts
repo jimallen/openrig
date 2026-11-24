@@ -21,6 +21,7 @@ import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_rep
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
@@ -30,7 +31,7 @@ let repo: QueueRepository;
 beforeEach(() => {
   db = createDb();
   migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema, outboxEntriesSchema]);
-  repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
+  repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   // W1 MF2: a nudge-intended terminal handoff requires an attached wake-intent store.
   repo.attachOutbox(new OutboxHandler(db));
 });
@@ -121,7 +122,7 @@ describe("queue target_repo (PL-007)", () => {
   it("legacy fixture without migration 038: degrades gracefully (target_repo NOT persisted, no throws)", async () => {
     const legacyDb = createDb();
     migrate(legacyDb, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema]);
-    const legacyRepo = new QueueRepository(legacyDb, new EventBus(legacyDb, new SqliteRigEventLog(legacyDb)));
+    const legacyRepo = new QueueRepository(legacyDb, new EventBus(legacyDb, new SqliteRigEventLog(legacyDb)), sqliteQueuePorts(legacyDb));
     // The schema-detect should be false; INSERTs should run the legacy
     // statement; targetRepo input is silently dropped.
     const created = await legacyRepo.create({

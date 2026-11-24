@@ -4,6 +4,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { runWakeLadderTick, queueRecoveryOwnsWake, WAKE_SUSPEND_OVERRIDE_ENV } from "../src/domain/queue-wake-ladder.js";
 import { lastMeaningfulTransition } from "../src/domain/queue-waiting.js";
@@ -23,7 +24,7 @@ describe("waiting face names the next action the existing ladder can actually ta
     vi.stubEnv("OPENRIG_QUEUE_WAKE_UNCONFIRMED_WINDOW_MINUTES", "30");
     db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs (id,name) VALUES ('r','rig')").run(); sends = [];
-    queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { settings: openSettingsStore(), validateRig: () => true, transport: { send: async target => {
+    queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true, transport: { send: async target => {
       sends.push(target); return target === "healthy@rig" ? { ok: true, verified: true } : { ok: false, error: "synthetic unavailable" };
     } } });
     queue.attachOutbox(new OutboxHandler(db));
@@ -131,7 +132,7 @@ describe("waiting face names the next action the existing ladder can actually ta
   it("counts a typing-guard refusal after a closed recovery as fresh evidence, reopening the retry path (#344)", async () => {
     // Every wake this episode is refused by the typing guard: no pane input is
     // written, and the nudge records the retained vocabulary.
-    queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { settings: openSettingsStore(),
+    queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(),
       validateRig: () => true,
       transport: { send: async () => ({ outcome: "retained" }) },
     });
@@ -153,7 +154,7 @@ describe("waiting face names the next action the existing ladder can actually ta
   });
 
   it("keeps an unclaimed baton whose wake was guard-refused inside the retry ladder (#344)", async () => {
-    queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { settings: openSettingsStore(),
+    queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(),
       validateRig: () => true,
       transport: { send: async () => ({ outcome: "retained" }) },
     });
@@ -176,7 +177,7 @@ describe("waiting face names the next action the existing ladder can actually ta
     // whose last wake was retained must stay not-owned: the ladder's claimed-row
     // retry readback selects `failed:%` only, so owning it here would let the
     // parked-owner watchdog skip a row that nothing retries.
-    queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { settings: openSettingsStore(),
+    queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(),
       validateRig: () => true,
       transport: { send: async () => ({ outcome: "retained" }) },
     });

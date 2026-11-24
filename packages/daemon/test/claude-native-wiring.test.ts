@@ -22,6 +22,7 @@ import { WAKE_INTENT_PREFIX, type OutboxEntry } from "../src/domain/outbox-handl
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { createNativeSettlementHandler, failOverToTmux, nativeFallbackOutcome, recordNativeFallback } from "../src/domain/native-inbox-settlement.js";
 import { presentedNudgeResult } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { ClaudeNativeInbox, ACCEPT_SETTING_ARGV_FRAGMENT, type ProcessRow } from "../src/domain/claude-native-inbox.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { activityRoutes } from "../src/routes/activity.js";
@@ -303,7 +304,7 @@ describe("send route: a native send keeps its one row", () => {
 describe("wake drain: a native wake is left to the ack or the sweeper", () => {
   it("native-pending rows stay sending, native / native_written; the nudge result says so", async () => {
     const d = db(); const outbox = new OutboxHandler(d);
-    const repo = new QueueRepository(d, new EventBus(d, new SqliteRigEventLog(d)), { validateRig: () => true });
+    const repo = new QueueRepository(d, new EventBus(d, new SqliteRigEventLog(d)), sqliteQueuePorts(d), { validateRig: () => true });
     repo.attachOutbox(outbox);
     const source = await repo.create({ nudge: false, sourceSession: "planner@rig1", destinationSession: "driver@rig1", body: "x" });
     const { created } = await repo.handoff({ qitemId: source.qitemId, fromSession: "driver@rig1", toSession: SEAT, body: "y" });

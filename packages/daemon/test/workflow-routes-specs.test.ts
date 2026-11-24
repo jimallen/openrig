@@ -29,6 +29,7 @@ import { workflowInstancesSchema } from "../src/db/migrations/034_workflow_insta
 import { workflowStepTrailsSchema } from "../src/db/migrations/035_workflow_step_trails.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -78,7 +79,7 @@ describe("GET /api/workflow/specs", () => {
     ]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const queueRepo = new QueueRepository(db, eventBus, { validateRig: () => true });
+    const queueRepo = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus, queueRepo });
     cleanupRoot = mkdtempSync(join(tmpdir(), "specs-route-"));
     builtinDir = join(cleanupRoot, "builtin", "workflow-specs");

@@ -23,6 +23,7 @@ import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { observeCodexSandbox } from "../src/domain/permission-drift.js";
 import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { DefaultOccupantInvalidator, type OccupantInvalidator } from "../src/domain/occupant-invalidator.js";
 import type { SeatCwdFault } from "../src/domain/cwd-resolution.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
@@ -1741,7 +1742,7 @@ describe("SeatHandoverService", () => {
   it("a successful fresh handover keeps the seat's blocked row's park timer live (real invalidator and repositories)", async () => {
     seedSeat();
     const gen = (session: string) => sessionRegistry.currentOccupantGenerationForSession(session);
-    const queue = new QueueRepository(db, eventBus, { validateRig: () => true, resolveOccupantGeneration: gen });
+    const queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true, resolveOccupantGeneration: gen });
     const jobs = new WatchdogJobsRepository(db, undefined, gen);
     queue.attachWatchdogJobsRepository(jobs);
     const row = await queue.create({ sourceSession: "orch-lead@seat-rig", destinationSession: "dev-impl@seat-rig", body: "work" } as never);

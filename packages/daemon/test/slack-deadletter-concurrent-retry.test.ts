@@ -9,6 +9,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
 import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
 import { makeInboundFilePort } from "../src/domain/gateway/slack/slack-subsystem.js";
@@ -20,7 +21,7 @@ it("retains new and still-failing events across overlapping retries while succes
   const db = createDb(join(home, "state.sqlite"));
   migrate(db, ALL_MIGRATIONS);
   let unavailable = true;
-  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), {
+  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
     validateRig: (destination) => !unavailable || destination !== "worker@missing-rig",
   });
   const seen = new SeenStore(join(home, "seen.jsonl"));

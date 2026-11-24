@@ -17,6 +17,7 @@ import { workflowStepTrailsSchema } from "../src/db/migrations/035_workflow_step
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { WorkflowProjectorError } from "../src/domain/workflow-projector.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
@@ -123,7 +124,7 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
     bus = new EventBus(db, new SqliteRigEventLog(db));
     // Seed a rig + node so QueueRepository.validateRig accepts the targets.
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
+    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db));
@@ -342,7 +343,7 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
       createdBySession: "ops@rig",
     });
     // Force projection failure by invalidating destination via validateRig flip.
-    const failingRepo = new QueueRepository(db, bus, {
+    const failingRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
       validateRig: () => false,
     });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal

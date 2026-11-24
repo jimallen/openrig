@@ -8,6 +8,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { inventoryOfLiveRigs } from "../src/domain/seat-lost-health.js";
 import { SeatModelErrorLoopNotifier } from "../src/domain/seat-model-error-loop-notice.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -52,7 +53,7 @@ async function night(unobservedGaps: boolean): Promise<string[]> {
   const db = createFullTestDb();
   try {
     const rigs = new RigRepository(db); const sessions = new SessionRegistry(db); const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const queue = new QueueRepository(db, eventBus, { validateRig: () => true });
+    const queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     const rig = rigs.createRig("eztrack");
     const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
     forceSessionStatus(sessions, sessions.registerSession(cos.id, mintSessionName("exec-cos@eztrack")).id, "running");

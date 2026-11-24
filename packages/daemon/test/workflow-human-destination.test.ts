@@ -10,6 +10,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { PodRepository } from "../src/domain/pod-repository.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
@@ -26,7 +27,7 @@ import { workflowStores } from "./helpers/workflow-stores.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 /** The send QueueRepository takes in its transport option: the slot `terminal` below fills. */
-type TransportSend = NonNullable<NonNullable<ConstructorParameters<typeof QueueRepository>[2]>["transport"]>["send"];
+type TransportSend = NonNullable<NonNullable<ConstructorParameters<typeof QueueRepository>[3]>["transport"]>["send"];
 
 // SettingsStore captures its default path at import time. Keep real setting
 // resolution, but bind each caller to this test's registry/config directory.
@@ -69,7 +70,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
     db.prepare("INSERT INTO rigs(id,name) VALUES ('r','rig')").run();
     bus = new EventBus(db, new SqliteRigEventLog(db));
     terminal = vi.fn<TransportSend>(async () => ({ ok: true })); // the transport's own result shape; every row asserts it is never called
-    queue = new QueueRepository(db, bus, { validateRig: () => true, transport: { send: terminal } });
+    queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, transport: { send: terminal } });
     queue.attachOutbox(new OutboxHandler(db));
     runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
     specPath = join(dir, "workflow.yaml");

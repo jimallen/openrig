@@ -13,6 +13,7 @@ import { viewsCustomSchema } from "../src/db/migrations/030_views_custom.js";
 import { missionControlActionsSchema } from "../src/db/migrations/037_mission_control_actions.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import { ViewProjector } from "../src/domain/view-projector.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -113,7 +114,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     bus = new EventBus(db, new SqliteRigEventLog(db));
     (bus as unknown as { db: Database.Database }).db = db;
-    queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
+    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
   });
 
   afterEach(() => db.close());

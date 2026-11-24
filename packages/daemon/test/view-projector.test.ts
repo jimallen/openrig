@@ -11,6 +11,7 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { viewsCustomSchema } from "../src/db/migrations/030_views_custom.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import {
   ViewProjector,
   ViewProjectorError,
@@ -28,7 +29,7 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, viewsCustomSchema]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, bus);
+    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
     projector = new ViewProjector(db, bus);
     // Seed live qitems for the views to project over.
     await queueRepo.create({

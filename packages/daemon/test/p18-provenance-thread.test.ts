@@ -14,6 +14,7 @@ import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_rep
 import { i3IdentityProvenanceSchema } from "../src/db/migrations/067_i3_identity_provenance.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { queueRoutes } from "../src/routes/queue.js";
@@ -68,7 +69,7 @@ describe("P18 provenance thread — header-absent delivery must not launder clai
       i3IdentityProvenanceSchema,
     ]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, bus);
+    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
     inbox = new InboxHandler(db, bus, queueRepo);
     outbox = new OutboxHandler(db);
     queueRepo.attachOutbox(outbox);

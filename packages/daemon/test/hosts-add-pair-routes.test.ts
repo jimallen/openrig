@@ -31,6 +31,7 @@ import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summ
 import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_evidence_ref.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { isHumanSeatSessionRef, parseSessionName } from "../src/domain/session-name.js";
 import { addHostEntry as daemonAddHostEntry } from "../src/domain/hosts/hosts-registry-writer.js";
 import { addHostEntry as cliAddHostEntry } from "../../cli/src/host-registry.js";
@@ -116,7 +117,7 @@ describe("POST /api/hosts/add — the narrow named add seam", () => {
     process.env["OPENRIG_HOME"] = home;
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     app = buildApp(repo, BEARER);
   });
   afterEach(() => {
@@ -201,7 +202,7 @@ describe("pair-request — the target-side issuance handshake (FR-6)", () => {
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
     // The REAL gate composition (startup.ts shape): human seats pass
     // before parse — pairing's approval item rides it.
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), {
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
       validateRig: (ref) => {
         if (isHumanSeatSessionRef(ref)) return true;
         return parseSessionName(ref).kind === "canonical";
@@ -406,7 +407,7 @@ describe("local pair-client seam — POST /pair + GET /pair/:id (the browser's w
     process.env["OPENRIG_HOME"] = home;
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-    app = buildApp(new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true }), BEARER);
+    app = buildApp(new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true }), BEARER);
 
     targetState = { status: "pending" };
     targetRequests = 0;

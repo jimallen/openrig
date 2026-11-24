@@ -11,6 +11,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
@@ -42,7 +43,7 @@ describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a pr
       const hc = new HcAdapter(scratch.client());
       hc.deliveryGuard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
       const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRegistry, eventBus,
-        discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, eventBus), tmuxAdapter: hc });
+        discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db)), tmuxAdapter: hc });
       const seats = new Map<string, { node: { id: string }; session: { id: string }; name: string }>();
       for (const member of ["a", "b", "c", "sibling"]) {
         const name = `${member}@shrink-fixture`;

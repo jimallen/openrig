@@ -25,6 +25,7 @@ import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { HUMAN_SEAT_SESSION_PATTERN } from "../src/domain/human-route-enforcer.js";
 import * as daemonCopy from "../src/domain/session-name.js";
 import * as cliCopy from "../../cli/src/session-name.js";
@@ -259,7 +260,7 @@ describe("session-name contract — the queue-destination gate teeth", () => {
     it("rejects the three-part destination; accepts the same member@rig when the rig exists", async () => {
       const known = new Set(["rig"]);
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-      const queueRepo = new QueueRepository(db, eventBus, {
+      const queueRepo = new QueueRepository(db, eventBus, sqliteQueuePorts(db), {
         validateRig: gateWith((rigName) => (known.has(rigName) ? [{ id: "r-1" }] : [])),
       });
 

@@ -11,6 +11,7 @@ import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summ
 import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_evidence_ref.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import {
   MissionControlWriteContract,
@@ -41,7 +42,7 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
     ]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
+    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
   });
@@ -222,7 +223,7 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
   });
 
   it("ATOMIC ROLLBACK: handoff with invalid destination rolls back source close + audit + new qitem", async () => {
-    const failingRepo = new QueueRepository(db, bus, { validateRig: () => false });
+    const failingRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => false });
     const failingContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({
       db,
       eventBus: bus,
@@ -271,7 +272,7 @@ describe("resolve verb (OPR.0.4.4.19 FR-7)", () => {
     bus = new EventBus(db, new SqliteRigEventLog(db));
     sentNudges = [];
     failTransport = false;
-    queueRepo = new QueueRepository(db, bus, {
+    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
       validateRig: () => true,
       transport: {
         send: async (session: string, text: string) => {

@@ -20,6 +20,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository, type QueueItem } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
 import { DEFAULT_CONFIG, saveConfig } from "../src/domain/gateway/slack/config.js";
 import { buildSlackGatewayWire } from "../src/domain/gateway/slack/slack-subsystem.js";
@@ -279,7 +280,7 @@ describe("OPR.0.5.6.1 §3 — the gateway consults the engine before dispatch", 
     bus = new EventBus(db, new SqliteRigEventLog(db));
     // Classify the park at write time against the same private human identity
     // used by the gateway reader. Delivery preferences are selected per test.
-    repo = new QueueRepository(db, bus, {
+    repo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
       validateRig: () => true,
       loadHumanRegistry: () => registryWith({}),
     });
@@ -410,7 +411,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     ensureFinalColumns(db);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), {
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
       validateRig: () => true,
       loadHumanRegistry: () => registryWith({}),
     });
@@ -705,7 +706,7 @@ describe("OPR.0.5.6.1 §5 — the 30-minute away deferral on the watchdog substr
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     ensureFinalColumns(db);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     jobs = new WatchdogJobsRepository(db);
   });
   afterEach(() => db.close());
@@ -769,7 +770,7 @@ describe("OPR.0.5.6.1 §6 — the operator rung dispatches through the engine", 
     db = new Database(":memory:");
     migrate(db, ALL_MIGRATIONS);
     ensureFinalColumns(db);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   });
   afterEach(() => db.close());
 
@@ -915,7 +916,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     ensureFinalColumns(db);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     home = mkdtempSync(join(tmpdir(), "s01-prod-"));
   });
   afterEach(() => {

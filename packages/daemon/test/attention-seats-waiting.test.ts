@@ -10,6 +10,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { attentionRoutes } from "../src/routes/attention.js";
@@ -48,7 +49,7 @@ describe("GET /api/attention: seats waiting on input", () => {
   afterEach(() => db.close());
 
   function app(): (item?: string) => Promise<AttentionRead> {
-    const queue = new QueueRepository(db, eventBus);
+    const queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db));
     const a = new Hono<{ Variables: Record<string, unknown> }>();
     a.use("*", async (c, next) => {
       c.set("queueRepo", queue);

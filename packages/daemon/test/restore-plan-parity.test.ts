@@ -15,6 +15,7 @@ import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fre
 import { buildRestorePlanPreview, collectPreviewSessionRows, PLAN_NO_TOKEN_REASON, readPreviewContinuity } from "../src/domain/restore-plan-preview.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -64,7 +65,7 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
     const bus = new EventBus(h.db, new SqliteRigEventLog(h.db));
     const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(h.db, h.sessionRegistry), host: fixedHostEnvironment(),
       db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.rigRepo), rigDirectory: new SqliteRigDirectory(h.db), sessionRegistry: h.sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(h.db), eventBus: bus,
-      queueRepo: new QueueRepository(h.db, bus, { validateRig: () => true }), tmuxAdapter: h.tmux,
+      queueRepo: new QueueRepository(h.db, bus, sqliteQueuePorts(h.db), { validateRig: () => true }), tmuxAdapter: h.tmux,
     });
     const removed = await lifecycle.removeNode(mintRigId(seat.rigId), SEAT);
     expect(removed.ok, JSON.stringify(removed)).toBe(true);

@@ -9,6 +9,7 @@ import { PodRepository } from "../src/domain/pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
@@ -55,7 +56,7 @@ describe("#141 shrinking an archived generation's pod vs the live replacement's 
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, eventBus, { validateRig: () => true });
+    queueRepo = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     killSession = vi.fn(async () => ({ ok: true as const }));
     lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(),
       db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
@@ -135,7 +136,7 @@ describe("#141 shrink target members sharing a session name", () => {
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, eventBus, { validateRig: () => true });
+    queueRepo = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     killSession = vi.fn(async () => ({ ok: true as const }));
     lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(),
       db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,

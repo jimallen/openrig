@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import Database from "better-sqlite3";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 
 function createTestDb(): Database.Database {
   const db = new Database(":memory:");
@@ -65,7 +66,7 @@ describe("OPR.0.4.0.32 — queue list grammar revision", () => {
 
   beforeEach(() => {
     db = createTestDb();
-    repo = new QueueRepository(db);
+    repo = new QueueRepository(db, undefined, sqliteQueuePorts(db));
   });
   afterEach(() => { db.close(); });
 

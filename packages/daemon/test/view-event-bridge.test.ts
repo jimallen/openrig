@@ -15,6 +15,7 @@ import { classificationIdentityProvenanceSchema } from "../src/db/migrations/089
 import { viewsCustomSchema } from "../src/db/migrations/030_views_custom.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import { ViewProjector } from "../src/domain/view-projector.js";
@@ -53,7 +54,7 @@ describe("view-event-bridge (PL-004 Phase B R1; BLOCKER 2 fix)", () => {
       classifierLeasesSchema, projectClassificationsSchema, classificationFieldsAndAttemptsSchema, classificationIdentityProvenanceSchema, viewsCustomSchema,
     ]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, bus);
+    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
     inbox = new InboxHandler(db, bus, queueRepo);
     streamStore = new StreamStore(db, bus);
     projector = new ViewProjector(db, bus);

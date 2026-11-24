@@ -7,6 +7,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { deriveCrossHostSuccessorId, matchesRecordedHandoffTarget, QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
@@ -21,7 +22,7 @@ describe("recorded legacy cross-host custody", () => {
     databases.push(db);
     migrate(db, ALL_MIGRATIONS);
     const bus = new EventBus(db, new SqliteRigEventLog(db));
-    const repo = new QueueRepository(db, bus, { validateRig: () => true });
+    const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     repo.attachOutbox(new OutboxHandler(db));
     const app = new Hono();
     app.use("*", async (c, next) => {

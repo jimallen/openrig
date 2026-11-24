@@ -9,6 +9,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import * as transitionModule from "../src/domain/queue-transition-log.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import { MissionControlWriteContract } from "../src/domain/mission-control/mission-control-write-contract.js";
@@ -69,7 +70,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     migrate(db, ALL_MIGRATIONS);
     ensureFinalColumns(db); // final test bytes can run against the pristine pre-076 base
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    repo = new QueueRepository(db, bus, { loadHumanRegistry: () => registry } as never);
+    repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { loadHumanRegistry: () => registry } as never);
     home = mkdtempSync(join(tmpdir(), "s14-owner-notify-"));
   });
 
@@ -535,7 +536,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
 
   it("resolves a direct human-owned request and wakes its originating seat exactly once", async () => {
     let nudges = 0;
-    const directRepo = new QueueRepository(db, bus, {
+    const directRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
       validateRig: () => true,
       loadHumanRegistry: () => registry,
       transport: {

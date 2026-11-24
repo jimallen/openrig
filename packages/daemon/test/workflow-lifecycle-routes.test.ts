@@ -11,6 +11,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { buildExecutionView } from "../src/domain/execution-view.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
@@ -49,7 +50,7 @@ describe("S06 lifecycle HTTP surface", () => {
     migrate(db, ALL_MIGRATIONS);
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    const queue = new QueueRepository(db, bus, { validateRig: () => true });
+    const queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     queue.attachOutbox(new OutboxHandler(db));
     runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
     app = new Hono();
@@ -173,7 +174,7 @@ describe("S06 lifecycle HTTP surface", () => {
     expect(first.status).toBe(201);
     const firstBody = await first.json() as { instance: { instanceId: string; workflowName: string; workflowVersion: string }; entryQitemId: string };
     const execution = await buildExecutionView({ repository: createNodeWorkspaceRepository(),
-      db, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
+      db, queueWakes: sqliteQueuePorts(db).wakes, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
       slicesRoot: () => join(root, "missions"),
       rigsRoot: () => join(root, "rigs"),
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },

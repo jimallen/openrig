@@ -9,6 +9,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { DaemonClient } from "../../cli/src/client.js";
 import { queueCommand } from "../../cli/src/commands/queue.js";
@@ -38,7 +39,7 @@ function harness() {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   const bus = new EventBus(db, new SqliteRigEventLog(db));
-  const repo = new QueueRepository(db, bus, { validateRig: () => true });
+  const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
   repo.attachOutbox(new OutboxHandler(db));
   const app = new Hono();
   app.use("*", async (c, next) => {

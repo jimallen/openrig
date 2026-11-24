@@ -13,6 +13,7 @@ import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js"
 import { i3IdentityProvenanceSchema } from "../src/db/migrations/067_i3_identity_provenance.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository, type QueueState } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
@@ -34,7 +35,7 @@ describe("S8a — a note is not a state write", () => {
       i3IdentityProvenanceSchema,
     ]);
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    repo = new QueueRepository(db, eventBus);
+    repo = new QueueRepository(db, eventBus, sqliteQueuePorts(db));
     app = new Hono();
     app.use("*", async (c, next) => {
       c.set("eventBus" as never, eventBus);

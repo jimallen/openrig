@@ -6,6 +6,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { migrate } from "../src/db/migrate.js";
@@ -311,7 +312,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
       claudeProcesses(`--resume ${identity === "matching" ? nativeToken : "other"}`).map(row =>
         identity === "different-runtime" && row.pid === 1205
           ? { ...row, executableName: "codex", command: "codex resume other" } : row)));
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), {
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
       transport, loadHumanRegistry: () => ({ ok: true, entities: [] }),
     });
     repo.attachOutbox(new OutboxHandler(db));

@@ -26,6 +26,7 @@ import {
   QueueRepositoryError,
   isQitemPrimaryKeyConflict,
 } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { queueRoutes, crossHostProvenanceTags, CROSS_HOST_TAG } from "../src/routes/queue.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
 import { setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
@@ -54,7 +55,7 @@ function makeApp(opts: {
   fetchImpl?: typeof fetch;
   registry?: HostRegistry;
 }): Hono {
-  const queueRepo = new QueueRepository(opts.db, opts.bus, { validateRig: () => true });
+  const queueRepo = new QueueRepository(opts.db, opts.bus, sqliteQueuePorts(opts.db), { validateRig: () => true });
   const app = new Hono();
   app.use("*", async (c, next) => {
     const set = c.set.bind(c) as (k: string, v: unknown) => void;
@@ -302,7 +303,7 @@ describe("MH-3 C1 — origin-side PK identity handling (repo)", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    repo = new QueueRepository(db, bus, { validateRig: () => true });
+    repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
   });
   afterEach(() => db.close());
 

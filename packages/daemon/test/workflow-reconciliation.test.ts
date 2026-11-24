@@ -9,6 +9,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { inspectGraph, reviseGraph, recoverGraphOperation } from "../src/domain/workflow-reconciliation.js";
@@ -46,7 +47,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
     save(); db = createDb(); migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs(id,name) VALUES('r','rig')").run();
     bus = new EventBus(db, new SqliteRigEventLog(db)); sends = [];
-    queue = new QueueRepository(db, bus, { validateRig: () => true, transport: { send: async (_to, message) => { sends.push(message); return { ok: true, verified: true }; } } });
+    queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, transport: { send: async (_to, message) => { sends.push(message); return { ok: true, verified: true }; } } });
     queue.attachOutbox(new OutboxHandler(db));
     runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
   });
@@ -80,7 +81,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
     expect(view.composition.executableSteps.map(s => s.id)).toEqual(["plan", "build", "finish"]);
     expect(view.composition.explanation).toContain("not automatic nested children");
     expect(inspectGraph(db, instanceStoreOf(db), run.instanceId, runtime.specCache)).toBe(view);
-    const execution = await buildExecutionView({ repository: createNodeWorkspaceRepository(), db, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => join(root, "missions"), rigsRoot: () => join(root, "no-rigs"), buildInfo: { semver: null, commit: null, dirty: null, builtAt: null } }, { mission: "trial" }) as any;
+    const execution = await buildExecutionView({ repository: createNodeWorkspaceRepository(), db, queueWakes: sqliteQueuePorts(db).wakes, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => join(root, "missions"), rigsRoot: () => join(root, "no-rigs"), buildInfo: { semver: null, commit: null, dirty: null, builtAt: null } }, { mission: "trial" }) as any;
     expect(execution.lifecycle_instances[0].reconciliation).toEqual(view);
     expect(db.serialize()).toEqual(before);
     const receipt = reviseGraph(db, bus, instanceStoreOf(db), apply(run.instanceId), runtime.specCache);

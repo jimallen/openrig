@@ -21,6 +21,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { QueueRepository, type QueueNudgeTransport } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { UnreadableRowError } from "../src/domain/unreadable-row.js";
@@ -51,7 +52,7 @@ beforeEach(() => {
   db = createDb();
   migrate(db, ALL_MIGRATIONS);
   setup = createTestApp(db);
-  repo = new QueueRepository(db, setup.eventBus, { validateRig: () => true });
+  repo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db), { validateRig: () => true });
   inboxHandler = new InboxHandler(db, setup.eventBus, repo);
   outboxHandler = new OutboxHandler(db);
   repo.attachOutbox(outboxHandler);
@@ -482,7 +483,7 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
   it("drainPendingWakeIntents delivers the readable intent, leaves the damaged one pending and names it (it used to end the drain)", async () => {
     const sent: string[] = [];
     const transport: QueueNudgeTransport = { async send(session) { sent.push(session); return { ok: true, verified: true }; } };
-    const drainRepo = new QueueRepository(db, setup.eventBus, { validateRig: () => true });
+    const drainRepo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     drainRepo.attachOutbox(outbox);
     const source = await drainRepo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x" });
     const first = (await drainRepo.handoff({ qitemId: source.qitemId, fromSession: "driver@rig", toSession: "reviewer@rig", body: "y" })).created;
@@ -510,7 +511,7 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
   it("a wake intent is delivered even when a pending peer to the same destination has tags that are not JSON (the correlation scan skips it)", async () => {
     const sent: string[] = [];
     const transport: QueueNudgeTransport = { async send(session) { sent.push(session); return { ok: true, verified: true }; } };
-    const drainRepo = new QueueRepository(db, setup.eventBus, { validateRig: () => true });
+    const drainRepo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     drainRepo.attachOutbox(outbox);
     const target = await drainRepo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "owner@rig", body: "target" });
     outbox.record({ outboxId: `wake-intent-${target.qitemId}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId });

@@ -11,6 +11,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
@@ -28,7 +29,7 @@ describe("rig unclaim of an adopted row that is already terminal (pocg.6)", () =
     const eventBus = new EventBus(h.db, new SqliteRigEventLog(h.db));
     return new RigLifecycleService({ host: fixedHostEnvironment(),
       db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.rigRepo), rigDirectory: new SqliteRigDirectory(h.db), sessionRegistry: h.sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(h.db),
-      eventBus, queueRepo: new QueueRepository(h.db, eventBus), tmuxAdapter: h.tmux,
+      eventBus, queueRepo: new QueueRepository(h.db, eventBus, sqliteQueuePorts(h.db)), tmuxAdapter: h.tmux,
     });
   }
   const row = (id: string) => h.db.prepare("SELECT status, intentionally_stopped AS intent FROM sessions WHERE id = ?").get(id) as { status: string; intent: number };

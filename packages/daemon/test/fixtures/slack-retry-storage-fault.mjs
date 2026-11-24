@@ -19,6 +19,7 @@ const { createDb } = await load("db/connection");
 const { migrate } = await load("db/migrate");
 const { ALL_MIGRATIONS } = await load("db/all-migrations");
 const { QueueRepository } = await load("domain/queue-repository");
+const { sqliteQueuePorts } = await load("adapters/sqlite-queue-ports");
 const { EventBus } = await load("domain/event-bus");
 const { SqliteRigEventLog } = await load("adapters/sqlite-rig-event-log");
 const deadDir = join(home, "dead");
@@ -27,7 +28,7 @@ const dead = new DeadLetterStore(join(deadDir, "letters.jsonl"));
 const seen = new SeenStore(join(home, "seen.jsonl"));
 const db = createDb(join(home, "state.sqlite"));
 migrate(db, ALL_MIGRATIONS);
-const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
+const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
 const router = new InboundRouter({
   queue: makeQueuePorts(repo), seen, deadLetter: dead, destination: "operator-agent@kernel",
   resolveSender: () => ({ admitted: true, source: "human-fixture@external" }),

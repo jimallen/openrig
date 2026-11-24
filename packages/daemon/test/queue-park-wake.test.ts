@@ -14,6 +14,7 @@ import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository, type QueueNudgeTransport } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { USAGE_LIMIT_BLOCKER_TAG } from "../src/domain/queue-wake-repository.js";
 import { isDue, WatchdogScheduler } from "../src/domain/watchdog-scheduler.js";
 import type { PersistedEvent } from "../src/domain/types.js";
@@ -65,7 +66,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     ]);
     createWakeContractTable(db);
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    repo = new QueueRepository(db, bus);
+    repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
     repo.attachOutbox(new OutboxHandler(db));
     sent = [];
     transportResult = { ok: true, verified: true };
@@ -1247,7 +1248,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       transitionNote: "continuation: resume after gate closes",
     });
 
-    const recovering = new QueueRepository(db, bus);
+    const recovering = new QueueRepository(db, bus, sqliteQueuePorts(db));
     recovering.attachOutbox(new OutboxHandler(db));
     recovering.update({
       qitemId: blocker.qitemId,

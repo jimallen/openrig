@@ -27,6 +27,7 @@ import { resolveExternal } from "../src/domain/gateway/external-admission.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { parseSessionName } from "../src/domain/session-name.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -80,7 +81,7 @@ describe("public human registry -> queue admission journey", () => {
       }
       return parsed.kind === "canonical" && parsed.rig === "known-rig";
     };
-    const queueRepo = new QueueRepository(db, bus, { validateRig, loadHumanRegistry: registry });
+    const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig, loadHumanRegistry: registry });
     const inbox = new InboxHandler(db, bus, queueRepo);
     const outbox = new OutboxHandler(db);
     queueRepo.attachOutbox(outbox);

@@ -14,6 +14,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { buildOutboundMessage } from "../src/domain/gateway/slack/message.js";
 import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
 import { buildSlackGatewayWire, makeHumanReplyResolver } from "../src/domain/gateway/slack/slack-subsystem.js";
@@ -51,7 +52,7 @@ describe("structured human questions (#193)", () => {
     home = mkdtempSync(join(tmpdir(), "human-questions-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    repo = new QueueRepository(db, bus, { loadHumanRegistry: () => registry });
+    repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
   });
   afterEach(() => { for (const stop of stops.splice(0)) stop(); db.close(); rmSync(home, { recursive: true, force: true }); });
 

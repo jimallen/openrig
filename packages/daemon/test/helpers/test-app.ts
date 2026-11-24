@@ -119,6 +119,7 @@ import { RigRepository } from "../../src/domain/rig-repository.js";
 import { SessionRegistry } from "../../src/domain/session-registry.js";
 import { EventBus } from "../../src/domain/event-bus.js";
 import { QueueRepository } from "../../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../../src/adapters/sqlite-queue-ports.js";
 import { NodeLauncher } from "../../src/domain/node-launcher.js";
 import { SnapshotCapture } from "../../src/domain/snapshot-capture.js";
 import { RestoreOrchestrator } from "../../src/domain/restore-orchestrator.js";
@@ -352,7 +353,7 @@ export function createTestApp(
   const sessionRegistry = new SessionRegistry(db);
   const sessionRecords = new SqliteSessionRecords(db, sessionRegistry);
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-  const queueRepo = new QueueRepository(db, eventBus);
+  const queueRepo = new QueueRepository(db, eventBus, sqliteQueuePorts(db));
   const tmux = opts?.tmux ?? mockTmuxAdapter();
   // Default root: resolves through OPENRIG_HOME to the hermetic per-run test home (test/hermetic-env.setup.ts).
   const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles() });

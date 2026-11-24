@@ -20,6 +20,7 @@ import { queueItemSummarySchema } from "../../daemon/src/db/migrations/044_queue
 import { queueItemEvidenceRefSchema } from "../../daemon/src/db/migrations/048_queue_item_evidence_ref.js";
 import { EventBus } from "../../daemon/src/domain/event-bus.js";
 import { QueueRepository } from "../../daemon/src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../../daemon/src/adapters/sqlite-queue-ports.js";
 import { queueRoutes } from "../../daemon/src/routes/queue.js";
 import { DaemonClient } from "../src/client.js";
 import { queueCommand } from "../src/commands/queue.js";
@@ -50,7 +51,7 @@ beforeAll(async () => {
   db = createDb();
   migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema, queueTargetRepoSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
   bus = new EventBus(db, new SqliteRigEventLog(db));
-  repo = new QueueRepository(db, bus, { validateRig: () => true });
+  repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
   const app = new Hono();
   app.use("*", async (c, next) => { c.set("eventBus" as never, bus); c.set("queueRepo" as never, repo); await next(); });
   app.route("/api/queue", queueRoutes());

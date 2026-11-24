@@ -10,6 +10,7 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { viewsCustomSchema } from "../src/db/migrations/030_views_custom.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { ViewProjector } from "../src/domain/view-projector.js";
 import { wireViewEventBridge } from "../src/domain/view-event-bridge.js";
 import { viewsRoutes } from "../src/routes/views.js";
@@ -42,7 +43,7 @@ describe("views routes (PL-004 Phase B)", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, viewsCustomSchema]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, bus);
+    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
     // A pinned clock keeps generatedAt equal across the requests a test compares.
     projector = new ViewProjector(db, bus, { now: () => new Date("2026-10-01T00:00:00.000Z") });
     app = buildApp({ eventBus: bus, projector });

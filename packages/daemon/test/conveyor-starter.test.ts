@@ -16,6 +16,7 @@ import { workflowStepTrailsSchema } from "../src/db/migrations/035_workflow_step
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { WorkflowValidator } from "../src/domain/workflow-validator.js";
 import { parseWorkflowSpec } from "../src/domain/workflow-spec-cache.js";
@@ -49,7 +50,7 @@ describe("0.3.0 conveyor starter workflow specs", () => {
     ]);
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-conveyor', 'conveyor')`).run();
-    const queueRepo = new QueueRepository(db, eventBus, { validateRig: () => true });
+    const queueRepo = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db));

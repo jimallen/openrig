@@ -9,6 +9,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import type { QueueCreateInput } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -47,7 +48,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } 
   const rigs = new RigRepository(db);
   const sessions = new SessionRegistry(db);
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-  const queue = new QueueRepository(db, eventBus, { validateRig: () => true });
+  const queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
   // As production wires it (startup.ts): the live occupant generation is the node's current tenure; a carried one is checked against the registry.
   const store = new AgentActivityStore({
     db, eventBus, now: () => new Date(T0),

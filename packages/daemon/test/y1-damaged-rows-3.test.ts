@@ -26,6 +26,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository, type QueueItem } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { findQueueRecovery, recoveryTag } from "../src/domain/queue-recovery.js";
 import { queueRecoveryOwnsWake, readWakeLadderBackstop, runWakeLadderTick } from "../src/domain/queue-wake-ladder.js";
 import { LADDER_ATTEMPT_PREFIX, LADDER_RUNG_PREFIX } from "../src/domain/queue-stuck-sweep.js";
@@ -71,7 +72,7 @@ describe("OF-143: a recovery row whose tags are damaged is not 'no recovery'", (
 
   beforeEach(() => {
     db = memoryDb();
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     calls = [];
     lines = [];
   });
@@ -269,7 +270,7 @@ describe("OF-143: the stuck-exception ensurer does not open a second item beside
     db = memoryDb();
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')").run();
-    const queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
+    const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db));
     const runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     const watchdogJobsRepo = new WatchdogJobsRepository(db);
@@ -394,7 +395,7 @@ describe("OF-147: a usage-limit blocker whose tags are overwritten is still the 
 
   beforeEach(() => {
     db = memoryDb();
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     repo.attachWatchdogJobsRepository(new WatchdogJobsRepository(db, () => now));
     lines = [];
   });
@@ -535,7 +536,7 @@ describe("OF-146: a damaged saved column is marked in the daemon's displays, not
   describe("queue-transition-log.ts: the RECENT list", () => {
     let repo: QueueRepository;
     beforeEach(() => {
-      repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
+      repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     });
     let nextTransitionId = 1;
     function blockedItem(id: string, tagsText: string): void {

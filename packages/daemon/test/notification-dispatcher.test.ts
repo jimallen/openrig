@@ -9,6 +9,7 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { missionControlActionsSchema } from "../src/db/migrations/037_mission_control_actions.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import { MissionControlWriteContract } from "../src/domain/mission-control/mission-control-write-contract.js";
 import { MissionControlNotificationDispatcher } from "../src/domain/mission-control/notification-dispatcher.js";
@@ -44,7 +45,7 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, missionControlActionsSchema]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
+    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     adapter = new FakeAdapter();
     dispatcher = new MissionControlNotificationDispatcher({ db, eventBus: bus, adapter });
     dispatcher.start();

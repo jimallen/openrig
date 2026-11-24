@@ -24,6 +24,7 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_repo.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
@@ -45,7 +46,7 @@ function makeHarness() {
   const db = createDb();
   migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
   const bus = new EventBus(db, new SqliteRigEventLog(db));
-  const repo = new QueueRepository(db, bus, { validateRig: () => true });
+  const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
   let forwardCount = 0;
   const app = new Hono();
   app.use("*", async (c, next) => {

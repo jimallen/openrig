@@ -14,6 +14,7 @@ import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js"
 import { EventBus } from "../src/domain/event-bus.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { streamRoutes } from "../src/routes/stream.js";
@@ -72,7 +73,7 @@ describe("coordination integration — stream → queue → inbox handoff chain"
     ]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
     store = new StreamStore(db, bus);
-    repo = new QueueRepository(db, bus);
+    repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
     inbox = new InboxHandler(db, bus, repo);
     outbox = new OutboxHandler(db);
     repo.attachOutbox(outbox); // W1 MF2: handoff needs a wake-intent store

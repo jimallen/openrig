@@ -18,6 +18,7 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { inboxEntriesSchema } from "../src/db/migrations/026_inbox_entries.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -31,7 +32,7 @@ describe("inbox claim writers under two connections to one file (workspaces-zppa
 
   const handlerOver = (db: Database.Database, make: (db: Database.Database, bus: EventBus, repo: QueueRepository) => InboxHandler): InboxHandler => {
     const bus = new EventBus(db, new SqliteRigEventLog(db));
-    return make(db, bus, new QueueRepository(db, bus));
+    return make(db, bus, new QueueRepository(db, bus, sqliteQueuePorts(db)));
   };
   /** A handler on connection A whose first read of an entry is followed, once, by `other` running on connection B: A's snapshot is stale at its write. */
   const staleOnce = (other: (id: string) => void) => (db: Database.Database, bus: EventBus, repo: QueueRepository): InboxHandler => {
@@ -107,7 +108,7 @@ describe("inbox claim writers under two connections to one file (workspaces-zppa
   describe("through the public routes", () => {
     const appOver = (db: Database.Database, make: (db: Database.Database, bus: EventBus, repo: QueueRepository) => InboxHandler) => {
       const bus = new EventBus(db, new SqliteRigEventLog(db));
-      const repo = new QueueRepository(db, bus);
+      const repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
       const inbox = make(db, bus, repo);
       const app = new Hono<{ Variables: { eventBus: EventBus; queueRepo: QueueRepository; inboxHandler: InboxHandler } }>();
       app.use("*", async (c, next) => { c.set("eventBus", bus); c.set("queueRepo", repo); c.set("inboxHandler", inbox); await next(); });

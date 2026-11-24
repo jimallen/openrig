@@ -9,6 +9,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import { resolveExternal } from "../src/domain/gateway/external-admission.js";
 import { resolveSlackHandle } from "../src/domain/gateway/human-registry.js";
@@ -181,7 +182,7 @@ describe("S22 OpenRig skill router coverage", () => {
 
     const db: Database.Database = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { loadHumanRegistry: () => registry } as never);
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry } as never);
     const home = mkdtempSync(join(tmpdir(), "s22-human-route-"));
     scratchHomes.push(home);
     try {

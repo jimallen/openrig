@@ -19,6 +19,7 @@ import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -131,7 +132,7 @@ describe("rig up --existing after rig down, for a seat with more than one live r
     const eventBus = new EventBus(h.db, new SqliteRigEventLog(h.db));
     const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(h.db, h.sessionRegistry), host: fixedHostEnvironment(),
       db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.rigRepo), rigDirectory: new SqliteRigDirectory(h.db), sessionRegistry: h.sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(h.db),
-      eventBus, queueRepo: new QueueRepository(h.db, eventBus), tmuxAdapter: h.tmux,
+      eventBus, queueRepo: new QueueRepository(h.db, eventBus, sqliteQueuePorts(h.db)), tmuxAdapter: h.tmux,
     } as never);
     const unclaimed = await lifecycle.unclaimSession(adopted.id);
     expect(unclaimed.ok, JSON.stringify(unclaimed)).toBe(true);

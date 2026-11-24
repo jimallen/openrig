@@ -17,6 +17,7 @@ import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summ
 import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_evidence_ref.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { PodRepository } from "../src/domain/pod-repository.js";
@@ -293,7 +294,7 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
       workflowInstanceBoundRigSchema,
     ]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
+    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     rigRepo = new RigRepository(db);
     podRepo = new PodRepository(db);
     const buildRig = rigRepo.createRig("acme-build");
@@ -394,7 +395,7 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
     // for that class remains the shipped rig-exists transport gate at
     // queue-write. Simulated with a validateRig that mirrors the real
     // topologyValidateRig's rig-exists answer for this fixture.
-    const transportRepo = new QueueRepository(db, bus, {
+    const transportRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
       validateRig: (session) => !session.endsWith("@ghost-rig"),
     });
     let thrown: unknown;
@@ -533,7 +534,7 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
     // passes) — and the probe then errors on the missing snapshots table.
     minimalDb.prepare(`INSERT INTO rigs (id, name) VALUES ('r-min', 'acme-build')`).run();
     const minimalBus = new EventBus(minimalDb, new SqliteRigEventLog(minimalDb));
-    const minimalRepo = new QueueRepository(minimalDb, minimalBus, { validateRig: () => true });
+    const minimalRepo = new QueueRepository(minimalDb, minimalBus, sqliteQueuePorts(minimalDb), { validateRig: () => true });
     const minimalRuntime = new WorkflowRuntime({ ...workflowStores(minimalDb), credentialFiles: NO_CREDENTIAL_FILES, db: minimalDb, inventory: inventoryOver(minimalDb), workflowSpecs: new SqliteWorkflowSpecs(minimalDb), eventBus: minimalBus, queueRepo: minimalRepo });
     // The probe itself DOES throw on this schema (the precondition that
     // makes this regression meaningful — if it ever stops throwing, the

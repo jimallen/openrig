@@ -20,6 +20,7 @@ import { WorkflowProjector } from "../src/domain/workflow-projector.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
@@ -210,7 +211,7 @@ describe("SeatInventory: the same-connection guards (F1, the review's missing ch
   const workflowParts = () => {
     const a = createFullTestDb(); const b = createFullTestDb(); opened.push(a, b);
     const bus = new EventBus(a, new SqliteRigEventLog(a));
-    const queueRepo = new QueueRepository(a, bus, { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
+    const queueRepo = new QueueRepository(a, bus, sqliteQueuePorts(a), { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
     const deps = { credentialFiles: NO_CREDENTIAL_FILES, db: a, eventBus: bus, queueRepo, workflowSpecs: new SqliteWorkflowSpecs(a), workflowInstances: new SqliteWorkflowInstances(a), workflowStepTrails: new SqliteWorkflowStepTrails(a) };
     return { a, b, bus, queueRepo, deps };
   };

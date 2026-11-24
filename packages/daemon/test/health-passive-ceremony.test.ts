@@ -8,6 +8,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { HealthPolicyStore } from "../src/domain/health/health-policy.js";
 import { HealthCheckpointSource } from "../src/domain/health/health-checkpoints.js";
 import { PassiveCeremonySource } from "../src/domain/health/health-passive-ceremony.js";
@@ -34,7 +35,7 @@ async function setup(count = 30) {
   const proof = join(slice, "proof", "outcome.md");
   writeFileSync(proof, "# Outcome proof\nThe public product journey works. Corrections belong to this same outcome.");
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
-  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { loadHumanRegistry: () => ({ ok: true, entities: [
+  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => ({ ok: true, entities: [
     { entityId: "operator", class: "human", displayName: "Fixture operator", address: "operator@external", connectorBindings: [{ kind: "slack", connectorRef: "fixture", secretsRef: "fixture", role: "primary" }], prefs: { deliveryClass: "A" } },
   ] }) });
   const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }));

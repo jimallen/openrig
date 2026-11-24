@@ -10,6 +10,7 @@ import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { LADDER_ATTEMPT_PREFIX } from "../src/domain/queue-stuck-sweep.js";
 import { runWakeLadderTick, WAKE_ESCALATION_TAG } from "../src/domain/queue-wake-ladder.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -91,7 +92,7 @@ describe("a wake on a seat the pump serves", () => {
     });
     tmuxAdapter.messageHandOff = handOff;
     const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, tmuxAdapter, sleep: async () => undefined });
-    repo = new QueueRepository(db, eventBus, { validateRig: () => true });
+    repo = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     repo.attachOutbox(new OutboxHandler(db));
     repo.attachTransport(transport);
     repo.attachMessagePump(handOff, obligations, (own) => new OutboxHandler(own));
@@ -256,7 +257,7 @@ describe("a wake on a seat the pump serves", () => {
 
     it("U20-R1: a repository with the pump attached and NO outbox gives the BASE answer for an existing pump-owned row (open, retained:pump), read on its own connection, and its ladder tick stays clean (it used to throw, clean -> failed)", async () => {
       const { qitemId } = await baton();
-      const bare = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
+      const bare = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
       bare.attachMessagePump(pumpHandOff, new MessageObligations(), (own) => new OutboxHandler(own));
       const reference = repo.pumpedWake(mintQitemId(qitemId));
       expect(reference).toMatchObject({ kind: "open", nudgeResult: "retained:pump" });
@@ -434,7 +435,7 @@ describe("a wake on a seat the pump serves", () => {
     });
 
     it("a queue with no pump attached reads no row", async () => {
-      const bare = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
+      const bare = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
       const { qitemId } = await baton();
       expect(bare.pumpedWake(mintQitemId(qitemId))).toBeNull();
     });

@@ -12,6 +12,7 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
@@ -245,7 +246,7 @@ describe("deriveCurrentWork — ambiguity is counted on RESOLVED nodes", () => {
     const missions = tree();
     const db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, outboxEntriesSchema]);
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
     const SEAT = "dev-driver@rig";
 
     const claim = async (mission: string, slice: string) => {

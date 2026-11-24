@@ -9,6 +9,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -48,7 +49,7 @@ describe("dependency failure ownership and occurrence-local recovery", () => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs(id,name) VALUES('rig','rig')").run();
     const bus = new EventBus(db, new SqliteRigEventLog(db)); sent = [];
-    queue = new QueueRepository(db, bus, { validateRig: () => true, transport: {
+    queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, transport: {
       send: async (_target, body) => { sent.push(body); return { ok: false, reason: "controlled terminal is stopped" }; },
     } });
     queue.attachOutbox(new OutboxHandler(db));

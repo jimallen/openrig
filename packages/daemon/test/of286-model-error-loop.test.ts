@@ -28,6 +28,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { PsProjectionService, seatNeedsAttention } from "../src/domain/ps-projection.js";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
@@ -704,7 +705,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
   function setup(opts: { cos?: boolean; queueFails?: { n: number } } = {}) {
     const db = createFullTestDb(); open.push(db);
     const rigs = new RigRepository(db); const sessions = new SessionRegistry(db); const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const queue = new QueueRepository(db, eventBus, { validateRig: (d: string) => /^[^@]+@[^@]+$/.test(d) && !!db.prepare("SELECT 1 FROM rigs WHERE name = ? AND archived_at IS NULL").get(d.split("@")[1]) });
+    const queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: (d: string) => /^[^@]+@[^@]+$/.test(d) && !!db.prepare("SELECT 1 FROM rigs WHERE name = ? AND archived_at IS NULL").get(d.split("@")[1]) });
     const rig = rigs.createRig("eztrack");
     const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
     const run = (nodeId: string, session: string) => forceSessionStatus(sessions, sessions.registerSession(mintNodeId(nodeId), mintSessionName(session)).id, "running");

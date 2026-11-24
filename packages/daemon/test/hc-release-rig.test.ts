@@ -18,6 +18,7 @@ import { SessionReconciler } from "../src/domain/session-reconciler.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { TmuxAdapter, type SessionProbe, type TmuxPane, type TmuxResult } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -69,7 +70,7 @@ describe("rig release of a seat that reconcile-session claimed on an hc host (W3
 
   const lifecycle = (host: TmuxAdapter) => new RigLifecycleService({
     db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRegistry: registry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
-    queueRepo: new QueueRepository(db, eventBus), tmuxAdapter: host, host: hostOfAdapter(host),
+    queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db)), tmuxAdapter: host, host: hostOfAdapter(host),
   });
 
   /** A seat re-bound by the real reconciler: its latest row is a claimed session and its binding names the hc terminal. */

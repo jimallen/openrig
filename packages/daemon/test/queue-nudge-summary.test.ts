@@ -9,6 +9,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import type { QueueNudgeTransport } from "../src/domain/queue-repository.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import {
@@ -28,7 +29,7 @@ function makeHarness() {
       return { ok: true, verified: true };
     },
   };
-  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
+  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   repo.attachTransport(transport);
   repo.attachOutbox(new OutboxHandler(db));
   return { db, repo, calls };

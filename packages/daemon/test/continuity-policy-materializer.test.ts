@@ -13,6 +13,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
 import { parseWatchdogSpec } from "../src/domain/watchdog-policy-engine.js";
@@ -267,7 +268,7 @@ describe("continuity policy materializer (S20 P4)", () => {
     const db = new Database(":memory:");
     try {
       migrate(db, ALL_MIGRATIONS);
-      const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
+      const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
       const action = {
         type: "create-cutover-baton" as const,
         jobId: "cutover-job",

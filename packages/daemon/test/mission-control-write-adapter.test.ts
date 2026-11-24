@@ -19,6 +19,7 @@ import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summ
 import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_evidence_ref.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository, type QueueItem } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { MissionControlActionLog, MissionControlActionLogError, type MissionControlActionStore } from "../src/domain/mission-control/mission-control-action-log.js";
 import { MissionControlWriteContract, MissionControlWriteContractError, type MissionControlWriteStore } from "../src/domain/mission-control/mission-control-write-contract.js";
 import { decideAnnotation, decideClosure, decideResolution } from "../src/domain/mission-control/mission-control-write-decisions.js";
@@ -81,7 +82,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, missionControlActionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new StagingSpyQueue(db, bus, { validateRig: () => true });
+    queueRepo = new StagingSpyQueue(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     actionStore = new SqliteMissionControlActionStore(db);
   });
   afterEach(() => {
@@ -230,7 +231,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
       class UnstagedQueue extends QueueRepository {
         override stageWakeIntent(): void { /* the wake intent is never written */ }
       }
-      const unstaged = new UnstagedQueue(db, bus, { validateRig: () => true });
+      const unstaged = new UnstagedQueue(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
       const item = await pending();
       const before = snapshot();
       const contract = new MissionControlWriteContract({
@@ -343,7 +344,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
     });
 
     it("a read made before the store's transaction would go stale: with the source moved between that read and the envelope, closure and resolve still act on the true facts", async () => {
-      const on = (eventBus: EventBus): QueueRepository => new QueueRepository(db, eventBus, { validateRig: () => true });
+      const on = (eventBus: EventBus): QueueRepository => new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
       const item = await pending();
       const moving = new MovingBus(db, () => { queueRepo.claim({ qitemId: item.qitemId, destinationSession: "dst@rig" }); });
       const closing = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: moving, queueRepo: on(moving), actionLog: new MissionControlActionLog(actionStore) }), queueRepo: on(moving) });
@@ -390,7 +391,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
 
     it("a queue repository on another connection is refused at construction too", () => {
       const other = anotherConnection();
-      const stray = new QueueRepository(other, new EventBus(other, new SqliteRigEventLog(other)), { validateRig: () => true });
+      const stray = new QueueRepository(other, new EventBus(other, new SqliteRigEventLog(other)), sqliteQueuePorts(other), { validateRig: () => true });
       const refused = (() => { try { build({ queueRepo: stray }); return null; } catch (e) { return e; } })();
       expect(refused).toBeInstanceOf(MissionControlWriteContractError);
       expect(refused).toMatchObject({ code: "queue_other_connection" });

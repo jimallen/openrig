@@ -7,6 +7,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { HealthPolicyStore } from "../src/domain/health/health-policy.js";
 import { HealthCheckpointSource } from "../src/domain/health/health-checkpoints.js";
 import { HealthProjectionService, LiveContextHealthSource } from "../src/domain/health/health-detectors.js";
@@ -32,7 +33,7 @@ async function setup() {
   const workspace = join(home, "workspace"); mkdirSync(workspace);
   cleanups.push(() => rmSync(home, { recursive: true, force: true }));
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanups.push(() => db.close());
-  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
+  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }));
   const root = await queue.create({ qitemId: mintQitemId("product-root"), sourceSession: "author@rig", destinationSession: "builder@rig", body: "Build one outcome", nudge: false });
   let parent = root.qitemId;
@@ -50,7 +51,7 @@ async function setup() {
   const source = new HealthCheckpointSource(home, queue, policy, () => now);
   const projection = new HealthProjectionService(source, () => policy.read());
   const cp = { schema: "openrig.health-checkpoint/v0alpha1", lineageQitemId: root.qitemId, includeHandoffs: true,
-    scope: { type: "rig", rigId: "rig" }, startedAt: transitions[0]!.ts, observedAt: now,
+    scope: { type: "rig", rigId: "rig" }, startedAt: transitions[0]!.tsText, observedAt: now,
     transitionIds: transitions.map((t) => t.transitionId), productOutcomes: [{ id: "outcome", observedAt: now, evidenceRef: "outcome.md" }],
     productCensusRef: "outcome.md", boundedAuthority: { applies: false, evidenceRef: "outcome.md" },
     sdlc: { expectation: "One whole-outcome review at completion", evidenceRef: "expectation.md" },

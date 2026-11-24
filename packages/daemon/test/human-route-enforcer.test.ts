@@ -16,6 +16,7 @@ import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summ
 import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_evidence_ref.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import {
   isHumanSeatSession,
   validateHumanRoute,
@@ -70,7 +71,7 @@ describe("QueueRepository human-route enforcement wiring (FR-4/FR-5)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   });
 
   afterEach(() => db.close());
@@ -189,7 +190,7 @@ describe("FR-6 park-on-human (leg-1) — enforcement + persistence + attention",
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   });
 
   afterEach(() => db.close());
@@ -290,7 +291,7 @@ describe("FR-6 park-on-human (leg-1) — enforcement + persistence + attention",
 
   it("queue.updated event carries the park-time summary (FR-1 x FR-6, the P2 refresh contract)", async () => {
     const bus = new EventBus(db, new SqliteRigEventLog(db));
-    const repo2 = new QueueRepository(db, bus);
+    const repo2 = new QueueRepository(db, bus, sqliteQueuePorts(db));
     const captured: Array<Record<string, unknown>> = [];
     bus.subscribe((e) => captured.push(e as unknown as Record<string, unknown>));
     const item = await repo2.create({ sourceSession: "a@rig", destinationSession: "d@rig", body: "b", nudge: false });

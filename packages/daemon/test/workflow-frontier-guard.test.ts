@@ -20,6 +20,7 @@ import { workflowSpecJsonSchema } from "../src/db/migrations/050_workflow_spec_j
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { createWorkflowFrontierPredicate } from "../src/domain/workflow-frontier-guard.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -88,7 +89,7 @@ describe("workflow frontier close-path guard (WF3 FR-6)", () => {
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     // The PRODUCTION wiring shape: predicate INJECTED at construction
     // (startup.ts does exactly this).
-    queueRepo = new QueueRepository(db, bus, {
+    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
       validateRig: () => true,
       workflowFrontierPredicate: createWorkflowFrontierPredicate(new SqliteWorkflowInstances(db)),
     });
@@ -191,7 +192,7 @@ describe("workflow frontier close-path guard (WF3 FR-6)", () => {
     expect(closed.state).toBe("done");
 
     // Repo WITHOUT any predicate (legacy shape) — same fields, same result.
-    const bareRepo = new QueueRepository(db, bus, { validateRig: () => true });
+    const bareRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     bareRepo.attachOutbox(new OutboxHandler(db));

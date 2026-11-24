@@ -15,6 +15,7 @@ import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_rep
 import { i3IdentityProvenanceSchema } from "../src/db/migrations/067_i3_identity_provenance.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { CLOSURE_REASONS } from "../src/domain/hot-potato-enforcer.js";
@@ -65,7 +66,7 @@ describe("queue routes", () => {
     ]);
     createWakeContractTable(db);
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, bus);
+    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
     inbox = new InboxHandler(db, bus, queueRepo);
     outbox = new OutboxHandler(db);
     queueRepo.attachOutbox(outbox); // W1 MF2: handoff routes need a wake-intent store
@@ -75,7 +76,7 @@ describe("queue routes", () => {
   afterEach(() => db.close());
 
   it.each(["create", "handoff", "handoff-and-complete"])("keeps committed %s successful when the destination advisory throws", async (verb) => {
-    queueRepo = new QueueRepository(db, bus, {
+    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
       destinationAdvisory: () => { throw Object.assign(new Error("membership unavailable"), { code: "SQLITE_BUSY" }); },
     });
     queueRepo.attachOutbox(outbox);
@@ -1607,7 +1608,7 @@ describe("queue routes", () => {
         i3IdentityProvenanceSchema, // P21 §4 era-stamp column (last: needs all 4 tables)
       ]);
       strictBus = new EventBus(strictDb, new SqliteRigEventLog(strictDb));
-      strictRepo = new QueueRepository(strictDb, strictBus, {
+      strictRepo = new QueueRepository(strictDb, strictBus, sqliteQueuePorts(strictDb), {
         // Topology-backed validator stub: only `@known-rig` is recognized.
         validateRig: (s) => /^[^@]+@known-rig$/.test(s),
       });

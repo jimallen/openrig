@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { seedClaimedSession } from "./helpers/claimed-session.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -156,7 +157,7 @@ describe("Rig lifecycle routes", () => {
     expect(sessionName).toBeTruthy();
     if (!sessionName) return;
 
-    const queueRepo = new QueueRepository(db, setup.eventBus);
+    const queueRepo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db));
     const qitem = await queueRepo.create({
       sourceSession: "source@remove-active-qitem-rig",
       destinationSession: sessionName,
@@ -207,7 +208,7 @@ describe("Rig lifecycle routes", () => {
     expect(fallbackSession).toBeTruthy();
     if (!targetSession || !fallbackSession) return;
 
-    const queueRepo = new QueueRepository(db, setup.eventBus);
+    const queueRepo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db));
     const qitem = await queueRepo.create({
       sourceSession: "source@remove-fallback-rig",
       destinationSession: targetSession,
@@ -258,7 +259,7 @@ describe("Rig lifecycle routes", () => {
     if (!targetSession || !fallbackNode?.sessionName) return;
     db.prepare("UPDATE sessions SET status = 'exited' WHERE session_name = ?").run(fallbackNode.sessionName);
 
-    const queueRepo = new QueueRepository(db, setup.eventBus);
+    const queueRepo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db));
     const qitem = await queueRepo.create({
       sourceSession: "source@remove-stopped-fallback-rig",
       destinationSession: targetSession,
@@ -305,7 +306,7 @@ describe("Rig lifecycle routes", () => {
     expect(fallbackSession).toBeTruthy();
     if (!targetSession || !fallbackSession) return;
 
-    const queueRepo = new QueueRepository(db, setup.eventBus);
+    const queueRepo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db));
     const qitem = await queueRepo.create({
       sourceSession: "source@remove-stale-fallback-rig",
       destinationSession: targetSession,
@@ -355,7 +356,7 @@ describe("Rig lifecycle routes", () => {
     expect(fallbackSession).toBeTruthy();
     if (!targetSession || !fallbackSession) return;
 
-    const queueRepo = new QueueRepository(db, setup.eventBus);
+    const queueRepo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db));
     const qitem = await queueRepo.create({
       sourceSession: "source@remove-dark-fallback-rig",
       destinationSession: targetSession,
@@ -511,7 +512,7 @@ describe("Rig lifecycle routes", () => {
     expect(fallbackSession).toBeTruthy();
     if (!fallbackSession) return;
 
-    const queueRepo = new QueueRepository(db, setup.eventBus);
+    const queueRepo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db));
     const qitems = await Promise.all(dev.nodes.map((node) => queueRepo.create({
       sourceSession: "source@shrink-fallback-rig",
       destinationSession: node.sessionName!,
@@ -568,7 +569,7 @@ describe("Rig lifecycle routes", () => {
     const qaSession = expanded.nodes.find((node) => node.logicalId === "dev.qa")?.sessionName;
     expect(qaSession).toBeTruthy();
     if (!qaSession) return;
-    const queueRepo = new QueueRepository(db, setup.eventBus);
+    const queueRepo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db));
     const qitem = await queueRepo.create({
       sourceSession: "source@shrink-active-qitem-rig",
       destinationSession: qaSession,

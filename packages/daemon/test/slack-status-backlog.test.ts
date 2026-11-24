@@ -14,6 +14,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { buildSlackGatewayWire } from "../src/domain/gateway/slack/slack-subsystem.js";
 import { noSlackHttp } from "./helpers/no-slack-http.js";
 import { DeadLetterStore } from "../src/domain/gateway/slack/state-store.js";
@@ -44,7 +45,7 @@ describe("slack status: durable inbound dead-letter backlog", () => {
   const writeBacklog = (entries: number) => writeRecords("slack-inbound-deadletter.jsonl", entries);
   const writeActionBacklog = (entries: number) => writeRecords("slack-inbound-action-deadletter.jsonl", entries);
   const build = () => {
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
     return buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, home, queueRepo: repo, transport: noSlackHttp });
   };
 

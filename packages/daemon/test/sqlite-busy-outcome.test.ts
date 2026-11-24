@@ -23,6 +23,7 @@ import { i3IdentityProvenanceSchema } from "../src/db/migrations/067_i3_identity
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
@@ -64,7 +65,7 @@ describe("a write blocked by another connection's lock answers a retryable 503, 
     // The lock below is held for the whole request, so any wait is "past the timeout"; a short one only keeps the run fast.
     writer.pragma("busy_timeout = 100");
     const bus = new EventBus(writer, new SqliteRigEventLog(writer));
-    const repo = new QueueRepository(writer, bus);
+    const repo = new QueueRepository(writer, bus, sqliteQueuePorts(writer));
     const inbox = new InboxHandler(writer, bus, repo);
     app = new Hono<{ Variables: RouteDeps }>();
     app.onError(jsonBodyErrorHandler);

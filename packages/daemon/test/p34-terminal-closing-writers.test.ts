@@ -52,6 +52,7 @@ import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summ
 import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_evidence_ref.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import type { QueueNudgeTransport } from "../src/domain/queue-repository.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
@@ -138,7 +139,7 @@ function makeHarness(): Harness {
       return { ok: true, verified: true };
     },
   };
-  const repo = new QueueRepository(db, bus, { validateRig: () => true });
+  const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
   repo.attachTransport(transport);
   // The intent store is ATTACHED on purpose: this suite asks whether the wiring
   // stages an intent, not whether the store exists. A harness without an outbox
@@ -452,7 +453,7 @@ describe("P34 — THE FALLBACK CONTROL: no intent store ⇒ the wake still happe
     const h = makeHarness();
     try {
       const sends: string[] = [];
-      const repoNoOutbox = new QueueRepository(h.db, h.bus, { validateRig: () => true });
+      const repoNoOutbox = new QueueRepository(h.db, h.bus, sqliteQueuePorts(h.db), { validateRig: () => true });
       repoNoOutbox.attachTransport({
         async send(session: string) {
           sends.push(session);

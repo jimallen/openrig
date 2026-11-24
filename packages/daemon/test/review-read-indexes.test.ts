@@ -6,6 +6,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { reviewReadIndexesSchema } from "../src/db/migrations/083_review_read_indexes.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
@@ -101,7 +102,7 @@ describe("083 review read access paths", () => {
 
   it("queue create, claim, update and transactional handoff maintain the indexed reads", async () => {
     const db = database();
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db))); repo.attachOutbox(new OutboxHandler(db));
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db)); repo.attachOutbox(new OutboxHandler(db));
     const created = await repo.create({ sourceSession: "source@rig", destinationSession: "owner@rig", body: "work", summary: "first", tags: ["slice:test"], nudge: false });
     repo.claim({ qitemId: created.qitemId, destinationSession: "owner@rig" });
     repo.update({ qitemId: created.qitemId, actorSession: "owner@rig", state: "in-progress", transitionNote: "progress" });

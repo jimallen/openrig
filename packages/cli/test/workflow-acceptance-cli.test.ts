@@ -11,6 +11,7 @@ import { ALL_MIGRATIONS } from "../../daemon/src/db/all-migrations.js";
 import { EventBus } from "../../daemon/src/domain/event-bus.js";
 import { OutboxHandler } from "../../daemon/src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../../daemon/src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../../daemon/src/adapters/sqlite-queue-ports.js";
 import { WorkflowRuntime } from "../../daemon/src/domain/workflow-runtime.js";
 import { NO_CREDENTIAL_FILES } from "../../daemon/test/helpers/credential-files.js";
 import { workflowRoutes } from "../../daemon/src/routes/workflow.js";
@@ -54,7 +55,7 @@ describe("workflow project typed acceptance — real CLI to HTTP boundary", () =
     migrate(db, ALL_MIGRATIONS);
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    const queueRepo = new QueueRepository(db, bus, {
+    const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
       validateRig: () => true,
       transport: { send: async () => ({ ok: true, verified: true }) },
     });

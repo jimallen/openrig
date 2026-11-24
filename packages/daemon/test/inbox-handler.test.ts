@@ -9,6 +9,7 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { inboxEntriesSchema } from "../src/db/migrations/026_inbox_entries.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { InboxHandler, InboxHandlerError } from "../src/domain/inbox-handler.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -30,7 +31,7 @@ describe("InboxHandler", () => {
       inboxEntriesSchema,
     ]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, bus);
+    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
     inbox = new InboxHandler(db, bus, queueRepo);
     captured = [];
     bus.subscribe((e) => captured.push(e));

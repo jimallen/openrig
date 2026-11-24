@@ -9,6 +9,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
 import { DefaultOccupantInvalidator } from "../src/domain/occupant-invalidator.js";
 import { diagnoseSeatParked } from "../src/domain/parked-query.js";
@@ -49,7 +50,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
     }
     gen = (session) => sessionRegistry.currentOccupantGenerationForSession(session);
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    queue = new QueueRepository(db, bus, { validateRig: () => true, resolveOccupantGeneration: gen });
+    queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, resolveOccupantGeneration: gen });
     jobs = new WatchdogJobsRepository(db, undefined, gen);
     queue.attachWatchdogJobsRepository(jobs);
     invalidator = new DefaultOccupantInvalidator({

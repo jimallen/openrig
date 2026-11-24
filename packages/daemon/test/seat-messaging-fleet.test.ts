@@ -8,6 +8,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
@@ -105,7 +106,7 @@ describe("the fleet, as the pump reads it", () => {
   });
 
   describe("back to the sender", () => {
-    const queue = () => new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: (s: string) => s.endsWith("@ok") } as never);
+    const queue = () => new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: (s: string) => s.endsWith("@ok") } as never);
 
     it("makes one queue item carrying the text, and a crash that repeats it finds the same item", async () => {
       seat("ok", "lead");

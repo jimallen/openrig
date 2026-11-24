@@ -27,6 +27,7 @@ import { SeatAttentionReconciler } from "../src/domain/seat-attention-reconciler
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { OperatingPostureService } from "../src/domain/rig-mode/operating-posture.js";
 import { QueueRepository as QueueRepositoryClass } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -137,7 +138,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
     // Live seat has exited; the archived predecessor is (stale) 'running'.
     db.prepare("UPDATE sessions SET status = 'exited' WHERE id = ?").run(live.sessionId);
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus, queueRepo: new QueueRepository(db, eventBus, { validateRig: () => true }) });
+    const runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus, queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true }) });
     const probe = (runtime as unknown as { seatLivenessCheck(ref: string): { alive: boolean; reason?: string } }).seatLivenessCheck;
     expect(probe(NAME)).toEqual({ alive: false, reason: "session_status_exited" });
   });

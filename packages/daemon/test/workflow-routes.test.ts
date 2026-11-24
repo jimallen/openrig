@@ -18,6 +18,7 @@ import { workflowStepTrailsSchema } from "../src/db/migrations/035_workflow_step
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
 // OPR.0.4.6.FAC1 (guard code-review blocker at 6e991a9d): route-level
@@ -89,7 +90,7 @@ describe("workflow routes (PL-004 Phase D)", () => {
     ]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    const queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
+    const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db));
@@ -177,7 +178,7 @@ describe("workflow routes (PL-004 Phase D)", () => {
   });
 
   it("POST /instantiate surfaces queue destination validation as 400", async () => {
-    const rejectingQueueRepo = new QueueRepository(db, bus, { validateRig: () => false });
+    const rejectingQueueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => false });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     rejectingQueueRepo.attachOutbox(new OutboxHandler(db));
@@ -402,7 +403,7 @@ describe("FR-5 route contract: instance_version_conflict is HTTP 409 with expect
     ]);
     const bus2 = new EventBus(db2, new SqliteRigEventLog(db2));
     db2.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    const queueRepo2 = new QueueRepository(db2, bus2, { validateRig: () => true });
+    const queueRepo2 = new QueueRepository(db2, bus2, sqliteQueuePorts(db2), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo2.attachOutbox(new OutboxHandler(db2));
@@ -489,7 +490,7 @@ describe("FR-7 route contract: strict-validation rejections are structured 400s,
     ]);
     const bus3 = new EventBus(db3, new SqliteRigEventLog(db3));
     db3.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    const queueRepo3 = new QueueRepository(db3, bus3, { validateRig: () => true });
+    const queueRepo3 = new QueueRepository(db3, bus3, sqliteQueuePorts(db3), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo3.attachOutbox(new OutboxHandler(db3));
@@ -578,7 +579,7 @@ describe("workflow routes — WF-2 structured error boundaries", () => {
     ]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
+    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db));
@@ -716,7 +717,7 @@ describe("workflow routes — FAC-1 bound-rig HTTP status mapping (guard blocker
       workflowInstanceBoundRigSchema,
     ]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    const queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
+    const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db));
