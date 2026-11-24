@@ -38,6 +38,20 @@ export function parseInstant(text: string, where?: string): Instant {
   return text as Instant;
 }
 
+/**
+ * SQLite's `datetime('now')` text: "YYYY-MM-DD HH:MM:SS", UTC, no zone, no fraction (what a `DEFAULT (datetime('now'))` column holds).
+ * An explicit parse of exactly that form into an Instant, validated through parseInstant (an impossible date or any other spelling is refused loudly).
+ */
+export function parseSqliteUtcInstant(text: string, where?: string): Instant {
+  if (!/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(text)) throw new InvalidTimeValueError("instant", text, "not SQLite's UTC datetime text (YYYY-MM-DD HH:MM:SS)", where);
+  return parseInstant(`${text.replace(" ", "T")}.000Z`, where);
+}
+
+/** An Instant written back in SQLite's UTC datetime form (the inverse of parseSqliteUtcInstant; exact when the Instant has no milliseconds). */
+export function sqliteUtcOf(instant: Instant): string {
+  return instant.slice(0, 19).replace("T", " ");
+}
+
 /** A string that is to become a BootEpoch: non-blank, no surrounding space, within MAX_BOOT_EPOCH_BYTES. */
 export function mintBootEpoch(text: string, where?: string): BootEpoch {
   if (typeof text !== "string" || text.trim() === "") throw new InvalidTimeValueError("boot-epoch", text, "blank", where);

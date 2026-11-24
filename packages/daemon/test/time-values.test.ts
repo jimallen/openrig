@@ -4,7 +4,7 @@
 import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { MAX_BOOT_EPOCH_BYTES, InvalidTimeValueError, instantOf, mintBootEpoch, parseInstant } from "../src/domain/time-values.js";
+import { MAX_BOOT_EPOCH_BYTES, InvalidTimeValueError, instantOf, mintBootEpoch, parseInstant, parseSqliteUtcInstant, sqliteUtcOf } from "../src/domain/time-values.js";
 import { fixtureProgram } from "./helpers/hc-connection-census.js";
 
 /** The error a refusing mint throws, typed; a mint that does not refuse fails the row. */
@@ -21,6 +21,23 @@ describe("instantOf: a moment off the daemon's own clock", () => {
   });
   it("refuses an invalid Date, loudly", () => {
     expect(() => instantOf(new Date(Number.NaN))).toThrow(InvalidTimeValueError);
+  });
+});
+
+describe("parseSqliteUtcInstant / sqliteUtcOf: SQLite's UTC datetime text and back", () => {
+  it.each(["2026-11-23 10:00:00", "1970-01-01 00:00:00", "2026-02-28 23:59:59"])("%s round-trips exactly", (text) => {
+    expect(sqliteUtcOf(parseSqliteUtcInstant(text))).toBe(text);
+  });
+  it("mints the canonical Instant for the same moment", () => {
+    expect(parseSqliteUtcInstant("2026-11-23 10:00:00")).toBe("2026-11-23T10:00:00.000Z");
+    expect(Date.parse(parseSqliteUtcInstant("2026-11-23 10:00:00"))).toBe(Date.UTC(2026, 10, 23, 10, 0, 0));
+  });
+  it.each([
+    ["empty", ""], ["free text", "yesterday"], ["the T form", "2026-11-23T10:00:00"], ["with a fraction", "2026-11-23 10:00:00.5"],
+    ["with a zone", "2026-11-23 10:00:00Z"], ["an impossible month", "2026-13-23 10:00:00"], ["a leap day that is not", "2026-02-29 00:00:00"],
+    ["surrounding space", " 2026-11-23 10:00:00"], ["an impossible hour", "2026-11-23 25:00:00"],
+  ])("refuses %s, loudly", (_name, text) => {
+    expect(refusal(() => parseSqliteUtcInstant(text, "col")).kind).toBe("instant");
   });
 });
 

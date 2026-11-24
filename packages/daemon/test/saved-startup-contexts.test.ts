@@ -9,6 +9,7 @@ import { SqliteSavedStartupContexts } from "../src/adapters/sqlite-saved-startup
 import { deriveRole } from "../src/domain/current-work.js";
 import type { SavedStartupContexts } from "../src/domain/saved-startup-contexts.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { parseInstant, sqliteUtcOf } from "../src/domain/time-values.js";
 
 const NODE = mintNodeId("node-1");
 
@@ -28,7 +29,23 @@ describe("SqliteSavedStartupContexts", () => {
   });
   it("answers the decoded entries and the write time as stored", () => {
     put('[{"path":"a.md"}]');
-    expect(new SqliteSavedStartupContexts(db).resolvedFilesOf(NODE)).toEqual({ entries: [{ path: "a.md" }], recordedAt: "2026-01-02 03:04:05" });
+    expect(new SqliteSavedStartupContexts(db).resolvedFilesOf(NODE)).toEqual({
+      entries: [{ path: "a.md" }], recordedAt: "2026-01-02T03:04:05.000Z", recordedAtText: "2026-01-02 03:04:05",
+    });
+  });
+  it("a production-default row (created_at from the column DEFAULT datetime('now')) is an Instant that writes back to its own stored text", () => {
+    db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES ('node-1', '[]', '[]', '[]', 'codex')").run();
+    const saved = new SqliteSavedStartupContexts(db).resolvedFilesOf(NODE);
+    expect(saved?.recordedAt).not.toBeNull();
+    expect(saved?.recordedAt).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.000Z$/);
+    expect(sqliteUtcOf(saved!.recordedAt!)).toBe(saved!.recordedAtText);
+    expect(parseInstant(saved!.recordedAt!)).toBe(saved!.recordedAt); // canonical: parseInstant takes it back unchanged
+  });
+  it("a malformed created_at is not an Instant: recordedAt is null and the stored text is kept as written", () => {
+    put("[]", "yesterday-ish");
+    expect(new SqliteSavedStartupContexts(db).resolvedFilesOf(NODE)).toEqual({ entries: [], recordedAt: null, recordedAtText: "yesterday-ish" });
+    put("[]", "2026-13-40 25:61:61"); // right shape, impossible date
+    expect(new SqliteSavedStartupContexts(db).resolvedFilesOf(NODE)).toMatchObject({ recordedAt: null, recordedAtText: "2026-13-40 25:61:61" });
   });
   it("throws when the record does not decode, and when the table is gone", () => {
     put("{not json");
@@ -55,10 +72,17 @@ describe("deriveRole over the port", () => {
     expect(r.state).not.toBe("no-record");
   });
   it("a non-array record is malformed", () => {
-    expect(deriveRole(fake({ entries: { x: 1 }, recordedAt: "t" }), NODE)).toMatchObject({ state: "unknown", reason: "malformed startup record" });
+    expect(deriveRole(fake({ entries: { x: 1 }, recordedAt: null, recordedAtText: "t" }), NODE)).toMatchObject({ state: "unknown", reason: "malformed startup record" });
   });
   it("entries with no role marker are not-declared and carry the write time", () => {
-    expect(deriveRole(fake({ entries: [], recordedAt: "2026-01-02" }), NODE)).toMatchObject({ state: "not-declared", recordedAt: "2026-01-02" });
+    expect(deriveRole(fake({ entries: [], recordedAt: parseInstant("2026-01-02T03:04:05.000Z"), recordedAtText: "2026-01-02 03:04:05" }), NODE))
+      .toMatchObject({ state: "not-declared", recordedAt: "2026-01-02 03:04:05" });
+  });
+  it("the wire value is the SQLite form written back from the Instant, and a malformed row prints its raw text, as at base", () => {
+    expect(deriveRole(fake({ entries: [], recordedAt: parseInstant("2026-11-24T04:05:06.000Z"), recordedAtText: "ignored while an Instant exists" }), NODE).recordedAt)
+      .toBe("2026-11-24 04:05:06");
+    expect(deriveRole(fake({ entries: [], recordedAt: null, recordedAtText: "yesterday-ish" }), NODE))
+      .toMatchObject({ state: "not-declared", recordedAt: "yesterday-ish" });
   });
 });
 

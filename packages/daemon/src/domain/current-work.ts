@@ -46,6 +46,7 @@ import { reanchorBuiltinStartupFile } from "./builtin-startup-files.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SavedStartupContexts } from "./saved-startup-contexts.js";
+import { sqliteUtcOf } from "./time-values.js";
 
 export interface RoleOrientation {
   state: "unknown" | "no-record" | "not-declared" | "missing" | "present";
@@ -93,7 +94,7 @@ export function deriveRole(contexts: SavedStartupContexts | undefined, nodeId: N
     return {
       state: files.some(file => file.state === "unknown") ? "unknown"
         : files.some(file => file.state === "missing") ? "missing" : files.length ? "present" : "not-declared",
-      recordedAt: saved.recordedAt,
+      recordedAt: saved.recordedAt === null ? saved.recordedAtText : sqliteUtcOf(saved.recordedAt),
       note: "Timestamp is the startup-context record write/attempt, not verified successful launch or current-byte equivalence to the spec.",
       files,
     };
