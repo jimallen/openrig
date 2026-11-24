@@ -30,7 +30,7 @@ import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository, type QueueItem, type QueueNudgeTransport } from "../src/domain/queue-repository.js";
 import { escalationDedupTag, runWakeLadderTick } from "../src/domain/queue-wake-ladder.js";
 import { LADDER_ATTEMPT_PREFIX, LADDER_RUNG_PREFIX } from "../src/domain/queue-stuck-sweep.js";
@@ -59,6 +59,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 const NOT_JSON = "{not json";
 
@@ -402,7 +403,7 @@ describe("OF-136: one damaged events.payload row does not throw for every row as
       const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
       const tmuxAdapter = new TmuxAdapter(async () => "");
       const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter });
-      const orchestrator = new RestoreOrchestrator({ host: fixedHostEnvironment(),
+      const orchestrator = new RestoreOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
         db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter,
         claudeResume: new ClaudeResumeAdapter(tmuxAdapter), codexResume: new CodexResumeAdapter(tmuxAdapter),
       });

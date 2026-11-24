@@ -26,7 +26,7 @@ import { resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { describe, it, expect, vi } from "vitest";
 import Database from "better-sqlite3";
 import { SeatDeliveryGuard, type GuardTarget } from "../src/domain/seat-delivery-guard.js";
-import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
 import { seatDeliveryGuardSchema } from "../src/db/migrations/087_seat_delivery_guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -37,6 +37,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 function fixture() {
   const db = new Database(":memory:");
@@ -133,7 +134,7 @@ function transportFixture() {
     const target = f.guard.maybeTarget(name);
     return target?.pane ? [{ id: target.pane } as never] : [];
   });
-  const transport = new SessionTransport({ host: fixedHostEnvironment(), db: f.db, tmuxAdapter: tmux, rigRepo: {} as never, sessionRegistry: {} as never, sleep: async () => {} });
+  const transport = new SessionTransport({ outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), db: f.db, tmuxAdapter: tmux, rigRepo: {} as never, sessionRegistry: {} as never, sleep: async () => {} });
   return { ...f, tmux, transport, commands, files };
 }
 
@@ -222,7 +223,7 @@ function queueFixture() {
   vi.spyOn(tmux,"probeSession").mockResolvedValue({state:"present"});
   vi.spyOn(tmux,"getPaneCommand").mockResolvedValue("bash");
   vi.spyOn(tmux,"listPanes").mockImplementation(async name=>[{id:guard.target(name).pane!} as never]);
-  const transport=new SessionTransport({ host: fixedHostEnvironment(),db,tmuxAdapter:tmux,rigRepo,sessionRegistry,sleep:async()=>{}});
+  const transport=new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),db,tmuxAdapter:tmux,rigRepo,sessionRegistry,sleep:async()=>{}});
   const bus=new EventBus(db, new SqliteRigEventLog(db)), outbox=new OutboxHandler(db);
   const repo=new QueueRepository(db,bus,{validateRig:()=>true,transport,loadHumanRegistry:()=>({ok:true,entities:[],warnings:[]})});
   repo.attachOutbox(outbox);

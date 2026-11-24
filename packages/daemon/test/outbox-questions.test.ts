@@ -7,7 +7,8 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { OUTBOX_DELIVERY_STATES, OUTBOX_ORIGIN_MANUAL_RECORD_TAG, OutboxHandler, type OutboxCustody, type OutboxUnsettledQuestions } from "../src/domain/outbox-handler.js";
+import { OUTBOX_DELIVERY_STATES, OUTBOX_ORIGIN_MANUAL_RECORD_TAG, type OutboxCustody, type OutboxUnsettledQuestions } from "../src/domain/outbox-handler.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 
 let db: Database.Database;
 let handler: OutboxHandler;
