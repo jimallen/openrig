@@ -281,6 +281,17 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
       resolveDone();
     };
     finish = resolve;
+    // workspaces-8w5l: `connect` is async and a timer ignores what it returns: a rejection (a socket factory that throws, a receipt that throws) would be
+    // unhandled and end the daemon. It is logged and retried on the same backoff as a failed open.
+    const connectFromTimer = (): void => {
+      connect().catch((error: unknown) => {
+        log(`connect threw: ${error instanceof Error ? error.message : String(error)}; reconnect in ${backoff}ms`);
+        if (stopped || disabledBySlack) return resolve();
+        if (deps.inboundMaxConnects && connects >= deps.inboundMaxConnects) return resolve();
+        pendingTimer = setTimeout(connectFromTimer, backoff);
+        backoff = Math.min(backoff * 2, 60000);
+      });
+    };
     const connect = async (): Promise<void> => {
       if (stopped || disabledBySlack) return resolve();
       connects++;
@@ -299,7 +310,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
         }
         receipt({ generation: connects, status: "connect-failed", reason: "connection-open-failed" });
         if (disabledBySlack || (deps.inboundMaxConnects && connects >= deps.inboundMaxConnects)) return resolve();
-        pendingTimer = setTimeout(connect, backoff);
+        pendingTimer = setTimeout(connectFromTimer, backoff);
         backoff = Math.min(backoff * 2, 60000);
         return;
       }
@@ -323,7 +334,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
         }
         receipt({ generation: conn.generation, status: "connect-failed", reason });
         if (disabledBySlack || (deps.inboundMaxConnects && connects >= deps.inboundMaxConnects)) return resolve();
-        pendingTimer = setTimeout(connect, backoff);
+        pendingTimer = setTimeout(connectFromTimer, backoff);
         backoff = Math.min(backoff * 2, 60000);
       };
       openTimer = setTimeout(() => abandon("socket-open-timeout"), openTimeoutMs);
@@ -469,7 +480,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
         if (disabledBySlack) return resolve();
         log(`socket closed; reconnect in ${backoff}ms`);
         if (deps.inboundMaxConnects && connects >= deps.inboundMaxConnects) return resolve();
-        pendingTimer = setTimeout(connect, backoff);
+        pendingTimer = setTimeout(connectFromTimer, backoff);
         backoff = Math.min(backoff * 2, 60000);
       };
       ws.onerror = () => {
@@ -482,7 +493,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
       };
     };
     connectRef = connect;
-    void connect();
+    connectFromTimer();
   });
 
   return {

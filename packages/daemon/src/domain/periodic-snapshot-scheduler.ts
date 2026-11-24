@@ -10,6 +10,7 @@ import type { SessionRegistry } from "./session-registry.js";
 import type { ResumeMetadataRefresher } from "./resume-metadata-refresher.js";
 import type { ProcessCensus } from "./process-census.js";
 import { RigId } from "./rig-id.js";
+import { runTimerTask } from "./timer-edge.js";
 
 export interface PeriodicSnapshotSchedulerDeps {
   db: Database.Database;
@@ -46,7 +47,7 @@ export class PeriodicSnapshotScheduler {
     }
     this.timer = setInterval(() => {
       if (this.running) return;
-      void this.tick();
+      runTimerTask("periodic-snapshot", () => this.tick());
     }, intervalMs);
     this.timer.unref();
   }
@@ -59,7 +60,7 @@ export class PeriodicSnapshotScheduler {
         this.scheduleLongInterval(intervalMs, remainingMs - delayMs);
         return;
       }
-      if (!this.running) void this.tick();
+      if (!this.running) runTimerTask("periodic-snapshot", () => this.tick());
       // A synchronous tick may stop or restart scheduling through a subscriber.
       // Never let that retired callback replace the current timer.
       if (this.timer === timer) this.scheduleLongInterval(intervalMs, intervalMs);

@@ -50,15 +50,19 @@ function runAuthStatus({ file, env, cwd, timeoutMs, graceMs }: ClaudeAuthStatusR
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      if (child.pid !== undefined) {
-        await stopProcessGroup(child.pid, graceMs);
-        // A killed group leaves the group list before Node reaps the child: wait, bounded, for the reap too
-        // (as the Codex reader's stopGroup does), so the read never returns with its own child unreaped.
-        let reapTimer: ReturnType<typeof setTimeout> | undefined;
-        await Promise.race([reaped, new Promise((r) => { reapTimer = setTimeout(r, graceMs); })]);
-        clearTimeout(reapTimer);
+      try {
+        if (child.pid !== undefined) {
+          await stopProcessGroup(child.pid, graceMs);
+          // A killed group leaves the group list before Node reaps the child: wait, bounded, for the reap too
+          // (as the Codex reader's stopGroup does), so the read never returns with its own child unreaped.
+          let reapTimer: ReturnType<typeof setTimeout> | undefined;
+          await Promise.race([reaped, new Promise((r) => { reapTimer = setTimeout(r, graceMs); })]);
+          clearTimeout(reapTimer);
+        }
+        child.stdout?.destroy();
+      } catch {
+        // workspaces-8w5l: finish runs from timers and events that ignore its promise; the read is answered either way.
       }
-      child.stdout?.destroy();
       resolve({ ...result, stdout, timedOut });
     };
     const timer = setTimeout(() => {

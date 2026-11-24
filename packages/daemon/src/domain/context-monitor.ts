@@ -13,6 +13,7 @@ import { SessionRegistry } from "./session-registry.js";
 import { registeredPaneSql } from "./binding-pane.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
+import { runTimerTask } from "./timer-edge.js";
 
 /** Default polling interval: 30 seconds. */
 export const DEFAULT_POLL_INTERVAL_MS = 30_000;
@@ -208,7 +209,7 @@ export class ContextMonitor {
   start(intervalMs: number = DEFAULT_POLL_INTERVAL_MS): void {
     if (this.timer) return; // Already running
     this.timer = setInterval(() => {
-      void this.pollOnce();
+      runTimerTask("context-monitor", () => this.pollOnce());
     }, intervalMs);
     // Unref so the timer doesn't keep the process alive
     if (this.timer && typeof this.timer === "object" && "unref" in this.timer) {

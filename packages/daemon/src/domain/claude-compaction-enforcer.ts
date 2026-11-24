@@ -11,6 +11,7 @@ import type { CompactionStageStore } from "./compaction-stage-store.js";
 import type { MessageHandOff } from "./seat-messaging/hand-off.js";
 import { messageId, type MessageId } from "./seat-messaging/ports.js";
 import type { SessionName } from "./session-name.js";
+import { runTimerTask } from "./timer-edge.js";
 
 /**
  * Slice 27 — Claude auto-compaction policy enforcer.
@@ -548,11 +549,11 @@ export class ClaudeCompactionEnforcer {
   private scheduleHoldLapse(sessionName: string, pump: MessageHandOff, hold: ContentLaneHold): void {
     if (hold.lapse) clearTimeout(hold.lapse);
     hold.lapse = setTimeout(() => {
-      void this.pendingStageIsOpen(sessionName, pump).then((open) => {
+      runTimerTask("compaction-hold-lapse", () => this.pendingStageIsOpen(sessionName, pump).then((open) => {
         if (this.contentLaneHolds.get(sessionName) !== hold) return;
         if (open) this.scheduleHoldLapse(sessionName, pump, hold);
         else this.releaseContentLane(sessionName);
-      });
+      }));
     }, this.stageContentHoldLapseMs);
     hold.lapse.unref?.();
   }

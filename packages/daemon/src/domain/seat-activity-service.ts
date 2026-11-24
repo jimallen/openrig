@@ -15,6 +15,7 @@ import { EVIDENCE_RUNG_RANK, runtimeRungInventory } from "./activity-taxonomy.js
 import type { SeatTerminalSurface } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
+import { runTimerTask } from "./timer-edge.js";
 
 /** Default polling cadence: 1Hz. The default silence window is 3s, so
  *  1Hz polling gives at-most ~1s freshness lag on the cached observation. */
@@ -298,7 +299,7 @@ export class SeatActivityService {
   start(db: Database.Database, intervalMs: number = DEFAULT_POLL_INTERVAL_MS): void {
     if (this.timer) return;
     this.timer = setInterval(() => {
-      void this.pollAllRunningTmuxSeats(db);
+      runTimerTask("seat-activity", () => this.pollAllRunningTmuxSeats(db));
     }, intervalMs);
     if (this.timer && typeof this.timer === "object" && "unref" in this.timer) {
       (this.timer as NodeJS.Timeout).unref();

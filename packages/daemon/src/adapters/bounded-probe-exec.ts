@@ -72,7 +72,8 @@ export function boundedProbeExec(
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
-      void end().then(() => reject(new ProbeTimeoutError(cmd, timeoutMs)));
+      // workspaces-8w5l: whether or not ending the group fails, the probe still answers its timeout (a rejection here would be unhandled and the probe never settle).
+      void end().catch(() => undefined).then(() => reject(new ProbeTimeoutError(cmd, timeoutMs)));
     }, timeoutMs);
     child.once("error", (err) => {
       if (settled) return;
