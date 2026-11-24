@@ -8,6 +8,7 @@ import { type HermeticScaffold } from "./helpers/hermetic-env.js";
 import { installTrustedScenario, prepareTrustedHermeticEnv } from "./helpers/trusted-scaffold.js";
 import { runRig, spawnScenarioDaemon, type ScenarioDaemon } from "./helpers/scenario-daemon.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 // OF-36: every command a message about an unusable saved startup context names is typed through a real POSIX shell
 // against a scratch daemon (own OPENRIG_HOME, ephemeral port, private hc core; never port 7433 or ~/.openrig), on
@@ -21,18 +22,20 @@ const HC = findHc() !== null;
 const rigName = "dev-pair-stub";
 const impl = `dev-impl@${rigName}`;
 
-function sh(line: string, env: Record<string, string | undefined>): Promise<{ code: number; stdout: string; stderr: string }> {
+// workspaces-rorc: every process bound here is a KILL CEILING at the shared load cap, like the file's other rows and the waits of the whole suite (a loaded host used to kill `rig up`
+// at a fixed 180 s and report it as a failed command: `{"code":1}` with empty output). `timedOut` says it was the bound.
+function sh(line: string, env: Record<string, string | undefined>): Promise<{ code: number; stdout: string; stderr: string; timedOut?: true }> {
   const clean: Record<string, string> = {};
   for (const [k, v] of Object.entries(env)) if (v !== undefined) clean[k] = v;
   const script = `rig() { node ${JSON.stringify(rigBin)} "$@"; }\n${line}`;
-  return new Promise((res) => execFile("sh", ["-c", script], { env: clean, timeout: 180_000, maxBuffer: 16 << 20 }, (err, stdout, stderr) => {
-    res({ code: err ? (typeof (err as { code?: unknown }).code === "number" ? (err as { code: number }).code : 1) : 0, stdout, stderr });
+  return new Promise((res) => execFile("sh", ["-c", script], { env: clean, timeout: 180_000 * MAX_LOAD_SCALE, maxBuffer: 16 << 20 }, (err, stdout, stderr) => {
+    res({ code: err ? (typeof (err as { code?: unknown }).code === "number" ? (err as { code: number }).code : 1) : 0, stdout, stderr, ...(err && (err as { killed?: boolean }).killed ? { timedOut: true as const } : {}) });
   }));
 }
 
 function useRig(opts: { recordSpec: boolean }) {
   const ctx: { core?: HcScratch; scaffold?: HermeticScaffold; daemon?: ScenarioDaemon } = {};
-  const rig = (args: string[], t = 180_000) => runRig(args, ctx.daemon!.readEnv, rigBin, t);
+  const rig = (args: string[], t = 180_000 * MAX_LOAD_SCALE) => runRig(args, ctx.daemon!.readEnv, rigBin, t);
   const run = (line: string) => sh(line, ctx.daemon!.readEnv);
   const sql = <T = unknown>(statement: string, ...params: unknown[]): T[] => {
     const d = new Database(join(ctx.scaffold!.stateDir, "scenario.db"));
@@ -61,12 +64,12 @@ function useRig(opts: { recordSpec: boolean }) {
     const up = await rig(["up", installTrustedScenario(ctx.scaffold, topology), "--cwd", cwd, "--json", "--yes"]);
     expect(up.code, JSON.stringify(up)).toBe(0);
     if (!opts.recordSpec) sql("UPDATE rigs SET spec_source_path = NULL WHERE name = ?", rigName);
-  }, 200_000);
+  }, 200_000 * MAX_LOAD_SCALE);
   afterAll(async () => {
     try { await rig(["down", rigName, "--json", "--force"]); } finally {
       try { await ctx.daemon?.stop(); ctx.scaffold?.cleanup(); } finally { ctx.core?.cleanup(); }
     }
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
   return { ctx, rig, run, sql, corrupt, policyFresh, snapshotCount, storedReadsOk, seatStatuses };
 }
 
@@ -113,7 +116,7 @@ for (const damage of DAMAGE) {
       expect(seat.startupSource, "replayed another snapshot's copy than rig down's").toMatchObject({ kind: "snapshot", reason: "saved_context_unreadable" });
       expect(seat.startupSource?.snapshotId, ran.stdout).toBeTruthy();
       expect(await t.storedReadsOk(), "the stored launch is no longer refused").toBe(true);
-    }, 400_000);
+    }, 400_000 * MAX_LOAD_SCALE);
   });
 
   describe.runIf(HC)(`OF-36 rig seat launch's advice, ${damage.kind}, no spec, no snapshot before the break: the named rig up refuses only this seat`, () => {
@@ -127,7 +130,7 @@ for (const damage of DAMAGE) {
       expect(seat.status, ran.stdout).toBe("failed");
       expect(seat.error).toMatch(/^Fresh start refused: dev\.impl: no snapshot of this rig holds a readable copy of its startup files/);
       expect((await t.seatStatuses())["dev.impl"], "nothing was started for the seat").not.toBe("running");
-    }, 400_000);
+    }, 400_000 * MAX_LOAD_SCALE);
   });
 }
 
@@ -172,7 +175,7 @@ for (const recordSpec of [false, true]) {
         expect(seat.error).toMatch(/^Fresh start refused: /);
         expect((await t.seatStatuses())["dev.impl"]).not.toBe("running");
       }
-    }, 400_000);
+    }, 400_000 * MAX_LOAD_SCALE);
   });
 }
 
@@ -193,7 +196,7 @@ describe.runIf(HC)("OF-36 a listed seat, spec recorded, --startup-from stored, n
     const ran = await t.run(named![0].replace("<why>", "of36-probe") + " --json");
     expect(ran.code, JSON.stringify(ran)).toBe(0);
     expect(await t.storedReadsOk(), "the spec re-read saved a readable context").toBe(true);
-  }, 400_000);
+  }, 400_000 * MAX_LOAD_SCALE);
 });
 
 describe.runIf(HC)("N-C2 N6: the recorded spec is gone and the saved row cannot be used: the refusal does not offer --startup-from stored", () => {
@@ -211,7 +214,7 @@ describe.runIf(HC)("N-C2 N6: the recorded spec is gone and the saved row cannot 
     const stored = await t.rig(["seat", "launch", impl, "--fresh", "--stop", "--startup-from", "stored", "--reason", "probe", "--json"]);
     expect(stored.code, JSON.stringify(stored)).not.toBe(0);
     expect((await t.seatStatuses())["dev.impl"], "the refusals stopped nothing").toBe("running");
-  }, 400_000);
+  }, 400_000 * MAX_LOAD_SCALE);
 });
 
 // OF-36 Q2 (Jim, 2026-10-20): `--startup-from snapshot:<id>`, typed from the advice that names it.
@@ -230,7 +233,7 @@ describe.runIf(HC)("OF-36 Q2 the advice's snapshot route: rig seat launch --fres
     expect(ran.code, JSON.stringify(ran)).toBe(0);
     expect(await t.storedReadsOk(), "the row is readable again").toBe(true);
     expect((await t.seatStatuses())["dev.qa"], "the sibling kept running").toBe("running");
-  }, 400_000);
+  }, 400_000 * MAX_LOAD_SCALE);
 });
 
 describe.runIf(HC)("OF-36 Q2 rig up --existing --fresh <seat> --startup-from snapshot:<id>, and the refusals", () => {
@@ -255,7 +258,7 @@ describe.runIf(HC)("OF-36 Q2 rig up --existing --fresh <seat> --startup-from sna
     expect(seat.status, up.stdout).toBe("fresh-primed");
     expect(seat.startupSource).toEqual({ kind: "snapshot", reason: "requested", snapshotId: s1 });
     expect(await t.storedReadsOk()).toBe(true);
-  }, 400_000);
+  }, 400_000 * MAX_LOAD_SCALE);
 });
 
 // Review F1 (4728c079): every route restore-check's remediation names for a listed seat restore would refuse, typed.
@@ -282,7 +285,7 @@ describe.runIf(HC)("OF-36 F1 no spec, no usable copy: the check does not offer l
     expect(nodes.find((n) => n.logicalId === "dev.qa")!.status, asIs.stdout).toBe("fresh-primed");
     expect(nodes.find((n) => n.logicalId === "dev.impl")!.status).toBe("failed");
     expect((await t.seatStatuses())["dev.impl"]).not.toBe("running");
-  }, 400_000);
+  }, 400_000 * MAX_LOAD_SCALE);
 });
 
 for (const route of ["snapshot", "leave-out"] as const) {
@@ -304,7 +307,7 @@ for (const route of ["snapshot", "leave-out"] as const) {
       const ran = await t.run(`${line} --json`);
       const seat = (JSON.parse(ran.stdout) as { nodes: Array<{ logicalId: string; status: string }> }).nodes.find((n) => n.logicalId === "dev.impl")!;
       expect(seat.status, ran.stdout).toBe("fresh-primed");
-    }, 400_000);
+    }, 400_000 * MAX_LOAD_SCALE);
   });
 }
 
@@ -334,6 +337,6 @@ for (const qaCopy of ["broken", "usable"] as const) {
       else expect(named![0]).toContain(`--startup-from snapshot:${s.id}`);
       const ran = await t.run(named![0].replace("<why>", "of36-g1") + " --json");
       expect(ran.code, JSON.stringify(ran)).toBe(0);
-    }, 400_000);
+    }, 400_000 * MAX_LOAD_SCALE);
   });
 }
