@@ -457,6 +457,26 @@ describe("resumeIdentityFacts and applyResumeIdentityWrite (the Claude hook writ
     expect(q("g-1")).toEqual({ readable: false, seatHasOtherSession: true });
     expect(w.records.resumeIdentityFacts({ seat: w.b, session: "b1", generation: "g-1", type: "claude_id", token: "T" }).tenure).toEqual({ readable: false, seatHasOtherSession: false });
   });
+  it("facts: an unreadable ledger AND an unreadable other-session read records that fact as null, not true (N1)", () => {
+    const w = world();
+    w.db.exec("PRAGMA foreign_keys = OFF; DROP TABLE applied_launch_observations; DROP TABLE applied_launch_observation_invalidations; DROP TABLE occupant_tenures;");
+    const real = w.db.prepare.bind(w.db);
+    const prepare = vi.spyOn(w.db, "prepare").mockImplementation((sql: string) => {
+      if (sql.includes("node_id = ? AND id != ?")) throw new Error("sessions");
+      return real(sql);
+    });
+    expect(w.records.resumeIdentityFacts({ seat: w.a, session: "a1", generation: "g-1", type: "claude_id", token: null }).tenure).toEqual({ readable: false, seatHasOtherSession: null });
+    prepare.mockRestore();
+  });
+  it("facts: a fault reading the registered generations cannot unseat the current one (N2)", () => {
+    const w = world();
+    w.records.mintTenure(w.a, "initial", { reservedGeneration: "g-1" });
+    const spy = vi.spyOn(SqliteSessionRecords.prototype, "generationRegisteredOn").mockImplementation(() => { throw new Error("registered"); });
+    const q = (generation: string) => w.records.resumeIdentityFacts({ seat: w.a, session: "a1", generation, type: "claude_id", token: null }).tenure;
+    expect(q("g-1")).toEqual({ readable: true, currentGeneration: "g-1", generationRegistered: true });
+    expect(q("g-other")).toMatchObject({ readable: false });
+    spy.mockRestore();
+  });
   it("facts: the fork claim, the holder fallback when the fork state is unreadable, and null when both are", () => {
     const w = world();
     put(w, "b1", { resume_type: "claude_id", resume_token: "T" });

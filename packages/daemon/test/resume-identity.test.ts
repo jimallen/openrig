@@ -65,6 +65,9 @@ describe("hook policy: where the generation stands", () => {
   it("a ledger read that fails, the seat has another session row: foreign, nothing", () => {
     expect(decideResumeIdentity(facts({ tenure: { readable: false, seatHasOtherSession: true } }), report())).toEqual(NOTHING);
   });
+  it("a ledger read that fails and the other-session fact is unreadable too (null): foreign, nothing (N1)", () => {
+    expect(decideResumeIdentity(facts({ tenure: { readable: false, seatHasOtherSession: null } }), report())).toEqual(NOTHING);
+  });
   it("a ledger read that fails, the hook's own row is the only one: unknown, written", () => {
     expect(decideResumeIdentity(facts({ tenure: { readable: false, seatHasOtherSession: false } }), report())).toEqual(WRITE);
   });

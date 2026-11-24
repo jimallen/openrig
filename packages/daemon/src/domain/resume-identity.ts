@@ -50,10 +50,10 @@ export interface ResumeIdentityQuery {
   token: string | null;
 }
 
-/** The seat's tenure ledger, as one read of it. `readable: false` means the read faulted; `seatHasOtherSession` is then the fail-closed fact (true when it cannot be read either). */
+/** The seat's tenure ledger, as one read of it. `readable: false` means the read faulted; `seatHasOtherSession` is then whether the seat has another session row, null when that cannot be read either (the decision reads null as yes: fail closed). */
 export type TenureFact =
   | { readable: true; currentGeneration: string | null; generationRegistered: boolean }
-  | { readable: false; seatHasOtherSession: boolean };
+  | { readable: false; seatHasOtherSession: boolean | null };
 
 /** The facts the adapter reads for one report, in one transaction. A fact that could not be read is `null` or `readable: false`, never a throw, so the decision owns every fail-closed rule. */
 export interface ResumeIdentityRecordFacts {
@@ -91,7 +91,7 @@ function generationStanding(facts: ResumeIdentityFacts, generation: string): Gen
   const launching = facts.inFlight === generation;
   if (!facts.tenure.readable) {
     if (launching) return "launching";
-    return facts.tenure.seatHasOtherSession ? "foreign" : "unknown";
+    return (facts.tenure.seatHasOtherSession ?? true) ? "foreign" : "unknown";
   }
   if (facts.tenure.currentGeneration === generation) return "current";
   if (facts.tenure.generationRegistered) return "superseded";

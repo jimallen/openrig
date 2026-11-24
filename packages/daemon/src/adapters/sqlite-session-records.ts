@@ -690,10 +690,14 @@ export class SqliteSessionRecords implements SessionRecords {
   /** Does the node have a session row other than `sessionId`? Unreadable counts as yes (fail closed). */
   seatHasOtherSession(nodeId: NodeId, sessionId: string): boolean {
     try {
-      return Boolean(this.db.prepare("SELECT 1 FROM sessions WHERE node_id = ? AND id != ? LIMIT 1").get(nodeId, sessionId));
+      return this.readSeatHasOtherSession(nodeId, sessionId);
     } catch {
       return true;
     }
+  }
+
+  private readSeatHasOtherSession(nodeId: NodeId, sessionId: string): boolean {
+    return Boolean(this.db.prepare("SELECT 1 FROM sessions WHERE node_id = ? AND id != ? LIMIT 1").get(nodeId, sessionId));
   }
 
   /** U12c-4b: the facts a resume-identity decision needs, read in one transaction (a fault in any read is returned as an unreadable fact, never thrown: the decision owns the fail-closed rules). */
@@ -702,9 +706,18 @@ export class SqliteSessionRecords implements SessionRecords {
       let tenure: TenureFact;
       try {
         const current = this.currentTenureOf(query.seat);
-        tenure = { readable: true, currentGeneration: current?.generationUuid ?? null, generationRegistered: query.generation ? this.generationRegisteredOn(query.seat, query.generation) : false };
+        const currentGeneration = current?.generationUuid ?? null;
+        // The current tenure is registered by definition: the registered-generations read happens only for another generation, as the base did, so a fault in it cannot unseat "current".
+        const generationRegistered = !query.generation ? false : currentGeneration === query.generation ? true : this.generationRegisteredOn(query.seat, query.generation);
+        tenure = { readable: true, currentGeneration, generationRegistered };
       } catch {
-        tenure = { readable: false, seatHasOtherSession: this.seatHasOtherSession(query.seat, query.session) };
+        let seatHasOtherSession: boolean | null;
+        try {
+          seatHasOtherSession = this.readSeatHasOtherSession(query.seat, query.session);
+        } catch {
+          seatHasOtherSession = null;
+        }
+        tenure = { readable: false, seatHasOtherSession };
       }
       let forkClaimsHeldToken: boolean | null = false;
       let tokenHeldByAnotherRow: boolean | null = false;
