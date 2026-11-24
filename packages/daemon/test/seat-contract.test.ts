@@ -3,6 +3,7 @@
 import type Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { sessionName } from "../src/domain/session-name.js";
@@ -39,15 +40,12 @@ function fakeHarness(): Harness {
   return { reader: fake, writer: fake, seed: (seat) => fake.add(seat), identify: (id, identity) => fake.addIdentity(id, identity), close: () => undefined };
 }
 
-const notWired: SeatWriter = new Proxy({} as SeatWriter, { get: () => () => { throw new Error("no SQLite SeatWriter until D2"); } });
-
 function sqliteHarness(): Harness {
   const db: Database.Database = createFullTestDb();
   const rigs = new Set<string>();
   return {
     reader: new SqliteSeatReader(db),
-    // No SQLite SeatWriter in D1 (CoS 22:05Z): it returns in D2 with its connection guard and the U7 event composition. The writer rows run on the fake only.
-    writer: notWired,
+    writer: new SqliteSeatWriter(db),
     seed(seat) {
       if (!rigs.has(seat.id.rig)) { db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(seat.id.rig, `name-${seat.id.rig}`); rigs.add(seat.id.rig); }
       const node = `NODE-${seat.id.rig}-${seat.id.logicalId}`;
@@ -74,7 +72,7 @@ const MISSING: SeatIdentity = {
   evidence: { registeredPane: "%3", observedPid: 42, observedCommand: "claude", matchedLayer: 2 }, sessionName: "dev-impl@r1", observedAt: "2026-11-23T10:00:00.000Z",
 };
 
-describe.each([["in-memory fake", fakeHarness, true], ["SQLite read ACL", sqliteHarness, false]] as const)("the seat ports: %s", (_name, make, hasWriter) => {
+describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] as const)("the seat ports: %s", (_name, make) => {
   let h: Harness;
   beforeEach(() => { h = make(); });
   afterEach(() => h.close());
@@ -130,7 +128,7 @@ describe.each([["in-memory fake", fakeHarness, true], ["SQLite read ACL", sqlite
     });
   });
 
-  if (hasWriter) describe("SeatWriter", () => {
+  describe("SeatWriter", () => {
     it("SEAT-INV-3: a fresh launch supersedes the live and the parked rows, leaves the closed ones, and leaves exactly one live row", () => {
       h.seed(seatOf(DEV, [session(1, "exited"), session(2, "detached"), session(3, "running"), session(4, "superseded")]));
       const out = h.writer.launchFreshSession(DEV, NAME);
@@ -224,6 +222,55 @@ describe.each([["in-memory fake", fakeHarness, true], ["SQLite read ACL", sqlite
       expect(h.reader.seat(DEV)!.binding).toEqual({ tmuxSession: NAME, tmuxWindow: "0", tmuxPane: "%9" });
       expect(h.writer.bindTo(DEV, { tmuxSession: old, tmuxWindow: null, tmuxPane: null }).kind).toBe("refused");
       expect(h.reader.seat(DEV)!.binding?.tmuxSession).toBe(NAME);
+    });
+
+    // workspaces-pocg.10.5: the identity observation writes, behind the writer (the store they replace had no port).
+    const VERIFIED: SeatIdentity = { ...MISSING, verdict: "verified", reason: null, evidenceSource: null, observedAt: "2026-11-24T12:00:00.000Z" };
+    const observed = (id: SeatId) => h.reader.identityOfRig(id.rig).get(id.logicalId);
+
+    it("recordIdentityVerdict stores the whole observation for the seat, the last one replaces it, and no other seat or rig moves", () => {
+      const other = seatId(OTHER_RIG, DEV.logicalId);
+      h.seed(seatOf(DEV)); h.seed(seatOf(QA)); h.seed(seatOf(other));
+      expect(h.writer.recordIdentityVerdict(DEV, MISSING)).toEqual({ kind: "done" });
+      expect(observed(DEV)).toEqual(MISSING);
+      expect(h.writer.recordIdentityVerdict(DEV, VERIFIED)).toEqual({ kind: "done" });
+      expect(observed(DEV)).toEqual(VERIFIED);
+      expect(observed(QA)).toBeUndefined();
+      expect(observed(other)).toBeUndefined();
+    });
+
+    it("recordIdentityVerdict for a seat the rig does not have writes nothing", () => {
+      h.seed(seatOf(DEV));
+      expect(h.writer.recordIdentityVerdict(QA, MISSING)).toEqual({ kind: "no-seat" });
+      expect(h.writer.recordIdentityVerdict(seatId(OTHER_RIG, DEV.logicalId), MISSING)).toEqual({ kind: "no-seat" });
+      expect(h.reader.identityOfRig(RIG).size).toBe(0);
+      expect(h.reader.identityOfRig(OTHER_RIG).size).toBe(0);
+    });
+
+    it("recordIdentityMismatch changes only the verdict and its reason of the stored observation", () => {
+      h.seed(seatOf(DEV));
+      h.identify(DEV, VERIFIED);
+      expect(h.writer.recordIdentityMismatch(DEV, "process_identity_mismatch")).toEqual({ kind: "done" });
+      expect(observed(DEV)).toEqual({ ...VERIFIED, verdict: "mismatch", reason: "process_identity_mismatch" });
+    });
+
+    it("recordIdentityMismatch on a seat with no observation is a no-op that invents none; on an unknown seat it is no-seat", () => {
+      h.seed(seatOf(DEV));
+      expect(h.writer.recordIdentityMismatch(DEV, "process_identity_mismatch")).toEqual({ kind: "noop" });
+      expect(observed(DEV)).toBeUndefined();
+      expect(h.writer.recordIdentityMismatch(QA, "process_identity_mismatch")).toEqual({ kind: "no-seat" });
+    });
+
+    it("keepIdentityVerdictsOnly drops the observation of every seat not named, in every rig, and keeps the named ones whole", () => {
+      const other = seatId(OTHER_RIG, logicalId("zz.other"));
+      h.seed(seatOf(DEV)); h.seed(seatOf(QA)); h.seed(seatOf(other));
+      h.identify(DEV, MISSING); h.identify(QA, VERIFIED); h.identify(other, VERIFIED);
+      h.writer.keepIdentityVerdictsOnly([DEV]);
+      expect(observed(DEV)).toEqual(MISSING);
+      expect(observed(QA)).toBeUndefined();
+      expect(observed(other)).toBeUndefined();
+      h.writer.keepIdentityVerdictsOnly([]);
+      expect(observed(DEV)).toBeUndefined();
     });
   });
 });

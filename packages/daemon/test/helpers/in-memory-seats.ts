@@ -112,6 +112,25 @@ export class InMemorySeats implements SeatReader, SeatWriter {
     return { kind: "done" };
   }
 
+  recordIdentityVerdict(id: SeatId, verdict: SeatIdentity): SeatWriteOutcome {
+    if (!this.seats.has(seatKey(id))) return { kind: "no-seat" };
+    this.identities.set(seatKey(id), verdict);
+    return { kind: "done" };
+  }
+
+  recordIdentityMismatch(id: SeatId, reason: NonNullable<SeatIdentity["reason"]>): SeatWriteOutcome {
+    if (!this.seats.has(seatKey(id))) return { kind: "no-seat" };
+    const stored = this.identities.get(seatKey(id));
+    if (!stored) return { kind: "noop" };
+    this.identities.set(seatKey(id), { ...stored, verdict: "mismatch", reason });
+    return { kind: "done" };
+  }
+
+  keepIdentityVerdictsOnly(live: readonly SeatId[]): void {
+    const keep = new Set(live.map(seatKey));
+    for (const key of [...this.identities.keys()]) if (!keep.has(key)) this.identities.delete(key);
+  }
+
   /** Any status write stamps the stop intent from its own move, as SessionRegistry.transition does. */
   private write(s: MutableSession, to: SessionStatus, onPurpose: boolean): void {
     s.status = to;

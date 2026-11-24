@@ -8,7 +8,7 @@
 
 import type { SessionName } from "../session-name.js";
 import type { StartupStatus } from "../startup-status.js";
-import type { SeatBinding, SeatId, StopIntent } from "./seat.js";
+import type { SeatBinding, SeatId, SeatIdentity, StopIntent } from "./seat.js";
 
 export type SeatWriteOutcome =
   | { readonly kind: "done" }
@@ -32,4 +32,14 @@ export interface SeatWriter {
   markStartup(id: SeatId, to: StartupStatus): SeatWriteOutcome;
   /** SEAT-INV-2: attach the seat. A field given as null keeps the stored value (the registry's upsert never clears one). */
   bindTo(id: SeatId, binding: SeatBinding): SeatWriteOutcome;
+  /** Record what the identity reconciler observed about the seat; the last observation wins. `no-seat` when the rig has no such seat: nothing is
+   *  written (workspaces-pocg.10.5: the store this replaces inserted a verdict for a node row that was gone, which no reader could see). A stored
+   *  table that is absent is the caller's failure, not a silent skip: the write throws, as the store's did. */
+  recordIdentityVerdict(id: SeatId, verdict: SeatIdentity): SeatWriteOutcome;
+  /** Overwrite only the verdict and its reason of the seat's stored observation, every other part as stored. `noop` when the seat has none:
+   *  nothing is written (restore's proof of a mismatch, which never invents an observation). */
+  recordIdentityMismatch(id: SeatId, reason: NonNullable<SeatIdentity["reason"]>): SeatWriteOutcome;
+  /** Drop every stored observation whose seat is not in `live`, across all rigs, including observations of seats that no longer exist. The
+   *  store's prune was global and so is this. An absent table has nothing to drop. */
+  keepIdentityVerdictsOnly(live: readonly SeatId[]): void;
 }
