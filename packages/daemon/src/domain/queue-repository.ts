@@ -8,7 +8,7 @@ import { loadHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } fro
 import { resolveExternal } from "./gateway/external-admission.js";
 import type { PersistedEvent } from "./types.js";
 import { QueueTransitionLog, type OwnerNotificationLevel, type QueueTransition, type RecentQueueTransitionScope } from "./queue-transition-log.js";
-import { WAKE_INTENT_PREFIX, labelForTmuxSend, type OutboxCustody, type OutboxOutcomeLabel, type SeatMessageClass } from "./outbox-handler.js";
+import { OutboxHandler, WAKE_INTENT_PREFIX, labelForTmuxSend, type OutboxCustody, type OutboxOutcomeLabel, type SeatMessageClass } from "./outbox-handler.js";
 import { derivePickup, type PickupReceipt } from "./queue-pickup.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import type { MessageHandOff } from "./seat-messaging/hand-off.js";
@@ -788,6 +788,8 @@ export class QueueRepository {
    *     best-effort {@link maybeNudge} when no store is attached (P34 made that
    *     fallback real code rather than a promise in a comment). */
   private outbox: OutboxCustody | undefined;
+  /** The pump's rows read on this repository's own connection when no custody is attached (see pumpedWake). */
+  private pumpRowReader: OutboxHandler | undefined;
   private resolveOccupantGeneration?: (sessionName: string) => string | null;
   private readonly wakeRepo: QueueWakeRepository;
   private watchdogJobsRepo: WatchdogJobsRepository | undefined;
@@ -1168,9 +1170,10 @@ export class QueueRepository {
    */
   pumpedWake(qitemId: QitemId): PumpedWake | null {
     const handOff = this.messageHandOff;
-    // The pump's rows are the outbox's (custody writes every one of them), so a repository with no outbox attached has none to report: null, never a throw.
-    if (!handOff || !this.outbox) return null;
-    const rows = this.outbox.pumpedNudgesFor(qitemId);
+    if (!handOff) return null;
+    // The pump's rows are the outbox's, and this repository reads them on its OWN connection whether or not custody is attached (the base answer): the question is
+    // put to the outbox's reader, which is the attached custody or, with none, a reader over this same connection.
+    const rows = (this.outbox ?? (this.pumpRowReader ??= new OutboxHandler(this.db))).pumpedNudgesFor(qitemId);
     const open = rows.find((row) => row.state === "accepted" || row.state === "attempting" || (row.delivery === "retained" && handOff.takes(row.seat)));
     if (open) return { kind: "open", nudgeResult: PUMP_NUDGE_RESULT, sinceMs: Date.parse(open.at) };
     const last = rows.filter((row) => row.state !== null && row.evidence !== "superseded").at(-1);
