@@ -44,7 +44,7 @@ const SIX: ReadonlyArray<[keyof BindingFields & keyof Binding, string, string]> 
   ["terminalAddress", "t1", "t2"],
   ["externalSessionName", "ext-a", "ext-b"],
 ];
-const first = (): BindingFields => Object.fromEntries(SIX.map(([k, a]) => [k, a])) as BindingFields;
+const first = (): BindingFields => Object.fromEntries(SIX.map(([k, a]) => [k, a]));
 
 describe("bindingOf", () => {
   let f: Fixture;
@@ -106,7 +106,7 @@ describe("bind", () => {
   it.each(SIX)("an update that gives only %s overwrites that column and keeps the other five", (key, _a, replacement) => {
     const seat = f.seat();
     f.records.bind(seat, first());
-    const bound = f.records.bind(seat, { [key]: replacement } as BindingFields);
+    const bound = f.records.bind(seat, { [key]: replacement });
     const expected: Record<string, unknown> = { ...first(), [key]: replacement };
     for (const [k] of SIX) expect(bound[k], `${String(k)} after giving only ${String(key)}`).toBe(expected[k]);
   });
@@ -114,7 +114,9 @@ describe("bind", () => {
   it("an update that gives nothing changes no column", () => {
     const seat = f.seat();
     const before = f.records.bind(seat, first());
-    expect(f.records.bind(seat, {})).toEqual({ ...before, updatedAt: expect.any(String) });
+    const after = f.records.bind(seat, {});
+    expect(typeof after.updatedAt).toBe("string");
+    expect(after).toEqual({ ...before, updatedAt: after.updatedAt });
   });
 
   it("an update keeps the row (its id) and does not add one", () => {
@@ -175,7 +177,8 @@ describe("a database that stops before migration 121 (no terminal_address column
 
 describe("parity with SessionRegistry (the two copies of the binding SQL, until U12c-6 deletes the registry's)", () => {
   /** What must agree: every column but the ids (a fresh ULID per row and per seat) and the timestamp (the wall clock; its shape is pinned separately). */
-  const shape = (b: Binding | null): Omit<Binding, "id" | "nodeId" | "updatedAt"> | null => (b ? (({ id: _id, nodeId: _n, updatedAt: _u, ...rest }) => rest)(b) : null);
+  const omit = (o: object, keys: string[]): Record<string, unknown> => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
+  const shape = (b: Binding | null): Omit<Binding, "id" | "nodeId" | "updatedAt"> | null => (b ? (omit(b, ["id", "nodeId", "updatedAt"]) as Omit<Binding, "id" | "nodeId" | "updatedAt">) : null);
   const SEQUENCE: BindingFields[] = [
     {}, first(), { tmuxPane: "%7" }, { terminalAddress: "t9", attachmentType: "hc" }, { externalSessionName: mintSessionName("ext-z") }, { attachmentType: "external_cli", tmuxSession: "z@rig" }, {},
   ];
@@ -190,7 +193,7 @@ describe("parity with SessionRegistry (the two copies of the binding SQL, until 
       expect(shape(fromPort), JSON.stringify(fields)).toEqual(shape(fromRegistry));
       expect(fromPort.updatedAt).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
       expect(shape(a.records.bindingOf(seatA))).toEqual(shape(b.registry.getBindingForNode(seatB)));
-      const strip = (r: Record<string, unknown>) => (({ id: _i, node_id: _n2, updated_at: _u, ...rest }) => rest)(r);
+      const strip = (r: Record<string, unknown>) => omit(r, ["id", "node_id", "updated_at"]);
       expect(rows(a.db, seatA).map(strip)).toEqual(rows(b.db, seatB).map(strip));
     }
   });

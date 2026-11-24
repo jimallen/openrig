@@ -6,7 +6,7 @@ import { monotonicFactory } from "ulid";
 import { randomUUID } from "node:crypto";
 
 const ulid = monotonicFactory();
-import type { Session, Binding, BindingAttachmentType, BindingFields } from "./types.js";
+import type { Session, Binding, BindingFields } from "./types.js";
 import { validateSessionName, validateClaimedSessionName, MAX_CLAIMED_SESSION_NAME_LENGTH, type SessionName } from "./session-name.js";
 import { formatWatchdogRegistrationError } from "./watchdog-auto-registration.js";
 import { canTransitionStartup, isStartupStatus, type StartupStatus } from "./startup-status.js";

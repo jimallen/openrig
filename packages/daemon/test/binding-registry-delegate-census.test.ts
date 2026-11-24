@@ -5,8 +5,8 @@
 //
 // Instrument: the TypeScript AST over every .ts under packages/*/src (declaration files and node_modules/dist skipped), counting call expressions whose callee
 // is `x.getBindingForNode` / `x.updateBinding` or a bare identifier of that name. Declarations, comments and strings are not calls. Measured at 5381d04b1 by
-// the same instrument and by a text sweep that agreed: 23 getBindingForNode + 5 updateBinding = 28 sites in 13 files, all under packages/daemon/src (the
-// plan's figure of 6 updateBinding sites was taken at f38374ac9; one site and its file have gone since, which one is unverified).
+// the same instrument and by a text sweep that agreed: 23 getBindingForNode + 5 updateBinding = 28 sites in 13 files, all under packages/daemon/src. The plan's
+// figures (14 files, 6 updateBinding) do not reproduce: `git grep` at the plan's own sha f38374ac9 gives the same 23 + 5 in 13 files, so no caller moved between.
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
