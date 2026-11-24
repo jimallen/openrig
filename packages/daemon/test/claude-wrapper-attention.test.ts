@@ -51,7 +51,7 @@ function fixture(token: string | null = null) {
   };
   const listProcesses = vi.fn(async (): Promise<NativeProcessRow[]> => [root, child]);
   const sendVerify = vi.fn(async () => { throw new Error("no input allowed"); });
-  const deps = { db, sessionRegistry: registry, eventBus: bus, agentActivityStore: activity, tmux, listProcesses, sendVerify };
+  const deps = { seatWriter: new SqliteSeatWriter(db, registry), db, sessionRegistry: registry, eventBus: bus, agentActivityStore: activity, tmux, listProcesses, sendVerify };
   const clear = new SeatAttentionReconciler(deps);
   const poll = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, listProcesses });
   const app = new Hono();

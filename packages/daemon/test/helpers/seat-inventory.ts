@@ -4,6 +4,7 @@ import type Database from "better-sqlite3";
 import { SqliteSeatInventoryFacts } from "../../src/adapters/sqlite-seat-inventory-facts.js";
 import { SqliteSeatReader } from "../../src/adapters/sqlite-seat-reader.js";
 import { SeatInventoryService, type SeatInventory } from "../../src/domain/node-inventory.js";
+import type { SeatWriter } from "../../src/domain/seat/seat-writer.js";
 
 export function inventoryOver(db: Database.Database): SeatInventory {
   return new SeatInventoryService({ facts: new SqliteSeatInventoryFacts(db), seats: new SqliteSeatReader(db) });
@@ -24,6 +25,14 @@ export function refusingSeatInventory(): SeatInventory {
 export function seatInventoryMiddleware(inventory: SeatInventory) {
   return async (c: { set(key: string, value: unknown): void }, next: () => Promise<void>): Promise<void> => {
     c.set("seatInventory", inventory);
+    await next();
+  };
+}
+
+/** Middleware that puts a seat writer on a hand-built Hono app's context, as createApp does for the daemon's own (workspaces-pocg.10.5.6). */
+export function seatWriterMiddleware(writer: SeatWriter) {
+  return async (c: { set(key: string, value: unknown): void }, next: () => Promise<void>): Promise<void> => {
+    c.set("seatWriter", writer);
     await next();
   };
 }
