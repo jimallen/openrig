@@ -31,7 +31,6 @@ const ROUTE_DB_READS: Record<string, Pin> = {
   "routes/seat.ts": { member: 3, ctxGet: 0, typed: 0, owner: "U13a (message family), U12d (seat services), workspaces-pocg.9.5 (resume-token read)" },
   "routes/sessions.ts": { member: 13, ctxGet: 0, typed: 0, owner: "pocg.9 U12d (inventory), U12c, workspaces-pocg.9.5 (node and queue reads)" },
   "routes/slices.ts": { member: 2, ctxGet: 0, typed: 0, owner: "pocg.9 U9 / U11 (SliceIndexer)" },
-  "routes/spec-library.ts": { member: 2, ctxGet: 0, typed: 3, owner: "workspaces-pocg.9.5 (R3), U9 (workflow entries)" },
   "routes/startup.ts": { member: 12, ctxGet: 0, typed: 1, owner: "pocg.9 U10 (restore readers), U12a" },
   "routes/telemetry.ts": { member: 1, ctxGet: 0, typed: 1, owner: "workspaces-pocg.9.5 (R3), U6" },
   "routes/transcripts.ts": { member: 0, ctxGet: 3, typed: 6, owner: "workspaces-pocg.9.5 (R3a: session-name lookup, U12b)" },
