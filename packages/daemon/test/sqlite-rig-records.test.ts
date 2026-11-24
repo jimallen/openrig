@@ -20,6 +20,7 @@ import { broadcastOver } from "../src/domain/rig-record-lifecycle.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { createApp } from "../src/server.js";
 import { nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
 import { PERMISSIVE_JUDGE_IO } from "./helpers/spec-source-trust.js";
 
@@ -171,6 +172,16 @@ describe("RigRecords over SQLite: addEdge (U12a-2)", () => {
 });
 
 describe("RigRecords over SQLite: removeNode (U12a-2)", () => {
+  it("a roster write that fails after the detach and node.removed events and the delete takes every one of them, and the delete, back", () => {
+    const { db, rigRepo, records } = fresh();
+    const rig = rigRepo.createRig("n5-rig");
+    const one = seat(rigRepo, rig.id, "one.seat");
+    db.exec("CREATE TRIGGER refuse_roster BEFORE INSERT ON events WHEN NEW.type = 'topology.roster_recorded' BEGIN SELECT RAISE(ABORT, 'roster refused'); END");
+    expect(() => records.removeNode(rig.id, one.id, ["s@n5-rig"])).toThrow(/roster refused/);
+    expect(rigRepo.getRig(rig.id)!.nodes).toHaveLength(1);
+    expect(orderOf(db), "no session.detached and no node.removed survive the failed roster write").toEqual([]);
+  });
+
   it("stores each session.detached, then node.removed, deletes the node, then names the seats that remain; the events come back in storage order", () => {
     const { db, rigRepo, records } = fresh();
     const rig = rigRepo.createRig("n1-rig");
@@ -288,6 +299,43 @@ describe("shrinkPod tells subscribers of the committed pod.deleted (U12a-2)", ()
     expect(stored).toHaveLength(1);
     const storedSeq = (db.prepare("SELECT seq FROM events WHERE type = 'pod.deleted'").get() as { seq: number }).seq;
     expect(heard).toEqual([{ type: "pod.deleted", seq: storedSeq, podGone: true }]);
+  });
+});
+
+describe("removeNode tells subscribers of every committed event, in storage order (U12a-2)", () => {
+  it("one notification per stored event (session.detached, node.removed, roster), each with its stored sequence, after the node is gone", async () => {
+    const { db, rigRepo, records } = fresh();
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
+    const lifecycle = new RigLifecycleService({
+      host: fixedHostEnvironment(), db, rigRepo, rigRecords: records, sessionRegistry: new SessionRegistry(db), eventBus: bus,
+      discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, bus),
+    });
+    const rig = rigRepo.createRig("r-rig");
+    seat(rigRepo, rig.id, "keep.one");
+    const gone = seat(rigRepo, rig.id, "gone.two");
+    const heard: Array<{ type: string; seq: number; nodeGone: boolean }> = [];
+    bus.subscribe((event) => {
+      if (event.type === "node.removed" || event.type === "topology.roster_recorded" || event.type === "session.detached") {
+        heard.push({ type: event.type, seq: event.seq, nodeGone: rigRepo.getRig(rig.id)!.nodes.every((node) => node.id !== gone.id) });
+      }
+    });
+    const result = await lifecycle.removeNode(rig.id, gone.id);
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    const stored = db.prepare("SELECT seq, type FROM events ORDER BY seq").all() as Array<{ seq: number; type: string }>;
+    expect(stored.map((row) => row.type)).toContain("node.removed");
+    expect(heard, "exactly the stored events, in order, each seen once").toEqual(stored.map((row) => ({ type: row.type, seq: row.seq, nodeGone: true })));
+  });
+});
+
+describe("createApp: the same-connection guard on rigRecords (U12a-2, verify-screen2)", () => {
+  it("refuses a rigRecords that writes on another connection than the rig repository, accepts its own, and accepts none (a partial composition)", () => {
+    const own = createFullTestDb();
+    const other = fresh();
+    opened.push(own);
+    const setup = createTestApp(own);
+    expect(() => createApp({ ...setup, rigRecords: other.records })).toThrow("createApp: rigRecords must share the same db handle");
+    expect(() => createApp({ ...setup })).not.toThrow();
+    expect(() => createApp({ ...setup, rigRecords: undefined })).not.toThrow();
   });
 });
 
