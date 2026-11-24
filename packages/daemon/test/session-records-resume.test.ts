@@ -353,3 +353,83 @@ describe("a service built without the session port", () => {
     ]) expect(call).toThrow(/not wired/);
   });
 });
+
+// U12c-4b: the hook-identity primitives the domain decision (resume-identity.ts) reads and writes through the port.
+describe("isTokenHeldByAnotherRow and seatHasOtherSession", () => {
+  it("another row holding the same id AND type: true; the row's own id, another type, another id: false", () => {
+    const w = world();
+    put(w, "a1", { resume_type: "claude_id", resume_token: "T" });
+    put(w, "b1", { resume_type: "claude_id", resume_token: "T" });
+    expect(w.records.isTokenHeldByAnotherRow("a1", "claude_id", "T")).toBe(true);
+    expect(w.records.isTokenHeldByAnotherRow("a1", "codex_id", "T")).toBe(false);
+    expect(w.records.isTokenHeldByAnotherRow("a1", "claude_id", "U")).toBe(false);
+    put(w, "b1", { resume_token: null, resume_type: null });
+    expect(w.records.isTokenHeldByAnotherRow("a1", "claude_id", "T")).toBe(false);
+  });
+  it("the seat has another session row: a has a1 and a2, b has only b1", () => {
+    const w = world();
+    expect(w.records.seatHasOtherSession(w.a, "a1")).toBe(true);
+    expect(w.records.seatHasOtherSession(w.b, "b1")).toBe(false);
+    expect(w.records.seatHasOtherSession(w.b, "nobody")).toBe(true);
+  });
+  it("an unreadable sessions table counts as another session (fail closed)", () => {
+    const w = world();
+    w.db.exec("DROP TABLE sessions");
+    expect(w.records.seatHasOtherSession(w.a, "a1")).toBe(true);
+  });
+  it("parity: the registry's copies answer the same", () => {
+    const w = world();
+    put(w, "b1", { resume_type: "claude_id", resume_token: "T" });
+    expect(w.registry.isTokenHeldByAnotherRow("a1", "claude_id", "T")).toBe(w.records.isTokenHeldByAnotherRow("a1", "claude_id", "T"));
+  });
+});
+
+describe("recordHookSessionIdentity", () => {
+  const EV = (over: Record<string, unknown> = {}) => ({ source: "resume", currentGeneration: true, resumeLaunch: "T1", launchedProcess: { pid: 7, startedAt: "x" }, ...over });
+  const seedArmed = (w: World): void => { put(w, "a1", { resume_type: "claude_id", resume_token: "T1", resume_provenance: "scrape", resume_launch_token: "T1" }); };
+  it("a hook after a resume launch rotates: the new id is written, the launch is consumed, the old token and process are kept", () => {
+    const { port, rows } = parity(seedArmed, (w) => w.records.recordHookSessionIdentity("a1", "claude_id", "T2", EV()), (w) => w.registry.recordHookSessionIdentity("a1", "claude_id", "T2", EV()));
+    expect(port).toBe(true);
+    const a1 = (rows as Array<Record<string, unknown>>).find((r) => r.id === "a1")!;
+    expect(a1.resume_token).toBe("T2");
+    expect(a1.resume_launch_token).toBeNull();
+    expect(a1.resume_rotated_from).toBe("T1");
+    expect(a1.resume_rotated_process).toBe(JSON.stringify({ pid: 7, startedAt: "x" }));
+  });
+  it("not the current generation: the launch stays armed and nothing rotates", () => {
+    const { rows } = parity(seedArmed, (w) => w.records.recordHookSessionIdentity("a1", "claude_id", "T2", EV({ currentGeneration: false })), (w) => w.registry.recordHookSessionIdentity("a1", "claude_id", "T2", EV({ currentGeneration: false })));
+    const a1 = (rows as Array<Record<string, unknown>>).find((r) => r.id === "a1")!;
+    expect(a1.resume_launch_token).toBe("T1");
+    expect(a1.resume_rotated_from).toBeNull();
+  });
+  it("the process table unreadable and no launched process: the launch stays armed (o9o.72)", () => {
+    const ev = EV({ launchedProcess: null, launchedProcessUnknown: true });
+    const { rows } = parity(seedArmed, (w) => w.records.recordHookSessionIdentity("a1", "claude_id", "T2", ev), (w) => w.registry.recordHookSessionIdentity("a1", "claude_id", "T2", ev));
+    expect((rows as Array<Record<string, unknown>>).find((r) => r.id === "a1")!.resume_launch_token).toBe("T1");
+  });
+  it("source is not resume: the launch is consumed but no rotation is recorded", () => {
+    const { rows } = parity(seedArmed, (w) => w.records.recordHookSessionIdentity("a1", "claude_id", "T2", EV({ source: "startup" })), (w) => w.registry.recordHookSessionIdentity("a1", "claude_id", "T2", EV({ source: "startup" })));
+    const a1 = (rows as Array<Record<string, unknown>>).find((r) => r.id === "a1")!;
+    expect(a1.resume_launch_token).toBeNull();
+    expect(a1.resume_rotated_from).toBeNull();
+  });
+  it("the same id as the launched one: consumed, no rotation", () => {
+    const { rows } = parity(seedArmed, (w) => w.records.recordHookSessionIdentity("a1", "claude_id", "T1", EV()), (w) => w.registry.recordHookSessionIdentity("a1", "claude_id", "T1", EV()));
+    expect((rows as Array<Record<string, unknown>>).find((r) => r.id === "a1")!.resume_rotated_from).toBeNull();
+  });
+  it("the launch marker the hook names differs from the armed one: consumed, no rotation", () => {
+    const { rows } = parity(seedArmed, (w) => w.records.recordHookSessionIdentity("a1", "claude_id", "T2", EV({ resumeLaunch: "OTHER" })), (w) => w.registry.recordHookSessionIdentity("a1", "claude_id", "T2", EV({ resumeLaunch: "OTHER" })));
+    expect((rows as Array<Record<string, unknown>>).find((r) => r.id === "a1")!.resume_rotated_from).toBeNull();
+  });
+  it("a write the rank refuses leaves the armed launch consumed but no rotation (written=false)", () => {
+    const seed = (w: World): void => { put(w, "a1", { resume_type: "claude_id", resume_token: "T1", resume_provenance: "operator", resume_launch_token: "T1" }); };
+    const { port, rows } = parity(seed, (w) => w.records.recordHookSessionIdentity("a1", "claude_id", "T2", EV()), (w) => w.registry.recordHookSessionIdentity("a1", "claude_id", "T2", EV()));
+    expect(port).toBe(false);
+    expect((rows as Array<Record<string, unknown>>).find((r) => r.id === "a1")!.resume_token).toBe("T1");
+  });
+  it("the unavailable port throws for each new method", () => {
+    expect(() => UNAVAILABLE_SESSION_RECORDS.recordHookSessionIdentity("a1", "claude_id", "T", { source: null, currentGeneration: true })).toThrow();
+    expect(() => UNAVAILABLE_SESSION_RECORDS.isTokenHeldByAnotherRow("a1", "claude_id", "T")).toThrow();
+    expect(() => UNAVAILABLE_SESSION_RECORDS.seatHasOtherSession(world().a, "a1")).toThrow();
+  });
+});

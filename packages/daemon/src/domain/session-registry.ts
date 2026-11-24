@@ -492,6 +492,14 @@ export class SessionRegistry {
     return this.launches.get(nodeId)?.generation ?? null;
   }
 
+  /** U12c-4b: the hook identity a launch in flight holds for the registration that consumes it (the LaunchStanding view of the ledger this class still keeps until U12c-4c). Only the node's in-flight generation holds; any other holds nothing (false). */
+  holdLaunchIdentity(nodeId: NodeId, generation: string, identity: HookResumeIdentity): boolean {
+    const launch = this.launches.get(nodeId);
+    if (!launch || launch.generation !== generation) return false;
+    launch.held = identity;
+    return true;
+  }
+
   /** workspaces-sl1: a launch that will not register drops its reservation and anything its hook reported. Its generation is then
    *  refused like any other a node with a current tenure did not register. */
   abandonLaunch(nodeId: NodeId, generation: string | null): void {

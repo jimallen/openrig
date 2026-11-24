@@ -15,6 +15,7 @@ import type { SessionNameMatch } from "./session-name-matches.js";
 import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
 import type { LogicalId } from "./logical-id.js";
+import type { ClaudeHookEvidence } from "./session-registry.js";
 import type { LatestLiveSession, LatestNodeSession, OccupantKind, OccupantTenure, ResumeTokenWrite, StatusTransitionResult } from "./session-registry.js";
 import type { Binding, BindingFields, Session } from "./types.js";
 import type { ClaudeLaunchedProcess } from "./native-process-lineage.js";
@@ -144,6 +145,13 @@ export interface SessionRecords {
   claudeResumeRotatedFrom(session: string, token: string): boolean;
   /** Store a resume id under the rank rule (hook > adoption > scrape; a lower rank never overwrites a higher one), never an empty one, never one another seat holds (unless the operator overrides), saying why a write did not happen. */
   writeResumeToken(session: string, type: string, token: string, provenance?: ResumeProvenance, opts?: { allowHeldByOtherSeat?: boolean }): ResumeTokenWrite;
+  /** Does ANOTHER session row hold this id (of this type)? Needs no fork state. A fault is the caller's to read: it throws. */
+  isTokenHeldByAnotherRow(session: string, type: string, token: string): boolean;
+  /** Does the seat have a session row other than `session`? An unreadable answer is yes (fail closed). */
+  seatHasOtherSession(seat: NodeId, session: string): boolean;
+  /** Record a Claude SessionStart hook's id with the evidence of how the session began: the write at hook rank and, in the same atomic step, the launch it
+   *  consumes and the rotation it proves. True when an id was written. */
+  recordHookSessionIdentity(session: string, type: string, token: string, evidence: ClaudeHookEvidence): boolean;
   /** TRANSITIONAL: whether `handle` is the connection this port reads and writes on. Deleted at U12d with its census. */
   sharesConnectionWith(handle: object): boolean;
 }
@@ -199,5 +207,8 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   recordResumeLaunchProcess: () => { throw new SessionRecordsUnavailableError("recordResumeLaunchProcess"); },
   claudeResumeRotatedFrom: () => { throw new SessionRecordsUnavailableError("claudeResumeRotatedFrom"); },
   writeResumeToken: () => { throw new SessionRecordsUnavailableError("writeResumeToken"); },
+  isTokenHeldByAnotherRow: () => { throw new SessionRecordsUnavailableError("isTokenHeldByAnotherRow"); },
+  seatHasOtherSession: () => { throw new SessionRecordsUnavailableError("seatHasOtherSession"); },
+  recordHookSessionIdentity: () => { throw new SessionRecordsUnavailableError("recordHookSessionIdentity"); },
   sharesConnectionWith: () => true,
 };

@@ -17,7 +17,7 @@ import { hasTerminalAddress } from "../domain/binding-pane.js";
 import type { Binding, BindingFields, Session } from "../domain/types.js";
 import type { ClaudeLaunchedProcess } from "../domain/native-process-lineage.js";
 import { CLAUDE_RESUME_ROTATION_COLUMNS, CLEAR_ROTATION_ON_TOKEN_CHANGE, RESUME_PROVENANCE_RANK, UNPROVEN_RESUME_STATUS, claudeResumeRotation } from "../domain/session-registry.js";
-import type { ResumeTokenWrite } from "../domain/session-registry.js";
+import type { ClaudeHookEvidence, ResumeTokenWrite } from "../domain/session-registry.js";
 
 const ulid = monotonicFactory();
 
@@ -675,6 +675,62 @@ export class SqliteSessionRecords implements SessionRecords {
       )
       .run(type, token, prov, token, token, token, token, sessionId).changes > 0;
     return changed ? { written: true } : { written: false, reason: "no_row" };
+  }
+
+  // U12c-4b: the hook identity writes, copied verbatim from SessionRegistry (the decision itself is the domain function in resume-identity.ts).
+
+  /** workspaces-sl1: does a session row other than `sessionId` hold this id? Needs no fork state (nodes.continuity_outcome). */
+  isTokenHeldByAnotherRow(sessionId: string, type: string, token: string): boolean {
+    return Boolean(this.db.prepare(
+      "SELECT 1 FROM sessions WHERE id != ? AND resume_type = ? AND resume_token = ? LIMIT 1",
+    ).get(sessionId, type, token));
+  }
+
+  /** Does the node have a session row other than `sessionId`? Unreadable counts as yes (fail closed). */
+  seatHasOtherSession(nodeId: NodeId, sessionId: string): boolean {
+    try {
+      return Boolean(this.db.prepare("SELECT 1 FROM sessions WHERE node_id = ? AND id != ? LIMIT 1").get(nodeId, sessionId));
+    } catch {
+      return true;
+    }
+  }
+
+  /** Record a Claude SessionStart hook's session id, with the evidence of how it began (#1077).
+   *
+   * The write itself follows `updateResumeToken`'s hook rank. The first hook carrying the node's
+   * current occupant generation after OpenRig launched this row with `--resume <T1>` consumes that
+   * launch, whatever its source: only that hook can name T1 as the token it replaced, and only when
+   * it reports `source: "resume"`, a different id, and the launch marker OpenRig put on that
+   * process's command (`OPENRIG_RESUME_LAUNCH=T1`), which a Claude started by hand in the pane does
+   * not carry, and when the caller observed that the hook came from the launched process itself
+   * (`claudeHookFromLaunchedProcess`): a child `claude -p --resume` inherits the marker but is a
+   * different process. The rotation keeps that process (pid and start time), and only it may later
+   * name T1. Any later hook (an in-process `/resume`, a child `claude -p --resume` sharing the
+   * seat's environment, a replacement process) has no launch to name, which leaves today's refusal
+   * in place. */
+  recordHookSessionIdentity(
+    sessionId: string,
+    type: string,
+    token: string,
+    evidence: ClaudeHookEvidence,
+  ): boolean {
+    return this.db.transaction(() => {
+      const launched = (this.db.prepare("SELECT resume_launch_token FROM sessions WHERE id = ?").get(sessionId) as
+        { resume_launch_token: string | null } | undefined)?.resume_launch_token?.trim() || null;
+      const written = this.writeResumeToken(sessionId, type, token, "hook").written;
+      // An unknown launching process leaves the launch armed: consuming it here would lose the rotation for good on one
+      // unreadable process table (workspaces-o9o.72). It only matters to a later first hook that names this launch, and
+      // the next launch re-arms it.
+      if (launched && evidence.currentGeneration && !(evidence.launchedProcessUnknown && !evidence.launchedProcess)) {
+        this.db.prepare("UPDATE sessions SET resume_launch_token = NULL WHERE id = ?").run(sessionId);
+        if (written && evidence.source === "resume" && evidence.resumeLaunch?.trim() === launched
+          && evidence.launchedProcess && launched !== token.trim()) {
+          this.db.prepare("UPDATE sessions SET resume_rotated_from = ?, resume_rotated_process = ? WHERE id = ?").run(launched,
+            JSON.stringify({ pid: evidence.launchedProcess.pid, startedAt: evidence.launchedProcess.startedAt }), sessionId);
+        }
+      }
+      return written;
+    })();
   }
 
   /** TRANSITIONAL (see SessionRecords.sharesConnectionWith). */

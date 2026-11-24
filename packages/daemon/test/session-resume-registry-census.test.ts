@@ -15,7 +15,7 @@ const DAEMON = fileURLToPath(new URL("..", import.meta.url));
 const SRC = nodePath.join(DAEMON, "src");
 const TSCONFIG = nodePath.join(DAEMON, "tsconfig.json");
 const NAMES = new Set([
-  "resumeTokenOf", "clearResumeToken", "resumeTokenMatches", "resumeTokenHoldersElsewhere", "resumeTokenHeldElsewhere", "isForkClaimingHeldToken", "findResumeContextByName", "recordResumeAttempt", "markResumeUnproven", "confirmResumeProven", "markResumeProbeResult", "armedResumeLaunch", "recordResumeLaunch", "recordResumeLaunchProcess", "claudeResumeRotatedFrom", "writeResumeToken", "updateResumeToken",
+  "decideResumeIdentity", "recordHookResumeIdentity", "isTokenHeldByAnotherRow", "recordHookSessionIdentity", "hasOtherSession", "resumeTokenOf", "clearResumeToken", "resumeTokenMatches", "resumeTokenHoldersElsewhere", "resumeTokenHeldElsewhere", "isForkClaimingHeldToken", "findResumeContextByName", "recordResumeAttempt", "markResumeUnproven", "confirmResumeProven", "markResumeProbeResult", "armedResumeLaunch", "recordResumeLaunch", "recordResumeLaunchProcess", "claudeResumeRotatedFrom", "writeResumeToken", "updateResumeToken",
 ]);
 
 /** Production callers of the registry's tenure methods, `file#method: sites`. Only falls. */
@@ -30,6 +30,11 @@ const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/domain/resume-metadata-refresher.ts#resumeTokenMatches": 1,
   "daemon/src/domain/resume-metadata-refresher.ts#writeResumeToken": 3,
   "daemon/src/domain/session-reconciler.ts#writeResumeToken": 1,
+  "daemon/src/domain/session-registry.ts#decideResumeIdentity": 1,
+  "daemon/src/domain/session-registry.ts#hasOtherSession": 1,
+  "daemon/src/domain/session-registry.ts#isTokenHeldByAnotherRow": 1,
+  "daemon/src/domain/session-registry.ts#recordHookResumeIdentity": 1,
+  "daemon/src/domain/session-registry.ts#recordHookSessionIdentity": 1,
   "daemon/src/domain/session-registry.ts#isForkClaimingHeldToken": 1,
   "daemon/src/domain/session-registry.ts#resumeTokenHeldElsewhere": 1,
   "daemon/src/domain/session-registry.ts#resumeTokenHoldersElsewhere": 2,
