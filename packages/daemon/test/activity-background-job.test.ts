@@ -187,7 +187,7 @@ function harness(initialPane: string) {
         // The REQUEST clock is deliberately 2s past the service clock (and both are far from wall
         // clock): a sampledAt read from the request time instead of the observation is then visible.
         now: new Date(state.clock + REQUEST_SKEW_MS),
-      } as never,
+      },
     )) as Array<{ agentActivity: AgentActivity }>;
     return out[0]!.agentActivity;
   };
@@ -305,9 +305,8 @@ function arbitratedHarness(initialPane: string) {
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => hookRow }),
       structuralActivity: structural,
       now: new Date(state.clock),
-    } as never)) as never;
-    const db = { prepare: () => ({ all: () => [] }) };
-    return attachTerminalActivityAndWork(withA, { assignedWork: () => new Map(), seatActivity, structuralActivity: structural } as never)[0] as unknown as {
+    })) as never;
+    return attachTerminalActivityAndWork(withA, { assignedWork: () => new Map(), seatActivity, structuralActivity: structural })[0] as unknown as {
       agentActivity: AgentActivity;
       activityState: { activity: string; display: string; decidedBy: string | null; needsInput: { count: number } } | null;
     };
@@ -404,7 +403,7 @@ describe("OF-34 node detail: backgroundJobActivity", () => {
       backgroundJobActivity: h.service,
       captureFallback: true,
       now: new Date(T0),
-    } as never)) as Array<{ agentActivity: AgentActivity }>;
+    })) as Array<{ agentActivity: AgentActivity }>;
     expect(out[0]!.agentActivity).toMatchObject({ state: "running", reason: "background_job", evidence: "1 shell" });
   });
 
@@ -419,7 +418,7 @@ describe("OF-34 node detail: backgroundJobActivity", () => {
       backgroundJobActivity: h.service,
       captureFallback: true,
       now: new Date(T0),
-    } as never)) as Array<{ agentActivity: AgentActivity }>;
+    })) as Array<{ agentActivity: AgentActivity }>;
     expect(counter.captures).toBe(1);
     expect(out[0]!.agentActivity.state).toBe("needs_input"); // the live attention, not the cached idle+shell
   });
@@ -433,7 +432,7 @@ describe("OF-34 node detail: backgroundJobActivity", () => {
       backgroundJobActivity: h.service,
       captureFallback: true,
       now: new Date(T0),
-    } as never)) as Array<{ agentActivity: AgentActivity }>;
+    })) as Array<{ agentActivity: AgentActivity }>;
     expect(out[0]!.agentActivity).toMatchObject({ state: "running", reason: "background_job" });
   });
 });

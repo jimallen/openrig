@@ -5,7 +5,7 @@
   "test/acknowledged-continuity.test.ts": 7,
   "test/activity-adapter-rungs.test.ts": 1,
   "test/activity-background-job-routes.test.ts": 6,
-  "test/activity-background-job.test.ts": 13,
+  "test/activity-background-job.test.ts": 7,
   "test/activity-claude-rc-wrapped-trailer.test.ts": 10,
   "test/activity-consumers.test.ts": 2,
   "test/activity-events-stream.test.ts": 1,
