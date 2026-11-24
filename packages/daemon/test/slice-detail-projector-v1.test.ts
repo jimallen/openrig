@@ -189,6 +189,26 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
     expect(phaseByQitem.get("q-B")).toBe("step-b");
   });
 
+  // workspaces-pocg.9.15: the trail read is empty ONLY when the trail table is absent. A trail table that cannot be read is not "no trail":
+  // the projector does not serve an untagged story as if the trail were empty, it fails with the read's own error.
+  it("a store with no trail table serves the story untagged (the absent-table case still reads as no trail)", () => {
+    writeSliceFolder(slicesRoot, "no-trail-table", { slice: "no-trail-table", "rail-item": "PL-test" });
+    insertQitem(db, "q-A", "no-trail-table work A");
+    bindInstance("inst-no-trail", ["q-A"], "step-a");
+    db.exec("DROP TABLE workflow_step_trails");
+    const events = projector.project(indexer.get("no-trail-table")!).story.events.filter((e) => e.qitemId === "q-A");
+    expect(events.length).toBeGreaterThan(0);
+    expect(events.every((e) => e.phase === null)).toBe(true);
+  });
+
+  it("a trail table that cannot be read fails the projection with the read's error, never an untagged story", () => {
+    writeSliceFolder(slicesRoot, "broken-trails", { slice: "broken-trails", "rail-item": "PL-test" });
+    insertQitem(db, "q-A", "broken-trails work A");
+    bindInstance("inst-broken", ["q-A"], "step-a");
+    db.exec("DROP TABLE workflow_step_trails; CREATE TABLE workflow_step_trails (instance_id TEXT, step_id TEXT)");
+    expect(() => projector.project(indexer.get("broken-trails")!)).toThrow(/prior_qitem_id/);
+  });
+
   it("non-qitem events (doc edits, proof packets) get phase=null (v1: untagged)", () => {
     writeSliceFolder(slicesRoot, "doc-slice", { slice: "doc-slice", "rail-item": "PL-test" });
     insertQitem(db, "q-x", "doc-slice");

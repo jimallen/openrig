@@ -149,6 +149,14 @@ describe("U9c-1: the instance reads, on the full schema", () => {
     expect(trails.listPriorPacketSteps("other")).toEqual([]);
   });
 
+  it("listPriorPacketSteps is empty only for an absent trail table: a table that cannot be read throws, it is not 'no trail' (workspaces-pocg.9.15)", () => {
+    const trails = new SqliteWorkflowStepTrails(db);
+    db.exec("DROP TABLE workflow_step_trails; CREATE TABLE workflow_step_trails (instance_id TEXT, step_id TEXT)");
+    expect(() => trails.listPriorPacketSteps("i")).toThrow(/prior_qitem_id/);
+    db.exec("DROP TABLE workflow_step_trails");
+    expect(trails.listPriorPacketSteps("i")).toEqual([]);
+  });
+
   it("the cache's storedSpecJson answers the join's spec_json: the text, null for a legacy row without it, null for a missing row; a damaged text comes back as text", () => {
     const cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db));
     const add = (name: string, specJson: string | null) => db.prepare(
