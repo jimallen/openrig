@@ -112,7 +112,8 @@ export function decideClosure(facts: {
   input: MissionControlActionInput;
   source: QueueItem | null;
   /** Read after the refusals, as the contract read the clock after them. */
-  evaluatedAt: () => string;
+  /** The time the adapter read, once, inside its transaction: a value among the facts. A decision calls nothing. */
+  evaluatedAt: string;
 }): MissionControlDecision<ClosurePlan & { evaluatedAt: string }> {
   const { input } = facts;
   const found = mutableSource(facts.source, input.qitemId);
@@ -121,7 +122,7 @@ export function decideClosure(facts: {
   if ((input.verb === "route" || input.verb === "handoff") && !input.destinationSession) {
     return refuse("destination_required", `verb=${input.verb} requires destinationSession`, { verb: input.verb });
   }
-  const evaluatedAt = facts.evaluatedAt();
+  const evaluatedAt = facts.evaluatedAt;
   const closure = verbToClosure(input);
   if (!closure.ok) return closure;
   const beforeSnapshot = snapshotQitem(source);
@@ -183,14 +184,15 @@ export function decideClosure(facts: {
 export function decideAnnotation(facts: {
   input: MissionControlActionInput;
   source: QueueItem | null;
-  evaluatedAt: () => string;
+  /** The time the adapter read, once, inside its transaction: a value among the facts. A decision calls nothing. */
+  evaluatedAt: string;
 }): MissionControlDecision<AnnotationPlan & { evaluatedAt: string }> {
   const { input } = facts;
   if (!input.annotation) return refuse("annotation_required", `verb=annotate requires annotation`, { verb: input.verb });
   const found = mutableSource(facts.source, input.qitemId);
   if (!found.ok) return found;
   const snapshot = snapshotQitem(found.source);
-  const evaluatedAt = facts.evaluatedAt();
+  const evaluatedAt = facts.evaluatedAt;
   return {
     ok: true,
     plan: {
@@ -214,7 +216,8 @@ export function decideAnnotation(facts: {
 export function decideResolution(facts: {
   input: MissionControlActionInput;
   source: QueueItem | null;
-  evaluatedAt: () => string;
+  /** The time the adapter read, once, inside its transaction: a value among the facts. A decision calls nothing. */
+  evaluatedAt: string;
 }): MissionControlDecision<ResolutionPlan & { evaluatedAt: string; decision: string; source: QueueItem }> {
   const { input } = facts;
   const decision = input.decision?.trim();
@@ -236,7 +239,7 @@ export function decideResolution(facts: {
       { qitemId: input.qitemId, state: source.state, blockedOn: source.blockedOn },
     );
   }
-  const evaluatedAt = facts.evaluatedAt();
+  const evaluatedAt = facts.evaluatedAt;
   const beforeSnapshot = snapshotQitem(source);
   return {
     ok: true,

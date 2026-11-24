@@ -125,22 +125,19 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
     it("closure refusals: the qitem is missing, terminal, or a route/handoff names no destination, in the contract's order and words", async () => {
       const item = await pending();
       const input = { verb: "approve" as const, qitemId: item.qitemId, actorSession: "human@r" };
-      expect(decideClosure({ input, source: null, evaluatedAt })).toEqual({ ok: false, refusal: { code: "qitem_not_found", message: `qitem ${item.qitemId} not found`, details: { qitemId: item.qitemId } } });
-      const done = decideClosure({ input, source: { ...item, state: "done" }, evaluatedAt });
+      expect(decideClosure({ input, source: null, evaluatedAt: evaluatedAt() })).toEqual({ ok: false, refusal: { code: "qitem_not_found", message: `qitem ${item.qitemId} not found`, details: { qitemId: item.qitemId } } });
+      const done = decideClosure({ input, source: { ...item, state: "done" }, evaluatedAt: evaluatedAt() });
       expect(done).toMatchObject({ ok: false, refusal: { code: "qitem_already_terminal", details: { qitemId: item.qitemId, state: "done" } } });
-      const handoff = decideClosure({ input: { ...input, verb: "handoff" }, source: item, evaluatedAt });
+      const handoff = decideClosure({ input: { ...input, verb: "handoff" }, source: item, evaluatedAt: evaluatedAt() });
       expect(handoff).toEqual({ ok: false, refusal: { code: "destination_required", message: "verb=handoff requires destinationSession", details: { verb: "handoff" } } });
     });
 
-    it("each closing verb maps to its closure, and the clock is read only after the refusals", async () => {
+    it("each closing verb maps to its closure, and a refusal needs no time at all", async () => {
       const item = await pending();
-      let reads = 0;
-      const clock = () => { reads++; return evaluatedAt(); };
       const base = { qitemId: item.qitemId, actorSession: "human@r" };
-      expect(decideClosure({ input: { ...base, verb: "approve" }, source: null, evaluatedAt: clock }).ok).toBe(false);
-      expect(reads).toBe(0);
+      expect(decideClosure({ input: { ...base, verb: "approve" }, source: null, evaluatedAt: "not read" }).ok).toBe(false);
       const closing = (verb: "approve" | "deny" | "drop" | "hold", reason?: string) => {
-        const decision = decideClosure({ input: { ...base, verb, reason }, source: item, evaluatedAt: clock });
+        const decision = decideClosure({ input: { ...base, verb, reason }, source: item, evaluatedAt: evaluatedAt() });
         if (!decision.ok) throw new Error("refused");
         return decision.plan.close;
       };
@@ -148,14 +145,13 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
       expect(closing("deny")).toMatchObject({ state: "done", closureReason: "denied", closureTarget: "operator denied" });
       expect(closing("drop", "stale")).toMatchObject({ state: "done", closureReason: "canceled", closureTarget: "stale", transitionNote: "mission-control:drop (stale)" });
       expect(closing("hold", "wait")).toMatchObject({ state: "blocked", closureReason: "blocked_on", closureTarget: "wait", blockedOn: "wait" });
-      expect(reads).toBe(4);
     });
 
     it("route and handoff plan the successor from the source: body default, tags, chain of record, the actor and provenance for the wake intent", async () => {
       const item = await pending();
       const decision = decideClosure({
         input: { verb: "handoff", qitemId: item.qitemId, actorSession: "human@r", destinationSession: "next@rig", identityProvenance: "transport:v1", notify: false },
-        source: item, evaluatedAt,
+        source: item, evaluatedAt: evaluatedAt(),
       });
       if (!decision.ok) throw new Error("refused");
       const { plan } = decision;
@@ -164,13 +160,13 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
         actorSession: "human@r", identityProvenance: "transport:v1",
         create: { sourceSession: "human@r", destinationSession: "next@rig", body: item.body, tags: ["mission-control:handoff"], chainOfRecord: [item.qitemId], nudge: false },
       });
-      const approve = decideClosure({ input: { verb: "approve", qitemId: item.qitemId, actorSession: "human@r" }, source: item, evaluatedAt });
+      const approve = decideClosure({ input: { verb: "approve", qitemId: item.qitemId, actorSession: "human@r" }, source: item, evaluatedAt: evaluatedAt() });
       expect(approve.ok && approve.plan.successor).toBeNull();
     });
 
     it("the audit row is built from the before snapshot and the qitem as read back, with the era stamp", async () => {
       const item = await pending();
-      const decision = decideClosure({ input: { verb: "deny", qitemId: item.qitemId, actorSession: "human@r", reason: "no", identityProvenance: "transport:v1" }, source: item, evaluatedAt });
+      const decision = decideClosure({ input: { verb: "deny", qitemId: item.qitemId, actorSession: "human@r", reason: "no", identityProvenance: "transport:v1" }, source: item, evaluatedAt: evaluatedAt() });
       if (!decision.ok) throw new Error("refused");
       const closed: QueueItem = { ...item, state: "done", closureReason: "denied" };
       const record = decision.plan.record(closed);
@@ -184,18 +180,18 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
     it("annotate needs its text first, then a live qitem; resolve needs a decision, a qitem, and a leg-1 park", async () => {
       const item = await pending();
       const note = { verb: "annotate" as const, qitemId: item.qitemId, actorSession: "human@r" };
-      expect(decideAnnotation({ input: note, source: item, evaluatedAt })).toMatchObject({ ok: false, refusal: { code: "annotation_required" } });
-      expect(decideAnnotation({ input: { ...note, annotation: "n" }, source: null, evaluatedAt })).toMatchObject({ ok: false, refusal: { code: "qitem_not_found" } });
-      const ok = decideAnnotation({ input: { ...note, annotation: "n" }, source: item, evaluatedAt });
+      expect(decideAnnotation({ input: note, source: item, evaluatedAt: evaluatedAt() })).toMatchObject({ ok: false, refusal: { code: "annotation_required" } });
+      expect(decideAnnotation({ input: { ...note, annotation: "n" }, source: null, evaluatedAt: evaluatedAt() })).toMatchObject({ ok: false, refusal: { code: "qitem_not_found" } });
+      const ok = decideAnnotation({ input: { ...note, annotation: "n" }, source: item, evaluatedAt: evaluatedAt() });
       expect(ok.ok && ok.plan.record).toMatchObject({ actionVerb: "annotate", annotation: "n", actedAt: evaluatedAt() });
 
       const resolve = { verb: "resolve" as const, qitemId: item.qitemId, actorSession: "human@r" };
-      expect(decideResolution({ input: { ...resolve, decision: "  " }, source: item, evaluatedAt })).toMatchObject({ ok: false, refusal: { code: "decision_required" } });
-      expect(decideResolution({ input: { ...resolve, decision: "go" }, source: null, evaluatedAt })).toMatchObject({ ok: false, refusal: { code: "qitem_not_found" } });
-      const notParked = decideResolution({ input: { ...resolve, decision: "go" }, source: item, evaluatedAt });
+      expect(decideResolution({ input: { ...resolve, decision: "  " }, source: item, evaluatedAt: evaluatedAt() })).toMatchObject({ ok: false, refusal: { code: "decision_required" } });
+      expect(decideResolution({ input: { ...resolve, decision: "go" }, source: null, evaluatedAt: evaluatedAt() })).toMatchObject({ ok: false, refusal: { code: "qitem_not_found" } });
+      const notParked = decideResolution({ input: { ...resolve, decision: "go" }, source: item, evaluatedAt: evaluatedAt() });
       expect(notParked).toMatchObject({ ok: false, refusal: { code: "qitem_not_leg1_parked", details: { qitemId: item.qitemId, state: item.state } } });
       const park = await parked();
-      const parkedDecision = decideResolution({ input: { ...resolve, qitemId: park.qitemId, decision: " go " }, source: park, evaluatedAt });
+      const parkedDecision = decideResolution({ input: { ...resolve, qitemId: park.qitemId, decision: " go " }, source: park, evaluatedAt: evaluatedAt() });
       if (!parkedDecision.ok) throw new Error("refused");
       expect(parkedDecision.plan.decision).toBe("go");
       expect(parkedDecision.plan.unpark).toMatchObject({ state: "in-progress", transitionNote: "go", ownerNotificationKind: "human-decision-resolved" });
@@ -294,6 +290,24 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
       const audit = actionStore.listForQitem(item.qitemId, 5)[0];
       expect(audit?.beforeState).toMatchObject({ state: "in-progress" });
       expect(audit?.afterState).toMatchObject({ state: "done" });
+    });
+
+    it("the time is read ONCE per apply, inside the transaction, and handed to the decision as a value (CoS ruling 00:28Z; a refusal reads it too)", async () => {
+      const item = await pending();
+      const store = storeOn();
+      const open: boolean[] = [];
+      const reads: string[] = [];
+      const clock = (): string => { open.push(db.inTransaction); reads.push("t"); return "2026-11-24T00:00:00.000Z"; };
+      const annotated = store.applyAnnotation({ verb: "annotate", qitemId: item.qitemId, actorSession: "human@r", annotation: "n" }, clock);
+      expect(annotated.ok && annotated.applied.evaluatedAt).toBe("2026-11-24T00:00:00.000Z");
+      const closure = store.applyClosure({ verb: "approve", qitemId: item.qitemId, actorSession: "human@r" }, clock);
+      expect(closure.ok && closure.applied.evaluatedAt).toBe("2026-11-24T00:00:00.000Z");
+      const refused = store.applyClosure({ verb: "approve", qitemId: item.qitemId, actorSession: "human@r" }, clock);
+      expect(refused.ok).toBe(false);
+      const resolved = store.applyResolution({ verb: "resolve", qitemId: item.qitemId, actorSession: "human@r", decision: "go" }, clock);
+      expect(resolved.ok).toBe(false);
+      expect(reads).toHaveLength(4);
+      expect(open).toEqual([true, true, true, true]);
     });
 
     it("annotate records the TRUE state when the source moved in that window", async () => {

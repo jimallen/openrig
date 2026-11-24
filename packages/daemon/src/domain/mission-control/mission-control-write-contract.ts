@@ -99,13 +99,13 @@ export type MissionControlOutcome<Applied> = { ok: true; applied: Applied } | { 
  * The write contract's outbound port (the decider pattern): each method takes the verb's input, and the adapter reads the queue facts INSIDE its own
  * transaction, asks the domain's pure decision for the plan or the refusal, and applies the plan atomically (the queue write, the audit row and the
  * event, all or none), returning once it has committed; a failure rolls everything back. The adapter owns the connection and the transaction; the
- * domain never sees them. `evaluatedAt` is the clock, read by the decision after its refusals. An audit-log refusal (MissionControlActionLogError)
+ * domain never sees them. `clock` is read ONCE by the adapter inside its transaction and handed to the decision as a value; the decision calls nothing. An audit-log refusal (MissionControlActionLogError)
  * propagates unchanged: the contract translates it.
  */
 export interface MissionControlWriteStore {
-  applyClosure(input: MissionControlActionInput, evaluatedAt: () => string): MissionControlOutcome<ClosureApplied>;
-  applyAnnotation(input: MissionControlActionInput, evaluatedAt: () => string): MissionControlOutcome<AnnotationApplied>;
-  applyResolution(input: MissionControlActionInput, evaluatedAt: () => string): MissionControlOutcome<ResolutionApplied>;
+  applyClosure(input: MissionControlActionInput, clock: () => string): MissionControlOutcome<ClosureApplied>;
+  applyAnnotation(input: MissionControlActionInput, clock: () => string): MissionControlOutcome<AnnotationApplied>;
+  applyResolution(input: MissionControlActionInput, clock: () => string): MissionControlOutcome<ResolutionApplied>;
 }
 
 interface WriteContractDeps {
