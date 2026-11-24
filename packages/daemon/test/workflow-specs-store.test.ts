@@ -82,6 +82,14 @@ describe("SqliteWorkflowSpecs, full schema (workspaces-pocg.9 U9b)", () => {
     expect(store.listDiscoverable().map((r) => `${r.name}@${r.version}`)).toEqual(["b@1", "s@1", "s@2"]);
   });
 
+  it("listDiscoverable orders by name FIRST, then version, where the two orders conflict (a name that sorts first holds the higher version; versions inserted high to low)", () => {
+    store.add("z2", write({ name: "a", version: "2", sourcePath: "/w/a2.yaml" }));
+    store.add("z1", write({ name: "b", version: "1", sourcePath: "/w/b1.yaml" }));
+    store.add("y2", write({ name: "c", version: "2", sourcePath: "/w/c2.yaml" }));
+    store.add("y1", write({ name: "c", version: "1", sourcePath: "/w/c1.yaml" }));
+    expect(store.listDiscoverable().map((r) => `${r.name}@${r.version}`)).toEqual(["a@2", "b@1", "c@1", "c@2"]);
+  });
+
   it("newestScanMark is the most recently written row of the path; listUnderFolder lists the rows under a folder", () => {
     store.add("o", write({ cachedAt: T1, sourceHash: "old" })); store.add("n", write({ version: "2", cachedAt: T2, sourceHash: "new" }));
     expect(store.newestScanMark("/w/a/s.yaml")).toEqual({ cachedAt: T2, sourceHash: "new" });
