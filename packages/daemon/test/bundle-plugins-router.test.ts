@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { routePlugins, type PluginsRouterFsOps, type RoutePluginsInput } from "../src/domain/bundle-plugins-router.js";
+import { routePlugins, type PluginsRouterFsOps, type RoutePluginsInput } from "../src/domain/bundle/bundle-plugins-router.js";
 
 // Item 6 / slice-05 Checkpoint 7.3c: bundle-plugins-router pure-function tests.
 // Banked both-sides trust-boundary lesson applied: source + target containment.

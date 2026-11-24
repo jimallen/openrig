@@ -7,34 +7,34 @@ import { bootstrapFailureResponse } from "./bootstrap-failure-response.js";
 import type { EventBus } from "../domain/event-bus.js";
 import type { BootstrapOrchestrator } from "../domain/bootstrap-orchestrator.js";
 import type { BootstrapRepository } from "../domain/bootstrap-repository.js";
-import { LegacyBundleAssembler as BundleAssembler, type AssemblerFsOps } from "../domain/bundle-assembler.js";
+import { LegacyBundleAssembler as BundleAssembler, type AssemblerFsOps } from "../domain/bundle/bundle-assembler.js";
 import { PodBundleAssembler, CultureFileRefused, type PodAssemblerFsOps } from "../domain/pod-bundle-assembler.js";
-import { computeIntegrity, writeIntegrity, verifyIntegrity, type IntegrityFsOps } from "../domain/bundle-integrity.js";
-import { pack, unpack, verifyArchiveDigest, collectUnsafeArchiveEntries, unsafeArchiveEntryReason } from "../domain/bundle-archive.js";
+import { computeIntegrity, writeIntegrity, verifyIntegrity, type IntegrityFsOps } from "../domain/bundle/bundle-integrity.js";
+import { pack, unpack, verifyArchiveDigest, collectUnsafeArchiveEntries, unsafeArchiveEntryReason } from "../domain/bundle/bundle-archive.js";
 import { resolvePackage } from "../domain/package-resolve-helper.js";
 import { bundleExportWarning, type ConformanceResult } from "../domain/spec-live-conformance.js";
-import { assessSpecLiveDrift, decideBundleExport } from "../domain/bundle-export-conformance.js";
+import { assessSpecLiveDrift, decideBundleExport } from "../domain/bundle/bundle-export-conformance.js";
 import { SqliteLiveRigTopology } from "../adapters/sqlite-live-rig-topology.js";
 import { LegacyRigSpecCodec } from "../domain/rigspec-codec.js";
 import { LegacyRigSpecSchema } from "../domain/rigspec-schema.js";
 import { RigSpecCodec } from "../domain/rigspec-codec.js";
 import { RigSpecSchema } from "../domain/rigspec-schema.js";
-import { parseLegacyBundleManifest as parseBundleManifest, normalizeLegacyBundleManifest as normalizeBundleManifest, serializePodBundleManifest, parsePodBundleManifest, validatePodBundleManifest, validateLegacyBundleManifest, normalizeProvenanceBlock, normalizeBundleSource, normalizeCompatibilityBlock, isRelativeSafePath } from "../domain/bundle-types.js";
-import type { PodBundleManifest, BundleProvenance, BundleCompatibility, BundlePluginReference } from "../domain/bundle-types.js";
-import { detectBundleConflicts, type BundleConflict } from "../domain/bundle-conflict-detector.js";
-import { bundleInstallContext, bundleInstallContextLines } from "../domain/bundle-install-context.js";
+import { parseLegacyBundleManifest as parseBundleManifest, normalizeLegacyBundleManifest as normalizeBundleManifest, serializePodBundleManifest, parsePodBundleManifest, validatePodBundleManifest, validateLegacyBundleManifest, normalizeProvenanceBlock, normalizeBundleSource, normalizeCompatibilityBlock, isRelativeSafePath } from "../domain/bundle/bundle-types.js";
+import type { PodBundleManifest, BundleProvenance, BundleCompatibility, BundlePluginReference } from "../domain/bundle/bundle-types.js";
+import { detectBundleConflicts, type BundleConflict } from "../domain/bundle/bundle-conflict-detector.js";
+import { bundleInstallContext, bundleInstallContextLines } from "../domain/bundle/bundle-install-context.js";
 import { lifecycleHeldOf } from "../domain/running-name-guard.js";
 import type { RigRepository } from "../domain/rig-repository.js";
-import { BundleAuditReader, BundleAuditWriter, type BundleAuditFsOps, type BundleAuditRecord } from "../domain/bundle-audit.js";
+import { BundleAuditReader, BundleAuditWriter, type BundleAuditFsOps, type BundleAuditRecord } from "../domain/bundle/bundle-audit.js";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
-import { routingFailureWarnings, type BundleContentRouting } from "../domain/bundle-content-routing.js";
-import { configurationId, packageDigest } from "../domain/bundle-identity.js";
-import { vendorContextPackDir } from "../domain/bundle-carried-context-pack.js";
-import { vendorProjectDir } from "../domain/bundle-carried-project.js";
+import { routingFailureWarnings, type BundleContentRouting } from "../domain/bundle/bundle-content-routing.js";
+import { configurationId, packageDigest } from "../domain/bundle/bundle-identity.js";
+import { vendorContextPackDir } from "../domain/bundle/bundle-carried-context-pack.js";
+import { vendorProjectDir } from "../domain/bundle/bundle-carried-project.js";
 import { getDaemonVersion } from "../domain/daemon-version.js";
-import { inspectBundleBehaviour } from "../domain/bundle-behaviour-inspect.js";
-import type { BundleBehaviour } from "../domain/bundle-behaviour.js";
-import { normalizePreconditionsBlock, type BundlePrecondition } from "../domain/bundle-types.js";
+import { inspectBundleBehaviour } from "../domain/bundle/bundle-behaviour-inspect.js";
+import type { BundleBehaviour } from "../domain/bundle/bundle-behaviour.js";
+import { normalizePreconditionsBlock, type BundlePrecondition } from "../domain/bundle/bundle-types.js";
 import { assertShippableSubstance } from "../domain/agent-resolver.js";
 import { checkCultureFile, checkVendoredFile, guardedAgentRefFsOps, productionVendoredReadDeps } from "../adapters/node-guarded-file-reader.js";
 import { collectVendoredTree, readContainedVendoredFile, readContainedVendoredFileWithMode, VendoredFileRefused, VendoredTreeBudget } from "../domain/vendored-file-guard.js";
@@ -100,7 +100,7 @@ function checkBundleCompatibility(
 
 /**
  * Extract bundle.yaml manifest from a .rigbundle archive via the canonical
- * safe-extraction path (unpack from domain/bundle-archive). unpack performs
+ * safe-extraction path (unpack from domain/bundle/bundle-archive). unpack performs
  * verifyArchiveDigest, then tar.list pre-scan rejecting symlinks / hardlinks
  * / absolute paths / dot-dot traversal, then extracts, then verifies content
  * integrity. Using unpack here keeps the install-time compat check inside the
@@ -752,7 +752,7 @@ bundleRoutes.post("/create", async (c) => {
     const driftWarning = drift ? bundleExportWarning(drift) : null;
     if (driftWarning) console.warn(`[bundle-create] ${driftWarning}`);
 
-    // The domain decides, as data (domain/bundle-export-conformance.ts); the words an operator reads are said here.
+    // The domain decides, as data (domain/bundle/bundle-export-conformance.ts); the words an operator reads are said here.
     const exportDecision = decideBundleExport(drift, allowDrift);
     if (exportDecision.kind === "refuse") {
       return c.json({ error: bundleExportRefusal(exportDecision.drift) }, 409);
@@ -881,7 +881,7 @@ bundleRoutes.post("/create", async (c) => {
         if (legacyAuthorPrimitives.workflowSpecs) manifest.workflowSpecs = legacyAuthorPrimitives.workflowSpecs;
         if (legacyAuthorPrimitives.contextPacks) manifest.contextPacks = legacyAuthorPrimitives.contextPacks;
         if (legacyAuthorPrimitives.agentImages) manifest.agentImages = legacyAuthorPrimitives.agentImages;
-        const { serializeLegacyBundleManifest } = await import("../domain/bundle-types.js");
+        const { serializeLegacyBundleManifest } = await import("../domain/bundle/bundle-types.js");
         fs.writeFileSync(nodePath.join(tmpStaging, "bundle.yaml"), serializeLegacyBundleManifest(manifest), "utf-8");
       }
 

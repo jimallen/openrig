@@ -1,13 +1,13 @@
-import type { HostEnvironment } from "./host-environment.js";
+import type { HostEnvironment } from "../host-environment.js";
 import fs from "node:fs";
 import nodePath from "node:path";
 import { unpack } from "./bundle-archive.js";
 // TODO: AS-T12 — migrate to pod-aware bundle types
 import { parseLegacyBundleManifest as parseBundleManifest, validateLegacyBundleManifest as validateBundleManifest, normalizeLegacyBundleManifest as normalizeBundleManifest, type LegacyBundleManifest as BundleManifest } from "./bundle-types.js";
-import { resolvePackage } from "./package-resolve-helper.js";
-import { isPathInsideRoot } from "./cwd-resolution.js";
-import type { ResolvedPackage, FsOps } from "./package-resolver.js";
-import { getDefaultOpenRigPath } from "../openrig-compat.js";
+import { resolvePackage } from "../package-resolve-helper.js";
+import { isPathInsideRoot } from "../cwd-resolution.js";
+import type { ResolvedPackage, FsOps } from "../package-resolver.js";
+import { getDefaultOpenRigPath } from "../../openrig-compat.js";
 
 /** Result of resolving a bundle for bootstrap consumption */
 export interface BundleResolvedSource {

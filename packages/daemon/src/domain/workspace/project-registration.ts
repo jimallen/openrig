@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import nodePath from "node:path";
 import { Document, isMap, isScalar, isSeq, parse as parseYaml, parseDocument, type YAMLMap, type YAMLSeq } from "yaml";
-import { projectManifestId } from "../bundle-carried-project.js";
+import { projectManifestId } from "../bundle/bundle-carried-project.js";
 
 /**
  * Registers a bundle's project in the workspace catalog and records which rig

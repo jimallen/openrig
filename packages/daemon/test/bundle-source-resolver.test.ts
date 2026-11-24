@@ -3,11 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 // TODO: AS-T12 — migrate to pod-aware bundle assembler
-import { LegacyBundleAssembler as BundleAssembler, type AssemblerFsOps } from "../src/domain/bundle-assembler.js";
-import { computeIntegrity, writeIntegrity, type IntegrityFsOps } from "../src/domain/bundle-integrity.js";
-import { pack } from "../src/domain/bundle-archive.js";
+import { LegacyBundleAssembler as BundleAssembler, type AssemblerFsOps } from "../src/domain/bundle/bundle-assembler.js";
+import { computeIntegrity, writeIntegrity, type IntegrityFsOps } from "../src/domain/bundle/bundle-integrity.js";
+import { pack } from "../src/domain/bundle/bundle-archive.js";
 // TODO: AS-T12 — migrate to pod-aware bundle source resolver
-import { LegacyBundleSourceResolver as BundleSourceResolver } from "../src/domain/bundle-source-resolver.js";
+import { LegacyBundleSourceResolver as BundleSourceResolver } from "../src/domain/bundle/bundle-source-resolver.js";
 import type { FsOps } from "../src/domain/package-resolver.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
@@ -215,7 +215,7 @@ describe("BundleSourceResolver", () => {
     fs.writeFileSync(path.join(rawDir, "packages/pkg/skills/deep/SKILL.md"), "# Skill");
     // bundle.yaml references rig.yaml but we don't create it
     // TODO: AS-T12 — migrate to pod-aware bundle types
-    const { serializeLegacyBundleManifest: serializeBundleManifest } = await import("../src/domain/bundle-types.js");
+    const { serializeLegacyBundleManifest: serializeBundleManifest } = await import("../src/domain/bundle/bundle-types.js");
     const manifest = {
       schemaVersion: 1, name: "no-spec", version: "0.1.0",
       createdAt: "2026-01-01T00:00:00Z", rigSpec: "rig.yaml",
@@ -306,8 +306,8 @@ describe("BundleSourceResolver", () => {
 describe("PodBundleSourceResolver", () => {
   it("resolves schemaVersion 2 archive via resolve(): unpack, parse, validate, specPath", async () => {
     const { createHash } = await import("node:crypto");
-    const { PodBundleSourceResolver } = await import("../src/domain/bundle-source-resolver.js");
-    const { serializePodBundleManifest } = await import("../src/domain/bundle-types.js");
+    const { PodBundleSourceResolver } = await import("../src/domain/bundle/bundle-source-resolver.js");
+    const { serializePodBundleManifest } = await import("../src/domain/bundle/bundle-types.js");
     const { RigSpecCodec } = await import("../src/domain/rigspec-codec.js");
 
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "podbundle-resolver-test-"));

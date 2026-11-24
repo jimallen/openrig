@@ -1,14 +1,14 @@
 import { posix as path } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { packageDigest, type PackageDigest } from "./bundle-identity.js";
-import { parseAgentSpec, normalizeAgentSpec } from "./agent-manifest.js";
-import { parsePolicySpec, validatePolicySpec } from "./permission-policy/policy-spec.js";
-import { resolveConcreteHint } from "./runtime-adapter.js";
-import type { AgentSpec } from "./agent-manifest.js";
-import type { StartupBlock } from "./startup-block.js";
+import { parseAgentSpec, normalizeAgentSpec } from "../agent-manifest.js";
+import { parsePolicySpec, validatePolicySpec } from "../permission-policy/policy-spec.js";
+import { resolveConcreteHint } from "../runtime-adapter.js";
+import type { AgentSpec } from "../agent-manifest.js";
+import type { StartupBlock } from "../startup-block.js";
 import { normalizePreconditionsBlock } from "./bundle-types.js";
-import { qualifyLogicalId } from "./logical-id.js";
-import { pluginTypeExcludes } from "./runtime.js";
+import { qualifyLogicalId } from "../logical-id.js";
+import { pluginTypeExcludes } from "../runtime.js";
 
 type ObjectValue = Record<string, unknown>;
 type SourceRef = { path: string; field?: string };

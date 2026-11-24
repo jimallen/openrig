@@ -14,7 +14,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { checkRunningNameGuard, makeRunningSessionCounter, lifecycleHeldOf, goneGenerationRefusal } from "../src/domain/running-name-guard.js";
-import { bundleInstallContext } from "../src/domain/bundle-install-context.js";
+import { bundleInstallContext } from "../src/domain/bundle/bundle-install-context.js";
 import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { RigRepository } from "../src/domain/rig-repository.js";

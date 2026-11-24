@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { collectUnsafeArchiveEntries, unsafeArchiveEntryReason } from "../src/domain/bundle-archive.js";
+import { collectUnsafeArchiveEntries, unsafeArchiveEntryReason } from "../src/domain/bundle/bundle-archive.js";
 
 describe("archive entries that are not files", () => {
   it.each(["FIFO", "CharacterDevice", "BlockDevice"])("%s is refused", (type) => {

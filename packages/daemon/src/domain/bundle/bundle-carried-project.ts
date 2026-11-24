@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import nodePath from "node:path";
 import { parse as parseYaml } from "yaml";
-import { assertShippableSubstance } from "./agent-resolver.js";
-import { collectVendoredTree, readContainedVendoredFile, type VendoredTreeDeps, VendoredTreeBudget, VENDORED_PROJECT_TREE_MAX_BYTES } from "./vendored-file-guard.js";
+import { assertShippableSubstance } from "../agent-resolver.js";
+import { collectVendoredTree, readContainedVendoredFile, type VendoredTreeDeps, VendoredTreeBudget, VENDORED_PROJECT_TREE_MAX_BYTES } from "../vendored-file-guard.js";
 import type { BundleProjectReference } from "./bundle-types.js";
 
 /** The folder a carried project occupies inside a bundle. */

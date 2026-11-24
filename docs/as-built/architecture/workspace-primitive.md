@@ -350,7 +350,7 @@ id comes from its `project.yaml` or defaults to `workspace`), the project's
 > (`workspace.projects_root`, `workspace.catalog_path`);
 > `domain/workspace/project-registration.ts:6–29` (rules), `:36–37`
 > (projects root), `:181` (`registerBundleProject`), called from
-> `domain/bundle-content-routing.ts:184`; `domain/workspace/project-read.ts:44–60`
+> `domain/bundle/bundle-content-routing.ts:184`; `domain/workspace/project-read.ts:44–60`
 > (`projectEntry`), `:61–69` (`listProjects`), `:70–81` (`selectedProject`),
 > `:83–84` (409); `routes/scopes.ts:34`, mounted `server.ts:820`.
 

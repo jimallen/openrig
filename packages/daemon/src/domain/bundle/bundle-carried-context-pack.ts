@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import nodePath from "node:path";
-import { parseManifest } from "./context-packs/manifest-parser.js";
-import { isSafePackRef } from "./context-packs/ref-safety.js";
-import { readContainedVendoredFileWithMode, type VendoredReadDeps, VendoredFileRefused, VendoredTreeBudget, VENDORED_CONTEXT_PACK_MAX_BYTES } from "./vendored-file-guard.js";
-import { assertShippableSubstance } from "./agent-resolver.js";
+import { parseManifest } from "../context-packs/manifest-parser.js";
+import { isSafePackRef } from "../context-packs/ref-safety.js";
+import { readContainedVendoredFileWithMode, type VendoredReadDeps, VendoredFileRefused, VendoredTreeBudget, VENDORED_CONTEXT_PACK_MAX_BYTES } from "../vendored-file-guard.js";
+import { assertShippableSubstance } from "../agent-resolver.js";
 
 /**
  * Vendor one context pack, named by its directory, into a bundle being built.

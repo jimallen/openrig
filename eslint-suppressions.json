@@ -4511,22 +4511,22 @@
       "count": 1
     }
   },
-  "packages/daemon/src/domain/bundle-behaviour.ts": {
+  "packages/daemon/src/domain/bundle/bundle-behaviour.ts": {
     "@typescript-eslint/restrict-template-expressions": {
       "count": 9
     }
   },
-  "packages/daemon/src/domain/bundle-content-routing.ts": {
+  "packages/daemon/src/domain/bundle/bundle-content-routing.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
     }
   },
-  "packages/daemon/src/domain/bundle-source-resolver.ts": {
+  "packages/daemon/src/domain/bundle/bundle-source-resolver.ts": {
     "preserve-caught-error": {
       "count": 2
     }
   },
-  "packages/daemon/src/domain/bundle-types.ts": {
+  "packages/daemon/src/domain/bundle/bundle-types.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 6
     },

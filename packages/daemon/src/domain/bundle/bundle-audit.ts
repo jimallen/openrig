@@ -17,7 +17,7 @@
  */
 
 import nodePath from "node:path";
-import type { RigId } from "./rig-id.js";
+import type { RigId } from "../rig-id.js";
 
 /** A single bundle install audit row. */
 export interface BundleAuditRecord {

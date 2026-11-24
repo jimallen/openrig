@@ -10,7 +10,7 @@ import {
   type BundleProvenance,
   type BundleCompatibility,
   type BundlePluginReference,
-} from "../src/domain/bundle-types.js";
+} from "../src/domain/bundle/bundle-types.js";
 
 const VALID_RAW = {
   schema_version: 1,

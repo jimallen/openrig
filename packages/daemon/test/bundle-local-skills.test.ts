@@ -8,7 +8,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createTestApp } from "./helpers/test-app.js";
-import { PodBundleSourceResolver, materializePodBundle } from "../src/domain/bundle-source-resolver.js";
+import { PodBundleSourceResolver, materializePodBundle } from "../src/domain/bundle/bundle-source-resolver.js";
 import { resolveAgentRef } from "../src/domain/agent-resolver.js";
 import { resolveNodeConfig } from "../src/domain/profile-resolver.js";
 import { discoverSkillsForRuntime, discoverSkillsWithProvenance } from "../src/domain/skill-discovery.js";

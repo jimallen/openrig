@@ -41,7 +41,7 @@
  */
 
 import nodePath from "node:path";
-import { assertShippableSubstance } from "./agent-resolver.js";
+import { assertShippableSubstance } from "../agent-resolver.js";
 
 /** Filesystem injection point — real impl wraps node:fs. Tests substitute in-memory. */
 export interface ContextPacksRouterFsOps {

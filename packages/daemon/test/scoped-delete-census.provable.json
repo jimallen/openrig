@@ -6,7 +6,7 @@
     "cli/src/restore-packet/packet-writer.ts": 1,
     "daemon/src/adapters/replace-file.ts": 1,
     "daemon/src/domain/bootstrap-orchestrator.ts": 1,
-    "daemon/src/domain/bundle-content-routing.ts": 1,
+    "daemon/src/domain/bundle/bundle-content-routing.ts": 1,
     "daemon/src/routes/bundles.ts": 4
   },
   "test": {

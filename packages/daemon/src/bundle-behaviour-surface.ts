@@ -1,1 +1,1 @@
-export type { BundleBehaviour, BehaviourIdentity } from "./domain/bundle-behaviour.js";
+export type { BundleBehaviour, BehaviourIdentity } from "./domain/bundle/bundle-behaviour.js";

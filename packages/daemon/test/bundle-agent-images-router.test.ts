@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { routeAgentImages, type AgentImagesRouterFsOps, type RouteAgentImagesInput } from "../src/domain/bundle-agent-images-router.js";
+import { routeAgentImages, type AgentImagesRouterFsOps, type RouteAgentImagesInput } from "../src/domain/bundle/bundle-agent-images-router.js";
 
 // Item 6 / slice-05 Checkpoint 7.3g step 2: bundle-agent-images-router
 // pure-function tests. PRD line 197: declared paths are agent-image

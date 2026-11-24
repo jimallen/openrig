@@ -3,9 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 // TODO: AS-T12 — migrate to pod-aware bundle assembler
-import { LegacyBundleAssembler as BundleAssembler, type AssemblerFsOps } from "../src/domain/bundle-assembler.js";
+import { LegacyBundleAssembler as BundleAssembler, type AssemblerFsOps } from "../src/domain/bundle/bundle-assembler.js";
 // TODO: AS-T12 — migrate to pod-aware bundle types
-import { parseLegacyBundleManifest as parseBundleManifest, validateLegacyBundleManifest as validateBundleManifest, normalizeLegacyBundleManifest as normalizeBundleManifest, type BundleProvenance, type BundleCompatibility } from "../src/domain/bundle-types.js";
+import { parseLegacyBundleManifest as parseBundleManifest, validateLegacyBundleManifest as validateBundleManifest, normalizeLegacyBundleManifest as normalizeBundleManifest, type BundleProvenance, type BundleCompatibility } from "../src/domain/bundle/bundle-types.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 const VALID_SPEC = `

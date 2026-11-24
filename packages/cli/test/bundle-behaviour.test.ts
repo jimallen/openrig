@@ -4,8 +4,8 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import Ajv2020 from "ajv/dist/2020.js";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
-import { describeBundleBehaviour } from "../../daemon/src/domain/bundle-behaviour.js";
-import { configurationId } from "../../daemon/src/domain/bundle-identity.js";
+import { describeBundleBehaviour } from "../../daemon/src/domain/bundle/bundle-behaviour.js";
+import { configurationId } from "../../daemon/src/domain/bundle/bundle-identity.js";
 
 const view = {
   schema: "openrig.bundle-behaviour/v1" as const,

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { RigSpecSchema as PodRigSpecSchema } from "../src/domain/rigspec-schema.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { rigPreflight } from "../src/domain/rigspec-preflight.js";
-import { describeBundleBehaviour } from "../src/domain/bundle-behaviour.js";
+import { describeBundleBehaviour } from "../src/domain/bundle/bundle-behaviour.js";
 import { normalizeMcpServers } from "../src/domain/codex-mcp-servers.js";
 import type { AgentResolverFsOps } from "../src/domain/agent-resolver.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";

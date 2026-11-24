@@ -1,4 +1,4 @@
-// workspaces-pocg.8 F2: the spec-vs-live export rule in the domain (domain/bundle-export-conformance.ts), driven through an in-memory
+// workspaces-pocg.8 F2: the spec-vs-live export rule in the domain (domain/bundle/bundle-export-conformance.ts), driven through an in-memory
 // fake of its one outbound port, with no HTTP and no database; and the SQLite adapter of that port against a real database.
 // The route-level behaviour (the 409 text, the stamp) stays pinned by bundle-create-drift-refusal.test.ts and bundle-export-drift-warning.test.ts.
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -12,7 +12,7 @@ import { SqliteLiveRigTopology } from "../src/adapters/sqlite-live-rig-topology.
 import { RigRepository } from "../src/domain/rig-repository.js";
 import {
   assessSpecLiveDrift, decideBundleExport, specDivergesFromLive, type LiveRigTopology,
-} from "../src/domain/bundle-export-conformance.js";
+} from "../src/domain/bundle/bundle-export-conformance.js";
 import type { ConformanceResult } from "../src/domain/spec-live-conformance.js";
 
 const POD_SPEC = { name: "r", pods: [{ id: "orch", members: [{ id: "lead" }] }, { id: "dev", members: [{ id: "driver" }] }] };
@@ -157,7 +157,7 @@ describe("the export rule is not in the route (workspaces-pocg.8 F2)", () => {
 
   it("the population is the daemon's whole source (positive control for every row below)", () => {
     expect(SOURCES.length).toBeGreaterThan(500);
-    expect(textOf(join("domain", "bundle-export-conformance.ts")).length).toBeGreaterThan(0);
+    expect(textOf(join("domain", "bundle", "bundle-export-conformance.ts")).length).toBeGreaterThan(0);
     expect(textOf(join("routes", "bundles.ts")).length).toBeGreaterThan(0);
   });
   // The rule is placement, not uniqueness: the nodes statement may live in an adapter (the live-rig topology's, and the seat directory's,
@@ -176,7 +176,7 @@ describe("the export rule is not in the route (workspaces-pocg.8 F2)", () => {
     expect(route).toMatch(/decideBundleExport\(/);
   });
   it("the domain module imports only the comparators: no adapter, no database, no route", () => {
-    const imports = [...textOf(join("domain", "bundle-export-conformance.ts")).matchAll(/from "([^"]+)"/g)].map((match) => match[1]);
-    expect(imports).toEqual(["./spec-live-conformance.js"]);
+    const imports = [...textOf(join("domain", "bundle", "bundle-export-conformance.ts")).matchAll(/from "([^"]+)"/g)].map((match) => match[1]);
+    expect(imports).toEqual(["../spec-live-conformance.js"]);
   });
 });

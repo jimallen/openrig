@@ -25,7 +25,7 @@ import type { RestoreOrchestrator } from "./domain/restore-orchestrator.js";
 import type { RigSpecExporter } from "./domain/rigspec-exporter.js";
 import type { RigSpecPreflight } from "./domain/rigspec-preflight.js";
 import type { RigInstantiator, PodRigInstantiator } from "./domain/rigspec-instantiator.js";
-import type { PodBundleSourceResolver } from "./domain/bundle-source-resolver.js";
+import type { PodBundleSourceResolver } from "./domain/bundle/bundle-source-resolver.js";
 import type { PackageRepository } from "./domain/package-repository.js";
 import type { InstallRepository } from "./domain/install-repository.js";
 import type { InstallEngine } from "./domain/install-engine.js";

@@ -1,17 +1,17 @@
 import fs from "node:fs";
-import type { HostEnvironment } from "./host-environment.js";
+import type { HostEnvironment } from "../host-environment.js";
 import nodePath from "node:path";
 import { unpack } from "./bundle-archive.js";
 import { parsePodBundleManifest } from "./bundle-types.js";
-import { getDefaultOpenRigPath } from "../openrig-compat.js";
+import { getDefaultOpenRigPath } from "../../openrig-compat.js";
 import { routeSkills, type SkillsRouterFsOps, type RouteSkillsResult } from "./bundle-skills-router.js";
 import { routePlugins, type PluginsRouterFsOps, type RoutePluginsResult, type PluginRoutingInput } from "./bundle-plugins-router.js";
 import { routeWorkflowSpecs, type WorkflowSpecsRouterFsOps, type RouteWorkflowSpecsResult } from "./bundle-workflow-specs-router.js";
 import { routeContextPacks, type ContextPacksRouterFsOps, type RouteContextPacksResult } from "./bundle-context-packs-router.js";
 import { routeAgentImages, type AgentImagesRouterFsOps, type RouteAgentImagesResult } from "./bundle-agent-images-router.js";
-import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
+import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/settings-store.js";
 import { parse as parseYaml } from "yaml";
-import { registerBundleProject, type ProjectRegistrationResult } from "./workspace/project-registration.js";
+import { registerBundleProject, type ProjectRegistrationResult } from "../workspace/project-registration.js";
 
 /**
  * Routes the primitives a .rigbundle declares (skills, plugins, workflow

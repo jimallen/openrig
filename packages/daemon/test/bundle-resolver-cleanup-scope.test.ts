@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { LegacyBundleSourceResolver, PodBundleSourceResolver } from "../src/domain/bundle-source-resolver.js";
+import { LegacyBundleSourceResolver, PodBundleSourceResolver } from "../src/domain/bundle/bundle-source-resolver.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const mine: string[] = [];

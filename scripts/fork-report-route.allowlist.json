@@ -825,12 +825,12 @@
   "reason": "A source comment citing a design note by its folder name (product/from-openrig.dev/), not a link or a recipient."
  },
  {
-  "file": "packages/daemon/src/domain/bundle-skills-router.ts",
+  "file": "packages/daemon/src/domain/bundle/bundle-skills-router.ts",
   "sentence": "// validation upstream).",
   "reason": "Uses 'upstream' in its general sense (an earlier stage of a pipeline, a git tracking branch, or a vendored skill's source project), not the OpenRig project; nothing is sent anywhere."
  },
  {
-  "file": "packages/daemon/src/domain/bundle-workflow-specs-router.ts",
+  "file": "packages/daemon/src/domain/bundle/bundle-workflow-specs-router.ts",
   "sentence": "// validation upstream).",
   "reason": "Uses 'upstream' in its general sense (an earlier stage of a pipeline, a git tracking branch, or a vendored skill's source project), not the OpenRig project; nothing is sent anywhere."
  },

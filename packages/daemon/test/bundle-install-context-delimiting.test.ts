@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { bundleInstallContext } from "../src/domain/bundle-install-context.js";
+import { bundleInstallContext } from "../src/domain/bundle/bundle-install-context.js";
 import { shellArgv } from "./helpers/shell-argv.js";
 
 const OFFERED = { name: "x", version: null, source: "/b.rigbundle" };

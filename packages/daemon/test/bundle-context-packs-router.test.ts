@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { routeContextPacks, type ContextPacksRouterFsOps, type RouteContextPacksInput } from "../src/domain/bundle-context-packs-router.js";
+import { routeContextPacks, type ContextPacksRouterFsOps, type RouteContextPacksInput } from "../src/domain/bundle/bundle-context-packs-router.js";
 
 // Item 6 / slice-05 Checkpoint 7.3f step 2: bundle-context-packs-router
 // pure-function tests. Mirrors plugins router (dir-based) with the

@@ -20,16 +20,16 @@ import type { FsOps, ResolvedPackage } from "./package-resolver.js";
 import { resolvePackage, type ResolveResult } from "./package-resolve-helper.js";
 import type { BootstrapStatus } from "./bootstrap-types.js";
 // TODO: AS-T12 — migrate to pod-aware bundle source resolver
-import type { LegacyBundleSourceResolver as BundleSourceResolver, BundleResolvedSource } from "./bundle-source-resolver.js";
-import { materializePodBundle, type PodBundleSourceResolver } from "./bundle-source-resolver.js";
-import { unpack } from "./bundle-archive.js";
-import { parsePodBundleManifest } from "./bundle-types.js";
+import type { LegacyBundleSourceResolver as BundleSourceResolver, BundleResolvedSource } from "./bundle/bundle-source-resolver.js";
+import { materializePodBundle, type PodBundleSourceResolver } from "./bundle/bundle-source-resolver.js";
+import { unpack } from "./bundle/bundle-archive.js";
+import { parsePodBundleManifest } from "./bundle/bundle-types.js";
 import type { HostEnvironment } from "./host-environment.js";
 import fs from "node:fs";
 import { getOpenRigInstallCwdError, resolveLaunchCwd } from "./cwd-resolution.js";
 import type { ShellExec } from "./shell-exec.js";
-import { routeBundleContents, routingFailureWarnings, thrownMessage, type BundleContentRouting } from "./bundle-content-routing.js";
-import { bundleInstallContext, bundleInstallContextLines, isExistingBundleTarget, type BundleInstallContext } from "./bundle-install-context.js";
+import { routeBundleContents, routingFailureWarnings, thrownMessage, type BundleContentRouting } from "./bundle/bundle-content-routing.js";
+import { bundleInstallContext, bundleInstallContextLines, isExistingBundleTarget, type BundleInstallContext } from "./bundle/bundle-install-context.js";
 import { confirmStoppedGenerations } from "./running-name-guard.js";
 
 /** Bootstrap mode */

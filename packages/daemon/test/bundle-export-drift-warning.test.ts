@@ -16,7 +16,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { assessSpecLiveDrift } from "../src/domain/bundle-export-conformance.js";
+import { assessSpecLiveDrift } from "../src/domain/bundle/bundle-export-conformance.js";
 import { bundleExportWarning } from "../src/domain/spec-live-conformance.js";
 import { SqliteLiveRigTopology } from "../src/adapters/sqlite-live-rig-topology.js";
 

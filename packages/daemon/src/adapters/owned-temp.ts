@@ -6,7 +6,7 @@
 //
 // Accepted residual (CoS ruling, 2026-11-19): between the identity check (lstat) and the remover's use of the path, a process of the
 // same user could swap the directory. That process could delete the target directly anyway, so the window adds no reach; it is out
-// of scope. The same holds for the bundle resolvers' cleanup (domain/bundle-source-resolver.ts).
+// of scope. The same holds for the bundle resolvers' cleanup (domain/bundle/bundle-source-resolver.ts).
 import fs from "node:fs";
 import nodePath from "node:path";
 

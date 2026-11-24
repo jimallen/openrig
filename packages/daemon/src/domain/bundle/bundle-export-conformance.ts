@@ -10,7 +10,7 @@
 import {
   compareSpecToLive, topologyFromLegacyRigSpec, topologyFromLiveLogicalIds, topologyFromLiveNodeIds, topologyFromRigSpec,
   type ConformanceResult,
-} from "./spec-live-conformance.js";
+} from "../spec-live-conformance.js";
 
 /** Outbound port: the topology the daemon has on record for a rig, by name. */
 export interface LiveRigTopology {

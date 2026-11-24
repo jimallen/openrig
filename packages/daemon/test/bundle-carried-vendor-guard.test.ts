@@ -20,8 +20,8 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createTestApp } from "./helpers/test-app.js";
-import { vendorContextPackDir } from "../src/domain/bundle-carried-context-pack.js";
-import { vendorProjectDir } from "../src/domain/bundle-carried-project.js";
+import { vendorContextPackDir } from "../src/domain/bundle/bundle-carried-context-pack.js";
+import { vendorProjectDir } from "../src/domain/bundle/bundle-carried-project.js";
 import {
   VENDORED_CONTEXT_PACK_MAX_BYTES, VENDORED_FILE_MAX_BYTES, VENDORED_PROJECT_TREE_MAX_BYTES, VENDORED_TREE_MAX_ENTRIES, VendoredFileRefused,
 } from "../src/domain/vendored-file-guard.js";

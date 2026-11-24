@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import nodePath from "node:path";
 import realFs from "node:fs";
 import os from "node:os";
-import { routeSkills, type SkillsRouterFsOps, type RouteSkillsInput } from "../src/domain/bundle-skills-router.js";
+import { routeSkills, type SkillsRouterFsOps, type RouteSkillsInput } from "../src/domain/bundle/bundle-skills-router.js";
 
 // Item 6 / slice-05 Checkpoint 7.2: bundle-skills-router pure-function tests.
 

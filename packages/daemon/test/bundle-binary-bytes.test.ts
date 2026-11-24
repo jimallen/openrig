@@ -8,8 +8,8 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createTestApp } from "./helpers/test-app.js";
-import { unpack } from "../src/domain/bundle-archive.js";
-import { materializePodBundle } from "../src/domain/bundle-source-resolver.js";
+import { unpack } from "../src/domain/bundle/bundle-archive.js";
+import { materializePodBundle } from "../src/domain/bundle/bundle-source-resolver.js";
 
 // A pod bundle copies agent packages and declared rig files verbatim. Every byte must survive
 // create -> archive -> install, whether or not the file is UTF-8 text.

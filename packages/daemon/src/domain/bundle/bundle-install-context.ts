@@ -1,12 +1,12 @@
 import type Database from "better-sqlite3";
-import { RigRepository } from "./rig-repository.js";
-import { makeRunningSessionCounter, setOff, type LifecycleHeld } from "./running-name-guard.js";
-import { shellWord } from "./active-occupant.js";
+import { RigRepository } from "../rig-repository.js";
+import { makeRunningSessionCounter, setOff, type LifecycleHeld } from "../running-name-guard.js";
+import { shellWord } from "../active-occupant.js";
 import fs from "node:fs";
 import path from "node:path";
 import { parsePodBundleManifest } from "./bundle-types.js";
-import { rigAdviceHandle } from "./rig-ref.js";
-import type { RigId } from "./rig-id.js";
+import { rigAdviceHandle } from "../rig-ref.js";
+import type { RigId } from "../rig-id.js";
 
 export interface BundleInstallContext {
   offered: { name: string; version: string | null; source: string };

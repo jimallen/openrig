@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeBundleBehaviour } from "../src/domain/bundle-behaviour.js";
+import { describeBundleBehaviour } from "../src/domain/bundle/bundle-behaviour.js";
 
 const manifest = { schema_version: 2, rig_spec: "rig.yaml", integrity: { files: { "rig.yaml": "a".repeat(64) } } };
 const generator = { openrigVersion: "0.6.6", commit: "1234567" };

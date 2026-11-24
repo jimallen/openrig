@@ -4,7 +4,7 @@ import {
   BundleAuditReader,
   type BundleAuditFsOps,
   type BundleAuditRecord,
-} from "../src/domain/bundle-audit.js";
+} from "../src/domain/bundle/bundle-audit.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // Item 4 / slice-05 Checkpoint 5.1: bundle-audit unit tests.

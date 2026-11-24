@@ -115,7 +115,7 @@ attachment (`:2007`), then the floor, set on the binding as `launchPosture`
 (`:2159`). `NativePermissionStore.apply()`
 (`native-permission-store.ts:238`) then overlays a seat's explicit
 `rig seat set-permissions` choice, or the kernel operational or team default
-described below. `bundle-behaviour.ts` is the read-only
+described below. `domain/bundle/bundle-behaviour.ts` is the read-only
 preview of the same mapping for an unopened bundle (see
 `packaging-bootstrap-bundles.md`).
 

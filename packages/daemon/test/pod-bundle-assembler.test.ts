@@ -3,7 +3,7 @@ import nodePath from "node:path";
 import * as nodeFs from "node:fs";
 import { tmpdir } from "node:os";
 import { PodBundleAssembler, type PodAssemblerFsOps } from "../src/domain/pod-bundle-assembler.js";
-import { validatePodBundleManifest, parsePodBundleManifest, serializePodBundleManifest, type PodBundleManifest } from "../src/domain/bundle-types.js";
+import { validatePodBundleManifest, parsePodBundleManifest, serializePodBundleManifest, type PodBundleManifest } from "../src/domain/bundle/bundle-types.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import type { RigSpec } from "../src/domain/types.js";
 
@@ -1483,7 +1483,7 @@ describe("PodBundleSourceResolver", () => {
     const fs = await import("node:fs");
     const os = await import("node:os");
     const path = await import("node:path");
-    const { PodBundleSourceResolver } = await import("../src/domain/bundle-source-resolver.js");
+    const { PodBundleSourceResolver } = await import("../src/domain/bundle/bundle-source-resolver.js");
 
     // Create a temp "bundle" directory (simulating post-unpack state)
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "podbundle-test-"));

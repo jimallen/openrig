@@ -138,7 +138,7 @@ import { PackageRepository } from "../../src/domain/package-repository.js";
 import { InstallRepository } from "../../src/domain/install-repository.js";
 import { InstallEngine } from "../../src/domain/install-engine.js";
 import { InstallVerifier } from "../../src/domain/install-verifier.js";
-import { PodBundleSourceResolver } from "../../src/domain/bundle-source-resolver.js";
+import { PodBundleSourceResolver } from "../../src/domain/bundle/bundle-source-resolver.js";
 import { AgentActivityStore } from "../../src/domain/agent-activity-store.js";
 import { SeatAttentionReconciler } from "../../src/domain/seat-attention-reconciler.js";
 import { createApp, createAppWithWebSocket } from "../../src/server.js";

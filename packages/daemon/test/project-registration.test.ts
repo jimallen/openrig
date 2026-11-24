@@ -7,7 +7,7 @@ import path from "node:path";
 import os from "node:os";
 import { parse as parseYaml } from "yaml";
 import { registerBundleProject } from "../src/domain/workspace/project-registration.js";
-import { vendorProjectDir } from "../src/domain/bundle-carried-project.js";
+import { vendorProjectDir } from "../src/domain/bundle/bundle-carried-project.js";
 import { VendoredFileRefused } from "../src/domain/vendored-file-guard.js";
 import { readProjectCatalog } from "../src/domain/workspace/project-catalog.js";
 

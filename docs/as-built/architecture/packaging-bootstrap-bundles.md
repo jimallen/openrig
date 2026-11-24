@@ -57,7 +57,7 @@ from live state.
 | Source shape | Builder and output |
 |---|---|
 | Pod-aware rig spec | `packages/daemon/src/domain/pod-bundle-assembler.ts`: `PodBundleAssembler.assemble()` produces schema-version-2 metadata, vendors resolved agent trees, and rewrites agent references to local paths. |
-| Legacy rig spec | `packages/daemon/src/domain/bundle-assembler.ts`: `LegacyBundleAssembler` (imported as `BundleAssembler` by the route) collects the referenced legacy packages and produces the legacy manifest shape. |
+| Legacy rig spec | `packages/daemon/src/domain/bundle/bundle-assembler.ts`: `LegacyBundleAssembler` (imported as `BundleAssembler` by the route) collects the referenced legacy packages and produces the legacy manifest shape. |
 
 The pod builder collects culture, docs and startup material, preserves file bytes, and skips
 vendoring the terminal sentinel as an agent. A copied file keeps its source mode with owner
@@ -68,7 +68,7 @@ Inspect the builder's collection helpers when changing these distinctions.
 Both route branches can consume a source-root `bundle.yaml` to carry declared skills,
 plugins, workflow specs, context packs, agent images and preconditions into staging before
 computing integrity. Manifest types, validation and serialization are in
-`packages/daemon/src/domain/bundle-types.ts`. Provenance and compatibility are metadata;
+`packages/daemon/src/domain/bundle/bundle-types.ts`. Provenance and compatibility are metadata;
 provenance is not an author signature.
 
 Preconditions are carried as data. Commands containing shell operators produce a warning,
@@ -79,11 +79,11 @@ Two more inputs are accepted only for a pod-aware spec; the legacy branch refuse
 a 400:
 
 - `--context-pack <dir>` (`vendorContextPackDir()` in
-  `packages/daemon/src/domain/bundle-carried-context-pack.ts`) carries a pack's
+  `packages/daemon/src/domain/bundle/bundle-carried-context-pack.ts`) carries a pack's
   `manifest.yaml` and its declared files to `context-packs/<manifest name>/`. The pack may
   sit outside the rig folder.
 - `--project-dir <dir>` (`vendorProjectDir()` in
-  `packages/daemon/src/domain/bundle-carried-project.ts`) carries a folder with a
+  `packages/daemon/src/domain/bundle/bundle-carried-project.ts`) carries a folder with a
   `project.yaml` to `project/`.
 
 Both go through the same guarded reader as the author skill and plugin trees
@@ -94,7 +94,7 @@ a pipe, device or socket, a link that leaves the folder and a directory-link cyc
 refused with a 400; the staged bytes are the bytes that were read.
 
 Create also refuses content it must not ship. `computeIntegrity()` in
-`packages/daemon/src/domain/bundle-integrity.ts` throws on sensitive paths (`.env` files,
+`packages/daemon/src/domain/bundle/bundle-integrity.ts` throws on sensitive paths (`.env` files,
 `*.pem`, `*.key`, `*.p12`, `credentials.*`, `tokens.*`, `.git/` and `node_modules/`).
 `assertShippableSubstance()` in `packages/daemon/src/domain/agent-resolver.ts` runs on
 vendored content and on the final staging tree, and refuses text containing
@@ -110,7 +110,7 @@ profiles, so the author's folder is never changed. With a GitHub folder link, `r
 `rig bundle create`, `inspect` and `install` take the same two options and stage a copy of the
 whole checkout (`importGitHubBundle()` in `packages/cli/src/lib/bundle-source.ts`).
 
-`packages/daemon/src/domain/bundle-identity.ts` defines the two identity values:
+`packages/daemon/src/domain/bundle/bundle-identity.ts` defines the two identity values:
 
 - `configurationId()`: every member's `pod.member=runtime`, sorted and joined with `,`.
   Create computes it from the normalized spec and returns a 400 if the client sent a
@@ -124,8 +124,8 @@ hash and assembler version.
 
 ### Archive checks
 
-`packages/daemon/src/domain/bundle-archive.ts` owns `pack()` and `unpack()`;
-`packages/daemon/src/domain/bundle-integrity.ts` owns the per-file integrity map.
+`packages/daemon/src/domain/bundle/bundle-archive.ts` owns `pack()` and `unpack()`;
+`packages/daemon/src/domain/bundle/bundle-integrity.ts` owns the per-file integrity map.
 
 Packing requires a `.rigbundle` output path, sorts entries, uses portable tar metadata, a
 fixed tar timestamp and gzip level 9, and writes a sibling SHA-256 file. Unpacking checks that
@@ -141,8 +141,8 @@ same unsafe-entry pre-scan (`collectUnsafeArchiveEntries()`) and extraction filt
 not an inspected archive.
 
 Inspect also returns a behaviour view, `describeBundleBehaviour()` in
-`packages/daemon/src/domain/bundle-behaviour.ts` (schema `openrig.bundle-behaviour/v1`). It
-reads the extracted archive only, through `bundle-behaviour-inspect.ts` (regular UTF-8 files,
+`packages/daemon/src/domain/bundle/bundle-behaviour.ts` (schema `openrig.bundle-behaviour/v1`). It
+reads the extracted archive only, through `domain/bundle/bundle-behaviour-inspect.ts` (regular UTF-8 files,
 at most 1 MiB each and 8 MiB in total, opened without following links). It lists the team,
 each seat's permission posture, the files seats are told to read, what else runs, where
 content is written, literal outside addresses, needs, and what can't be known before launch.
@@ -177,7 +177,7 @@ paths only. This is narrower than the single-rig `up` surface.
 
 Bootstrap distinguishes pod-aware and legacy specs, and inspects a bundle manifest to choose
 `PodBundleSourceResolver` or `LegacyBundleSourceResolver` from
-`packages/daemon/src/domain/bundle-source-resolver.ts`. Thus the router's
+`packages/daemon/src/domain/bundle/bundle-source-resolver.ts`. Thus the router's
 `rig_bundle` kind does not imply a legacy manifest.
 
 For pod-aware specs, plan mode validates and runs preflight probes; apply delegates to
@@ -199,7 +199,7 @@ of the extraction directory. It checks destination conflicts before copying, pre
 identical files, and refuses differing files or incompatible destination types.
 
 When an unarchived or running team already has the bundle's rig name (`bundleInstallContext()`
-in `packages/daemon/src/domain/bundle-install-context.ts`), pod-bundle apply refuses before
+in `packages/daemon/src/domain/bundle/bundle-install-context.ts`), pod-bundle apply refuses before
 writing if any of them is running. If the target is that team's own install folder (its
 `bundle.yaml` names the offered schema-2 bundle, or `my-bundle` or `github-bundle`, the default
 names before 0.6.7, and it is the folder recorded in `rigs.install_root` when any of those teams
@@ -249,13 +249,13 @@ it, or cancel. The compatibility override `skipVersionCheck` and name-conflict o
 are explicit request fields; neither skips the metadata pass, which always validates the
 manifest.
 
-`packages/daemon/src/domain/bundle-conflict-detector.ts` implements the rig-name check.
+`packages/daemon/src/domain/bundle/bundle-conflict-detector.ts` implements the rig-name check.
 It is not a complete agent, port or filesystem collision audit; a missing rig name supplies
 no name comparison. Target-file conflicts are handled separately by materialization.
 Skipping these prechecks does not skip archive validation in bootstrap.
 
 Declared content is routed by `routeBundleContents()` in
-`packages/daemon/src/domain/bundle-content-routing.ts`, which unpacks the bundle once and
+`packages/daemon/src/domain/bundle/bundle-content-routing.ts`, which unpacks the bundle once and
 routes each kind independently. When it runs depends on the bundle schema:
 
 - **Pod-aware (schema 2):** bootstrap runs it as `PodRigInstantiator`'s prelaunch hook, after
@@ -280,7 +280,7 @@ failure.
 
 The per-kind implementations are the `bundle-skills-router.ts`, `bundle-plugins-router.ts`,
 `bundle-workflow-specs-router.ts`, `bundle-context-packs-router.ts` and
-`bundle-agent-images-router.ts` files under `packages/daemon/src/domain/`. Routing is best
+`bundle-agent-images-router.ts` files under `packages/daemon/src/domain/bundle/`. Routing is best
 effort in both cases: the hook always lets the launch continue, and a failure never rolls back
 or fails the install. Failures appear in the result's `routingFailures` and `warnings`, in a
 `route_bundle_contents` stage for the hook, and in the install audit record.

@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { vendorContextPackDir } from "../src/domain/bundle-carried-context-pack.js";
+import { vendorContextPackDir } from "../src/domain/bundle/bundle-carried-context-pack.js";
 
 const MANIFEST = `name: demo-world
 version: 0.1.0

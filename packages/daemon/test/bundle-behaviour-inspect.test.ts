@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { inspectBundleBehaviour } from "../src/domain/bundle-behaviour-inspect.js";
+import { inspectBundleBehaviour } from "../src/domain/bundle/bundle-behaviour-inspect.js";
 
 const owned: string[] = [];
 afterEach(() => { for (const dir of owned.splice(0)) fs.rmSync(dir, { recursive: true, force: true }); });

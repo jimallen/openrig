@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { detectBundleConflicts, type DetectConflictsInput } from "../src/domain/bundle-conflict-detector.js";
+import { detectBundleConflicts, type DetectConflictsInput } from "../src/domain/bundle/bundle-conflict-detector.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 // Item 3 / slice-05 Checkpoint 4.1: bundle-conflict-detector pure-function tests.

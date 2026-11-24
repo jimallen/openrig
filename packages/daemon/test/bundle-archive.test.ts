@@ -4,10 +4,10 @@ import path from "node:path";
 import os from "node:os";
 import { createHash } from "node:crypto";
 import * as tar from "tar";
-import { pack, unpack, verifyArchiveDigest, unsafeArchiveEntryReason, collectUnsafeArchiveEntries } from "../src/domain/bundle-archive.js";
+import { pack, unpack, verifyArchiveDigest, unsafeArchiveEntryReason, collectUnsafeArchiveEntries } from "../src/domain/bundle/bundle-archive.js";
 // TODO: AS-T12 — migrate to pod-aware bundle types
-import { serializeLegacyBundleManifest as serializeBundleManifest, type LegacyBundleManifest as BundleManifest } from "../src/domain/bundle-types.js";
-import { computeIntegrity, writeIntegrity, type IntegrityFsOps } from "../src/domain/bundle-integrity.js";
+import { serializeLegacyBundleManifest as serializeBundleManifest, type LegacyBundleManifest as BundleManifest } from "../src/domain/bundle/bundle-types.js";
+import { computeIntegrity, writeIntegrity, type IntegrityFsOps } from "../src/domain/bundle/bundle-integrity.js";
 
 function sha256(content: string): string {
   return createHash("sha256").update(content).digest("hex");
@@ -251,9 +251,9 @@ describe("Bundle archive", () => {
     fs.writeFileSync(path.join(extractDir, "rig.yaml"), "tampered!");
 
     // Re-verification would fail (but unpack already verified — this tests the verify function)
-    const { verifyIntegrity: vi2 } = await import("../src/domain/bundle-integrity.js");
+    const { verifyIntegrity: vi2 } = await import("../src/domain/bundle/bundle-integrity.js");
     // TODO: AS-T12 — migrate to pod-aware bundle types
-    const { parseLegacyBundleManifest: parseBundleManifest, normalizeLegacyBundleManifest: normalizeBundleManifest } = await import("../src/domain/bundle-types.js");
+    const { parseLegacyBundleManifest: parseBundleManifest, normalizeLegacyBundleManifest: normalizeBundleManifest } = await import("../src/domain/bundle/bundle-types.js");
     const manifestYaml = fs.readFileSync(path.join(extractDir, "bundle.yaml"), "utf-8");
     const manifest = normalizeBundleManifest(parseBundleManifest(manifestYaml));
     const result = vi2(extractDir, manifest, realIntegrityFsOps());

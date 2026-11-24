@@ -1,5 +1,5 @@
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
-import { RigId, rigId as mintRigId } from "./rig-id.js";
+import { RigId, rigId as mintRigId } from "../rig-id.js";
 
 // -- Shared types --
 

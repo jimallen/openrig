@@ -12,8 +12,8 @@
 import { productionVendoredReadDeps } from "../../src/adapters/node-guarded-file-reader.js";
 import fs from "node:fs";
 import path from "node:path";
-import { vendorContextPackDir } from "../../src/domain/bundle-carried-context-pack.js";
-import { vendorProjectDir } from "../../src/domain/bundle-carried-project.js";
+import { vendorContextPackDir } from "../../src/domain/bundle/bundle-carried-context-pack.js";
+import { vendorProjectDir } from "../../src/domain/bundle/bundle-carried-project.js";
 import { VendoredFileRefused } from "../../src/domain/vendored-file-guard.js";
 
 const [mode, dir, staging, fifo] = process.argv.slice(2) as [string, string, string, string | undefined];

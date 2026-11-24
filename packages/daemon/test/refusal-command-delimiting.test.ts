@@ -1,6 +1,6 @@
 // OF-287 nits: resolution line delimiting, third surface: the running-rig name collision a bundle install is refused with.
 import { describe, it, expect } from "vitest";
-import { detectBundleConflicts } from "../src/domain/bundle-conflict-detector.js";
+import { detectBundleConflicts } from "../src/domain/bundle/bundle-conflict-detector.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 
 const conflictFor = (name: string) => detectBundleConflicts({ bundleRigName: name, runningRigs: [{ rigId: "r-1", name }] } as never).conflicts[0]!;

@@ -4,7 +4,7 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
-import { configurationId, packageDigest } from "../src/domain/bundle-identity.js";
+import { configurationId, packageDigest } from "../src/domain/bundle/bundle-identity.js";
 
 const vectors = JSON.parse(fs.readFileSync(nodePath.resolve(nodePath.dirname(fileURLToPath(import.meta.url)),
   "../../../docs/reference/schemas/fixtures/identity-vectors.json"), "utf-8")) as {

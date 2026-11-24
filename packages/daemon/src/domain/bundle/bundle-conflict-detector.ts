@@ -17,9 +17,9 @@
  * "extends, does NOT replace".
  */
 
-import { setOff } from "./running-name-guard.js";
-import { shellWord } from "./active-occupant.js";
-import type { RigId } from "./rig-id.js";
+import { setOff } from "../running-name-guard.js";
+import { shellWord } from "../active-occupant.js";
+import type { RigId } from "../rig-id.js";
 
 /** A rig-name collision: bundle declares a rig name that a currently-running rig already uses. */
 

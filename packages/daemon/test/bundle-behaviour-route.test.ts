@@ -5,12 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { stringify } from "yaml";
-import { pack } from "../src/domain/bundle-archive.js";
+import { pack } from "../src/domain/bundle/bundle-archive.js";
 import { bundleRoutes } from "../src/routes/bundles.js";
 
 const readerFailure = vi.hoisted(() => ({ active: false }));
-vi.mock("../src/domain/bundle-behaviour-inspect.js", async importOriginal => {
-  const actual = await importOriginal<typeof import("../src/domain/bundle-behaviour-inspect.js")>();
+vi.mock("../src/domain/bundle/bundle-behaviour-inspect.js", async importOriginal => {
+  const actual = await importOriginal<typeof import("../src/domain/bundle/bundle-behaviour-inspect.js")>();
   return { ...actual, inspectBundleBehaviour: (...args: Parameters<typeof actual.inspectBundleBehaviour>) => {
     if (readerFailure.active) throw new Error("injected description failure");
     return actual.inspectBundleBehaviour(...args);

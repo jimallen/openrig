@@ -7,7 +7,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { dbRigLookup, rigAdviceHandle, rigAdviceHandleIn, seatRefRigs } from "../src/domain/rig-ref.js";
 import { liveSeatGateInputs } from "../src/domain/restore-seat-gates.js";
-import { bundleInstallContext } from "../src/domain/bundle-install-context.js";
+import { bundleInstallContext } from "../src/domain/bundle/bundle-install-context.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 

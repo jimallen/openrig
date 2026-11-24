@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { stringify } from "yaml";
 import { bundleRoutes } from "../src/routes/bundles.js";
-import { describeBundleBehaviour } from "../src/domain/bundle-behaviour.js";
-import { normalizePreconditionsBlock } from "../src/domain/bundle-types.js";
+import { describeBundleBehaviour } from "../src/domain/bundle/bundle-behaviour.js";
+import { normalizePreconditionsBlock } from "../src/domain/bundle/bundle-types.js";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });

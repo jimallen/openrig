@@ -7,7 +7,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createTestApp } from "./helpers/test-app.js";
-import { packageDigest } from "../src/domain/bundle-identity.js";
+import { packageDigest } from "../src/domain/bundle/bundle-identity.js";
 
 vi.mock("../src/build-info.js", async original => ({
   ...await original<object>(),

@@ -126,15 +126,15 @@ import { ExternalInstallPlanner } from "./domain/external-install-planner.js";
 import { ExternalInstallExecutor } from "./domain/external-install-executor.js";
 import { PackageInstallService } from "./domain/package-install-service.js";
 import { BootstrapOrchestrator } from "./domain/bootstrap-orchestrator.js";
-import { routeBundleContents } from "./domain/bundle-content-routing.js";
+import { routeBundleContents } from "./domain/bundle/bundle-content-routing.js";
 import { SqliteDiscoveryRepository } from "./adapters/sqlite-discovery-repository.js";
 import { SessionReconciler } from "./domain/session-reconciler.js";
 import { RigLifecycleService } from "./domain/rig-lifecycle-service.js";
 import { buildSimulatorLifecycle } from "./domain/simulator-lifecycle.js";
 import { RigExpansionService } from "./domain/rig-expansion-service.js";
 // TODO: AS-T12 — migrate to pod-aware bundle source resolver
-import { LegacyBundleSourceResolver as BundleSourceResolver } from "./domain/bundle-source-resolver.js";
-import { PodBundleSourceResolver } from "./domain/bundle-source-resolver.js";
+import { LegacyBundleSourceResolver as BundleSourceResolver } from "./domain/bundle/bundle-source-resolver.js";
+import { PodBundleSourceResolver } from "./domain/bundle/bundle-source-resolver.js";
 import { PsProjectionService } from "./domain/ps-projection.js";
 import { SeatActivityService } from "./domain/seat-activity-service.js";
 import { readClaudeSelfReportEvidence } from "./adapters/claude-code-adapter.js";

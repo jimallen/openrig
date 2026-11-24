@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import nodePath from "node:path";
 import realFs from "node:fs";
 import os from "node:os";
-import { routeWorkflowSpecs, type WorkflowSpecsRouterFsOps, type RouteWorkflowSpecsInput } from "../src/domain/bundle-workflow-specs-router.js";
+import { routeWorkflowSpecs, type WorkflowSpecsRouterFsOps, type RouteWorkflowSpecsInput } from "../src/domain/bundle/bundle-workflow-specs-router.js";
 
 // Item 6 / slice-05 Checkpoint 7.3e step 2: bundle-workflow-specs-router
 // pure-function tests. Mirrors the bundle-skills-router test pattern with
