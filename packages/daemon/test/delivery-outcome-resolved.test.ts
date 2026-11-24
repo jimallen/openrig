@@ -18,6 +18,7 @@ import { humanNotificationIntentSchema } from "../src/db/migrations/081_human_no
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import type { HumanFragment } from "../src/domain/gateway/human-registry.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -31,11 +32,11 @@ describe("delivery outcome: a resolved notice on a closed row opens no delivery 
     db = createDb();
     migrate(db, [coreSchema, bindingsSessionsSchema, externalCliAttachmentSchema, eventsSchema, queueItemsSchema,
       queueTransitionsSchema, outboxEntriesSchema, queueTransitionsArchiveSchema, ownerNotificationLevelsSchema, humanNotificationIntentSchema]);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { transport: { send: async () => ({ ok: true, verified: true }) },
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { transport: { send: async () => ({ ok: true, verified: true }) },
       loadHumanRegistry: () => ({ ok: true as const, entities: [FOUNDER] }) });
     repo.attachOutbox(new OutboxHandler(db));
   });
-  const age = () => db.prepare("UPDATE queue_transitions SET ts = datetime('now', '-1 hour')").run();
+  const age = () => db.prepare("UPDATE queue_transitions SET ts = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 hour')").run();
   const latestKey = (id: string) => `${id}:${repo.transitionLog.latestOwnerNotificationForQitem(mintQitemId(id))!.transitionId}`;
   async function askHuman() {
     const item = await repo.create({ sourceSession: "lead@rig", destinationSession: "human-founder@external", body: "decide?",

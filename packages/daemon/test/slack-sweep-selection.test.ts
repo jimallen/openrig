@@ -7,6 +7,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { makeQueuePorts, seedBacklogAsHistory } from "../src/domain/gateway/slack/queue-access.js";
 import { SlackOutboundDriver } from "../src/domain/gateway/slack/outbound-driver.js";
 import { buildOutboundMessage } from "../src/domain/gateway/slack/message.js";
@@ -27,7 +28,7 @@ describe("Slack sweep selection", () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "slack-selection-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { loadHumanRegistry: () => registry });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
     serial = 0;
   });
   afterEach(() => { vi.restoreAllMocks(); db.close(); rmSync(home, { recursive: true, force: true }); });
@@ -40,7 +41,7 @@ describe("Slack sweep selection", () => {
   }
   function notify(id: string, level = "ALERT", kind = "human-required", archive = false) {
     const r = db.prepare(`INSERT INTO queue_transitions(qitem_id,ts,state,actor_session,owner_notification_level,owner_notification_kind)
-      VALUES (?, '2026-01-01T00:00:00Z', 'pending', 'human-owner@kernel', ?, ?)`).run(id, level, kind);
+      VALUES (?, '2026-01-01T00:00:00.000Z', 'pending', 'human-owner@kernel', ?, ?)`).run(id, level, kind);
     const transitionId = Number(r.lastInsertRowid);
     if (archive) {
       db.prepare(`INSERT INTO queue_transitions_archive(transition_id,qitem_id,ts,state,actor_session,owner_notification_level,owner_notification_kind,archived_at)
@@ -99,7 +100,7 @@ describe("Slack sweep selection", () => {
     for (const table of ["queue_transitions", "queue_transitions_archive"]) {
       db.exec(`ALTER TABLE ${table} DROP COLUMN owner_notification_level; ALTER TABLE ${table} DROP COLUMN owner_notification_kind`);
     }
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { loadHumanRegistry: () => registry });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
     expect(await ports().listHumanAlerts({})).toEqual([]);
   });
 

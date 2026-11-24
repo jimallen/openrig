@@ -28,6 +28,7 @@ import type { PolicyJob } from "../src/domain/policies/types.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { QueueRepository, isBlockerLive } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
@@ -514,7 +515,7 @@ describe("parked-owner-consumer — R2 integration hard checks (OPR.0.5.6.24)", 
   beforeEach(() => {
     db = new Database(":memory:");
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true } as never);
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true } as never);
   });
   afterEach(() => db.close());
 
@@ -530,7 +531,7 @@ describe("parked-owner-consumer — R2 integration hard checks (OPR.0.5.6.24)", 
   function realRows(): ParkedOwnerConsumerDeps["rows"] {
     return {
       // As startup.ts maps it.
-      listTransitions: (q) => repo.listTransitions(q).map((t) => ({ ts: t.ts, transitionNote: t.transitionNote ?? null, actorSession: t.actorSession, state: t.state, transitionId: t.transitionId })),
+      listTransitions: (q) => repo.listTransitions(q).map((t) => ({ ts: t.tsText, transitionNote: t.transitionNote ?? null, actorSession: t.actorSession, state: t.state, transitionId: t.transitionId })),
       appendNote: (q, note) => {
         const row = repo.getById(q);
         if (!row || !isBlockerLive(row.state)) return { ok: false };

@@ -8,6 +8,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { makeParkedOwnerConsumerPolicy, makeRigAnchor, PARKED_OWNER_POLICY_NAME, REFUSED_PREFIX } from "../src/domain/policies/parked-owner-consumer.js";
 import type { PolicyJob } from "../src/domain/policies/types.js";
 import type { WatchdogHistoryEntry } from "../src/domain/watchdog-history-log.js";
@@ -52,7 +53,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
   beforeEach(() => {
     state = "blocked"; episodeRows = []; acceptedAtSink.length = 0;
     db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     home = mkdtempSync(join(tmpdir(), "prompt-alert-"));
   });
   afterEach(() => { for (const w of wires.splice(0)) w.stop(); db.close(); rmSync(home, { recursive: true, force: true }); });
@@ -98,7 +99,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
       }] }),
       history: { listForJob: () => history, countForJob: () => history.length },
       rows: {
-        listTransitions: id => repo.listTransitions(id),
+        listTransitions: id => repo.listTransitions(id).map((t) => ({ ...t, ts: t.tsText })),
         appendNote: (id, note) => { repo.update({ qitemId: id, actorSession: "watchdog@system", transitionNote: note }); return { ok: true }; },
         recordNudgeResult: (id, result) => repo.recordNudgeAttempt(id, result),
         listOpenIds: () => episodeRows,

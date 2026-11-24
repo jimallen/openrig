@@ -6,7 +6,7 @@ import { WorkflowInstanceStore } from "./workflow-instance-store.js";
 import type { WorkflowInstances } from "./workflow-instances.js";
 import { createProofPolicyRead, readMissionReadiness, readProjectReadiness } from "./proof/judgments.js";
 import { lifecycleObligations, requiredLifecycleSteps } from "./lifecycle-obligations.js";
-import { QueueWakeRepository } from "./queue-wake-repository.js";
+import type { QueueWakes } from "./queue-wake-repository.js";
 // S27 (OPR.0.5.6.27) — the execution view: one JSON document answering the six
 // execution questions (who-where, sequencing, care-dial, done-ness-by-rung, park
 // honesty, parallelism health), EVERY field derived at read time.
@@ -58,6 +58,8 @@ export interface ExecutionViewDeps {
   /** The daemon's settings (the pickup stall threshold); DEFAULT_SETTINGS when absent (workspaces-6ul). */
   settings?: SettingsReader;
   db: Database.Database;
+  /** The Queue aggregate's park-wake port (pocg.9.10 Q1): a lifecycle packet's wake status is read through it, not from a raw table. */
+  queueWakes: QueueWakes;
   /** The workflow spec cache the graph reconciliation reads a bound instance's stored spec through (wired in startup.ts). */
   specCache: WorkflowSpecCache;
   /** The missions root (workspace.slices_root). Null => fs-derived sections floor
@@ -328,7 +330,7 @@ function lifecycleProjectAction(input: {
  * lifecycle_binding_json carries identity/provenance only. Older databases
  * have no migration-079 columns and therefore return an honest empty list.
  */
-function readLifecycleExecutions(db: Database.Database, specCache: WorkflowSpecCache, workflowInstances: WorkflowInstances, mission: string, project?: string): Array<Record<string, unknown>> {
+function readLifecycleExecutions(db: Database.Database, wakes: QueueWakes, specCache: WorkflowSpecCache, workflowInstances: WorkflowInstances, mission: string, project?: string): Array<Record<string, unknown>> {
   if (!hasColumn(db, "workflow_instances", "lifecycle_binding_json")) return [];
   const rows = db.prepare(
     `SELECT wi.*, ws.spec_json
@@ -340,7 +342,6 @@ function readLifecycleExecutions(db: Database.Database, specCache: WorkflowSpecC
   ).all() as Array<Record<string, unknown>>;
   const hasBindings = hasTable(db, "workflow_frontier_bindings");
   const hasFailures = hasTable(db, "workflow_failure_occurrences");
-  const wakes = new QueueWakeRepository(db);
   const output: Array<Record<string, unknown>> = [];
   for (const row of rows) {
     const binding = parseJsonRecord(row["lifecycle_binding_json"]);
@@ -848,7 +849,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   const targetRef = arrangement?.state === "valid" && arrangement.integrationRef
     ? arrangement.integrationRef
     : "main";
-  const lifecycleExecutions = mission === INDETERMINATE ? [] : readLifecycleExecutions(deps.db, deps.specCache, deps.workflowInstances, mission, opts?.project);
+  const lifecycleExecutions = mission === INDETERMINATE ? [] : readLifecycleExecutions(deps.db, deps.queueWakes, deps.specCache, deps.workflowInstances, mission, opts?.project);
   const arrangementSlice = (id: string, dir?: string): ArrangementSlice | null => {
     if (arrangement?.state !== "valid") return null;
     return arrangement.byId.get(id) ?? (dir ? arrangement.byDir.get(dir) : undefined) ?? null;

@@ -95,6 +95,7 @@ import { claudeAuthStatusReader } from "./domain/provider/claude-auth-status-rea
 import { ClaudeUsageWindows } from "./domain/provider/claude-usage-windows.js";
 import { SqliteUsageSamples } from "./adapters/sqlite-usage-samples.js";
 import { SqliteWorkflowSpecs } from "./adapters/sqlite-workflow-specs.js";
+import { sqliteQueuePorts } from "./adapters/sqlite-queue-ports.js";
 import { WorkflowSpecCache } from "./domain/workflow-spec-cache.js";
 import { SqlitePiUsage } from "./adapters/sqlite-pi-usage.js";
 import { SqlitePdaUsage } from "./adapters/sqlite-pda-usage.js";
@@ -541,7 +542,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const workflowInstancesStore = new SqliteWorkflowInstances(db);
   const workflowStepTrailsStore = new SqliteWorkflowStepTrails(db);
   const daemonSettings = openSettingsStore();
-  const queueRepoInstance = new QueueRepository(db, eventBus, {
+  // pocg.9.10 Q1: the Queue aggregate's persistence ports, one pair over the daemon's connection.
+  const queuePorts = sqliteQueuePorts(db);
+  const queueRepoInstance = new QueueRepository(db, eventBus, queuePorts, {
     settings: daemonSettings,
     validateRig: topologyValidateRig,
     destinationAdvisory: topologyDestinationAdvisory,
@@ -2326,6 +2329,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       settings: daemonSettings,
       repository: workspaceRepository,
       db,
+      queueWakes: queuePorts.wakes,
       specCache: workflowRuntime?.specCache ?? new WorkflowSpecCache(workflowSpecs),
       workflowInstances: workflowInstancesStore,
       slicesRoot: () => slicesRoot || null,
@@ -2742,7 +2746,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
             listTransitions: (qitemId: QitemId) =>
               queueRepoInstance
                 .listTransitions(qitemId)
-                .map((t) => ({ ts: t.ts, transitionNote: t.transitionNote ?? null, actorSession: t.actorSession, state: t.state, transitionId: t.transitionId })),
+                .map((t) => ({ ts: t.tsText, transitionNote: t.transitionNote ?? null, actorSession: t.actorSession, state: t.state, transitionId: t.transitionId })),
             appendNote: (qitemId: QitemId, note: string) => {
               const row = queueRepoInstance.getById(qitemId);
               if (!row || !isBlockerLive(row.state)) return { ok: false };

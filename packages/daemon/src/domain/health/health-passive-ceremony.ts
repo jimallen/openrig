@@ -147,7 +147,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
         if (segment.length < p.thresholds.ceremonyTransitions) continue;
         const segmentFirst = segment[0]!;
         const resumed = cuts.some((cut) => cut < segmentFirst.transitionId);
-        const episodeStartedAt = resumed ? segmentFirst.ts : first.ts;
+        const episodeStartedAt = resumed ? segmentFirst.tsText : first.ts;
         const episodeKey = resumed ? `${lineageId}:${segmentFirst.transitionId}` : lineageId;
         const measuredEnd = boundaries.find((b) => b.transitionId === segment.at(-1)!.transitionId)?.endedAt ?? now;
         const scopeKey = healthHash({ scope, workspace });
@@ -174,7 +174,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
         if (receipt?.evidenceChanged) missingFacts.push("assessment evidence changed or became unavailable");
         const assessment = receipt ? { result: receipt.result, actor: receipt.actor, at: receipt.at, transitionId: receipt.transitionId, identityProvenance: receipt.identityProvenance } : undefined;
         const ceremony: PassiveCeremony = { origin: "passive", stage: "needs-diagnosis", lineageId, basis, transitionIds, context, workflowReceipts, ...(assessment ? { assessment } : {}), missingFacts };
-        const latest = [...segment.map((t) => t.ts), ...workflowReceipts.map((r) => r.at)].sort().at(-1)!;
+        const latest = [...segment.map((t) => t.tsText), ...workflowReceipts.map((r) => r.at)].sort().at(-1)!;
         observations.push({ kind: "coordination-lineage", scope, episodeKey, episodeStartedAt,
           lastObservedAt: latest, lineageId, coordinationTransitions: segment.length,
           productStateChanges: null, boundedAuthority: false, reviewReturns: 0, candidateChanges: 0, newRiskClasses: 0, ceremony,
@@ -214,7 +214,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
       try {
         const r = JSON.parse(t.transitionNote ?? "null") as { kind?: string; action?: string; disposition?: { progress?: CeremonyProgressAssessment }; progressEvidence?: Array<{ path: string; sha256?: string }> } | null;
         if (r?.kind === "health-diagnosis" && r.action === "disposition" && r.disposition?.progress) {
-          return { evidenceChanged: !r.progressEvidence?.length || r.progressEvidence.some((e) => readHealthArtifact(workspace, e.path).sha256 !== e.sha256), result: r.disposition.progress, actor: t.actorSession, at: t.ts, transitionId: t.transitionId, identityProvenance: t.identityProvenance };
+          return { evidenceChanged: !r.progressEvidence?.length || r.progressEvidence.some((e) => readHealthArtifact(workspace, e.path).sha256 !== e.sha256), result: r.disposition.progress, actor: t.actorSession, at: t.tsText, transitionId: t.transitionId, identityProvenance: t.identityProvenance };
         }
       } catch { /* Ordinary queue prose is not an assessment. */ }
     }

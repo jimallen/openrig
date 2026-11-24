@@ -7,7 +7,8 @@ import type { EventBus } from "./event-bus.js";
 import { loadHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "./gateway/human-registry.js";
 import { resolveExternal } from "./gateway/external-admission.js";
 import type { PersistedEvent } from "./types.js";
-import { QueueTransitionLog, type OwnerNotificationLevel, type QueueTransition, type RecentQueueTransitionScope } from "./queue-transition-log.js";
+import type { OwnerNotificationLevel, QueueTransition, QueueTransitions, RecentQueueTransitionScope } from "./queue-transition-log.js";
+import { assertQueuePortsShare, type QueuePorts } from "./queue-ports.js";
 import { WAKE_INTENT_PREFIX, labelForTmuxSend, type OutboxCustody, type OutboxOutcomeLabel, type SeatMessageClass } from "./outbox-handler.js";
 import { derivePickup, type PickupReceipt } from "./queue-pickup.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
@@ -30,8 +31,8 @@ import {
 } from "./hot-potato-enforcer.js";
 import { isHumanSeatSession, validateHumanPark, validateHumanRoute } from "./human-route-enforcer.js";
 import {
-  QueueWakeRepository,
   USAGE_LIMIT_BLOCKER_TAG,
+  type QueueWakes,
   type ParkWakeStatus,
 } from "./queue-wake-repository.js";
 import { WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
@@ -764,7 +765,7 @@ export function isWakeTimeoutSignal(s: string | undefined): boolean {
 
 export class QueueRepository {
   readonly db: Database.Database;
-  readonly transitionLog: QueueTransitionLog;
+  readonly transitionLog: QueueTransitions;
   private readonly eventBus: EventBus;
   /** The typed finding for a destination that names no seat of a locally known rig (domain/seat-destination.ts); the words an operator reads are the route's. */
   readonly destinationAdvisory: (sessionRef: string) => UnmatchedDestinationSeat | null;
@@ -792,7 +793,7 @@ export class QueueRepository {
   private pumpedNudgesReaderOf: ((db: Database.Database) => Pick<OutboxCustody, "pumpedNudgesFor">) | undefined;
   private pumpRowReader: Pick<OutboxCustody, "pumpedNudgesFor"> | undefined;
   private resolveOccupantGeneration?: (sessionName: string) => string | null;
-  private readonly wakeRepo: QueueWakeRepository;
+  private readonly wakeRepo: QueueWakes;
   private watchdogJobsRepo: WatchdogJobsRepository | undefined;
   /** PL-007 Workspace Primitive — true when migration 038 has applied the
    *  queue_items.target_repo column. Older test fixtures that bypass the
@@ -821,6 +822,8 @@ export class QueueRepository {
   constructor(
     db: Database.Database,
     eventBus: EventBus,
+    /** The Queue aggregate's persistence ports (transitions, park wakes); each must run on `db` (pocg.9.10 Q1). */
+    queuePorts: QueuePorts,
     opts?: {
       validateRig?: (sessionRef: string) => boolean;
       destinationAdvisory?: (sessionRef: string) => UnmatchedDestinationSeat | null;
@@ -857,8 +860,9 @@ export class QueueRepository {
   ) {
     this.db = db;
     this.eventBus = eventBus;
-    this.transitionLog = new QueueTransitionLog(db);
-    this.wakeRepo = new QueueWakeRepository(db);
+    assertQueuePortsShare(queuePorts, db);
+    this.transitionLog = queuePorts.transitions;
+    this.wakeRepo = queuePorts.wakes;
     this.validateRig = opts?.validateRig ?? (() => true);
     this.destinationAdvisory = opts?.destinationAdvisory ?? (() => null);
     this.transport = opts?.transport;
@@ -3248,7 +3252,7 @@ export class QueueRepository {
     return this.transitionLog.currentParkContinuation(qitemId);
   }
 
-  listTransitions(qitemId: QitemId): Array<ReturnType<QueueTransitionLog["listForQitem"]>[number] & { wake?: ReturnType<QueueWakeRepository["getForTransition"]> }> {
+  listTransitions(qitemId: QitemId): Array<ReturnType<QueueTransitions["listForQitem"]>[number] & { wake?: ReturnType<QueueWakes["getForTransition"]> }> {
     return this.transitionLog.listForQitem(qitemId).map((transition) => {
       const wake = this.wakeRepo.getForTransition(transition.transitionId);
       return wake ? { ...transition, wake } : transition;
@@ -3258,7 +3262,7 @@ export class QueueRepository {
   /** Read-only scope-aware RECENT projection. Normalization and its hard cap
    * live with the append-only transition log; the repository owns the public
    * queue-domain door. */
-  listRecentTransitions(scope: RecentQueueTransitionScope | string, limit = 20): ReturnType<QueueTransitionLog["listRecent"]> {
+  listRecentTransitions(scope: RecentQueueTransitionScope | string, limit = 20): ReturnType<QueueTransitions["listRecent"]> {
     return this.transitionLog.listRecent(typeof scope === "string" ? { kind: "rig", rig: scope } : scope, limit);
   }
 
@@ -3923,7 +3927,7 @@ export class QueueRepository {
         ? resolveRegisteredHumanAddress(item.blockedOn, registry.entities)
         : resolveRegisteredHumanAddress(item.destinationSession, registry.entities);
     return humanAddress
-      ? { notificationKey: `${item.qitemId}:${transition.transitionId}`, startedAt: transition.ts }
+      ? { notificationKey: `${item.qitemId}:${transition.transitionId}`, startedAt: transition.tsText }
       : "inactive";
   }
 

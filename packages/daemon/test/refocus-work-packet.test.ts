@@ -9,7 +9,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
 import { queueTransitionsQitemIdOrderSchema } from "../src/db/migrations/098_queue_transitions_qitem_id_order.js";
-import { QueueTransitionLog } from "../src/domain/queue-transition-log.js";
+import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 // OPR.0.7.0.12 — refocus knows the seat's work. The candidates sit beside the strict
@@ -163,7 +163,7 @@ describe("currentParkContinuation — the held row's recorded plan, bounded", ()
   function log(states: Array<[string, string]>) {
     const db = createDb();
     migrate(db, [queueTransitionsSchema, queueTransitionsQitemIdOrderSchema]);
-    const transitions = new QueueTransitionLog(db);
+    const transitions = new SqliteQueueTransitions(db);
     for (const [state, transitionNote] of states) transitions.append({ qitemId: "q-1", state, transitionNote, actorSession: "seat@rig" } as never);
     return transitions;
   }

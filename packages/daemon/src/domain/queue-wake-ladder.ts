@@ -1076,7 +1076,7 @@ async function advancePromptRefusals(
     if (!primary) continue;
     // The shared no-route change is prospective, never a revival of old ladders.
     if (readLadder(deps.db, qitem_id).exhausted) continue;
-    for (const episode of openPromptRefusals(deps.queueRepo.listTransitions(qitem_id))) {
+    for (const episode of openPromptRefusals(deps.queueRepo.listTransitions(qitem_id).map((t) => ({ ...t, ts: t.tsText })))) {
       if (!episode.key.startsWith(`${primary.destinationSession}|`)) continue;
       // A closed disposition for this exact episode is final, even while the
       // original work remains open. Only a new refusal key can start again.
@@ -1137,7 +1137,7 @@ async function advancePromptRefusals(
     const state = promptState(dest);
     if (state === "clear") {
       for (const row of group.rows.values()) {
-        for (const { key } of openPromptRefusals(deps.queueRepo.listTransitions(row.qitemId))) {
+        for (const { key } of openPromptRefusals(deps.queueRepo.listTransitions(row.qitemId).map((t) => ({ ...t, ts: t.tsText })))) {
           appendMarker(deps.queueRepo, row, `${CLOSE_PREFIX} ${key} (interactive prompt cleared)`);
         }
       }

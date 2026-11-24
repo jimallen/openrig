@@ -8,6 +8,7 @@ import { HealthDiagnosisService } from "../src/domain/health/health-diagnosis.js
 import { HealthProjectionService, type HealthDetectorObservation } from "../src/domain/health/health-detectors.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -32,12 +33,12 @@ function setup() {
   // Receipt tests need migration 076; the shared "full" fixture intentionally omits it.
   migrate(db, ALL_MIGRATIONS);
   cleanup.push(() => db.close());
-  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { loadHumanRegistry: () => ({ ok: true, entities: [
+  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => ({ ok: true, entities: [
     { entityId: "operator", class: "human", displayName: "Fixture operator", address: "operator@external", connectorBindings: [{ kind: "slack", connectorRef: "fixture", secretsRef: "fixture", role: "primary" }], prefs: { deliveryClass: "A" } },
   ] }) });
   let now = "2026-09-05T21:00:00.000Z";
   const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }));
-  const evidence = [adaptQueueTransitionEvidence({ transitionId: 1, qitemId: mintQitemId("lineage"), ts: now, state: "in-progress", actorSession: "owner@rig", identityProvenance: "transport:v1" }, 0)];
+  const evidence = [adaptQueueTransitionEvidence({ transitionId: 1, qitemId: mintQitemId("lineage"), tsText: now, state: "in-progress", actorSession: "owner@rig", identityProvenance: "transport:v1" }, 0)];
   const observation = {
     kind: "coordination-lineage" as const, scope: { type: "rig" as const, rigId: mintRigId("rig") },
     episodeStartedAt: now, lastObservedAt: now, lineageId: mintQitemId("lineage"),

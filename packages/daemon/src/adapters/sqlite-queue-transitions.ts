@@ -1,0 +1,298 @@
+import type Database from "better-sqlite3";
+import type { ClosureReason } from "../domain/hot-potato-enforcer.js";
+import { archiveWhereClause } from "../domain/rig-repository.js";
+import type { QitemId } from "../domain/qitem-id.js";
+import { instantOf } from "../domain/time-values.js";
+import {
+  CONTINUATION_MARKER,
+  OWNER_NOTIFICATION_LEVELS,
+  projectRecentTransitions,
+  storedTransitionInstant,
+  type OwnerNotificationLevel,
+  type LastQueueTransition,
+  type QueueTransition,
+  type QueueTransitionInput,
+  type QueueTransitions,
+  type RecentQueueTransition,
+  type RecentQueueTransitionFact,
+  type RecentQueueTransitionScope,
+} from "../domain/queue-transition-log.js";
+
+interface QueueTransitionRow {
+  transition_id: number;
+  qitem_id: QitemId;
+  ts: string;
+  state: string;
+  transition_note: string | null;
+  actor_session: string;
+  closure_reason: string | null;
+  closure_target: string | null;
+  identity_provenance?: string | null;
+  owner_notification_kind?: string | null;
+  owner_notification_level?: string | null;
+}
+
+interface RecentQueueTransitionRow {
+  transition_id: number;
+  qitem_id: QitemId;
+  ts: string;
+  state: string;
+  actor_session: string;
+  closure_reason: string | null;
+  closure_target: string | null;
+  tags: string | null;
+  summary: string | null;
+  previous_state: string | null;
+  destination_session: string;
+  source_session: string;
+}
+
+/** SQLite adapter for the queue's append-only transition log (queue_transitions and its archive). SQL moved verbatim from QueueTransitionLog. */
+export class SqliteQueueTransitions implements QueueTransitions {
+  private readonly db: Database.Database;
+  /** P21 §4: detected once — a curated-migration test DB (or a pre-067 daemon) may lack the
+   *  era-stamp column, so the writer degrades (omits it) instead of throwing. */
+  private readonly hasIdentityProvenanceColumn: boolean;
+  private readonly hasOwnerNotificationColumns: boolean;
+  /** The live log table exists (a curated-migration test DB may lack it, as execution-view's hasTable guard assumed). */
+  private readonly hasLiveTable: boolean;
+  private readonly historySource: string;
+
+  constructor(db: Database.Database) {
+    this.db = db;
+    this.hasIdentityProvenanceColumn = (
+      this.db.prepare("PRAGMA table_info(queue_transitions)").all() as Array<{ name: string }>
+    ).some((c) => c.name === "identity_provenance");
+    const columns = new Set(
+      (this.db.prepare("PRAGMA table_info(queue_transitions)").all() as Array<{ name: string }>).map((c) => c.name),
+    );
+    this.hasOwnerNotificationColumns = columns.has("owner_notification_kind") && columns.has("owner_notification_level");
+    this.hasLiveTable = columns.size > 0;
+    // One explicit projection for all history readers, including old nullable schemas.
+    // SELECT * cannot union the archive's extra archived_at column with the live table.
+    const fields = ["transition_id", "qitem_id", "ts", "state", "transition_note", "actor_session",
+      "closure_reason", "closure_target", "identity_provenance", "owner_notification_kind", "owner_notification_level"];
+    const sources = ["queue_transitions", "queue_transitions_archive"].flatMap((table) => {
+      const available = new Set((db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map((c) => c.name));
+      if (available.size === 0) return [];
+      return [`SELECT ${fields.map((field) => available.has(field) ? field : `NULL AS ${field}`).join(", ")} FROM ${table}`];
+    });
+    this.historySource = `(${sources.join(" UNION ALL ")})`;
+  }
+
+  sharesConnectionWith(handle: unknown): boolean {
+    return handle === this.db;
+  }
+
+  append(input: QueueTransitionInput): QueueTransition {
+    const ts = instantOf(new Date());
+    const columns = ["qitem_id", "ts", "state", "transition_note", "actor_session", "closure_reason", "closure_target"];
+    const values: unknown[] = [
+      input.qitemId,
+      ts,
+      input.state,
+      input.transitionNote ?? null,
+      input.actorSession,
+      input.closureReason ?? null,
+      input.closureTarget ?? null,
+    ];
+    if (this.hasIdentityProvenanceColumn) {
+      columns.push("identity_provenance");
+      values.push(input.identityProvenance ?? null);
+    }
+    if (this.hasOwnerNotificationColumns) {
+      columns.push("owner_notification_kind", "owner_notification_level");
+      values.push(input.ownerNotificationKind ?? null, input.ownerNotificationLevel ?? null);
+    }
+    const result = this.db
+      .prepare(`INSERT INTO queue_transitions (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`)
+      .run(...values);
+
+    const row = this.db
+      .prepare("SELECT * FROM queue_transitions WHERE transition_id = ?")
+      .get(Number(result.lastInsertRowid)) as QueueTransitionRow;
+
+    return this.rowToTransition(row);
+  }
+
+  listForQitem(qitemId: QitemId): QueueTransition[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM ${this.historySource} WHERE qitem_id = ? ORDER BY transition_id ASC`
+      )
+      .all(qitemId) as QueueTransitionRow[];
+    return rows.map((r) => this.rowToTransition(r));
+  }
+
+  currentParkContinuation(qitemId: QitemId): string | null {
+    const newestFirst = this.db.prepare(
+      "SELECT state, transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC",
+    );
+    // Leaving the loop early releases the statement (better-sqlite3 closes the iterator).
+    for (const row of newestFirst.iterate(qitemId) as Iterable<{ state: string; transition_note: string | null }>) {
+      if (row.state !== "blocked") return null;
+      if (row.transition_note?.startsWith(CONTINUATION_MARKER)) return row.transition_note.slice(CONTINUATION_MARKER.length);
+    }
+    return null;
+  }
+
+  listForQitemWindow(qitemId: QitemId, startedAt: string, endedAt: string, limit: number): QueueTransition[] {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 10001) throw new Error("Invalid transition window limit");
+    const start = new Date(startedAt).toISOString();
+    const end = new Date(endedAt).toISOString();
+    const rows = this.db.prepare(`SELECT * FROM ${this.historySource} WHERE qitem_id = ? AND ts >= ? AND ts <= ? ORDER BY transition_id ASC LIMIT ?`)
+      .all(qitemId, start, end, limit) as QueueTransitionRow[];
+    return rows.map((row) => this.rowToTransition(row));
+  }
+
+  listForHandoffWindow(qitemId: QitemId, startedAt: string, endedAt: string, limit: number): QueueTransition[] {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 10001) throw new Error("Invalid transition window limit");
+    const start = new Date(startedAt).toISOString();
+    const end = new Date(endedAt).toISOString();
+    // Cycles converge through UNION, and overflow refuses explicitly.
+    const family = this.db.prepare(`WITH RECURSIVE lineage(id) AS (
+      SELECT ? UNION SELECT q.qitem_id FROM queue_items q JOIN lineage l ON q.handed_off_from = l.id
+      WHERE q.ts_created <= ? LIMIT 1001
+    ) SELECT id FROM lineage`).all(qitemId, end) as Array<{ id: string }>;
+    if (family.length > 1000) throw new Error("health_checkpoint_lineage_limit");
+    const rows = this.db.prepare(`SELECT * FROM ${this.historySource}
+      WHERE qitem_id IN (${family.map(() => "?").join(",")}) AND ts >= ? AND ts <= ?
+      ORDER BY transition_id ASC LIMIT ?`).all(...family.map((r) => r.id), start, end, limit) as QueueTransitionRow[];
+    return rows.map((row) => this.rowToTransition(row));
+  }
+
+  listForActor(actorSession: string, limit = 100): QueueTransition[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM ${this.historySource} WHERE actor_session = ? ORDER BY transition_id DESC LIMIT ?`
+      )
+      .all(actorSession, limit) as QueueTransitionRow[];
+    return rows.map((r) => this.rowToTransition(r));
+  }
+
+  /** The window function observes the complete per-qitem state sequence before the allowlist is applied, so
+   * note-only same-state writes cannot masquerade as claims, resumes, or blocks. */
+  listRecent(scope: RecentQueueTransitionScope, requestedLimit = 20): RecentQueueTransition[] {
+    const limit = Number.isFinite(requestedLimit)
+      ? Math.min(20, Math.max(1, Math.floor(requestedLimit)))
+      : 20;
+    const activeRigWhere = archiveWhereClause("archived_at");
+    const rigNames = scope.kind === "rig"
+      ? [scope.rig]
+      : (this.db.prepare(`SELECT name FROM rigs${activeRigWhere ? ` WHERE ${activeRigWhere}` : ""} ORDER BY name`).all() as Array<{ name: string }>).map((row) => row.name);
+    if (rigNames.length === 0) return [];
+    const knownRigs = new Set(rigNames);
+    const sessionPatterns = rigNames.map((rig) => `%@${rig.replace(/%/g, "\\%").replace(/_/g, "\\_")}`);
+    const scopeSql = sessionPatterns.map(() => "(q.destination_session LIKE ? ESCAPE '\\' OR q.source_session LIKE ? ESCAPE '\\')").join(" OR ");
+    const scopeParams = sessionPatterns.flatMap((pattern) => [pattern, pattern]);
+    // Keep display metadata out of the full-history window/sort. Fetch it only
+    // for the qualified window; limiting raw history would change predecessors.
+    const rows = this.db.prepare(`
+      WITH rig_history AS (
+        SELECT
+          t.transition_id,
+          t.qitem_id,
+          t.ts,
+          t.state,
+          t.actor_session,
+          t.closure_reason,
+          t.closure_target,
+          LAG(t.state) OVER (
+            PARTITION BY t.qitem_id
+            ORDER BY t.transition_id
+          ) AS previous_state
+        FROM ${this.historySource} t
+        JOIN queue_items q ON q.qitem_id = t.qitem_id
+        WHERE ${scopeSql}
+      ), qualifying AS (
+        SELECT * FROM rig_history
+        WHERE (state = 'in-progress' AND previous_state IN ('pending', 'blocked'))
+           OR (state = 'blocked' AND previous_state IS NOT NULL AND previous_state <> 'blocked')
+           OR closure_reason = 'handed_off_to'
+           OR (state = 'done' AND closure_reason = 'no-follow-on')
+           OR state IN ('failed', 'denied', 'canceled')
+           OR closure_reason IN ('denied', 'canceled', 'escalation')
+      ), latest AS (
+        SELECT * FROM qualifying
+        ORDER BY ts DESC, transition_id DESC
+        LIMIT ?
+      )
+      SELECT t.transition_id, t.qitem_id, t.ts, t.state, t.actor_session,
+             t.closure_reason, t.closure_target, q.tags, q.summary, t.previous_state,
+             q.destination_session, q.source_session
+      FROM latest t
+      JOIN queue_items q ON q.qitem_id = t.qitem_id
+      ORDER BY t.ts DESC, t.transition_id DESC
+    `).all(...scopeParams, limit) as RecentQueueTransitionRow[];
+
+    return projectRecentTransitions(rows.map((row) => this.recentFact(row)), knownRigs);
+  }
+
+  lastTransitionOf(qitemId: QitemId): LastQueueTransition | null {
+    if (!this.hasLiveTable) return null;
+    const row = this.db.prepare(
+      `SELECT ts, state, transition_note, actor_session FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC LIMIT 1`,
+    ).get(qitemId) as { ts: string; state: string; transition_note: string | null; actor_session: string } | undefined;
+    if (!row) return null;
+    return { ts: storedTransitionInstant(row.ts), tsText: row.ts, state: row.state, transitionNote: row.transition_note, actorSession: row.actor_session };
+  }
+
+  latestOwnerNotificationForQitem(qitemId: QitemId): QueueTransition | null {
+    if (!this.hasOwnerNotificationColumns) return null;
+    const row = this.db
+      .prepare(
+        `SELECT * FROM ${this.historySource}
+          WHERE qitem_id = ? AND owner_notification_level IS NOT NULL
+          ORDER BY transition_id DESC LIMIT 1`,
+      )
+      .get(qitemId) as QueueTransitionRow | undefined;
+    return row ? this.rowToTransition(row) : null;
+  }
+
+  hasOwnerNotificationReceipt(qitemId: QitemId, notificationKey: string): boolean {
+    const rows = this.db
+      .prepare(
+        `SELECT transition_note FROM ${this.historySource}
+          WHERE qitem_id = ? AND transition_note LIKE 'slack-owner-notification-posted %'`,
+      )
+      .all(qitemId) as Array<{ transition_note: string }>;
+    return rows.some((row) => row.transition_note.split(/\s+/).includes(`notification_key=${notificationKey}`));
+  }
+
+  private recentFact(row: RecentQueueTransitionRow): RecentQueueTransitionFact {
+    return {
+      transitionId: row.transition_id,
+      qitemId: row.qitem_id,
+      ts: storedTransitionInstant(row.ts),
+      tsText: row.ts,
+      state: row.state,
+      actorSession: row.actor_session,
+      closureReason: row.closure_reason,
+      closureTarget: row.closure_target,
+      tags: row.tags,
+      summary: row.summary,
+      previousState: row.previous_state,
+      destinationSession: row.destination_session,
+      sourceSession: row.source_session,
+    };
+  }
+
+  private rowToTransition(row: QueueTransitionRow): QueueTransition {
+    return {
+      transitionId: row.transition_id,
+      qitemId: row.qitem_id,
+      ts: storedTransitionInstant(row.ts),
+      tsText: row.ts,
+      state: row.state,
+      transitionNote: row.transition_note,
+      actorSession: row.actor_session,
+      closureReason: row.closure_reason as ClosureReason | null,
+      closureTarget: row.closure_target,
+      identityProvenance: row.identity_provenance ?? null,
+      ownerNotificationKind: row.owner_notification_kind ?? null,
+      ownerNotificationLevel: OWNER_NOTIFICATION_LEVELS.includes(row.owner_notification_level as OwnerNotificationLevel)
+        ? row.owner_notification_level as OwnerNotificationLevel
+        : "RECORD",
+    };
+  }
+}

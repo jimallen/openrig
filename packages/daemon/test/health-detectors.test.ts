@@ -108,7 +108,7 @@ function queueEvidence(input: {
   return adaptQueueTransitionEvidence({
     transitionId: input.transitionId,
     qitemId: mintQitemId(input.qitemId ?? "qitem-lineage"),
-    ts: input.observedAt,
+    tsText: input.observedAt,
     state: input.state ?? "in-progress",
     actorSession: "orchestrator@rig",
     identityProvenance: "transport:v1",

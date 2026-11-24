@@ -31,6 +31,7 @@ import { externalCliAttachmentSchema } from "../src/db/migrations/019_external_c
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { subsystemSlackDeliver } from "../src/domain/gateway/slack/slack-delivery.js";
 import type { HumanFragment } from "../src/domain/gateway/human-registry.js";
 import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
@@ -64,7 +65,7 @@ function makeHarness(opts?: { registryReadable?: () => boolean; entities?: () =>
   ]);
   const bus = new EventBus(db, new SqliteRigEventLog(db));
   const sends: Array<{ session: string; text: string }> = [];
-  const repo = new QueueRepository(db, bus, {
+  const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
     transport: {
       send: async (sessionName: string, text: string) => {
         sends.push({ session: sessionName, text });
@@ -334,7 +335,7 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
 
   function ageCurrentEpisode(qitemId: string): void {
     const transition = currentEpisode(qitemId);
-    h.db.prepare("UPDATE queue_transitions SET ts = datetime('now', '-1 hour') WHERE transition_id = ?").run(transition.transitionId);
+    h.db.prepare("UPDATE queue_transitions SET ts = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 hour') WHERE transition_id = ?").run(transition.transitionId);
   }
 
   function receipt(qitemId: string, outcome: "posted" | "transport-failed", detail: string): void {

@@ -13,6 +13,7 @@ import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { RECOMMENDED_MODE_DEFAULTS } from "../src/domain/rig-mode/rig-mode-defaults.js";
 import type { OperatorContextScope } from "../src/domain/rig-mode/rig-mode-types.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { HealthPolicyStore } from "../src/domain/health/health-policy.js";
@@ -41,7 +42,7 @@ async function setup() {
   const home = mkdtempSync(join(tmpdir(), "operating-posture-")); cleanup.push(() => rmSync(home, { recursive: true, force: true }));
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
   const rigs = new RigRepository(db), rig = rigs.createRig("demo");
-  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
+  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   const send = vi.fn(async () => ({ ok: true, verified: true })); queue.attachTransport({ send });
   const modes = new RigModeStore(new SqliteRigModeBindingStore(db)), service = new OperatingPostureService(db, modes, () => home);
   const write = (path: string, bytes: string) => { mkdirSync(join(home, path, ".."), { recursive: true }); writeFileSync(join(home, path), bytes); };
@@ -163,7 +164,7 @@ async function diagnosisSetup() {
   const t = await setup(); let now = "2026-09-09T22:00:00Z";
   const observation = (id: string): HealthDetectorObservation => ({ kind: "coordination-lineage", scope: { type: "rig", rigId: t.rig.id }, lineageId: mintQitemId(id), episodeKey: id,
     episodeStartedAt: now, lastObservedAt: now, coordinationTransitions: 257, productStateChanges: 0, boundedAuthority: false, reviewReturns: 0, candidateChanges: 0, newRiskClasses: 0,
-    source: boundHealthEvidence([adaptQueueTransitionEvidence({ transitionId: id === "alpha" ? 1 : 2, qitemId: mintQitemId(id), ts: now, state: "in-progress", actorSession: "owner@demo" }, 0)], { source: "mixed", startedAt: now, endedAt: now, limit: 200, retentionSeconds: 86400 }, deriveHealthSourceFreshness({ evaluatedAt: now, newestSourceAt: now, maxAgeSeconds: 600, available: true })),
+    source: boundHealthEvidence([adaptQueueTransitionEvidence({ transitionId: id === "alpha" ? 1 : 2, qitemId: mintQitemId(id), tsText: now, state: "in-progress", actorSession: "owner@demo" }, 0)], { source: "mixed", startedAt: now, endedAt: now, limit: 200, retentionSeconds: 86400 }, deriveHealthSourceFreshness({ evaluatedAt: now, newestSourceAt: now, maxAgeSeconds: 600, available: true })),
   });
   const observations = [observation("alpha"), observation("beta"), observation("unlinked")];
   const policy = new HealthPolicyStore(t.home, () => ({ warningPercent: 95, criticalPercent: 99 }));
@@ -311,7 +312,7 @@ async function inferenceSetup(catalog = "projects: [{id: bundle, root: bundle, r
   const home = realpathSync(mkdtempSync(join(tmpdir(), "operating-posture-infer-"))); cleanup.push(() => rmSync(home, { recursive: true, force: true }));
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
   const rigs = new RigRepository(db), sessions = new SessionRegistry(db);
-  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db))); queue.attachTransport({ send: vi.fn(async () => ({ ok: true, verified: true })) });
+  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db)); queue.attachTransport({ send: vi.fn(async () => ({ ok: true, verified: true })) });
   const write = (path: string, bytes: string) => { mkdirSync(join(home, path, ".."), { recursive: true }); writeFileSync(join(home, path), bytes); };
   write("workspace.yaml", catalog);
   for (const project of ["bundle", "mine"]) {

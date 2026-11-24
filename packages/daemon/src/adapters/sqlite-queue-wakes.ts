@@ -1,0 +1,260 @@
+import type Database from "better-sqlite3";
+import { isQueueWait } from "../domain/queue-wait-backoff.js";
+import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
+import {
+  USAGE_LIMIT_BLOCKER_TAG,
+  projectParkWakeStatus,
+  timerExpiresAt,
+  type ParkWakeKind,
+  type ParkWakePhase,
+  type ParkWakeStatus,
+  type QueueWakeRecord,
+  type QueueWakes,
+  type WakeBoundQitem,
+  type WakeBoundQitemState,
+} from "../domain/queue-wake-repository.js";
+import type { Instant } from "../domain/time-values.js";
+
+interface WakeRow {
+  transition_id: number;
+  qitem_id: QitemId;
+  phase: string;
+  wake_kind: string;
+  wake_ref: string;
+  delivery_status: string | null;
+}
+
+/** SQLite adapter for the queue's transition-bound park wakes (queue_transition_wakes). SQL moved verbatim from QueueWakeRepository. */
+export class SqliteQueueWakes implements QueueWakes {
+  private readonly available: boolean;
+
+  constructor(private readonly db: Database.Database) {
+    this.available = this.db.prepare(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'queue_transition_wakes'",
+    ).get() !== undefined;
+  }
+
+  sharesConnectionWith(handle: unknown): boolean {
+    return handle === this.db;
+  }
+
+  record(input: QueueWakeRecord): void {
+    if (!this.available) return;
+    this.db.prepare(
+      `INSERT INTO queue_transition_wakes
+        (transition_id, qitem_id, phase, wake_kind, wake_ref, delivery_status)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).run(
+      input.transitionId,
+      input.qitemId,
+      input.phase,
+      input.kind,
+      input.ref,
+      input.deliveryStatus,
+    );
+  }
+
+  getForTransition(transitionId: number): QueueWakeRecord | null {
+    if (!this.available) return null;
+    const row = this.db.prepare(
+      "SELECT * FROM queue_transition_wakes WHERE transition_id = ?",
+    ).get(transitionId) as WakeRow | undefined;
+    return row ? this.row(row) : null;
+  }
+
+  armedWakeOf(qitemId: QitemId): { ref: string } | null {
+    if (!this.available) return null;
+    const row = this.db.prepare(
+      "SELECT wake_ref, phase FROM queue_transition_wakes WHERE qitem_id = ? AND phase = 'armed' LIMIT 1",
+    ).get(qitemId) as { wake_ref: string; phase: string } | undefined;
+    return row ? { ref: row.wake_ref } : null;
+  }
+
+  getStatus(qitemId: QitemId): ParkWakeStatus | null {
+    if (!this.available) return null;
+    const armed = this.db.prepare(
+      `SELECT * FROM queue_transition_wakes
+        WHERE qitem_id = ? AND phase = 'armed'
+        ORDER BY transition_id DESC LIMIT 1`,
+    ).get(qitemId) as WakeRow | undefined;
+    if (!armed) return null;
+    const fired = this.db.prepare(
+      `SELECT * FROM queue_transition_wakes
+        WHERE qitem_id = ? AND phase = 'fired' AND wake_ref = ?
+          AND transition_id > ?
+        ORDER BY transition_id DESC LIMIT 1`,
+    ).get(qitemId, armed.wake_ref, armed.transition_id) as WakeRow | undefined;
+    const rowState = (this.db.prepare(
+      "SELECT state FROM queue_items WHERE qitem_id = ?",
+    ).get(qitemId) as { state: string } | undefined)?.state;
+    const kind = armed.wake_kind as ParkWakeKind;
+    const expiresAt = this.wakeExpiry(qitemId, kind, armed.wake_ref);
+    const repeating = this.isRepeatingTimer(armed.wake_ref);
+    return projectParkWakeStatus({
+      kind,
+      ref: armed.wake_ref,
+      armedTransitionId: armed.transition_id,
+      fired: fired ? { deliveryStatus: fired.delivery_status } : undefined,
+      rowState,
+      repeating,
+      bindingLive: this.isLive(kind, armed.wake_ref),
+      expiresAt,
+    });
+  }
+
+  findBlockedQitemsByWatchdog(jobId: string, latestArmedOnly = false): WakeBoundQitem[] {
+    if (!this.available) return [];
+    return this.db.prepare(
+      `SELECT DISTINCT w.qitem_id, w.wake_kind
+         FROM queue_transition_wakes w
+         JOIN queue_items q ON q.qitem_id = w.qitem_id
+        WHERE w.phase = 'armed' AND w.wake_ref = ?
+          AND w.wake_kind IN ('watchdog', 'timer') AND q.state = 'blocked'
+          -- An operator-owned job can outlive the park that attached it.
+          -- Only the latest armed continuation owns this row's wake receipt.
+          AND (? = 0 OR w.transition_id = (
+            SELECT MAX(a.transition_id) FROM queue_transition_wakes a
+             WHERE a.qitem_id = w.qitem_id AND a.phase = 'armed'
+          ))
+          AND (? OR NOT EXISTS (
+            SELECT 1 FROM queue_transition_wakes f
+             WHERE f.qitem_id = w.qitem_id AND f.phase = 'fired'
+               AND f.wake_ref = w.wake_ref AND f.transition_id > w.transition_id
+               -- A retained attempt was not delivered: the one-shot binding still owns the next attempt.
+               AND (f.delivery_status IS NULL OR f.delivery_status != 'retained')
+          ))`,
+    ).all(jobId, latestArmedOnly ? 1 : 0, this.isRepeatingTimer(jobId) ? 1 : 0).map((row) => {
+      const r = row as { qitem_id: QitemId; wake_kind: "watchdog" | "timer" };
+      return { qitemId: r.qitem_id, kind: r.wake_kind };
+    });
+  }
+
+  findQitemsByGeneratedTimer(jobId: string): WakeBoundQitemState[] {
+    if (!this.available) return [];
+    return this.db.prepare(
+      `SELECT DISTINCT w.qitem_id, q.state
+         FROM queue_transition_wakes w
+         JOIN queue_items q ON q.qitem_id = w.qitem_id
+        WHERE w.phase = 'armed' AND w.wake_ref = ? AND w.wake_kind = 'timer'`,
+    ).all(jobId).map((row) => {
+      const r = row as { qitem_id: QitemId; state: string };
+      return { qitemId: r.qitem_id, state: r.state };
+    });
+  }
+
+  findLiveQitemsByAttachedWatchdog(jobId: string): WakeBoundQitemState[] {
+    if (!this.available) return [];
+    return this.db.prepare(
+      `SELECT DISTINCT w.qitem_id, q.state
+         FROM queue_transition_wakes w
+         JOIN queue_items q ON q.qitem_id = w.qitem_id
+        WHERE w.phase = 'armed' AND w.wake_ref = ? AND w.wake_kind = 'watchdog'
+          AND q.state = 'blocked'
+          AND w.transition_id = (
+            SELECT MAX(a.transition_id) FROM queue_transition_wakes a
+             WHERE a.qitem_id = w.qitem_id AND a.phase = 'armed'
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM queue_transition_wakes f
+             WHERE f.qitem_id = w.qitem_id AND f.phase = 'fired'
+               AND f.wake_ref = w.wake_ref AND f.transition_id > w.transition_id
+               -- A retained attempt never consumes an attachment; a failed one consumes it only on a one-shot timer.
+               AND (f.delivery_status IS NULL OR f.delivery_status != 'retained')
+               AND (? = 0 OR f.delivery_status IS NULL OR (
+                 f.delivery_status != 'failed' AND f.delivery_status NOT LIKE 'failed:%'
+               ))
+          )`,
+    ).all(jobId, this.isRepeatingTimer(jobId) ? 1 : 0).map((row) => {
+      const r = row as { qitem_id: QitemId; state: string };
+      return { qitemId: r.qitem_id, state: r.state };
+    });
+  }
+
+  findCurrentQitemsByGeneratedTimer(jobId: string): WakeBoundQitemState[] {
+    return this.findQitemsByGeneratedTimer(jobId).filter(row =>
+      row.state === "blocked" && this.getStatus(row.qitemId)?.ref === jobId);
+  }
+
+  currentParkTimerIds(): string[] {
+    if (!this.available) return [];
+    return this.db.prepare(
+      `SELECT w.wake_ref
+         FROM queue_transition_wakes w
+         JOIN queue_items q ON q.qitem_id = w.qitem_id
+         JOIN watchdog_jobs j ON j.job_id = w.wake_ref
+        WHERE w.phase = 'armed' AND w.wake_kind = 'timer'
+          AND q.state = 'blocked' AND j.state = 'active' AND j.target_session = q.destination_session
+          AND w.transition_id = (
+            SELECT MAX(a.transition_id) FROM queue_transition_wakes a
+             WHERE a.qitem_id = w.qitem_id AND a.phase = 'armed'
+          )`,
+    ).all().map((row) => (row as { wake_ref: string }).wake_ref);
+  }
+
+  private isLive(kind: ParkWakeKind, ref: string): boolean {
+    if (kind === "blocker") {
+      const row = this.db.prepare("SELECT state FROM queue_items WHERE qitem_id = ?").get(ref) as
+        | { state: string }
+        | undefined;
+      return row !== undefined && ["pending", "in-progress", "blocked"].includes(row.state);
+    }
+    const row = this.db.prepare("SELECT state FROM watchdog_jobs WHERE job_id = ?").get(ref) as
+      | { state: string }
+      | undefined;
+    return row?.state === "active";
+  }
+
+  private isRepeatingTimer(ref: string): boolean {
+    const row = this.db.prepare("SELECT spec_yaml FROM watchdog_jobs WHERE job_id = ? AND state = 'active'").get(ref) as { spec_yaml: string } | undefined;
+    return row ? isQueueWait(row.spec_yaml) : false;
+  }
+
+  private isUsageLimitBlocker(qitemId: QitemId): boolean {
+    const row = this.db.prepare("SELECT tags FROM queue_items WHERE qitem_id = ?").get(qitemId) as
+      | { tags: string | null }
+      | undefined;
+    if (!row?.tags) return false;
+    try {
+      return (JSON.parse(row.tags) as unknown[]).includes(USAGE_LIMIT_BLOCKER_TAG);
+    } catch {
+      return false;
+    }
+  }
+
+  private wakeExpiry(qitemId: QitemId, kind: ParkWakeKind, ref: string): Instant | undefined {
+    if (kind === "timer" && this.isUsageLimitBlocker(qitemId)) return this.timerExpiry(ref);
+    if (kind === "blocker" && this.isUsageLimitBlocker(mintQitemId(ref))) return this.usageLimitBlockerExpiry(mintQitemId(ref));
+    return undefined;
+  }
+
+  private usageLimitBlockerExpiry(qitemId: QitemId): Instant | undefined {
+    const row = this.db.prepare(
+      `SELECT wake_ref FROM queue_transition_wakes
+        WHERE qitem_id = ? AND phase = 'armed' AND wake_kind = 'timer'
+        ORDER BY transition_id DESC LIMIT 1`,
+    ).get(qitemId) as { wake_ref: string } | undefined;
+    return row ? this.timerExpiry(row.wake_ref) : undefined;
+  }
+
+  private timerExpiry(jobId: string): Instant | undefined {
+    const row = this.db.prepare(
+      "SELECT registered_at, interval_seconds FROM watchdog_jobs WHERE job_id = ?",
+    ).get(jobId) as { registered_at: string; interval_seconds: number } | undefined;
+    if (!row) return undefined;
+    return timerExpiresAt(row.registered_at, row.interval_seconds);
+  }
+
+  private row(row: WakeRow): QueueWakeRecord {
+    const kind = row.wake_kind as ParkWakeKind;
+    const expiresAt = this.wakeExpiry(row.qitem_id, kind, row.wake_ref);
+    return {
+      transitionId: row.transition_id,
+      qitemId: row.qitem_id,
+      phase: row.phase as ParkWakePhase,
+      kind,
+      ref: row.wake_ref,
+      deliveryStatus: row.delivery_status,
+      ...(expiresAt ? { expiresAt } : {}),
+    };
+  }
+}

@@ -12,6 +12,7 @@ import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summ
 import { queueTransitionsArchiveSchema } from "../src/db/migrations/054_queue_transitions_archive.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
@@ -24,7 +25,7 @@ describe("RECENT queue transition projection", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, rigArchiveSchema, queueItemSummarySchema]);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
     app = new Hono();
     app.use("*", async (c, next) => {
       c.set("queueRepo" as never, repo);
@@ -157,7 +158,7 @@ describe("RECENT queue transition projection", () => {
 
   it("qualifies complete live/archive histories before selecting the newest twenty", () => {
     migrate(db, [queueTransitionsArchiveSchema]);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
     const archived = db.prepare(`INSERT INTO queue_transitions_archive
       (transition_id, qitem_id, ts, state, actor_session, archived_at)
       VALUES (?, ?, ?, ?, 'owner@rig-a', '2026-09-01')`);
@@ -169,7 +170,7 @@ describe("RECENT queue transition projection", () => {
       item(id, "rig-a", "in-progress", ["slice:history"], { summary: `  Item ${index}  ` });
       // ID, not timestamp, defines the predecessor, even across storage tables.
       archived.run(index + 1, id, "2026-12-01", "pending");
-      (index % 2 === 0 ? live : archived).run(index + 101, id, "2026-09-02", "in-progress");
+      (index % 2 === 0 ? live : archived).run(index + 101, id, "2026-09-02T00:00:00.000Z", "in-progress");
       for (let note = 0; note < 30; note += 1) {
         live.run(1001 + note * 25 + index, id, "2026-10-01", "in-progress");
       }
@@ -187,7 +188,7 @@ describe("RECENT queue transition projection", () => {
 
   it("orders by timestamp then ID while deriving state from interleaved ID order", () => {
     migrate(db, [queueTransitionsArchiveSchema]);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
     for (const id of ["a", "b", "c"]) item(id, "rig-a", "in-progress");
     const add = (id: number, qitem: string, ts: string, state: string, archive = false) => {
       db.prepare(`INSERT INTO ${archive ? "queue_transitions_archive" : "queue_transitions"}

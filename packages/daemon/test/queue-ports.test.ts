@@ -1,0 +1,255 @@
+// pocg.9.10 Q1: the Queue aggregate's transition and park-wake ports. The pure projections are driven with plain facts, the
+// SQLite adapters over a real migrated database, and the same-connection guard with a port built over another handle.
+import { afterEach, describe, expect, it } from "vitest";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { QueueRepository } from "../src/domain/queue-repository.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
+import { SqliteQueueWakes } from "../src/adapters/sqlite-queue-wakes.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { assertQueuePortsShare } from "../src/domain/queue-ports.js";
+import { projectRecentTransitions, storedTransitionInstant, type RecentQueueTransitionFact } from "../src/domain/queue-transition-log.js";
+import { projectParkWakeStatus, timerExpiresAt, type ParkWakeFacts } from "../src/domain/queue-wake-repository.js";
+import { parseInstant } from "../src/domain/time-values.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+
+const databases: ReturnType<typeof createDb>[] = [];
+afterEach(() => databases.splice(0).forEach((db) => db.close()));
+function database() {
+  const db = createDb();
+  databases.push(db);
+  migrate(db, ALL_MIGRATIONS);
+  return db;
+}
+const T0 = parseInstant("2026-11-24T10:00:00.000Z");
+const T1 = parseInstant("2026-11-24T10:05:00.000Z");
+const Q = mintQitemId("qi-ports");
+
+describe("projectRecentTransitions (pure)", () => {
+  const fact = (over: Partial<RecentQueueTransitionFact>): RecentQueueTransitionFact => ({
+    transitionId: 1, qitemId: Q, ts: T0, tsText: T0, state: "in-progress", actorSession: "owner@rig-a", closureReason: null, closureTarget: null,
+    tags: null, summary: "  a summary  ", previousState: "pending", destinationSession: "owner@rig-a", sourceSession: "sender@rig-a", ...over,
+  });
+  const rigs = new Set(["rig-a"]);
+
+  it("names each change from typed fields, newest last, in the order the store reads them reversed", () => {
+    const out = projectRecentTransitions([
+      fact({ transitionId: 4, state: "done", closureReason: "no-follow-on", previousState: "in-progress" }),
+      fact({ transitionId: 3, state: "blocked", previousState: "in-progress", closureTarget: "other@rig-a" }),
+      fact({ transitionId: 2, state: "in-progress", previousState: "blocked" }),
+      fact({ transitionId: 1, state: "in-progress", previousState: "pending" }),
+    ], rigs);
+    expect(out.map((e) => [e.transitionId, e.change])).toEqual([[1, "claimed"], [2, "resumed"], [3, "blocked on other@rig-a"], [4, "completed"]]);
+    expect(out[0]?.summary).toBe("a summary");
+  });
+
+  it("drops a transition that names no change and one whose seats belong to no known rig", () => {
+    const out = projectRecentTransitions([
+      fact({ transitionId: 2, state: "pending", previousState: "pending" }),
+      fact({ transitionId: 1, destinationSession: "x@elsewhere", sourceSession: "y@elsewhere", actorSession: "z@elsewhere" }),
+    ], rigs);
+    expect(out).toEqual([]);
+  });
+
+  it("targets a slice, then a mission, else the qitem, and marks an unreadable tag field", () => {
+    const [slice] = projectRecentTransitions([fact({ tags: JSON.stringify(["mission:m1", "slice:s1"]) })], rigs);
+    const [mission] = projectRecentTransitions([fact({ tags: JSON.stringify(["mission:m1"]) })], rigs);
+    const [plain] = projectRecentTransitions([fact({ tags: null })], rigs);
+    const [damaged] = projectRecentTransitions([fact({ tags: "{not json" })], rigs);
+    expect([slice?.targetKind, slice?.target]).toEqual(["slice", "s1"]);
+    expect([mission?.targetKind, mission?.target]).toEqual(["mission", "m1"]);
+    expect([plain?.targetKind, plain?.target, plain?.unreadable]).toEqual(["qitem", Q, undefined]);
+    expect([damaged?.targetKind, damaged?.unreadable]).toEqual(["qitem", ["tags"]]);
+  });
+});
+
+describe("projectParkWakeStatus (pure)", () => {
+  const facts = (over: Partial<ParkWakeFacts>): ParkWakeFacts => ({
+    kind: "watchdog", ref: "job-1", armedTransitionId: 7, fired: undefined, rowState: "blocked", repeating: false, bindingLive: true, expiresAt: undefined, ...over,
+  });
+
+  it("an armed wake with no fired record is armed, live as its binding is, and not unconsumed", () => {
+    expect(projectParkWakeStatus(facts({}))).toEqual({ kind: "watchdog", ref: "job-1", phase: "armed", live: true, deliveryStatus: null, unconsumed: false });
+    expect(projectParkWakeStatus(facts({ bindingLive: false })).live).toBe(false);
+  });
+
+  it("a fired one-shot wake is no longer live, and is unconsumed only while the row is still blocked", () => {
+    const blocked = projectParkWakeStatus(facts({ fired: { deliveryStatus: "delivered" } }));
+    expect(blocked).toMatchObject({ phase: "fired", live: false, deliveryStatus: "delivered", unconsumed: true });
+    expect(projectParkWakeStatus(facts({ fired: { deliveryStatus: "delivered" }, rowState: "in-progress" })).unconsumed).toBe(false);
+    expect(projectParkWakeStatus(facts({ fired: { deliveryStatus: "delivered" }, rowState: undefined })).unconsumed).toBe(false);
+  });
+
+  it("a retained attempt does not consume a one-shot wake: the binding stays live and nothing awaits the owner", () => {
+    const s = projectParkWakeStatus(facts({ fired: { deliveryStatus: "retained" } }));
+    expect(s).toMatchObject({ phase: "fired", live: true, unconsumed: false, deliveryStatus: "retained" });
+  });
+
+  it("a repeating timer stays as live as its binding and names its recovery owner, fired or not", () => {
+    const s = projectParkWakeStatus(facts({ kind: "timer", repeating: true, fired: { deliveryStatus: "delivered" } }));
+    expect(s).toMatchObject({ live: true, recoveryOwner: "queue-stuck-sweep", unconsumed: true });
+    expect(projectParkWakeStatus(facts({ kind: "timer", repeating: true, bindingLive: false, fired: { deliveryStatus: "delivered" } })).live).toBe(false);
+  });
+
+  it("carries an expiry only when one is given, and timerExpiresAt mints an Instant or refuses a malformed input", () => {
+    const at = timerExpiresAt("2026-11-24T10:00:00.000Z", 90);
+    expect(at).toBe("2026-11-24T10:01:30.000Z");
+    expect(projectParkWakeStatus(facts({ expiresAt: at })).expiresAt).toBe(at);
+    expect(projectParkWakeStatus(facts({})).expiresAt).toBeUndefined();
+    expect(timerExpiresAt("not a time", 90)).toBeUndefined();
+    expect(timerExpiresAt("2026-11-24T10:00:00.000Z", Number.NaN)).toBeUndefined();
+  });
+});
+
+describe("SqliteQueueTransitions over a migrated database", () => {
+  it("append mints a canonical Instant ts and returns the stored row; listForQitem reads live then archive in id order", () => {
+    const db = database();
+    const log = new SqliteQueueTransitions(db);
+    const a = log.append({ qitemId: Q, state: "pending", actorSession: "owner@rig-a" });
+    const b = log.append({ qitemId: Q, state: "in-progress", actorSession: "owner@rig-a", transitionNote: "claimed" });
+    expect(a.ts).toBe(a.tsText);
+    expect(parseInstant(a.tsText)).toBe(a.ts);
+    expect(log.listForQitem(Q).map((t) => [t.transitionId, t.state, t.transitionNote])).toEqual([[a.transitionId, "pending", null], [b.transitionId, "in-progress", "claimed"]]);
+    db.prepare(`INSERT INTO queue_transitions_archive (transition_id, qitem_id, ts, state, actor_session, archived_at) VALUES (?, ?, ?, 'done', 'owner@rig-a', ?)`).run(b.transitionId + 1, Q, T1, T1);
+    expect(log.listForQitem(Q).map((t) => t.state)).toEqual(["pending", "in-progress", "done"]);
+  });
+
+  it("lastTransitionOf is the newest live transition, null for a qitem with none, and does not read the archive", () => {
+    const db = database();
+    const log = new SqliteQueueTransitions(db);
+    expect(log.lastTransitionOf(Q)).toBeNull();
+    log.append({ qitemId: Q, state: "pending", actorSession: "a@rig-a" });
+    const second = log.append({ qitemId: Q, state: "blocked", actorSession: "b@rig-a", transitionNote: "waiting" });
+    expect(log.lastTransitionOf(Q)).toEqual({ ts: second.ts, tsText: second.tsText, state: "blocked", transitionNote: "waiting", actorSession: "b@rig-a" });
+    db.prepare(`INSERT INTO queue_transitions_archive (transition_id, qitem_id, ts, state, actor_session, archived_at) VALUES (999, ?, ?, 'done', 'c@rig-a', ?)`).run(Q, T1, T1);
+    expect(log.lastTransitionOf(Q)?.state).toBe("blocked");
+  });
+
+  it("currentParkContinuation is the plan of the trailing run of blocked transitions only", () => {
+    const db = database();
+    const log = new SqliteQueueTransitions(db);
+    log.append({ qitemId: Q, state: "blocked", actorSession: "a@rig-a", transitionNote: "continuation: first plan" });
+    log.append({ qitemId: Q, state: "in-progress", actorSession: "a@rig-a" });
+    expect(log.currentParkContinuation(Q)).toBeNull();
+    log.append({ qitemId: Q, state: "blocked", actorSession: "a@rig-a", transitionNote: "continuation: second plan" });
+    log.append({ qitemId: Q, state: "blocked", actorSession: "daemon@rig-a", transitionNote: "parked-owner episode closed" });
+    expect(log.currentParkContinuation(Q)).toBe("second plan");
+  });
+
+  it("reads a stored ts as a moment in each form it can hold: canonical ISO, SQLite's UTC text, and a malformed one that still lists (null ts, raw text kept)", () => {
+    const db = database();
+    const log = new SqliteQueueTransitions(db);
+    const ids = Array.from({ length: 3 }, () => log.append({ qitemId: Q, state: "pending", actorSession: "a@rig-a" }).transitionId); // canonical, SQLite UTC, malformed
+    const set = db.prepare("UPDATE queue_transitions SET ts = ? WHERE transition_id = ?");
+    set.run("2026-11-24T09:31:07.123Z", ids[0]);
+    set.run("2026-11-24 09:31:07", ids[1]);
+    set.run("yesterday-ish", ids[2]);
+    const rows = log.listForQitem(Q);
+    expect(rows.map((t) => [t.ts, t.tsText])).toEqual([
+      ["2026-11-24T09:31:07.123Z", "2026-11-24T09:31:07.123Z"],
+      ["2026-11-24T09:31:07.000Z", "2026-11-24 09:31:07"],
+      [null, "yesterday-ish"],
+    ]);
+    expect(log.lastTransitionOf(Q)).toMatchObject({ ts: null, tsText: "yesterday-ish" });
+    expect(() => log.listForQitemWindow(Q, T0, T1, 10)).not.toThrow();
+    expect(() => log.latestOwnerNotificationForQitem(Q)).not.toThrow();
+  });
+
+  it("storedTransitionInstant: canonical and SQLite UTC text mint an Instant; everything else is null and never throws", () => {
+    expect(storedTransitionInstant("2026-11-24T09:31:07.123Z")).toBe("2026-11-24T09:31:07.123Z");
+    expect(storedTransitionInstant("2026-11-24 09:31:07")).toBe("2026-11-24T09:31:07.000Z");
+    for (const bad of ["", "yesterday-ish", "2026-09-02", "2026-01-01T00:00:00Z", "2026-11-24T09:31:07.123+01:00", " 2026-11-24 09:31:07", "2026-13-40 99:99:99"]) {
+      expect(storedTransitionInstant(bad), bad).toBeNull();
+    }
+  });
+
+  it("hasOwnerNotificationReceipt matches the exact key among a qitem's posted receipts", () => {
+    const db = database();
+    const log = new SqliteQueueTransitions(db);
+    log.append({ qitemId: Q, state: "pending", actorSession: "a@rig-a", transitionNote: "slack-owner-notification-posted notification_key=alpha" });
+    expect(log.hasOwnerNotificationReceipt(Q, "alpha")).toBe(true);
+    expect(log.hasOwnerNotificationReceipt(Q, "alph")).toBe(false);
+    expect(log.hasOwnerNotificationReceipt(mintQitemId("other"), "alpha")).toBe(false);
+  });
+});
+
+describe("SqliteQueueWakes over a migrated database", () => {
+  function seedBlocked(db: ReturnType<typeof createDb>, id: string, tags: string | null = null) {
+    db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, body, tags)
+      VALUES (?, ?, ?, 'sender@rig-a', 'owner@rig-a', 'blocked', 'routine', 'b', ?)`).run(id, T0, T0, tags);
+  }
+
+  it("record then getForTransition round-trips; armedWakeOf names the armed ref and ignores a fired one", () => {
+    const db = database();
+    const log = new SqliteQueueTransitions(db);
+    const wakes = new SqliteQueueWakes(db);
+    seedBlocked(db, "qi-ports");
+    const armed = log.append({ qitemId: Q, state: "blocked", actorSession: "o@rig-a" });
+    expect(wakes.armedWakeOf(Q)).toBeNull();
+    wakes.record({ transitionId: armed.transitionId, qitemId: Q, phase: "armed", kind: "watchdog", ref: "job-9", deliveryStatus: null });
+    expect(wakes.getForTransition(armed.transitionId)).toMatchObject({ qitemId: Q, phase: "armed", kind: "watchdog", ref: "job-9", deliveryStatus: null });
+    expect(wakes.armedWakeOf(Q)).toEqual({ ref: "job-9" });
+    const fired = log.append({ qitemId: Q, state: "blocked", actorSession: "o@rig-a" });
+    wakes.record({ transitionId: fired.transitionId, qitemId: Q, phase: "fired", kind: "watchdog", ref: "job-9", deliveryStatus: "delivered" });
+    expect(wakes.armedWakeOf(Q)).toEqual({ ref: "job-9" });
+    expect(wakes.armedWakeOf(mintQitemId("never-armed"))).toBeNull();
+    const onlyFired = mintQitemId("only-fired");
+    const lone = log.append({ qitemId: onlyFired, state: "blocked", actorSession: "o@rig-a" });
+    wakes.record({ transitionId: lone.transitionId, qitemId: onlyFired, phase: "fired", kind: "watchdog", ref: "job-x", deliveryStatus: "delivered" });
+    expect(wakes.armedWakeOf(onlyFired)).toBeNull();
+  });
+
+  it("getStatus reads the armed and fired records and the row state into the projected status", () => {
+    const db = database();
+    const log = new SqliteQueueTransitions(db);
+    const wakes = new SqliteQueueWakes(db);
+    seedBlocked(db, "qi-ports");
+    expect(wakes.getStatus(Q)).toBeNull();
+    const armed = log.append({ qitemId: Q, state: "blocked", actorSession: "o@rig-a" });
+    wakes.record({ transitionId: armed.transitionId, qitemId: Q, phase: "armed", kind: "blocker", ref: "qi-blocker", deliveryStatus: null });
+    seedBlocked(db, "qi-blocker");
+    expect(wakes.getStatus(Q)).toMatchObject({ kind: "blocker", ref: "qi-blocker", phase: "armed", live: true, unconsumed: false });
+    const fired = log.append({ qitemId: Q, state: "blocked", actorSession: "o@rig-a" });
+    wakes.record({ transitionId: fired.transitionId, qitemId: Q, phase: "fired", kind: "blocker", ref: "qi-blocker", deliveryStatus: "delivered" });
+    expect(wakes.getStatus(Q)).toMatchObject({ phase: "fired", live: false, unconsumed: true, deliveryStatus: "delivered" });
+  });
+
+  it("a database without the wake table answers every question as nothing, not an error", () => {
+    const db = createDb();
+    databases.push(db);
+    const wakes = new SqliteQueueWakes(db);
+    expect(wakes.armedWakeOf(Q)).toBeNull();
+    expect(wakes.getStatus(Q)).toBeNull();
+    expect(wakes.currentParkTimerIds()).toEqual([]);
+    expect(() => wakes.record({ transitionId: 1, qitemId: Q, phase: "armed", kind: "timer", ref: "j", deliveryStatus: null })).not.toThrow();
+  });
+});
+
+describe("the queue ports' same-connection guard", () => {
+  it("each port reports sharing only its own handle", () => {
+    const a = database();
+    const b = database();
+    const ports = sqliteQueuePorts(a);
+    expect(ports.transitions.sharesConnectionWith(a)).toBe(true);
+    expect(ports.transitions.sharesConnectionWith(b)).toBe(false);
+    expect(ports.wakes.sharesConnectionWith(a)).toBe(true);
+    expect(ports.wakes.sharesConnectionWith(b)).toBe(false);
+  });
+
+  it("assertQueuePortsShare and the QueueRepository constructor refuse a port built over another handle, naming which", () => {
+    const a = database();
+    const b = database();
+    const queuePortsMixedTransitions = { transitions: new SqliteQueueTransitions(b), wakes: new SqliteQueueWakes(a) };
+    const queuePortsMixedWakes = { transitions: new SqliteQueueTransitions(a), wakes: new SqliteQueueWakes(b) };
+    expect(() => assertQueuePortsShare(queuePortsMixedTransitions, a)).toThrow("queuePorts.transitions must share the repository's database connection");
+    expect(() => assertQueuePortsShare(queuePortsMixedWakes, a)).toThrow("queuePorts.wakes must share the repository's database connection");
+    const bus = new EventBus(a, new SqliteRigEventLog(a));
+    expect(() => new QueueRepository(a, bus, queuePortsMixedTransitions)).toThrow("queuePorts.transitions");
+    expect(() => new QueueRepository(a, bus, queuePortsMixedWakes)).toThrow("queuePorts.wakes");
+    expect(() => new QueueRepository(a, bus, sqliteQueuePorts(a))).not.toThrow();
+  });
+});
+

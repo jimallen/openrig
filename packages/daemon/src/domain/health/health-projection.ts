@@ -196,13 +196,13 @@ export interface HealthRecord {
 }
 
 export function adaptQueueTransitionEvidence(
-  transition: Pick<QueueTransition, "transitionId" | "qitemId" | "ts" | "state" | "actorSession" | "identityProvenance">,
+  transition: Pick<QueueTransition, "transitionId" | "qitemId" | "tsText" | "state" | "actorSession" | "identityProvenance">,
   sourceOrder: number,
 ): HealthEvidenceReference {
   return {
     type: "queue-transition",
     sourceOrder: checkedSourceOrder(sourceOrder),
-    observedAt: transition.ts,
+    observedAt: transition.tsText,
     transitionId: transition.transitionId,
     qitemId: transition.qitemId,
     state: transition.state,

@@ -4,6 +4,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { makeParkedOwnerConsumerPolicy, makeRigAnchor, PARKED_OWNER_POLICY_NAME, REFUSED_PREFIX } from "../src/domain/policies/parked-owner-consumer.js";
 import type { PolicyJob } from "../src/domain/policies/types.js";
 import type { WatchdogHistoryEntry } from "../src/domain/watchdog-history-log.js";
@@ -39,7 +40,7 @@ describe("original wake continuation after prompt clearing", () => {
     vi.stubEnv("OPENRIG_WAKE_SUSPEND", "");
     db = new Database(":memory:");
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { settings: openSettingsStore(), validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true });
   });
   afterEach(() => { db.close(); vi.useRealTimers(); vi.unstubAllEnvs(); });
 
@@ -69,7 +70,7 @@ describe("original wake continuation after prompt clearing", () => {
       }] }),
       history: { listForJob: () => history, countForJob: () => history.length },
       rows: {
-        listTransitions: x => repo.listTransitions(x),
+        listTransitions: x => repo.listTransitions(x).map((t) => ({ ...t, ts: t.tsText })),
         appendNote: (x, note) => { repo.update({ qitemId: x, actorSession: "watchdog@system", transitionNote: note }); return { ok: true }; },
         recordNudgeResult: (x, result) => repo.recordNudgeAttempt(x, result),
         listOpenIds: () => [id], recoveryOwnsWake: x => queueRecoveryOwnsWake(db, repo.getById(x)),

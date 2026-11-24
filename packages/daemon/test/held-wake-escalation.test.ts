@@ -16,6 +16,7 @@ import { SessionTransport } from "../src/domain/session-transport.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { activityRoutes } from "../src/routes/activity.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { makeParkedOwnerConsumerPolicy, makeRigAnchor, PARKED_OWNER_POLICY_NAME, REFUSED_PREFIX } from "../src/domain/policies/parked-owner-consumer.js";
 import { runWakeLadderTick, makePromptStateReader, classifyPromptAfterRefusal, queueRecoveryOwnsWake } from "../src/domain/queue-wake-ladder.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -77,7 +78,7 @@ function fixture(runtime = "claude-code") {
 
 async function refuseAndClimb(f: ReturnType<typeof fixture>, oracleAlone?: "unknown") {
   await f.oracle().pollAllRunningTmuxSeats(f.db);
-  const repo = new QueueRepository(f.db, f.bus, { validateRig: () => true });
+  const repo = new QueueRepository(f.db, f.bus, sqliteQueuePorts(f.db), { validateRig: () => true });
   const row = await repo.create({ sourceSession: "planner@r1001", destinationSession: f.name,
     body: "finish synthetic assigned work", summary: "synthetic obligation", nudge: false });
   repo.claim({ qitemId: row.qitemId, destinationSession: f.name });
@@ -88,7 +89,7 @@ async function refuseAndClimb(f: ReturnType<typeof fixture>, oracleAlone?: "unkn
       activity: { value: "idle-at-prompt", needsInput: { count: 0, reason: null } },
       obligations: { items: [{ qitemId: row.qitemId, state: "in-progress", summary: row.summary }], held: [] } }] }),
     history: { listForJob: () => history as never, countForJob: () => history.length },
-    rows: { listTransitions: (id) => repo.listTransitions(id),
+    rows: { listTransitions: (id) => repo.listTransitions(id).map((t) => ({ ...t, ts: t.tsText })),
       appendNote: (id, note) => { repo.update({ qitemId: id, actorSession: "watchdog@system", transitionNote: note }); return { ok: true }; },
       recordNudgeResult: (id, result) => repo.recordNudgeAttempt(id, result), listOpenIds: () => [row.qitemId],
       recoveryOwnsWake: (id) => queueRecoveryOwnsWake(f.db, repo.getById(id)),
@@ -110,7 +111,7 @@ async function refuseAndClimb(f: ReturnType<typeof fixture>, oracleAlone?: "unkn
     f.clock.value = new Date(Date.now() + ageMs);
     await f.oracle().pollAllRunningTmuxSeats(f.db);
     // These cases need the gate's evidence: the in-memory oracle alone has none.
-    if (oracleAlone) expect(classifyPromptAfterRefusal(f.oracle().getSeatState(f.node.id), refused!.ts)).toBe(oracleAlone);
+    if (oracleAlone) expect(classifyPromptAfterRefusal(f.oracle().getSeatState(f.node.id), refused!.tsText)).toBe(oracleAlone);
     const result = await runWakeLadderTick({ db: f.db, queueRepo: repo, now: f.clock.value,
       resolveOrchestrator: () => "lead@r1001", readPromptState: f.readPromptState,
       retryIntervalSeconds: 1, attemptWake: async (_id, target) => { targets.push(target); return "verified"; }, log: () => {} });

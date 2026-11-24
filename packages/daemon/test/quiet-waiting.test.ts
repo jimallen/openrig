@@ -10,6 +10,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
@@ -37,7 +38,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     db.prepare("INSERT INTO rigs (id,name) VALUES ('r','rig')").run();
     sends = []; worker = "working"; owner = "working"; failed = false;
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    queue = new QueueRepository(db, bus, { settings: openSettingsStore(), validateRig: () => true, transport: { send: async (target, message) => {
+    queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true, transport: { send: async (target, message) => {
       sends.push({ target, message, cause: "queue" }); return { ok: true, verified: true };
     } } });
     queue.attachOutbox(new OutboxHandler(db));
@@ -152,7 +153,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     const policy = makeParkedOwnerConsumerPolicy({
       diagnoseRig: () => ({ seats: [{ sessionName: mintSessionName("worker@rig"), parked: true, activity: { value: "idle-at-prompt", needsInput: { count: 0, reason: null } }, obligations: { items: queue.list({ destinationSession: "worker@rig" }).map(r => ({ qitemId: r.qitemId, state: r.state, summary: r.summary })), held: [] } }] }),
       history: { listForJob: () => [], countForJob: () => 0 },
-      rows: { listTransitions: id => queue.listTransitions(id), appendNote: () => ({ ok: true }), recordNudgeResult: (id, result) => queue.recordNudgeAttempt(id, result), listOpenIds: () => [handoff.created.qitemId, independently.qitemId], recoveryOwnsWake: id => queueRecoveryOwnsWake(db, queue.getById(id)) },
+      rows: { listTransitions: id => queue.listTransitions(id).map((t) => ({ ...t, ts: t.tsText })), appendNote: () => ({ ok: true }), recordNudgeResult: (id, result) => queue.recordNudgeAttempt(id, result), listOpenIds: () => [handoff.created.qitemId, independently.qitemId], recoveryOwnsWake: id => queueRecoveryOwnsWake(db, queue.getById(id)) },
     });
     const job = jobs.register({ policy: policy.name, specYaml: "{}", targetSession: "parked-owner-consumer@rig", intervalSeconds: 120, registeredBySession: "daemon@kernel" });
     const result = await policy.evaluate({ ...job, target: { session: job.targetSession }, context: {} });
@@ -171,7 +172,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
   });
 
   it("restart drains only current pending intents and retains superseded history without claiming delivery", async () => {
-    const offline = new QueueRepository(db, bus, { settings: openSettingsStore(), validateRig: () => true });
+    const offline = new QueueRepository(db, bus, sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true });
     offline.attachOutbox(new OutboxHandler(db));
     const source = await offline.create({ sourceSession: "owner@rig", destinationSession: "worker@rig", body: "Old assignment", nudge: false });
     const returned = await offline.handoff({ qitemId: source.qitemId, fromSession: "worker@rig", toSession: "owner@rig", body: "Result", nudge: true });

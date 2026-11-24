@@ -48,7 +48,7 @@ function queueEvidence(
   return adaptQueueTransitionEvidence({
     qitemId: mintQitemId("qitem-a"),
     transitionId: sourceOrder + 1,
-    ts: observedAt,
+    tsText: observedAt,
     state: "in-progress",
     actorSession: "builder@rig",
     identityProvenance: "transport:v1",

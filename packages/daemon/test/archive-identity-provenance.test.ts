@@ -3,8 +3,9 @@ import { Hono } from "hono";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { QueueTransitionLog } from "../src/domain/queue-transition-log.js";
+import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { archiveAgedTerminalTransitions } from "../src/domain/queue-retention.js";
@@ -25,7 +26,7 @@ function seed(db: ReturnType<typeof createDb>, id: string, state = "done", paren
   db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session,
     destination_session, state, priority, body, handed_off_from)
     VALUES (?, ?, ?, 'sender@rig-a', 'owner@rig-a', ?, 'routine', 'archive test', ?)`).run(id, OLD, OLD, state, parent);
-  const log = new QueueTransitionLog(db);
+  const log = new SqliteQueueTransitions(db);
   for (const identityProvenance of ["transport:v1", "claimed:v1", null]) {
     log.append({ qitemId: mintQitemId(id), state, actorSession: "owner@rig-a", identityProvenance,
       transitionNote: "slack-owner-notification-posted notification_key=fixture:key",
@@ -48,14 +49,14 @@ describe("archived audit identity — real migration, writer and history readers
     expect(column).toMatchObject({ notnull: 0 });
     expect(db.prepare("SELECT * FROM queue_transitions_archive").get()).toEqual({ ...before, identity_provenance: null });
     migrate(db, ALL_MIGRATIONS);
-    expect(new QueueTransitionLog(db).listForQitem(mintQitemId("legacy"))[0]?.identityProvenance).toBeNull();
+    expect(new SqliteQueueTransitions(db).listForQitem(mintQitemId("legacy"))[0]?.identityProvenance).toBeNull();
   });
 
   it("retains complete transition values through archival, public history and bounded readers", async () => {
     const db = database();
     const log = seed(db, "archived");
     seed(db, "child", "handed-off", "archived");
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
     const before = repo.listTransitions(mintQitemId("archived"));
     const actorBefore = log.listForActor("owner@rig-a");
     const recentBefore = log.listRecent({ kind: "rig", rig: "rig-a" });
@@ -94,7 +95,7 @@ describe("archived audit identity — real migration, writer and history readers
     expect(archiveAgedTerminalTransitions(db, { nowIso: NOW }).archivedRows).toBe(0);
     db.prepare("UPDATE workflow_instances SET status='completed', current_frontier_json='[]'").run();
     expect(archiveAgedTerminalTransitions(db, { nowIso: NOW })).toEqual({ archivedQitems: 1, archivedRows: 3 });
-    expect(new QueueTransitionLog(db).listForQitem(mintQitemId("frontier")).map((t) => t.identityProvenance))
+    expect(new SqliteQueueTransitions(db).listForQitem(mintQitemId("frontier")).map((t) => t.identityProvenance))
       .toEqual(["transport:v1", "claimed:v1", null]);
     expect((db.prepare("SELECT COUNT(*) n FROM queue_transitions").get() as { n: number }).n).toBe(6);
   });
