@@ -1,4 +1,5 @@
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { refusingSeatInventory } from "./helpers/seat-inventory.js";
 import Database from "better-sqlite3";
 import { execFile } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync, chmodSync, readFileSync, symlinkSync, renameSync, realpathSync, rmSync, existsSync } from "node:fs";
@@ -72,7 +73,7 @@ function fixture() {
   const binding: NodeBinding = { id: "binding", nodeId: mintNodeId("node"), cwd, attachmentType: "tmux", tmuxSession: mintSessionName("seat"), tmuxPane: "%1",
     tmuxWindow: null, updatedAt: "", permissionMode: "auto", model: "model's choice" };
   const eventBus = { db, persistWithinTransaction: (event: unknown) => { db.prepare("INSERT INTO events VALUES (?)").run(JSON.stringify(event)); return event; }, notifySubscribers: vi.fn() };
-  const deps: Record<string,unknown> = { rigRepo: { db }, sessionRegistry: { db }, eventBus, tmuxAdapter: tmux, runtimeAdapters: { "claude-code": adapter } };
+  const deps: Record<string,unknown> = { seatInventory: refusingSeatInventory(), rigRepo: { db }, sessionRegistry: { db }, eventBus, tmuxAdapter: tmux, runtimeAdapters: { "claude-code": adapter } };
   // Use the production route constructor and its actual adapter/service wiring.
   const service = seatLifecycleService({ get: key => deps[key] });
   vi.spyOn(service as any, "resolveSeat").mockReturnValue({ nodeId: "node", entry: { runtime: "claude-code", cwd } });

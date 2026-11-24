@@ -1,4 +1,5 @@
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
 import { TerminalSessionBroker } from "../src/terminal/TerminalSessionBroker.js";
 import { ClaudeCompactionEnforcer } from "../src/domain/claude-compaction-enforcer.js";
 import { ModelDivergenceMonitor } from "../src/domain/model-divergence/model-divergence-monitor.js";
@@ -318,7 +319,7 @@ function httpFixture(withOutbox = true) {
   const f=queueFixture();const app=new Hono();
   app.use("*",async(c,next)=>{
     c.set("tmuxAdapter" as never,f.tmux);c.set("rigRepo" as never,f.rigRepo);
-    c.set("sessionRegistry" as never,f.sessionRegistry);c.set("eventBus" as never,f.bus);setContextValue(c,"rigRecords",new SqliteRigRecords(f.db,f.rigRepo));
+    c.set("sessionRegistry" as never,f.sessionRegistry);c.set("eventBus" as never,f.bus);setContextValue(c,"rigRecords",new SqliteRigRecords(f.db,f.rigRepo));setContextValue(c,"seatInventory",inventoryOver(f.db));
     c.set("sessionTransport" as never,f.transport);if(withOutbox)c.set("outboxHandler" as never,f.outbox);await next();
   });
   app.route("/api/rigs",rigsRoutes);app.route("/api/seat",seatRoutes);app.route("/api/transport",transportRoutes());

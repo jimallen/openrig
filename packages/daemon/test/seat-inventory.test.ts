@@ -76,7 +76,7 @@ describe("SeatInventoryFacts over SQLite: scopes and orders", () => {
     put("restore.completed", '{"after":1}');
     const held = facts.latestHeldEvent(n.id)!;
     expect(JSON.parse(held.payload)).toEqual({ reason: "second" });
-    expect(facts.restoreReceiptsAfter(rig.id, held.seq).map((p) => JSON.parse(p))).toEqual([{ after: 1 }]);
+    expect(facts.restoreReceiptsAfter(rig.id, held.seq).map((p): unknown => JSON.parse(p))).toEqual([{ after: 1 }]);
     expect(facts.restoreReceiptsAfter(rig.id, held.seq + 1000)).toEqual([]);
     expect(JSON.parse(facts.latestStartupFailure(rig.id, n.id)!)).toEqual({ error: "boom-2" });
     expect(facts.latestHeldEvent(mintNodeId("nobody"))).toBeNull();
@@ -224,6 +224,6 @@ describe("the seat inventory census (U12d-3a)", () => {
   it("startup builds ONE SeatInventoryService and hands the same instance to the app deps", () => {
     const startup = readFileSync(path.join(SRC, "startup.ts"), "utf8");
     expect(startup.match(/new SeatInventoryService\(/g)).toHaveLength(1);
-    expect(startup).toMatch(/const deps: AppDeps = \{\s*hostEnvironment,\s*seatInventory,/);
+    expect(startup).toMatch(/const deps: AppDeps = \{\s*hostEnvironment,\s*listProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, generationCensus, generationThreadIds,\s*seatInventory,/);
   });
 });

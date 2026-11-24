@@ -52,6 +52,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     const a = new Hono<{ Variables: Record<string, unknown> }>();
     a.use("*", async (c, next) => {
       c.set("queueRepo", queue);
+      c.set("seatInventory", inventoryOver(db));
       if (wire.seatActivity) c.set("seatActivityService", seatActivity);
       if (wire.agentActivity) c.set("agentActivityStore", store);
       // No workspace configured: the project sources report themselves unavailable, which these rows do not read.

@@ -283,7 +283,7 @@ describe("placement and the transitional seam", () => {
   });
   const EVENTS_TABLE_HOLDERS: Record<string, string> = {
     "domain/agent-activity-store.ts": "U12c", "domain/context-monitor.ts": "U12c (a correlated subquery over nodes, sessions and bindings)", "domain/crash/crash-cart-discovery.ts": "U12d (one arm of a UNION over five aggregates; moved from domain/ by pocg.24)",
-    "domain/finite-telemetry.ts": "U11 (the exported events page statement the query-plan controls pin)", "domain/node-inventory.ts": "U12d (six queries; getNodeInventory has ~150 call sites)",
+    "domain/finite-telemetry.ts": "U11 (the exported events page statement the query-plan controls pin)",
     "domain/post-restart-wiring.ts": "U7 (mixed: subscribes and reads)", "domain/queue-repository.ts": "U11", "domain/restore-orchestrator.ts": "U12d", "domain/rigspec-instantiator.ts": "U10",
     "domain/rsi/event-class-source.ts": "U7 (a read-only RSI handle and one snapshot transaction across tables)", "domain/rsi/event-sources.ts": "U12d (detector SQL fragments over events.payload)",
     "domain/rsi/orphaned-job-source.ts": "U8 (a read-only RSI handle and one snapshot transaction across tables)", "domain/seat-attention-reconciler.ts": "U12c", "domain/seat-lifecycle-service.ts": "U12d",

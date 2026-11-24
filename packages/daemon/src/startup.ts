@@ -1734,8 +1734,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   });
   const deps: AppDeps = {
     hostEnvironment,
-    seatInventory,
     listProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, generationCensus, generationThreadIds,
+    seatInventory,
     authStatusCommand,
     sessionRecords,
     rigRepo,

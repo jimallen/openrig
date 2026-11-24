@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { refusingSeatInventory, seatInventoryMiddleware } from "./helpers/seat-inventory.js";
 import { Hono } from "hono";
 
 // WAVE O FIX R1 — B1 (R2 verdict 508e383d): the PRODUCTION handover construction must
@@ -25,6 +26,7 @@ import { nodeShimFiles } from "../src/adapters/node-shim-files.js";
 
 function makeApp(sentinelOracle: object, sentinelInvalidator?: object) {
   const app = new Hono();
+  app.use("*", seatInventoryMiddleware(refusingSeatInventory()));
   app.use("*", async (c, next) => {
     c.set("rigRepo" as never, { db: {} });
     c.set("sessionRegistry" as never, {});
@@ -108,7 +110,7 @@ describe("P16 A1 — the lifecycle-route construction injects the occupant inval
     const db = {};
     const invalidator = { invalidateRetiringOccupant: vi.fn() };
     const context: Record<string, unknown> = {
-      rigRepo: { db }, sessionRegistry: { db }, eventBus: { db }, tmuxAdapter: {}, occupantInvalidator: invalidator,
+      seatInventory: refusingSeatInventory(), rigRepo: { db }, sessionRegistry: { db }, eventBus: { db }, tmuxAdapter: {}, occupantInvalidator: invalidator,
     };
     const service = seatLifecycleService({ get: (key: never) => context[key] });
     expect(Reflect.get(service, "occupantInvalidator"), "SeatLifecycleService keeps it as occupantInvalidator").toBe(invalidator);

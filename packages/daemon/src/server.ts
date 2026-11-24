@@ -159,7 +159,6 @@ import { seatRoutes } from "./routes/seat.js";
 import { createRouteTimingMiddleware } from "./domain/route-timing-recorder.js";
 import { installNativeNonceRedaction } from "./middleware/native-nonce-redaction.js";
 import { browserBoundary, type BrowserBoundaryOptions } from "./middleware/browser-boundary.js";
-import type { RigId } from "./domain/rig-id.js";
 import type { SessionName } from "./domain/session-name.js";
 
 export interface AppDeps {

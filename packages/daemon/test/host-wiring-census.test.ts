@@ -26,7 +26,7 @@ const SITES: Site[] = [
   { symbol: "TmuxOptionDefaultsApplier", kind: "new", minSites: 1, arg: 0, how: "key" },
   { symbol: "attachAgentActivity", kind: "call", minSites: 4, arg: 1, how: "key" },
   { symbol: "probeSessionActivity", kind: "call", minSites: 3, arg: 0, how: "key" },
-  { symbol: "inventoryOfLiveRigsWithActivity", kind: "call", minSites: 1, arg: 1, how: "key" },
+  { symbol: "inventoryOfLiveRigsWithActivity", kind: "call", minSites: 1, arg: 2, how: "key" },
   { symbol: "classifySessionLiveness", kind: "call", minSites: 2, arg: 1, how: "positional" },
   { symbol: "probePresence", kind: "call", minSites: 7, arg: 1, how: "positional" },
 ];

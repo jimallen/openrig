@@ -8,3 +8,20 @@ import { SeatInventoryService, type SeatInventory } from "../../src/domain/node-
 export function inventoryOver(db: Database.Database): SeatInventory {
   return new SeatInventoryService({ facts: new SqliteSeatInventoryFacts(db), seats: new SqliteSeatReader(db) });
 }
+
+/** An inventory for a fixture that builds a route's context by hand and never reads seats: every call fails by name, so a test that starts to read one says so. */
+export function refusingSeatInventory(): SeatInventory {
+  const refuse = (what: string) => (): never => { throw new Error(`this fixture wired no seat inventory (${what} was called)`); };
+  return {
+    ofRig: refuse("ofRig"), ofRigs: refuse("ofRigs"), ofAllRigs: refuse("ofAllRigs"), detail: refuse("detail"),
+    ofRigWithContext: refuse("ofRigWithContext"), detailWithContext: refuse("detailWithContext"), assignedWorkBySession: refuse("assignedWorkBySession"),
+  };
+}
+
+/** Middleware that puts the inventory on a hand-built Hono app's context, as createApp does for the daemon's own. */
+export function seatInventoryMiddleware(inventory: SeatInventory) {
+  return async (c: { set(key: string, value: unknown): void }, next: () => Promise<void>): Promise<void> => {
+    c.set("seatInventory", inventory);
+    await next();
+  };
+}

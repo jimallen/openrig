@@ -6,6 +6,7 @@
 // tryAcquire/release pair), rejects host-flag+topology on the public write
 // path (R11-2 daemon side), and returns the honest closed aggregate.
 
+import { refusingSeatInventory } from "./helpers/seat-inventory.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -65,6 +66,7 @@ function makeApp(opts: { bootstrapResult?: (call: BootstrapCall) => { status: st
   app.use("*", async (c, next) => {
     const set = c.set.bind(c) as (key: string, value: unknown) => void;
     set("bootstrapOrchestrator", orchestrator);
+    set("seatInventory", refusingSeatInventory());
     set("bootstrapRepo", {});
     set("eventBus", { emit: () => {} });
     set("upRouter", new UpCommandRouter({ fsOps: realFsOps() }));

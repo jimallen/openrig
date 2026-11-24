@@ -7,7 +7,6 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import { inventoryOver } from "./helpers/seat-inventory.js";
 
 function data(): SnapshotData {
   return {
