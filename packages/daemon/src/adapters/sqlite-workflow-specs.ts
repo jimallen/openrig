@@ -12,7 +12,7 @@ import {
   type WorkflowSpecUnderFolder,
   type WorkflowSpecWrite,
 } from "../domain/workflow-specs.js";
-import type { Instant } from "../domain/time-values.js";
+import { InvalidTimeValueError, parseInstant, type Instant } from "../domain/time-values.js";
 
 interface SpecRow {
   spec_id: string;
@@ -57,7 +57,8 @@ function stored(row: SpecRow): StoredWorkflowSpec {
     coordinationTerminalTurnRule: row.coordination_terminal_turn_rule,
     sourcePath: row.source_path,
     sourceHash: row.source_hash,
-    cachedAt: row.cached_at,
+    cachedAt: instantOrNull(row.cached_at),
+    cachedAtText: row.cached_at,
     ...(row.status !== undefined ? { status: row.status } : {}),
     ...(row.error_message !== undefined ? { errorMessage: row.error_message } : {}),
     ...(row.spec_json !== undefined ? { specJson: row.spec_json } : {}),
@@ -279,7 +280,7 @@ export class SqliteWorkflowSpecs implements WorkflowSpecs {
     const row = this.db
       .prepare(`SELECT cached_at, source_hash FROM workflow_specs WHERE source_path = ? AND status != '${RETAINED_STATUS}' ORDER BY cached_at DESC, rowid DESC LIMIT 1`)
       .get(sourcePath) as { cached_at: string; source_hash: string } | undefined;
-    return row ? { cachedAt: row.cached_at, sourceHash: row.source_hash } : undefined;
+    return row ? { cachedAt: instantOrNull(row.cached_at), sourceHash: row.source_hash } : undefined;
   }
 
   listUnderFolder(folderPrefix: string): WorkflowSpecUnderFolder[] {
@@ -304,5 +305,15 @@ export class SqliteWorkflowSpecs implements WorkflowSpecs {
     } catch {
       return undefined;
     }
+  }
+}
+
+/** A stored cached_at as the Instant it is, or null when the text is not the canonical form (a damaged or hand-written row): the read never refuses it (OF-136). */
+function instantOrNull(text: string): Instant | null {
+  try {
+    return parseInstant(text, "workflow_specs.cached_at");
+  } catch (error) {
+    if (error instanceof InvalidTimeValueError) return null;
+    throw error;
   }
 }

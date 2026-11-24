@@ -13,7 +13,7 @@ export interface FakeWorkflowSpecs extends WorkflowSpecs {
 
 const fromWrite = (specId: string, w: WorkflowSpecWrite, status = "valid"): StoredWorkflowSpec => ({
   specId, name: w.name, version: w.version, purpose: w.purpose, targetRig: w.targetRig, rolesJson: w.rolesJson, stepsJson: w.stepsJson,
-  coordinationTerminalTurnRule: w.coordinationTerminalTurnRule, sourcePath: w.sourcePath, sourceHash: w.sourceHash, cachedAt: w.cachedAt,
+  coordinationTerminalTurnRule: w.coordinationTerminalTurnRule, sourcePath: w.sourcePath, sourceHash: w.sourceHash, cachedAt: w.cachedAt, cachedAtText: w.cachedAt,
   status, errorMessage: null, specJson: w.specJson,
 });
 
@@ -46,7 +46,7 @@ export function fakeWorkflowSpecs(seed: StoredWorkflowSpec[] = []): FakeWorkflow
       note(`recordDiagnostic ${d.sourcePath}`);
       const existing = all().find((r) => r.sourcePath === d.sourcePath && r.status === "error");
       const id = existing?.specId ?? `diag-${d.sourcePath}`;
-      rows.set(id, { ...(existing ?? { specId: id, name: d.sourcePath, version: "0", purpose: null, targetRig: null, rolesJson: "{}", stepsJson: "[]", coordinationTerminalTurnRule: "", sourcePath: d.sourcePath }), sourceHash: d.sourceHash, cachedAt: d.cachedAt, status: "error", errorMessage: d.errorMessage });
+      rows.set(id, { ...(existing ?? { specId: id, name: d.sourcePath, version: "0", purpose: null, targetRig: null, rolesJson: "{}", stepsJson: "[]", coordinationTerminalTurnRule: "", sourcePath: d.sourcePath }), sourceHash: d.sourceHash, cachedAt: d.cachedAt, cachedAtText: d.cachedAt, status: "error", errorMessage: d.errorMessage });
     },
     isPinnedByUnfinishedWork: () => false,
     retain: (id) => { note(`retain ${id}`); const r = rows.get(id); if (r) rows.set(id, { ...r, status: RETAINED_STATUS }); },
@@ -55,7 +55,7 @@ export function fakeWorkflowSpecs(seed: StoredWorkflowSpec[] = []): FakeWorkflow
     pruneNoiseDirRows: () => 0,
     newestScanMark: (p): WorkflowSpecScanMark | undefined => {
       note(`newestScanMark ${p}`);
-      const r = all().filter((x) => x.sourcePath === p && x.status !== RETAINED_STATUS).sort((a, b) => a.cachedAt.localeCompare(b.cachedAt)).at(-1);
+      const r = all().filter((x) => x.sourcePath === p && x.status !== RETAINED_STATUS).sort((a, b) => a.cachedAtText.localeCompare(b.cachedAtText)).at(-1);
       return r ? { cachedAt: r.cachedAt, sourceHash: r.sourceHash } : undefined;
     },
     listUnderFolder: (prefix): WorkflowSpecUnderFolder[] => { note(`listUnderFolder ${prefix}`); return all().filter((r) => r.sourcePath.startsWith(prefix)).map((r) => ({ sourcePath: r.sourcePath, specId: r.specId, name: r.name, version: r.version })); },

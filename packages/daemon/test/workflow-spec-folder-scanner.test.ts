@@ -144,6 +144,16 @@ describe("scanWorkflowSpecFolder (slice 11)", () => {
     expect(after.cached_at).toBe(before.cached_at);
   });
 
+  it("does not trust a cached_at that is not a canonical instant: the file is read again, not skipped", () => {
+    writeFileSync(join(folder, "wf.yaml"), VALID_YAML);
+    scanWorkflowSpecFolder({ specs: new SqliteWorkflowSpecs(db), cache, folder, builtinDir: null });
+    // SQLite's own spelling of a time, which Date.parse reads as local time: far in the future here would skip every later edit.
+    db.prepare(`UPDATE workflow_specs SET cached_at = '2099-01-01 00:00:00' WHERE name = ?`).run("folder-test");
+    const result = scanWorkflowSpecFolder({ specs: new SqliteWorkflowSpecs(db), cache, folder, builtinDir: null });
+    expect(result.skipped).toBe(0);
+    expect(result.valid).toBe(1);
+  });
+
   it("re-parses when file mtime advances past cached_at", () => {
     writeFileSync(join(folder, "wf.yaml"), VALID_YAML);
     scanWorkflowSpecFolder({ specs: new SqliteWorkflowSpecs(db), cache, folder, builtinDir: null });

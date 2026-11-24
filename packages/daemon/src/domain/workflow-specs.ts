@@ -22,8 +22,10 @@ export interface StoredWorkflowSpec {
   coordinationTerminalTurnRule: string;
   sourcePath: string;
   sourceHash: string;
-  /** What the store holds, read back as text. A damaged row must still list (OF-136), so a read does not refuse a stored time it cannot parse. */
-  cachedAt: string;
+  /** When the row was cached, parsed at the adapter: null when the stored text is not a canonical instant. A damaged row must still list (OF-136), so a read does not refuse it. */
+  cachedAt: Instant | null;
+  /** What the store holds for the cached time, as text, for display only: a decision never reads it. */
+  cachedAtText: string;
   status?: string;
   errorMessage?: string | null;
   /** OPR.0.4.6.WF1 (migration 050): the FULL parsed spec; null on a legacy row. */
@@ -55,7 +57,8 @@ export interface WorkflowSpecDiagnostic {
 
 /** What the folder scan asks of the newest stored row of one path: when it was written and which bytes it holds. */
 export interface WorkflowSpecScanMark {
-  cachedAt: string;
+  /** null when the stored text is not a canonical instant: the scan then cannot trust the mark and reads the file. */
+  cachedAt: Instant | null;
   sourceHash: string;
 }
 

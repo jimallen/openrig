@@ -151,7 +151,7 @@ export function scanWorkflowSpecs(opts: ScanWorkflowSpecsOpts): SpecLibraryWorkf
         sourceType: isBuiltIn ? "builtin" : "user_file",
         sourcePath: row.sourcePath,
         relativePath: row.sourcePath,
-        updatedAt: row.cachedAt,
+        updatedAt: row.cachedAtText,
         summary: row.errorMessage ?? undefined,
         isBuiltIn,
         rolesCount: 0,
@@ -181,7 +181,7 @@ export function scanWorkflowSpecs(opts: ScanWorkflowSpecsOpts): SpecLibraryWorkf
         sourceType: isBuiltIn ? "builtin" : "user_file",
         sourcePath: row.sourcePath,
         relativePath: row.sourcePath,
-        updatedAt: row.cachedAt,
+        updatedAt: row.cachedAtText,
         summary: undefined,
         isBuiltIn,
         rolesCount: 0,
@@ -204,7 +204,7 @@ export function scanWorkflowSpecs(opts: ScanWorkflowSpecsOpts): SpecLibraryWorkf
       sourceType: isBuiltIn ? "builtin" : "user_file",
       sourcePath: row.sourcePath,
       relativePath: row.sourcePath,
-      updatedAt: row.cachedAt,
+      updatedAt: row.cachedAtText,
       summary: row.purpose ?? undefined,
       isBuiltIn,
       rolesCount: Object.keys(roles ?? {}).length,
@@ -310,7 +310,7 @@ export function getWorkflowReview(opts: ScanWorkflowSpecsOpts & { name: string; 
     stepsCount: (steps ?? []).length,
     isBuiltIn,
     sourcePath: row.sourcePath,
-    cachedAt: row.cachedAt,
+    cachedAt: row.cachedAtText,
     topology: { nodes: topologyNodes, edges: topologyEdges },
     steps: stepDetails,
   };
@@ -451,7 +451,7 @@ export function scanWorkflowSpecFolder(
     // A path can hold several cached versions plus a diagnostic row (#503); the most
     // recently written row is the one that reflects the file's last scan.
     const cachedAt = opts.specs.newestScanMark(filePath);
-    if (cachedAt) {
+    if (cachedAt?.cachedAt) {
       const cachedAtMs = Date.parse(cachedAt.cachedAt);
       const cachedAtSec = Math.floor(cachedAtMs / 1000);
       const mtimeSec = Math.floor(mtimeMs / 1000);

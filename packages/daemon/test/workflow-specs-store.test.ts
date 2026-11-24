@@ -89,6 +89,18 @@ describe("SqliteWorkflowSpecs, full schema (workspaces-pocg.9 U9b)", () => {
     expect(store.listUnderFolder("/w/b/")).toEqual([]);
   });
 
+  it("reads a cached_at that is not a canonical instant as null (with the stored text for display) and still lists the row; the scan mark carries the same null", () => {
+    store.add("id1", write());
+    for (const damaged of ["2026-11-24 01:15:00", "", "not a time", "2026-11-24T01:15:00Z"]) {
+      db.prepare("UPDATE workflow_specs SET cached_at = ? WHERE spec_id = 'id1'").run(damaged);
+      expect(store.findById("id1")).toMatchObject({ cachedAt: null, cachedAtText: damaged });
+      expect(store.listDiscoverable().map((r) => r.specId)).toEqual(["id1"]);
+      expect(store.newestScanMark("/w/a/s.yaml")).toEqual({ cachedAt: null, sourceHash: "h1" });
+    }
+    db.prepare("UPDATE workflow_specs SET cached_at = ? WHERE spec_id = 'id1'").run(T2);
+    expect(store.findById("id1")).toMatchObject({ cachedAt: T2, cachedAtText: T2 });
+  });
+
   it("recordRepair and backfillSpecJson touch only their column; removal reports how many rows went", () => {
     store.add("x", write()); db.prepare("UPDATE workflow_specs SET spec_json = NULL WHERE spec_id = 'x'").run();
     store.recordRepair("x", T2); store.backfillSpecJson("x", '{"back":1}');

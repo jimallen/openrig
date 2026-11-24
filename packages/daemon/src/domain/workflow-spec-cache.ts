@@ -780,6 +780,7 @@ function stored(specId: string, write: WorkflowSpecWrite): StoredWorkflowSpec {
     sourcePath: write.sourcePath,
     sourceHash: write.sourceHash,
     cachedAt: write.cachedAt,
+    cachedAtText: write.cachedAt,
   };
 }
 
@@ -853,6 +854,6 @@ function rowToWorkflowSpec(row: StoredWorkflowSpec, parsedSpec?: WorkflowSpec, d
     coordinationTerminalTurnRule: row.coordinationTerminalTurnRule,
     sourcePath: row.sourcePath,
     sourceHash: row.sourceHash,
-    cachedAt: row.cachedAt,
+    cachedAt: row.cachedAtText,
   };
 }
