@@ -7,7 +7,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { retainedNudgeResult } from "../src/domain/queue-repository.js";
 import { classifyWakeResult } from "../src/domain/queue-wake-ladder.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -16,7 +16,6 @@ import { HANDED_TO_PUMP, SessionTransport } from "../src/domain/session-transpor
 import type { SeatTerminalStatusReader } from "../src/domain/seat-posture.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
-import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { messageId, type LastHop, type SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { NO_SEAT_MESSAGING_PORTS } from "../src/domain/seat-messaging/pump-ports.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
@@ -27,6 +26,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 const SEAT = "dev@hr";
 
@@ -73,7 +73,7 @@ describe("SessionTransport and the pump", () => {
     });
     tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
     activityStore = new AgentActivityStore({ db, eventBus });
-    transport = new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, agentActivityStore: activityStore, eventBus, tmuxAdapter, sleep: async () => undefined, ...(extra.now ? { now: extra.now } : {}), ...(extra.seatTerminalStatus ? { seatTerminalStatus: extra.seatTerminalStatus } : {}) });
+    transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, agentActivityStore: activityStore, eventBus, tmuxAdapter, sleep: async () => undefined, ...(extra.now ? { now: extra.now } : {}), ...(extra.seatTerminalStatus ? { seatTerminalStatus: extra.seatTerminalStatus } : {}) });
     return { store, pump, tmuxAdapter };
   }
 

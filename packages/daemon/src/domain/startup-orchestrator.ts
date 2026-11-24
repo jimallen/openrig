@@ -25,6 +25,7 @@ import { NativePermissionStore } from "./native-permission-store.js";
 import { RigRepository } from "./rig-repository.js";
 import { freshSeatLaunchCommand } from "./active-occupant.js";
 import { SessionTransport, inspectStartupStagedText, type SendOpts } from "./session-transport.js";
+import type { OutboxPorts } from "./outbox-ports.js";
 import { startupOwnCollapsedPaste, startupSubmissionEvidence, type StartupSubmissionDiagnostic } from "./startup-submission-evidence.js";
 import type { AppliedLaunchObservation } from "./permission-drift.js";
 import { resolveReadinessTimeoutMs } from "./readiness-timeout.js";
@@ -224,6 +225,8 @@ export type StartupTerminal = SessionTransportTerminal & Pick<SessionLifecycle, 
 
 interface StartupOrchestratorDeps {
   db: Database.Database;
+  /** The outbox row's two lifecycles (workspaces-pocg.9 U11a-3), handed on to the SessionTransport this builds; both must write on `db` (that transport checks it). */
+  outboxPorts: OutboxPorts;
   sessionRegistry: SessionRegistry;
   eventBus: EventBus;
   tmuxAdapter: StartupTerminal;
@@ -301,6 +304,7 @@ export class StartupOrchestrator {
     this.appliedLaunchStore = new AppliedLaunchObservationStore(deps.db);
     this.sessionTransport = new SessionTransport({
       db: deps.db,
+      outboxPorts: deps.outboxPorts,
       rigRepo: new RigRepository(deps.db),
       sessionRegistry: deps.sessionRegistry,
       tmuxAdapter: deps.tmuxAdapter,

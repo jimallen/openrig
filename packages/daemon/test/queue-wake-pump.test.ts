@@ -8,7 +8,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { LADDER_ATTEMPT_PREFIX } from "../src/domain/queue-stuck-sweep.js";
 import { runWakeLadderTick, WAKE_ESCALATION_TAG } from "../src/domain/queue-wake-ladder.js";
@@ -18,7 +18,6 @@ import { SessionTransport } from "../src/domain/session-transport.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { MessageLedger } from "../src/domain/seat-messaging/message-ledger.js";
-import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { messageId, type GateRecord, type LastHop, type LastHopResult, type SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { MessageObligations, type SeatMessagingPorts } from "../src/domain/seat-messaging/pump-ports.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
@@ -30,6 +29,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 const SEAT = "dev@hr";
 const PLAIN = "plain@hr";
@@ -90,7 +90,7 @@ describe("a wake on a seat the pump serves", () => {
       sendText: async (_t: string, text: string) => { writes.push(text); return { ok: true as const }; }, sendKeys: async () => { writes.push("<keys>"); return { ok: true as const }; },
     });
     tmuxAdapter.messageHandOff = handOff;
-    const transport = new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, tmuxAdapter, sleep: async () => undefined });
+    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, tmuxAdapter, sleep: async () => undefined });
     repo = new QueueRepository(db, eventBus, { validateRig: () => true });
     repo.attachOutbox(new OutboxHandler(db));
     repo.attachTransport(transport);

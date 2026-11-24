@@ -4,8 +4,8 @@ import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
-import { OutboxHandler } from "../src/domain/outbox-handler.js";
-import { MessageStore, carryIdOf } from "../src/domain/seat-messaging/message-store.js";
+import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
+import { carryIdOf } from "../src/domain/seat-messaging/message-store.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { migrate } from "../src/db/migrate.js";
@@ -143,8 +143,11 @@ describe("workspaces-ulss: a re-delivery is known by the provenance the carry pa
       .filter((name) => fs.readFileSync(nodePath.join(src, name), "utf8").includes("message_redelivery_of")).sort();
     expect(files.length).toBeGreaterThan(0);                  // positive control: the census sees the column at all
     // The writer is one statement (below); the readers are the store and the queued-messages adapter (workspaces-jif0).
-    expect(files).toEqual(["adapters/sqlite-queued-messages.ts", "db/migrations/134_outbox_redelivery_of.ts", "domain/seat-messaging/message-store.ts"]);
-    const store = fs.readFileSync(nodePath.join(src, "domain/seat-messaging/message-store.ts"), "utf8");
+    // workspaces-pocg.17: the class (and with it the one writing statement) lives in the outbox adapter now; the domain file still NAMES the column in its port's doc comments.
+    expect(files).toEqual(["adapters/sqlite-outbox-entries.ts", "adapters/sqlite-queued-messages.ts", "db/migrations/134_outbox_redelivery_of.ts", "domain/seat-messaging/message-store.ts"]);
+    const domainStore = fs.readFileSync(nodePath.join(src, "domain/seat-messaging/message-store.ts"), "utf8");
+    expect(domainStore.split("\n").filter((line) => /message_redelivery_of\s*=/.test(line)), "the domain file holds no writing statement").toEqual([]);
+    const store = fs.readFileSync(nodePath.join(src, "adapters/sqlite-outbox-entries.ts"), "utf8");
     const writes = store.split("\n").filter((line) => /message_redelivery_of\s*=/.test(line));
     expect(writes).toHaveLength(1);
     // the class, not the SeatMessages port declared above it (workspaces-pocg.9 U11a-1): the writer is the class's statement

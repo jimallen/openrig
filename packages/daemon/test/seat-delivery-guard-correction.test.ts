@@ -10,10 +10,11 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
-import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 
@@ -41,7 +42,7 @@ function fixture(hooks: { file?: () => Promise<void>; exec?: (command: string) =
   const deps = { db, tmuxAdapter: tmux, host: fixedHostEnvironment(), rigRepo, sessionRegistry, eventBus };
   const claim = new SessionReconciler(deps);
   const teardown = new RigTeardownOrchestrator({ ...deps, rigRecords: new SqliteRigRecords(db, rigRepo), snapshotCapture: { db, captureSnapshot: () => ({ id: "private" }) } as never });
-  const transport = new SessionTransport({ ...deps, sleep: async () => {} });
+  const transport = new SessionTransport({ ...deps, outboxPorts: testOutboxPorts(db), sleep: async () => {} });
   return { ...deps, tmux, guard, commands, claim, teardown, transport, outbox: new OutboxHandler(db) };
 }
 function signal() { let release!: () => void; const ready = new Promise<void>(r => { release = r; }); return { ready, release }; }

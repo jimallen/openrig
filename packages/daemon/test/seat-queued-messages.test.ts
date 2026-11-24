@@ -1,9 +1,9 @@
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
-import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
-import { MessageStore, redeliveryLabel } from "../src/domain/seat-messaging/message-store.js";
+import { redeliveryLabel } from "../src/domain/seat-messaging/message-store.js";
 import { QUEUED_PREVIEW_CHARS } from "../src/domain/seat-messaging/queued-messages.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { migrate } from "../src/db/migrate.js";

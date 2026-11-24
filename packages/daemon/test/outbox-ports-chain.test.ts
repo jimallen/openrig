@@ -1,0 +1,110 @@
+// workspaces-pocg.17 (pocg.9 U11a-3): the outbox ports are injected through RestoreOrchestrator -> StartupOrchestrator -> SessionTransport, and no domain code builds the
+// concrete classes. What is pinned here: (1) the bundle's connection guard, and that SessionTransport and StartupOrchestrator refuse a split bundle at construction;
+// (2) the wiring of RestoreOrchestrator (its own guard, the bundle and `startupSleep` handed to the StartupOrchestrator it builds inline), as CODE LINES, because a full
+// RestoreOrchestrator needs a dozen collaborators and a cast the test-type baseline does not allow; (3) no file under src/domain constructs OutboxHandler / MessageStore.
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+import type Database from "better-sqlite3";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SessionTransport } from "../src/domain/session-transport.js";
+import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
+import { assertOutboxPortsShare, type OutboxPorts } from "../src/domain/outbox-ports.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
+import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { tmuxStub } from "./helpers/tmux-stub.js";
+
+const SRC = fileURLToPath(new URL("../src/", import.meta.url));
+const open: Database.Database[] = [];
+afterEach(() => { for (const db of open.splice(0)) if (db.open) db.close(); });
+
+function world() {
+  const db = createDb(); migrate(db, ALL_MIGRATIONS); open.push(db);
+  const other = createDb(); migrate(other, ALL_MIGRATIONS); open.push(other);
+  return { db, other, rigRepo: new RigRepository(db), sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmux: tmuxStub({}) };
+}
+
+describe("assertOutboxPortsShare: the bundle's halves write on the connection of the class that holds them", () => {
+  it("accepts a bundle built over the class's own database", () => {
+    const w = world();
+    expect(() => assertOutboxPortsShare(w.db, testOutboxPorts(w.db), "Owner")).not.toThrow();
+  });
+
+  it("refuses a bundle whose outbox is on another connection, naming the owner", () => {
+    const w = world();
+    const ports: OutboxPorts = { outbox: new OutboxHandler(w.other), seatMessages: new MessageStore(w.db) };
+    expect(() => assertOutboxPortsShare(w.db, ports, "Owner")).toThrow(/Owner requires outboxPorts bound to the SAME database connection/);
+  });
+
+  it("refuses a bundle whose seat-message lane is on another connection", () => {
+    const w = world();
+    const ports: OutboxPorts = { outbox: new OutboxHandler(w.db), seatMessages: new MessageStore(w.other) };
+    expect(() => assertOutboxPortsShare(w.db, ports, "Owner")).toThrow(/SAME database connection/);
+  });
+});
+
+describe("the chain's classes refuse a split bundle at construction", () => {
+  it("SessionTransport: control (own db) is built, a split bundle is refused", () => {
+    const w = world();
+    const deps = { db: w.db, rigRepo: w.rigRepo, sessionRegistry: w.sessionRegistry, tmuxAdapter: w.tmux, host: fixedHostEnvironment(), eventBus: w.eventBus };
+    expect(() => new SessionTransport({ ...deps, outboxPorts: testOutboxPorts(w.db) })).not.toThrow();
+    expect(() => new SessionTransport({ ...deps, outboxPorts: testOutboxPorts(w.other) })).toThrow(/SessionTransport requires outboxPorts bound to the SAME database connection/);
+  });
+
+  it("StartupOrchestrator: control is built, a split bundle is refused (by the SessionTransport it builds)", () => {
+    const w = world();
+    const deps = { host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: w.db, sessionRegistry: w.sessionRegistry, eventBus: w.eventBus, tmuxAdapter: w.tmux };
+    expect(() => new StartupOrchestrator({ ...deps, outboxPorts: testOutboxPorts(w.db) })).not.toThrow();
+    expect(() => new StartupOrchestrator({ ...deps, outboxPorts: testOutboxPorts(w.other) })).toThrow(/SAME database connection/);
+  });
+});
+
+/** Code lines of a source file: comments dropped (a comment that names the old shape cannot satisfy a pin). */
+const codeOf = (rel: string): string => readFileSync(join(SRC, rel), "utf8").split("\n").map((l) => l.replace(/^\s*\/\/.*$/, "").replace(/\s\/\/.*$/, "")).filter((l) => l.trim() !== "").join("\n");
+
+describe("RestoreOrchestrator's wiring (pinned as code lines)", () => {
+  const restore = codeOf("domain/restore-orchestrator.ts");
+
+  it("its constructor refuses a bundle on another connection", () => {
+    expect(restore).toMatch(/assertOutboxPortsShare\(deps\.db, deps\.outboxPorts, "RestoreOrchestrator"\)/);
+  });
+
+  it("the StartupOrchestrator it builds inline receives the bundle and the injectable sleep", () => {
+    const at = restore.indexOf("new StartupOrchestrator(");
+    expect(at, "the inline construction is in the file").toBeGreaterThan(-1);
+    const call = restore.slice(at, restore.indexOf("});", at));
+    expect(call).toContain("outboxPorts: this.outboxPorts");
+    expect(call).toMatch(/startupSleep \? \{ sleep: this\.startupSleep \} : \{\}/);
+  });
+
+  it("the pin reader finds the construction and not a comment (negative control)", () => {
+    expect(codeOf("domain/outbox-ports.ts")).not.toContain("// A class that runs");
+  });
+});
+
+describe("no domain file builds the concrete outbox classes (the import the ratchet forbids)", () => {
+  const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : e.name.endsWith(".ts") ? [join(dir, e.name)] : []));
+  const LEAK = /new (?:OutboxHandler|MessageStore)\(|from "[^"]*adapters\/sqlite-outbox-entries\.js"/;
+
+  it("the pattern finds a construction and an adapter import (positive controls)", () => {
+    expect(LEAK.test("const o = new OutboxHandler(db);")).toBe(true);
+    expect(LEAK.test('import { MessageStore } from "../adapters/sqlite-outbox-entries.js";')).toBe(true);
+    expect(LEAK.test("const ports: OutboxPorts = injected;")).toBe(false);
+  });
+
+  it("none of the domain's files matches (population printed)", () => {
+    const files = walk(join(SRC, "domain"));
+    expect(files.length, `domain files scanned: ${files.length}`).toBeGreaterThan(300);
+    const hits = files.filter((f) => readFileSync(f, "utf8").split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).some((l) => LEAK.test(l)));
+    expect(hits.map((f) => f.slice(SRC.length))).toEqual([]);
+  });
+});

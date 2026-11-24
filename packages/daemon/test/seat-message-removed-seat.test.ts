@@ -26,9 +26,8 @@ import { Hono } from "hono";
 import { TmuxAdapter, type TmuxResult } from "../src/adapters/tmux.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { transportRoutes } from "../src/routes/transport.js";
-import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
-import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { rigHadSeat } from "../src/domain/seat-messaging/seat-history.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { PREVIOUS_OCCUPANT_LABEL } from "../src/domain/seat-messaging/message-label.js";
@@ -44,6 +43,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
 const T0 = 7_000_000;
 const MIN = 60_000;
@@ -232,7 +232,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
 
   describe("rig send refuses a seat the live rig never had, and queues nothing", () => {
     const route = () => {
-      const transport = new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo: rigs, sessionRegistry: registry, tmuxAdapter: new TmuxAdapter(async () => { throw new Error("no server running on /x"); }) });
+      const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: rigs, sessionRegistry: registry, tmuxAdapter: new TmuxAdapter(async () => { throw new Error("no server running on /x"); }) });
       const app = new Hono();
       app.use("*", async (c, next) => { c.set("sessionTransport" as never, transport); await next(); });
       app.route("/api/transport", transportRoutes());

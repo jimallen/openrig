@@ -54,7 +54,6 @@ import { TmuxOptionDefaultsApplier } from "./domain/tmux-option-defaults.js";
 import { registeredPaneOf } from "./domain/binding-pane.js";
 import { sweepHcUnsettled } from "./domain/hc-unsettled-sweep.js";
 import { MessagePump } from "./domain/seat-messaging/message-pump.js";
-import { MessageStore } from "./domain/seat-messaging/message-store.js";
 import { SeatMessagingHealthSource } from "./domain/seat-messaging/message-health.js";
 import { PumpHandOff } from "./domain/seat-messaging/hand-off.js";
 import { messageId } from "./domain/seat-messaging/ports.js";
@@ -177,7 +176,9 @@ import { SqliteWorkflowInstances } from "./adapters/sqlite-workflow-instances.js
 import { SqliteWorkflowStepTrails } from "./adapters/sqlite-workflow-step-trails.js";
 import { InboxHandler } from "./domain/inbox-handler.js";
 import { SqliteCompactionStageStore } from "./adapters/sqlite-compaction-stage-store.js";
-import { OutboxHandler, labelForTmuxSend } from "./domain/outbox-handler.js";
+import { labelForTmuxSend } from "./domain/outbox-handler.js";
+import { MessageStore, OutboxHandler } from "./adapters/sqlite-outbox-entries.js";
+import type { OutboxPorts } from "./domain/outbox-ports.js";
 import { ClaudeNativeInbox } from "./domain/claude-native-inbox.js";
 import { nativeClaudeFlag } from "./domain/native-claude-setting.js";
 import { HookSeenStore, nativeSeatGate, seatGateRoot, transcriptHasPrompt } from "./adapters/hook-seen-store.js";
@@ -852,6 +853,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // S2: a Codex seat's restart settles its seen store against the thread's rollout. `contextUsageStore` is read at the restart, not here.
   const messagePumpEnabled = openSettingsStore().resolveOne("transport.message_pump").value === true;
   const seatMessages = new MessageStore(db);
+  // workspaces-pocg.9 U11a-3: the outbox row's two lifecycles, built once here (the composition root) and injected down the chain: RestoreOrchestrator -> StartupOrchestrator -> SessionTransport.
+  const outboxPorts: OutboxPorts = { outbox: outboxHandlerInstance, seatMessages };
   // OF-278: the questions seats put to the human, and the messages that wait behind them.
   const { SqliteSeatQuestionStore } = await import("./adapters/seat-question-store.js");
   const { describeHeld } = await import("./domain/seat-messaging/held-messages.js");
@@ -941,7 +944,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
   // workspaces-o9o.8/o9o.71: one seat lease store, read by the seat routes (rig seat lease, rig seat launch) and by restore.
   const seatLeaseStore = new SeatLeaseStore(nodePath.join(OPENRIG_HOME, "state", "seat-leases"));
-  const restoreOrchestrator = new RestoreOrchestrator({ workspaceRepository, listProcesses: nativeListProcesses,
+  const restoreOrchestrator = new RestoreOrchestrator({ outboxPorts, workspaceRepository, listProcesses: nativeListProcesses,
     settings: daemonSettings,
     db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
     checkpointStore, nodeLauncher, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, claudeResume, codexResume, piResume, ompResume, pdaResume,
@@ -1100,7 +1103,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { PiRuntimeAdapter } = await import("./adapters/pi-runtime-adapter.js");
   const { OmpRuntimeAdapter } = await import("./adapters/omp-runtime-adapter.js");
 
-  const startupOrchestrator = new StartupOrchestrator({ listProcesses: nativeListProcesses, readinessSettings: daemonSettings, db, sessionRegistry, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps });
+  const startupOrchestrator = new StartupOrchestrator({ outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, db, sessionRegistry, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps });
   const runtimeSettings = openSettingsStore().resolveConfig();
   // workspaces-o9o.25: the seat plugin-copy prune's view of the disk: what a path is without following a link.
   const lstatKind = (p: string): "file" | "directory" | "symlink" | "other" | null => {
@@ -1820,6 +1823,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     sessionTransport: (() => {
       const t = new SessionTransport({ listProcesses: nativeListProcesses,
         db,
+        outboxPorts,
         rigRepo,
         sessionRegistry,
         tmuxAdapter,

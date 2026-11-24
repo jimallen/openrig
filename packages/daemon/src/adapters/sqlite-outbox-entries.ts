@@ -1,0 +1,1185 @@
+import type Database from "better-sqlite3";
+import { RowColumnReader } from "../domain/unreadable-row.js";
+import { namedRows } from "../domain/named-rows.js";
+import { parseSqliteUtcMs } from "../domain/sqlite-time.js";
+import { HC_UNSETTLED_ESCALATE_AFTER_MS } from "../domain/hc-unsettled-health.js";
+import { currentConversationOfSeat } from "../domain/seat-messaging/seat-occupant.js";
+import { SeatMessageLane, messageId, type GateRecord, type MessageId, type SeatMessageClass } from "../domain/seat-messaging/ports.js";
+import { NodeId } from "../domain/node-id.js";
+import { parseDeliveryState, OUTBOX_DELIVERY_PATHS, OUTBOX_ACK_EVIDENCE, OutboxOutcomeLabel, SEAT_MESSAGE_CLASSES, SEAT_MESSAGE_STATES, OutboxEntry, OUTBOX_ORIGIN_MANUAL_RECORD_TAG, OutboxRecordInput, OutboxHandlerError, HeldMessagesPage, OutboxCustody, OutboxUnsettledQuestions, OutboxUnsettledGroup } from "../domain/outbox-handler.js";
+import { randomBytes } from "node:crypto";
+import { findLatestSessionNameMatch } from "../domain/latest-session-name-match.js";
+import { messageOfPart } from "../domain/seat-messaging/long-message.js";
+import { seatsShareRig } from "../domain/seat-messaging/redelivery-cancel.js";
+import { HeldBinding } from "../domain/seat-messaging/pump-ports.js";
+import { HopPause, MessagePauseReason, MESSAGE_LANES, defaultLane, StoredMessage, MessageAcceptInput, MessageOutcome, OpenSeatSummary, OPEN, RetiringOccupantHandOver, carryIdOf, redeliveryLabel, SeatMessages } from "../domain/seat-messaging/message-store.js";
+
+/** The labels of an hc send nobody has settled: the core may hold it, its reply was lost, or a crash left the claim. */
+const HC_UNSETTLED_EVIDENCE = ["waiting_on_person", "outcome_unknown", "crash_reconciled", "send_gone"] as const;
+
+const HC_UNSETTLED_EVIDENCE_SQL = HC_UNSETTLED_EVIDENCE.map((e) => `'${e}'`).join(", ");
+
+interface OutboxEntryRow {
+  outbox_id: string;
+  sender_session: string;
+  destination_session: string;
+  body: string;
+  tags: string | null;
+  urgency: string;
+  ts_dispatched: string;
+  delivery_state: string;
+  delivered_at: string | null;
+  audit_pointer: string | null;
+  guard_binding?: string | null;
+  retired_at?: string | null;
+  retired_by?: string | null;
+  retirement_reason?: string | null;
+  delivery_path?: string | null;
+  ack_evidence?: string | null;
+  ack_detail?: string | null;
+  native_nonce?: string | null;
+  native_written_at?: string | null;
+  native_transcript_path?: string | null;
+  message_id?: string | null;
+  class?: string | null;
+  lane?: number | null;
+  attempts?: number;
+  occupant_generation?: string | null;
+  message_state?: string | null;
+}
+
+function newOutboxId(): string {
+  const ts = new Date().toISOString().replace(/[-:T.Z]/g, "").slice(0, 14);
+  const hex = Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, "0");
+  return `outbox-${ts}-${hex}`;
+}
+
+/**
+ * Sender-side outbox. Symmetric to InboxHandler. Records what a sender
+ * dispatched independent of receiver behavior. Idempotent on outbox_id.
+ *
+ * No event-bus events emitted in Phase A — outbox is pure audit. If a future
+ * phase wants delivery-tracking events, add them through this surface.
+ */
+export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
+  readonly db: Database.Database;
+  /** P21 §4: detected once — a curated-migration test DB (or a pre-067 daemon) may lack the
+   *  era-stamp column, so the writer degrades (omits it) instead of throwing. */
+  private columns: { identityProvenance: boolean; outcomeLabels: boolean; seatMessages: boolean } | undefined;
+  private get hasIdentityProvenanceColumn(): boolean { return this.columnFlags().identityProvenance; }
+  private get hasOutcomeLabelColumns(): boolean { return this.columnFlags().outcomeLabels; }
+  private get hasSeatMessageColumns(): boolean { return this.columnFlags().seatMessages; }
+
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
+
+  /** The three column probes, read on first use and kept: a handler that only answers a read-only question (the RSI outbox read's one grouped
+   *  statement) never prepares them, and a writer reads them before its first write. */
+  private columnFlags(): { identityProvenance: boolean; outcomeLabels: boolean; seatMessages: boolean } {
+    return this.columns ??= {
+      identityProvenance: this.hasColumn("identity_provenance"),
+      outcomeLabels: this.hasColumn("ack_evidence"),
+      seatMessages: this.hasColumn("message_id"),
+    };
+  }
+
+  private hasColumn(name: string): boolean {
+    return (this.db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((col) => col.name === name);
+  }
+
+  /** TRANSITIONAL: the same-connection question the queue repository asks (see OutboxCustody.sharesConnectionWith). */
+  sharesConnectionWith(handle: object): boolean { return handle === this.db; }
+
+  /** The SET fragment and its values for an outcome label; empty when the database predates migration 117 or no label
+   *  was given (the row then settles unlabelled, as before). */
+  private labelSet(label: OutboxOutcomeLabel | undefined): { sql: string; values: Array<string | null> } {
+    if (!label || !this.hasOutcomeLabelColumns) return { sql: "", values: [] };
+    return { sql: ", delivery_path = ?, ack_evidence = ?, ack_detail = ?", values: [label.path, label.evidence, label.detail ?? null] };
+  }
+
+  /** The agent an ordinary message is sent to: the seat's conversation now (not its generation: a launch that resumes it is the same agent), so the
+   *  pump can tell, at the attempt, that a different one has it and label the message (Jim: deliver, labelled). Not for a lifecycle message, whose producer binds it to the occupant that asked for it (an
+   *  unbound one is for no occupant in particular), nor a Command, which the pump never carries, nor an audit row. A seat on another host, or
+   *  with no occupant yet, binds to nothing. */
+  private occupantSentTo(input: OutboxRecordInput): string | null {
+    if (input.messageClass === "lifecycle" || input.messageClass === "command" || input.origin === "manual-record") return null;
+    return currentConversationOfSeat(this.db, input.destinationSession);
+  }
+
+  record(input: OutboxRecordInput): OutboxEntry {
+    const id = input.outboxId ?? newOutboxId();
+    const existing = this.getByIdRaw(id);
+    if (existing) return this.rowToEntry(existing);
+
+    const ts = new Date().toISOString();
+    const callerTags = input.tags?.filter((t) => t !== OUTBOX_ORIGIN_MANUAL_RECORD_TAG);
+    const stamped = input.origin === "manual-record" ? [...(callerTags ?? []), OUTBOX_ORIGIN_MANUAL_RECORD_TAG] : callerTags;
+    const tags = stamped ? JSON.stringify(stamped) : null;
+    const urgency = input.urgency ?? "routine";
+
+    if (this.hasIdentityProvenanceColumn) {
+      this.db
+        .prepare(
+          `INSERT INTO outbox_entries (
+            outbox_id, sender_session, destination_session, body, tags, urgency, ts_dispatched, audit_pointer, identity_provenance
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          id,
+          input.senderSession,
+          input.destinationSession,
+          input.body,
+          tags,
+          urgency,
+          ts,
+          input.auditPointer ?? null,
+          input.identityProvenance ?? null
+        );
+    } else {
+      this.db
+        .prepare(
+          `INSERT INTO outbox_entries (
+            outbox_id, sender_session, destination_session, body, tags, urgency, ts_dispatched, audit_pointer
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          id,
+          input.senderSession,
+          input.destinationSession,
+          input.body,
+          tags,
+          urgency,
+          ts,
+          input.auditPointer ?? null
+        );
+    }
+    if (this.hasSeatMessageColumns) {
+      this.db.prepare("UPDATE outbox_entries SET message_id = ?, class = ?, lane = ?, occupant_generation = ?, message_state = ? WHERE outbox_id = ?")
+        .run(input.messageId ?? id, input.messageClass ?? null, input.lane ?? null, input.occupantGeneration ?? this.occupantSentTo(input), input.messageState ?? null, id);
+    }
+
+    return this.getByIdOrThrow(id);
+  }
+
+  /**
+   * One more attempt at a message whose row exists. The attempt is counted, and a row the last attempt left `failed` is open again, so
+   * this attempt's outcome can settle it. A row a native sweep failed over is not reopened: its tmux copy is in flight and
+   * `settleFallback` owns it. A settled row keeps its state. A Command never gets a message state: the enforcer owns its retry.
+   */
+  beginAttempt(outboxId: string): void {
+    if (!this.hasSeatMessageColumns) return;
+    this.db.prepare(`UPDATE outbox_entries SET attempts = attempts + 1,
+        delivery_state = CASE WHEN delivery_state = 'failed' AND ack_evidence IS NOT 'native_unconfirmed' THEN 'pending' ELSE delivery_state END,
+        message_state = CASE
+          WHEN class IS 'command' THEN NULL
+          WHEN delivery_state IN ('pending', 'sending', 'retained') OR (delivery_state = 'failed' AND ack_evidence IS NOT 'native_unconfirmed') THEN 'attempting'
+          ELSE message_state END
+      WHERE outbox_id = ?`).run(outboxId);
+  }
+
+  /** A committed wake row's attempt: counted only. The drain owns the row, so it takes no message state. */
+  countAttempt(outboxId: string): void {
+    if (!this.hasSeatMessageColumns) return;
+    this.db.prepare("UPDATE outbox_entries SET attempts = attempts + 1 WHERE outbox_id = ?").run(outboxId);
+  }
+
+  /** A row settled by today's paths is out of the pump's hands. */
+  private closedMessage(): string {
+    return this.hasSeatMessageColumns ? ", message_state = NULL" : "";
+  }
+
+  /** The row is no longer the pump's to carry: today's paths settled it, or a native sweep owns it. `received` is never set here. */
+  closeMessageState(outboxId: string): void {
+    if (!this.hasSeatMessageColumns) return;
+    this.db.prepare("UPDATE outbox_entries SET message_state = NULL WHERE outbox_id = ? AND message_state IN ('accepted', 'attempting')").run(outboxId);
+  }
+
+  /** A native claim released with nothing written leaves an adopted row `sending` with no label. A message row not owned by a drain
+   *  goes back to `pending`: the tmux attempt that follows settles it, and a crash before that leaves it open, not claimed. */
+  returnToPending(outboxId: string): void {
+    this.db.prepare(`UPDATE outbox_entries SET delivery_state = 'pending'
+      WHERE outbox_id = ? AND delivery_state = 'sending'${this.hasOutcomeLabelColumns ? " AND ack_evidence IS NULL" : ""}`).run(outboxId);
+  }
+
+  /** Retention shares the existing outbox ID. Committed wakes preserve each member,
+   * even if guard activation happened after staging and quota is now exhausted. */
+  retain(input: OutboxRecordInput & { outboxId: string }, binding: NonNullable<OutboxEntry["guardBinding"]>, precommitted = false): OutboxEntry {
+    return this.db.transaction(() => {
+      const existing = this.getById(input.outboxId);
+      if (existing) {
+        if (existing.senderSession !== input.senderSession || existing.destinationSession !== input.destinationSession || existing.body !== input.body ||
+            (existing.guardBinding && JSON.stringify(existing.guardBinding) !== JSON.stringify(binding))) {
+          throw new OutboxHandlerError("delivery_identity_conflict", "The delivery ID already names different content or target identity.");
+        }
+        if (existing.deliveryState === "retained" || existing.deliveryState === "retired") return existing;
+        if (existing.deliveryState !== "pending" && existing.deliveryState !== "sending") {
+          throw new OutboxHandlerError("delivery_already_attempted", "This delivery already has a terminal outcome; it cannot be retained or retried.");
+        }
+      } else if (precommitted) {
+        throw new OutboxHandlerError("outbox_not_found", "Precommitted delivery is missing; no replacement custody is created.");
+      }
+      if (!precommitted) this.assertRetentionCapacity(binding.nodeId, input.body);
+      if (!existing) this.record(input);
+      // OF-179 F1/F2: a hold is labelled here, where the row moves, so a wake the typing guard retains is labelled even
+      // though the drain's later finalize finds the row no longer `sending`. Nothing was typed; the guard is the tmux path's.
+      const set = this.labelSet({ path: "tmux", evidence: "retained" });
+      this.db.prepare(`UPDATE outbox_entries SET delivery_state='retained', guard_binding=?, delivered_at=NULL${set.sql}
+        WHERE outbox_id=? AND delivery_state IN ('pending','sending')`)
+        .run(JSON.stringify(binding), ...set.values, input.outboxId);
+      return this.getByIdOrThrow(input.outboxId);
+    })();
+  }
+
+  assertRetentionCapacity(nodeId: NodeId, body: string): void {
+    // Provisional bounded defaults. Historical/retired rows and already committed
+    // overflow are deliberately not evicted to make these active quotas fit.
+    const usage = this.db.prepare(`SELECT count(*) AS count, coalesce(sum(length(CAST(body AS BLOB))),0) AS bytes
+      FROM outbox_entries WHERE delivery_state='retained' AND json_valid(guard_binding) AND json_extract(guard_binding,'$.nodeId')=?`)
+      .get(nodeId) as { count: number; bytes: number };
+    // OF-168: a retained row whose binding is not JSON names no node, so it may be THIS node's: it counts toward every node's quota
+    // (reading it as absent admitted new held messages past a quota it may already fill) and a refusal names it.
+    const damaged = this.db.prepare(`SELECT outbox_id, length(CAST(body AS BLOB)) AS bytes FROM outbox_entries
+      WHERE delivery_state='retained' AND guard_binding IS NOT NULL AND NOT json_valid(guard_binding) ORDER BY ts_dispatched,outbox_id`)
+      .all() as Array<{ outbox_id: string; bytes: number }>;
+    const count = usage.count + damaged.length;
+    const bytes = usage.bytes + damaged.reduce((sum, row) => sum + row.bytes, 0);
+    const size = Buffer.byteLength(body, "utf8");
+    if (size > 1024 * 1024 || count >= 100 || bytes + size > 8 * 1024 * 1024) {
+      // The way out for a row that cannot be read: retire it by id (retire() accepts it; the daemon cannot say which seat it was for).
+      const named = damaged.length > 0
+        ? ` ${damaged.length} held message${damaged.length === 1 ? "" : "s"} with an unreadable binding (${namedRows(damaged.map((row) => row.outbox_id))}) count${damaged.length === 1 ? "s" : ""} toward every seat's quota until retired or removed: rig seat retire-held-message <any seat> <id> --reason <text>.`
+        : "";
+      throw new OutboxHandlerError("retained_quota_full", `Held-message quota is full. Retire a specific held message to release active quota; no input was written.${named}`);
+    }
+  }
+
+  /** OF-168: a retained message whose guard binding is not JSON (it names no seat; it counts toward every seat's quota). */
+  isUnreadableHeld(outboxId: string): boolean {
+    return this.hasDamagedBinding(outboxId, "retained");
+  }
+
+  private hasDamagedBinding(outboxId: string, state: "retained" | "retired"): boolean {
+    return this.db.prepare(`SELECT 1 FROM outbox_entries WHERE outbox_id = ? AND delivery_state = ? AND guard_binding IS NOT NULL AND NOT json_valid(guard_binding)`).get(outboxId, state) !== undefined;
+  }
+
+  /** OF-179 F2: retiring leaves the outcome label as retain() wrote it (tmux / retained): the label records the delivery
+   *  attempt, and the retired_* columns record the operator's act. Nothing is sent, so there is no new path to record. */
+  retire(outboxId: string, actor: string, reason: string): OutboxEntry {
+    if (!actor.trim() || !reason.trim()) throw new OutboxHandlerError("retirement_reason_required", "Actor and reason are required.");
+    // OF-168: a retained row whose binding is not JSON is released by this explicit act by id. It is the only way out of the quota it
+    // counts against, and the act needs nothing the binding holds; the reason records that the binding was unreadable.
+    if (this.isUnreadableHeld(outboxId)) {
+      this.db.prepare(`UPDATE outbox_entries SET delivery_state='retired', retired_at=?, retired_by=?, retirement_reason=?
+        WHERE outbox_id=? AND delivery_state='retained'`).run(new Date().toISOString(), actor, `${reason} [guard_binding was not readable JSON when retired]`, outboxId);
+      return this.rowToEntry(this.getByIdRaw(outboxId)!, "mark");
+    }
+    // Retiring it again is the same answer, not a refusal of the row that was just released.
+    if (this.hasDamagedBinding(outboxId, "retired")) return this.rowToEntry(this.getByIdRaw(outboxId)!, "mark");
+    const entry = this.getByIdOrThrow(outboxId);
+    if (entry.deliveryState === "retired") return entry;
+    if (entry.deliveryState !== "retained") throw new OutboxHandlerError("delivery_not_retained", "Only retained messages can be retired.");
+    this.db.prepare(`UPDATE outbox_entries SET delivery_state='retired', retired_at=?, retired_by=?, retirement_reason=?
+      WHERE outbox_id=? AND delivery_state='retained'`).run(new Date().toISOString(), actor, reason, outboxId);
+    return this.getByIdOrThrow(outboxId);
+  }
+
+  heldForNode(nodeId: NodeId, limit = 100, offset = 0): HeldMessagesPage {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 1000 || !Number.isInteger(offset) || offset < 0) {
+      throw new OutboxHandlerError("invalid_pagination", "Use limit 1–1000 and a nonnegative offset.");
+    }
+    // OF-117: json_extract throws "malformed JSON" on a damaged binding, which ended this listing (HTTP 500) for every node's
+    // held messages. A damaged binding names no node, so the row is not one of this node's; it is named in `unreadableHeld`
+    // (rig-wide) so it is neither hidden nor a 500.
+    const total = (this.db.prepare(`SELECT count(*) AS n FROM outbox_entries
+      WHERE delivery_state='retained' AND json_valid(guard_binding) AND json_extract(guard_binding,'$.nodeId')=?`).get(nodeId) as { n: number }).n;
+    const rows = this.db.prepare(`SELECT * FROM outbox_entries
+      WHERE delivery_state='retained' AND json_valid(guard_binding) AND json_extract(guard_binding,'$.nodeId')=? ORDER BY ts_dispatched,outbox_id LIMIT ? OFFSET ?`)
+      .all(nodeId, limit, offset) as OutboxEntryRow[];
+    const unreadableHeld = (this.db.prepare(`SELECT outbox_id FROM outbox_entries
+      WHERE delivery_state='retained' AND guard_binding IS NOT NULL AND NOT json_valid(guard_binding) ORDER BY ts_dispatched,outbox_id`).all() as Array<{ outbox_id: string }>).map((r) => r.outbox_id);
+    return { items: rows.map(r => this.rowToEntry(r, "mark")), total, limit, offset, truncated: offset + rows.length < total, unreadableHeld };
+  }
+
+  markDelivered(outboxId: string, label?: OutboxOutcomeLabel): OutboxEntry {
+    const ts = new Date().toISOString();
+    const set = this.labelSet(label);
+    const result = this.db
+      .prepare(
+        `UPDATE outbox_entries
+           SET delivery_state = 'delivered', delivered_at = ?${set.sql}${this.closedMessage()}
+         WHERE outbox_id = ? AND delivery_state = 'pending'`
+      )
+      .run(ts, ...set.values, outboxId);
+    if (result.changes === 0) {
+      const entry = this.getById(outboxId);
+      if (!entry) throw new OutboxHandlerError("outbox_not_found", `outbox ${outboxId} not found`);
+      return entry;
+    }
+    return this.getByIdOrThrow(outboxId);
+  }
+
+  // ── Native comms step 3 (migration 118): a native row is claimed (`sending`, native / native_written, with its nonce
+  // and claim time) BEFORE the socket write, settled by the receiver's ack or by the deadline sweeper, and never moved
+  // by the drain's finalize or by startup reconciliation (both act on non-native rows only).
+
+  /** Claims a pending row, or a wake row the drain already moved to `sending`, for a native write. False when the row
+   *  is in any other state, already native, or the database lacks migration 118. */
+  claimNative(outboxId: string, nonce: string, writtenAt: string, transcriptPath: string | null = null): boolean {
+    if (!this.hasNativeColumns()) return false;
+    return this.db.prepare(`UPDATE outbox_entries SET delivery_state = 'sending', delivery_path = 'native', ack_evidence = 'native_written',
+        ack_detail = NULL, native_nonce = ?, native_written_at = ?, native_transcript_path = ?
+      WHERE outbox_id = ? AND delivery_state IN ('pending', 'sending') AND delivery_path IS NOT 'native'`).run(nonce, writtenAt, transcriptPath, outboxId).changes === 1;
+  }
+
+  /** Review F2: whether a row is a native write still awaiting its ack (a repeat of its id coalesces onto it). */
+  isNativePending(outboxId: string): boolean {
+    if (!this.hasNativeColumns()) return false;
+    return this.db.prepare(`SELECT 1 FROM outbox_entries WHERE outbox_id = ? AND delivery_state = 'sending' AND delivery_path = 'native'
+      AND ack_evidence = 'native_written'`).get(outboxId) !== undefined;
+  }
+
+  /** Review F2: the next free per-attempt id for a repeat of a settled id: `<id>.r<n>`. */
+  nextAttemptId(outboxId: string): string {
+    const n = (this.db.prepare(`SELECT count(*) AS n FROM outbox_entries WHERE outbox_id = ? OR substr(outbox_id, 1, ?) = ?`)
+      .get(outboxId, outboxId.length + 2, `${outboxId}.r`) as { n: number }).n;
+    return `${outboxId}.r${n}`;
+  }
+
+  /** Nothing was written: a row this send created is removed (the tmux path records its own); an adopted row returns
+   *  to `sending`, unlabelled, for the caller's tmux path. */
+  releaseNativeClaim(outboxId: string, created: boolean): void {
+    if (created) {
+      this.db.prepare(`DELETE FROM outbox_entries WHERE outbox_id = ? AND delivery_state = 'sending' AND ack_evidence = 'native_written'`).run(outboxId);
+      return;
+    }
+    this.db.prepare(`UPDATE outbox_entries SET delivery_path = NULL, ack_evidence = NULL, ack_detail = NULL, native_nonce = NULL, native_written_at = NULL
+      WHERE outbox_id = ? AND delivery_state = 'sending' AND ack_evidence = 'native_written'`).run(outboxId);
+  }
+
+  /** The receiver's UserPromptSubmit echoed the row's marker (id, nonce, at the row's destination seat). Outcomes:
+   *  - `acked`: the row was awaiting this ack and is now delivered (native_hook_delivered); or it was settled without a
+   *    delivery (indeterminate after the hard deadline or a partial write: review F1; failed after a fallback that did not
+   *    land), so this late copy IS the delivery; or the same prompt's hook ran again (same prompt id): one delivery;
+   *  - `already_delivered`: the row was delivered by an earlier prompt, or failed over with its tmux copy in flight, so
+   *    this copy is a duplicate and the hook blocks it (R4 blocks only these);
+   *  - `no_match`: nothing here (wrong nonce or seat, unknown row, or a database without migration 118). */
+  ackNative(outboxId: string, nonce: string, destinationSession: string, promptId: string | null = null): "acked" | "already_delivered" | "no_match" {
+    if (!this.hasNativeColumns()) return "no_match";
+    const row = this.db.prepare(`SELECT delivery_state AS state, delivery_path AS path, ack_evidence AS evidence, ack_detail AS detail, native_nonce AS nonce,
+        destination_session AS dest, native_ack_prompt_id AS prompt FROM outbox_entries WHERE outbox_id = ?`).get(outboxId) as
+      { state: string; path: string | null; evidence: string | null; detail: string | null; nonce: string | null; dest: string; prompt: string | null } | undefined;
+    if (!row || row.nonce !== nonce || row.dest !== destinationSession) return "no_match";
+    // A row the pump carries is settled by the gate's record alone, so this path neither settles it nor calls a copy of it a duplicate.
+    if (this.isPumpOwned(outboxId)) return "no_match";
+    const now = new Date().toISOString();
+    const settle = (fromState: string, detail: string | null) => this.db.prepare(`UPDATE outbox_entries SET delivery_state = 'delivered', delivered_at = ?,
+        delivery_path = 'native', ack_evidence = 'native_hook_delivered', ack_detail = ?, native_ack_prompt_id = ?
+      WHERE outbox_id = ? AND delivery_state = ?`).run(now, detail, promptId, outboxId, fromState).changes === 1;
+    if (row.state === "sending" && row.path === "native" && row.evidence === "native_written") return settle("sending", null) ? "acked" : "no_match";
+    if (row.state === "delivered") return promptId !== null && row.prompt === promptId ? "acked" : "already_delivered";
+    if (row.state === "indeterminate" && row.evidence === "native_unconfirmed") {
+      return settle("indeterminate", `late, after indeterminate (${row.detail ?? "unconfirmed"})`) ? "acked" : "no_match";
+    }
+    // ncomms-3b G1: an indeterminate row that is NOT native_unconfirmed is a tmux fallback that pasted without a confirmed
+    // render, or timed out: the paste may have landed, so a late native copy is a duplicate.
+    if (row.state === "indeterminate") return "already_delivered";
+    if (row.state === "failed" && row.evidence === "native_unconfirmed") return "already_delivered"; // its tmux copy is in flight
+    if (row.state === "failed" || row.state === "retained") return settle(row.state, "late, after a fallback that did not land") ? "acked" : "no_match";
+    return "no_match";
+  }
+
+  /** Settles a native row the sweeper or a partial write decided; only a row still awaiting its ack moves. */
+  settleNative(outboxId: string, state: "delivered" | "failed" | "indeterminate", label: OutboxOutcomeLabel): boolean {
+    if (!this.hasNativeColumns()) return false;
+    return this.db.prepare(`UPDATE outbox_entries SET delivery_state = ?, delivered_at = ?, delivery_path = ?, ack_evidence = ?, ack_detail = ?
+      WHERE outbox_id = ? AND delivery_state = 'sending' AND ack_evidence = 'native_written'`)
+      .run(state, state === "delivered" ? new Date().toISOString() : null, label.path, label.evidence, label.detail ?? null, outboxId).changes === 1;
+  }
+
+  /** Records the tmux fallback's own outcome on a native row the sweeper failed over (native / native_unconfirmed). */
+  settleFallback(outboxId: string, state: "delivered" | "failed" | "indeterminate" | "retained", label: OutboxOutcomeLabel): boolean {
+    if (!this.hasNativeColumns()) return false;
+    return this.db.prepare(`UPDATE outbox_entries SET delivery_state = ?, delivered_at = ?, delivery_path = ?, ack_evidence = ?, ack_detail = ?
+      WHERE outbox_id = ? AND delivery_state = 'failed' AND ack_evidence = 'native_unconfirmed'`)
+      .run(state, state === "delivered" ? new Date().toISOString() : null, label.path, label.evidence, label.detail ?? null, outboxId).changes === 1;
+  }
+
+  /** Native rows still awaiting their ack, oldest first. Within one write time the order is staging order (OF-190): a
+   *  coalesced wake group is written in that order, so a tmux resend rebuilt from these rows reads the same. The outbox id
+   *  is no order ("blocker-10" sorts before "blocker-9"). */
+  listNativePending(): OutboxEntry[] {
+    if (!this.hasNativeColumns()) return [];
+    const rows = this.db.prepare(`SELECT * FROM outbox_entries WHERE delivery_state = 'sending' AND delivery_path = 'native'
+      AND ack_evidence = 'native_written' ORDER BY native_written_at, rowid`).all() as OutboxEntryRow[];
+    return rows.map((r) => this.rowToEntry(r, "mark"));
+  }
+
+  /** OF-190: the entries in the order they were staged (insertion order, the table's rowid), the one order a wake group is
+   *  written in and can be rebuilt in. */
+  inStagingOrder(entries: OutboxEntry[]): OutboxEntry[] {
+    const rank = this.db.prepare("SELECT rowid AS n FROM outbox_entries WHERE outbox_id = ?");
+    return entries
+      .map((entry) => ({ entry, n: (rank.get(entry.outboxId) as { n: number } | undefined)?.n ?? Number.MAX_SAFE_INTEGER }))
+      .sort((a, b) => a.n - b.n)
+      .map((x) => x.entry);
+  }
+
+  private isPumpOwned(outboxId: string): boolean {
+    this.pumpOwnedColumn ??= (this.db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "message_pump_owned");
+    return this.pumpOwnedColumn && this.db.prepare("SELECT 1 FROM outbox_entries WHERE outbox_id = ? AND message_pump_owned = 1").get(outboxId) !== undefined;
+  }
+  private pumpOwnedColumn: boolean | undefined;
+
+  private hasMessageStateColumn(): boolean {
+    this.messageStateColumn ??= (this.db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "message_state");
+    return this.messageStateColumn;
+  }
+  private messageStateColumn: boolean | undefined;
+
+  private hasNativeColumns(): boolean {
+    if (this.nativeColumns === undefined) {
+      this.nativeColumns = (this.db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "native_nonce");
+    }
+    return this.nativeColumns;
+  }
+  private nativeColumns: boolean | undefined;
+
+  /** hc cutover: rows left `indeterminate` because the core may still deliver them (`waiting_on_person`) or the reply was
+   *  lost (`outcome_unknown`), oldest first. Their `ackDetail` is the pending record. Also the claims a crashed daemon left
+   *  on an hc host (`crash_reconciled`, labelled `hc` by reconcileAbandonedSending), which carry no record: the text may
+   *  or may not have landed, nothing can verify it, and without them here the crash left no trace in `rig health`.
+   *  Empty before migration 117. */
+  listHcUnsettled(limit = 200): OutboxEntry[] {
+    if (!this.hasOutcomeLabelColumns) return [];
+    const rows = this.db.prepare(`SELECT * FROM outbox_entries WHERE delivery_state = 'indeterminate' AND delivery_path = 'hc'
+      AND ack_evidence IN (${HC_UNSETTLED_EVIDENCE_SQL}) ORDER BY ts_dispatched, rowid LIMIT ?`).all(limit) as OutboxEntryRow[];
+    return rows.map((r) => this.rowToEntry(r, "mark"));
+  }
+
+  /** The rows the sweep can settle by reading (`waiting_on_person`, `outcome_unknown`), oldest first, a window of `limit` after `offset`.
+   *  Not the rows nothing can settle (`crash_reconciled`, `send_gone`): they would sit at the head of a plain oldest-first list and
+   *  starve every newer row. The sweep walks the window along the list pass by pass, so rows that never settle cannot hide a new one. */
+  listHcSweepable(limit = 200, offset = 0): OutboxEntry[] {
+    if (!this.hasOutcomeLabelColumns) return [];
+    const rows = this.db.prepare(`SELECT * FROM outbox_entries WHERE delivery_state = 'indeterminate' AND delivery_path = 'hc'
+      AND ack_evidence IN ('waiting_on_person', 'outcome_unknown') ORDER BY ts_dispatched, rowid LIMIT ? OFFSET ?`).all(limit, offset) as OutboxEntryRow[];
+    return rows.map((r) => this.rowToEntry(r, "mark"));
+  }
+
+  /**
+   * The operator's close of an unsettled hc send, for a seat with no token to settle it by (a plain terminal), or any row the
+   * evidence cannot settle: the person has looked at the seat (rig capture) and decided. The row leaves the unsettled list as
+   * `retired`, with who, when and why recorded in the retired_* columns and its label and pending record kept as evidence.
+   * It asserts nothing about delivery and never sends or queues a resend.
+   *
+   * Refused, with the row untouched: a row that is not an unsettled hc send (already delivered, failed, retired by another
+   * verb, or another transport's), a row that names another seat than the one given, and a row not yet past the escalation
+   * age (the sweep may still settle it, and the health notice has not named it yet). Closing a row twice is the same answer.
+   */
+  retireHcUnsettled(outboxId: string, seat: string, actor: string, reason: string, nowMs: number = Date.now()): OutboxEntry {
+    if (!actor.trim() || !reason.trim()) throw new OutboxHandlerError("retirement_reason_required", "Actor and reason are required.");
+    const raw = this.hasOutcomeLabelColumns ? this.getByIdRaw(outboxId) : undefined;
+    if (!raw) throw new OutboxHandlerError("outbox_not_found", `outbox ${outboxId} not found`);
+    if (raw.destination_session !== seat) throw new OutboxHandlerError("wrong_seat", `outbox ${outboxId} is for ${raw.destination_session}, not ${seat}`);
+    const unsettledLabel = raw.delivery_path === "hc" && (HC_UNSETTLED_EVIDENCE as readonly string[]).includes(raw.ack_evidence ?? "");
+    if (raw.delivery_state === "retired" && unsettledLabel) return this.rowToEntry(raw, "mark");
+    if (raw.delivery_state !== "indeterminate" || !unsettledLabel) {
+      throw new OutboxHandlerError("not_unsettled", `outbox ${outboxId} is ${raw.delivery_state}${raw.ack_evidence ? ` (${raw.ack_evidence})` : ""}, not an unsettled send to an hc seat; nothing was changed.`);
+    }
+    const sinceMs = parseSqliteUtcMs(raw.ts_dispatched);
+    if (!Number.isFinite(sinceMs) || nowMs - sinceMs <= HC_UNSETTLED_ESCALATE_AFTER_MS) {
+      throw new OutboxHandlerError("not_escalated", `outbox ${outboxId} has not waited past ${Math.floor(HC_UNSETTLED_ESCALATE_AFTER_MS / 60_000)} min; the sweep may still settle it. Nothing was changed.`);
+    }
+    const changed = this.db.prepare(`UPDATE outbox_entries SET delivery_state = 'retired', retired_at = ?, retired_by = ?, retirement_reason = ?
+      WHERE outbox_id = ? AND delivery_state = 'indeterminate' AND delivery_path = 'hc' AND ack_evidence IN (${HC_UNSETTLED_EVIDENCE_SQL})`)
+      .run(new Date(nowMs).toISOString(), actor, reason, outboxId).changes;
+    if (changed !== 1) throw new OutboxHandlerError("not_unsettled", `outbox ${outboxId} was settled while this ran; nothing was changed.`);
+    return this.getByIdOrThrow(outboxId);
+  }
+
+  /** Settles one of those rows once the evidence is in: delivered, or failed because the send is proved gone (the only
+   *  state a retry may follow). Only a row still waiting moves; a second settle finds nothing. */
+  settleHcUnsettled(outboxId: string, state: "delivered" | "failed", label: OutboxOutcomeLabel): boolean {
+    if (!this.hasOutcomeLabelColumns) return false;
+    return this.db.prepare(`UPDATE outbox_entries SET delivery_state = ?, delivered_at = ?, delivery_path = ?, ack_evidence = ?, ack_detail = ?
+      WHERE outbox_id = ? AND delivery_state = 'indeterminate' AND delivery_path = 'hc' AND ack_evidence IN ('waiting_on_person', 'outcome_unknown')`)
+      .run(state, state === "delivered" ? new Date().toISOString() : null, label.path, label.evidence, label.detail ?? null, outboxId).changes === 1;
+  }
+
+  /** The sweep proved a waiting row's send lost. Only a row still waiting moves; it stays `indeterminate` (see `send_gone`). */
+  markHcSendGone(outboxId: string): boolean {
+    if (!this.hasOutcomeLabelColumns) return false;
+    return this.db.prepare(`UPDATE outbox_entries SET ack_evidence = 'send_gone'
+      WHERE outbox_id = ? AND delivery_state = 'indeterminate' AND delivery_path = 'hc' AND ack_evidence IN ('waiting_on_person', 'outcome_unknown')`)
+      .run(outboxId).changes === 1;
+  }
+
+  /** Labels a row another writer has just settled (the queue's superseded wake). No-op before migration 117. */
+  labelOutcome(outboxId: string, label: OutboxOutcomeLabel): void {
+    const set = this.labelSet(label);
+    if (!set.sql) return;
+    this.db.prepare(`UPDATE outbox_entries SET ${set.sql.slice(2)} WHERE outbox_id = ?`).run(...set.values, outboxId);
+  }
+
+  markFailed(outboxId: string, label?: OutboxOutcomeLabel): OutboxEntry {
+    const set = this.labelSet(label);
+    const result = this.db
+      .prepare(
+        `UPDATE outbox_entries
+           SET delivery_state = 'failed'${set.sql}${this.closedMessage()}
+         WHERE outbox_id = ? AND delivery_state = 'pending'`
+      )
+      .run(...set.values, outboxId);
+    if (result.changes === 0) {
+      const entry = this.getById(outboxId);
+      if (!entry) throw new OutboxHandlerError("outbox_not_found", `outbox ${outboxId} not found`);
+      return entry;
+    }
+    return this.getByIdOrThrow(outboxId);
+  }
+
+  /**
+   * W1 (transactional closure): record an AMBIGUOUS delivery outcome — the send
+   * landed but its render could not be confirmed (transport res.ok && !verified).
+   * Same compare-and-set shape as markFailed/markDelivered (guards on 'pending'),
+   * so it is idempotent and NEVER clobbers a row that already resolved. An
+   * indeterminate row is terminal-by-CAS: it is never silently promoted to
+   * delivered nor demoted to failed by the drain.
+   */
+  markIndeterminate(outboxId: string, label?: OutboxOutcomeLabel): OutboxEntry {
+    const set = this.labelSet(label);
+    const result = this.db
+      .prepare(
+        `UPDATE outbox_entries
+           SET delivery_state = 'indeterminate'${set.sql}${this.closedMessage()}
+         WHERE outbox_id = ? AND delivery_state = 'pending'`
+      )
+      .run(...set.values, outboxId);
+    if (result.changes === 0) {
+      const entry = this.getById(outboxId);
+      if (!entry) throw new OutboxHandlerError("outbox_not_found", `outbox ${outboxId} not found`);
+      return entry;
+    }
+    return this.getByIdOrThrow(outboxId);
+  }
+
+  /**
+   * MF3: atomically CLAIM a pending wake intent for delivery (pending→sending)
+   * BEFORE the external send. Returns true iff this caller won the claim. An
+   * overlapping drainer's claim finds the row no longer `pending` and returns
+   * false, so exactly one caller performs the external send.
+   */
+  claimForDelivery(outboxId: string): boolean {
+    const result = this.db
+      .prepare(
+        `UPDATE outbox_entries SET delivery_state = 'sending'
+          WHERE outbox_id = ? AND delivery_state = 'pending'`
+      )
+      .run(outboxId);
+    return result.changes === 1;
+  }
+
+  /**
+   * MF3: finalize a CLAIMED wake intent (sending→delivered|indeterminate|failed)
+   * after its external send resolved. CAS-guarded on `sending` so it only ever
+   * finalizes a row this drainer claimed. `delivered_at` is stamped only for a
+   * confirmed delivery.
+   */
+  finalizeDelivery(outboxId: string, state: "delivered" | "indeterminate" | "failed" | "retained", label?: OutboxOutcomeLabel): OutboxEntry {
+    const deliveredAt = state === "delivered" ? new Date().toISOString() : null;
+    const set = this.labelSet(label);
+    const result = this.db
+      .prepare(
+        `UPDATE outbox_entries SET delivery_state = ?, delivered_at = ?${set.sql}
+          WHERE outbox_id = ? AND delivery_state = 'sending'${this.hasOutcomeLabelColumns ? " AND ack_evidence IS NOT 'native_written'" : ""}`
+      )
+      .run(state, deliveredAt, ...set.values, outboxId);
+    if (result.changes === 0) {
+      const entry = this.getById(outboxId);
+      if (!entry) throw new OutboxHandlerError("outbox_not_found", `outbox ${outboxId} not found`);
+      return entry;
+    }
+    return this.getByIdOrThrow(outboxId);
+  }
+
+  getById(outboxId: string): OutboxEntry | null {
+    const row = this.getByIdRaw(outboxId);
+    return row ? this.rowToEntry(row) : null;
+  }
+
+  listForSender(senderSession: string, limit = 100): OutboxEntry[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM outbox_entries WHERE sender_session = ? ORDER BY ts_dispatched DESC, rowid DESC LIMIT ?`
+      )
+      .all(senderSession, limit) as OutboxEntryRow[];
+    return rows.map((r) => this.rowToEntry(r, "mark"));
+  }
+
+  /**
+   * W1 (transactional closure): list still-`pending` rows whose outbox_id begins
+   * with `idPrefix`, oldest first. The drain uses this to recover intents a crash
+   * left committed-but-undelivered. `idPrefix` is a trusted compile-time constant
+   * (e.g. "wake-intent-") with no LIKE wildcards. Oldest-first + bounded `limit`
+   * so a caller can page and terminate on a served short batch (never a silent cap).
+   * `offset` (OF-136): a caller that leaves some pending rows in place on purpose (the drain skips damaged intents) pages past
+   * them, so they cannot fill the head of every batch and starve the intents behind them.
+   */
+  listPending(idPrefix: string, limit = 200, offset = 0): OutboxEntry[] {
+    // EXACT-CASE prefix match. SQLite `LIKE` is case-insensitive by default, so a
+    // `LIKE 'wake-intent-%'` selector would also execute `WAKE-INTENT-…` variants.
+    // `substr(...) = ?` uses the binary collation (case-sensitive), so exactly one
+    // spelling is executable. With the route-side prefix refusal unbuilt, this
+    // narrowness is the ONLY thing keeping a recorded case variant out of the
+    // executable drain — widen it and variants become executable.
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM outbox_entries
+          WHERE delivery_state = 'pending' AND substr(outbox_id, 1, ?) = ?${this.hasMessageStateColumn() ? " AND message_state IS NULL" : ""}
+          ORDER BY ts_dispatched ASC, rowid ASC LIMIT ? OFFSET ?`
+      )
+      .all(idPrefix.length, idPrefix, limit, offset) as OutboxEntryRow[];
+    // Seat Messaging: a row the pump owns (message_state set) has one driver; the drain never takes it too.
+    // OF-117: marked, not refused: one damaged intent must not end the drain for the intents behind it (the drain skips it).
+    return rows.map((r) => this.rowToEntry(r, "mark"));
+  }
+
+  /**
+   * BLOCKING 1 (guard re-seal): at a process/recovery boundary, atomically
+   * reconcile ABANDONED claims — rows a crashed process left in the transient
+   * `sending` state — to `indeterminate` WITHOUT re-sending. A `sending` row is
+   * ambiguous (the external send may or may not have landed after the claim), so
+   * it records `indeterminate`, never a forever-transient claim and never a blind
+   * re-send. EXACT-CASE prefix, matching the executable selector. Returns the
+   * count reconciled.
+   */
+  reconcileAbandonedSending(idPrefix: string, path: "tmux" | "hc" = "tmux"): number {
+    // The claim is labelled with the path the daemon's seats are on, so a crash on an hc host leaves a row the unsettled list
+    // (and so `rig health`) sees. The label is a claim about the host, not about this row: every seat on an hc daemon is on hc.
+    const set = this.labelSet({ path, evidence: "crash_reconciled" });
+    const result = this.db
+      .prepare(
+        `UPDATE outbox_entries SET delivery_state = 'indeterminate'${set.sql}
+          WHERE delivery_state = 'sending' AND substr(outbox_id, 1, ?) = ?${this.hasOutcomeLabelColumns ? " AND delivery_path IS NOT 'native'" : ""}`
+      )
+      .run(...set.values, idPrefix.length, idPrefix);
+    return result.changes;
+  }
+
+  private getByIdRaw(outboxId: string): OutboxEntryRow | undefined {
+    return this.db
+      .prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?")
+      .get(outboxId) as OutboxEntryRow | undefined;
+  }
+
+  private getByIdOrThrow(outboxId: string): OutboxEntry {
+    const entry = this.getById(outboxId);
+    if (!entry) throw new OutboxHandlerError("outbox_not_found", `outbox ${outboxId} not found after write`);
+    return entry;
+  }
+
+  pumpedNudgesFor(qitemId: string): PumpedNudge[] {
+    return this.db.prepare(`SELECT message_state AS state, delivery_state AS delivery, destination_session AS seat, ts_dispatched AS at, message_closed_reason AS reason, ack_evidence AS evidence
+      FROM outbox_entries WHERE audit_pointer = ? AND class = 'nudge' AND (message_pump_owned = 1 OR delivery_state = 'retained') ORDER BY rowid`)
+      .all(qitemId) as PumpedNudge[];
+  }
+
+  isCarriedByPump(outboxId: string): boolean {
+    return this.db.prepare("SELECT 1 FROM outbox_entries WHERE outbox_id = ? AND message_state IS NOT NULL").get(outboxId) !== undefined;
+  }
+
+  pendingWakePeers(destinationSession: string, idPrefix: string, correlation: string, excludePumpCarried: boolean): { carrying: string[]; unreadableTags: string[] } {
+    const notPumped = excludePumpCarried ? " AND message_state IS NULL" : "";
+    const carrying = (this.db.prepare(`SELECT outbox_id FROM outbox_entries
+          WHERE delivery_state = 'pending' AND destination_session = ? AND substr(outbox_id, 1, ?) = ?${notPumped}
+          AND json_valid(outbox_entries.tags) AND EXISTS (SELECT 1 FROM json_each(outbox_entries.tags) WHERE value = ?)
+          ORDER BY outbox_id`).all(destinationSession, idPrefix.length, idPrefix, correlation) as Array<{ outbox_id: string }>).map((r) => r.outbox_id);
+    const unreadableTags = (this.db.prepare(`SELECT outbox_id FROM outbox_entries
+          WHERE delivery_state = 'pending' AND destination_session = ? AND substr(outbox_id, 1, ?) = ?${notPumped}
+          AND tags IS NOT NULL AND NOT json_valid(tags) AND instr(tags, '"' || ? || '"') > 0 ORDER BY outbox_id`)
+      .all(destinationSession, idPrefix.length, idPrefix, correlation) as Array<{ outbox_id: string }>).map((r) => r.outbox_id);
+    return { carrying, unreadableTags };
+  }
+
+  abandonedWakeClaims(idPrefix: string): Array<{ id: string; seat: string }> {
+    return this.db.prepare(`SELECT outbox_id AS id, destination_session AS seat FROM outbox_entries
+      WHERE delivery_state = 'sending' AND message_state IS NULL AND delivery_path IS NOT 'native' AND substr(outbox_id, 1, ?) = ?`)
+      .all(idPrefix.length, idPrefix) as Array<{ id: string; seat: string }>;
+  }
+
+  bindGuardIfUnbound(outboxId: string, binding: object): void {
+    this.db.prepare("UPDATE outbox_entries SET guard_binding=? WHERE outbox_id=? AND guard_binding IS NULL").run(JSON.stringify(binding), outboxId);
+  }
+
+  failSupersededWake(outboxId: string, tags: readonly string[]): boolean {
+    return this.db.prepare("UPDATE outbox_entries SET delivery_state = 'failed', tags = ? WHERE outbox_id = ? AND delivery_state = 'pending'").run(JSON.stringify(tags), outboxId).changes > 0;
+  }
+
+  private newerWatchdogWake: Database.Statement | undefined;
+  hasNewerOpenWatchdogWake(outboxId: string, auditPointer: string): boolean {
+    // By rowid from the row's own place, so a seat stuck on an old row never scans the whole table.
+    this.newerWatchdogWake ??= this.db.prepare(`SELECT 1 FROM outbox_entries WHERE rowid > (SELECT rowid FROM outbox_entries WHERE outbox_id = ?) AND audit_pointer = ?
+    AND substr(outbox_id, 1, 15) = 'guard-watchdog-' AND message_state IN ('accepted', 'attempting', 'received') LIMIT 1`);
+    return this.newerWatchdogWake.get(outboxId, auditPointer) !== undefined;
+  }
+
+  unsettledGroups(lookbackFrom: string, staleBefore: string): OutboxUnsettledGroup[] {
+    // A row the pump may still carry is not "never settles": it is `pending` for as long as a busy seat keeps it (design-delivery-s4 N7).
+    const known = OUTBOX_DELIVERY_STATES.map((state) => `'${state}'`).join(", ");
+    return this.db.prepare(`SELECT coalesce(identity_provenance, '(unattributed)') AS prov,
+        CASE WHEN delivery_state IN (${known}) THEN delivery_state ELSE 'other' END AS state,
+        CASE WHEN ts_dispatched >= ? THEN CASE WHEN ts_dispatched < ? THEN 'window' ELSE 'young' END ELSE 'legacy' END AS band,
+        count(*) AS n, min(rowid) AS first_id, max(rowid) AS last_id, min(ts_dispatched) AS first_seen, max(ts_dispatched) AS last_seen,
+        sum(CASE WHEN tags IS NOT NULL AND NOT json_valid(tags) THEN 1 ELSE 0 END) AS damaged
+      FROM outbox_entries WHERE retired_at IS NULL AND message_state IS NULL
+        AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(tags) THEN tags ELSE '[]' END) WHERE value = ?)
+      GROUP BY prov, state, band`).all(lookbackFrom, staleBefore, OUTBOX_ORIGIN_MANUAL_RECORD_TAG) as OutboxUnsettledGroup[];
+  }
+
+  unreadableTagRows(): string[] {
+    return (this.db.prepare("SELECT outbox_id FROM outbox_entries WHERE retired_at IS NULL AND tags IS NOT NULL AND NOT json_valid(tags) ORDER BY rowid").all() as Array<{ outbox_id: string }>).map((r) => r.outbox_id);
+  }
+
+  /** OF-117: "refuse" (default; every read a delivery or guard decision rests on) throws UnreadableRowError for a damaged
+   *  tags / guard_binding column; "mark" (listings) serves the entry with the column null and `unreadable` naming it. */
+  private rowToEntry(row: OutboxEntryRow, damage: "refuse" | "mark" = "refuse"): OutboxEntry {
+    const columns = new RowColumnReader("outbox_entries", row.outbox_id);
+    const tags = columns.strings("tags", row.tags);
+    const guardBinding = row.guard_binding !== undefined ? columns.json<NonNullable<OutboxEntry["guardBinding"]>>("guard_binding", row.guard_binding) : null;
+    if (damage === "refuse") columns.refuseIfDamaged();
+    // OF-179 F5: an outcome label is a record, not something a decision rests on, so a value outside the vocabulary (a
+    // newer daemon's, or damage) reads as null and is flagged in `unreadable`, but never refuses the row.
+    const labels = new RowColumnReader("outbox_entries", row.outbox_id);
+    const deliveryPath = labels.oneOf("delivery_path", OUTBOX_DELIVERY_PATHS, row.delivery_path);
+    const ackEvidence = labels.oneOf("ack_evidence", OUTBOX_ACK_EVIDENCE, row.ack_evidence);
+    // A typed local: literal results keep their literal types here, and no assertion is needed (an inline literal ternary widens to number inside the object).
+    const lane: SeatMessageLane | null = row.lane === 0 ? 0 : row.lane === 1 ? 1 : row.lane === 2 ? 2 : null;
+    const message = row.attempts !== undefined ? {
+      messageId: row.message_id ?? row.outbox_id,
+      messageClass: labels.oneOf("class", SEAT_MESSAGE_CLASSES, row.class),
+      lane,
+      attempts: row.attempts,
+      occupantGeneration: row.occupant_generation ?? null,
+      messageState: labels.oneOf("message_state", SEAT_MESSAGE_STATES, row.message_state),
+    } : {};
+    const unreadable = [...columns.unreadable, ...labels.unreadable];
+    return {
+      outboxId: row.outbox_id,
+      senderSession: row.sender_session,
+      destinationSession: row.destination_session,
+      body: row.body,
+      tags,
+      urgency: row.urgency,
+      tsDispatched: row.ts_dispatched,
+      deliveryState: parseDeliveryState(row.delivery_state),
+      deliveredAt: row.delivered_at,
+      auditPointer: row.audit_pointer,
+      ...(row.guard_binding !== undefined ? {
+        guardBinding,
+        retiredAt: row.retired_at ?? null,
+        retiredBy: row.retired_by ?? null,
+        retirementReason: row.retirement_reason ?? null,
+      } : {}),
+      ...(row.ack_evidence !== undefined ? { deliveryPath, ackEvidence, ackDetail: row.ack_detail ?? null } : {}),
+      ...message,
+      ...(row.native_nonce !== undefined ? { nativeNonce: row.native_nonce ?? null, nativeWrittenAt: row.native_written_at ?? null, nativeTranscriptPath: row.native_transcript_path ?? null } : {}),
+      ...(unreadable.length > 0 ? { unreadable } : {}),
+    };
+  }
+}
+
+interface MessageRow {
+  outbox_id: string;
+  sender_session: string;
+  destination_session: string;
+  body: string;
+  ts_dispatched: string;
+  message_state: string;
+  lane: number | null;
+  class: string | null;
+  attempts: number;
+  next_attempt_at: string | null;
+  message_pause_reason: string | null;
+  message_last_refusal: string | null;
+  occupant_generation: string | null;
+  audit_pointer: string | null;
+  message_group: string | null;
+  message_previous_occupant: string | null;
+  message_redelivery_of: string | null;
+  message_pump_owned: number | null;
+  message_parts: number | null;
+  message_parts_done: number | null;
+}
+
+const PAUSE_REASONS: readonly string[] = ["busy", "blocked", "guard_held", "seat_stopped", "draft", "agent_absent", "screen_unreadable", "long_no_socket", "far_not_gated", "runner_held", "runner_starting", "far_held", "far_no_state", "gate_unavailable", "lane_held"];
+
+function pauseReasonOf(raw: string | null): MessagePauseReason | null {
+  return raw !== null && PAUSE_REASONS.includes(raw) ? raw as MessagePauseReason : null;
+}
+
+/** Columns with no CHECK: a value this build does not know reads as the default, the lane and class nothing special happens on. */
+function laneOf(raw: number | null): SeatMessageLane { return raw === 0 || raw === 1 ? raw : 2; }
+
+function classOf(raw: string | null): SeatMessageClass { return raw === "nudge" || raw === "lifecycle" ? raw : "content"; }
+
+function iso(ms: number | null): string | null { return ms === null ? null : new Date(ms).toISOString(); }
+
+function toMessage(row: MessageRow): StoredMessage {
+  return {
+    id: messageId(row.outbox_id), seat: row.destination_session, sender: row.sender_session, body: row.body,
+    occupantGeneration: row.occupant_generation, auditPointer: row.audit_pointer, group: row.message_group, previousOccupant: row.message_previous_occupant, redeliveryOf: row.message_redelivery_of, pumpOwned: row.message_pump_owned === 1,
+    state: row.message_state === "accepted" ? "accepted" : "attempting",
+    lane: laneOf(row.lane), messageClass: classOf(row.class),
+    attempts: row.attempts, nextAttemptAtMs: row.next_attempt_at === null ? null : Date.parse(row.next_attempt_at),
+    pauseReason: pauseReasonOf(row.message_pause_reason), lastRefusal: row.message_last_refusal, acceptedAt: row.ts_dispatched,
+    parts: row.message_parts, partsDone: row.message_parts_done ?? 0,
+  };
+}
+
+/** Rolls a group's claim back: another claim took one of its rows first. */
+class LostClaim extends Error {}
+
+export class MessageStore implements SeatMessages {
+  private readonly outbox: OutboxHandler;
+  constructor(private readonly db: Database.Database) { this.outbox = new OutboxHandler(db); }
+
+  /** Commits the row before any attempt (invariant 1). Accepting an id again is the same answer, so a sender may repeat it free. A
+   *  row the send path already wrote and has not settled is adopted; one it settled is refused, since accepting it would send it again. */
+  accept(input: MessageAcceptInput & { freezeBody?: boolean }): StoredMessage {
+    if (input.messageClass === "command") throw new OutboxHandlerError("command_not_pumped", "A command is confirmed by its effect and stays with its owner; the pump never carries it.");
+    return this.db.transaction(() => {
+      const existing = this.outbox.getById(input.id);
+      if (existing && (existing.senderSession !== input.sender || existing.destinationSession !== input.seat || (!input.freezeBody && existing.body !== input.body))) {
+        throw new OutboxHandlerError("delivery_identity_conflict", "The message id already names different content or target identity.");
+      }
+      if (existing && existing.deliveryState !== "pending" && existing.deliveryState !== "retained") {
+        const open = this.db.prepare(`SELECT 1 FROM outbox_entries WHERE outbox_id = ? AND ${OPEN}`).get(input.id) !== undefined;
+        if (!open) throw new OutboxHandlerError("delivery_already_attempted", `Message ${input.id} is already ${existing.deliveryState}; it is not accepted again.`);
+      }
+      this.outbox.record({
+        outboxId: input.id, senderSession: input.sender, destinationSession: input.seat, body: input.body,
+        urgency: input.urgency, tags: input.tags, auditPointer: input.auditPointer, identityProvenance: input.identityProvenance,
+        ...(input.messageClass ? { messageClass: input.messageClass } : {}),
+      });
+      this.db.prepare(`UPDATE outbox_entries SET message_state = 'accepted', message_id = coalesce(message_id, outbox_id), occupant_generation = coalesce(?, occupant_generation), lane = ?, class = ?, next_attempt_at = ?
+        WHERE outbox_id = ? AND message_state IS NULL`).run(input.occupantGeneration ?? null, input.lane ?? defaultLane(input.messageClass), input.messageClass ?? null, iso(input.firstAttemptAtMs ?? null), input.id);
+      this.db.prepare("UPDATE outbox_entries SET message_pump_owned = 1 WHERE outbox_id = ? AND message_state IN ('accepted', 'attempting')").run(input.id);
+      return toMessage(this.read(input.id)!);
+    })();
+  }
+
+  /** Every seat with an open message, each once. */
+  seatsWithOpenMessages(): string[] {
+    return (this.db.prepare(`SELECT DISTINCT destination_session AS seat FROM outbox_entries WHERE ${OPEN}`).all() as Array<{ seat: string }>).map((r) => r.seat);
+  }
+
+  /** The seat's oldest open message: the only one the pump may attempt (invariant 5). */
+  headOf(seat: string): StoredMessage | null {
+    const row = this.db.prepare(`SELECT * FROM outbox_entries WHERE destination_session = ? AND ${OPEN} ORDER BY coalesce(lane, 2), rowid LIMIT 1`).get(seat) as MessageRow | undefined;
+    return row ? toMessage(row) : null;
+  }
+
+  /** `message` and the rows that go out with it, in staging order, which is rowid. Only rows that can be one text: still open, and for the same
+   *  seat, lane and occupant. A member that left any of those goes on its own when its turn comes. */
+  groupOf(message: StoredMessage): StoredMessage[] {
+    if (message.group === null) return [message];
+    const rows = this.db.prepare(`SELECT * FROM outbox_entries WHERE message_group = ? AND destination_session = ? AND coalesce(lane, 2) = ? AND occupant_generation IS ? AND ${OPEN} ORDER BY rowid`)
+      .all(message.group, message.seat, message.lane, message.occupantGeneration) as MessageRow[];
+    return rows.map(toMessage);
+  }
+
+  /** Write-ahead for an attempt: the count and the next time are committed before a byte leaves, so a crash mid-attempt resumes from
+   *  here on the same schedule. The CAS on `attempts` means one claim per attempt. Leaves `accepted`. */
+  claimAttempt(message: StoredMessage, nextAttemptAtMs: number): boolean {
+    return this.db.prepare(`UPDATE outbox_entries SET message_state = 'attempting', attempts = attempts + 1,
+        next_attempt_at = ?, message_pause_reason = NULL, native_nonce = coalesce(native_nonce, ?)
+      WHERE outbox_id = ? AND attempts = ? AND ${OPEN}`).run(iso(nextAttemptAtMs), randomBytes(16).toString("hex"), message.id, message.attempts).changes === 1;
+  }
+
+  /** One attempt of one text: every row claims it, or none does. */
+  claimAttempts(messages: readonly StoredMessage[], nextAttemptAtMs: number): boolean {
+    const claimAll = this.db.transaction(() => {
+      for (const message of messages) if (!this.claimAttempt(message, nextAttemptAtMs)) throw new LostClaim();
+    });
+    try {
+      claimAll();
+      return true;
+    } catch (error) {
+      if (error instanceof LostClaim) return false;
+      throw error;
+    }
+  }
+
+  /** The nonce every attempt of this message carries, or null before its first. A gate's record is this message's only under it. */
+  nonceOf(id: MessageId): string | null {
+    return (this.db.prepare("SELECT native_nonce AS nonce FROM outbox_entries WHERE outbox_id = ?").get(id) as { nonce: string | null } | undefined)?.nonce ?? null;
+  }
+
+  /** workspaces-ulss: true when `id` is a relaunch's re-delivery to `seat`, by the provenance only the carry path writes
+   *  (message_redelivery_of, migration 134). Never by the id: a caller can shape its own id like a carry id. */
+  isRedeliveryTo(id: MessageId, seat: string): boolean {
+    return this.db.prepare("SELECT 1 FROM outbox_entries WHERE outbox_id = ? AND destination_session = ? AND message_redelivery_of IS NOT NULL").get(id, seat) !== undefined;
+  }
+
+  sharesConnectionWith(handle: object): boolean { return handle === this.db; }
+
+  actorSharesRigWith(actor: string, seat: string): boolean {
+    return seatsShareRig(findLatestSessionNameMatch(this.db, actor)?.rig_id ?? null, findLatestSessionNameMatch(this.db, seat)?.rig_id ?? null);
+  }
+
+  /** workspaces-ulss: the open re-deliveries to `seat` (isRedeliveryTo), oldest first. */
+  openRedeliveries(seat: string): MessageId[] {
+    return (this.db.prepare(`SELECT outbox_id AS id FROM outbox_entries WHERE destination_session = ? AND message_redelivery_of IS NOT NULL AND ${OPEN} ORDER BY rowid`)
+      .all(seat) as Array<{ id: string }>).map((row) => messageId(row.id));
+  }
+
+  senderOf(id: MessageId): string | null {
+    return (this.db.prepare("SELECT sender_session AS sender FROM outbox_entries WHERE outbox_id = ?").get(id) as { sender: string } | undefined)?.sender ?? null;
+  }
+
+  /** Recorded before the write, so a crash after it still waits (M1). */
+  recordSocketWrite(id: MessageId, atMs: number): void {
+    this.db.prepare("UPDATE outbox_entries SET message_socket_written_ms = ? WHERE outbox_id = ?").run(atMs, id);
+  }
+
+  /** Committed before the paste: from here the row is `received` when all its numbered parts are. */
+  markParts(id: MessageId, parts: number): void {
+    this.db.prepare(`UPDATE outbox_entries SET message_parts = ?, message_parts_done = 0 WHERE outbox_id = ? AND ${OPEN}`).run(parts, id);
+  }
+
+  partsOf(id: MessageId): number | null {
+    return (this.db.prepare("SELECT message_parts AS parts FROM outbox_entries WHERE outbox_id = ?").get(id) as { parts: number | null } | undefined)?.parts ?? null;
+  }
+
+  /** A part arrived, so the next is due at once, on a backoff of its own. Compare-and-set: a restart that sees the same record changes nothing. */
+  recordPartsDone(message: StoredMessage, done: number): boolean {
+    return this.db.prepare(`UPDATE outbox_entries SET message_parts_done = ?, attempts = 0, next_attempt_at = NULL, message_pause_reason = NULL
+      WHERE outbox_id = ? AND coalesce(message_parts_done, 0) = ? AND ${OPEN}`).run(done, message.id, message.partsDone).changes === 1;
+  }
+
+  lastSocketWriteMs(id: MessageId): number | null {
+    return (this.db.prepare("SELECT message_socket_written_ms AS at FROM outbox_entries WHERE outbox_id = ?").get(id) as { at: number | null } | undefined)?.at ?? null;
+  }
+
+  /** Reconcile cleared this (id, nonce), a part's id naming its message: the hook recorded it and the agent died before persisting it (M5), so the message did not
+   *  arrive, whatever the row says. It opens again, keeping its id, nonce, body and place in the queue. The one way out of `received`, and
+   *  only for the nonce the gate cleared. A row that is still open needs nothing: its next attempt now passes the gate. */
+  reopenCleared(id: MessageId, nonce: string): boolean {
+    // The exact id first: a caller's id may have a part's shape. The nonce decides which row it is.
+    return this.reopenRow(id, nonce) || this.reopenRow(messageOfPart(id), nonce);
+  }
+
+  private reopenRow(id: MessageId, nonce: string): boolean {
+    return this.db.prepare(`UPDATE outbox_entries SET message_state = 'attempting', delivery_state = 'pending', delivered_at = NULL, gate_recorded_at = NULL,
+        gate_nonce = NULL, message_gate_version = NULL, delivery_path = NULL, ack_evidence = NULL, ack_detail = NULL, next_attempt_at = NULL, message_id = coalesce(message_id, outbox_id), message_pump_owned = 1,
+        message_parts_done = CASE WHEN message_parts IS NULL THEN message_parts_done ELSE 0 END
+      WHERE outbox_id = ? AND native_nonce = ? AND delivery_state = 'delivered'`).run(id, nonce).changes === 1;
+  }
+
+  /** The hop did not send, so the claim gives its attempt back: a pause spends no step of the backoff. */
+  recordHopPause(id: MessageId, reason: HopPause, nextAttemptAtMs: number): void {
+    this.db.prepare(`UPDATE outbox_entries SET attempts = max(attempts - 1, 0), next_attempt_at = ?, message_pause_reason = ?
+      WHERE outbox_id = ? AND ${OPEN}`).run(iso(nextAttemptAtMs), reason, id);
+  }
+
+  /** The gate cannot be read, or says to wait: no attempt was claimed, so there is none to give back. */
+  recordGateUnavailable(id: MessageId, nextAttemptAtMs: number, reason: "gate_unavailable" | "far_held" | "far_no_state" = "gate_unavailable"): void {
+    this.db.prepare(`UPDATE outbox_entries SET message_state = 'attempting', next_attempt_at = max(coalesce(next_attempt_at, ''), ?), message_pause_reason = ?
+      WHERE outbox_id = ? AND ${OPEN}`).run(iso(nextAttemptAtMs), reason, id);
+  }
+
+  /** A row of a group that this attempt did not carry: its claim goes back, so it owes no backoff for bytes that never left. */
+  releaseClaim(id: MessageId): void {
+    this.db.prepare(`UPDATE outbox_entries SET attempts = max(attempts - 1, 0), next_attempt_at = NULL WHERE outbox_id = ? AND ${OPEN}`).run(id);
+  }
+
+  seatOf(id: MessageId): string | null {
+    return (this.db.prepare("SELECT destination_session AS seat FROM outbox_entries WHERE outbox_id = ?").get(id) as { seat: string } | undefined)?.seat ?? null;
+  }
+
+  /** Waiting its lane's turn: nothing is claimed and nothing is rescheduled, so it goes on the first pass after the hold lifts. */
+  recordLaneHeld(id: MessageId): void {
+    this.db.prepare(`UPDATE outbox_entries SET message_pause_reason = 'lane_held' WHERE outbox_id = ? AND ${OPEN}`).run(id);
+  }
+
+  recordRefusal(id: MessageId, reason: string): void {
+    this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = ? WHERE outbox_id = ? AND ${OPEN}`).run(reason, id);
+  }
+
+  recordSent(id: MessageId): void {
+    this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = NULL WHERE outbox_id = ? AND ${OPEN}`).run(id);
+  }
+
+  get isOpen(): boolean { return this.db.open; }
+
+  /** The only way to `received` (invariant 3). A row that is no longer open is left as it is. */
+  recordReceived(record: GateRecord, gateVersion: number): boolean {
+    // A long message is received only when every numbered part is (the pump reads them all), so its count is its total here: the counter alone
+    // moves when the pump sees a part arrive and the next is due, and read short at `received` (OF-203).
+    return this.db.prepare(`UPDATE outbox_entries SET message_state = 'received', gate_recorded_at = ?, message_gate_version = ?, gate_nonce = ?,
+        message_parts_done = coalesce(message_parts, message_parts_done),
+        next_attempt_at = NULL, message_pause_reason = NULL, delivery_state = 'delivered', delivered_at = ?,
+        delivery_path = NULL, ack_evidence = ?, ack_detail = NULL
+      WHERE outbox_id = ? AND ${OPEN}`).run(record.recordedAt, gateVersion, record.nonce, record.recordedAt, record.evidence ?? "gate_seen", record.id).changes === 1;
+  }
+
+  /** Terminal. `returnQitem` is the sender's queue item, when one could be made. */
+  recordUndeliverable(id: MessageId, reason: string, returnQitem: string | null, atIso: string): boolean {
+    return this.db.prepare(`UPDATE outbox_entries SET message_state = 'undeliverable', message_closed_reason = ?, message_closed_at = ?, next_attempt_at = NULL,
+        message_pause_reason = NULL, delivery_state = 'failed', delivery_path = NULL, ack_evidence = 'seat_gone', ack_detail = ?
+      WHERE outbox_id = ? AND ${OPEN}`).run(reason, atIso, returnQitem, id).changes === 1;
+  }
+
+  /** S4: ends a row nobody should still deliver (an unwound handover, a superseded reminder, an operator's cancel), with no notice to the
+   *  sender. A record that arrives later changes nothing. `actor` is whoever asked for it by hand; it is written to the same columns a
+   *  hand-retired row uses (`retired_by`, `retired_at`, `retirement_reason`), so no schema moves. The daemon's own cancels pass none. */
+  cancel(id: MessageId, reason: string, atIso: string, actor: string | null = null): boolean {
+    return this.db.prepare(`UPDATE outbox_entries SET message_state = 'undeliverable', message_closed_reason = ?, message_closed_at = ?, next_attempt_at = NULL,
+        message_pause_reason = NULL, delivery_state = 'failed', delivery_path = 'none', ack_evidence = 'superseded', ack_detail = NULL,
+        retired_by = coalesce(?, retired_by), retired_at = coalesce(?, retired_at), retirement_reason = coalesce(?, retirement_reason)
+      WHERE outbox_id = ? AND ${OPEN}`).run(reason, atIso, actor, actor === null ? null : atIso, actor === null ? null : reason, id).changes === 1;
+  }
+
+  /** Where a message stands now. A retired held row is not open and never arrived, so it reads `undeliverable`. */
+  outcomeOf(id: MessageId): MessageOutcome {
+    const row = this.db.prepare("SELECT message_state AS state, delivery_state AS delivery FROM outbox_entries WHERE outbox_id = ?").get(id) as { state: string | null; delivery: string } | undefined;
+    if (!row || row.state === null) return "unknown";
+    if (row.state === "received") return "received";
+    if (row.state === "undeliverable" || row.delivery === "retired") return "undeliverable";
+    return "open";
+  }
+
+  /** Jim's rule: only lifecycle text stays with its occupant. Other text bound to one (a watchdog's fire) goes on to the new occupant,
+   *  labelled as sent to the previous one. */
+  rebindToNewOccupant(id: MessageId, previousOccupant: string): boolean {
+    return this.db.prepare(`UPDATE outbox_entries SET occupant_generation = NULL, message_previous_occupant = ? WHERE outbox_id = ? AND ${OPEN}`).run(previousOccupant, id).changes === 1;
+  }
+
+  /** Decision 1: the same id and body, now for the successor. Attempt history stays with the message. */
+  moveToSuccessor(id: MessageId, successor: string): boolean {
+    return this.db.prepare(`UPDATE outbox_entries SET destination_session = ?, next_attempt_at = NULL, message_pause_reason = NULL
+      WHERE outbox_id = ? AND ${OPEN}`).run(successor, id).changes === 1;
+  }
+
+  /**
+   * workspaces-o9o.7: a fresh launch stopped the seat's occupant, and what that occupant took from `sinceIso` on, or may have taken, now goes to the
+   * fresh one. Called once the old session is gone and before the new one starts, so no record can follow. Content and nudges only: lifecycle text
+   * stays with the occupant it was for (Jim's rule), and the pump never carries a command.
+   *
+   * - A row the old occupant RECEIVED at or after `sinceIso` stays received, a true record of what that session took. A new row carries it: same
+   *   sender, the body under a label that names it a re-delivery, with the original id and its gate time (duplicates are by design: the old
+   *   session may have acted on it). Its id is the original's plus `.relaunch-<tag>`, so a repeat of this hand-over is the same row, and the
+   *   original's id prefix (which names its obligation check) stays. Bound to no occupant, so the pump adds no second label.
+   * - A row still OPEN that has been attempted gets a new nonce: a record the dying session wrote on disk is of the old (id, nonce), so it no
+   *   longer reads as arrival, and the next attempt goes to the fresh occupant. Its id and body never change (invariant 2).
+   */
+  handOverFromRetiringOccupant(seat: string, sinceIso: string, retiringTag: string): RetiringOccupantHandOver {
+    return this.db.transaction(() => {
+      const taken = this.takenSince(seat, sinceIso);
+      const carried: Array<RetiringOccupantHandOver["carried"][number]> = [];
+      for (const row of taken) {
+        const id = carryIdOf(row.id, retiringTag);
+        if (this.outbox.getById(id)) continue;
+        this.accept({
+          id, seat, sender: row.sender, body: `${redeliveryLabel(row.id, row.gateAt)}\n${row.body}`,
+          messageClass: row.class === "nudge" ? "nudge" : "content", lane: MESSAGE_LANES.content, ...(row.auditPointer ? { auditPointer: row.auditPointer } : {}),
+        });
+        // workspaces-ulss: the one writer of message_redelivery_of (migration 134): what this row re-delivers, daemon-owned.
+        this.db.prepare("UPDATE outbox_entries SET occupant_generation = NULL, message_redelivery_of = ? WHERE outbox_id = ?").run(row.id, id);
+        carried.push({ id, original: messageId(row.id), gateRecordedAt: row.gateAt });
+      }
+      const attempted = (this.db.prepare(`SELECT outbox_id AS id FROM outbox_entries WHERE destination_session = ? AND ${OPEN} AND native_nonce IS NOT NULL
+          AND coalesce(class, 'content') IN ('content', 'nudge') ORDER BY rowid`).all(seat) as Array<{ id: string }>).map((r) => messageId(r.id));
+      const reissue = this.db.prepare(`UPDATE outbox_entries SET native_nonce = ?, message_socket_written_ms = NULL, next_attempt_at = NULL, message_pause_reason = NULL,
+          message_parts_done = CASE WHEN message_parts IS NULL THEN message_parts_done ELSE 0 END WHERE outbox_id = ? AND ${OPEN}`);
+      for (const id of attempted) reissue.run(randomBytes(16).toString("hex"), id);
+      return { carried, reissued: attempted };
+    })();
+  }
+
+  /** workspaces-ulss: how many messages a hand-over from `sinceIso` would carry, without carrying them. SELECT only. */
+  countTakenSince(seat: string, sinceIso: string): number {
+    return this.takenSince(seat, sinceIso).length;
+  }
+
+  /** The one rule for what a hand-over carries: content and nudges the seat's occupant took (its gate recorded them) from `sinceIso` on. */
+  private takenSince(seat: string, sinceIso: string): Array<{ id: string; sender: string; body: string; gateAt: string; class: string | null; auditPointer: string | null }> {
+    const sinceMs = Date.parse(sinceIso);
+    if (!Number.isFinite(sinceMs)) throw new OutboxHandlerError("invalid_hand_over_since", `The hand-over time "${sinceIso}" is not a time.`);
+    return (this.db.prepare(`SELECT outbox_id AS id, sender_session AS sender, body, gate_recorded_at AS gateAt, class, audit_pointer AS auditPointer FROM outbox_entries
+        WHERE destination_session = ? AND message_state = 'received' AND gate_recorded_at IS NOT NULL AND coalesce(class, 'content') IN ('content', 'nudge') ORDER BY rowid`)
+      .all(seat) as Array<{ id: string; sender: string; body: string; gateAt: string; class: string | null; auditPointer: string | null }>)
+      .filter((row) => Date.parse(row.gateAt) >= sinceMs);
+  }
+
+  /** What a seat with no pump was delivered from `sinceIso` on: nothing here can carry it, so the launch names it. Content and nudges, SELECT only. */
+  deliveredSinceUnpumped(seat: string, sinceIso: string): MessageId[] {
+    const sinceMs = Date.parse(sinceIso);
+    return (this.db.prepare(`SELECT outbox_id AS id, coalesce(gate_recorded_at, delivered_at) AS at FROM outbox_entries
+        WHERE destination_session = ? AND delivery_state = 'delivered' AND coalesce(class, 'content') IN ('content', 'nudge') ORDER BY rowid`)
+      .all(seat) as Array<{ id: string; at: string | null }>)
+      .filter((row) => row.at !== null && Date.parse(row.at) >= sinceMs).map((row) => messageId(row.id));
+  }
+
+  /** Held rows still the guard's, oldest first. A binding that is not JSON reads as null: the seat is on the row. A command is not a
+   *  message, so it stays with its owner. */
+  listHeld(): Array<{ id: MessageId; seat: string; binding: HeldBinding | null }> {
+    const rows = this.db.prepare(`SELECT outbox_id AS id, destination_session AS seat, CASE WHEN json_valid(guard_binding) THEN guard_binding END AS binding FROM outbox_entries
+      WHERE delivery_state = 'retained' AND message_hold_released_at IS NULL AND class IS NOT 'command' ORDER BY rowid`)
+      .all() as Array<{ id: string; seat: string; binding: string | null }>;
+    return rows.map((r) => ({ id: messageId(r.id), seat: r.seat, binding: r.binding === null ? null : JSON.parse(r.binding) as HeldBinding }));
+  }
+
+  /** Decision 4: a held message rejoins its seat's queue when the guard lifts. It keeps its rowid, so it stays ahead of anything
+   *  newer, and stays `retained` until received (see the class note). `previousOccupant`: the seat changed hands, so it goes labelled. */
+  adoptHeld(id: MessageId, atIso: string, previousOccupant: string | null): boolean {
+    return this.db.prepare(`UPDATE outbox_entries SET message_state = coalesce(message_state, 'accepted'), message_id = coalesce(message_id, outbox_id), message_hold_released_at = ?, message_previous_occupant = ?, message_pump_owned = 1
+      WHERE outbox_id = ? AND delivery_state = 'retained' AND message_hold_released_at IS NULL`).run(atIso, previousOccupant, id).changes === 1;
+  }
+
+  /** Rows a drain claimed or still holds move to the pump, whole and together. A nudge in the content lane, unless the row says otherwise.
+   *  More than one row is a wake group, named after its first: it goes out as one text. One row is no group, whatever an earlier run left. */
+  adoptClaimed(ids: readonly MessageId[]): void {
+    const group = ids.length > 1 ? ids[0]! : null;
+    const adopt = this.db.prepare(`UPDATE outbox_entries SET delivery_state = 'pending', message_state = 'accepted', message_id = coalesce(message_id, outbox_id),
+        class = coalesce(class, 'nudge'), lane = coalesce(lane, ?), message_pump_owned = 1, message_group = ?
+      WHERE outbox_id = ? AND delivery_state IN ('pending', 'sending') AND message_state IS NULL`);
+    this.db.transaction(() => { for (const id of ids) adopt.run(MESSAGE_LANES.content, group, id); })();
+  }
+
+  /** The seat's open messages: how many, and when the oldest was accepted (by time, not by lane). One query; SELECT only. */
+  openFor(seat: string): { open: number; oldestAcceptedAt: string } | null {
+    const row = this.db.prepare(`SELECT count(*) AS open, min(ts_dispatched) AS oldest FROM outbox_entries WHERE destination_session = ? AND ${OPEN}`).get(seat) as { open: number; oldest: string | null };
+    return row.open > 0 && row.oldest ? { open: row.open, oldestAcceptedAt: row.oldest } : null;
+  }
+
+  /** One line per seat with an open message: how many, and the oldest. SELECT only. */
+  openBySeat(): OpenSeatSummary[] {
+    const rows = this.db.prepare(`SELECT destination_session AS seat, count(*) AS open FROM outbox_entries WHERE ${OPEN} GROUP BY destination_session ORDER BY min(rowid)`)
+      .all() as Array<{ seat: string; open: number }>;
+    return rows.map((r) => {
+      const head = this.headOf(r.seat)!;
+      return { seat: r.seat, open: r.open, oldestId: head.id, oldestAcceptedAt: head.acceptedAt, attempts: head.attempts,
+        pauseReason: head.pauseReason, lastRefusal: head.lastRefusal, state: head.state };
+    });
+  }
+
+  /** How many messages reached each end since `sinceIso`. SELECT only. */
+  endedSince(sinceIso: string): { received: number; returned: number } {
+    const received = this.db.prepare("SELECT count(*) AS n FROM outbox_entries WHERE message_state = 'received' AND gate_recorded_at >= ?").get(sinceIso) as { n: number };
+    const returned = this.db.prepare("SELECT count(*) AS n FROM outbox_entries WHERE message_state = 'undeliverable' AND ack_evidence = 'seat_gone' AND ack_detail IS NOT NULL AND message_closed_at >= ?").get(sinceIso) as { n: number };
+    return { received: received.n, returned: returned.n };
+  }
+
+  /** Messages that ended with nobody told, oldest first: their seat is gone, and no queue can reach their sender. Their text stays on the row. SELECT only. */
+  unreturnedSince(sinceIso: string): Array<{ id: string; seat: string; reason: string | null }> {
+    return this.db.prepare(`SELECT outbox_id AS id, destination_session AS seat, message_closed_reason AS reason FROM outbox_entries
+      WHERE message_state = 'undeliverable' AND ack_evidence = 'seat_gone' AND ack_detail IS NULL AND message_closed_at >= ? ORDER BY message_closed_at, rowid`)
+      .all(sinceIso) as Array<{ id: string; seat: string; reason: string | null }>;
+  }
+
+  private read(id: string): MessageRow | undefined {
+    return this.db.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(id) as MessageRow | undefined;
+  }
+}

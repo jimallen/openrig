@@ -4926,9 +4926,6 @@
     }
   },
   "packages/daemon/src/domain/outbox-handler.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 2
     }

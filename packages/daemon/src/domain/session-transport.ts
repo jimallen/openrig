@@ -19,11 +19,11 @@ import {
   stripComposerPromptGlyph,
 } from "./composer-prompts.js";
 export { inspectStartupStagedText } from "./startup-submission-evidence.js";
-import { OutboxHandler, WAKE_INTENT_PREFIX, type SeatMessageClass, type SeatMessageLane } from "./outbox-handler.js";
+import { WAKE_INTENT_PREFIX, type SeatMessageClass, type SeatMessageLane } from "./outbox-handler.js";
+import { assertOutboxPortsShare, type OutboxPorts } from "./outbox-ports.js";
 import { MessageLedger, mintMessageId } from "./seat-messaging/message-ledger.js";
 import type { MessageHandOff } from "./seat-messaging/hand-off.js";
 import { markableIdPart, messageId } from "./seat-messaging/ports.js";
-import { MessageStore } from "./seat-messaging/message-store.js";
 import { describeHeld, describeQueuedForSend, type HeldMessages } from "./seat-messaging/held-messages.js";
 import { queuedListCommand } from "./seat-messaging/queued-messages.js";
 import { splitMarkedBlock } from "./seat-gate-marker.js";
@@ -1194,6 +1194,8 @@ export interface BroadcastResult {
 
 interface SessionTransportDeps {
   db: Database.Database;
+  /** The outbox row's two lifecycles (workspaces-pocg.9 U11a-3): injected, never built here from `db`; both must write on `db` (checked at construction). */
+  outboxPorts: OutboxPorts;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   tmuxAdapter: SessionTransportTerminal;
@@ -1325,6 +1327,7 @@ interface AbsenceProbeTarget { session_id: string; node_id: NodeId; session_name
 
 export class SessionTransport {
   readonly db: Database.Database;
+  private readonly outboxPorts: OutboxPorts;
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
   private tmuxAdapter: SessionTransportTerminal;
@@ -1346,6 +1349,8 @@ export class SessionTransport {
   private codexOpenCalls?: SeatOpenCallsSource;
 
   constructor(deps: SessionTransportDeps) {
+    assertOutboxPortsShare(deps.db, deps.outboxPorts, "SessionTransport");
+    this.outboxPorts = deps.outboxPorts;
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
@@ -1709,10 +1714,10 @@ export class SessionTransport {
     // A person's answer to a prompt writes no row: it can be a credential, and it is audited, not delivered.
     if (opts?.submitOnly || opts?.dangerouslyInteract || opts?.ownsOutboxRow || opts?.deliveryId?.startsWith(WAKE_INTENT_PREFIX)) return this.attempt(sessionName, text, opts);
     if (opts?.committedOutboxIds && opts.committedOutboxIds.length > 0) {
-      for (const id of opts.committedOutboxIds) new OutboxHandler(this.db).countAttempt(id);
+      for (const id of opts.committedOutboxIds) this.outboxPorts.outbox.countAttempt(id);
       return this.attempt(sessionName, text, opts);
     }
-    const ledger = new MessageLedger(this.db, new OutboxHandler(this.db));
+    const ledger = new MessageLedger(this.db, this.outboxPorts.outbox);
     const sender = opts?.actorSession ?? "unknown";
     let accepted;
     try {
@@ -1729,7 +1734,7 @@ export class SessionTransport {
     }
     ledger.beginAttempt(accepted.id);
     // Direct on a seat the pump serves: this send is the row's one driver, so a crash must not leave it open to the pump.
-    if (handOff) new OutboxHandler(this.db).closeMessageState(accepted.id);
+    if (handOff) this.outboxPorts.outbox.closeMessageState(accepted.id);
     let result: SendResult;
     try {
       result = await this.attempt(sessionName, accepted.body, { ...opts, deliveryId: accepted.id });
@@ -1753,7 +1758,7 @@ export class SessionTransport {
       // Wall clock, not this.now(): the rows' ts_dispatched is stamped by the wall clock, so the age must be read against it.
       let heldMessages: HeldMessages | null = null;
       const nowMs = Date.now();
-      try { heldMessages = describeHeld(new MessageStore(this.db).openFor(sessionName), nowMs); } catch { /* best effort, like the posture */ }
+      try { heldMessages = describeHeld(this.outboxPorts.seatMessages.openFor(sessionName), nowMs); } catch { /* best effort, like the posture */ }
       // These rows wait for the pump, not for a typing-guard release: they are "queued", never "held" (`rig seat held-messages` lists only
       // guard-retained rows, so "3 held" beside its empty list read as a stuck seat). `rig seat queued` lists them by row (workspaces-o9o.9).
       const busy = seatPosture?.kind === "busy"; // an unknown-open-turn only may be busy: its posture line says so itself
@@ -1819,7 +1824,7 @@ export class SessionTransport {
     }
     const guard = this.tmuxAdapter.deliveryGuard;
     if (!guard) return this.sendUnguarded(sessionName, text, opts);
-    const outbox = new OutboxHandler(this.db);
+    const outbox = this.outboxPorts.outbox;
     const ids = opts?.committedOutboxIds ?? [opts?.deliveryId ?? mintMessageId()];
     const retainedResult = (): SendResult => ({ ok: true, sessionName, outcome: "retained", sent: false, verified: false,
       outboxIds: ids, reason: "typing_guard_enabled", warning: `Retained, not delivered. Inspect with ${setOff(`rig seat held-messages ${shellWord(sessionName)}`)}. Disabling does not replay held messages.` });
@@ -2060,7 +2065,7 @@ export class SessionTransport {
       return null; // a row that cannot be claimed (held, retired, already settled) keeps today's path
     }
     if (delivered.kind === "fallback") {
-      if (!opts?.committedOutboxIds && opts?.deliveryId) new OutboxHandler(this.db).returnToPending(opts.deliveryId);
+      if (!opts?.committedOutboxIds && opts?.deliveryId) this.outboxPorts.outbox.returnToPending(opts.deliveryId);
       return null;
     }
     if (delivered.kind === "pending") {

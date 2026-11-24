@@ -90,6 +90,7 @@ import { redactPaneText } from "./launch-failure-report.js";
 import { freshSeatLeaseRefusal, type RelaunchCheckPort } from "./relaunch-checks.js";
 import type { SettingsReader } from "./user-settings/settings-store.js";
 import { LogicalId } from "./logical-id.js";
+import { assertOutboxPortsShare, type OutboxPorts } from "./outbox-ports.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
@@ -181,6 +182,11 @@ export interface NarrowLaunchResult {
 }
 
 interface RestoreOrchestratorDeps {
+  /** The outbox row's two lifecycles (workspaces-pocg.9 U11a-3), handed on to every StartupOrchestrator a restore builds (and so to its SessionTransport). */
+  outboxPorts: OutboxPorts;
+  /** workspaces-pocg.17 (the seam oa25b measured: 52 tests pay RESUME_SETTLE_MS in real time through the StartupOrchestrator a restore builds): handed on to it; its own
+   *  default when absent. */
+  startupSleep?: (ms: number) => Promise<void>;
   /** The daemon's settings, for the startup orchestrator a restore builds (the readiness window); DEFAULT_SETTINGS when absent
    *  (workspaces-6ul). */
   settings?: SettingsReader;
@@ -252,6 +258,8 @@ export class RestoreOrchestrator {
   private transcriptStore: TranscriptStore | null;
   private serviceOrchestrator: import("./service-orchestrator.js").ServiceOrchestrator | null;
   private listProcesses: NativeProcessLister | undefined;
+  private readonly outboxPorts: OutboxPorts;
+  private readonly startupSleep: ((ms: number) => Promise<void>) | undefined;
   private readonly settings: SettingsReader | undefined;
   private seatStartupSource: SeatStartupSpecReader | null;
   private appliedLaunchStore: AppliedLaunchObservationStore;
@@ -302,6 +310,9 @@ export class RestoreOrchestrator {
     this.transcriptStore = deps.transcriptStore ?? null;
     this.serviceOrchestrator = deps.serviceOrchestrator ?? null;
     this.listProcesses = deps.listProcesses;
+    assertOutboxPortsShare(deps.db, deps.outboxPorts, "RestoreOrchestrator");   // checked here, not at the first restore that builds a StartupOrchestrator
+    this.outboxPorts = deps.outboxPorts;
+    this.startupSleep = deps.startupSleep;
     this.seatStartupSource = deps.seatStartupSource ?? null;
     this.appliedLaunchStore = new AppliedLaunchObservationStore(deps.db);
   }
@@ -1818,6 +1829,7 @@ export class RestoreOrchestrator {
           try {
             const { StartupOrchestrator } = await import("./startup-orchestrator.js");
             const startupOrch = new StartupOrchestrator({ guardedRead: RESTORE_GUARDED_READ, readinessSettings: this.settings, db: this.db, sessionRegistry: this.sessionRegistry, eventBus: this.eventBus, tmuxAdapter: this.tmuxAdapter, host: this.host, launchLines: this.launchLines,
+              outboxPorts: this.outboxPorts, ...(this.startupSleep ? { sleep: this.startupSleep } : {}),
               ...(this.listProcesses ? { listProcesses: this.listProcesses } : {}) });
             const replayAsRestore = baseStatus !== "fresh-primed";
             const shouldLaunchHarness = isPodAware;

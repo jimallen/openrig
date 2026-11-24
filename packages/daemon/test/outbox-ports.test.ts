@@ -12,12 +12,13 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
-import { OutboxHandler, type OutboxCustody, type OutboxEntry, type OutboxRecordInput } from "../src/domain/outbox-handler.js";
+import { type OutboxCustody, type OutboxEntry, type OutboxRecordInput } from "../src/domain/outbox-handler.js";
+import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { ClaudeNativeInbox, type NativeInboxDeps } from "../src/domain/claude-native-inbox.js";
 import { SqliteQueuedMessages } from "../src/adapters/sqlite-queued-messages.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { MessageLedger } from "../src/domain/seat-messaging/message-ledger.js";
-import { MessageStore, type MessageOutcome, type SeatMessages, type StoredMessage } from "../src/domain/seat-messaging/message-store.js";
+import { type MessageOutcome, type SeatMessages, type StoredMessage } from "../src/domain/seat-messaging/message-store.js";
 import { crossHostMessageId } from "../src/domain/seat-messaging/far-daemon.js";
 import { messageId, type MessageId } from "../src/domain/seat-messaging/ports.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
@@ -36,6 +37,7 @@ class FakeSeatMessages implements SeatMessages {
   nonceOf() { return this.unused("nonceOf"); }
   isRedeliveryTo() { return this.unused("isRedeliveryTo"); }
   actorSharesRigWith() { return this.unused("actorSharesRigWith"); }
+  sharesConnectionWith() { return this.unused("sharesConnectionWith"); }
   openRedeliveries() { return this.unused("openRedeliveries"); }
   senderOf() { return this.unused("senderOf"); }
   recordSocketWrite() { return this.unused("recordSocketWrite"); }
