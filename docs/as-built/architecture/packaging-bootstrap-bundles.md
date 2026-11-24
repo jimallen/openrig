@@ -20,6 +20,10 @@ This module describes source at main commit
 An npm CLI artifact and a `.rigbundle` have different builders and consumers; neither
 source verification nor archive integrity establishes that a daemon has adopted an artifact.
 
+> **Moved after the stamp (workspaces-pocg.10 A4):** the bundle files this page names as `domain/bundle/...` lived at the flat
+> `domain/bundle-*.ts` paths at the stamp; they moved with `git mv`, content unchanged apart from relative imports. Every other path,
+> line number and count on this page is as of the stamp and has NOT been re-checked at a later commit; the stamp is deliberately not refreshed.
+
 ## npm CLI assembly
 
 `scripts/build-package.sh` builds the daemon, web UI, TUI and CLI, then assembles their

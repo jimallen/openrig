@@ -31,6 +31,10 @@ the Project UI's mission / slice surfaces.
 > The files / markdown / progress / steering surfaces are in the sibling
 > `content-surfaces.md`.
 
+> **Moved after the stamp (workspaces-pocg.10 A4):** the bundle files this page names as `domain/bundle/...` lived at the flat
+> `domain/bundle-*.ts` paths at the stamp; they moved with `git mv`, content unchanged apart from relative imports. Every other path,
+> line number and count on this page is as of the stamp and has NOT been re-checked at a later commit; the stamp is deliberately not refreshed.
+
 ## 0. Release attribution
 
 Checked with `git cat-file -e <tag>:packages/daemon/src/<path>`. The table
