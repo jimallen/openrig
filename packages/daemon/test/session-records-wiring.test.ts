@@ -79,17 +79,32 @@ function optionsOf(site: Site): ts.ObjectLiteralExpression | null {
   return null;
 }
 
+/** Every module-scope declaration form that can hold a session port: const, let, var (a destructured binding's name is part of the declaration text) and an `export default` expression.
+ *  The one allowed holder is the honest unavailable value in domain/session-records.ts; the composition root builds its adapter inside a function, so it holds nothing at module scope. */
+function modulePortHolders(rel: string, source: ts.SourceFile): string[] {
+  const holders: string[] = [];
+  for (const statement of source.statements) {
+    if (ts.isVariableStatement(statement)) {
+      for (const d of statement.declarationList.declarations) {
+        const text = d.getText(source);
+        if (!/session_?records/i.test(text)) continue;
+        if (rel === "domain/session-records.ts" && ts.isIdentifier(d.name) && d.name.text === "UNAVAILABLE_SESSION_RECORDS") continue;
+        holders.push(`${rel}: a module-level ${statement.declarationList.flags & ts.NodeFlags.Const ? "const" : "let/var"} holds ${text.slice(0, 60)}`);
+      }
+    } else if (ts.isExportAssignment(statement) && /session_?records/i.test(statement.expression.getText(source))) {
+      holders.push(`${rel}: an export default holds ${statement.expression.getText(source).slice(0, 60)}`);
+    }
+  }
+  return holders;
+}
+
 describe("no module-level session-records state in src", () => {
   it("nothing installs, holds or reads a session port from a module", () => {
     expect(files.length, "positive control: the census parsed the daemon's source").toBeGreaterThan(500);
     const offenders: string[] = [];
     for (const { rel, source } of files) {
       if (/\binstall\w*SessionRecords\b|\binstalledSessionRecords\b/.test(source.getFullText())) offenders.push(`${rel}: an install/installed accessor`);
-      for (const statement of source.statements) {
-        if (!ts.isVariableStatement(statement) || statement.declarationList.flags & ts.NodeFlags.Const) continue;
-        const declared = statement.declarationList.declarations.map((d) => d.getText(source)).join(" ");
-        if (/SessionRecords/.test(declared)) offenders.push(`${rel}: a module-level let/var holds ${declared.slice(0, 60)}`);
-      }
+      offenders.push(...modulePortHolders(rel, source));
     }
     expect(offenders).toEqual([]);
   });
@@ -99,6 +114,31 @@ describe("no module-level session-records state in src", () => {
     const values = port.source.statements.filter(ts.isVariableStatement).flatMap((s) => s.declarationList.declarations)
       .filter((d) => d.type?.getText(port.source) === "SessionRecords").map((d) => d.name.getText(port.source));
     expect(values).toEqual(["UNAVAILABLE_SESSION_RECORDS"]);
+    expect(modulePortHolders(port.rel, port.source), "positive control: the port file's own sentinel is the allowed holder, and nothing else in it holds one").toEqual([]);
+  });
+
+  it.each([
+    ["a typed const", "const shared: SessionRecords = UNAVAILABLE_SESSION_RECORDS;"],
+    ["an exported const", "export const sharedSessionRecords = make();"],
+    ["an untyped const alias of the sentinel", "const shared = UNAVAILABLE_SESSION_RECORDS;"],
+    ["a let", "let held: SessionRecords | undefined;"],
+    ["a var", "var held = sessionRecords;"],
+    ["a destructured binding", "const { sessionRecords } = deps;"],
+    ["an export default", "export default UNAVAILABLE_SESSION_RECORDS;"],
+  ])("the census flags %s at module scope (positive control)", (_label, text) => {
+    expect(modulePortHolders("domain/anything.ts", ts.createSourceFile("x.ts", text, ts.ScriptTarget.Latest, true))).toHaveLength(1);
+  });
+
+  it.each([
+    ["an unrelated const", "const MAX = 3;"],
+    ["a function-scope const", "export function f() { const sessionRecords = build(); return sessionRecords; }"],
+    ["the sentinel itself in the port file", "export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = x;"],
+  ])("the census does not flag %s (negative control)", (_label, text) => {
+    expect(modulePortHolders("domain/session-records.ts", ts.createSourceFile("x.ts", text, ts.ScriptTarget.Latest, true))).toEqual([]);
+  });
+
+  it("the sentinel is allowed only in the port file", () => {
+    expect(modulePortHolders("domain/other.ts", ts.createSourceFile("x.ts", "export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = x;", ts.ScriptTarget.Latest, true))).toHaveLength(1);
   });
 });
 
