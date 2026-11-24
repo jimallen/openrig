@@ -15,6 +15,7 @@ import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
 import type { LogicalId } from "./logical-id.js";
 import type { StatusTransitionResult } from "./session-registry.js";
+import type { Binding, BindingFields } from "./types.js";
 
 /** The seat that owns a tmux session name, with the rig it sits in. A rig name is not unique, so "the same rig" is decided on `rig_id`. */
 export interface SessionOwner {
@@ -44,6 +45,11 @@ export interface SessionRecords {
   supersedeLiveSessions(seat: NodeId): string[];
   /** The seat is no longer attached to a terminal: its binding row is removed. */
   clearBinding(seat: NodeId): void;
+  /** The seat's binding, or null when it has none. */
+  bindingOf(seat: NodeId): Binding | null;
+  /** Bind the seat: a new row when it has none, else a partial update where each field left out keeps the row's value. The write is its own atomic step
+   *  (a savepoint under a caller's transaction, so a caller's rollback undoes it). Returns the row as written. */
+  bind(seat: NodeId, fields: BindingFields): Binding;
   /** TRANSITIONAL: whether `handle` is the connection this port reads and writes on. Deleted at U12d with its census. */
   sharesConnectionWith(handle: object): boolean;
 }
@@ -63,5 +69,7 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   markSuperseded: () => { throw new SessionRecordsUnavailableError("markSuperseded"); },
   supersedeLiveSessions: () => { throw new SessionRecordsUnavailableError("supersedeLiveSessions"); },
   clearBinding: () => { throw new SessionRecordsUnavailableError("clearBinding"); },
+  bindingOf: () => { throw new SessionRecordsUnavailableError("bindingOf"); },
+  bind: () => { throw new SessionRecordsUnavailableError("bind"); },
   sharesConnectionWith: () => true,
 };

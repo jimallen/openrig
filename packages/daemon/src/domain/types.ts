@@ -115,6 +115,16 @@ export interface Binding {
   updatedAt: string;
 }
 
+/** What a seat's binding is written with. A field left out keeps the row's value (a new row takes the default: tmux, nothing else set). */
+export interface BindingFields {
+  attachmentType?: BindingAttachmentType;
+  tmuxSession?: string;
+  tmuxWindow?: string;
+  tmuxPane?: string;
+  terminalAddress?: string;
+  externalSessionName?: SessionName;
+}
+
 export interface Session {
   id: string;
   nodeId: NodeId;

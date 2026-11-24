@@ -6,7 +6,7 @@ import { monotonicFactory } from "ulid";
 import { randomUUID } from "node:crypto";
 
 const ulid = monotonicFactory();
-import type { Session, Binding, BindingAttachmentType } from "./types.js";
+import type { Session, Binding, BindingAttachmentType, BindingFields } from "./types.js";
 import { validateSessionName, validateClaimedSessionName, MAX_CLAIMED_SESSION_NAME_LENGTH, type SessionName } from "./session-name.js";
 import { formatWatchdogRegistrationError } from "./watchdog-auto-registration.js";
 import { canTransitionStartup, isStartupStatus, type StartupStatus } from "./startup-status.js";
@@ -71,15 +71,6 @@ interface OccupantTenureRow {
   native_session_id_at_boot: string | null;
   boot_at: string;
   conversation_uuid?: string | null;
-}
-
-interface BindingFields {
-  attachmentType?: BindingAttachmentType;
-  tmuxSession?: string;
-  tmuxWindow?: string;
-  tmuxPane?: string;
-  terminalAddress?: string;
-  externalSessionName?: SessionName;
 }
 
 /** OF-162: the probe status of a resume id the runtime has not yet proved it persisted. Claude writes a transcript only
