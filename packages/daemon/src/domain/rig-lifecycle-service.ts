@@ -2,7 +2,7 @@ import type Database from "better-sqlite3";
 import { findLatestSessionNameMatch } from "./latest-session-name-match.js";
 import { broadcastOver, deleteRigRecord, rigRecordTransitionsOver } from "./rig-record-lifecycle.js";
 import type { RigRecords } from "./rig-records.js";
-import type { RigDirectory, SeatLifecycleRow, SeatReleaseRow } from "./rig-directory.js";
+import type { RigDirectory } from "./rig-directory.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
