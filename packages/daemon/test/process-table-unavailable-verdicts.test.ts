@@ -24,6 +24,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { homeResolverOf } from "../src/domain/codex-thread-id.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 const NOW = () => new Date("2026-11-17T01:00:00Z");
 let scratch: string | undefined;
@@ -68,7 +69,7 @@ describe("o9o.67 review: an unreadable process table never becomes a false ident
     installPs("echo 'fixture ps failure' >&2\nexit 1");
     const db = createFullTestDb(); dbs.push(db);
     seat(db, "c1", "codex", "thread-1");
-    await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux: tmux("codex"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux: tmux("codex"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
     const verdict = new SeatIdentityStore(db).getForNode(mintNodeId("c1"));
     expect(verdict?.verdict).toBe("process_table_unavailable");
     expect(verdict?.reason).toBe("process_table_unavailable");
@@ -79,7 +80,7 @@ describe("o9o.67 review: an unreadable process table never becomes a false ident
     installPs("exit 1");
     const db = createFullTestDb(); dbs.push(db);
     seat(db, "k1", "claude-code", "conv-1");
-    await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux: tmux("bash"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux: tmux("bash"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
     expect(new SeatIdentityStore(db).getForNode(mintNodeId("k1"))?.verdict).toBe("process_table_unavailable");
   });
 
@@ -87,7 +88,7 @@ describe("o9o.67 review: an unreadable process table never becomes a false ident
     installPs("echo 'PID PPID PGID TPGID UCOMM STARTED COMMAND'\necho '1 0 1 -1 init Mon Nov 16 22:00:00 2026 /sbin/init'");
     const db = createFullTestDb(); dbs.push(db);
     seat(db, "c1", "codex", "thread-1");
-    await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux: tmux("codex"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux: tmux("codex"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
     expect(new SeatIdentityStore(db).getForNode(mintNodeId("c1"))?.verdict).toBe("mismatch");
   });
 });

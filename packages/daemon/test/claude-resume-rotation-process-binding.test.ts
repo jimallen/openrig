@@ -29,6 +29,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { sessionRecordsContext } from "./helpers/activity-route-context.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 const T1 = "00000000-0000-4000-8000-000000001080";
 const T2 = "00000000-0000-4000-8000-000000001081";
@@ -93,7 +94,7 @@ describe("resume launch marker binds the reporting process", () => {
         get sendMessage() { return senderAlias(this, "sendText"); },
         sendText: vi.fn(async () => ({ ok: true })), get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: vi.fn(async () => ({ ok: true })),
       } as unknown as TmuxAdapter;
-      await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
+      await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
       const identity = new SeatIdentityStore(db).getForNode(node.id);
       // Exercise the public recovery route from its own recorded mismatch,
       // rather than erase that attention class with the preceding polling probe.

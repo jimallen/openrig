@@ -10,7 +10,11 @@ import type Database from "better-sqlite3";
 import type { PaneObservation as TerminalPaneReads, SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { SeatIdentityVerdict } from "./types.js";
-import { SeatIdentityStore, SelfHostIdentityStore } from "./seat-identity-store.js";
+import { SelfHostIdentityStore } from "./seat-identity-store.js";
+import { identityOfVerdict, seatId, type SeatId } from "./seat/seat.js";
+import type { SeatWriter } from "./seat/seat-writer.js";
+import { rigId } from "./rig-id.js";
+import { logicalId } from "./logical-id.js";
 import { RESERVED_HOST_IDS, validateHostRegistry } from "./hosts/hosts-registry-reader.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
@@ -102,6 +106,8 @@ export function classifyPaneRuntimeMatch(
 
 interface RunningSeatRow {
   node_id: NodeId;
+  rig_id: string;
+  logical_id: string;
   runtime: string | null;
   session_name: SessionName;
   tmux_pane: string | null;
@@ -112,10 +118,16 @@ interface RunningSeatRow {
   resume_launch_process?: string | null;
 }
 
+function seatOfRow(row: RunningSeatRow): SeatId {
+  return seatId(rigId(row.rig_id), logicalId(row.logical_id));
+}
+
 type PaneObservation = { pid: number | null; command: string | null };
 
 export interface SeatIdentityReconcilerDeps {
   db: Database.Database;
+  /** Where the observations are recorded (workspaces-pocg.10.5): the seat context's writer, wired at the composition root. */
+  seatWriter: SeatWriter;
   tmux: Pick<SessionLifecycle, "listSessions"> & Pick<TerminalPaneReads, "getPanePid" | "getPaneCommand"> & Partial<Pick<TerminalPaneReads, "readAllPaneProcesses" | "listPanes">>;
   /** Which terminal host the daemon runs on: an hc host with no sessions listed is not read as every seat gone. */
   host: Pick<HostEnvironment, "hostKind">;
@@ -147,7 +159,7 @@ export class SeatIdentityReconciler {
   private readonly tmux: SeatIdentityReconcilerDeps["tmux"];
   private readonly host: Pick<HostEnvironment, "hostKind">;
   private readonly now: () => Date;
-  private readonly store: SeatIdentityStore;
+  private readonly seatWriter: SeatWriter;
   private readonly listProcesses: NativeProcessLister;
   private timer: ReturnType<typeof setInterval> | null = null;
   private reconciling = false;
@@ -169,7 +181,7 @@ export class SeatIdentityReconciler {
     this.tmux = deps.tmux;
     this.host = deps.host;
     this.now = deps.now ?? (() => new Date());
-    this.store = new SeatIdentityStore(deps.db);
+    this.seatWriter = deps.seatWriter;
     this.listProcesses = deps.listProcesses ?? UNAVAILABLE_NATIVE_LISTER;
     this.lifecycleHeld = deps.lifecycleHeld;
     this.lifecycleHeldCount = deps.lifecycleHeldCount;
@@ -204,7 +216,7 @@ export class SeatIdentityReconciler {
 
   private runningSeats(): RunningSeatRow[] {
     return this.db.prepare(`
-      SELECT n.id as node_id, n.runtime as runtime,
+      SELECT n.id as node_id, n.rig_id as rig_id, n.logical_id as logical_id, n.runtime as runtime,
              s.session_name as session_name, ${registeredPaneSql(this.db)} as tmux_pane, s.resume_token as resume_token,
              s.resume_provenance as resume_provenance,
              s.resume_rotated_from as resume_rotated_from,
@@ -237,7 +249,7 @@ export class SeatIdentityReconciler {
     this.sweepPerSeatMs = null;
     const seats = this.runningSeats();
     // Prune verdicts for nodes no longer running (keep the table bounded).
-    this.store.pruneExcept(seats.map((s) => s.node_id));
+    this.seatWriter.keepIdentityVerdictsOnly(seats.map(seatOfRow));
     const running = new Set(seats.map((s) => s.node_id));
     for (const nodeId of [...this.missingSeen.keys()]) if (!running.has(nodeId)) this.missingSeen.delete(nodeId);
     for (const nodeId of [...this.heldSince.keys()]) if (!running.has(nodeId)) this.heldSince.delete(nodeId);
@@ -270,7 +282,7 @@ export class SeatIdentityReconciler {
       // A poll that could not look neither confirms nor refutes a missing session: the two polls must be consecutive.
       this.missingSeen.clear();
       for (const seat of seats) {
-        this.store.upsert(this.tmuxUnavailableVerdict(seat, observedAt));
+        this.record(seat, this.tmuxUnavailableVerdict(seat, observedAt));
       }
       return;
     }
@@ -371,15 +383,19 @@ export class SeatIdentityReconciler {
         } else {
           this.missingSeen.delete(seat.node_id);
         }
-        this.store.upsert(verdict);
+        this.record(seat, verdict);
       } catch {
         if (generation !== this.generation) return;
         this.missingSeen.delete(seat.node_id);
         // A single seat's tmux failure must not crash the loop; record it as
         // unavailable observation (non-green for Codex).
-        this.store.upsert(this.tmuxUnavailableVerdict(seat, observedAt));
+        this.record(seat, this.tmuxUnavailableVerdict(seat, observedAt));
       }
     }
+  }
+
+  private record(seat: RunningSeatRow, verdict: SeatIdentityVerdict): void {
+    this.seatWriter.recordIdentityVerdict(seatOfRow(seat), identityOfVerdict(verdict));
   }
 
   private tmuxUnavailableVerdict(seat: RunningSeatRow, observedAt: string): SeatIdentityVerdict {

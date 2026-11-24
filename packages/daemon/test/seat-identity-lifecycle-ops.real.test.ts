@@ -41,6 +41,7 @@ import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 /** The real hc adapter, except that once killSession has really ended a terminal it runs `afterKill` before returning. */
 class GapAdapter extends HcAdapter {
@@ -72,7 +73,7 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
     hc.deliveryGuard = guard;
     // Observation time far from wall clock, 5 s per sweep, as the daemon's timer would give.
     let tick = 0;
-    const rec = new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux: hc, now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)), lifecycleHeld: (id) => guard.lifecycleHeld(id) });
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux: hc, now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)), lifecycleHeld: (id) => guard.lifecycleHeld(id) });
     const store = new SeatIdentityStore(db);
     const seats: Array<{ member: string; name: string; nodeId: string; sessionId: string }> = [];
     /** The seats whose stored identity verdict says `session_missing`: the verdict seat.lost is built on (seat-lost-health.ts isLost; the health source itself is pinned in seat-identity-lifecycle-hold.test.ts). */

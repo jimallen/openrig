@@ -27,6 +27,8 @@ import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { SeatLostHealthSource, inventoryOfLiveRigs } from "../src/domain/seat-lost-health.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
 
 const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -58,7 +60,7 @@ function fixture(opts: { seats?: string[]; wired?: boolean; excuse?: { baseMs: n
   }));
   const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
   let tick = 0;
-  const rec = new SeatIdentityReconciler({
+  const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)),
     db, tmux: host, host: hostOfAdapter(host), now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)),
     ...(opts.wired === false ? {} : { lifecycleHeld: (id: string) => guard.lifecycleHeld(mintNodeId(id)) }),
     ...(opts.wired === false ? {} : { lifecycleHeldCount: () => guard.lifecycleHeldCount() }),

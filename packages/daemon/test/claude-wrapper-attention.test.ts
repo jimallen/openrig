@@ -19,6 +19,7 @@ import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 // Same foreground/OS/argv specimen as the #197 diagnosis. These are process
 // observations, not a provider, a conversation, or evidence of input consumption.
@@ -51,7 +52,7 @@ function fixture(token: string | null = null) {
   const sendVerify = vi.fn(async () => { throw new Error("no input allowed"); });
   const deps = { db, sessionRegistry: registry, eventBus: bus, agentActivityStore: activity, tmux, listProcesses, sendVerify };
   const clear = new SeatAttentionReconciler(deps);
-  const poll = new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux, listProcesses });
+  const poll = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, listProcesses });
   const app = new Hono();
   app.use("*", async (c, next) => { c.set("seatAttentionReconciler" as never, clear as never); c.set("terminalBearerToken" as never, "fixture" as never); await next(); });
   app.route("/api/sessions", sessionAdminRoutes);

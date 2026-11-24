@@ -14,6 +14,8 @@ import { HC, PrivateCore, waitUntil } from "./helpers/hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
 
 describe.skipIf(!HC)("seat.lost when the lost seat is the only terminal of a private hc core", () => {
   const core = new PrivateCore();
@@ -33,7 +35,7 @@ describe.skipIf(!HC)("seat.lost when the lost seat is the only terminal of a pri
   afterAll(() => { db?.close(); core.stop(); });
 
   it("a live terminal is not lost; after it ends, the next poll says session_missing and seat.lost reports it", async () => {
-    const rec = new SeatIdentityReconciler({ db, tmux: new HcAdapter(core.client), host: hostOfAdapter(new HcAdapter(core.client)) });
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), db, tmux: new HcAdapter(core.client), host: hostOfAdapter(new HcAdapter(core.client)) });
     const store = new SeatIdentityStore(db);
     const lost = () => new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(db, inventoryOver(db)), waiting: () => null }).read();
     await rec.reconcileAll();

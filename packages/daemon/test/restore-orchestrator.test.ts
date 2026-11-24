@@ -67,6 +67,7 @@ import { nativeProcessListerOf } from "../src/domain/native-process-lineage.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORK_DIR = existingRigRoot("work");
 
@@ -1562,12 +1563,12 @@ describe("RestoreOrchestrator", () => {
     expect(verdict()).toEqual({ verdict: "verified", registered_pane: "%1", observed_pid: 1236 });
     tmux.listSessions = vi.fn(async () => [{ name }] as never);
     listProcesses.mockClear();
-    await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
     expect(verdict()).toEqual({ verdict: "verified", registered_pane: "%1", observed_pid: 1236 });
     expect(listProcesses).toHaveBeenCalledTimes(2);
     // A later real loss of native evidence must remove the positive verdict.
     listProcesses.mockResolvedValue(managedClaudeRows("different-session"));
-    await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
     expect(verdict()).toMatchObject({ verdict: "mismatch" });
     expect(tmux.sendKeys).not.toHaveBeenCalled();
     expect(tmux.sendText).not.toHaveBeenCalled();
@@ -1631,7 +1632,7 @@ describe("RestoreOrchestrator", () => {
     const nodeId = nodes![0]!.nodeId;
     const name = sessionRegistry.getBindingForNode(nodeId)!.tmuxSession!;
     tmux.listSessions = vi.fn(async () => [{ name }] as never);
-    await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux, listProcesses } as ConstructorParameters<typeof SeatIdentityReconciler>[0]).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, listProcesses } as ConstructorParameters<typeof SeatIdentityReconciler>[0]).reconcileAll();
     expect(db.prepare("SELECT verdict, observed_pid FROM seat_identity_verdicts WHERE node_id = ?").get(nodeId)).toEqual({ verdict: "verified", observed_pid: 3004 });
   });
 
@@ -2384,7 +2385,7 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     tmux.listSessions = async () => [{ name: "dev-owner@test-rig" }] as never;
-    await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
     const latest = db.prepare("SELECT resume_token FROM sessions WHERE node_id = ? AND status = 'running' ORDER BY id DESC LIMIT 1").get(node.id) as { resume_token: string | null };
     const verdict = db.prepare("SELECT verdict FROM seat_identity_verdicts WHERE node_id = ?").get(node.id) as { verdict: string };
     const observed = { status: result.result.nodes[0]?.status, token: latest.resume_token, identity: verdict.verdict };
@@ -2991,8 +2992,8 @@ describe("RestoreOrchestrator", () => {
         const core = { listSessions: async () => [], getPanePid: async () => null, getPaneCommand: async () => null, hostKind: "hc" as const };
         let tick = 0;
         const now = () => new Date(Date.UTC(2026, 10, 6, 12, 0, 5 * tick++));
-        const wired = new SeatIdentityReconciler({ db, tmux: core, host: hostOfAdapter(core), now, lifecycleHeld: (id) => guard.lifecycleHeld(id), lifecycleHeldCount: () => guard.lifecycleHeldCount() });
-        const unwired = new SeatIdentityReconciler({ db, tmux: core, host: hostOfAdapter(core), now });
+        const wired = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), db, tmux: core, host: hostOfAdapter(core), now, lifecycleHeld: (id) => guard.lifecycleHeld(id), lifecycleHeldCount: () => guard.lifecycleHeldCount() });
+        const unwired = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), db, tmux: core, host: hostOfAdapter(core), now });
         const verdictOf = () => (db.prepare("SELECT reason FROM seat_identity_verdicts WHERE node_id = ?").get(node.id) as { reason: string } | undefined)?.reason ?? "(none)";
 
         // Positive control: before the restore the row is running and its terminal absent, so the unwired reconciler reports it on the second poll.

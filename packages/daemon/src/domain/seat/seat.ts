@@ -36,6 +36,11 @@ export function seatId(rig: RigId, logicalId: LogicalId): SeatId {
  *  row hangs from) is not part of it. */
 export type SeatIdentity = Omit<SeatIdentityVerdict, "nodeId">;
 
+/** The observation a reconciler computed for a node, as the seat's value: the same fields without the persistence key. */
+export function identityOfVerdict(v: SeatIdentityVerdict): SeatIdentity {
+  return { verdict: v.verdict, evidenceSource: v.evidenceSource, reason: v.reason, evidence: v.evidence, sessionName: v.sessionName, observedAt: v.observedAt };
+}
+
 /** One occupancy of the seat: a session row, in the seat's words. `sessionId` is the row's identifier; rows are ordered by it (monotonic ids). */
 export interface SeatSession {
   readonly sessionId: string;

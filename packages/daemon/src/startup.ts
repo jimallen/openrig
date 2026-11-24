@@ -1,5 +1,6 @@
 // workspaces-o9o.151: the one production CredentialFileReader, handed to every domain service that reads hosts.yaml or a bearer file.
 import { SqliteSeatReader } from "./adapters/sqlite-seat-reader.js";
+import { SqliteSeatWriter } from "./adapters/sqlite-seat-writer.js";
 import { SqliteSeatInventoryFacts } from "./adapters/sqlite-seat-inventory-facts.js";
 import { SeatInventoryService } from "./domain/node-inventory.js";
 import { nodeCredentialFileReader } from "./adapters/node-credential-file-reader.js";
@@ -693,6 +694,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const readinessSettings = openSettingsStore();
   const seatIdentityReconciler = new SeatIdentityReconciler({ listProcesses: nativeListProcesses,
     db,
+    seatWriter: new SqliteSeatWriter(db, sessionRegistry),
     tmux: tmuxAdapter,
     host: hostEnvironment,
     // OF-235: a seat a lifecycle operation holds is not reported lost while the operation runs.
