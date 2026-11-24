@@ -249,3 +249,53 @@ describe("a service built without the port fails loudly where it needs a tenure"
     expect(call).toThrow(name);
   });
 });
+
+// U12c-3 review F1 and F2 (verify-qa, 2026-11-24): the two pins the parity file lacked.
+describe("duplicate native ids and the whole returned tenure (review F1, F2)", () => {
+  /** Two tenures of one seat that name the same native session (the schema does not forbid it), with distinct ids and boot times, then the row as stored. */
+  const seedDuplicates = (w: World, seat: NodeId, prefix: string): void => {
+    const ins = w.db.prepare("INSERT INTO occupant_tenures (id, node_id, generation_ordinal, generation_uuid, conversation_uuid, kind, native_session_id_at_boot, boot_at) VALUES (?, ?, ?, ?, ?, 'initial', 'dup', ?)");
+    ins.run(`${prefix}-id1`, seat, 1, `${prefix}-g1`, `${prefix}-g1`, "2020-01-01 00:00:01");
+    ins.run(`${prefix}-id2`, seat, 2, `${prefix}-g2`, `${prefix}-g2`, "2020-02-02 00:00:02");
+  };
+  const stored = (w: World, generationUuid: string): { id: string; boot_at: string } =>
+    w.db.prepare("SELECT id, boot_at FROM occupant_tenures WHERE generation_uuid = ?").get(generationUuid) as { id: string; boot_at: string };
+
+  it("F1: a boot of a native id two rows of the seat share continues the HIGHEST ordinal, through both copies", () => {
+    const w = world(createFullTestDb());
+    seedDuplicates(w, w.a, "p");
+    seedDuplicates(w, w.b, "r");
+    const viaPort = w.records.mintTenure(w.a, "handover", { nativeSessionIdAtBoot: "dup", reservedGeneration: "p-new" });
+    const viaRegistry = w.registry.mintOccupantTenure(w.b, "handover", "dup", "r-new", false);
+    expect(viaPort.generationOrdinal).toBe(2);
+    expect(viaPort.generationUuid).toBe("p-g2");
+    expect(viaRegistry.generationOrdinal).toBe(2);
+    expect(viaRegistry.generationUuid).toBe("r-g2");
+    expect(count(w, w.a)).toBe(2);
+    expect(count(w, w.b)).toBe(2);
+  });
+
+  it("F2: the returned id and bootAt are the stored row's own, from mint (new row and continuation) and from currentTenureOf, in both copies", () => {
+    const w = world(createFullTestDb());
+    const minted = w.records.mintTenure(w.a, "initial", { nativeSessionIdAtBoot: "n-1", reservedGeneration: "g-1" });
+    const mintedReg = w.registry.mintOccupantTenure(w.b, "initial", "n-1", "r-g-1", false);
+    for (const [t, uuid] of [[minted, "g-1"], [mintedReg, "r-g-1"]] as const) {
+      const row = stored(w, uuid);
+      expect(t.id).toBe(row.id);
+      expect(t.bootAt).toBe(row.boot_at);
+    }
+    const again = w.records.mintTenure(w.a, "handover", { nativeSessionIdAtBoot: "n-1", reservedGeneration: "g-x" });
+    const againReg = w.registry.mintOccupantTenure(w.b, "handover", "n-1", "r-g-x", false);
+    expect(again.id).toBe(stored(w, "g-1").id);
+    expect(again.bootAt).toBe(stored(w, "g-1").boot_at);
+    expect(againReg.id).toBe(stored(w, "r-g-1").id);
+    expect(againReg.bootAt).toBe(stored(w, "r-g-1").boot_at);
+    const cur = w.records.currentTenureOf(w.a)!;
+    const curReg = w.registry.currentOccupantTenure(w.b)!;
+    expect(cur.id).toBe(stored(w, "g-1").id);
+    expect(cur.bootAt).toBe(stored(w, "g-1").boot_at);
+    expect(curReg.id).toBe(stored(w, "r-g-1").id);
+    expect(curReg.bootAt).toBe(stored(w, "r-g-1").boot_at);
+    expect(minted.id).not.toBe(mintedReg.id);
+  });
+});
