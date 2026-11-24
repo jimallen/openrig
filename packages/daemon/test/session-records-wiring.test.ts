@@ -106,11 +106,21 @@ function portCensus(program: ts.Program, srcRoot: string, allow: (rel: string, n
     if (checker.isArrayType(type) || checker.isTupleType(type) || (type as ts.TypeReference).target) {
       if (checker.getTypeArguments(type as ts.TypeReference).some((t) => holds(t, depth - 1, seen))) return true;
     }
-    return checker.getPropertiesOfType(type).some((property) => {
-      if (property.name === "prototype") return false;
+    const properties = checker.getPropertiesOfType(type).filter((property) => property.name !== "prototype");
+    const typeOf = (property: ts.Symbol): ts.Type | null => {
       const declaration = property.valueDeclaration ?? property.declarations?.[0];
-      return !!declaration && holds(checker.getTypeOfSymbolAtLocation(property, declaration), depth - 1, seen);
-    });
+      return declaration ? checker.getTypeOfSymbolAtLocation(property, declaration) : null;
+    };
+    if (properties.some((property) => { const t = typeOf(property); return t !== null && holds(t, depth - 1, seen); })) return true;
+    // workspaces-pocg.9.13: a port held behind a closure. The state is a variable inside a function, so no module-scope name reaches it; what the module's value shows is a way to GIVE a port out (a call signature that
+    // returns one) and a way to TAKE one in (a call signature with a port parameter) on the same object: a get/set box. A lone function (a factory, or an ordinary function handed a port) has only one of the two and is not flagged.
+    const functions = properties.map(typeOf).filter((t): t is ts.Type => t !== null && t.getCallSignatures().length > 0);
+    const gives = functions.some((fn) => fn.getCallSignatures().some((signature) => holds(signature.getReturnType(), depth - 1, new Set())));
+    const takes = functions.some((fn) => fn.getCallSignatures().some((signature) => signature.getParameters().some((parameter) => {
+      const t = typeOf(parameter);
+      return t !== null && holds(t, depth - 1, new Set());
+    })));
+    return gives && takes;
   };
   const holdsPort = (type: ts.Type): boolean => holds(type, 2, new Set());
 
@@ -199,6 +209,11 @@ describe("no module-level session-records state in src", () => {
     ["a class static", `${IMPORTS}export class Holder { static port = UNAVAILABLE_SESSION_RECORDS; }`],
     ["a default export of a call", `${IMPORTS}declare function build(): SessionRecords;\nexport default build();`],
     ["a default export of the sentinel", `${IMPORTS}export default UNAVAILABLE_SESSION_RECORDS;`],
+    // workspaces-pocg.9.13: a port held behind a closure, with state the module scope never names. CoS mutant 2026-11-24, appended to rig-teardown.ts, survived 35/35 before the rule followed call signatures.
+    ["a get/set box built by an IIFE (the CoS mutant)", `${IMPORTS}export const recordsBox = (() => { let held: SessionRecords = UNAVAILABLE_SESSION_RECORDS; return { get: () => held, set: (next: SessionRecords) => { held = next; } }; })();`],
+    ["a get/set box of method shorthand", `${IMPORTS}export const box = (() => { let held: SessionRecords = UNAVAILABLE_SESSION_RECORDS; return { get(): SessionRecords { return held; }, set(next: SessionRecords): void { held = next; } }; })();`],
+    ["a get/set box with a nullable getter", `${IMPORTS}export const box = (() => { let held: SessionRecords | null = null; return { current: (): SessionRecords | null => held, install: (next: SessionRecords | null): void => { held = next; } }; })();`],
+    ["a get/set box one level down", `${IMPORTS}const make = () => { let held: SessionRecords = UNAVAILABLE_SESSION_RECORDS; return { get: () => held, set: (next: SessionRecords) => { held = next; } }; };\nexport const wiring = { records: make() };`],
   ])("the census flags %s (positive control)", (_label, text, holders = 1) => {
     const census = fixtureCensus({ "domain/fixture.ts": text });
     expect(census.holders.filter((h) => h.startsWith("domain/fixture.ts:")), `${_label}: ${holders} holder(s), the declaration and, for a default export of one, the export`).toHaveLength(holders);
@@ -211,6 +226,10 @@ describe("no module-level session-records state in src", () => {
     ["an any-typed const", `export const loose: any = 1;`],
     ["a re-export of the sentinel value itself", `export { UNAVAILABLE_SESSION_RECORDS as same } from "./session-records.js";`],
     ["an object with no port inside", `export const config = { name: "x", limits: [1, 2], nested: { ok: true } };`],
+    // workspaces-pocg.9.13: what the closure rule must NOT flag. An exported function that takes a SessionRecords parameter is how a caller is handed the port (decided here, recorded in the bead): the rule reads a module-level VALUE that both gives a port out and takes one in, never a lone function.
+    ["an exported arrow function that takes a SessionRecords parameter", `${IMPORTS}export const use = (records: SessionRecords): void => { void records; };`],
+    ["an object of functions that each only take a SessionRecords parameter", `${IMPORTS}export const handlers = { a: (records: SessionRecords): void => undefined, b: (records: SessionRecords, n: number): number => n };`],
+    ["a closure that only gives a port out (nothing can install one)", `${IMPORTS}export const reader = (() => { const held: SessionRecords = UNAVAILABLE_SESSION_RECORDS; return { get: () => held }; })();`],
   ])("the census does not flag %s (negative control)", (_label, text) => {
     const census = fixtureCensus({ "domain/fixture.ts": text });
     expect(census.holders.filter((h) => h.startsWith("domain/fixture.ts:")), _label).toEqual([]);
