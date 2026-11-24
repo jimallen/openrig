@@ -148,11 +148,32 @@ describe("session reads: the port and the registry's copy answer alike, and both
   });
 
   it("runtimeOfSessionName: with no running row, the newest by created_at then id", () => {
-    w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('h1', ?, 'twice', 'exited', '2020-01-01 00:00:01')").run(w.seat("s1"));
+    w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('h9', ?, 'twice', 'exited', '2020-01-01 00:00:01')").run(w.seat("s1"));
     w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('h2', ?, 'twice', 'exited', '2020-01-01 00:00:05')").run(w.seat("s3"));
     w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('h3', ?, 'twice', 'exited', '2020-01-01 00:00:05')").run(w.seat("s2"));
     expect(w.records.runtimeOfSessionName("twice")).toBe("codex");
     expect(w.registry.runtimeOfSessionName("twice")).toBe("codex");
+  });
+
+  it("live-row filters and tie orders on one seat: an older exited row, two same-time live rows inserted out of id order, an exited adopted row", () => {
+    const ins = (id: string, name: string, status: string, origin: string, at: string): void => {
+      w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, origin, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, w.seat("s6"), name, status, origin, at);
+    };
+    ins("k9", "k-nine", "running", "launched", "2020-01-01 00:00:01");
+    ins("k1", "k-one", "running", "launched", "2020-01-01 00:00:01");
+    ins("k5", "k-five", "running", "launched", "2020-01-01 00:00:03");
+    ins("a0", "k-exited", "exited", "launched", "2020-01-01 00:00:00");
+    ins("k7", "k-claimed-exited", "exited", "claimed", "2020-01-01 00:00:00");
+    const onS6 = (xs: Array<{ sessionId: string; nodeId: string }>): string[] => xs.filter((x) => x.nodeId === w.seat("s6")).map((x) => x.sessionId);
+    // older: live rows that are not the seat's newest row; the exited a0 and k7 are not live; f2 (detached) is not live
+    expect(onS6(w.records.olderLiveSessionsOfRig(w.rigA))).toEqual(["f1", "k1", "k9"]);
+    expect(onS6(w.registry.getOlderLiveSessions(w.rigA))).toEqual(["f1", "k1", "k9"]);
+    // superseded: live rows with a later live row; a0 and k7 are exited
+    expect(onS6(w.records.supersededLiveSessionsOfRig(w.rigA))).toEqual(["f1", "k1", "k9"]);
+    expect(onS6(w.registry.getSupersededLiveSessions(w.rigA))).toEqual(["f1", "k1", "k9"]);
+    // claimed: the exited adopted row is not a live name
+    expect(w.records.claimedLiveSessionNamesOfRig(w.rigA).has(w.seat("s6"))).toBe(false);
+    expect(w.registry.getClaimedLiveSessionNames(w.rigA).has(w.seat("s6"))).toBe(false);
   });
 
   it("hasSessionHistory: any row of any status counts; a seat that never ran has none", () => {
@@ -183,9 +204,13 @@ describe("session reads: the port and the registry's copy answer alike, and both
     // seat s2 has b1 (code_mode 1, home /home/one) and b3 (same name, newer rowid, neither set)
     expect(w.records.launchedCodeModeOf(w.seat("s2"), "dup")).toBe(false);
     expect(w.records.launchedClaudeHomeOf(w.seat("s2"), "dup")).toBeNull();
+    expect(w.registry.launchedCodeModeOf(w.seat("s2"), "dup")).toBe(false);
+    expect(w.registry.launchedClaudeHomeOf(w.seat("s2"), "dup")).toBeNull();
     w.db.prepare("UPDATE sessions SET code_mode = 1, claude_config_dir = '/home/two' WHERE id = 'b3'").run();
     expect(w.records.launchedCodeModeOf(w.seat("s2"), "dup")).toBe(true);
     expect(w.records.launchedClaudeHomeOf(w.seat("s2"), "dup")).toBe("/home/two");
+    expect(w.registry.launchedCodeModeOf(w.seat("s2"), "dup")).toBe(true);
+    expect(w.registry.launchedClaudeHomeOf(w.seat("s2"), "dup")).toBe("/home/two");
     expect(w.records.launchedCodeModeOf(w.seat("s1"), "dup")).toBe(false);
     expect(w.records.launchedClaudeHomeOf(w.seat("s1"), "dup")).toBeNull();
     expect(w.records.launchedCodeModeOf(w.seat("s2"), "s2-new")).toBe(false);
