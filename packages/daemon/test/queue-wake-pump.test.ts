@@ -254,9 +254,18 @@ describe("a wake on a seat the pump serves", () => {
       expect(repo.pumpedWake(mintQitemId(qitemId))).toEqual({ kind: "received", nudgeResult: "verified" });
     });
 
-    it("U20-R1: a repository with the pump attached and NO outbox gives the BASE answer for an existing pump-owned row (open, retained:pump), read on its own connection, and its ladder tick stays clean (it used to throw, clean -> failed)", async () => {
+    it("pocg.17: with no outbox attached and no reader handed in, the repository knows no pump rows (null), and builds no reader of its own", async () => {
       const { qitemId } = await baton();
       const bare = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
+      bare.attachMessagePump(pumpHandOff, new MessageObligations());
+      expect(repo.pumpedWake(mintQitemId(qitemId))).toMatchObject({ kind: "open" });
+      expect(bare.pumpedWake(mintQitemId(qitemId))).toBeNull();
+      expect(() => bare.settlePumpedWakes()).not.toThrow();
+    });
+
+    it("U20-R1: a repository with the pump attached and NO outbox gives the BASE answer for an existing pump-owned row (open, retained:pump), read on its own connection, and its ladder tick stays clean (it used to throw, clean -> failed)", async () => {
+      const { qitemId } = await baton();
+      const bare = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true, pumpedNudgesReaderOf: (own) => new OutboxHandler(own) });
       bare.attachMessagePump(pumpHandOff, new MessageObligations());
       const reference = repo.pumpedWake(mintQitemId(qitemId));
       expect(reference).toMatchObject({ kind: "open", nudgeResult: "retained:pump" });

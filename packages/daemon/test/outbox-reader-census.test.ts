@@ -12,8 +12,8 @@ import { describe, expect, it } from "vitest";
 
 const SRC = nodePath.resolve(fileURLToPath(new URL("../src/", import.meta.url)));
 const TABLE = "outbox_entries";
-/** Owned by pocg.17: the classes that move to adapters/ with their SQL. */
-const CUSTODY_BODIES = ["domain/outbox-handler.ts", "domain/seat-messaging/message-ledger.ts", "domain/seat-messaging/message-store.ts"];
+/** What still holds the table in the domain after pocg.17 moved OutboxHandler (and MessageStore's class) to adapters/: the ledger (U13b) and the store's two raw-db readers. */
+const CUSTODY_BODIES = ["domain/seat-messaging/message-ledger.ts", "domain/seat-messaging/message-store.ts"];
 
 function walk(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -33,7 +33,7 @@ describe("pocg.20: the domain holds no outbox_entries query outside the custody'
     for (const reader of ["domain/queue-repository.ts", "domain/rsi/outbox-source.ts", "domain/watchdog-delivery-status.ts"]) expect(domainFiles.map(rel)).toContain(reader);
   });
 
-  it("the holders are exactly the custody bodies pocg.17 moves", () => {
+  it("the holders are exactly the custody bodies still in the domain after pocg.17", () => {
     const holders = domainFiles.filter((file) => code(fs.readFileSync(file, "utf8")).includes(TABLE)).map(rel).sort();
     expect(holders).toEqual(CUSTODY_BODIES);
   });
@@ -41,6 +41,11 @@ describe("pocg.20: the domain holds no outbox_entries query outside the custody'
   it("positive control: the scan sees the name in code and ignores it in comments", () => {
     expect(code(`const q = "SELECT 1 FROM ${TABLE}";`)).toContain(TABLE);
     expect(code(`// ${TABLE} in a comment\n/* ${TABLE} */\nconst x = 1;`)).not.toContain(TABLE);
+  });
+
+  it("the composition root hands the queue repository its pump-row reader (the base answer with no custody attached)", () => {
+    const startup = fs.readFileSync(nodePath.join(SRC, "startup.ts"), "utf8");
+    expect(startup).toMatch(/new QueueRepository\(db, eventBus, \{[\s\S]{0,200}pumpedNudgesReaderOf: \(\w+\) => new OutboxHandler\(\w+\)/);
   });
 
   it("the composition root hands the watchdog obligation the outbox port", () => {
