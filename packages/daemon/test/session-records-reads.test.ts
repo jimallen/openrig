@@ -24,7 +24,7 @@ interface World {
   records: SqliteSessionRecords;
   rigA: RigId;
   rigB: RigId;
-  seat: Record<string, NodeId>;
+  seat: (name: string) => NodeId;
 }
 
 const open: Database.Database[] = [];
@@ -66,7 +66,8 @@ function world(db: Database.Database): World {
     if (hasCodeMode && r.codeMode) db.prepare("UPDATE sessions SET code_mode = ? WHERE id = ?").run(r.codeMode, r.id);
     if (hasCodeMode && r.home) db.prepare("UPDATE sessions SET claude_config_dir = ? WHERE id = ?").run(r.home, r.id);
   }
-  return { db, registry, records, rigA, rigB, seat };
+  const seatOf = (name: string): NodeId => { const id = seat[name]; if (!id) throw new Error(`no seat ${name}`); return id; };
+  return { db, registry, records, rigA, rigB, seat: seatOf };
 }
 
 const ids = (xs: Array<{ sessionId: string }>): string[] => xs.map((x) => x.sessionId);
@@ -89,7 +90,7 @@ describe("session reads: the port and the registry's copy answer alike, and both
 
   it("sessionsOfRig: a row is read as a Session (status, origin, policy default, startup default, ids)", () => {
     const c2 = w.records.sessionsOfRig(w.rigA).find((s) => s.id === "c2")!;
-    expect(c2).toMatchObject({ id: "c2", nodeId: w.seat.s3, sessionName: "s3-second", status: "unknown", origin: "claimed", restorePolicy: "resume_if_possible", startupStatus: "pending", resumeToken: null });
+    expect(c2).toMatchObject({ id: "c2", nodeId: w.seat("s3"), sessionName: "s3-second", status: "unknown", origin: "claimed", restorePolicy: "resume_if_possible", startupStatus: "pending", resumeToken: null });
     expect(w.registry.getSessionsForRig(w.rigA).find((s) => s.id === "c2")).toEqual(c2);
   });
 
@@ -97,7 +98,7 @@ describe("session reads: the port and the registry's copy answer alike, and both
     const viaPort = w.records.latestLiveSessionsOfRig(w.rigA);
     expect(ids(viaPort).sort()).toEqual(["c2", "e1"]);
     expect(ids(w.registry.getLatestLiveSessions(w.rigA)).sort()).toEqual(["c2", "e1"]);
-    expect(viaPort.find((s) => s.sessionId === "c2")).toEqual({ nodeId: w.seat.s3, sessionId: "c2", sessionName: "s3-second", status: "unknown", runtime: "pi", resumeType: null, resumeToken: null, cwd: "/w/s3", origin: "claimed" });
+    expect(viaPort.find((s) => s.sessionId === "c2")).toEqual({ nodeId: w.seat("s3"), sessionId: "c2", sessionName: "s3-second", status: "unknown", runtime: "pi", resumeType: null, resumeToken: null, cwd: "/w/s3", origin: "claimed" });
     expect(ids(w.records.latestLiveSessionsOfRig(w.rigB))).toEqual(["d1"]);
   });
 
@@ -117,28 +118,28 @@ describe("session reads: the port and the registry's copy answer alike, and both
 
   it("claimedLiveSessionNamesOfRig: per seat, the names of its live adopted rows only", () => {
     const viaPort = w.records.claimedLiveSessionNamesOfRig(w.rigA);
-    expect([...viaPort.entries()].map(([k, v]) => [k, [...v]]).sort()).toEqual([[w.seat.s1, ["s1-claimed"]], [w.seat.s3, ["s3-second"]]].sort());
+    expect([...viaPort.entries()].map(([k, v]) => [k, [...v]]).sort()).toEqual([[w.seat("s1"), ["s1-claimed"]], [w.seat("s3"), ["s3-second"]]].sort());
     expect(w.registry.getClaimedLiveSessionNames(w.rigA)).toEqual(viaPort);
     expect(w.records.claimedLiveSessionNamesOfRig(w.rigB).size).toBe(0);
   });
 
   it("claimedLiveSessionNamesOfRig: a seat with two live adopted rows gets both names", () => {
-    w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, origin, created_at) VALUES ('a3', ?, 's1-claimed-too', 'idle', 'claimed', '2020-01-01 00:00:03')").run(w.seat.s1);
+    w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, origin, created_at) VALUES ('a3', ?, 's1-claimed-too', 'idle', 'claimed', '2020-01-01 00:00:03')").run(w.seat("s1"));
     const viaPort = w.records.claimedLiveSessionNamesOfRig(w.rigA);
-    expect([...viaPort.get(w.seat.s1)!].sort()).toEqual(["s1-claimed", "s1-claimed-too"]);
+    expect([...viaPort.get(w.seat("s1"))!].sort()).toEqual(["s1-claimed", "s1-claimed-too"]);
     expect(w.registry.getClaimedLiveSessionNames(w.rigA)).toEqual(viaPort);
   });
 
   it("latestSessionOf: the newest row BY ID (not by created_at), whatever its status; null for a seat that never ran", () => {
-    expect(w.records.latestSessionOf(w.seat.s5)).toEqual({ id: "e9", session_name: "s5-low-time", status: "running", origin: "launched" });
-    expect(w.records.latestSessionOf(w.seat.s1)).toMatchObject({ id: "a2", status: "exited" });
-    expect(w.records.latestSessionOf(w.seat.s4)).toBeNull();
-    for (const s of ["s1", "s2", "s3", "s4", "s5", "s6"]) expect(w.registry.latestSessionOf(w.seat[s]!)).toEqual(w.records.latestSessionOf(w.seat[s]!));
+    expect(w.records.latestSessionOf(w.seat("s5"))).toEqual({ id: "e9", session_name: "s5-low-time", status: "running", origin: "launched" });
+    expect(w.records.latestSessionOf(w.seat("s1"))).toMatchObject({ id: "a2", status: "exited" });
+    expect(w.records.latestSessionOf(w.seat("s4"))).toBeNull();
+    for (const s of ["s1", "s2", "s3", "s4", "s5", "s6"]) expect(w.registry.latestSessionOf(w.seat(s))).toEqual(w.records.latestSessionOf(w.seat(s)));
   });
 
   it("runtimeOfSessionName: the running row's seat wins over a newer non-running one; none for an unknown name", () => {
     // 'dup' names b1 (running, seat s2: codex) and b3 (exited, newer, same seat) so add a second seat's row to make the choice matter
-    w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('g1', ?, 'dup', 'exited', '2020-01-01 00:00:09')").run(w.seat.s1);
+    w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('g1', ?, 'dup', 'exited', '2020-01-01 00:00:09')").run(w.seat("s1"));
     expect(w.records.runtimeOfSessionName("dup")).toBe("codex");
     expect(w.registry.runtimeOfSessionName("dup")).toBe("codex");
     expect(w.records.runtimeOfSessionName("s1-gone")).toBe("claude-code");
@@ -147,27 +148,27 @@ describe("session reads: the port and the registry's copy answer alike, and both
   });
 
   it("runtimeOfSessionName: with no running row, the newest by created_at then id", () => {
-    w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('h1', ?, 'twice', 'exited', '2020-01-01 00:00:01')").run(w.seat.s1);
-    w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('h2', ?, 'twice', 'exited', '2020-01-01 00:00:05')").run(w.seat.s3);
-    w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('h3', ?, 'twice', 'exited', '2020-01-01 00:00:05')").run(w.seat.s2);
+    w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('h1', ?, 'twice', 'exited', '2020-01-01 00:00:01')").run(w.seat("s1"));
+    w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('h2', ?, 'twice', 'exited', '2020-01-01 00:00:05')").run(w.seat("s3"));
+    w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('h3', ?, 'twice', 'exited', '2020-01-01 00:00:05')").run(w.seat("s2"));
     expect(w.records.runtimeOfSessionName("twice")).toBe("codex");
     expect(w.registry.runtimeOfSessionName("twice")).toBe("codex");
   });
 
   it("hasSessionHistory: any row of any status counts; a seat that never ran has none", () => {
-    expect(w.records.hasSessionHistory(w.seat.s1)).toBe(true);
-    expect(w.records.hasSessionHistory(w.seat.s4)).toBe(false);
-    expect(w.records.hasSessionHistory(w.seat.s6)).toBe(true);
-    for (const s of ["s1", "s4", "s6"]) expect(w.registry.hasSessionHistory(w.seat[s]!)).toBe(w.records.hasSessionHistory(w.seat[s]!));
+    expect(w.records.hasSessionHistory(w.seat("s1"))).toBe(true);
+    expect(w.records.hasSessionHistory(w.seat("s4"))).toBe(false);
+    expect(w.records.hasSessionHistory(w.seat("s6"))).toBe(true);
+    for (const s of ["s1", "s4", "s6"]) expect(w.registry.hasSessionHistory(w.seat(s))).toBe(w.records.hasSessionHistory(w.seat(s)));
   });
 
   it("latestSessionWasIntentionallyStopped: reads the newest row BY ID, so an older stopped row does not count and no row is false", () => {
-    expect(w.records.latestSessionWasIntentionallyStopped(w.seat.s1)).toBe(true);
-    expect(w.records.latestSessionWasIntentionallyStopped(w.seat.s2)).toBe(false);
-    expect(w.records.latestSessionWasIntentionallyStopped(w.seat.s4)).toBe(false);
+    expect(w.records.latestSessionWasIntentionallyStopped(w.seat("s1"))).toBe(true);
+    expect(w.records.latestSessionWasIntentionallyStopped(w.seat("s2"))).toBe(false);
+    expect(w.records.latestSessionWasIntentionallyStopped(w.seat("s4"))).toBe(false);
     w.db.prepare("UPDATE sessions SET intentionally_stopped = 1 WHERE id = 'e1'").run();
-    expect(w.records.latestSessionWasIntentionallyStopped(w.seat.s5)).toBe(false);
-    for (const s of ["s1", "s2", "s4", "s5"]) expect(w.registry.latestSessionWasIntentionallyStopped(w.seat[s]!)).toBe(w.records.latestSessionWasIntentionallyStopped(w.seat[s]!));
+    expect(w.records.latestSessionWasIntentionallyStopped(w.seat("s5"))).toBe(false);
+    for (const s of ["s1", "s2", "s4", "s5"]) expect(w.registry.latestSessionWasIntentionallyStopped(w.seat(s))).toBe(w.records.latestSessionWasIntentionallyStopped(w.seat(s)));
   });
 
   it("latestSessionWasIntentionallyStopped: an unreadable answer is false (a database without the column)", () => {
@@ -180,25 +181,25 @@ describe("session reads: the port and the registry's copy answer alike, and both
 
   it("launchedCodeModeOf and launchedClaudeHomeOf: the newest row of that name on that seat (by rowid), not an older one, not another seat's", () => {
     // seat s2 has b1 (code_mode 1, home /home/one) and b3 (same name, newer rowid, neither set)
-    expect(w.records.launchedCodeModeOf(w.seat.s2, "dup")).toBe(false);
-    expect(w.records.launchedClaudeHomeOf(w.seat.s2, "dup")).toBeNull();
+    expect(w.records.launchedCodeModeOf(w.seat("s2"), "dup")).toBe(false);
+    expect(w.records.launchedClaudeHomeOf(w.seat("s2"), "dup")).toBeNull();
     w.db.prepare("UPDATE sessions SET code_mode = 1, claude_config_dir = '/home/two' WHERE id = 'b3'").run();
-    expect(w.records.launchedCodeModeOf(w.seat.s2, "dup")).toBe(true);
-    expect(w.records.launchedClaudeHomeOf(w.seat.s2, "dup")).toBe("/home/two");
-    expect(w.records.launchedCodeModeOf(w.seat.s1, "dup")).toBe(false);
-    expect(w.records.launchedClaudeHomeOf(w.seat.s1, "dup")).toBeNull();
-    expect(w.records.launchedCodeModeOf(w.seat.s2, "s2-new")).toBe(false);
+    expect(w.records.launchedCodeModeOf(w.seat("s2"), "dup")).toBe(true);
+    expect(w.records.launchedClaudeHomeOf(w.seat("s2"), "dup")).toBe("/home/two");
+    expect(w.records.launchedCodeModeOf(w.seat("s1"), "dup")).toBe(false);
+    expect(w.records.launchedClaudeHomeOf(w.seat("s1"), "dup")).toBeNull();
+    expect(w.records.launchedCodeModeOf(w.seat("s2"), "s2-new")).toBe(false);
     for (const s of ["s1", "s2"]) for (const n of ["dup", "s2-new"]) {
-      expect(w.registry.launchedCodeModeOf(w.seat[s]!, n)).toBe(w.records.launchedCodeModeOf(w.seat[s]!, n));
-      expect(w.registry.launchedClaudeHomeOf(w.seat[s]!, n)).toBe(w.records.launchedClaudeHomeOf(w.seat[s]!, n));
+      expect(w.registry.launchedCodeModeOf(w.seat(s), n)).toBe(w.records.launchedCodeModeOf(w.seat(s), n));
+      expect(w.registry.launchedClaudeHomeOf(w.seat(s), n)).toBe(w.records.launchedClaudeHomeOf(w.seat(s), n));
     }
   });
 
   it("launchedCodeModeOf: only code_mode = 1 counts (a stored 0 is not Code Mode)", () => {
     w.db.prepare("UPDATE sessions SET code_mode = 0 WHERE id = 'b1'").run();
     w.db.prepare("DELETE FROM sessions WHERE id = 'b3'").run();
-    expect(w.records.launchedCodeModeOf(w.seat.s2, "dup")).toBe(false);
-    expect(w.registry.launchedCodeModeOf(w.seat.s2, "dup")).toBe(false);
+    expect(w.records.launchedCodeModeOf(w.seat("s2"), "dup")).toBe(false);
+    expect(w.registry.launchedCodeModeOf(w.seat("s2"), "dup")).toBe(false);
   });
 
   it("a database before the code_mode and claude_config_dir migrations answers false and null, not a failure", () => {

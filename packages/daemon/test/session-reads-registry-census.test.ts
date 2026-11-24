@@ -106,7 +106,7 @@ describe("the instrument counts calls by the receiver's type, and nothing else",
   const probe = (body: string): Record<string, number> => {
     const dir = nodePath.join(SRC, "domain");
     const virtualPath = nodePath.join(dir, "__probe.ts");
-    const text = `import type { SessionRegistry } from "./session-registry.js";\nimport type { SessionRecords } from "./session-records.js";\ndeclare const registry: SessionRegistry;\ndeclare const maybe: SessionRegistry | undefined;\ndeclare const records: SessionRecords;\n${body}\n`;
+    const text = `import type { SessionRegistry } from "./session-registry.js";\nimport type { SessionRecords } from "./session-records.js";\ndeclare const registry: SessionRegistry;\ndeclare const maybe: SessionRegistry | undefined;\ndeclare const records: SessionRecords;\ndeclare const node: import("./node-id.js").NodeId;\n${body}\n`;
     const options = { ...config.options, noEmit: true };
     const host = ts.createCompilerHost(options);
     const read = host.readFile.bind(host);
@@ -120,10 +120,10 @@ describe("the instrument counts calls by the receiver's type, and nothing else",
   };
 
   it("counts a call on a SessionRegistry, including through an optional receiver", () => {
-    expect(probe("registry.latestSessionOf('n' as never); maybe?.hasSessionHistory('n' as never);")).toEqual({ latestSessionOf: 1, hasSessionHistory: 1 });
+    expect(probe("registry.latestSessionOf(node); maybe?.hasSessionHistory(node);")).toEqual({ latestSessionOf: 1, hasSessionHistory: 1 });
   });
 
   it("does not count the same method names on a SessionRecords", () => {
-    expect(probe("records.latestSessionOf('n' as never); records.hasSessionHistory('n' as never); records.runtimeOfSessionName('x');")).toEqual({});
+    expect(probe("records.latestSessionOf(node); records.hasSessionHistory(node); records.runtimeOfSessionName('x');")).toEqual({});
   });
 });
