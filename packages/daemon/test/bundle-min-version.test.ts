@@ -106,3 +106,98 @@ describe("bundle minimum versions are enforced on every apply path", () => {
     }
   });
 });
+
+// Review F2 (egy6.10): the daemon version reaches the bootstrap operation through its deps, so the operation can be driven with a chosen version.
+describe("the bootstrap operation judges the daemon version it is handed", () => {
+  let root: string;
+  let db: ReturnType<typeof createFullTestDb>;
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "minver-dep-"));
+    vi.stubEnv("OPENRIG_HOME", path.join(root, "home"));
+    fs.mkdirSync(path.join(root, "work"));
+    db = createFullTestDb();
+  });
+  afterEach(() => { vi.restoreAllMocks(); db.close(); vi.unstubAllEnvs(); fs.rmSync(root, { recursive: true, force: true }); });
+
+  async function archiveNeeding(minDaemon: string, name = "workshop") {
+    const stage = fs.mkdtempSync(path.join(root, "stage-"));
+    fs.writeFileSync(path.join(stage, "rig.yaml"), stringify({
+      version: "0.2", name,
+      pods: [{ id: "crew", label: "Crew", members: [{ id: "a", agent_ref: "builtin:terminal", profile: "none", runtime: "terminal", cwd: path.join(root, "work") }], edges: [] }],
+    }));
+    fs.writeFileSync(path.join(stage, "README.md"), "offered team documentation\n");
+    const integrity = computeIntegrity(stage, {
+      readFile: p => fs.readFileSync(p, "utf8"), readFileBuffer: p => fs.readFileSync(p),
+      writeFile: (p, c) => fs.writeFileSync(p, c), exists: fs.existsSync, walkFiles: () => ["rig.yaml", "README.md"],
+    });
+    fs.writeFileSync(path.join(stage, "bundle.yaml"), stringify({
+      schema_version: 2, name, version: "1.0.0", created_at: "2026-10-01T00:00:00Z", rig_spec: "rig.yaml", agents: [], integrity,
+      compatibility: { min_daemon_version: minDaemon },
+    }));
+    const archive = path.join(root, `${name}-${Math.random().toString(36).slice(2)}.rigbundle`);
+    await pack(stage, archive);
+    return archive;
+  }
+  function appRunning(version: string) {
+    const tmux = mockTmuxAdapter();
+    tmux.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
+    const disk = { exists: fs.existsSync, readFile: (p: string) => fs.readFileSync(p, "utf8") };
+    return createTestApp(db, { tmux, daemonVersion: () => version, podInstantiatorFsOps: disk, upRouterFsOps: { ...disk, readHead: (p, n) => fs.readFileSync(p).subarray(0, n) } });
+  }
+  async function apply(setup: ReturnType<typeof createTestApp>, archive: string) {
+    const response = await setup.app.request("/api/bootstrap/apply", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sourceRef: archive, sourceKind: "rig_bundle", targetRoot: path.join(root, "target") }) });
+    return { status: response.status, text: await response.text() };
+  }
+
+  it("a daemon one patch below the bundle's minimum is refused, and the refusal names both versions", async () => {
+    const r = await apply(appRunning("1.2.2"), await archiveNeeding("1.2.3"));
+    expect(r.status).toBe(400);
+    expect(r.text).toContain("daemon_version_mismatch");
+    expect(r.text).toContain("1.2.3");
+    expect(r.text).toContain("1.2.2");
+  });
+
+  it("a daemon exactly at the minimum, and one patch above it, are not refused for version", async () => {
+    for (const version of ["1.2.3", "1.2.4"]) {
+      const r = await apply(appRunning(version), await archiveNeeding("1.2.3", `at-${version}`));
+      expect(/(daemon|cli)_version_mismatch/.test(r.text), `${version}: ${r.status} ${r.text.slice(0, 200)}`).toBe(false);
+    }
+  });
+
+  it("the version comes from the handed reader, not from the process's own package", async () => {
+    const real = getDaemonVersion();
+    const r = await apply(appRunning("0.0.1"), await archiveNeeding(real));
+    expect(r.status).toBe(400);
+    expect(r.text).toContain("daemon_version_mismatch");
+  });
+});
+
+// Review F1 (egy6.10): the body `rig up` builds for a local bundle carries cliVersion, so the daemon judges min_cli_version on this path too.
+describe("the body the CLI sends for a local bundle is judged for the CLI version", () => {
+  it("a /api/up body shaped like the CLI's, with a version below the minimum, is refused", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "minver-cli-"));
+    vi.stubEnv("OPENRIG_HOME", path.join(root, "home"));
+    fs.mkdirSync(path.join(root, "work"));
+    const db = createFullTestDb();
+    try {
+      const tmux = mockTmuxAdapter();
+      tmux.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
+      const disk = { exists: fs.existsSync, readFile: (p: string) => fs.readFileSync(p, "utf8") };
+      const setup = createTestApp(db, { tmux, podInstantiatorFsOps: disk, upRouterFsOps: { ...disk, readHead: (p, n) => fs.readFileSync(p).subarray(0, n) } });
+      const stage = fs.mkdtempSync(path.join(root, "stage-"));
+      fs.writeFileSync(path.join(stage, "rig.yaml"), stringify({ version: "0.2", name: "cli-shaped", pods: [{ id: "crew", label: "Crew", members: [{ id: "a", agent_ref: "builtin:terminal", profile: "none", runtime: "terminal", cwd: path.join(root, "work") }], edges: [] }] }));
+      fs.writeFileSync(path.join(stage, "README.md"), "doc\n");
+      const integrity = computeIntegrity(stage, { readFile: p => fs.readFileSync(p, "utf8"), readFileBuffer: p => fs.readFileSync(p), writeFile: (p, c) => fs.writeFileSync(p, c), exists: fs.existsSync, walkFiles: () => ["rig.yaml", "README.md"] });
+      fs.writeFileSync(path.join(stage, "bundle.yaml"), stringify({ schema_version: 2, name: "cli-shaped", version: "1.0.0", created_at: "2026-10-01T00:00:00Z", rig_spec: "rig.yaml", agents: [], integrity, compatibility: { min_cli_version: "999.0.0" } }));
+      const archive = path.join(root, "cli-shaped.rigbundle");
+      await pack(stage, archive);
+      // the keys rig up's local-path body carries (packages/cli/src/commands/up.ts)
+      const body = { sourceRef: archive, plan: false, autoApprove: false, targetRoot: path.join(root, "target"), cliVersion: "0.1.0", skipVersionCheck: false };
+      const response = await setup.app.request("/api/up", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const text = await response.text();
+      expect(response.status, text.slice(0, 300)).toBe(400);
+      expect(text).toContain("cli_version_mismatch");
+    } finally { vi.restoreAllMocks(); db.close(); vi.unstubAllEnvs(); fs.rmSync(root, { recursive: true, force: true }); }
+  });
+});

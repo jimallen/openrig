@@ -122,6 +122,7 @@ release rather than from the repository.
     .option("--non-interruptive", "Accept harness first-launch warnings for this rig at full bypass; saved for later launches")
     .option("--no-non-interruptive", "Turn off this rig's saved warning-acceptance choice (stop an existing rig with rig down first)")
     .option("--plan", "Plan mode — preview without executing")
+    .option("--skip-version-check", "Operator-explicit override of a .rigbundle's minimum daemon and CLI version check (NOT recommended for routine use)")
     .option("--yes", "Auto-approve trusted actions")
     .option("--cwd <path>", "Override launch working directory for all members for this run only")
     .option("--target <root>", "Install target for a .rigbundle (default: current directory). A v2 bundle is materialized there and relative member cwds resolve against it; --cwd still overrides launch cwd")
@@ -133,7 +134,7 @@ release rather than from the repository.
     .option("--startup-from <source>", "With an existing rig: where the seats you list with --fresh (and any seat you accept a fresh start for) take their startup files from: spec (default; the rig's spec as it is now), stored (the files saved at the seat's last successful launch) or snapshot:<snapshot-id> (that snapshot's copy of each listed seat's files, checked before the seat is started). Every other seat comes back on its saved files")
     .option("--json", "JSON output for agents")
     .option("--host <id>", "Run on a remote host declared in ~/.openrig/hosts.yaml")
-    .action(async (source: string, opts: { nonInterruptive?: boolean; plan?: boolean; yes?: boolean; cwd?: string; target?: string; existing?: boolean; fresh?: string[]; json?: boolean; host?: string; preset?: string; seat?: string[]; onExisting?: string; startupFrom?: string }) => {
+    .action(async (source: string, opts: { nonInterruptive?: boolean; plan?: boolean; yes?: boolean; cwd?: string; target?: string; existing?: boolean; fresh?: string[]; json?: boolean; host?: string; preset?: string; seat?: string[]; onExisting?: string; startupFrom?: string; skipVersionCheck?: boolean }) => {
       // OF-32 stage 3: the restore's escape from re-reading the spec, checked before anything is sent.
       if (opts.startupFrom !== undefined && parseStartupFromArg(opts.startupFrom) === null) {
         const error = { ok: false, code: "invalid_startup_from", message: `--startup-from takes ${STARTUP_FROM_HELP} (got "${opts.startupFrom}").` };
@@ -143,6 +144,8 @@ release rather than from the repository.
       }
       const startupFrom = opts.startupFrom as StartupFromArg | undefined;
       const startupFromBody = startupFrom ? { startupFrom } : {};
+      // A bundle's min_daemon_version / min_cli_version is judged by the daemon against the version sent here; a body without it is never judged (egy6.10 review F1).
+      const versionCheckBody = { cliVersion: getCliVersion(), skipVersionCheck: opts.skipVersionCheck ?? false };
       // Re-check G1 (5ffd9b97): `snapshot:<id>` was named for the listed seats; the CLI cannot check it for another seat,
       // so the advice and accepted fresh starts for seats left awaiting a decision take the default (the daemon's own
       // per-seat error text names snapshot:<id> only where it checked that snapshot for that seat).
@@ -174,7 +177,7 @@ release rather than from the repository.
               bundlePath: imported.bundlePath, plan: opts.plan ?? false, autoApprove: opts.yes ?? false, nonInterruptive: opts.nonInterruptive,
               targetRoot: opts.target ? nodePath.resolve(opts.target) : process.cwd(),
               cwdOverride: opts.cwd ? nodePath.resolve(opts.cwd) : undefined,
-              cliVersion: getCliVersion(),
+              ...versionCheckBody,
             }, { timeoutMs: LONG_RUNNING_UP_TIMEOUT_MS });
           } catch {
             throw new Error(`Bundle install outcome is unknown. Archive retained at ${imported.bundlePath}; check rig ps and rig bundle history before retrying.`);
@@ -497,6 +500,7 @@ release rather than from the repository.
           autoApprove: opts.yes ?? false, nonInterruptive: opts.nonInterruptive,
           cwdOverride: opts.cwd ? nodePath.resolve(opts.cwd) : defaultLibraryCwdOverride,
           targetRoot,
+          ...versionCheckBody,
           // OPR.0.3.4.2 — operation B opt-in seats (deliberate fresh-prime).
           freshLogicalIds: opts.fresh,
           ...startupFromBody,
@@ -535,6 +539,7 @@ release rather than from the repository.
               plan: false,
               autoApprove: opts.yes ?? false, nonInterruptive: opts.nonInterruptive,
               ...startupFromBody,
+              ...versionCheckBody,
             }, { timeoutMs: LONG_RUNNING_UP_TIMEOUT_MS });
           } else {
             if (!opts.json) console.log(`Archiving the stopped rig "${rigName}" and starting fresh...`);
@@ -547,6 +552,7 @@ release rather than from the repository.
               freshLogicalIds: opts.fresh,
               onExisting: "fresh",
               ...(specSourceRef ? { specSourceRef } : {}),
+              ...versionCheckBody,
             }, { timeoutMs: LONG_RUNNING_UP_TIMEOUT_MS });
           }
         }

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { bundleCommand } from "../src/commands/bundle.js";
 import { upCommand } from "../src/commands/up.js";
+import { getCliVersion } from "../src/commands/bundle.js";
 import { importGitHubBundle } from "../src/lib/bundle-source.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import type { BundleBehaviour } from "@openrig/daemon/bundle-behaviour";
@@ -50,6 +51,29 @@ describe("prepared GitHub bundle view", () => {
         expect(post.mock.calls.filter(([url]) => url === "/api/bundles/install")).toHaveLength(1);
         expect(JSON.parse(String(stdout.mock.calls[0]?.[0]))).toMatchObject({ marker: "original result", archiveHash: "same" });
       } else expect(post).toHaveBeenCalledTimes(1);
+    } finally { process.exitCode = oldExit; }
+  });
+
+  // workspaces-egy6.10 (review F1): `rig up <github link>` installs through /api/bundles/install, whose daemon judges min_cli_version against the version sent.
+  it.each([[[], false], [["--skip-version-check"], true]] as const)("rig up %j sends the CLI version and skipVersionCheck=%s in the install body", async (flags, skip) => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const sent: Array<[string, unknown]> = [];
+    const post = vi.fn((url: string, body?: unknown) => {
+      sent.push([url, body]);
+      return Promise.resolve(url === "/api/bundles/inspect"
+        ? { status: 200, data: { manifest: {}, digestValid: true, integrityResult: { passed: true }, behaviour: view } }
+        : { status: 201, data: { status: "completed" } });
+    });
+    vi.mocked(importGitHubBundle).mockImplementation(() => Promise.resolve({ client: { post }, bundlePath: "/retained/v.rigbundle", res: { status: 201, data: {} } } as never));
+    const deps = { clientFactory: () => { throw new Error("must reuse prepared client"); }, lifecycleDeps: {} } as unknown as StatusDeps;
+    const program = new Command().exitOverride();
+    program.addCommand(upCommand(deps));
+    const oldExit = process.exitCode;
+    try {
+      await program.parseAsync(["node", "rig", "up", "https://github.com/example/team/tree/main/rig", "--json", ...flags]);
+      const install = sent.find(([url]) => url === "/api/bundles/install");
+      expect(install?.[1]).toMatchObject({ cliVersion: getCliVersion(), skipVersionCheck: skip });
     } finally { process.exitCode = oldExit; }
   });
 });

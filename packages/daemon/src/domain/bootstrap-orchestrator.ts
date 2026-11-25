@@ -26,7 +26,6 @@ import { materializePodBundle, type PodBundleSourceResolver } from "./bundle/bun
 import { unpack } from "./bundle/bundle-archive.js";
 import { normalizeCompatibilityBlock, parsePodBundleManifest } from "./bundle/bundle-types.js";
 import { checkBundleCompatibility, type CompatibilityFailure } from "./bundle/bundle-compatibility.js";
-import { getDaemonVersion } from "./daemon-version.js";
 import type { HostEnvironment } from "./host-environment.js";
 import fs from "node:fs";
 import { getOpenRigInstallCwdError, resolveLaunchCwd } from "./cwd-resolution.js";
@@ -97,6 +96,8 @@ interface BootstrapOrchestratorDeps {
   inventory: SeatInventory;
   /** The workspace repository the project rig's exclude entry is written through (startup.ts hands the node adapter). */
   workspaceRepository: WorkspaceRepository;
+  /** The running daemon's version, which a bundle's min_daemon_version is judged against (the composition root hands the node adapter's reader; a test hands the version it chooses). */
+  daemonVersion: () => string;
   /** The host's temp directory, where a bundle is unpacked to read its manifest. */
   host: Pick<HostEnvironment, "tempDir" | "homeDir" | "openrigHome">;
   /** Runs the preflight's runtime probes (`<runtime> --version`); the node adapter in production. */
@@ -201,7 +202,7 @@ export class BootstrapOrchestrator {
           if (!opts.skipVersionCheck) {
             versionFailures = checkBundleCompatibility(
               normalizeCompatibilityBlock(raw ? raw["compatibility"] : undefined),
-              getDaemonVersion(),
+              this.deps.daemonVersion(),
               opts.cliVersion,
             );
           }

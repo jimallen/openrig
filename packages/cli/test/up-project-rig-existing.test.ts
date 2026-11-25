@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { Command } from "commander";
 import { upCommand } from "../src/commands/up.js";
+import { getCliVersion } from "../src/commands/bundle.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
 import { mkTemp } from "./helpers/temp-roots.js";
@@ -155,7 +156,7 @@ describe("rig up — project rig with an existing stopped rig", () => {
   });
 
   it("asked, the answer resume brings the stopped rig back by name", async () => {
-    const { exitCode } = await up(makeCmd(async () => "resume"));
+    const { exitCode } = await up(makeCmd(() => Promise.resolve("resume")));
     expect(bodies).toHaveLength(2);
     expect(bodies[1]!.sourceRef).toBe("eztrack");
     expect(bodies[1]!.onExisting).toBeUndefined();
@@ -183,6 +184,25 @@ describe("rig up — project rig with an existing stopped rig", () => {
     await up(makeCmd(ask), "--on-existing", "resume");
     expect(ask).not.toHaveBeenCalled();
     expect(bodies.map((b) => b.sourceRef)).toEqual([spec, "eztrack"]);
+  });
+
+  // workspaces-egy6.10 (review F1): a bundle's min_cli_version is judged by the daemon against the version the CLI sends; a body without it is never judged.
+  it("every /api/up body carries the CLI's version and does not skip the check", async () => {
+    await up(makeCmd(() => Promise.resolve("fresh")));
+    expect(bodies).toHaveLength(2);
+    for (const body of bodies) expect(body).toMatchObject({ cliVersion: getCliVersion(), skipVersionCheck: false });
+  });
+
+  it("the resume body carries the CLI's version too", async () => {
+    await up(makeCmd(() => Promise.resolve("resume")));
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toMatchObject({ sourceRef: "eztrack", cliVersion: getCliVersion(), skipVersionCheck: false });
+  });
+
+  it("--skip-version-check is the same override as on rig bundle install and rig bootstrap, sent in every body", async () => {
+    await up(makeCmd(() => Promise.resolve("fresh")), "--skip-version-check");
+    expect(bodies).toHaveLength(2);
+    for (const body of bodies) expect(body).toMatchObject({ cliVersion: getCliVersion(), skipVersionCheck: true });
   });
 
   it("refuses an unknown --on-existing value before contacting the daemon", async () => {
@@ -229,7 +249,7 @@ describe("rig up — project rig with an existing stopped rig", () => {
 
   it("a resume that finds several rigs of the name says so without spec-validation advice", async () => {
     ambiguous = true;
-    const { logs, exitCode } = await up(makeCmd(async () => "resume"));
+    const { logs, exitCode } = await up(makeCmd(() => Promise.resolve("resume")));
     const out = logs.join("\n");
     expect(out).toContain('Multiple rigs named "eztrack" found');
     expect(out).not.toContain("rig spec validate");

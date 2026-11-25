@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { getDaemonVersion } from "../src/domain/daemon-version.js";
 import { BootstrapOrchestrator } from "../src/domain/bootstrap-orchestrator.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { deriveComposeProjectName } from "../src/domain/compose-project-name.js";
@@ -30,7 +31,7 @@ describe("bootstrap Compose project identity", () => {
       });
       const serviceOrchestrator = new ServiceOrchestrator({ rigRepo, composeAdapter: adapter });
       const dbHandle = { db };
-      const orchestrator = new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
+      const orchestrator = new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
         db, inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: dbHandle,
         runtimeVerifier: dbHandle, installExecutor: dbHandle, packageInstallService: dbHandle,
       } as ConstructorParameters<typeof BootstrapOrchestrator>[0]);
@@ -135,7 +136,7 @@ edges: []
       const serviceOrchestrator = { boot: vi.fn(async () => ({ ok: true, receipt: {}, health: [] })) };
       // Other stages only participate in constructor DB-handle checks here.
       const dbHandle = { db };
-      const orchestrator = new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
+      const orchestrator = new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
         db, inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: dbHandle,
         runtimeVerifier: dbHandle, installExecutor: dbHandle, packageInstallService: dbHandle,
       } as

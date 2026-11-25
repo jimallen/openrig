@@ -1,6 +1,7 @@
 // OF-32 stage 1: a rig records where its spec came from, in the spelling the operator chose. A spec library link
 // keeps its link path (the release it points at can move); the launch itself still runs from the real file
 // (68bbb9e6), so this record changes nothing about first launch.
+import { getDaemonVersion } from "../src/domain/daemon-version.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
 import { nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
@@ -157,7 +158,7 @@ describe("OF-32 bootstrap chooses the spelling a rig records", () => {
   async function bootstrapWith(sourceRef: string, specSourceRef?: string) {
     const db = createFullTestDb();
     const instantiate = vi.fn(async () => ({ ok: true as const, result: { rigId: "rig-1", specName: "team", specVersion: "0.2", nodes: [] } }));
-    const orch = new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
+    const orch = new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
       db, inventory: inventoryOver(db),
       bootstrapRepo: new BootstrapRepository(db),
       // Only the pod-aware apply path runs; these satisfy the constructor's same-handle checks.

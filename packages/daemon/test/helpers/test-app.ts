@@ -1,4 +1,5 @@
 import { senderAlias } from "./sender-alias.js";
+import { getDaemonVersion } from "../../src/domain/daemon-version.js";
 import { SqliteSeatReader } from "../../src/adapters/sqlite-seat-reader.js";
 import { hostOfAdapter } from "./host-environment.js";
 import { nodeGuardedReadOps } from "../../src/adapters/node-guarded-file-reader.js";
@@ -292,6 +293,8 @@ export function createTestApp(
   db: Database.Database,
   opts?: {
     tmux?: TmuxAdapter;
+    /** The daemon version the bootstrap operation judges a bundle's min_daemon_version against (workspaces-egy6.10); the real reader by default. */
+    daemonVersion?: () => string;
     /** workspaces-l6g3: handed to the restore orchestrator (the daemon files the held-seat notice through it). */
     notifyHeldSeats?: (rigId: import("../../src/domain/rig-id.js").RigId, snapshotId: string, attemptId: number, result: import("../../src/domain/restore-result.js").RestoreResult) => void | Promise<void>;
     adapters?: Partial<Record<string, RuntimeAdapter>>;
@@ -427,7 +430,7 @@ export function createTestApp(
     adapters,
   });
 
-  const bootstrapOrchestrator = new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
+  const bootstrapOrchestrator = new BootstrapOrchestrator({ daemonVersion: opts?.daemonVersion ?? getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
     db, inventory: inventoryOver(db), bootstrapRepo, runtimeVerifier, probeRegistry,
     installPlanner: externalInstallPlanner, installExecutor: externalInstallExecutor,
     packageInstallService, rigInstantiator, fsOps: {

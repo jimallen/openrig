@@ -1,4 +1,5 @@
 // A child-only cwd mutation: never change the test runner or daemon cwd.
+import { getDaemonVersion } from "../../src/domain/daemon-version.js";
 import fs from "node:fs";
 import path from "node:path";
 import { Hono } from "hono";
@@ -68,7 +69,7 @@ const legacyResult = await legacy.check({
 const sourceRef = path.join(rigRoot, "rig.yaml");
 fs.writeFileSync(sourceRef, yaml);
 const db = {};
-const bootstrap = new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
+const bootstrap = new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
   host: fixedHostEnvironment(),
   db, inventory: refusingSeatInventory(), bootstrapRepo: { db, createRun: () => ({ id: "probe" }), updateRunStatus: () => {} },
   runtimeVerifier: { db }, installExecutor: { db }, packageInstallService: { db }, fsOps,

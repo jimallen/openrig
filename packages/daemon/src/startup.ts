@@ -1,4 +1,5 @@
 // workspaces-o9o.151: the one production CredentialFileReader, handed to every domain service that reads hosts.yaml or a bearer file.
+import { getDaemonVersion as readDaemonVersion } from "./domain/daemon-version.js";
 import { restoreHeldSeatNotifier } from "./domain/restore-held-seat-notice.js";
 import { SqliteSeatReader } from "./adapters/sqlite-seat-reader.js";
 import { SqliteSeatWriter } from "./adapters/sqlite-seat-writer.js";
@@ -1362,7 +1363,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
   const podBundleSourceResolver = new PodBundleSourceResolver(hostEnvironment);
 
-  const bootstrapOrchestrator = new BootstrapOrchestrator({ workspaceRepository, inventory: seatInventory,
+  const bootstrapOrchestrator = new BootstrapOrchestrator({ workspaceRepository, inventory: seatInventory, daemonVersion: readDaemonVersion,
     preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
     settings: daemonSettings,
     host: hostEnvironment,
