@@ -173,6 +173,15 @@ function tmuxReportedError(err: unknown): unknown {
   return typeof stderr === "string" ? new Error(stderr) : err;
 }
 
+/** A failure that says tmux could not be asked (a permission refusal, or a transport/socket failure), whatever else the same message says.
+ *  Never a proof of absence: the markers are the ones isTmuxTransportAbsentError keeps out of absence. */
+function isUncertainTmuxFailure(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const msg = err.message;
+  return /permission denied|operation not permitted|EACCES|EPERM/i.test(msg) || isNoServerError(err)
+    || /error connecting to|Connection refused|tmux-\d+/.test(msg);
+}
+
 function isSessionAbsenceError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
   const msg = err.message.toLowerCase();
@@ -1212,10 +1221,13 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     try {
       const output = await this.run(["tmux", "display-message", "-p", "-t", target, "#{pane_pid}"],
         `tmux display-message -p -t ${shellQuote(target)} "#{pane_pid}"`);
-      const parsed = parseInt(output.trim(), 10);
-      return Number.isFinite(parsed) && parsed > 0 ? { state: "pid", pid: parsed } : { state: "unknown" };
+      const text = output.trim();
+      const parsed = /^\d+$/.test(text) ? Number(text) : 0; // clean digits only: "4242junk" is not a pid
+      return Number.isSafeInteger(parsed) && parsed > 0 ? { state: "pid", pid: parsed } : { state: "unknown" };
     } catch (err) {
       const reported = tmuxReportedError(err);
+      // gone only on a CLEAN not-found: a message that also carries a permission or transport marker could not be asked, whatever else it says
+      if (isUncertainTmuxFailure(reported)) return { state: "unknown" };
       return isPaneAbsenceError(reported) || isSessionAbsenceError(reported) ? { state: "gone" } : { state: "unknown" };
     }
   }

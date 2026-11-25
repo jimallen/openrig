@@ -21,6 +21,27 @@ describe("TmuxAdapter.readPanePid", () => {
       await expect(tmuxWith(() => Promise.reject(new Error(message))).readPanePid("a@r"), message).resolves.toEqual({ state: "gone" });
     }
   });
+  // l6g3 (b) F1 re-review: gone is a CLEAN not-found. A message that also carries an uncertainty marker (permission, transport) is unknown, whatever else it says.
+  it("reads unknown when a not-found message also carries a permission or transport marker", async () => {
+    for (const message of [
+      "can't find session: a@r: operation not permitted",
+      "can't find pane: %9 (permission denied)",
+      "can't find session: a@r EACCES",
+      "can't find pane: %9 EPERM",
+      "can't find session: a@r; no server running on /tmp/tmux-1000/default",
+      "can't find session: a@r; no server running",
+      "can't find session: a@r; error connecting to /tmp/tmux-1000/default (Connection refused)",
+      "no current target (error connecting to /tmp/tmux-1000/default (No such file or directory))",
+    ]) {
+      await expect(tmuxWith(() => Promise.reject(new Error(message))).readPanePid("a@r"), message).resolves.toEqual({ state: "unknown" });
+    }
+  });
+  it("reads a pid only from clean digits", async () => {
+    for (const out of ["4242junk", "42 43", "4242.5", "0x10", "1e3", "+4242", "4242\n4243"]) {
+      await expect(tmuxWith(() => Promise.resolve(out)).readPanePid("a@r"), out).resolves.toEqual({ state: "unknown" });
+    }
+    await expect(tmuxWith(() => Promise.resolve("  4242 \n")).readPanePid("a@r")).resolves.toEqual({ state: "pid", pid: 4242 });
+  });
   it("reads unknown for every other failure and for an answer that is not a pid", async () => {
     for (const message of ["spawn tmux ENOENT", "timed out", "server exited unexpectedly", "no server running on /tmp/tmux-1000/default"]) {
       await expect(tmuxWith(() => Promise.reject(new Error(message))).readPanePid("a@r"), message).resolves.toEqual({ state: "unknown" });
