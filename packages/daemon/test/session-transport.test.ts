@@ -2543,7 +2543,7 @@ describe("SessionTransport", () => {
     const generation = sessionRegistry.currentOccupantGenerationForSession("dev-impl@my-rig");
     expect(generation, "positive control: the sender has a generation").toBeTruthy();
     const sent: string[] = [];
-    const tmux = mockTmux({ sendText: async (_t, text) => { sent.push(text); return { ok: true }; } });
+    const tmux = mockTmux({ sendText: (_t, text) => { sent.push(text); return Promise.resolve({ ok: true as const }); } });
     const transport = createTransport(tmux);
 
     await transport.broadcast({ sessions: ["r00-legacy-worker-a"] }, "from a local sender", { envelopeSender: "dev-impl@my-rig", stampISO: "2026-08-06T17:42:09Z" });
