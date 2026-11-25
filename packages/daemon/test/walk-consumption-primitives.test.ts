@@ -38,6 +38,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { sessionRecordsContext } from "./helpers/activity-route-context.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 // The generation route reads these two from the app context (startup.ts builds them from the host's process table).
@@ -412,6 +413,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     const generationCensus = new ProcessCensus({ freshnessMs: 0 });
     const generationThreadIds = new CodexThreadIdResolver({ host: fixedHostEnvironment() });
     app = new Hono<GenerationEnv>();
+    app.use("*", sessionRecordsContext(new SqliteSessionRecords(registry.db, registry)));
     app.use("*", async (c, next) => {
       c.set("contextUsageStore" as never, store as never);
       c.set("sessionRegistry" as never, registry as never);

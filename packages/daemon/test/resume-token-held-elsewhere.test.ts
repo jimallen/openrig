@@ -267,7 +267,7 @@ describe("the operator route: refused unless overridden, and the override is rec
   it("a holder that appears between the preflight and the write: 409 naming it, no audit event, nothing written", async () => {
     const w = world();
     w.reg.updateResumeToken(w.a.sessionId, "codex_id", T, "hook");
-    vi.spyOn(SessionRegistry.prototype, "resumeTokenHoldersElsewhere").mockImplementationOnce(() => []);
+    vi.spyOn(SqliteSessionRecords.prototype, "resumeTokenHoldersElsewhere").mockImplementationOnce(() => []);
     const { app } = createTestApp(w.db);
     const res = await post(app, w.b.name, { token: T, reason: "moving the conversation" });
     expect(res.status).toBe(409);
@@ -278,7 +278,7 @@ describe("the operator route: refused unless overridden, and the override is rec
 
   it("a holder check that cannot be read at the write: 503, no audit event, nothing written", async () => {
     const w = world();
-    vi.spyOn(SessionRegistry.prototype, "resumeTokenHoldersElsewhere")
+    vi.spyOn(SqliteSessionRecords.prototype, "resumeTokenHoldersElsewhere")
       .mockImplementationOnce(() => [])
       .mockImplementationOnce(() => { throw new Error("holders unreadable (fixture)"); });
     const { app } = createTestApp(w.db);

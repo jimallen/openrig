@@ -131,7 +131,7 @@ describe("post-compact drain readiness without a usage sample", () => {
       listPanes: async () => [],
     };
     realTransport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry, tmuxAdapter: tmux, agentActivityStore: activity,
+      db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), tmuxAdapter: tmux, agentActivityStore: activity,
       now: () => new Date(clock), sleep: async (ms: number) => { clock += ms; }, waitForIdlePollMs: 10,
     } as never);
     // Preparation and /compact go to a recording fake; after /compact the real transport delivers.

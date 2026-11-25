@@ -85,7 +85,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
       listSessions: async () => [], listWindows: async () => [], listPanes: async () => [],
     };
     const realTransport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry, tmuxAdapter: tmux, agentActivityStore: activity,
+      db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), tmuxAdapter: tmux, agentActivityStore: activity,
       now: () => new Date(clock), sleep: async (ms: number) => { clock += ms; }, waitForIdlePollMs: 10,
     } as never);
     const sendFake = async (name: string, text: string, opts: unknown) => {

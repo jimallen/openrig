@@ -42,6 +42,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
   let db: Database.Database;
   let rigRepo: RigRepository;
   let sessionRegistry: SessionRegistry;
+  let sessionRecords: SqliteSessionRecords;
   let eventBus: EventBus;
   let mockTmux: TmuxAdapter;
   let readSidecar: Mock<NonNullable<ReconcilerDeps["contextUsageStore"]>["readSidecar"]>;
@@ -54,6 +55,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     migrate(db, ALL_MIGRATIONS);
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
+    sessionRecords = new SqliteSessionRecords(db, sessionRegistry);
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     mockTmux = tmuxStub({
       setSessionOption: vi.fn(async () => ({ ok: true as const })),
@@ -73,7 +75,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
 
   function buildService(): SessionReconciler {
     return new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: mockTmux,
+      db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: mockTmux,
       contextUsageStore: { readSidecar },
       resumeTokenCapturer: { captureCodexThreadId },
       ...(claudeProcessStartedAt ? { claudeProcessStartedAt } : {}),
@@ -143,7 +145,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     });
     const piRead = vi.fn(() => { throw new Error("Pi state must not be read for OMP"); });
     const service = new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: mockTmux,
+      db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: mockTmux,
       ompRunnerStateStore: { readSessionFile: ompRead },
       piRunnerStateStore: { readSessionFile: piRead },
     });
@@ -294,7 +296,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { runtime: "claude-code", cwd: "/projects/app" });
     sessionRegistry.updateBinding(node.id, { tmuxSession: "orch-lead@test-rig" });
-    const writeSpy = vi.spyOn(sessionRegistry, "writeResumeToken").mockReturnValue({ written: false, reason: "lower_rank" });
+    const writeSpy = vi.spyOn(sessionRecords, "writeResumeToken").mockReturnValue({ written: false, reason: "lower_rank" });
 
     const result = await buildService().reconcileSession({ sessionName: "orch-lead@test-rig", rigId: rig.id, logicalId: mintLogicalId("orch.lead") });
     expect(result.ok).toBe(true);
