@@ -1089,6 +1089,18 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   });
 
   // ---- Q5 park honesty ----
+  // The armed wake is asked of the QueueWakes port: a store without the wake table answers none (an ordinary empty); a table that exists but cannot be
+  // read throws, is named in the queue_db source cell, and the park rows are still served without a wake.
+  let wakesUnreadable: string | null = null;
+  const armedWake = (qitemId: QitemId): { ref: string } | null => {
+    if (wakesUnreadable !== null) return null;
+    try {
+      return deps.queueWakes.armedWakeOf(qitemId);
+    } catch (error) {
+      wakesUnreadable = error instanceof Error ? error.message : String(error);
+      return null;
+    }
+  };
   const q5 = rows
     .filter((r) => r.state === "blocked" || (r.claimed_at && ["in-progress", "pending"].includes(r.state)))
     .map((r) => {
@@ -1102,9 +1114,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
         postClaimMotionCount: Number(r.post_claim_motion ?? 0),
         now: now(),
       }, deps.settings);
-      const wake = deps.db
-        .prepare(`SELECT wake_ref, phase FROM queue_transition_wakes WHERE qitem_id = ? AND phase = 'armed' LIMIT 1`)
-        .get(r.qitem_id) as { wake_ref: string; phase: string } | undefined;
+      const wake = armedWake(r.qitem_id);
       // park_kind is a CLOSED enum from the DESIGN: deliberate-with-wake |
       // stalled | indeterminate. Nothing else may leak in (the live artifact
       // once emitted 'working' here), and the enum member is lowercase.
@@ -1123,9 +1133,9 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
         ...(pickup.evidence ? { pickup_evidence: pickup.evidence } : {}),
         park_kind: parkKind,
         park_kind_basis: wake
-          ? `armed wake ${wake.wake_ref} on queue_transition_wakes`
+          ? `armed wake ${wake.ref} on queue_transition_wakes`
           : "no armed wake row (deliberate-park-without-wake vs strand is underivable here — rig parked owns wake diagnosis)",
-        wake_target: wake?.wake_ref ?? null,
+        wake_target: wake?.ref ?? null,
         age_minutes: ageMinutes,
         source: { qitem_id: r.qitem_id },
       };
@@ -1203,6 +1213,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
         asof: asof(),
         basis: "queue_items/queue_transitions/queue_transition_wakes/sessions at read time",
         ...(transitionsUnreadable !== null ? { transitions_unreadable: transitionsUnreadable } : {}),
+        ...(wakesUnreadable !== null ? { wakes_unreadable: wakesUnreadable } : {}),
       },
       slice_frontmatter: { root: missionsRoot ?? INDETERMINATE, asof: asof() },
       wave_map: {

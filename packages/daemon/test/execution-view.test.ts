@@ -198,7 +198,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     // Optional-call: at base the method does not exist — the RED then lands on
     // show("execution") with the pinned view_not_found, not on wiring.
     (projector as unknown as { setExecutionDeps?: (d: unknown) => void }).setExecutionDeps?.({ repository: createNodeWorkspaceRepository(),
-      db, workflowInstances: new SqliteWorkflowInstances(db),
+      db, queueWakes: sqliteQueuePorts(db).wakes, workflowInstances: new SqliteWorkflowInstances(db),
       slicesRoot: () => missionsRoot,
       rigsRoot: () => rigsRoot,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
@@ -1020,6 +1020,42 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     const doc = await show();
     expect((doc.q5_park as unknown[]).length).toBeGreaterThan(0);
     expect(queueDbSource(doc).transitions_unreadable).toMatch(/no such column/);
+  });
+
+  // workspaces-pdf3: the armed-wake read (Q5) goes through the QueueWakes port. A store without the wake table is an ordinary empty (no armed wake);
+  // a table that exists but cannot be read is named in the queue_db source cell as wakes_unreadable; neither answers an error.
+  const showWithFreshWakePort = async (): Promise<Record<string, unknown>> => {
+    projector.setExecutionDeps({
+      repository: createNodeWorkspaceRepository(), db, queueWakes: sqliteQueuePorts(db).wakes, workflowInstances: new SqliteWorkflowInstances(db),
+      specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
+      buildInfo: { semver: null, commit: null, dirty: null, builtAt: null }, now: () => fixedNow,
+      seatActivity: { getSeatStateBySession: (s: string) => arbitratedBySession.get(s) ?? null },
+    });
+    return show();
+  };
+  const parkedRow = (doc: Record<string, unknown>) => (doc.q5_park as Record<string, unknown>[]).find((p) => p.qitem_id === "qitem-parked-33")!;
+
+  it("a store without the wake table is an ordinary empty: the park row is served as indeterminate, nothing is named unreadable", async () => {
+    db.exec("DROP TABLE queue_transition_wakes");
+    const doc = await showWithFreshWakePort();
+    expect(parkedRow(doc).park_kind).toBe("indeterminate");
+    expect(parkedRow(doc).wake_target).toBeNull();
+    expect(queueDbSource(doc)).not.toHaveProperty("wakes_unreadable");
+  });
+
+  it("a wake table that exists but cannot be read is named in the queue_db source, and the park rows are still served", async () => {
+    db.exec("DROP TABLE queue_transition_wakes");
+    db.exec("CREATE TABLE queue_transition_wakes (transition_id INTEGER)");
+    const doc = await showWithFreshWakePort();
+    expect(parkedRow(doc).park_kind).toBe("indeterminate");
+    expect(queueDbSource(doc).wakes_unreadable).toMatch(/no such column/);
+  });
+
+  it("KNOWN: a wake table that vanishes after the port was built is named unreadable, not read as empty (the adapter decides availability once, at construction)", async () => {
+    db.exec("DROP TABLE queue_transition_wakes");
+    const doc = await show();
+    expect(parkedRow(doc).park_kind).toBe("indeterminate");
+    expect(queueDbSource(doc).wakes_unreadable).toMatch(/no such table/);
   });
 
   it("stays a registered-name error at base and a clean not-found for unknown names either way", () => {
