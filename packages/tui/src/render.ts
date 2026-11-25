@@ -1,5 +1,5 @@
 import { damagedPhrase } from "./damaged.js";
-import { attentionWords, scopedAttentionWords, count, decidedByWord, evidenceSourceWord, noun, plainWords, rigStateWord, seatStateWord, seatsOf } from "./words.js";
+import { scopedAttentionWords, count, decidedByWord, evidenceSourceWord, noun, plainWords, rigStateWord, seatStateWord, seatsOf } from "./words.js";
 import { helpScreen } from "./commands/help.js";
 import { commandFocusVisible } from "./motion.js";
 import { attentionLines } from "./attention/attention-model.js";
