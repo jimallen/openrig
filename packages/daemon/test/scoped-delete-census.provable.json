@@ -29,6 +29,7 @@
     "cli/test/codex-auth-seats.test.ts": 1,
     "cli/test/codex-config-auth.test.ts": 1,
     "cli/test/config-atomic-write.test.ts": 1,
+    "cli/test/config-daemon-settings-parity.test.ts": 1,
     "cli/test/config-reset-failure.test.ts": 1,
     "cli/test/config-store-extended.test.ts": 5,
     "cli/test/config.test.ts": 3,
