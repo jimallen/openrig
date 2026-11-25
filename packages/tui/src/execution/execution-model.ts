@@ -594,11 +594,20 @@ function wrappedCardField(label: string, value: string, width: number): ContentL
   return chunks.map((chunk, index) => ({ text: `${index === 0 ? prefix : continuation}${chunk}` }));
 }
 
+/** workspaces-pocg.9.16: the one phrase a failed read shows, so an empty shape is never read as an answer. */
+function unavailableRows(detail: SliceDetailSnap, parts: Record<string, string>, width: number): ContentLine[] {
+  return (detail.unavailable ?? []).flatMap((entry) => {
+    const label = parts[entry.part];
+    return label ? wrappedCardField(label, `UNAVAILABLE — ${entry.message}`, width) : [];
+  });
+}
+
 function touchedRows(detail: SliceDetailSnap | null, width: number, timeZone = hostTimeZone()): ContentLine[] {
   if (!detail) return [cardField("served data", "slice detail not loaded for this selection")];
+  const gaps = unavailableRows(detail, { story_phase_tags: "phase tags", workflow_spec: "workflow spec" }, width);
   const latest = new Map<string, SliceDetailSnap["story"]["events"][number]>();
   for (const event of detail.story.events) if (event.actorSession) latest.set(event.actorSession, event);
-  if (latest.size === 0) return [cardField("actors", "none in the served slice event history")];
+  if (latest.size === 0) return [cardField("actors", "none in the served slice event history"), ...gaps];
   const limit = width < 70 ? 1 : 3;
   const shown = [...latest.entries()].sort((a, b) => b[1].ts.localeCompare(a[1].ts)).slice(0, limit);
   return [
@@ -607,11 +616,14 @@ function touchedRows(detail: SliceDetailSnap | null, width: number, timeZone = h
       ...wrappedCardField("last change", `${displayTime(event.ts, timeZone) || event.ts} · ${event.kind}${event.qitemId ? ` · ${event.qitemId}` : ""}`, width),
     ]),
     cardField("history", `${latest.size} served actor${latest.size === 1 ? "" : "s"} · latest ${shown.length} shown`),
+    ...gaps,
   ];
 }
 
 function rulingRows(detail: SliceDetailSnap | null, width: number, timeZone = hostTimeZone()): ContentLine[] {
   if (!detail) return [cardField("served data", "slice detail not loaded for this selection")];
+  const unreadable = unavailableRows(detail, { decisions: "decision" }, width);
+  if (unreadable.length > 0) return unreadable;
   const latest = [...detail.decisions.rows].sort((a, b) => b.ts.localeCompare(a.ts))[0];
   if (!latest) return [cardField("decision", "none in the served slice decision history")];
   return [

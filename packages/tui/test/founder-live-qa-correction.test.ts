@@ -520,6 +520,43 @@ describe("founder live-QA correction — slice information architecture", () => 
       expect(graphContent.match(/── INTENT /g)).toHaveLength(1);
     }
   });
+
+  // workspaces-pocg.9.16 (c): a read the daemon names as failed is shown as UNAVAILABLE, never as the empty answer it would otherwise look like.
+  it("shows a failed decisions read and unreadable phase tags as UNAVAILABLE with the daemon's reason, and keeps the empty words for a read that answered", () => {
+    const scope = { ...longSlice(), id: "OPR.0.5.9.1", dirName: "01-slice-1", displayName: "Slice 01 — unavailable reads" };
+    const claimed = { ts: "2026-09-03T22:20:25.862Z", kind: "transition.in-progress", actorSession: "dev-qa@v-openrig-build", qitemId: "qitem-current-slice", summary: "claimed", phase: null };
+    const detail = (unavailable: Array<{ part: string; message: string }> | undefined, events = [claimed]) => ({
+      name: scope.dirName, status: "active", rawStatus: "building", qitemIds: ["qitem-current-slice"], commitRefs: [], lastActivityAt: null,
+      story: { events },
+      decisions: { rows: [] },
+      ...(unavailable ? { unavailable } : {}),
+    });
+    const content = (unavailable: Array<{ part: string; message: string }> | undefined, events = [claimed]): string => {
+      const snap = missionSnapshot();
+      snap.scopes![0]!.slices[0] = scope;
+      snap.sliceDetail = detail(unavailable, events);
+      const view = openMission(snap);
+      view.dispatch({ type: "execution-open", key: "slice:OPR.0.5.9.1" });
+      const screen = renderScreen(view.get(), snap, { cols: 160, rows: 220 });
+      return screen.lines.map((line) => line.slice(screen.explorerWidth + 1)).join("\n").replace(/\s+/g, " ");
+    };
+
+    const failed = content([
+      { part: "decisions", message: "no such table: mission_control_actions" },
+      { part: "story_phase_tags", message: "no such column: prior_qitem_id" },
+    ]);
+    expect(failed).toContain("decision: UNAVAILABLE — no such table: mission_control_actions");
+    expect(failed).toContain("phase tags: UNAVAILABLE — no such column: prior_qitem_id");
+    expect(failed).not.toContain("none in the served slice decision history");
+
+    // a story with no events still says why its phase tags are missing
+    expect(content([{ part: "story_phase_tags", message: "no such column: prior_qitem_id" }], [])).toContain("phase tags: UNAVAILABLE — no such column: prior_qitem_id");
+
+    for (const answered of [content([]), content(undefined)]) {
+      expect(answered).toContain("none in the served slice decision history");
+      expect(answered).not.toContain("UNAVAILABLE");
+    }
+  });
 });
 
 describe("founder live-QA correction — small filter lifecycle", () => {
