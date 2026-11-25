@@ -17,6 +17,7 @@ export type StatusTransitionResult = { ok: true; noop?: true } | { ok: false; re
 import type { ClaudeLaunchedProcess, ClaudeResumeRotation } from "./native-process-lineage.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import { provenSessionOf, type ResumeProof } from "./resume-proof.js";
 
 // GHOST-STAGE atom-B (P12 3548d8eb) — the occupant-generation tenure.
 /** How a Claude session began, as its SessionStart hook reports it (recordHookSessionIdentity). */
@@ -1038,8 +1039,11 @@ export class SessionRegistry {
   }
 
   /** OF-162: native evidence that the conversation exists (a prompt was submitted in the current generation, so Claude
-   *  has persisted its transcript). Lifts only the `unproven` mark; any other status is left as it was. */
-  confirmResumeProven(sessionId: string): boolean {
+   *  has persisted its transcript). Lifts only the `unproven` mark; any other status is left as it was. Only a proof the
+   *  resume-proof rule minted lifts it (workspaces-a01a): anything else is refused and nothing is written. */
+  confirmResumeProven(proof: ResumeProof): boolean {
+    const sessionId = provenSessionOf(proof);
+    if (sessionId === null) return false;
     return this.db.prepare(
       "UPDATE sessions SET resume_last_verified = datetime('now'), resume_last_probe_status = 'resumable' " +
       `WHERE id = ? AND resume_last_probe_status = '${UNPROVEN_RESUME_STATUS}'`,

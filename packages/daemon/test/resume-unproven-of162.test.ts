@@ -23,6 +23,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { mintedResumeProof } from "./helpers/minted-resume-proof.js";
 
 const CLAUDE_ID = "fe08b428-e2c5-49da-ad48-ea8d604e99c3";
 const probeOf = (db: Database.Database, sessionId: string) =>
@@ -65,10 +66,10 @@ describe("OF-162: SessionRegistry resume proof", () => {
   it("confirmResumeProven lifts only the unproven mark", () => {
     reg.updateResumeToken(sessionId, "claude_id", CLAUDE_ID, "scrape");
     reg.markResumeProbeResult(sessionId, "not_resumable");
-    expect(reg.confirmResumeProven(sessionId)).toBe(false);
+    expect(reg.confirmResumeProven(mintedResumeProof(sessionId))).toBe(false);
     expect(probeOf(db, sessionId)).toMatchObject({ probe: "not_resumable" });
     reg.markResumeUnproven(sessionId);
-    expect(reg.confirmResumeProven(sessionId)).toBe(true);
+    expect(reg.confirmResumeProven(mintedResumeProof(sessionId))).toBe(true);
     expect(probeOf(db, sessionId)).toMatchObject({ probe: "resumable", never_verified: 0 });
   });
 });

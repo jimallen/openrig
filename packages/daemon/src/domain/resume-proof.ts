@@ -19,6 +19,28 @@ export interface PromptEvidence {
   generation: string | null | undefined;
 }
 
+/**
+ * workspaces-a01a: the one key to the `unproven` mark. Only this module mints one, for a prompt that proves the seat's
+ * current occupant, and both stores lift the mark only for a minted proof: anything else (a session id, a look-alike
+ * object) is refused at run time by provenSessionOf, and the ES private field makes the type nominal at compile time.
+ * The class is not exported as a value, so no other module can construct one.
+ */
+class MintedResumeProof {
+  readonly #sessionId: string;
+  constructor(sessionId: string) { this.#sessionId = sessionId; }
+  static sessionOf(value: unknown): string | null {
+    return typeof value === "object" && value !== null && #sessionId in value ? value.#sessionId : null;
+  }
+}
+
+/** Proof, minted only by confirmResumeProvenByPrompt, that a prompt proved this session's resume id. */
+export type ResumeProof = MintedResumeProof;
+
+/** The session a minted proof names; null for anything this module did not mint. Reading a proof cannot forge one. */
+export function provenSessionOf(value: unknown): string | null {
+  return MintedResumeProof.sessionOf(value);
+}
+
 /** The ports the rule reads and writes through. */
 export interface ResumeProofPorts {
   seatLookup: Pick<SeatLookup, "latestSessionOfSeat">;
@@ -56,7 +78,7 @@ export function confirmResumeProvenByPrompt(ports: ResumeProofPorts, evidence: P
     const session = ports.seatLookup.latestSessionOfSeat(evidence.nodeId);
     if (!session) return;
     if (!isResumeProof(evidence, ports.sessionRecords.currentTenureOf(evidence.nodeId)?.generationUuid)) return;
-    ports.sessionRecords.confirmResumeProven(session.id);
+    ports.sessionRecords.confirmResumeProven(new MintedResumeProof(session.id));
   } catch {
     // An unreadable ledger proves nothing.
   }

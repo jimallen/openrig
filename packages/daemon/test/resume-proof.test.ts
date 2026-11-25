@@ -1,7 +1,7 @@
 // workspaces-egy6.12: the OF-162 "resume id is proven" transition, decided in the session lifecycle's domain
 // (domain/resume-proof.ts), driven here through in-memory fakes of its two ports. The hook route only passes the recorded event.
 import { describe, expect, it } from "vitest";
-import { confirmResumeProvenByPrompt, isResumeProof, type PromptEvidence, type ResumeProofPorts } from "../src/domain/resume-proof.js";
+import { confirmResumeProvenByPrompt, isResumeProof, provenSessionOf, type PromptEvidence, type ResumeProofPorts } from "../src/domain/resume-proof.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const SEAT = mintNodeId("node-seat-1");
@@ -28,8 +28,8 @@ function world(opts: { tenure?: string | null; session?: string | null; status?:
           ? ({ generationUuid: generation } as ReturnType<ResumeProofPorts["sessionRecords"]["currentTenureOf"]>)
           : null;
       },
-      confirmResumeProven: (session) => {
-        state.confirmed.push(session);
+      confirmResumeProven: (proof) => {
+        state.confirmed.push(provenSessionOf(proof) ?? "<not a minted proof>");
         if (state.status !== "unproven") return false;
         state.status = "resumable";
         return true;
@@ -87,7 +87,7 @@ describe("confirmResumeProvenByPrompt: the OF-162 proof transition", () => {
       },
       sessionRecords: {
         currentTenureOf: () => ({ generationUuid: reads++ === 0 ? CURRENT : NEXT }) as ReturnType<ResumeProofPorts["sessionRecords"]["currentTenureOf"]>,
-        confirmResumeProven: (session) => { confirmed.push(session); return true; },
+        confirmResumeProven: (proof) => { confirmed.push(provenSessionOf(proof) ?? "<not a minted proof>"); return true; },
       },
     };
     confirmResumeProvenByPrompt(ports, prompt());

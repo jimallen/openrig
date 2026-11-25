@@ -22,6 +22,7 @@ import type { ResumeTokenWrite } from "../domain/session-registry.js";
 import { decideResumeAttempt, decideResumeTokenWrite, resumeAttemptTarget, type ResumeWriteProvenance, type StoredResume, type StoredResumeFact } from "../domain/resume-token-policy.js";
 import type { ResumeIdentityQuery, ResumeIdentityRecordFacts, ResumeLaunchPlan, TenureFact } from "../domain/resume-identity.js";
 import type { Instant } from "../domain/time-values.js";
+import { provenSessionOf, type ResumeProof } from "../domain/resume-proof.js";
 
 const ulid = monotonicFactory();
 
@@ -754,8 +755,11 @@ export class SqliteSessionRecords implements SessionRecords {
   }
 
   /** OF-162: native evidence that the conversation exists (a prompt was submitted in the current generation, so Claude
-   *  has persisted its transcript). Lifts only the `unproven` mark; any other status is left as it was. */
-  confirmResumeProven(sessionId: string): boolean {
+   *  has persisted its transcript). Lifts only the `unproven` mark; any other status is left as it was. Only a proof the
+   *  resume-proof rule minted lifts it (workspaces-a01a): anything else is refused and nothing is written. */
+  confirmResumeProven(proof: ResumeProof): boolean {
+    const sessionId = provenSessionOf(proof);
+    if (sessionId === null) return false;
     return this.db.prepare(
       "UPDATE sessions SET resume_last_verified = datetime('now'), resume_last_probe_status = 'resumable' " +
       `WHERE id = ? AND resume_last_probe_status = '${UNPROVEN_RESUME_STATUS}'`,

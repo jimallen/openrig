@@ -11,6 +11,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import type { NodeId } from "../src/domain/node-id.js";
+import { mintedResumeProof } from "./helpers/minted-resume-proof.js";
 
 const open: Database.Database[] = [];
 afterEach(() => { while (open.length) open.pop()!.close(); });
@@ -210,11 +211,11 @@ describe("the proof state: markResumeUnproven, confirmResumeProven, markResumePr
 
   it("confirmResumeProven lifts ONLY the unproven mark: it stamps freshness and sets resumable; any other status is left alone", () => {
     const unproven = (x: World): void => { put(x, "a1", { resume_type: "claude_id", resume_token: "t", resume_last_probe_status: "unproven" }); };
-    const lifted = parity(unproven, (x) => x.records.confirmResumeProven("a1"), (x) => x.registry.confirmResumeProven("a1"));
+    const lifted = parity(unproven, (x) => x.records.confirmResumeProven(mintedResumeProof("a1")), (x) => x.registry.confirmResumeProven(mintedResumeProof("a1")));
     expect(lifted.port).toBe(true);
-    const w = world(); unproven(w); w.records.confirmResumeProven("a1");
+    const w = world(); unproven(w); w.records.confirmResumeProven(mintedResumeProof("a1"));
     expect(row(w, "a1")).toMatchObject({ resume_last_probe_status: "resumable", verified: 1 });
-    const stale = parity((x) => put(x, "a1", { resume_last_probe_status: "not_resumable" }), (x) => x.records.confirmResumeProven("a1"), (x) => x.registry.confirmResumeProven("a1"));
+    const stale = parity((x) => put(x, "a1", { resume_last_probe_status: "not_resumable" }), (x) => x.records.confirmResumeProven(mintedResumeProof("a1")), (x) => x.registry.confirmResumeProven(mintedResumeProof("a1")));
     expect(stale.port).toBe(false);
   });
 
@@ -361,7 +362,7 @@ describe("a service built without the session port", () => {
       () => UNAVAILABLE_SESSION_RECORDS.resumeTokenOf("s"), () => UNAVAILABLE_SESSION_RECORDS.clearResumeToken("s"), () => UNAVAILABLE_SESSION_RECORDS.resumeTokenMatches("s", "t", "k"),
       () => UNAVAILABLE_SESSION_RECORDS.resumeTokenHoldersElsewhere("s", "t", "k"), () => UNAVAILABLE_SESSION_RECORDS.isForkClaimingHeldToken("s", "t", "k"),
       () => UNAVAILABLE_SESSION_RECORDS.findResumeContextByName("n"), () => UNAVAILABLE_SESSION_RECORDS.recordResumeAttempt("s", "t", "k"), () => UNAVAILABLE_SESSION_RECORDS.markResumeUnproven("s"),
-      () => UNAVAILABLE_SESSION_RECORDS.confirmResumeProven("s"), () => UNAVAILABLE_SESSION_RECORDS.markResumeProbeResult("s", "resumable"), () => UNAVAILABLE_SESSION_RECORDS.armedResumeLaunch("s"),
+      () => UNAVAILABLE_SESSION_RECORDS.confirmResumeProven(mintedResumeProof("s")), () => UNAVAILABLE_SESSION_RECORDS.markResumeProbeResult("s", "resumable"), () => UNAVAILABLE_SESSION_RECORDS.armedResumeLaunch("s"),
       () => UNAVAILABLE_SESSION_RECORDS.recordResumeLaunch("s", null), () => UNAVAILABLE_SESSION_RECORDS.recordResumeLaunchProcess("s", "k", { pid: 1, startedAt: "x" }),
       () => UNAVAILABLE_SESSION_RECORDS.claudeResumeRotatedFrom("s", "k"), () => UNAVAILABLE_SESSION_RECORDS.writeResumeToken("s", "t", "k"),
     ]) expect(call).toThrow(/not wired/);

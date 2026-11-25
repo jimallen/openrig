@@ -23,6 +23,7 @@ import type { ClaudeLaunchedProcess } from "./native-process-lineage.js";
 import type { SessionStatus } from "./session-status.js";
 import type { StartupStatus } from "./startup-status.js";
 import type { Instant } from "./time-values.js";
+import type { ResumeProof } from "./resume-proof.js";
 
 /** The seat that owns a tmux session name, with the rig it sits in. A rig name is not unique, so "the same rig" is decided on `rig_id`. */
 export interface SessionOwner {
@@ -157,8 +158,9 @@ export interface SessionRecords {
   recordResumeAttempt(session: string, type: string, token: string): boolean;
   /** Keep a Claude row's id but not as a usable one (no prompt was seen submitted). True when a stored id was marked. */
   markResumeUnproven(session: string): boolean;
-  /** Lift only the unproven mark (a prompt was submitted in the current generation). True when a mark was lifted. */
-  confirmResumeProven(session: string): boolean;
+  /** Lift only the unproven mark, for a proof the resume-proof rule minted (a prompt was submitted in the current generation).
+   *  Anything else is refused and nothing is written. True when a mark was lifted. */
+  confirmResumeProven(proof: ResumeProof): boolean;
   /** Record a live probe outcome WITHOUT clearing the id: resumable stamps freshness, the others mark the present id stale. */
   markResumeProbeResult(session: string, status: ResumeProbeStatus): void;
   /** The resume launch armed for the row and not yet consumed by a hook, if any. */
