@@ -171,15 +171,15 @@ describe("supersedeLiveSessions", () => {
   // workspaces-pocg.9.7.2 review F3: the UPDATE's own `status IN (live)` predicate is what keeps a row that another writer moved to a supported stop between the
   // live-set SELECT and the UPDATE from being overwritten to superseded. The write is interleaved at the statement boundary: it lands when the UPDATE is prepared.
   const raceStopBetweenSelectAndUpdate = (w: World, id: string, run: () => string[]): string[] => {
-    const prepare = w.db.prepare.bind(w.db) as (sql: string) => Database.Statement;
+    const prepare = w.db.prepare.bind(w.db);
     let fired = 0;
-    vi.spyOn(w.db, "prepare").mockImplementation(((sql: string) => {
+    vi.spyOn(w.db, "prepare").mockImplementation((sql: string) => {
       if (sql.includes("SET status = 'superseded'") && sql.includes("id IN")) {
         fired++;
         prepare("UPDATE sessions SET status = 'exited', intentionally_stopped = 1 WHERE id = ?").run(id);
       }
       return prepare(sql);
-    }) as never);
+    });
     const ids = run();
     expect(fired, "the interleaved write fired once, on the supersede UPDATE").toBe(1);
     return ids;
