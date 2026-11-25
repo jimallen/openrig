@@ -302,7 +302,7 @@ export class ClaudeSeatHop implements LastHop {
 
   /** The cut, once the row has waited `inlineAfterMs` with no socket; null until then, or when it cannot be cut. */
   private inlineDue(message: SeatMessage): InlineCut | null {
-    if (this.spoolRoute || pastesWhole(message.ids[0])) return null;
+    // Reached only when `pasteable` found nothing to paste, so never with the spool route on or for text that pastes whole (startup).
     const id = message.ids[0];
     const since = this.noSocketSince.get(id) ?? this.now();
     this.noSocketSince.set(id, since);

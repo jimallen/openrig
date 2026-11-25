@@ -751,6 +751,17 @@ describe("the message pump", () => {
       await pump.tick();
       expect(row(db, "m1").message_last_refusal).toBeNull();
     });
+
+    it("a long_no_socket pause writes why the socket refused it; a later pause with no socket answer leaves that alone (workspaces-7w59 b)", async () => {
+      accept("m1");
+      w.hop.result = { kind: "paused", reason: "long_no_socket", socketRefusal: "claude_pid_dead" };
+      await pump.tick();
+      expect(row(db, "m1")).toMatchObject({ message_pause_reason: "long_no_socket", message_last_refusal: "claude_pid_dead" });
+      w.now += 5 * MIN;
+      w.hop.result = { kind: "paused", reason: "busy" };
+      await pump.tick();
+      expect(row(db, "m1")).toMatchObject({ message_pause_reason: "busy", message_last_refusal: "claude_pid_dead" });
+    });
   });
 
   describe("driven by the database", () => {

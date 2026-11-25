@@ -589,6 +589,19 @@ describe("the hops", () => {
           });
           expect(texts.map((text) => bodyOf(text)).join("")).toBe(BIG);
         });
+        it("a body of ten or more parts: every part is still within the paste limit, its longer numbers included", async () => {
+          eligible = false;
+          const HUGE = "x".repeat(12_000);
+          const h = hop({ inlineAfterMs: 0 });
+          await h.attempt({ ...message, body: HUGE });
+          const total = store.partsOf(ID)!;
+          expect(total).toBeGreaterThanOrEqual(10);  // control: the part numbers reach two digits
+          for (let part = 2; part <= total; part += 1) await expect(h.attempt({ ...message, body: HUGE, part })).resolves.toEqual({ kind: "sent" });
+          const texts = pasted();
+          expect(texts).toHaveLength(total);
+          for (const text of texts) expect(Buffer.byteLength(text)).toBeLessThanOrEqual(PASTE_LIMIT);
+          expect(texts.map((text) => bodyOf(text)).join("")).toBe(HUGE);
+        });
         it("once cut, a socket that comes back carries the next part, never the whole text, and so does a fresh hop (seam 1)", async () => {
           eligible = false;
           await hop({ inlineAfterMs: 0 }).attempt({ ...message, body: BIG });
@@ -635,6 +648,21 @@ describe("the hops", () => {
           calls.length = 0;
           screen = `❯ ${first.replace(/\n/g, "\n  ")}\n──────────────\n`;
           await h.afterReceived({ ...message, body: BIG, part: 1 });
+          expect(calls).toEqual(["keys:C-c"]);
+        });
+        it("a blocked repeat of a later part is cleared by that part's text, not part 1's; the whole message clears its last part", async () => {
+          eligible = false;
+          const h = hop({ inlineAfterMs: 0 });
+          await h.attempt({ ...message, body: BIG });
+          const total = store.partsOf(ID)!;
+          for (let part = 2; part <= total; part += 1) await h.attempt({ ...message, body: BIG, part });
+          const texts = pasted();
+          const showing = (text: string) => { calls.length = 0; screen = `❯ ${text.replace(/\n/g, "\n  ")}\n──────────────\n`; };
+          showing(texts[1]!);
+          await h.afterReceived({ ...message, body: BIG, part: 2 });
+          expect(calls).toEqual(["keys:C-c"]);
+          showing(texts[total - 1]!);
+          await h.afterReceived({ ...message, body: BIG });
           expect(calls).toEqual(["keys:C-c"]);
         });
         it("startup text is still the named exception: it pastes whole, never in parts", async () => {

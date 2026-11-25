@@ -55,6 +55,12 @@ describe("blocked-seat notices (the domain)", () => {
     }
   });
 
+  it("at exactly the wait, tells (the wait is the age health calls stuck, inclusive)", async () => {
+    now = T0 + AFTER;
+    await notices().pass();
+    expect(told.map((n) => n.destination)).toEqual(["impl@eztrack", "qa@eztrack", HUMAN]);
+  });
+
   it("before the wait, tells nobody", async () => {
     now = T0 + AFTER - 1_000;
     await notices().pass();
@@ -163,6 +169,17 @@ describe("blocked-seat notices (the store and the queue)", () => {
     expect(lost!.body).toContain("comes back when OpenRig launches the seat again");
     expect(other!.body).toContain("long_no_socket (socket: no_endpoint)");
     expect(other!.body).not.toContain("endpoint is lost");
+  });
+
+  it("the human inbox's item is read, not woken: it is never nudged; a sender's item is", async () => {
+    const woken: string[] = [];
+    const send = (session: string) => { woken.push(session); return Promise.resolve({ ok: true, verified: true }); };
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: (r: string) => r.endsWith("@ok") || r === HUMAN, transport: { send } });
+    const teller = new QueueBlockedSeatTeller(repo);
+    await teller.tell(note());
+    await teller.tell(note({ destination: HUMAN, toHuman: true }));
+    expect(items().map((r) => r.destination_session)).toEqual(["lead@ok", HUMAN]);  // control: both items exist
+    expect(woken).toEqual(["lead@ok"]);
   });
 
   it("a sender no queue can reach, or on a rig this host does not know, gets nothing and is no error", async () => {
