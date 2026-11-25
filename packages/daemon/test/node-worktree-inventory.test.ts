@@ -60,6 +60,8 @@ describe("node worktree inventory: a real repo", () => {
       renameSync(wt("gone"), path.join(root, "gone-elsewhere"));
       // outside .rig-worktrees
       git(main, "worktree", "add", "-q", "--detach", path.join(root, "outside"));
+      // nested: the shim's placement allows .rig-worktrees/<a>/<b>; its parent folder is not a stray (DDD review Q001)
+      git(main, "worktree", "add", "-q", "--detach", wt("nest/inner"));
       // strays: a log file and a directory git does not know
       writeFileSync(wt("stray.log"), "log");
       mkdirSync(wt("not-a-tree"));
@@ -72,7 +74,7 @@ describe("node worktree inventory: a real repo", () => {
 
       const listing = await inv.list(repo!);
       const byName = Object.fromEntries(listing.trees.map((t) => [path.basename(t.path), t]));
-      expect(Object.keys(byName).sort()).toEqual(["dirty", "gone", "locked", "merged", "outside", "safe", "unique", "unmerged"]);
+      expect(Object.keys(byName).sort()).toEqual(["dirty", "gone", "inner", "locked", "merged", "outside", "safe", "unique", "unmerged"]);
       expect(byName.safe).toMatchObject({ dirtyEntries: 0, branch: null, factError: null });
       expect(byName.safe!.ownerMarker).toContain("session=build-impl@openrig");
       expect(byName.dirty).toMatchObject({ dirtyEntries: 2 });
@@ -81,13 +83,13 @@ describe("node worktree inventory: a real repo", () => {
       expect(byName.merged).toMatchObject({ dirtyEntries: 0, branch: "done", factError: null });
       expect(byName.locked).toMatchObject({ locked: true });
       expect(byName.gone).toMatchObject({ prunable: true });
-      expect(listing.strays).toEqual([wt("not-a-tree"), wt("stray.log")]);
+      expect(listing.rigWorktreeEntries).toEqual(["dirty", "locked", "merged", "nest", "not-a-tree", "safe", "stray.log", "unique", "unmerged"].map(wt));
 
       const live = { sessions: new Set<string>(), nodeIds: new Set<string>() };
       const classes = Object.fromEntries(sweepRepo(repo!, listing, live, { ok: true, cwds: [] }).rows.map((r) => [path.basename(r.path), r.cls]));
       expect(classes).toEqual({
         safe: "OWNER_STOPPED", dirty: "DIRTY", unique: "UNKNOWN_OWNER", unmerged: "UNKNOWN_OWNER", merged: "UNKNOWN_OWNER", locked: "LOCKED", gone: "PRUNABLE",
-        outside: "OUTSIDE", "not-a-tree": "STRAY", "stray.log": "STRAY",
+        inner: "UNKNOWN_OWNER", outside: "OUTSIDE", "not-a-tree": "STRAY", "stray.log": "STRAY",
       });
       // Read only: the sweep's reads left every tree as it was.
       expect(git(wt("dirty"), "status", "--porcelain").split("\n").filter(Boolean)).toHaveLength(2);
@@ -104,7 +106,7 @@ describe("node worktree inventory: a real repo", () => {
       git(root, "commit", "-q", "--allow-empty", "-m", "one");
       const inv = nodeWorktreeInventory();
       const repo = await inv.repoOf(root);
-      expect(await inv.list(repo!)).toEqual({ trees: [], strays: [] });
+      expect(await inv.list(repo!)).toEqual({ trees: [], rigWorktreeEntries: [] });
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

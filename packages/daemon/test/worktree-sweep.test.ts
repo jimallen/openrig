@@ -76,6 +76,15 @@ describe("worktree sweep core: the owner marker and paths", () => {
     expect(parseOwnerMarker("session=\n")).toBeNull();
   });
 
+  it("a stray is an entry under .rig-worktrees that is no registered tree and holds none; a nested tree's parent folder is not one", () => {
+    const listing = {
+      trees: [tree({ path: "/r/.rig-worktrees/a/b" }), tree({ path: "/r/.rig-worktrees/c" })],
+      rigWorktreeEntries: ["/r/.rig-worktrees/a", "/r/.rig-worktrees/ab", "/r/.rig-worktrees/c", "/r/.rig-worktrees/x.log"],
+    };
+    const strays = sweepRepo(repo, listing, none, noProcs).rows.filter((r) => r.cls === "STRAY").map((r) => r.path);
+    expect(strays).toEqual(["/r/.rig-worktrees/ab", "/r/.rig-worktrees/x.log"]);
+  });
+
   it("isPathInside is by segment", () => {
     expect(isPathInside("/a/b", "/a/b")).toBe(true);
     expect(isPathInside("/a/b/c", "/a/b/")).toBe(true);
@@ -92,7 +101,7 @@ describe("worktree sweep core: the notice is data-safe and capped", () => {
 
   it("a hostile path reaches the body escaped, and its command quoted", () => {
     const evil = "/r/.rig-worktrees/a\x1b]0;pwned\x07'; rm -rf ~ #";
-    const report = { rigName: "openrig", errors: [], repos: [sweepRepo(repo, { trees: [tree({ path: evil, ownerMarker: null })], strays: [] }, none, noProcs)] };
+    const report = { rigName: "openrig", errors: [], repos: [sweepRepo(repo, { trees: [tree({ path: evil, ownerMarker: null })], rigWorktreeEntries: [] }, none, noProcs)] };
     const { body } = renderSweep(report, "daemon start", "2026-11-25T20:00:00.000Z", "footer");
     const raw = [...body].filter((ch) => { const cp = ch.codePointAt(0)!; return (cp < 0x20 && cp !== 0x0a) || cp === 0x7f; });
     expect(raw).toEqual([]);
@@ -106,7 +115,7 @@ describe("worktree sweep core: the notice is data-safe and capped", () => {
     trees.push(tree({ path: "/r/.rig-worktrees/live" }));
     const live: LiveSeats = { sessions: new Set(), nodeIds: new Set() };
     const procs: ProcessCwds = { ok: true, cwds: ["/r/.rig-worktrees/live"] };
-    const report = { rigName: "openrig", errors: [], repos: [sweepRepo(repo, { trees, strays: ["/r/.rig-worktrees/stray.log"] }, live, procs)] };
+    const report = { rigName: "openrig", errors: [], repos: [sweepRepo(repo, { trees, rigWorktreeEntries: ["/r/.rig-worktrees/stray.log"] }, live, procs)] };
     const r = renderSweep(report, "daemon start", "2026-11-25T20:00:00.000Z", "footer");
     expect(r.listed).toBe(SWEEP_ROWS_MAX + 7);
     expect(r.live).toBe(1);
@@ -122,17 +131,17 @@ describe("worktree sweep core: the notice is data-safe and capped", () => {
   });
 
   it("the fingerprint ignores the trigger, the time and the live count, and changes with a row or an error", () => {
-    const base = { rigName: "openrig", errors: [] as string[], repos: [sweepRepo(repo, { trees: [tree({ dirtyEntries: 1 })], strays: [] }, none, noProcs)] };
+    const base = { rigName: "openrig", errors: [] as string[], repos: [sweepRepo(repo, { trees: [tree({ dirtyEntries: 1 })], rigWorktreeEntries: [] }, none, noProcs)] };
     const a = renderSweep(base, "daemon start", "2026-11-25T20:00:00.000Z", "f1");
-    const withLive = { ...base, repos: [sweepRepo(repo, { trees: [tree({ dirtyEntries: 1 }), tree({ path: "/r/.rig-worktrees/l" })] , strays: [] }, none, { ok: true, cwds: ["/r/.rig-worktrees/l"] })] };
+    const withLive = { ...base, repos: [sweepRepo(repo, { trees: [tree({ dirtyEntries: 1 }), tree({ path: "/r/.rig-worktrees/l" })] , rigWorktreeEntries: [] }, none, { ok: true, cwds: ["/r/.rig-worktrees/l"] })] };
     const b = renderSweep(withLive, "seat launch ×3", "2026-11-26T01:00:00.000Z", "f2");
     expect(b.fingerprint).toBe(a.fingerprint);
     expect(renderSweep({ ...base, errors: ["the process table could not be read: x"] }, "t", "t", "f").fingerprint).not.toBe(a.fingerprint);
-    expect(renderSweep({ ...base, repos: [sweepRepo(repo, { trees: [tree({ dirtyEntries: 2 })], strays: [] }, none, noProcs)] }, "t", "t", "f").fingerprint).not.toBe(a.fingerprint);
+    expect(renderSweep({ ...base, repos: [sweepRepo(repo, { trees: [tree({ dirtyEntries: 2 })], rigWorktreeEntries: [] }, none, noProcs)] }, "t", "t", "f").fingerprint).not.toBe(a.fingerprint);
   });
 
   it("nothing to tell: an empty fingerprint", () => {
-    const r = renderSweep({ rigName: "openrig", errors: [], repos: [sweepRepo(repo, { trees: [tree({ path: "/r/.rig-worktrees/l" })], strays: [] }, none, { ok: true, cwds: ["/r/.rig-worktrees/l"] })] }, "t", "t", "f");
+    const r = renderSweep({ rigName: "openrig", errors: [], repos: [sweepRepo(repo, { trees: [tree({ path: "/r/.rig-worktrees/l" })], rigWorktreeEntries: [] }, none, { ok: true, cwds: ["/r/.rig-worktrees/l"] })] }, "t", "t", "f");
     expect(r.fingerprint).toBe("");
     expect(r.listed).toBe(0);
   });
@@ -140,7 +149,7 @@ describe("worktree sweep core: the notice is data-safe and capped", () => {
   it("every worktree row's next command is z3's dry run for its repo; a stray's is ls; no row names a removal", () => {
     const rows = sweepRepo(repo, {
       trees: [tree({ prunable: true }), tree({ path: "/o/x" }), tree({ locked: true }), tree({ dirtyEntries: 1 }), tree({ ownerMarker: null }), tree()],
-      strays: ["/r/.rig-worktrees/s"],
+      rigWorktreeEntries: ["/r/.rig-worktrees/s"],
     }, none, noProcs).rows;
     expect(rows.map((r) => [r.cls, r.command])).toEqual([
       ["PRUNABLE", "rig worktree sweep --repo /r"],
@@ -152,7 +161,7 @@ describe("worktree sweep core: the notice is data-safe and capped", () => {
       ["STRAY", "ls -la /r/.rig-worktrees/s"],
     ]);
     expect(rows.some((r) => /\b(remove|prune|--apply|rm)\b/.test(r.command))).toBe(false);
-    expect(sweepRepo({ commonDir: "/a b/.git", mainWorktree: "/a b" }, { trees: [tree({ path: "/a b/.rig-worktrees/t" })], strays: [] }, none, noProcs).rows[0]!.command)
+    expect(sweepRepo({ commonDir: "/a b/.git", mainWorktree: "/a b" }, { trees: [tree({ path: "/a b/.rig-worktrees/t" })], rigWorktreeEntries: [] }, none, noProcs).rows[0]!.command)
       .toBe("rig worktree sweep --repo '/a b'");
     expect(rows[5]!.owner).toBe("build-impl@openrig, node n-1, since 2026-11-25T10:00:00Z");
   });

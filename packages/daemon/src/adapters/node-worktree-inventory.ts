@@ -123,18 +123,14 @@ export function nodeWorktreeInventory(): WorktreeInventory {
       const trees = parseWorktreePorcelain(await git(repo.mainWorktree, ["worktree", "list", "--porcelain", "-z"])).slice(1).filter((t) => !t.bare);
       const facts = [];
       for (const tree of trees) facts.push(await factsOf(tree));
-      const registered = new Set(await Promise.all(trees.map((t) => canonical(t.path))));
       const root = path.join(repo.mainWorktree, RIG_WORKTREES_DIR);
       const entries = await readdir(root).catch((err: NodeJS.ErrnoException) => {
         if (err.code === "ENOENT") return [] as string[];
         throw err;
       });
-      const strays: string[] = [];
-      for (const name of entries.sort()) {
-        const full = path.join(root, name);
-        if (!registered.has(await canonical(full))) strays.push(full);
-      }
-      return { trees: facts, strays } satisfies RepoListing;
+      // Which entries are strays is the core's call (sweepRepo); this reads them, canonical as the trees' paths are.
+      const rigWorktreeEntries = await Promise.all(entries.sort().map((name) => canonical(path.join(root, name))));
+      return { trees: facts, rigWorktreeEntries } satisfies RepoListing;
     },
   };
 }

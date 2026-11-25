@@ -24,7 +24,7 @@ function harness(over: Partial<WorktreeSweepPorts> = {}) {
   const timers: Timer[] = [];
   const ledger = new Map<RigId, string>();
   let listener: ((e: SweepTriggerEvent) => void) | null = null;
-  let listing: RepoListing = { trees: [dirtyTree], strays: [] };
+  let listing: RepoListing = { trees: [dirtyTree], rigWorktreeEntries: [] };
   let recipient: SweepRecipient = { ok: true, session: "exec-cos@openrig", basis: "agent_ref" };
   const rigs: SweepRig[] = [{ rigId: RIG, rigName: "openrig", seatCwds: ["/r/.workspaces/a", "/r/.workspaces/b", "/r/.workspaces/a"] }];
   const listCalls: string[] = [];
@@ -160,7 +160,7 @@ describe("worktree sweep service: what it files", () => {
     await h.service.sweepAndFile(RIG, "daemon start");
     expect(await h.service.sweepAndFile(RIG, "seat launch")).toMatchObject({ filed: false, reason: "same as the last notice" });
     expect(h.filed).toHaveLength(1);
-    h.setListing({ trees: [{ ...dirtyTree, dirtyEntries: 2 }], strays: [] });
+    h.setListing({ trees: [{ ...dirtyTree, dirtyEntries: 2 }], rigWorktreeEntries: [] });
     expect((await h.service.sweepAndFile(RIG, "seat launch")).filed).toBe(true);
     expect(h.filed).toHaveLength(2);
   });
@@ -168,10 +168,10 @@ describe("worktree sweep service: what it files", () => {
   it("nothing to tell files nothing; after a clear sweep the same leftovers coming back are told again", async () => {
     const h = harness();
     await h.service.sweepAndFile(RIG, "daemon start");
-    h.setListing({ trees: [], strays: [] });
+    h.setListing({ trees: [], rigWorktreeEntries: [] });
     expect(await h.service.sweepAndFile(RIG, "restore")).toMatchObject({ filed: false, reason: "nothing to tell" });
     expect(h.ledger.get(RIG)).toBe("");
-    h.setListing({ trees: [dirtyTree], strays: [] });
+    h.setListing({ trees: [dirtyTree], rigWorktreeEntries: [] });
     expect((await h.service.sweepAndFile(RIG, "restore")).filed).toBe(true);
     expect(h.filed).toHaveLength(2);
   });
@@ -225,7 +225,7 @@ describe("worktree sweep service: failures are named lines, never a thrown sweep
   it("a process table that could not be read leaves no tree OWNER_STOPPED", async () => {
     const safe: WorktreeFacts = { ...dirtyTree, dirtyEntries: 0, ownerMarker: "session=x@y\n" };
     const h = harness({ processCwds: () => Promise.resolve({ ok: false, reason: "unsupported" }) });
-    h.setListing({ trees: [safe], strays: [] });
+    h.setListing({ trees: [safe], rigWorktreeEntries: [] });
     await h.service.sweepAndFile(RIG, "daemon start");
     expect(h.filed[0]!.body).toContain("| UNREADABLE |");
     expect(h.filed[0]!.body).not.toContain("| OWNER_STOPPED |");

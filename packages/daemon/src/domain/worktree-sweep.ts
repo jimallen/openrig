@@ -64,10 +64,10 @@ export interface WorktreeFacts {
   factError: string | null;
 }
 
-/** One repo as the inventory port read it: its registered worktrees and the entries under .rig-worktrees git does not know. */
+/** One repo as the inventory port read it: its registered worktrees and every entry directly under .rig-worktrees (canonical paths). */
 export interface RepoListing {
   trees: readonly WorktreeFacts[];
-  strays: readonly string[];
+  rigWorktreeEntries: readonly string[];
 }
 
 /** The owner recorded by the shim at `worktree add` (U1): `session=<name>`, `node=<id>`, `created=<UTC>`, one per line. */
@@ -179,7 +179,10 @@ export function sweepRepo(repo: SweepRepo, listing: RepoListing, live: LiveSeats
     const { cls, why } = classifyWorktree(tree, repo, live, processes);
     return { cls, repo: repo.mainWorktree, path: tree.path, owner: ownerText(tree.ownerMarker), why, command: nextCommand(cls, repo, tree.path) };
   });
-  for (const stray of listing.strays) {
+  // A stray is an entry under .rig-worktrees that is not a registered tree and holds none: the shim's placement allows nested paths
+  // (.rig-worktrees/a/b), so a folder that holds a tree is the tree's parent, not a stray (DDD review Q001).
+  const strays = listing.rigWorktreeEntries.filter((entry) => !listing.trees.some((tree) => isPathInside(tree.path, entry)));
+  for (const stray of strays) {
     rows.push({ cls: "STRAY", repo: repo.mainWorktree, path: stray, owner: "unknown", why: `under ${RIG_WORKTREES_DIR} but not a registered worktree`, command: nextCommand("STRAY", repo, stray) });
   }
   return { repo, rows };

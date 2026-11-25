@@ -30,7 +30,7 @@ export interface SweepRig {
 export interface WorktreeInventory {
   /** The repo `cwd` is inside, or null when it is in none. Rejects only on a failure that is not "not a repo". */
   repoOf(cwd: string): Promise<SweepRepo | null>;
-  /** Every registered worktree except the main one, with its facts, and the strays under .rig-worktrees. Rejects when the repo cannot be listed. */
+  /** Every registered worktree except the main one, with its facts, and every entry directly under .rig-worktrees. Rejects when the repo cannot be listed. */
   list(repo: SweepRepo): Promise<RepoListing>;
 }
 
