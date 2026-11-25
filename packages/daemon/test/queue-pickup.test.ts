@@ -17,6 +17,7 @@ import { resolve } from "node:path";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { QueueRepository, type QueueItem } from "../src/domain/queue-repository.js";
+import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { ViewProjector } from "../src/domain/view-projector.js";
@@ -246,7 +247,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     ageClaim(row.qitemId, 60);
     const early = sqliteQueuePorts(db).transitions;
     breakLog(db);
-    const projector = new ViewProjector(db, sqliteQueuePorts(db).transitions, portFirst ? early : sqliteQueuePorts(db).transitions, new EventBus(db, new SqliteRigEventLog(db)), { settings: openSettingsStore() });
+    const projector = new ViewProjector(db, portFirst ? early : sqliteQueuePorts(db).transitions, new EventBus(db, new SqliteRigEventLog(db)), { settings: openSettingsStore() });
     return { row, result: projector.show("pickup") };
   };
   const dropLog = (d: Database.Database) => { d.exec("DROP TABLE queue_transitions"); };
@@ -274,8 +275,12 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
       repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
     }
     let calls = 0;
-    const failing = { ...sqliteQueuePorts(db).transitions, motionAfterClaim: () => { calls++; throw new Error("log unreadable"); }, lastMeaningfulOf: () => { calls++; throw new Error("log unreadable"); } };
-    const projector = new ViewProjector(db, failing as never, new EventBus(db, new SqliteRigEventLog(db)), { settings: openSettingsStore() });
+    class FailingTransitions extends SqliteQueueTransitions {
+      override motionAfterClaim(): number { calls++; throw new Error("log unreadable"); }
+      override lastMeaningfulOf(): { id: number; at: string } | null { calls++; throw new Error("log unreadable"); }
+    }
+    const failing = new FailingTransitions(db);
+    const projector = new ViewProjector(db, failing, new EventBus(db, new SqliteRigEventLog(db)), { settings: openSettingsStore() });
     const result = projector.show("pickup");
     expect(result.rowCount).toBe(3);
     expect(result.transitionsUnreadable).toBe("the transition history could not be read");

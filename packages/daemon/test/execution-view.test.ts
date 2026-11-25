@@ -37,6 +37,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
+import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 
 const MISSION = "release-9.9";
@@ -1064,9 +1065,13 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
 
   it("a transition history that cannot be read is tried once: the motion reads stop at the first failure, however many rows were claimed", async () => {
     let calls = 0;
-    const failing = { ...sqliteQueuePorts(db).transitions, motionAfterClaim: () => { calls++; throw new Error("log unreadable"); }, lastMeaningfulOf: () => { calls++; throw new Error("log unreadable"); } };
+    class FailingTransitions extends SqliteQueueTransitions {
+      override motionAfterClaim(): number { calls++; throw new Error("log unreadable"); }
+      override lastMeaningfulOf(): { id: number; at: string } | null { calls++; throw new Error("log unreadable"); }
+    }
+    const failing = new FailingTransitions(db);
     projector.setExecutionDeps({
-      repository: createNodeWorkspaceRepository(), db, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: failing as never, workflowInstances: new SqliteWorkflowInstances(db),
+      repository: createNodeWorkspaceRepository(), db, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: failing, workflowInstances: new SqliteWorkflowInstances(db),
       specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null }, now: () => fixedNow,
       seatActivity: { getSeatStateBySession: (s: string) => arbitratedBySession.get(s) ?? null },
