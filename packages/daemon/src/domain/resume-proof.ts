@@ -45,13 +45,18 @@ export function isResumeProof(evidence: PromptEvidence, currentGeneration: strin
  * Lift the `unproven` mark on the seat's latest session when the evidence proves it. Returns whether a mark was lifted.
  * Any other hook returns before the ledger is read. Fails closed: a ledger that cannot be read proves nothing, and
  * nothing is written.
+ *
+ * The session is read BEFORE the tenure, the order the route used. Should a handover land between the two reads, the
+ * session read first belongs to the old occupant and the tenure read second to the new one, so the prompt is refused;
+ * the other order could lift the new occupant's mark on the old occupant's prompt.
  */
 export function confirmResumeProvenByPrompt(ports: ResumeProofPorts, evidence: PromptEvidence): boolean {
   if (!isGenerationStampedPrompt(evidence)) return false;
   try {
-    if (!isResumeProof(evidence, ports.sessionRecords.currentTenureOf(evidence.nodeId)?.generationUuid)) return false;
     const session = ports.seatLookup.latestSessionOfSeat(evidence.nodeId);
-    return session ? ports.sessionRecords.confirmResumeProven(session.id) : false;
+    if (!session) return false;
+    if (!isResumeProof(evidence, ports.sessionRecords.currentTenureOf(evidence.nodeId)?.generationUuid)) return false;
+    return ports.sessionRecords.confirmResumeProven(session.id);
   } catch {
     return false;
   }

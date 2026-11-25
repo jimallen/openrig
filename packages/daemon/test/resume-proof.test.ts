@@ -75,6 +75,24 @@ describe("confirmResumeProvenByPrompt: the OF-162 proof transition", () => {
     expect(state).toMatchObject({ status: "unproven", confirmed: [], tenureReads: 0 });
   });
 
+  it("a handover that lands between the two reads lifts nothing: the old occupant's prompt never proves the new session", () => {
+    // Whichever read comes first sees the old occupant (session-1, CURRENT); the read after it sees the new one (session-2, NEXT).
+    const NEXT = "22222222-2222-4222-8222-222222222222";
+    let reads = 0;
+    const confirmed: string[] = [];
+    const ports: ResumeProofPorts = {
+      seatLookup: {
+        latestSessionOfSeat: () => ({ id: reads++ === 0 ? "session-1" : "session-2" }) as ReturnType<ResumeProofPorts["seatLookup"]["latestSessionOfSeat"]>,
+      },
+      sessionRecords: {
+        currentTenureOf: () => ({ generationUuid: reads++ === 0 ? CURRENT : NEXT }) as ReturnType<ResumeProofPorts["sessionRecords"]["currentTenureOf"]>,
+        confirmResumeProven: (session) => { confirmed.push(session); return true; },
+      },
+    };
+    expect(confirmResumeProvenByPrompt(ports, prompt())).toBe(false);
+    expect(confirmed).toEqual([]);
+  });
+
   it("an unreadable ledger proves nothing and writes nothing", () => {
     const { ports, state } = world({ ledgerThrows: true });
     expect(confirmResumeProvenByPrompt(ports, prompt())).toBe(false);
