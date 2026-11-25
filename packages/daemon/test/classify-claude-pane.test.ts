@@ -20,7 +20,7 @@ const classify = (rows: NativeProcessRow[] | (() => NativeProcessRow[]), pid: nu
 });
 
 describe("classifyClaudePane", () => {
-  it("claude: the pane's one foreground Claude", async () => { expect(await classify(table())).toBe("claude"); });
+  it("present: the pane's one foreground Claude", async () => { expect(await classify(table())).toBe("present"); });
 
   it("gone: the pane has no pid", async () => { expect(await classify(table(), null)).toBe("gone"); });
   it("gone: the pane's pid is not in the process table", async () => { expect(await classify(table(), 99)).toBe("gone"); });

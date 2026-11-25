@@ -23,7 +23,7 @@ import type { SessionName } from "./session-name.js";
 export const BACKGROUND_HELD_SEAT_TAG = "background-held-seat";
 
 /** What the seat's own pane shows: Claude runs there, it does not ("gone": no pane, a dead pane process, or a pane with no Claude), or it could not be told. */
-export type PaneObservation = "claude" | "gone" | "unknown";
+export type PaneObservation = "present" | "gone" | "unknown";
 
 /** A Claude Code seat the sweep watches. `cwd` and `home` are canonical (the caller resolved links). */
 export interface WatchedSeat {
@@ -68,7 +68,7 @@ const key = (home: string, cwd: string): string => `${home}\u0000${cwd}`;
 
 /**
  * Which seats are held by a background session. Pure. A group is the seats and background sessions sharing one (config home, folder); it is reported only
- * when at least one of its seats has LOST ITS PANE (pane "gone"; "claude" and "unknown" are no corroboration). Then:
+ * when at least one of its seats has LOST ITS PANE (pane "gone"; "present" and "unknown" are no corroboration). Then:
  *   - one seat and one session: held;
  *   - several seats (any pane state): unknown, shared_cwd, naming every seat in the folder, since the session may belong to any of them;
  *   - one seat and several sessions: unknown, several_sessions, naming every session.

@@ -31,7 +31,7 @@ describe("judgeBackgroundHeldSeats", () => {
     expect(verdicts.map((v) => v.kind)).toEqual(["held"]);
   });
 
-  it.each<PaneObservation>(["claude", "unknown"])("a pane that is %s is no corroboration: a background session in the folder is not reported", (pane) => {
+  it.each<PaneObservation>(["present", "unknown"])("a pane that is %s is no corroboration: a background session in the folder is not reported", (pane) => {
     expect(judgeBackgroundHeldSeats([seat("build.impl", "eztrack", IMPL_DIR, pane)], [bg("7bb58631", IMPL_DIR)])).toEqual([]);
   });
 
@@ -49,7 +49,7 @@ describe("judgeBackgroundHeldSeats", () => {
   });
 
   it("two seats in one folder: UNKNOWN naming both, whichever pane is gone", () => {
-    const a = seat("build.impl", "eztrack", IMPL_DIR, "gone"); const b = seat("build.impl2", "eztrack", IMPL_DIR, "claude");
+    const a = seat("build.impl", "eztrack", IMPL_DIR, "gone"); const b = seat("build.impl2", "eztrack", IMPL_DIR, "present");
     for (const seats of [[a, b], [b, a]]) {
       const verdicts = judgeBackgroundHeldSeats(seats, [bg("7bb58631", IMPL_DIR)]);
       expect(verdicts).toHaveLength(1);
@@ -67,7 +67,7 @@ describe("judgeBackgroundHeldSeats", () => {
 
   it("independent folders are judged independently", () => {
     const verdicts = judgeBackgroundHeldSeats(
-      [seat("exec.cos", "eztrack", COS_DIR, "gone"), seat("build.impl", "eztrack", IMPL_DIR, "claude")],
+      [seat("exec.cos", "eztrack", COS_DIR, "gone"), seat("build.impl", "eztrack", IMPL_DIR, "present")],
       [bg("7bb58631", COS_DIR), bg("22222222", IMPL_DIR)],
     );
     expect(verdicts.map((v) => (v.kind === "held" ? v.seat.logicalId : "unknown"))).toEqual(["exec.cos"]);
@@ -107,7 +107,7 @@ describe("backgroundHeldSeatNotice", () => {
   });
 
   it("an UNKNOWN names every seat and every session and says which ambiguity", () => {
-    const shared = judgeBackgroundHeldSeats([seat("build.impl", "eztrack", IMPL_DIR, "gone"), seat("build.impl2", "eztrack", IMPL_DIR, "claude")], [bg("7bb58631", IMPL_DIR)])[0]!;
+    const shared = judgeBackgroundHeldSeats([seat("build.impl", "eztrack", IMPL_DIR, "gone"), seat("build.impl2", "eztrack", IMPL_DIR, "present")], [bg("7bb58631", IMPL_DIR)])[0]!;
     const notice = backgroundHeldSeatNotice(shared);
     expect(notice.summary).toBe("UNKNOWN: a Claude background session may hold build.impl, build.impl2 of eztrack");
     expect(notice.body).toContain("UNKNOWN which seat is held: 2 seats share the folder " + IMPL_DIR);

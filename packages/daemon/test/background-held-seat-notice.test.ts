@@ -54,7 +54,7 @@ describe("BackgroundHeldSeatNotifier", () => {
     return { sessionName: mintSessionName(session), logicalId: mintLogicalId(logical), rigId, rigName: "eztrack", cwd, home, pane };
   }
   const cosSeat = (pane: PaneObservation = "gone") => seatAt("exec.cos", "exec-cos@eztrack", COS_DIR, pane);
-  const implSeat = (pane: PaneObservation = "claude") => seatAt("build.impl", "build-impl@eztrack", IMPL_DIR, pane);
+  const implSeat = (pane: PaneObservation = "present") => seatAt("build.impl", "build-impl@eztrack", IMPL_DIR, pane);
   const bg = (id: string, cwd: string): BackgroundSession => ({ id, sessionId: `${id}-bcf7-4d25-838a-b10fb53a8395`, cwd, home: HOME });
   function listing(results: ClaudeSessionListingResult | ((home: string) => ClaudeSessionListingResult)) {
     const list = vi.fn((home: string) => Promise.resolve(typeof results === "function" ? results(home) : results));
@@ -80,14 +80,14 @@ describe("BackgroundHeldSeatNotifier", () => {
 
   it("a held seat that is not the Chief of Staff tells the Chief of Staff and the operator", async () => {
     const q = queue(); const l = listing({ status: "ok", sessions: [bg("22222222", IMPL_DIR)] });
-    const n = notifier({ seats: () => [cosSeat("claude"), implSeat("gone")], listing: l.port, queue: q });
+    const n = notifier({ seats: () => [cosSeat("present"), implSeat("gone")], listing: l.port, queue: q });
     await n.tick(); await n.tick();
     expect([...q.rows.values()].map((i) => i.destinationSession).sort()).toEqual(["exec-cos@eztrack", BACKGROUND_HELD_SEAT_OPERATOR]);
   });
 
   it("one hold seen on every pass is one item per destination, also across a restart of the sweep", async () => {
     const q = queue(); const l = listing({ status: "ok", sessions: [bg("22222222", IMPL_DIR)] });
-    const seats = () => [cosSeat("claude"), implSeat("gone")];
+    const seats = () => [cosSeat("present"), implSeat("gone")];
     const n = notifier({ seats, listing: l.port, queue: q });
     await n.tick(); await n.tick(); await n.tick(); await n.tick();
     expect(q.create).toHaveBeenCalledTimes(2);
@@ -99,7 +99,7 @@ describe("BackgroundHeldSeatNotifier", () => {
   it("the hold ends when the row leaves the listing; a later move with another background id files a new notice", async () => {
     const q = queue(); let sessions: BackgroundSession[] = [bg("22222222", IMPL_DIR)];
     const l = listing(() => ({ status: "ok", sessions }));
-    const n = notifier({ seats: () => [cosSeat("claude"), implSeat("gone")], listing: l.port, queue: q });
+    const n = notifier({ seats: () => [cosSeat("present"), implSeat("gone")], listing: l.port, queue: q });
     await n.tick(); await n.tick();
     expect(q.create).toHaveBeenCalledTimes(2);
     sessions = [];
@@ -112,10 +112,10 @@ describe("BackgroundHeldSeatNotifier", () => {
 
   it("the claude CLI is not run while every pane shows Claude, and not before a pane has been gone on two passes", async () => {
     const q = queue(); const l = listing({ status: "ok", sessions: [bg("7bb58631", COS_DIR)] });
-    const n = notifier({ seats: () => [cosSeat("claude"), implSeat("claude")], listing: l.port, queue: q });
+    const n = notifier({ seats: () => [cosSeat("present"), implSeat("present")], listing: l.port, queue: q });
     await n.tick(); await n.tick();
     expect(l.list).not.toHaveBeenCalled();
-    const flaky = notifier({ seats: (() => { let k = 0; return () => [cosSeat(k++ % 2 === 0 ? "gone" : "claude"), implSeat()]; })(), listing: l.port, queue: q });
+    const flaky = notifier({ seats: (() => { let k = 0; return () => [cosSeat(k++ % 2 === 0 ? "gone" : "present"), implSeat()]; })(), listing: l.port, queue: q });
     await flaky.tick(); await flaky.tick(); await flaky.tick(); await flaky.tick();
     expect(l.list).not.toHaveBeenCalled();
     expect(q.rows.size).toBe(0);
@@ -148,8 +148,8 @@ describe("BackgroundHeldSeatNotifier", () => {
 
   it("two seats in one folder go out as an UNKNOWN naming both seats, to the operator and the Chief of Staff, not as silence", async () => {
     const q = queue(); const l = listing({ status: "ok", sessions: [bg("7bb58631", IMPL_DIR)] });
-    const twin = seatAt("build.impl2", "build-impl2@eztrack", IMPL_DIR, "claude");
-    const n = notifier({ seats: () => [cosSeat("claude"), implSeat("gone"), twin], listing: l.port, queue: q });
+    const twin = seatAt("build.impl2", "build-impl2@eztrack", IMPL_DIR, "present");
+    const n = notifier({ seats: () => [cosSeat("present"), implSeat("gone"), twin], listing: l.port, queue: q });
     await n.tick(); await n.tick();
     const rows = [...q.rows.values()];
     expect(rows.map((i) => i.destinationSession).sort()).toEqual(["exec-cos@eztrack", BACKGROUND_HELD_SEAT_OPERATOR]);
@@ -161,13 +161,13 @@ describe("BackgroundHeldSeatNotifier", () => {
 
   it("a destination that throws does not cost the other, and is tried again next pass", async () => {
     const q = queue("operator-agent@kernel"); const log = vi.fn(); const l = listing({ status: "ok", sessions: [bg("22222222", IMPL_DIR)] });
-    const n = notifier({ seats: () => [cosSeat("claude"), implSeat("gone")], listing: l.port, queue: q, log });
+    const n = notifier({ seats: () => [cosSeat("present"), implSeat("gone")], listing: l.port, queue: q, log });
     await n.tick(); await n.tick();
     expect([...q.rows.values()].map((i) => i.destinationSession)).toEqual(["exec-cos@eztrack"]);
     expect(log).toHaveBeenCalledWith(expect.stringContaining("could not tell operator-agent@kernel: queue closed"));
     await n.tick(); await n.tick();
     expect(log.mock.calls.filter((c) => String(c[0]).includes("could not tell operator-agent@kernel"))).toHaveLength(1); // a failure that repeats is said once
-    const healed = queue(); const again = notifier({ seats: () => [cosSeat("claude"), implSeat("gone")], listing: l.port, queue: healed });
+    const healed = queue(); const again = notifier({ seats: () => [cosSeat("present"), implSeat("gone")], listing: l.port, queue: healed });
     await again.tick(); await again.tick();
     expect(healed.rows.size).toBe(2);
   });
@@ -216,7 +216,7 @@ describe("background-held-seat wiring", () => {
   it("startup builds the notifier over the claude listing, the live seats' panes and the real filesystem's links, and returns it", () => {
     const startup = src("startup.ts");
     expect(startup).toContain("new BackgroundHeldSeatNotifier({");
-    expect(startup).toContain("listing: claudeAgentsListing(),");
+    expect(startup).toContain('listing: claudeAgentsListing({ binary: programOfNative("claude-code") }),');
     expect(startup).toContain("classifyClaudePane({ target: entry.canonicalSessionName, tmux: tmuxAdapter, listProcesses })");
     expect(startup).toContain("home: seatClaudeHomes.homeOfRunningNode(entry.nodeId),");
     expect(startup).toContain("fs.realpathSync(p)");

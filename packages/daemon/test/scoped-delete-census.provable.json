@@ -191,6 +191,7 @@
     "daemon/test/bundle-workflow-specs-router.test.ts": 1,
     "daemon/test/census-tmux-exec-guard.test.ts": 1,
     "daemon/test/claude-activity-hook-up-route.test.ts": 1,
+    "daemon/test/claude-agents-listing.test.ts": 1,
     "daemon/test/claude-bootstrap-config-home.test.ts": 1,
     "daemon/test/claude-clear-resume.test.ts": 1,
     "daemon/test/claude-compaction-enforcer.test.ts": 3,

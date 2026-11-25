@@ -58,19 +58,19 @@ const realExecFile: ExecFileLike = (file, args, options) => new Promise((resolve
 export interface ClaudeAgentsListingOptions {
   /** The daemon's own environment (the allowlist is taken from it). */
   env?: NodeJS.ProcessEnv;
-  /** The binary; a fixed name looked up on the child's PATH. */
-  binary?: string;
+  /** The binary: the program of the Claude runtime (`programOfNative("claude-code")`), a fixed name looked up on the child's PATH. The composition root names it; this adapter spells no vendor. */
+  binary: string;
   cwd?: string;
   timeoutMs?: number;
   exec?: ExecFileLike;
 }
 
-export function claudeAgentsListing(options: ClaudeAgentsListingOptions = {}): ClaudeSessionListing {
+export function claudeAgentsListing(options: ClaudeAgentsListingOptions): ClaudeSessionListing {
   const exec = options.exec ?? realExecFile;
   return {
     async list(home) {
       try {
-        const stdout = await exec(options.binary ?? "claude", ["agents", "--json"], {
+        const stdout = await exec(options.binary, ["agents", "--json"], {
           env: claudeListingEnv(options.env ?? process.env, home), timeout: options.timeoutMs ?? CLAUDE_LISTING_TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES, cwd: options.cwd ?? path.parse(process.cwd()).root,
         });
         return parseClaudeAgentsJson(stdout, home);

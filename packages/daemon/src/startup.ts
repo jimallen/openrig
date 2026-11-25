@@ -111,6 +111,7 @@ import { PiResumeAdapter } from "./adapters/pi-resume.js";
 import { OmpResumeAdapter } from "./adapters/omp-resume.js";
 import { PdaResumeAdapter } from "./adapters/pda-resume.js";
 import { PdaRuntimeAdapter, resolvePdaTokenFile } from "./adapters/pda-runtime-adapter.js";
+import { programOfNative } from "./domain/runtime.js";
 import { runnerSendReadinessFromAdapters, type RuntimeAdapter } from "./domain/runtime-adapter.js";
 import { OMP_PROVIDER_ENV_VARS, OMP_PROVIDER_EXTRA_ENV_VARS } from "./adapters/pi-runner-protocol.js";
 import { createSeatSelfReportReader } from "./adapters/runner-self-report.js";
@@ -1688,7 +1689,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       }
       return seats;
     },
-    listing: claudeAgentsListing(),
+    listing: claudeAgentsListing({ binary: programOfNative("claude-code") }),
     canonicalPath: (p) => { try { return fs.realpathSync(p); } catch { return nodePath.resolve(p); } },
   });
   const seatQuestions = new SeatQuestionService({
