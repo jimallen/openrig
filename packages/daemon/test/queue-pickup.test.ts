@@ -258,6 +258,30 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     expect(result).not.toHaveProperty("transitionsUnreadable");
   });
 
+  it("a claimed row's motion after the claim is read through the port and shown", async () => {
+    const row = await mkRow();
+    repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
+    ageClaim(row.qitemId, 60);
+    sqliteQueuePorts(db).transitions.append({ qitemId: row.qitemId, state: "in-progress", actorSession: "worker@r", transitionNote: "progress after the claim" });
+    const projector = new ViewProjector(db, sqliteQueuePorts(db).transitions, new EventBus(db, new SqliteRigEventLog(db)), { settings: openSettingsStore() });
+    const mine = projector.show("pickup").rows.find((r) => r.qitem_id === row.qitemId)!;
+    expect(mine.post_claim_motion).toBe(1);
+  });
+
+  it("a history that cannot be read is tried once: the reads stop at the first failure, however many rows are claimed", async () => {
+    for (let n = 0; n < 3; n++) {
+      const row = await mkRow();
+      repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
+    }
+    let calls = 0;
+    const failing = { ...sqliteQueuePorts(db).transitions, motionAfterClaim: () => { calls++; throw new Error("log unreadable"); }, lastMeaningfulOf: () => { calls++; throw new Error("log unreadable"); } };
+    const projector = new ViewProjector(db, failing as never, new EventBus(db, new SqliteRigEventLog(db)), { settings: openSettingsStore() });
+    const result = projector.show("pickup");
+    expect(result.rowCount).toBe(3);
+    expect(result.transitionsUnreadable).toBe("the transition history could not be read");
+    expect(calls).toBe(1);
+  });
+
   it("the pickup lens over a transition log that cannot be read names it on the result and still serves the claimed row", async () => {
     const { row, result } = await pickupWith(breakLog, false);
     expect(result.rows.some((r) => r.qitem_id === row.qitemId)).toBe(true);

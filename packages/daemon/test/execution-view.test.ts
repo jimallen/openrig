@@ -1026,7 +1026,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
   // a table that exists but cannot be read is named in the queue_db source cell as wakes_unreadable; neither answers an error.
   const showWithFreshWakePort = async (): Promise<Record<string, unknown>> => {
     projector.setExecutionDeps({
-      repository: createNodeWorkspaceRepository(), db, queueWakes: sqliteQueuePorts(db).wakes, workflowInstances: new SqliteWorkflowInstances(db),
+      repository: createNodeWorkspaceRepository(), db, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db),
       specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null }, now: () => fixedNow,
       seatActivity: { getSeatStateBySession: (s: string) => arbitratedBySession.get(s) ?? null },
@@ -1060,6 +1060,20 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     expect(parkedRow(doc).wake_target).toBeNull();
     expect(queueDbSource(doc).wakes_unreadable).toBe("wake table unreadable");
     expect(String(queueDbSource(doc).wakes_unreadable)).not.toMatch(/no such|\//);
+  });
+
+  it("a transition history that cannot be read is tried once: the motion reads stop at the first failure, however many rows were claimed", async () => {
+    let calls = 0;
+    const failing = { ...sqliteQueuePorts(db).transitions, motionAfterClaim: () => { calls++; throw new Error("log unreadable"); }, lastMeaningfulOf: () => { calls++; throw new Error("log unreadable"); } };
+    projector.setExecutionDeps({
+      repository: createNodeWorkspaceRepository(), db, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: failing as never, workflowInstances: new SqliteWorkflowInstances(db),
+      specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
+      buildInfo: { semver: null, commit: null, dirty: null, builtAt: null }, now: () => fixedNow,
+      seatActivity: { getSeatStateBySession: (s: string) => arbitratedBySession.get(s) ?? null },
+    });
+    const doc = await show();
+    expect(queueDbSource(doc).transitions_unreadable).toBe("log unreadable");
+    expect(calls).toBe(1);
   });
 
   it("stays a registered-name error at base and a clean not-found for unknown names either way", () => {

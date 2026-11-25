@@ -173,6 +173,8 @@ describe("S06 lifecycle HTTP surface", () => {
     });
     expect(first.status).toBe(201);
     const firstBody = await first.json() as { instance: { instanceId: string; workflowName: string; workflowVersion: string }; entryQitemId: string };
+    sqliteQueuePorts(db).transitions.append({ qitemId: firstBody.entryQitemId as never, state: "pending", actorSession: "pinner@rig", transitionNote: "pinned latest note" });
+    const newest = db.prepare("SELECT ts, state, transition_note, actor_session FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC LIMIT 1").get(firstBody.entryQitemId);
     const execution = await buildExecutionView({ repository: createNodeWorkspaceRepository(),
       db, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
       slicesRoot: () => join(root, "missions"),
@@ -183,7 +185,7 @@ describe("S06 lifecycle HTTP surface", () => {
       instance_id: firstBody.instance.instanceId,
       status: "active",
       operation_key: "release-op",
-      frontier_packets: [{ packet_id: firstBody.entryQitemId, step_id: "build", owner: "builder@rig", queue_state: "pending" }],
+      frontier_packets: [{ packet_id: firstBody.entryQitemId, step_id: "build", owner: "builder@rig", queue_state: "pending", latest_transition: newest }],
       failure_occurrences: [],
       unknowns: [],
     }]);

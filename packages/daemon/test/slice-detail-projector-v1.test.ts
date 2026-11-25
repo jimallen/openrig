@@ -288,6 +288,14 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
     expect(payload.story.events.some((e) => e.kind.startsWith("transition."))).toBe(false);
   });
 
+  it("a transition with no note shows its closure reason in the story", () => {
+    writeSliceFolder(slicesRoot, "closure-only", { slice: "closure-only", "rail-item": "PL-test" });
+    insertQitem(db, "q-A", "closure-only work A");
+    db.prepare(`INSERT INTO queue_transitions (qitem_id, ts, state, actor_session, closure_reason) VALUES ('q-A', '2026-05-04T01:00:00.000Z', 'done', 'dst@r', 'no-follow-on')`).run();
+    const payload = projector.project(indexer.get("closure-only")!);
+    expect(payload.story.events.find((e) => e.kind === "transition.done")?.summary).toBe("→ done (no-follow-on)");
+  });
+
   it("a store with no transitions table is not a failure: the story is served without transition events and nothing is marked unavailable", () => {
     writeSliceFolder(slicesRoot, "no-transitions-table", { slice: "no-transitions-table", "rail-item": "PL-test" });
     insertQitem(db, "q-A", "no-transitions-table work A");
