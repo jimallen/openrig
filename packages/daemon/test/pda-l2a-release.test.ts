@@ -25,6 +25,8 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { sessionRecordsContext } from "./helpers/activity-route-context.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const SEAT = "dev-research@rig";
 let db: Database.Database;
@@ -66,6 +68,7 @@ function app(root = stateRoot) {
     fsOps: { readFile: (p) => fs.readFileSync(p, "utf8"), exists: (p) => fs.existsSync(p), lstat: () => null },
   });
   const hono = new Hono();
+  hono.use("*", sessionRecordsContext(new SqliteSessionRecords(db, new SessionRegistry(db))));
   hono.use("*", async (c, next) => {
     c.set("sessionRegistry" as never, new SessionRegistry(db) as never);
     c.set("rigRepo" as never, new RigRepository(db) as never);

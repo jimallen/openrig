@@ -6,7 +6,7 @@
 // Instrument: the TypeScript AST over every .ts under packages/*/src (declaration files and node_modules/dist skipped), counting call expressions whose callee
 // is `x.getBindingForNode` / `x.updateBinding` or a bare identifier of that name. Declarations, comments and strings are not calls. Measured at 5381d04b1 by
 // the same instrument and by a text sweep that agreed: 23 getBindingForNode + 5 updateBinding = 28 sites in 13 files, all under packages/daemon/src. The plan's
-// U12c-6b-1: 13 getBindingForNode sites moved onto SessionRecords.bindingOf (23 -> 10), so the baseline is 15; U12c-6b-3 moves every other caller (15 -> 3, restore-orchestrator's, which U12c-6b-2 moves). The plan's
+// U12c-6b-1: 13 getBindingForNode sites moved onto SessionRecords.bindingOf (23 -> 10), so the baseline is 15; U12c-6b-3 moves every other caller (15 -> 4: restore-orchestrator's, which U12c-6b-2 moves, and seed.ts's, a standalone dev seed with no composition root until U12c-6). The plan's
 // figures (14 files, 6 updateBinding) do not reproduce: `git grep` at the plan's own sha f38374ac9 gives the same 23 + 5 in 13 files, so no caller moved between.
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
@@ -20,6 +20,7 @@ const NAMES = new Set(["getBindingForNode", "updateBinding"]);
 /** Production callers of the registry's binding methods, `file#method: sites`. Only falls. */
 const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/domain/restore-orchestrator.ts#getBindingForNode": 2,
+  "daemon/src/seed.ts#updateBinding": 1,
   "daemon/src/domain/restore-orchestrator.ts#updateBinding": 1,
 };
 
@@ -62,7 +63,7 @@ describe("the registry's binding methods have no new production caller (transiti
   it("positive control: the census read the source tree, and found the baseline's population", () => {
     expect(found.files, "files scanned").toBeGreaterThan(1000);
     expect(Object.keys(found.sites).length, "files#method rows found").toBeGreaterThan(0);
-    expect(Object.values(BASELINE).reduce((a, b) => a + b, 0)).toBe(3);
+    expect(Object.values(BASELINE).reduce((a, b) => a + b, 0)).toBe(4);
   });
 
   it("no production file calls getBindingForNode or updateBinding more than the baseline allows (a new caller asks the port)", () => {

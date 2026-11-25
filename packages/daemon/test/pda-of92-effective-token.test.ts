@@ -38,6 +38,8 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { sessionRecordsContext } from "./helpers/activity-route-context.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const PORT = "http://127.0.0.1:8150";
 const X = { agent: "research", baseUrl: PORT };
@@ -77,6 +79,7 @@ function seat(rigName: string, logicalId: string, sessionName: string, binding: 
 /** POST /api/sessions/:name/resume-token, the operator door (P1), against the real route and the real registry. */
 function operatorSets(sessionName: string, token: string) {
   const hono = new Hono();
+  hono.use("*", sessionRecordsContext(new SqliteSessionRecords(db, sessions)));
   hono.use("*", async (c, next) => {
     c.set("sessionRegistry" as never, sessions);
     c.set("rigRepo" as never, repo);
@@ -243,6 +246,7 @@ describe("OF-92: the re-check is against the agent the seat will actually drive"
     const tokens = () => JSON.stringify(db.prepare("SELECT id, resume_type, resume_token, resume_provenance FROM sessions ORDER BY id").all());
     const before = tokens();
     const hono = new Hono();
+    hono.use("*", sessionRecordsContext(new SqliteSessionRecords(db, sessions)));
     hono.use("*", async (c, next) => {
       c.set("sessionRegistry" as never, sessions);
       c.set("rigRepo" as never, repo);

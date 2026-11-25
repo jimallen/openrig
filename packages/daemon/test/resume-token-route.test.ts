@@ -13,6 +13,8 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { sessionRecordsContext } from "./helpers/activity-route-context.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 function seedRigNodes(db: Database.Database) {
   db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run("rig-1", "test-rig");
@@ -177,6 +179,7 @@ describe("POST /api/sessions/:sessionName/resume-token", () => {
     sessionRegistry.registerSession(mintNodeId("node-1"), mintSessionName("dev1-impl@test-rig"));
 
     const authApp = new Hono();
+    authApp.use("*", sessionRecordsContext(new SqliteSessionRecords(sessionRegistry.db, sessionRegistry)));
     authApp.use("*", async (c, next) => {
       c.set("terminalBearerToken" as never, "secret-terminal-token");
       c.set("sessionRegistry" as never, sessionRegistry);

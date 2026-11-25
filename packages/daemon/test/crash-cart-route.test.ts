@@ -8,11 +8,19 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Hono } from "hono";
 import { crashCartRoutes, __resetFleetAttempts } from "../src/routes/crash-cart.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { sessionRecordsContext } from "./helpers/activity-route-context.js";
+import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "../src/domain/session-records.js";
+import type { Session } from "../src/domain/types.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+
+const kernelSession = (id: string, nodeId: string, name: string): Session => ({ id, nodeId: mintNodeId(nodeId), sessionName: mintSessionName(name), status: "running", resumeType: null, resumeToken: null, restorePolicy: "resume_if_possible", lastSeenAt: null, createdAt: "2026-11-25T00:00:00Z", origin: "launched", startupStatus: "ready", startupCompletedAt: null });
 
 beforeEach(() => __resetFleetAttempts());
 
-function appWith(deps: { rigRepo: unknown; snapshotRepo: unknown; restoreOrchestrator: unknown; runtimeAdapters?: unknown; sessionRegistry?: unknown; tmuxAdapter?: unknown; sessionReconciler?: unknown }) {
+function appWith(deps: { rigRepo: unknown; snapshotRepo: unknown; restoreOrchestrator: unknown; runtimeAdapters?: unknown; sessionRegistry?: unknown; sessionRecords?: SessionRecords; tmuxAdapter?: unknown; sessionReconciler?: unknown }) {
   const app = new Hono();
+  if (deps.sessionRecords) app.use("*", sessionRecordsContext(deps.sessionRecords));
   app.use("*", async (c, next) => {
     c.set("rigRepo" as never, deps.rigRepo as never);
     c.set("snapshotRepo" as never, deps.snapshotRepo as never);
@@ -278,12 +286,8 @@ describe("POST /api/crash-cart/restore-fleet — the async conductor batch verb"
         }),
       },
       snapshotRepo: { findLatestRestoreUsable: () => ({ id: "snap-k" }) },
-      sessionRegistry: {
-        getSessionsForRig: () => [
-          { id: "s1", nodeId: "n1", sessionName: "dev-planner@kernel", status: "running" },
-          { id: "s2", nodeId: "n2", sessionName: "dev-qa@kernel", status: "running" },
-        ],
-      },
+      sessionRegistry: {},
+      sessionRecords: { ...UNAVAILABLE_SESSION_RECORDS, sessionsOfRig: () => [kernelSession("s1", "n1", "dev-planner@kernel"), kernelSession("s2", "n2", "dev-qa@kernel")] },
       // dev.planner's pane survived; dev.qa's pane died with the crash.
       tmuxAdapter: { hasSession: async (name: string) => name === "dev-planner@kernel" },
       sessionReconciler: {
