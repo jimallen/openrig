@@ -48,6 +48,7 @@ import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
+import { instantOf } from "./time-values.js";
 
 // Expanded startup text can put the current input marker above 50 scrollback lines.
 const STARTUP_SUBMIT_CAPTURE_LINES = 200;
@@ -845,7 +846,7 @@ export class StartupOrchestrator {
     }
 
     // 8. Mark ready
-    this.sessionRecords.transitionStartup(input.sessionId, "ready", { completedAt: new Date().toISOString() });
+    this.sessionRecords.transitionStartup(input.sessionId, "ready", { completedAt: instantOf(new Date()) });
     const submission = deliveryInput.submissionWarnings.length
       ? { status: deliveryInput.stagedSubmissionWarning ? "staged" as const : "unverified" as const,
           reasons: deliveryInput.submissionWarnings,
