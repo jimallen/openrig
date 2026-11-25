@@ -100,7 +100,6 @@ describe("OMP exit record with a child holding OMP's stderr", () => {
     runner.stdout.on("data", (chunk) => { output += String(chunk); });
     runner.stderr.on("data", (chunk) => { output += String(chunk); });
     try {
-      const started = Date.now();
       const written = waitBound(8_000);
       while (!errorLine(output)) {
         if (written.expired()) throw waitTimedOut("the runner never wrote its error line", written, output);
@@ -108,7 +107,10 @@ describe("OMP exit record with a child holding OMP's stderr", () => {
       }
       expect(errorLine(output)).toContain("exit code 1).");
       expect(errorLine(output)).toContain("Its last output: fatal: startup failed");
-      expect(Date.now() - started).toBeLessThan(8_000);
+      // "Promptly" is a property of the process table, not of a clock (workspaces-oa25): the record was written while the grandchild that holds OMP's
+      // stderr was still alive. A runner that waited for that stream to close would write it only after the 30 s sleeper ended, and no load changes that.
+      const sleeperPid = Number(fs.readFileSync(pidFile, "utf8").trim());
+      expect(() => process.kill(sleeperPid, 0)).not.toThrow();
     } finally {
       runner.kill("SIGKILL");
       try { process.kill(Number(fs.readFileSync(pidFile, "utf8").trim()), "SIGKILL"); } catch { /* already gone */ }
