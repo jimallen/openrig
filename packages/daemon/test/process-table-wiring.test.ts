@@ -114,7 +114,7 @@ describe("the app context carries the process-table readers the routes use", () 
 /** The lineage readers that take a lister; each production call names `listProcesses` in its argument, or is allowed below with the reason it already carries one. */
 const LINEAGE_READERS = [
   "observeClaudePaneProcess", "observeClaudePaneRuntime", "observeClaudePaneStartedAt", "observeClaudeDelivery", "observeClaudeResumeLaunch", "observeCodexPaneProcess",
-  "verifyClaudePaneProcess", "verifyClaudePaneRuntime", "verifyCodexPaneProcess", "nativePaneOccupancy", "watchProcessTable",
+  "verifyClaudePaneProcess", "verifyClaudePaneRuntime", "verifyCodexPaneProcess", "nativePaneOccupancy", "watchProcessTable", "classifyClaudePane",
 ];
 
 /** file:name -> why the argument text does not itself spell `listProcesses` (a pass-through of an object that does). */

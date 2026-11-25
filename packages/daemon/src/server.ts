@@ -245,6 +245,8 @@ export interface AppDeps {
   idleSeatAlertNotifier?: import("./domain/idle-seat-alert-notice.js").IdleSeatAlertNotifier;
   /** workspaces-o2ic U2: the report-only worktree sweep, run when a rig comes back (daemon start, restore, seat launch); index.ts starts it after bind and stops it on shutdown. */
   worktreeSweep?: import("./domain/worktree-sweep-service.js").WorktreeSweepService;
+  /** workspaces-l6g3 (b): tells the rig's Chief of Staff and the operator when a seat's conversation was moved to a Claude background session (its pane gone, a background session in its folder); index.ts starts it after bind and stops it on shutdown. */
+  backgroundHeldSeatNotifier?: import("./domain/background-held-seat-notice.js").BackgroundHeldSeatNotifier;
   psProjectionService: PsProjectionService;
   upRouter: UpCommandRouter;
   teardownOrchestrator: RigTeardownOrchestrator;

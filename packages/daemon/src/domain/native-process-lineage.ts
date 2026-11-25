@@ -636,6 +636,23 @@ export async function observeClaudePaneRuntime(input: Omit<Parameters<typeof obs
   } catch { return null; }
 }
 
+/** What a seat's pane shows, for a sweep that must tell "Claude is not there" from "could not tell" (workspaces-l6g3 b). "gone": the pane has no pid, its
+ *  pid is not in the process table, or the table shows no Claude in its foreground group. "unknown": the tmux or process-table read failed, the pane's own row
+ *  lacks what the match needs (start time, terminal group), or the table is ambiguous (duplicate pids, several Claudes). Never "gone" on a read failure. */
+export async function classifyClaudePane(input: Omit<Parameters<typeof observeClaudePaneRuntime>[0], "expectedToken" | "requireResume">): Promise<"claude" | "gone" | "unknown"> {
+  try {
+    const pid = await input.tmux.getPanePid(input.target);
+    if (!pid) return "gone";
+    const rows = await (input.listProcesses ?? UNAVAILABLE_NATIVE_LISTER)();
+    if (new Set(rows.map((row) => row.pid)).size !== rows.length) return "unknown";
+    const root = rows.find((row) => row.pid === pid);
+    if (!root) return "gone";
+    if (!root.startedAt || !root.tpgid || root.tpgid <= 0) return "unknown";
+    const found = nativeProcessCandidates(rows, pid, "claude-code", input.selectedExecutable).length;
+    return found === 1 ? "claude" : found === 0 ? "gone" : "unknown";
+  } catch { return "unknown"; }
+}
+
 /** Stable runtime occupancy only; never a substitute for exact resume proof. */
 export async function verifyClaudePaneRuntime(input: Parameters<typeof observeClaudePaneRuntime>[0]): Promise<NativeProcessObservation | null> {
   const first = await observeClaudePaneRuntime(input);

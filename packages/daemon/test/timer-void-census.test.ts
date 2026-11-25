@@ -16,6 +16,7 @@ const AUDITED_SAFE: Record<string, string> = {
   "src/domain/simulator-lifecycle.ts|void this.sweepOverCap();": "sweepOverCap reads the cap in try/catch and enqueue() ends in .catch",
   "src/domain/seat-model-error-loop-notice.ts|void this.tick();": "tick is one try/catch/finally that logs",
   "src/domain/idle-seat-alert-notice.ts|void this.tick();": "tick is one try/catch/finally that logs",
+  "src/domain/background-held-seat-notice.ts|void this.tick();": "tick is one try/catch/finally that logs",
   "src/startup.ts|void nativeSweep();": "nativeSweep is one try/catch/finally that logs",
   "src/startup.ts|void hcSweep();": "hcSweep ends in .catch that logs",
   "src/adapters/node-claude-auth-status.ts|void finish({ code: null, signal: null });": "finish's cleanup is in try/catch and it always resolves",

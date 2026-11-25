@@ -406,6 +406,8 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
         deps.idleSeatAlertNotifier?.start();
         // workspaces-o2ic U2 — sweep each rig's worktrees after a daemon start, a restore or a seat launch (report only; never waits).
         deps.worktreeSweep?.start();
+        // workspaces-l6g3 (b) — tell the rig when a seat's conversation moved to a Claude background session.
+        deps.backgroundHeldSeatNotifier?.start();
         startPeriodicSnapshotScheduler(deps);
         // OPR.0.4.6.FS-1 W2 — boot sweep + daily retention tick (bounded,
         // yields between batches; a sweep failure is logged, never fatal).
@@ -455,6 +457,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
       ["seat-model-error-loop-notice", () => deps.seatModelErrorLoopNotifier?.stop()],
       ["idle-seat-alert-notice", () => deps.idleSeatAlertNotifier?.stop()],
       ["worktree-sweep", () => deps.worktreeSweep?.stop()],
+      ["background-held-seat-notice", () => deps.backgroundHeldSeatNotifier?.stop()],
       ["periodic-snapshot", () => deps.periodicSnapshotScheduler?.stop()],
       ["gateway", () => deps.gatewaySubsystem?.stop()],
       ["wake-ladder", () => wakeLadderScheduler?.stop()],
