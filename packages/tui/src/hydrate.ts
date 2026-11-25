@@ -28,9 +28,9 @@ import { identityDownranked, launchDidNotComplete } from "./seat-launch.js";
 
 // Narrow read-shapes: just the served fields this module consumes (names match
 // the daemon's serialized output — see the Phase-2 endpoint-shape survey).
-/** The daemon's parked diagnosis of one rig (the rig-scoped parked read): only the per-seat verdict, its reason and its open-obligation count are read. */
+/** The daemon's parked diagnosis of one rig (the rig-scoped parked read): only the per-seat verdict, its reason, its open-obligation count and its unhealthy-held count are read. */
 interface ParkedRigRead {
-  rig?: { seats?: Array<{ sessionName?: string; parked?: boolean | "indeterminate"; reason?: string; obligations?: { openCount?: number } }> };
+  rig?: { seats?: Array<{ sessionName?: string; parked?: boolean | "indeterminate"; reason?: string; obligations?: { openCount?: number; unhealthyHeldCount?: number } }> };
 }
 
 interface RigSummaryRead {
@@ -663,7 +663,7 @@ export async function hydrateSnapshot(
       const diagnosis = await safe<ParkedRigRead>(`parked(${rig.name})`, () => client.parkedDiagnosis(rig.name));
       for (const seat of diagnosis?.rig?.seats ?? []) {
         if (typeof seat.sessionName !== "string") continue;
-        parkedSeats.push({ session: seat.sessionName, parked: seat.parked === true || seat.parked === "indeterminate" ? seat.parked : false, reason: typeof seat.reason === "string" ? seat.reason : "", openCount: seat.obligations?.openCount ?? 0 });
+        parkedSeats.push({ session: seat.sessionName, parked: seat.parked === true || seat.parked === "indeterminate" ? seat.parked : false, reason: typeof seat.reason === "string" ? seat.reason : "", openCount: seat.obligations?.openCount ?? 0, unhealthyHeldCount: seat.obligations?.unhealthyHeldCount ?? 0 });
       }
     }
     // slice-17: the topology graph view consumes the DECLARED §4.A graph read

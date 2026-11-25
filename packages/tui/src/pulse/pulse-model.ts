@@ -275,7 +275,7 @@ function parkedRows(
         glyph: "◌",
         token: "warn",
         subject: verdict.session,
-        claim: ` · ${idleText}, ${verdict.openCount} open ${verdict.openCount === 1 ? "obligation" : "obligations"}, none in progress`,
+        claim: ` · ${idleText}, ${verdict.openCount} open ${verdict.openCount === 1 ? "obligation" : "obligations"}${verdict.unhealthyHeldCount > 0 ? `, ${verdict.unhealthyHeldCount} held without a live wake` : ""}, none in progress`,
         meta: " → enter: transcript check",
       });
     }

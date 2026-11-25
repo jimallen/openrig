@@ -85,7 +85,7 @@ const FIXTURES: Record<string, unknown> = {
   "/api/activity/parked?rig=myrig": {
     ok: true,
     rig: { parked: true, reason: "1 of 2 seats parked", scope: "rig", seats: [
-      { seatNodeId: "01JNODEIMPL", sessionName: "dev-impl@myrig", parked: true, reason: "idle-at-prompt with 2 open obligation(s)", obligations: { openCount: 2 } },
+      { seatNodeId: "01JNODEIMPL", sessionName: "dev-impl@myrig", parked: true, reason: "idle-at-prompt with 2 open obligation(s)", obligations: { openCount: 2, unhealthyHeldCount: 1 } },
       { seatNodeId: "01JNODEQA", sessionName: "dev-qa@myrig", parked: "indeterminate", reason: "activity unknown", obligations: { openCount: 0 } },
     ] },
   },
@@ -539,8 +539,8 @@ describe("snapshot hydration over the §4.A reads (Phase 2)", () => {
     expect(bySession["dev-qa@myrig"]).toEqual({ session: "dev-qa@myrig", logicalId: "dev.qa", activity: null, lastActivityAt: null });
     // the daemon's per-seat parked verdicts are carried verbatim (an indeterminate verdict stays indeterminate)
     expect(snap.parkedSeats).toEqual([
-      { session: "dev-impl@myrig", parked: true, reason: "idle-at-prompt with 2 open obligation(s)", openCount: 2 },
-      { session: "dev-qa@myrig", parked: "indeterminate", reason: "activity unknown", openCount: 0 },
+      { session: "dev-impl@myrig", parked: true, reason: "idle-at-prompt with 2 open obligation(s)", openCount: 2, unhealthyHeldCount: 1 },
+      { session: "dev-qa@myrig", parked: "indeterminate", reason: "activity unknown", openCount: 0, unhealthyHeldCount: 0 },
     ]);
     expect(snap.seatActivity.some((s) => s.session == null)).toBe(false); // infra seat (no session) excluded
 

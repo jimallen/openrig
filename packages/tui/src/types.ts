@@ -269,8 +269,11 @@ export interface ParkedSeatRead {
   session: string;
   parked: boolean | "indeterminate";
   reason: string;
-  /** the daemon's count of the seat's open obligations (pending, in-progress, blocked). */
+  /** the daemon's count of the seat's open obligations: pending and in-progress rows. Blocked rows are NOT in it (they are held, below). */
   openCount: number;
+  /** the daemon's count of the seat's unhealthy HELD rows (blocked with no live wake). The daemon parks a seat on these too, so a parked seat
+   *  can have openCount 0 and a held count above 0. */
+  unhealthyHeldCount: number;
 }
 
 import type { MissionScopesSnap } from "./scopes/scopes-model.js";

@@ -122,7 +122,7 @@ describe("OF-146 Pulse lists mark a damaged row", () => {
     const finished: QueueRead = { ...snap.pending.find(r => r.unreadable)!, qitemId: "dmg-fin", state: "done", summary: "Shipped work", tsUpdated: "2026-10-27T11:40:00.000Z" };
     const live: FleetSnapshot = { ...snap,
       seatActivity: [{ session: `${SEAT}@${RIG}`, logicalId: SEAT, activity: "idle", lastActivityAt: "2026-10-27T11:00:00.000Z" }],
-      parkedSeats: [{ session: `${SEAT}@${RIG}`, parked: true, reason: "idle-at-prompt with open obligations", openCount: 1 }],
+      parkedSeats: [{ session: `${SEAT}@${RIG}`, parked: true, reason: "idle-at-prompt with open obligations", openCount: 1, unhealthyHeldCount: 0 }],
       recentlyFinished: [finished] };
     return { f, snap, live };
   }

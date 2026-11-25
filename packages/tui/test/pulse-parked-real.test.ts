@@ -15,7 +15,7 @@ function command(h: TuiHarness, text: string): void {
   h.keys("enter");
 }
 
-interface ParkedRead { ok?: boolean; rig?: { seats?: Array<{ sessionName?: unknown; parked?: unknown; obligations?: { openCount?: unknown } }> } }
+interface ParkedRead { ok?: boolean; rig?: { seats?: Array<{ sessionName?: unknown; parked?: unknown; obligations?: { openCount?: unknown; unhealthyHeldCount?: unknown } }> } }
 
 describe.skipIf(!canRunTuiHarness())("PULSE's PARKED section follows the daemon's parked diagnosis, in a real terminal (workspaces-egy6.7)", () => {
   const started: TuiHarness[] = [];
@@ -34,6 +34,7 @@ describe.skipIf(!canRunTuiHarness())("PULSE's PARKED section follows the daemon'
       expect(typeof seat.sessionName, "each verdict names its seat").toBe("string");
       expect([true, false, "indeterminate"], `a verdict is true, false or indeterminate: ${JSON.stringify(seat)}`).toContain(seat.parked);
       expect(typeof seat.obligations?.openCount, "each verdict carries the open-obligation count").toBe("number");
+      expect(typeof seat.obligations?.unhealthyHeldCount, "each verdict carries the unhealthy-held count (a seat is parked on held rows too)").toBe("number");
     }
     const parkedCount = seats.filter((s) => s.parked === true).length;
 

@@ -54,7 +54,7 @@ const compact = (session: string) => session.split("@")[0]!.replace(/-/g, ".");
 const seat = (session: string, working: boolean | null, lastActivityAt: string | null, logicalId: string = compact(session)) =>
   ({ session, logicalId, activity: working === null ? null : working ? "working" : "idle", lastActivityAt });
 // The daemon's parked verdict for one seat (workspaces-egy6.7): PARKED rows come from these, never from the activity row above.
-const verdict = (session: string, parked: boolean | "indeterminate", openCount = 1) => ({ session, parked, reason: "test", openCount });
+const verdict = (session: string, parked: boolean | "indeterminate", openCount = 1, unhealthyHeldCount = 0) => ({ session, parked, reason: "test", openCount, unhealthyHeldCount });
 
 // An in-progress qitem (reuses attn's shape but with a real owner + in-progress state).
 const inprog = (over: Partial<QueueRead>): QueueRead =>
@@ -270,6 +270,28 @@ describe("PULSE view increment 2 — Exceptions strip LIVE", () => {
     expect(text).toContain("dev50-guard@openrig-build");
     expect(text).toContain("30m idle");
     expect(text).toContain("3 open obligations, none in progress");
+  });
+
+  // verify-screen F1: the daemon parks a seat on an unhealthy HELD (blocked, no live wake) row while its openCount excludes blocked rows, so the row must name the held count.
+  it("egy6.7 F1: a seat parked only on a held row without a live wake says so, and keeps the daemon's open count", () => {
+    const snap = liveSnap({
+      seatActivity: [seat("dev50-guard@openrig-build", false, ago(20 * MIN))],
+      parkedSeats: [verdict("dev50-guard@openrig-build", true, 0, 1)],
+    });
+    const parked = buildPulseModel(snap, NOW).exceptions.find((s) => s.label === "PARKED WITH BATON");
+    expect(parked).toBeDefined();
+    const text = renderExceptionSection(parked!).map((l) => l.text).join("\n");
+    expect(text).toContain("0 open obligations, 1 held without a live wake, none in progress");
+  });
+
+  it("egy6.7 F1: open obligations and held rows are both named, each with the daemon's count; no held rows adds no held words", () => {
+    const render = (open: number, held: number): string => {
+      const snap = liveSnap({ seatActivity: [seat("dev50-guard@openrig-build", false, ago(20 * MIN))], parkedSeats: [verdict("dev50-guard@openrig-build", true, open, held)] });
+      return renderExceptionSection(buildPulseModel(snap, NOW).exceptions.find((s) => s.label === "PARKED WITH BATON")!).map((l) => l.text).join("\n");
+    };
+    expect(render(2, 3)).toContain("2 open obligations, 3 held without a live wake, none in progress");
+    expect(render(1, 0)).toContain("1 open obligation, none in progress");
+    expect(render(1, 0)).not.toContain("held");
   });
 
   it("egy6.7: an INDETERMINATE or false verdict never renders as parked, even with an in-progress qitem and a quiet pane", () => {

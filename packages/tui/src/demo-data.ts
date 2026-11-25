@@ -184,9 +184,9 @@ export function demoSnapshot(): FleetSnapshot {
     ],
     // The daemon's parked diagnosis (workspaces-egy6.7): the guard is idle at its prompt with an open in-progress qitem → parked; the rest are not.
     parkedSeats: [
-      { session: "dev50-guard@openrig-build", parked: true, reason: "idle-at-prompt with 1 open obligation(s)", openCount: 1 },
-      { session: "dev50-driver@openrig-build", parked: false, reason: "working — not parked", openCount: 1 },
-      { session: "dev50-qa@openrig-build", parked: "indeterminate", reason: "activity is unknown", openCount: 0 },
+      { session: "dev50-guard@openrig-build", parked: true, reason: "idle-at-prompt with 1 open obligation(s)", openCount: 1, unhealthyHeldCount: 0 },
+      { session: "dev50-driver@openrig-build", parked: false, reason: "working — not parked", openCount: 1, unhealthyHeldCount: 0 },
+      { session: "dev50-qa@openrig-build", parked: "indeterminate", reason: "activity is unknown", openCount: 0, unhealthyHeldCount: 0 },
     ],
     // PULSE ○ UP NEXT source — shaped like the shipped state=pending read
     // (unclaimed backlog, served ts_created DESC → carried verbatim). SIX items
