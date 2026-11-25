@@ -709,7 +709,7 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
   const projectName = opts.projectFixture;
   if (projectName !== undefined) checkProjectFixture(projectName);
   if ((opts.sliceQitem !== undefined || opts.breakReads !== undefined) && projectName === undefined) throw new TuiHarnessRefused("tui harness: refused: sliceQitem and breakReads need a projectFixture");
-  if (opts.boundWorkflow !== undefined && (opts.boundWorkflow !== true || projectName === undefined || opts.sliceQitem !== true)) throw new TuiHarnessRefused("tui harness: refused: boundWorkflow needs a projectFixture and sliceQitem (and is true or omitted)");
+  if (opts.boundWorkflow !== undefined && (opts.boundWorkflow !== true || opts.sliceQitem !== true)) throw new TuiHarnessRefused("tui harness: refused: boundWorkflow needs a projectFixture and sliceQitem (and is true or omitted)"); // sliceQitem itself needs a projectFixture, refused above
   const breaks = opts.breakReads === undefined ? [] : checkBreakReads(opts.breakReads);
   const id = randomBytes(6).toString("hex");
   // The scaffold's own environment starts from PATH alone; spawning the daemon also starts the scaffold's private hc core (its seats'),

@@ -249,11 +249,15 @@ describe("boundWorkflow: one constant instance bound to the fixture's slice qite
     const outsideRoot = mkdtempSync(join(tmpdir(), "shud-out-"));
     try {
       const outside = join(outsideRoot, "scenario.db");
-      const odb = new Database(outside); odb.exec("CREATE TABLE queue_items (qitem_id TEXT, summary TEXT); CREATE TABLE workflow_instances (instance_id TEXT PRIMARY KEY)"); odb.close();
-      expect(() => seedBoundWorkflow(outside, root)).toThrow(TuiHarnessRefused);
+      // a valid target in every other way (one slice qitem, the instance table), so only the confinement can refuse it
+      const odb = new Database(outside);
+      odb.exec("CREATE TABLE queue_items (qitem_id TEXT, summary TEXT); CREATE TABLE workflow_instances (instance_id TEXT PRIMARY KEY, workflow_name TEXT NOT NULL, workflow_version TEXT NOT NULL, created_by_session TEXT NOT NULL, created_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', current_frontier_json TEXT NOT NULL DEFAULT '[]', current_step_id TEXT, hop_count INTEGER NOT NULL DEFAULT 0)");
+      odb.prepare("INSERT INTO queue_items VALUES ('qitem-out', ?)").run(HARNESS_QITEM_SUMMARY);
+      odb.close();
+      expect(() => seedBoundWorkflow(outside, root)).toThrow(/outside the scaffold|the database/);
       const linked = join(root, "linked.db");
       symlinkSync(outside, linked);
-      expect(() => seedBoundWorkflow(linked, root)).toThrow(TuiHarnessRefused);
+      expect(() => seedBoundWorkflow(linked, root)).toThrow(/outside the scaffold|the database/);
       const check = new Database(outside, { readonly: true });
       expect((check.prepare("SELECT COUNT(*) AS n FROM workflow_instances").get() as { n: number }).n).toBe(0);
       check.close();
