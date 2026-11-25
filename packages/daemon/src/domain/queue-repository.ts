@@ -16,6 +16,8 @@ import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-
 import type { MessageHandOff } from "./seat-messaging/hand-off.js";
 import { markableIdPart } from "./seat-messaging/ports.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
+import { deriveCrossHostSuccessorId, inheritHandoffSuccessor, planCrossHostHandoff, type HandoffSuccessorFields, type HandoffSuccessorOverrides } from "./queue-handoff-successor.js";
+export { deriveCrossHostSuccessorId };
 import type { MessageObligations } from "./seat-messaging/pump-ports.js";
 import { lastMeaningfulTransition, readWaitingView, type WaitingView, type WaitingActivityReader } from "./queue-waiting.js";
 import { wrapPaneEnvelope } from "../lib/pane-envelope.js";
@@ -512,39 +514,6 @@ export function isQitemPrimaryKeyConflict(err: unknown): boolean {
   const code = (err as { code?: string }).code ?? "";
   if (code === "SQLITE_CONSTRAINT_PRIMARYKEY" || code === "SQLITE_CONSTRAINT_UNIQUE") return true;
   return /UNIQUE constraint failed: queue_items\.qitem_id/.test(err.message);
-}
-
-/**
- * OPR.0.4.6.MH3 D-1 (FR-4/FR-5): the deterministic cross-host SUCCESSOR id.
- *
- * A cross-host handoff exposes no caller `--id`, so the successor's dedup
- * identity must come from the operation itself: the id is a PURE, STATELESS
- * function of (source qitemId, destination session, destination host). Same
- * arguments → same id on every re-drive, across daemon restarts, with zero
- * local state — so the origin-side PRIMARY KEY absorb (Q-a) converges every
- * interrupted-close re-drive. Source→successor is 1:1 by construction (a
- * closed source is terminal; nothing re-opens it). The `qitem-xh-` namespace
- * makes collision with organic `qitem-<ts>-<hex>` ids structurally impossible
- * (plan R-2). The compound key is JSON-encoded — no hand-rolled separators.
- *
- * n1 residual (arch-named, inherent to the ratified at-least-once/no-2PC
- * fence — NOT a dedup bug): a re-drive naming a DIFFERENT destination before
- * the source close lands is a NEW handoff decision and derives a DIFFERENT
- * id, so it cannot absorb the earlier successor — that earlier successor can
- * remain live on the target host. The chain_of_record + cross-host provenance
- * tags keep such an orphan visible/traceable; the source-close conflict check
- * surfaces the disagreement rather than overwriting it.
- */
-export function deriveCrossHostSuccessorId(
-  sourceQitemId: QitemId,
-  destinationSession: string,
-  hostId: string,
-): QitemId {
-  const digest = createHash("sha256")
-    .update(JSON.stringify([sourceQitemId, destinationSession, hostId]))
-    .digest("hex")
-    .slice(0, 16);
-  return mintQitemId(`qitem-xh-${digest}`);
 }
 
 /** The retained next owner must describe this closure, not a handoff before a reopen. */
@@ -1917,12 +1886,11 @@ export class QueueRepository {
 
     const newId = newQitemId();
     const ts = new Date().toISOString();
-    const body = input.body ?? source.body;
-    const priority = input.priority ?? source.priority;
-    const tier = input.tier ?? source.tier;
-    const tags = input.tags ? JSON.stringify(input.tags) : (source.tags ? JSON.stringify(source.tags) : null);
-    const chain = JSON.stringify([...(source.chainOfRecord ?? []), source.qitemId]);
-    const targetRepo = input.targetRepo === undefined ? source.targetRepo : input.targetRepo;
+    // The successor inherits by the one rule every handoff path shares (queue-handoff-successor.ts, workspaces-egy6.11).
+    const successor = inheritHandoffSuccessor(source, input);
+    const { body, priority, tier, targetRepo } = successor;
+    const tags = successor.tags ? JSON.stringify(successor.tags) : null;
+    const chain = JSON.stringify(successor.chainOfRecord);
 
     // OPR.0.4.4.19 FR-4/FR-5 — the handoff authors a NEW qitem; when that
     // new item is human-routed it requires its OWN summary + evidence_ref
@@ -2094,12 +2062,11 @@ export class QueueRepository {
 
     const newId = newQitemId();
     const ts = new Date().toISOString();
-    const body = input.body ?? source.body;
-    const priority = input.priority ?? source.priority;
-    const tier = input.tier ?? source.tier;
-    const tags = input.tags ? JSON.stringify(input.tags) : (source.tags ? JSON.stringify(source.tags) : null);
-    const chain = JSON.stringify([...(source.chainOfRecord ?? []), source.qitemId]);
-    const targetRepo = input.targetRepo === undefined ? source.targetRepo : input.targetRepo;
+    // The successor inherits by the one rule every handoff path shares (queue-handoff-successor.ts, workspaces-egy6.11).
+    const successor = inheritHandoffSuccessor(source, input);
+    const { body, priority, tier, targetRepo } = successor;
+    const tags = successor.tags ? JSON.stringify(successor.tags) : null;
+    const chain = JSON.stringify(successor.chainOfRecord);
 
     // OPR.0.4.4.19 FR-4/FR-5 — same new-item enforcement as handoff().
     const humanRoute = validateHumanRoute({
@@ -2236,6 +2203,64 @@ export class QueueRepository {
       closed: this.getByIdOrThrow(source.qitemId),
       created: this.getByIdOrThrow(newId),
     };
+  }
+
+  /**
+   * OPR.0.4.6.MH3 FR-4 (C2): the cross-host HANDOFF use case, shared by /handoff (the source closes `handed-off`) and
+   * /handoff-and-complete (it closes `done`). The local atomic close+create cannot span two databases, so the boundary is
+   * bridged in the arch-ruled Q-c order (workspaces-egy6.11 moved it here from routes/queue.ts):
+   *
+   *   (1) decide (planCrossHostHandoff): the deterministic successor id, the custody key, the inherited fields; a source
+   *       already closed toward a different target is a conflict BEFORE any forward;
+   *   (2) create the successor FIRST through `createSuccessor` (the transport is the caller's: a forward to the target
+   *       daemon, or the in-process create of a self-forward retry); a failure leaves the source untouched (never-drop);
+   *   (3) close the local source SECOND (closeCrossHostHandoffSource: an already-closed source with the matching target
+   *       absorbs; a mismatch throws cross_host_close_conflict).
+   *
+   * The target-side successor carries lineage through chain_of_record and the provenance tags; the local-only
+   * handed_off_from column is not part of the create and stays NULL on the target (R2b's opaque-lineage contract).
+   */
+  async handoffAcrossHosts<F>(
+    input: {
+      qitemId: QitemId;
+      fromSession: string;
+      /** Two-part `member@rig` destination (BR-1). */
+      toSession: string;
+      hostId: string;
+      terminalState: "handed-off" | "done";
+      transitionNote?: string;
+      overrides: HandoffSuccessorOverrides<QueuePriority>;
+    },
+    createSuccessor: (successor: { qitemId: QitemId; fields: HandoffSuccessorFields<QueuePriority> }) =>
+      Promise<{ ok: true; payload: unknown } | { ok: false; failure: F }>,
+  ): Promise<
+    | { kind: "not_found" }
+    | { kind: "conflict"; existingClosureTarget: string | null; attemptedClosureTarget: string }
+    | { kind: "not_created"; failure: F }
+    /** The successor exists but the source close threw (a conflict or a damaged row); the error is the close's own. */
+    | { kind: "close_failed"; error: unknown }
+    | { kind: "handed_off"; closed: QueueItem; created: unknown }
+  > {
+    const source = this.getById(input.qitemId);
+    if (!source) return { kind: "not_found" };
+    const plan = planCrossHostHandoff(source, { toSession: input.toSession, hostId: input.hostId, overrides: input.overrides });
+    if (plan.kind === "conflict") return plan;
+    const created = await createSuccessor({ qitemId: plan.successorId, fields: plan.successor });
+    if (!created.ok) return { kind: "not_created", failure: created.failure };
+    let closed: { item: QueueItem; absorbed: boolean };
+    try {
+      closed = this.closeCrossHostHandoffSource({
+        qitemId: source.qitemId,
+        fromSession: input.fromSession,
+        toSession: input.toSession,
+        closureTarget: plan.closureTarget,
+        terminalState: input.terminalState,
+        transitionNote: input.transitionNote,
+      });
+    } catch (error) {
+      return { kind: "close_failed", error };
+    }
+    return { kind: "handed_off", closed: closed.item, created: created.payload };
   }
 
   /**

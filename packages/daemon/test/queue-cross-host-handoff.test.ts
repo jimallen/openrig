@@ -725,3 +725,73 @@ describe("self-addressed handoff retried after a pre-upgrade self-forward", () =
     expect(self.sends).toEqual(["next@rig"]);
   });
 });
+
+// workspaces-egy6.11: the successor's inherited fields come from ONE rule in the queue domain, so a local handoff and a
+// cross-host handoff of the same source write the same successor. The one behaviour this changed: an empty tier sent
+// cross-host arrived as null (the route's truthiness test dropped it) and now arrives as "", the row a local handoff writes.
+describe("egy6.11: local and cross-host successors inherit by one rule", () => {
+  const SOURCE = {
+    sourceSession: "orch@rig-a",
+    destinationSession: "worker@rig-a",
+    body: "carry the potato",
+    priority: "urgent" as const,
+    tags: ["alpha", "beta"],
+    chainOfRecord: ["qitem-older"],
+    targetRepo: "/work/repo-x",
+    nudge: false,
+  };
+  const inherited = (row: { body: string; priority: string; tier: string | null; tags: string[] | null; chainOfRecord: string[] | null; targetRepo: string | null } | null | undefined) =>
+    row && {
+      body: row.body,
+      priority: row.priority,
+      tier: row.tier,
+      tags: (row.tags ?? []).filter((t) => t !== CROSS_HOST_TAG && !t.startsWith("from-host:")),
+      chainOfRecord: row.chainOfRecord,
+      targetRepo: row.targetRepo,
+    };
+
+  async function successors(verb: string, sourceTier: string | undefined, request: Record<string, unknown>) {
+    const local = makeHarness();
+    const remote = makeHarness();
+    const toRemote: typeof fetch = (input, init) =>
+      Promise.resolve(remote.app.request(new URL(input instanceof Request ? input.url : input.toString()).pathname, init));
+    const crossing = makeHarness({ fetchImpl: toRemote });
+    try {
+      for (const harness of [local, crossing]) {
+        await harness.repo.create({ ...SOURCE, qitemId: mintQitemId("qitem-source-1"), ...(sourceTier !== undefined ? { tier: sourceTier } : {}) });
+      }
+      const viaLocal = await post(local.app, `/api/queue/qitem-source-1/${verb}`, { ...HANDOFF, ...request, nudge: false });
+      const viaCross = await post(crossing.app, `/api/queue/qitem-source-1/${verb}`, { ...HANDOFF, ...request, hostId: "vps-b", nudge: false });
+      expect([viaLocal.status, viaCross.status]).toEqual([201, 201]);
+      const localId = ((await viaLocal.json()) as { created: { qitemId: string } }).created.qitemId;
+      const crossId = ((await viaCross.json()) as { created: { qitemId: string } }).created.qitemId;
+      return { local: inherited(local.repo.getById(mintQitemId(localId))), cross: inherited(remote.repo.getById(mintQitemId(crossId))) };
+    } finally {
+      local.db.close(); remote.db.close(); crossing.db.close();
+    }
+  }
+
+  it.each(["handoff", "handoff-and-complete"])("%s: with no overrides both successors inherit the source's fields", async (verb) => {
+    const { local, cross } = await successors(verb, "deep", {});
+    expect(local).toEqual({ body: "carry the potato", priority: "urgent", tier: "deep", tags: ["alpha", "beta"], chainOfRecord: ["qitem-older", "qitem-source-1"], targetRepo: "/work/repo-x" });
+    expect(cross).toEqual(local);
+  });
+
+  it.each(["handoff", "handoff-and-complete"])("%s: overrides replace the inherited fields the same way on both paths", async (verb) => {
+    const { local, cross } = await successors(verb, "deep", { body: "new body", priority: "routine", tier: "shallow", tags: ["gamma"] });
+    expect(local).toEqual({ body: "new body", priority: "routine", tier: "shallow", tags: ["gamma"], chainOfRecord: ["qitem-older", "qitem-source-1"], targetRepo: "/work/repo-x" });
+    expect(cross).toEqual(local);
+  });
+
+  it.each(["handoff", "handoff-and-complete"])("%s: an empty tier on the source arrives cross-host as \"\", the row a local handoff writes", async (verb) => {
+    const { local, cross } = await successors(verb, "", {});
+    expect(local?.tier).toBe("");
+    expect(cross?.tier).toBe("");
+  });
+
+  it.each(["handoff", "handoff-and-complete"])("%s: an empty tier in the request arrives cross-host as \"\", the row a local handoff writes", async (verb) => {
+    const { local, cross } = await successors(verb, "deep", { tier: "" });
+    expect(local?.tier).toBe("");
+    expect(cross?.tier).toBe("");
+  });
+});

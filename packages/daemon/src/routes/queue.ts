@@ -6,7 +6,7 @@ import type {
   QueuePriority,
   QueueState,
 } from "../domain/queue-repository.js";
-import { QueueRepositoryError, newQitemId, deriveCrossHostSuccessorId, isTerminalState, stampSelfHostSuffix, classifyNudgeFailure } from "../domain/queue-repository.js";
+import { QueueRepositoryError, newQitemId, deriveCrossHostSuccessorId, stampSelfHostSuffix, classifyNudgeFailure } from "../domain/queue-repository.js";
 import type { QueueItem, QueueCreateInput } from "../domain/queue-repository.js";
 import { isHumanSeatSessionRef } from "../domain/session-name.js";
 import { decideTargetRepo, type SourceWorkspaces } from "../domain/queue-target-repo.js";
@@ -333,36 +333,13 @@ export function queueRoutes(): Hono {
   }
 
   /**
-   * OPR.0.4.6.MH3 FR-4 (C2): the cross-host HANDOFF choreography — shared by
-   * /handoff (source closes `handed-off`) and /handoff-and-complete (source
-   * closes `done`); the ONLY difference is the terminal state.
-   *
-   * The local atomic close+create cannot span two DBs, so the boundary is
-   * bridged by message-passing in the arch-ruled Q-c order:
-   *
-   *   (1) read the LOCAL source row + pre-flight the re-drive state — a
-   *       source already closed toward a DIFFERENT closure_target conflicts
-   *       BEFORE any forward (never manufacture an orphan on the target host
-   *       for a re-drive that cannot complete);
-   *   (2) derive the successor id (D-1 — same source+destination+host →
-   *       same id, stateless) and build the successor-create body: the
-   *       local handoff's inheritance rules (body/priority/tier/tags from
-   *       input ?? source), `chainOfRecord = [...source.chain, source.id]`
-   *       (opaque lineage ids on the target — arch R2b), D-4 provenance
-   *       tags, the forwarded `nudge` flag;
-   *   (3) forward the successor-create FIRST via the ONE forwardQueueWrite
-   *       helper — a failed forward returns the structured host-named error
-   *       with the source UNTOUCHED (never-drop: the potato stays live);
-   *       a re-driven forward absorbs on the target's PK (Q-a + D-1);
-   *   (4) close the LOCAL source SECOND via the bounded repo method —
-   *       `closure_target` = the host-qualified successor `<qitem-id>@<host>`,
-   *       `handed_off_to` = the 2-part session (BR-1); an already-closed
-   *       source with the MATCHING target absorbs idempotently.
-   *
-   * NOTE (disclosed): the target-side successor carries lineage via
-   * `chain_of_record` + the provenance tags; the local-only
-   * `handed_off_from` column is not part of the create body and stays NULL
-   * on the target — R2b's opaque-lineage contract, not a gap.
+   * OPR.0.4.6.MH3 FR-4 (C2): the cross-host HANDOFF, as HTTP. The decision and its order (successor first, source close
+   * second, custody key, inherited fields) are the queue domain's: QueueRepository.handoffAcrossHosts and
+   * queue-handoff-successor.ts (workspaces-egy6.11). This route only translates: it builds the receiving /create's body
+   * from the successor the domain decided (sender stamping, D-4 provenance tags, summary, evidence ref and nudge, which
+   * the successor does not inherit), sends it through the ONE forwardQueueWrite helper (or the in-process create of a
+   * self-forward retry), and maps each outcome to its response. /handoff and /handoff-and-complete differ only in the
+   * terminal state.
    */
   async function crossHostHandoff(
     c: {
@@ -389,83 +366,60 @@ export function queueRoutes(): Hono {
     createSuccessor: (forwardBody: Record<string, unknown>) => Promise<{ ok: true; payload: unknown } | { ok: false; response: Response }> =
       (forwardBody) => forwardQueueWrite(c, hostId, "/api/queue/create", forwardBody),
   ): Promise<Response> {
-    const repo = getRepo(c);
-    const source = repo.getById(qitemId);
-    if (!source) return c.json({ error: "qitem_not_found", message: `qitem ${qitemId} not found` }, 404);
-
-    // The deterministic successor identity is also the local custody key.
-    // It must be derived before the re-drive preflight so the comparator and
-    // the eventual close use the same host-qualified target. Already-terminal
-    // pre-convention rows retain their stored member@rig@host key on re-drive;
-    // the new key is prospective and historical custody is never rewritten.
-    const successorId = deriveCrossHostSuccessorId(source.qitemId, body.toSession, hostId);
-    const closureTarget = `${successorId}@${hostId}`;
-    const legacyClosureTarget = `${body.toSession}@${hostId}`;
-    const sourceTerminal = isTerminalState(source.state);   // the queue owns the terminal set (workspaces-xmly)
-    const closeTarget = sourceTerminal && source.closureTarget === legacyClosureTarget
-      ? legacyClosureTarget
-      : closureTarget;
-
-    // (1) Pre-flight the re-drive state BEFORE any forward.
-    if (sourceTerminal && source.closureTarget !== closeTarget) {
-      return c.json(
-        {
-          error: "cross_host_close_conflict",
-          message: `qitem ${qitemId} is already closed toward ${source.closureTarget ?? "<no closure_target>"} — this re-drive names ${closureTarget}; surfacing the conflict, never overwriting`,
-          existingClosureTarget: source.closureTarget,
-          attemptedClosureTarget: closureTarget,
-        },
-        409,
-      );
-    }
-
-    // (2) The deterministic successor identity + forwarded body.
-    const effectiveTags = body.tags ?? source.tags ?? undefined;
-    const forwardBody: Record<string, unknown> = {
-      qitemId: successorId,
-      // 51-09 incr 4a — stamp-at-FORWARD: this forwarding daemon IS the origin,
-      // so stamp its own self-id onto the sender identity before forwarding (the
-      // remote create()'s not-bare guard then leaves it — origin never forged).
-      sourceSession: c.req.header(ORIGIN_UNKNOWN_HEADER) === "true" ? body.fromSession : stampSelfHostSuffix(body.fromSession),
-      destinationSession: body.toSession,
-      body: body.body ?? source.body,
-      priority: body.priority ?? source.priority,
-      ...(body.tier ?? source.tier ? { tier: body.tier ?? source.tier } : {}),
-      tags: crossHostProvenanceTags(effectiveTags),
-      chainOfRecord: [...(source.chainOfRecord ?? []), source.qitemId],
-      ...(body.targetRepo !== undefined
-        ? { targetRepo: body.targetRepo }
-        : source.targetRepo
-          ? { targetRepo: source.targetRepo }
-          : {}),
-      ...(body.summary !== undefined ? { summary: body.summary } : {}),
-      ...(body.evidenceRef !== undefined ? { evidenceRef: body.evidenceRef } : {}),
-      ...(body.nudge !== undefined ? { nudge: body.nudge } : {}),
-    };
-
-    // (3) Successor-create FIRST — origin-owns-the-record; failure leaves the
-    // source untouched (never-drop).
-    const fwd = await createSuccessor(forwardBody);
-    if (!fwd.ok) return fwd.response;
-
-    // (4) Source-close SECOND (idempotent absorb / structured conflict).
-    let closed: { item: QueueItem; absorbed: boolean };
-    try {
-      closed = repo.closeCrossHostHandoffSource({
-        qitemId: source.qitemId,
+    const outcome = await getRepo(c).handoffAcrossHosts<Response>(
+      {
+        qitemId,
         fromSession: body.fromSession,
         toSession: body.toSession,
-        closureTarget: closeTarget,
+        hostId,
         terminalState,
         transitionNote: body.transitionNote,
-      });
-    } catch (err) {
-      return errorResponse(c, err);
+        overrides: { body: body.body, priority: body.priority, tier: body.tier, tags: body.tags, targetRepo: body.targetRepo },
+      },
+      async (successor) => {
+        const { fields } = successor;
+        const forwardBody: Record<string, unknown> = {
+          qitemId: successor.qitemId,
+          // 51-09 incr 4a — stamp-at-FORWARD: this forwarding daemon IS the origin,
+          // so stamp its own self-id onto the sender identity before forwarding (the
+          // remote create()'s not-bare guard then leaves it — origin never forged).
+          sourceSession: c.req.header(ORIGIN_UNKNOWN_HEADER) === "true" ? body.fromSession : stampSelfHostSuffix(body.fromSession),
+          destinationSession: body.toSession,
+          body: fields.body,
+          priority: fields.priority,
+          ...(fields.tier !== null ? { tier: fields.tier } : {}),
+          tags: crossHostProvenanceTags(fields.tags ?? undefined),
+          chainOfRecord: fields.chainOfRecord,
+          ...(fields.targetRepo !== null ? { targetRepo: fields.targetRepo } : {}),
+          ...(body.summary !== undefined ? { summary: body.summary } : {}),
+          ...(body.evidenceRef !== undefined ? { evidenceRef: body.evidenceRef } : {}),
+          ...(body.nudge !== undefined ? { nudge: body.nudge } : {}),
+        };
+        const fwd = await createSuccessor(forwardBody);
+        return fwd.ok ? { ok: true, payload: fwd.payload } : { ok: false, failure: fwd.response };
+      },
+    );
+    switch (outcome.kind) {
+      case "not_found":
+        return c.json({ error: "qitem_not_found", message: `qitem ${qitemId} not found` }, 404);
+      case "conflict":
+        return c.json(
+          {
+            error: "cross_host_close_conflict",
+            message: `qitem ${qitemId} is already closed toward ${outcome.existingClosureTarget ?? "<no closure_target>"} — this re-drive names ${outcome.attemptedClosureTarget}; surfacing the conflict, never overwriting`,
+            existingClosureTarget: outcome.existingClosureTarget,
+            attemptedClosureTarget: outcome.attemptedClosureTarget,
+          },
+          409,
+        );
+      case "not_created":
+        return outcome.failure;
+      case "close_failed":
+        return errorResponse(c, outcome.error);
+      case "handed_off":
+        // Same {closed, created} shape as the local transactional handoff; `created` is the origin daemon's row, verbatim.
+        return c.json({ closed: outcome.closed, created: outcome.created }, 201);
     }
-
-    // Same {closed, created} shape as the local transactional handoff;
-    // `created` is the origin daemon's row, verbatim.
-    return c.json({ closed: closed.item, created: fwd.payload }, 201);
   }
 
   /**

@@ -23,9 +23,11 @@ import { qitemId } from "../src/domain/qitem-id.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
-// The owner gains a terminal member. Everything else in the module is the real one.
-vi.mock("../src/domain/queue-repository.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../src/domain/queue-repository.js")>();
+// The owner gains a terminal member. Everything else in the module is the real one. The mock is on the owner itself,
+// queue-states.ts, so every consumer sees it: the re-drive guard now lives in queue-handoff-successor.ts (workspaces-egy6.11),
+// which imports the owner directly rather than through queue-repository's re-export.
+vi.mock("../src/domain/queue-states.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/domain/queue-states.js")>();
   return {
     ...actual,
     TERMINAL_QUEUE_STATES: [...actual.TERMINAL_QUEUE_STATES, "canceled"],
