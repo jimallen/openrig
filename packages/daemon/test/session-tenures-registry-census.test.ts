@@ -17,7 +17,6 @@ const NAMES = new Set(["currentOccupantTenure", "isOccupantGenerationRegistered"
 
 /** Production callers of the registry's tenure methods, `file#method: sites`. Only falls. */
 const BASELINE: Readonly<Record<string, number>> = {
-  "daemon/src/domain/health/health-detectors.ts#currentOccupantTenure": 1,
   "daemon/src/domain/restore-orchestrator.ts#currentOccupantTenure": 1,
   "daemon/src/domain/session-registry.ts#currentOccupantTenure": 3,
   "daemon/src/domain/session-registry.ts#isOccupantGenerationRegistered": 2,

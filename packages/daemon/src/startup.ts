@@ -845,7 +845,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
   const snapshotRepo = new SqliteSnapshotRepository(db);
   const checkpointStore = new SqliteCheckpointStore(db);
-  const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
+  const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords, eventBus, snapshotRepo, checkpointStore });
   const claudeManagedLaunch = new ClaudeManagedLaunch(db, { ...launchSessionEnv, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR }, {
     OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN: process.env.OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN,
   }, () => seatLaunchEnvironment.pathHead(), cliProbe);
@@ -984,7 +984,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Reconcile all managed rigs — marks stale sessions as detached.
   // Capture aggregate counts and log a compact summary so cold-start truth
   // repair is visible in daemon output instead of silently swallowed.
-  const reconciler = new Reconciler({ db, sessionRegistry, eventBus, tmuxAdapter });
+  const reconciler = new Reconciler({ db, sessionRegistry, sessionRecords, eventBus, tmuxAdapter });
   const rigs = rigRepo.listRigs();
   let reconcileChecked = 0;
   let reconcileDetached = 0;
@@ -1040,7 +1040,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   }
 
   const podRepo = new PodRepository(db);
-  const rigSpecExporter = new RigSpecExporter({ rigRepo, sessionRegistry, podRepo });
+  const rigSpecExporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords, podRepo });
   // workspaces-o9o.65, reconciled in o9o.11: the Pi a seat launches, resolved on the PATH of a login shell started the way a seat's is
   // (hostReadiness's probe terminal, defined below; read only when a preflight runs). A test that injects its own exec gets no probe
   // (the daemon-PATH notice, which says so).
@@ -1408,7 +1408,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       host: hostEnvironment,
       authStatus: authStatusCommand,
       rigRepo,
-      sessionRegistry,
+      sessionRecords,
       eventBus,
       bootstrapOrchestrator,
       specsDir: nodePath.resolve(nodePath.dirname(fileURLToPath(new URL(import.meta.url))), "..", "specs"),
@@ -1451,7 +1451,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const contextHealthSource = new LiveContextHealthSource({
     usageSamples,
     rigRepo,
-    sessionRegistry,
+    sessionRecords,
     contextUsageStore,
     resolveContextPressurePolicy: () => healthSettingsStore.resolveContextPressurePolicy(),
   });
@@ -3226,7 +3226,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const periodicSnapshotScheduler = new PeriodicSnapshotScheduler({
     db, snapshotCapture, snapshotRepo,
     // OPR.0.4.3.20 FR-4 — refresh live tokens before each periodic snapshot serializes.
-    sessionRegistry, resumeMetadataRefresher,
+    sessionRecords, resumeMetadataRefresher,
     processCensus: snapshotProcessCensus,
   });
   deps.periodicSnapshotScheduler = periodicSnapshotScheduler;

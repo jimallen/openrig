@@ -4,7 +4,7 @@ import { RigNotFoundError } from "../domain/errors.js";
 import type { SnapshotCapture } from "../domain/snapshot-capture.js";
 import { UnreadableSnapshotError, type SnapshotRepository } from "../domain/snapshot-repository.js";
 import type { RestoreOrchestrator } from "../domain/restore-orchestrator.js";
-import type { SessionRegistry } from "../domain/session-registry.js";
+import type { SessionRecords } from "../domain/session-records.js";
 import type { ResumeMetadataRefresher } from "../domain/resume-metadata-refresher.js";
 import type { RigRepository } from "../domain/rig-repository.js";
 import { deriveRestoreAttemptReceipt } from "../domain/restore-attempt-receipt.js";
@@ -21,7 +21,7 @@ function getDeps(c: { get: (key: string) => unknown }) {
     restoreOrchestrator: c.get("restoreOrchestrator" as never) as RestoreOrchestrator,
     // OPR.0.4.3.20 FR-4 — for refresh-before-serialize on manual snapshots.
     resumeMetadataRefresher: c.get("resumeMetadataRefresher" as never) as ResumeMetadataRefresher | undefined,
-    sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry | undefined,
+    sessionRecords: c.get("sessionRecords" as never) as SessionRecords | undefined,
     rigRepo: c.get("rigRepo" as never) as RigRepository,
     eventBus: c.get("eventBus") as EventBus,
   };
@@ -32,19 +32,19 @@ snapshotsRoutes.post("/", async (c) => {
   const rigId = mintRigId(c.req.param("rigId")!);
   const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
   const kind = typeof body["kind"] === "string" ? body["kind"] : "manual";
-  const { snapshotCapture, resumeMetadataRefresher, sessionRegistry, rigRepo } = getDeps(c);
+  const { snapshotCapture, resumeMetadataRefresher, sessionRecords, rigRepo } = getDeps(c);
 
   try {
     // OPR.0.4.3.20 FR-4 — refresh live tokens before serialize, in its OWN
     // try/catch so a refresh throw NEVER skips the snapshot (guard caveat).
-    if (resumeMetadataRefresher && sessionRegistry) {
+    if (resumeMetadataRefresher && sessionRecords) {
       try {
         // fillNullOnly: a routine snapshot refresh fills null tokens (lightweight
         // sidecar/pid-log reads) but NEVER clears a present token nor spawns a
         // `claude --resume` probe (rev1 fix — keep stale-present for FR-6, no
         // recurring probe blast radius).
         await resumeMetadataRefresher.refresh(
-          sessionRegistry.getLatestLiveSessions(rigId),
+          sessionRecords.latestLiveSessionsOfRig(rigId),
           { fillNullOnly: true },
         );
       } catch { /* best-effort — the snapshot still writes below */ }

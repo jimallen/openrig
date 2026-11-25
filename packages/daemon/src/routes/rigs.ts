@@ -545,7 +545,7 @@ function recordPorts(c: { get: (key: string) => unknown }) {
   const simulators = c.get("simulatorLifecycle") as import("../domain/simulator-lifecycle.js").SimulatorLifecycle | undefined;
   const tmuxAdapter = c.get("tmuxAdapter") as TmuxAdapter | undefined;
   const reconciler: ArchivedRigReconciler | undefined = tmuxAdapter
-    ? { reconcile: (id) => new Reconciler({ db: eventBus.db, sessionRegistry: getSessionRegistry(c), eventBus, tmuxAdapter }).reconcileArchivedRigs(id) }
+    ? { reconcile: (id) => new Reconciler({ db: eventBus.db, sessionRegistry: getSessionRegistry(c), sessionRecords: c.get("sessionRecords" as never) as SessionRecords, eventBus, tmuxAdapter }).reconcileArchivedRigs(id) }
     : undefined;
   return { rigs, states, transitions, broadcast, simulators, reconciler };
 }

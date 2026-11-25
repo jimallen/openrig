@@ -12,6 +12,7 @@ import type { RigRepository } from "../domain/rig-repository.js";
 import type { SnapshotRepository } from "../domain/snapshot-repository.js";
 import type { RestoreOrchestrator } from "../domain/restore-orchestrator.js";
 import type { RuntimeAdapter } from "../domain/runtime-adapter.js";
+import type { SessionRecords } from "../domain/session-records.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { SessionReconciler } from "../domain/session-reconciler.js";
@@ -58,6 +59,7 @@ function getDeps(c: { get: (key: string) => unknown }) {
     runtimeAdapters: c.get("runtimeAdapters" as never) as Record<string, RuntimeAdapter> | undefined,
     // AMENDMENT 2 — the shipped machinery the adopt branch composes.
     sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry | undefined,
+    sessionRecords: c.get("sessionRecords" as never) as SessionRecords | undefined,
     tmuxAdapter: c.get("tmuxAdapter" as never) as TmuxAdapter | undefined,
     sessionReconciler: c.get("sessionReconciler" as never) as SessionReconciler | undefined,
   };
@@ -67,8 +69,8 @@ function getDeps(c: { get: (key: string) => unknown }) {
  *  degraded daemon lacks any of it (the conductor then behaves exactly pre-amendment:
  *  a live-panes rig fail-closes through restore's own 409 — no clobber, no new path). */
 function buildAdoptDeps(deps: ReturnType<typeof getDeps>): AdoptRigDeps | undefined {
-  const { rigRepo, sessionRegistry, tmuxAdapter, sessionReconciler, restoreOrchestrator, runtimeAdapters } = deps;
-  if (!sessionRegistry || !tmuxAdapter || !sessionReconciler) return undefined;
+  const { rigRepo, sessionRegistry, sessionRecords, tmuxAdapter, sessionReconciler, restoreOrchestrator, runtimeAdapters } = deps;
+  if (!sessionRegistry || !sessionRecords || !tmuxAdapter || !sessionReconciler) return undefined;
   return {
     // The same classification restore's 409 guard runs: DB-running sessions × tmux
     // reality. A tmux error is NOT live (fail-closed both ways: an unprobeable pane
@@ -78,7 +80,7 @@ function buildAdoptDeps(deps: ReturnType<typeof getDeps>): AdoptRigDeps | undefi
       if (!rig) return [];
       const logicalByNodeId = new Map(rig.nodes.map((n) => [n.id, n.logicalId]));
       const live: Array<{ sessionName: SessionName; logicalId: LogicalId }> = [];
-      for (const session of sessionRegistry.getSessionsForRig(rigId)) {
+      for (const session of sessionRecords.sessionsOfRig(rigId)) {
         if (session.status !== "running") continue;
         const logicalId = logicalByNodeId.get(session.nodeId);
         if (!logicalId) continue;

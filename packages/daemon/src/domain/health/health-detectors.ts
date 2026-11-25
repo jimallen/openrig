@@ -17,7 +17,7 @@ import {
 } from "./health-projection.js";
 import type { ContextUsageStore } from "../context-usage-store.js";
 import type { RigRepository } from "../rig-repository.js";
-import type { SessionRegistry } from "../session-registry.js";
+import type { SessionRecords } from "../session-records.js";
 import { queryUsageSeries } from "../usage-series.js";
 import { parseSqliteUtcMs } from "../sqlite-time.js";
 import { RSI_FINDING_CATEGORY, RSI_FINDING_SEVERITY } from "../rsi/detector-ids.js";
@@ -284,7 +284,7 @@ export class LiveContextHealthSource implements HealthObservationSource {
   constructor(private readonly deps: {
     usageSamples: UsageSamples;
     rigRepo: RigRepository;
-    sessionRegistry: SessionRegistry;
+    sessionRecords: SessionRecords;
     contextUsageStore: ContextUsageStore;
     resolveContextPressurePolicy?: () => { warningPercent: number; criticalPercent: number };
     now?: () => Date;
@@ -303,7 +303,7 @@ export class LiveContextHealthSource implements HealthObservationSource {
       const detail = this.deps.rigRepo.getRig(rig.id);
       if (!detail) continue;
       const liveByNode = new Map(
-        this.deps.sessionRegistry.getLatestLiveSessions(rig.id).map((session) => [session.nodeId, session]),
+        this.deps.sessionRecords.latestLiveSessionsOfRig(rig.id).map((session) => [session.nodeId, session]),
       );
       const liveNodes = detail.nodes.filter((node) => liveByNode.has(node.id));
       const usageByNode = this.deps.contextUsageStore.getForNodes(liveNodes.map((node) => ({
@@ -316,7 +316,7 @@ export class LiveContextHealthSource implements HealthObservationSource {
         if (!usage) continue;
         const currentEvidence = adaptContextUsageEvidence(node.id, usage, 0);
         const liveSession = liveByNode.get(node.id)!;
-        const tenureStartedAt = this.deps.sessionRegistry.currentOccupantTenure(node.id)?.bootAt ?? startedAt;
+        const tenureStartedAt = this.deps.sessionRecords.currentTenureOf(node.id)?.bootAt ?? startedAt;
         const evidence = usage.availability === "known"
           && usage.usedPercentage !== null
           && usage.sampledAt !== null

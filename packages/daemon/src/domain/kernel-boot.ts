@@ -25,7 +25,7 @@ import { parse as parseToml } from "smol-toml";
 import type { RigRepository } from "./rig-repository.js";
 import type { BootstrapOrchestrator } from "./bootstrap-orchestrator.js";
 import type { EventBus } from "./event-bus.js";
-import type { SessionRegistry } from "./session-registry.js";
+import type { SessionRecords } from "./session-records.js";
 import { KernelBootTracker } from "./kernel-boot-tracker.js";
 import { RigSpecCodec } from "./rigspec-codec.js";
 import { qualifyLogicalId } from "./logical-id.js";
@@ -45,7 +45,7 @@ export interface KernelBootDeps {
   /** The host, for the Codex home the readiness probe reads when CODEX_HOME is unset. */
   host: Pick<HostEnvironment, "homeDir">;
   rigRepo: RigRepository;
-  sessionRegistry: SessionRegistry;
+  sessionRecords: SessionRecords;
   eventBus: EventBus;
   bootstrapOrchestrator: BootstrapOrchestrator;
   /** Absolute path to the daemon's specs dir (passed in so tests can
@@ -81,7 +81,7 @@ export async function bootKernelIfNeeded(deps: KernelBootDeps): Promise<KernelBo
   const log = deps.log ?? defaultLog;
   const tracker = new KernelBootTracker({
     eventBus: deps.eventBus,
-    sessionRegistry: deps.sessionRegistry,
+    sessionRecords: deps.sessionRecords,
     rigRepo: deps.rigRepo,
     degradedTimeoutMs: deps.degradedTimeoutMs,
   });

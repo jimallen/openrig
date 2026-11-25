@@ -20,7 +20,7 @@
 // stuck (auth / spec / tmux / etc.).
 
 import type { EventBus } from "./event-bus.js";
-import type { SessionRegistry } from "./session-registry.js";
+import type { SessionRecords } from "./session-records.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { BootstrapResult } from "./bootstrap-orchestrator.js";
 import type { Session } from "./types.js";
@@ -66,7 +66,7 @@ export interface KernelBootStatus {
 
 export interface KernelBootTrackerDeps {
   eventBus: EventBus;
-  sessionRegistry: SessionRegistry;
+  sessionRecords: SessionRecords;
   rigRepo: RigRepository;
   /** Milliseconds the tracker waits in `booting` before emitting
    *  `kernel.agent.degraded` and transitioning to the `degraded` state.
@@ -257,7 +257,7 @@ export class KernelBootTracker {
    *  newest row is the seat's current startup status. */
   private latestSessionByNode(rigId: RigId): Map<string, Session> {
     const latestByNode = new Map<string, Session>();
-    for (const s of this.deps.sessionRegistry.getSessionsForRig(rigId)) {
+    for (const s of this.deps.sessionRecords.sessionsOfRig(rigId)) {
       const prior = latestByNode.get(s.nodeId);
       if (!prior || s.createdAt > prior.createdAt || (s.createdAt === prior.createdAt && s.id > prior.id)) {
         latestByNode.set(s.nodeId, s);

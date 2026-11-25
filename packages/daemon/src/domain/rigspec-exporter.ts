@@ -1,5 +1,6 @@
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
+import type { SessionRecords } from "./session-records.js";
 import type { PodRepository } from "./pod-repository.js";
 import type {
   LegacyRigSpec, LegacyRigSpecNode, LegacyRigSpecEdge,
@@ -12,6 +13,7 @@ import type { NodeId } from "./node-id.js";
 interface RigSpecExporterDeps {
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
+  sessionRecords: SessionRecords;
   podRepo?: PodRepository;
 }
 
@@ -19,6 +21,7 @@ export class RigSpecExporter {
   readonly db: import("better-sqlite3").Database;
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
+  private sessionRecords: SessionRecords;
   private podRepo: PodRepository | null;
 
   constructor(deps: RigSpecExporterDeps) {
@@ -31,6 +34,7 @@ export class RigSpecExporter {
     this.db = deps.rigRepo.db;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
+    this.sessionRecords = deps.sessionRecords;
     this.podRepo = deps.podRepo ?? null;
   }
 
@@ -63,7 +67,7 @@ export class RigSpecExporter {
 
   private exportLegacy(rigId: RigId, rig: import("./types.js").RigWithRelations): LegacyRigSpec {
     // Get all sessions for restorePolicy lookup
-    const sessions = this.sessionRegistry.getSessionsForRig(rigId);
+    const sessions = this.sessionRecords.sessionsOfRig(rigId);
 
     // Build a map: nodeId (DB PK) -> logical_id
     const idToLogical = new Map(rig.nodes.map((n) => [n.id, n.logicalId]));
@@ -125,7 +129,7 @@ export class RigSpecExporter {
 
   private exportPodAware(rigId: RigId, rig: import("./types.js").RigWithRelations): RigSpec {
     const pods = this.podRepo!.getPodsForRig(rigId);
-    const sessions = this.sessionRegistry.getSessionsForRig(rigId);
+    const sessions = this.sessionRecords.sessionsOfRig(rigId);
 
     // Build maps for lookups
     // logicalId is "podSpecId.memberLocalId" — extract both parts

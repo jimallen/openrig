@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import type { SessionRegistry } from "./session-registry.js";
+import type { SessionRecords } from "./session-records.js";
 import type { EventBus } from "./event-bus.js";
 import type { RigId } from "./rig-id.js";
 import { type SessionLifecycle } from "./seat-terminal.js";
@@ -19,6 +20,7 @@ export interface ReconcileResult {
 interface ReconcilerDeps {
   db: Database.Database;
   sessionRegistry: SessionRegistry;
+  sessionRecords: SessionRecords;
   eventBus: EventBus;
   tmuxAdapter: SeatTerminal;
 }
@@ -30,6 +32,7 @@ interface ReconcilerDeps {
 export class Reconciler {
   private db: Database.Database;
   private sessionRegistry: SessionRegistry;
+  private sessionRecords: SessionRecords;
   private eventBus: EventBus;
   private tmuxAdapter: SeatTerminal;
 
@@ -43,12 +46,13 @@ export class Reconciler {
 
     this.db = deps.db;
     this.sessionRegistry = deps.sessionRegistry;
+    this.sessionRecords = deps.sessionRecords;
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
   }
 
   async reconcile(rigId: RigId): Promise<ReconcileResult> {
-    const sessions = this.sessionRegistry.getSessionsForRig(rigId);
+    const sessions = this.sessionRecords.sessionsOfRig(rigId);
 
     let checked = 0;
     let detached = 0;

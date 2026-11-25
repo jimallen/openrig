@@ -6,7 +6,7 @@ import { captureSkippingUnreadable } from "./snapshot-capture.js";
 import type Database from "better-sqlite3";
 import type { SnapshotCapture } from "./snapshot-capture.js";
 import type { SnapshotRepository } from "./snapshot-repository.js";
-import type { SessionRegistry } from "./session-registry.js";
+import type { SessionRecords } from "./session-records.js";
 import type { ResumeMetadataRefresher } from "./resume-metadata-refresher.js";
 import type { ProcessCensus } from "./process-census.js";
 import { RigId } from "./rig-id.js";
@@ -18,7 +18,7 @@ export interface PeriodicSnapshotSchedulerDeps {
   snapshotRepo: SnapshotRepository;
   // OPR.0.4.3.20 FR-4 — refresh the live per-seat resume ledger before each
   // periodic snapshot serializes it (optional: absent → no refresh, as before).
-  sessionRegistry?: SessionRegistry;
+  sessionRecords?: SessionRecords;
   resumeMetadataRefresher?: ResumeMetadataRefresher;
   /** OPR.0.5.3.10 mini-req 2 — ONE process census per tick for ALL rigs and
    *  seats (absent → the refresher's own lister, the pre-slice behavior). */
@@ -94,12 +94,12 @@ export class PeriodicSnapshotScheduler {
           // OPR.0.4.3.20 FR-4 — refresh live tokens before serialize, in its OWN
           // try/catch so a refresh throw NEVER skips the snapshot (guard caveat:
           // do not wrap refresh + capture in a single try/catch).
-          if (this.deps.resumeMetadataRefresher && this.deps.sessionRegistry) {
+          if (this.deps.resumeMetadataRefresher && this.deps.sessionRecords) {
             try {
               // fillNullOnly: a routine snapshot refresh fills null tokens but NEVER
               // clears a present one (rev1-r2 fix — keep stale-present for FR-6).
               await this.deps.resumeMetadataRefresher.refresh(
-                this.deps.sessionRegistry.getLatestLiveSessions(rigId),
+                this.deps.sessionRecords.latestLiveSessionsOfRig(rigId),
                 { fillNullOnly: true, ...(tickListProcesses ? { listProcesses: tickListProcesses } : {}) },
               );
             } catch { /* best-effort — the snapshot still writes below */ }

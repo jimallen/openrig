@@ -7,6 +7,7 @@ import {
 } from "./active-occupant.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
+import type { SessionRecords } from "./session-records.js";
 import type { EventBus } from "./event-bus.js";
 import type { SnapshotRepository } from "./snapshot-repository.js";
 import type { PersistedEvent } from "./types.js";
@@ -37,6 +38,7 @@ interface SnapshotCaptureDeps {
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
+  sessionRecords: SessionRecords;
   eventBus: EventBus;
   snapshotRepo: SnapshotRepository;
   checkpointStore: CheckpointStore;
@@ -46,6 +48,7 @@ export class SnapshotCapture {
   readonly db: Database.Database;
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
+  private sessionRecords: SessionRecords;
   private eventBus: EventBus;
   private snapshotRepo: SnapshotRepository;
   private checkpointStore: CheckpointStore;
@@ -71,6 +74,7 @@ export class SnapshotCapture {
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
+    this.sessionRecords = deps.sessionRecords;
     this.eventBus = deps.eventBus;
     this.snapshotRepo = deps.snapshotRepo;
     this.checkpointStore = deps.checkpointStore;
@@ -107,7 +111,7 @@ export class SnapshotCapture {
     }
 
     // 2. Get sessions with resume metadata
-    const sessions = this.sessionRegistry.getSessionsForRig(rigId);
+    const sessions = this.sessionRecords.sessionsOfRig(rigId);
 
     // 2b. OPR.0.5.7.1 D1 — capture the ACTIVE-OCCUPANT relation explicitly,
     // through the ONE shared derivation (active-occupant.ts) that the live
