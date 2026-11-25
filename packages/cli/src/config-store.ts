@@ -1,4 +1,5 @@
 import { OPENRIG_CONFIG_POLICY, readOwnFile } from "@openrig/daemon/credential-file";
+import { SETTINGS_ENV_MAP, SETTINGS_KEY_TO_PATH, SETTINGS_VALID_KEYS, type SettingsValidKey } from "@openrig/daemon/settings-keys";
 import { mkdirSync, unlinkSync, existsSync } from "node:fs";
 import { writeTextAtomically } from "./atomic-text-write.js";
 import { join, dirname, resolve, isAbsolute, sep } from "node:path";
@@ -88,6 +89,8 @@ export interface RiggedConfig {
       maxPins: number;
       defaultLines: number;
     };
+    /** The legacy web client's live-terminal cap; "" = unset (the client's own default applies). Daemon-owned. */
+    terminal: { maxLiveTerminals: string };
   };
   recovery: {
     autoDriveProviderPrompts: boolean;
@@ -212,6 +215,8 @@ export interface RiggedConfig {
     transitionsDays: number;
     watchdogDays: number;
     watchdogKeepPerJob: number;
+    /** Days of usage samples kept; the daemon's default is 14. */
+    usageSamplesDays: number;
     batchSize: number;
   };
   // S04 (OPR.0.5.5.4) — pickup-receipt stall threshold (twin of the daemon settings-store).
@@ -297,6 +302,7 @@ const DEFAULTS = {
       maxPins: 4,
       defaultLines: 50,
     },
+    terminal: { maxLiveTerminals: "" },
   },
   recovery: {
     autoDriveProviderPrompts: false,
@@ -392,6 +398,7 @@ const DEFAULTS = {
     transitionsDays: 30,
     watchdogDays: 14,
     watchdogKeepPerJob: 50,
+    usageSamplesDays: 14,
     batchSize: 500,
   },
   // S04 — pickup-receipt stall threshold default (twin of daemon getDefaultValue).
@@ -411,343 +418,14 @@ const DEFAULTS = {
   },
 } as const;
 
-export const VALID_KEYS = [
-  "daemon.port",
-  "daemon.host",
-  // OPR.0.4.6.MH1 FR-1 — the persisted host-selection pointer (the
-  // kubectl current-context shape). ONE static key, lockstep with the
-  // daemon settings-store twin (parity test pins both). Registry-
-  // membership validation of the VALUE happens at the `rig host select`
-  // verb layer (the store stays value-agnostic); the daemon config
-  // write is the one write path — the CLI verb is a thin client.
-  // Default "local" (unset ≡ the local host — the FR-2 zero-regression
-  // posture by construction).
-  "host.selected",
-  // OPR.0.4.6.MH1 FR-4 — the own-host display name (arch Ruling 1: home =
-  // the settings twins, never hosts.yaml). One stored name, every surface
-  // reads it (dashboard/explorer/ls/whoami). Write path = the daemon
-  // config write via `rig host rename` (thin client, same as select).
-  "host.name",
-  // OPR.0.4.6.WF5 FR-2 — the host-level maturity-dial default (lockstep
-  // with the daemon settings twin). "orchestrator" | "human_only";
-  // unset ≡ orchestrator-first.
-  "workflow.exception_routing",
-  "db.path",
-  "transcripts.enabled",
-  "transcripts.path",
-  // V1 pre-release CLI/daemon Item 1 — SC-29 EXCEPTION #4 allowlist
-  // sub-piece: transcript rotation tunables (line count + poll interval).
-  "transcripts.lines",
-  "transcripts.poll_interval_seconds",
-  "workspace.root",
-  "workspace.slices_root",
-  "workspace.steering_path",
-  "workspace.specs_root",
-  "workspace.projects_root",
-  "workspace.catalog_path",
-  // OPR.0.5.3.6 D1 — the topology tree root; lockstep with the daemon
-  // settings-store twin. Derived default $OPENRIG_HOME/topology; the legacy
-  // shared-docs/rigs location stays readable via the daemon's
-  // resolveLegacyTopologyRigsRoot fallback (advisory-emitting).
-  "topology.root",
-  // OPR.0.5.9.5 Wave B — canonical context library; old key is refused.
-  "context.root",
-  "context.system_world",
-  "skills.root",
-  "onboarding.default_pack.enabled",
-  "launch.non_interruptive",
-  "health.context_pressure.warning_percent",
-  "health.context_pressure.critical_percent",
-  "files.allowlist",
-  "progress.scan_roots",
-  "ui.preview.refresh_interval_seconds",
-  "ui.preview.max_pins",
-  "ui.preview.default_lines",
-  "ui.timezone",
-  "ui.enabled",
-  "recovery.auto_drive_provider_prompts",
-  "recovery.provider_auth_env_allowlist",
-  "recovery.post_restart_prompt",
-  "transport.native_claude",
-  "transport.message_pump",
-  // V1 Phase 4 SC-29 exception — allowlist-only additions.
-  "agents.advisor_session",
-  "agents.operator_session",
-  // Explicit operator override (OPENRIG_* only; no legacy alias).
-  "workspace.operator_seat_name",
-  // V1 Phase 5 P5-3 SC-29 exception — allowlist-only additions.
-  "feed.subscriptions.action_required",
-  "feed.subscriptions.approvals",
-  "feed.subscriptions.shipped",
-  "feed.subscriptions.progress",
-  "feed.subscriptions.audit_log",
-  // plugin-primitive Phase 3a slice 3.5 — Codex feature flag.
-  "runtime.codex.hooks_enabled",
-  "runtime.readiness_timeout_seconds",
-  // Slice 27 — Claude auto-compaction policy. SC-29 EXCEPTION #10:
-  // 7 ConfigStore keys (lockstep with daemon SETTINGS_VALID_KEYS).
-  "policies.claude_compaction.enabled",
-  "policies.claude_compaction.threshold_percent",
-  "policies.claude_compaction.pre_compact_instruction",
-  "policies.claude_compaction.compact_instruction",
-  "policies.claude_compaction.message_inline",
-  "policies.claude_compaction.message_file_path",
-  "policies.claude_compaction.post_restore_audit_instruction",
-  "policies.idle_gate_qitem.scan_interval_seconds",
-  "policies.idle_gate_qitem.active_wake_interval_seconds",
-  // B6 founder ruling — idle-gate auto-registration is NOT default-on; twin of
-  // the daemon settings-store keys (see there for semantics).
-  "policies.idle_gate_qitem.auto_register",
-  "policies.idle_gate_qitem.opt_in_sessions",
-  "snapshots.periodic.enabled",
-  "snapshots.periodic.interval_seconds",
-  "snapshots.periodic.retention_keep",
-  // OPR.0.4.6.02 S1 — inner-tmux status-bar launch default. ONE static
-  // boolean (default off), lockstep with the daemon settings-store twin
-  // (the parity test pins both). Flip is future-launches-only (BR-1).
-  "terminal.status_bar",
-  // Slice 15 — compact command-output defaults; lockstep with the daemon twin.
-  "output.compact",
-  "output.whoami_peers",
-  // Slice 01 — Codex and Claude usage windows in the provider view; lockstep with the daemon twin.
-  "provider.usage_windows",
-  "usage.pi_cost_facts",
-  "usage.pi_openrouter_charge",
-  // pda L0 (review D2) — pda cost facts; lockstep with the daemon twin. Help text and TUI label are L2c's.
-  "usage.pda_cost_facts",
-  // OPR.0.4.6.FS-1 W2 — queue-retention maintenance knobs; CLI-settable twin,
-  // lockstep with the daemon settings-store SETTINGS_VALID_KEYS.
-  // OF-208 — erase a seat's SHUT DOWN simulator above this many GB; default 20, 0 off. Lockstep with the daemon twin.
-  "simulators.size_cap_gb",
-  // OF-222 — comma-separated absolute directories whose entries claim simulators (a test guard's lock/queue dirs); a claimed device is never erased.
-  "simulators.claim_dirs",
-  "retention.enabled",
-  "retention.transitions_days",
-  "retention.watchdog_days",
-  "retention.watchdog_keep_per_job",
-  "retention.batch_size",
-  // S04 — pickup-receipt stall threshold; lockstep with the daemon settings-store twin.
-  "queue.pickup_stall_threshold_minutes",
-  // S02 — standing-stuck-sweep cadence + unclaimed-obligation age; same lockstep.
-  "queue.stuck_sweep_interval_seconds",
-  "queue.stuck_sweep_unclaimed_age_minutes",
-  // workspaces-ja6y — the idle-seat alert: minutes (0 = off) and the logical-id prefixes of the seats to watch; lockstep with the daemon store.
-  "idle_alert.minutes",
-  "idle_alert.seats",
-  // S01 — wake-or-escalate ladder: retry cadence + cap, F1 window, F2 swap grace.
-  "queue.wake_retry_interval_seconds",
-  "queue.wake_retry_cap",
-  "queue.wake_unconfirmed_window_minutes",
-  "queue.wake_swap_grace_seconds",
-  // #811 — whether the operator rung posts agent-to-agent escalations to a person.
-  // Under explicit-only, an ask that needs a person must be addressed to the person;
-  // without a human registry, explicit-only posts everything, as always does.
-  "queue.wake_human_rung",
-  // RSI B1 (rsi-design-9k-rev2 §3.4, §8 L4) — the improvement steward's session. At each boot
-  // the daemon arms (or retargets) the health-finding wake and the daily report when this names a
-  // canonical '<member>@<rig>' session; unset (the default "") or invalid DISARMS both (terminal).
-  // Twin of the other side.
-  "rsi.steward_session",
-  // OF-279 — the operator's Pi login folder (unset links nothing). Twin of the daemon key.
-  "pi.operator_login_dir",
-] as const;
-
-export type ValidKey = typeof VALID_KEYS[number];
-
-export const ENV_MAP: Record<ValidKey, { primary: string; legacy?: string }> = {
-  // Only the original runtime keys keep RIGGED_* aliases for upgrade
-  // compatibility. New typed keys use OPENRIG_* only.
-  "daemon.port": { primary: "OPENRIG_PORT", legacy: "RIGGED_PORT" },
-  // OPR.0.4.6.MH1 FR-1/FR-4 — new keys, OPENRIG_* only (no RIGGED_* legacy).
-  "host.selected": { primary: "OPENRIG_HOST_SELECTED" },
-  "host.name": { primary: "OPENRIG_HOST_NAME" },
-  // OPR.0.4.6.WF5 FR-2 — new key, OPENRIG_* only.
-  "workflow.exception_routing": { primary: "OPENRIG_WORKFLOW_EXCEPTION_ROUTING" },
-  "daemon.host": { primary: "OPENRIG_HOST", legacy: "RIGGED_HOST" },
-  "db.path": { primary: "OPENRIG_DB", legacy: "RIGGED_DB" },
-  "transcripts.enabled": { primary: "OPENRIG_TRANSCRIPTS_ENABLED", legacy: "RIGGED_TRANSCRIPTS_ENABLED" },
-  "transcripts.path": { primary: "OPENRIG_TRANSCRIPTS_PATH", legacy: "RIGGED_TRANSCRIPTS_PATH" },
-  "transcripts.lines": { primary: "OPENRIG_TRANSCRIPTS_LINES" },
-  "transcripts.poll_interval_seconds": { primary: "OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS" },
-  "workspace.root": { primary: "OPENRIG_WORKSPACE_ROOT" },
-  "workspace.slices_root": { primary: "OPENRIG_WORKSPACE_SLICES_ROOT" },
-  "workspace.steering_path": { primary: "OPENRIG_WORKSPACE_STEERING_PATH" },
-  "workspace.specs_root": { primary: "OPENRIG_WORKSPACE_SPECS_ROOT" },
-  "workspace.projects_root": { primary: "OPENRIG_WORKSPACE_PROJECTS_ROOT" },
-  "workspace.catalog_path": { primary: "OPENRIG_WORKSPACE_CATALOG_PATH" },
-  "topology.root": { primary: "OPENRIG_TOPOLOGY_ROOT" },
-  "context.root": { primary: "OPENRIG_CONTEXT_ROOT" },
-  "context.system_world": { primary: "OPENRIG_CONTEXT_SYSTEM_WORLD" },
-  "skills.root": { primary: "OPENRIG_SKILLS_ROOT" },
-  "onboarding.default_pack.enabled": { primary: "OPENRIG_ONBOARDING_DEFAULT_PACK_ENABLED" },
-  "launch.non_interruptive": { primary: "OPENRIG_LAUNCH_NON_INTERRUPTIVE" },
-  "health.context_pressure.warning_percent": { primary: "OPENRIG_HEALTH_CONTEXT_PRESSURE_WARNING_PERCENT" },
-  "health.context_pressure.critical_percent": { primary: "OPENRIG_HEALTH_CONTEXT_PRESSURE_CRITICAL_PERCENT" },
-  // UEP env-var graduation: existing OPENRIG_FILES_ALLOWLIST /
-  // OPENRIG_PROGRESS_SCAN_ROOTS become the env override for the new
-  // typed keys (no breaking change).
-  "files.allowlist": { primary: "OPENRIG_FILES_ALLOWLIST" },
-  "progress.scan_roots": { primary: "OPENRIG_PROGRESS_SCAN_ROOTS" },
-  "ui.preview.refresh_interval_seconds": { primary: "OPENRIG_UI_PREVIEW_REFRESH_INTERVAL_SECONDS" },
-  "ui.preview.max_pins": { primary: "OPENRIG_UI_PREVIEW_MAX_PINS" },
-  "ui.timezone": { primary: "OPENRIG_UI_TIMEZONE" },
-  "ui.enabled": { primary: "OPENRIG_UI_ENABLED" },
-  "ui.preview.default_lines": { primary: "OPENRIG_UI_PREVIEW_DEFAULT_LINES" },
-  "recovery.auto_drive_provider_prompts": { primary: "OPENRIG_RECOVERY_AUTO_DRIVE_PROVIDER_PROMPTS" },
-  "recovery.provider_auth_env_allowlist": { primary: "OPENRIG_RECOVERY_PROVIDER_AUTH_ENV_ALLOWLIST" },
-  "recovery.post_restart_prompt": { primary: "OPENRIG_RECOVERY_POST_RESTART_PROMPT" },
-  "transport.native_claude": { primary: "OPENRIG_TRANSPORT_NATIVE_CLAUDE" },
-  "transport.message_pump": { primary: "OPENRIG_TRANSPORT_MESSAGE_PUMP" },
-  "agents.advisor_session": { primary: "OPENRIG_AGENTS_ADVISOR_SESSION" },
-  "agents.operator_session": { primary: "OPENRIG_AGENTS_OPERATOR_SESSION" },
-  "workspace.operator_seat_name": { primary: "OPENRIG_WORKSPACE_OPERATOR_SEAT_NAME" },
-  "feed.subscriptions.action_required": { primary: "OPENRIG_FEED_SUBSCRIPTIONS_ACTION_REQUIRED" },
-  "feed.subscriptions.approvals": { primary: "OPENRIG_FEED_SUBSCRIPTIONS_APPROVALS" },
-  "feed.subscriptions.shipped": { primary: "OPENRIG_FEED_SUBSCRIPTIONS_SHIPPED" },
-  "feed.subscriptions.progress": { primary: "OPENRIG_FEED_SUBSCRIPTIONS_PROGRESS" },
-  "feed.subscriptions.audit_log": { primary: "OPENRIG_FEED_SUBSCRIPTIONS_AUDIT_LOG" },
-  // Net-new key post-rename: OPENRIG_X primary only per the 5-key
-  // boundary doctrine (no RIGGED_X legacy on net-new keys).
-  "runtime.codex.hooks_enabled": { primary: "OPENRIG_RUNTIME_CODEX_HOOKS_ENABLED" },
-  "runtime.readiness_timeout_seconds": { primary: "OPENRIG_RUNTIME_READINESS_TIMEOUT_SECONDS" },
-  // Slice 27 — Claude auto-compaction policy. OPENRIG_X primary only
-  // (net-new keys, no legacy).
-  "policies.claude_compaction.enabled": { primary: "OPENRIG_POLICIES_CLAUDE_COMPACTION_ENABLED" },
-  "policies.claude_compaction.threshold_percent": { primary: "OPENRIG_POLICIES_CLAUDE_COMPACTION_THRESHOLD_PERCENT" },
-  "policies.claude_compaction.pre_compact_instruction": { primary: "OPENRIG_POLICIES_CLAUDE_COMPACTION_PRE_COMPACT_INSTRUCTION" },
-  "policies.claude_compaction.compact_instruction": { primary: "OPENRIG_POLICIES_CLAUDE_COMPACTION_COMPACT_INSTRUCTION" },
-  "policies.claude_compaction.message_inline": { primary: "OPENRIG_POLICIES_CLAUDE_COMPACTION_MESSAGE_INLINE" },
-  "policies.claude_compaction.message_file_path": { primary: "OPENRIG_POLICIES_CLAUDE_COMPACTION_MESSAGE_FILE_PATH" },
-  "policies.claude_compaction.post_restore_audit_instruction": { primary: "OPENRIG_POLICIES_CLAUDE_COMPACTION_POST_RESTORE_AUDIT_INSTRUCTION" },
-  "policies.idle_gate_qitem.scan_interval_seconds": { primary: "OPENRIG_POLICIES_IDLE_GATE_QITEM_SCAN_INTERVAL_SECONDS" },
-  "policies.idle_gate_qitem.active_wake_interval_seconds": { primary: "OPENRIG_POLICIES_IDLE_GATE_QITEM_ACTIVE_WAKE_INTERVAL_SECONDS" },
-  "policies.idle_gate_qitem.auto_register": { primary: "OPENRIG_POLICIES_IDLE_GATE_QITEM_AUTO_REGISTER" },
-  "policies.idle_gate_qitem.opt_in_sessions": { primary: "OPENRIG_POLICIES_IDLE_GATE_QITEM_OPT_IN_SESSIONS" },
-  "snapshots.periodic.enabled": { primary: "OPENRIG_SNAPSHOTS_PERIODIC_ENABLED" },
-  "snapshots.periodic.interval_seconds": { primary: "OPENRIG_SNAPSHOTS_PERIODIC_INTERVAL_SECONDS" },
-  "snapshots.periodic.retention_keep": { primary: "OPENRIG_SNAPSHOTS_PERIODIC_RETENTION_KEEP" },
-  // OPR.0.4.6.02 S1 — net-new key; OPENRIG_* primary only (no RIGGED_* legacy).
-  "terminal.status_bar": { primary: "OPENRIG_TERMINAL_STATUS_BAR" },
-  "output.compact": { primary: "OPENRIG_OUTPUT_COMPACT" },
-  "output.whoami_peers": { primary: "OPENRIG_OUTPUT_WHOAMI_PEERS" },
-  "provider.usage_windows": { primary: "OPENRIG_PROVIDER_USAGE_WINDOWS" },
-  "usage.pi_cost_facts": { primary: "OPENRIG_USAGE_PI_COST_FACTS" },
-  "usage.pi_openrouter_charge": { primary: "OPENRIG_USAGE_PI_OPENROUTER_CHARGE" },
-  "usage.pda_cost_facts": { primary: "OPENRIG_USAGE_PDA_COST_FACTS" },
-  // OPR.0.4.6.FS-1 W2 — retention knobs; net-new keys, OPENRIG_* primary only.
-  "retention.enabled": { primary: "OPENRIG_RETENTION_ENABLED" },
-  "retention.transitions_days": { primary: "OPENRIG_RETENTION_TRANSITIONS_DAYS" },
-  "retention.watchdog_days": { primary: "OPENRIG_RETENTION_WATCHDOG_DAYS" },
-  "simulators.size_cap_gb": { primary: "OPENRIG_SIMULATORS_SIZE_CAP_GB" },
-  "simulators.claim_dirs": { primary: "OPENRIG_SIMULATORS_CLAIM_DIRS" },
-  "retention.watchdog_keep_per_job": { primary: "OPENRIG_RETENTION_WATCHDOG_KEEP_PER_JOB" },
-  "retention.batch_size": { primary: "OPENRIG_RETENTION_BATCH_SIZE" },
-  "queue.pickup_stall_threshold_minutes": { primary: "OPENRIG_QUEUE_PICKUP_STALL_THRESHOLD_MINUTES" },
-  "queue.stuck_sweep_interval_seconds": { primary: "OPENRIG_QUEUE_STUCK_SWEEP_INTERVAL_SECONDS" },
-  "queue.stuck_sweep_unclaimed_age_minutes": { primary: "OPENRIG_QUEUE_STUCK_SWEEP_UNCLAIMED_AGE_MINUTES" },
-  "idle_alert.minutes": { primary: "OPENRIG_IDLE_ALERT_MINUTES" },
-  "idle_alert.seats": { primary: "OPENRIG_IDLE_ALERT_SEATS" },
-  "queue.wake_retry_interval_seconds": { primary: "OPENRIG_QUEUE_WAKE_RETRY_INTERVAL_SECONDS" },
-  "queue.wake_retry_cap": { primary: "OPENRIG_QUEUE_WAKE_RETRY_CAP" },
-  "queue.wake_unconfirmed_window_minutes": { primary: "OPENRIG_QUEUE_WAKE_UNCONFIRMED_WINDOW_MINUTES" },
-  "queue.wake_swap_grace_seconds": { primary: "OPENRIG_QUEUE_WAKE_SWAP_GRACE_SECONDS" },
-  "queue.wake_human_rung": { primary: "OPENRIG_QUEUE_WAKE_HUMAN_RUNG" },
-  "rsi.steward_session": { primary: "OPENRIG_RSI_STEWARD_SESSION" },
-  "pi.operator_login_dir": { primary: "OPENRIG_PI_OPERATOR_LOGIN_DIR" },
-};
-
-// Maps dotted-string config keys to the camelCase RiggedConfig path.
-// Workspace per-subdir keys are stored on disk as `workspace.slices_root`
-// (snake) and exposed in RiggedConfig as `workspace.slicesRoot` (camel)
-// to match TS conventions.
-const KEY_TO_PATH: Record<ValidKey, string[]> = {
-  "daemon.port": ["daemon", "port"],
-  "host.selected": ["host", "selected"],
-  "host.name": ["host", "name"],
-  "workflow.exception_routing": ["workflow", "exceptionRouting"],
-  "daemon.host": ["daemon", "host"],
-  "db.path": ["db", "path"],
-  "transcripts.enabled": ["transcripts", "enabled"],
-  "transcripts.path": ["transcripts", "path"],
-  "transcripts.lines": ["transcripts", "lines"],
-  "transcripts.poll_interval_seconds": ["transcripts", "pollIntervalSeconds"],
-  "workspace.root": ["workspace", "root"],
-  "workspace.slices_root": ["workspace", "slicesRoot"],
-  "workspace.steering_path": ["workspace", "steeringPath"],
-  "workspace.specs_root": ["workspace", "specsRoot"],
-  "workspace.projects_root": ["workspace", "projectsRoot"],
-  "workspace.catalog_path": ["workspace", "catalogPath"],
-  "topology.root": ["topology", "root"],
-  "context.root": ["context", "root"],
-  "context.system_world": ["context", "systemWorld"],
-  "skills.root": ["skills", "root"],
-  "onboarding.default_pack.enabled": ["onboarding", "defaultPack", "enabled"],
-  "launch.non_interruptive": ["launch", "nonInterruptive"],
-  "health.context_pressure.warning_percent": ["health", "contextPressure", "warningPercent"],
-  "health.context_pressure.critical_percent": ["health", "contextPressure", "criticalPercent"],
-  "files.allowlist": ["files", "allowlist"],
-  "progress.scan_roots": ["progress", "scanRoots"],
-  "ui.preview.refresh_interval_seconds": ["ui", "preview", "refreshIntervalSeconds"],
-  "ui.preview.max_pins": ["ui", "preview", "maxPins"],
-  "ui.timezone": ["ui", "timezone"],
-  "ui.enabled": ["ui", "enabled"],
-  "ui.preview.default_lines": ["ui", "preview", "defaultLines"],
-  "recovery.auto_drive_provider_prompts": ["recovery", "autoDriveProviderPrompts"],
-  "recovery.provider_auth_env_allowlist": ["recovery", "providerAuthEnvAllowlist"],
-  "recovery.post_restart_prompt": ["recovery", "postRestartPrompt"],
-  "transport.native_claude": ["transport", "nativeClaude"],
-  "transport.message_pump": ["transport", "messagePump"],
-  "agents.advisor_session": ["agents", "advisorSession"],
-  "agents.operator_session": ["agents", "operatorSession"],
-  "workspace.operator_seat_name": ["workspace", "operatorSeatName"],
-  "feed.subscriptions.action_required": ["feed", "subscriptions", "actionRequired"],
-  "feed.subscriptions.approvals": ["feed", "subscriptions", "approvals"],
-  "feed.subscriptions.shipped": ["feed", "subscriptions", "shipped"],
-  "feed.subscriptions.progress": ["feed", "subscriptions", "progress"],
-  "feed.subscriptions.audit_log": ["feed", "subscriptions", "auditLog"],
-  "runtime.codex.hooks_enabled": ["runtime", "codex", "hooksEnabled"],
-  "runtime.readiness_timeout_seconds": ["runtime", "readinessTimeoutSeconds"],
-  "policies.claude_compaction.enabled": ["policies", "claudeCompaction", "enabled"],
-  "policies.claude_compaction.threshold_percent": ["policies", "claudeCompaction", "thresholdPercent"],
-  "policies.claude_compaction.pre_compact_instruction": ["policies", "claudeCompaction", "preCompactInstruction"],
-  "policies.claude_compaction.compact_instruction": ["policies", "claudeCompaction", "compactInstruction"],
-  "policies.claude_compaction.message_inline": ["policies", "claudeCompaction", "messageInline"],
-  "policies.claude_compaction.message_file_path": ["policies", "claudeCompaction", "messageFilePath"],
-  "policies.claude_compaction.post_restore_audit_instruction": ["policies", "claudeCompaction", "postRestoreAuditInstruction"],
-  "policies.idle_gate_qitem.scan_interval_seconds": ["policies", "idleGateQitem", "scanIntervalSeconds"],
-  "policies.idle_gate_qitem.active_wake_interval_seconds": ["policies", "idleGateQitem", "activeWakeIntervalSeconds"],
-  "policies.idle_gate_qitem.auto_register": ["policies", "idleGateQitem", "autoRegister"],
-  "policies.idle_gate_qitem.opt_in_sessions": ["policies", "idleGateQitem", "optInSessions"],
-  "snapshots.periodic.enabled": ["snapshots", "periodic", "enabled"],
-  "snapshots.periodic.interval_seconds": ["snapshots", "periodic", "intervalSeconds"],
-  "snapshots.periodic.retention_keep": ["snapshots", "periodic", "retentionKeep"],
-  "terminal.status_bar": ["terminal", "statusBar"],
-  "output.compact": ["output", "compact"],
-  "output.whoami_peers": ["output", "whoamiPeers"],
-  "provider.usage_windows": ["provider", "usageWindows"],
-  "usage.pi_cost_facts": ["usage", "piCostFacts"],
-  "usage.pi_openrouter_charge": ["usage", "piOpenRouterCharge"],
-  "usage.pda_cost_facts": ["usage", "pdaCostFacts"],
-  "simulators.size_cap_gb": ["simulators", "sizeCapGb"],
-  "simulators.claim_dirs": ["simulators", "claimDirs"],
-  "retention.enabled": ["retention", "enabled"],
-  "retention.transitions_days": ["retention", "transitionsDays"],
-  "retention.watchdog_days": ["retention", "watchdogDays"],
-  "retention.watchdog_keep_per_job": ["retention", "watchdogKeepPerJob"],
-  "retention.batch_size": ["retention", "batchSize"],
-  "queue.pickup_stall_threshold_minutes": ["queue", "pickupStallThresholdMinutes"],
-  "queue.stuck_sweep_interval_seconds": ["queue", "stuckSweepIntervalSeconds"],
-  "queue.stuck_sweep_unclaimed_age_minutes": ["queue", "stuckSweepUnclaimedAgeMinutes"],
-  "idle_alert.minutes": ["idleAlert", "minutes"],
-  "idle_alert.seats": ["idleAlert", "seats"],
-  "queue.wake_retry_interval_seconds": ["queue", "wakeRetryIntervalSeconds"],
-  "queue.wake_retry_cap": ["queue", "wakeRetryCap"],
-  "queue.wake_unconfirmed_window_minutes": ["queue", "wakeUnconfirmedWindowMinutes"],
-  "queue.wake_swap_grace_seconds": ["queue", "wakeSwapGraceSeconds"],
-  "queue.wake_human_rung": ["queue", "wakeHumanRung"],
-  "rsi.steward_session": ["rsi", "stewardSession"],
-  "pi.operator_login_dir": ["pi", "operatorLoginDir"],
-};
+// workspaces-egy6.5: the registry is the daemon's. The key list, each key's environment name and its file path come from the daemon's
+// `@openrig/daemon/settings-keys` surface, so a key the daemon accepts is a key `rig config` accepts and no second list can drift. What
+// stays here is what the CLI alone owns: its typed defaults, per-key validators and the resolved-config shape below. A daemon key without an
+// entry in those fails the CLI's type check (they are keyed by `ValidKey`), not a user at the terminal.
+export const VALID_KEYS = SETTINGS_VALID_KEYS;
+export type ValidKey = SettingsValidKey;
+export const ENV_MAP: Record<ValidKey, { primary: string; legacy?: string }> = SETTINGS_ENV_MAP;
+export const KEY_TO_PATH: Record<ValidKey, string[]> = SETTINGS_KEY_TO_PATH;
 
 function isValidKey(key: string): key is ValidKey {
   return (VALID_KEYS as readonly string[]).includes(key);
@@ -1068,6 +746,11 @@ const KEY_CONSTRAINTS: Partial<Record<ValidKey, (raw: string, coerced: string | 
       throw new Error(`Invalid value for retention.watchdog_days: must be an integer >= 1, got "${raw}"`);
     }
   },
+  "retention.usage_samples_days": (raw, coerced) => {
+    if (!/^-?\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 1) {
+      throw new Error(`Invalid value for retention.usage_samples_days: must be an integer >= 1, got "${raw}"`);
+    }
+  },
   "retention.watchdog_keep_per_job": (raw, coerced) => {
     if (!/^-?\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 0) {
       throw new Error(`Invalid value for retention.watchdog_keep_per_job: must be an integer >= 0, got "${raw}"`);
@@ -1251,6 +934,7 @@ export class ConfigStore {
           maxPins: v("ui.preview.max_pins") as number,
           defaultLines: v("ui.preview.default_lines") as number,
         },
+        terminal: { maxLiveTerminals: v("ui.terminal.max_live_terminals") as string },
       },
       recovery: {
         autoDriveProviderPrompts: v("recovery.auto_drive_provider_prompts") as boolean,
@@ -1335,6 +1019,7 @@ export class ConfigStore {
         transitionsDays: v("retention.transitions_days") as number,
         watchdogDays: v("retention.watchdog_days") as number,
         watchdogKeepPerJob: v("retention.watchdog_keep_per_job") as number,
+        usageSamplesDays: v("retention.usage_samples_days") as number,
         batchSize: v("retention.batch_size") as number,
       },
       queue: {

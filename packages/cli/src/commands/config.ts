@@ -84,6 +84,7 @@ Keys:
   ui.timezone            TUI IANA timezone (default this machine's timezone; reopen TUI after changing)
   ui.enabled             serve the web UI and its terminal WebSocket (default off; the operator restarts the daemon to apply)
   ui.preview.*           refresh_interval_seconds, max_pins, default_lines
+  ui.terminal.*          max_live_terminals (the legacy web client's live-terminal cap; unset uses the client's own default)
   recovery.*             auto_drive_provider_prompts, provider_auth_env_allowlist,
                          post_restart_prompt (tell a seat a restore resumed that it was restarted and its background work killed; default on)
   transport.native_claude  deliver messages to Claude seats through their inbox socket, paste where a seat is ineligible (default on; a seat launched before enabling stays on paste)
@@ -115,7 +116,7 @@ Keys:
                            empty watches none)
   simulators.*           size_cap_gb (erase a seat's SHUT DOWN iOS simulator bigger than this many GB; default 20, 0 turns the cap off),
                          claim_dirs (comma-separated absolute dirs whose entries claim simulators: a test guard's lock/queue dirs; a claimed device is never erased)
-  retention.*            enabled, transitions_days, watchdog_days,
+  retention.*            enabled, transitions_days, watchdog_days, usage_samples_days (default 14),
                          watchdog_keep_per_job, batch_size
   launch.non_interruptive  accept harness first-launch warnings at full bypass for new rigs (default off)
   terminal.status_bar    show the inner tmux status bar on launch (default off)

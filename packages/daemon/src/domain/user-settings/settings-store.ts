@@ -225,7 +225,7 @@ export const SETTINGS_VALID_KEYS = [
 
 export type SettingsValidKey = typeof SETTINGS_VALID_KEYS[number];
 
-const ENV_MAP: Record<SettingsValidKey, { primary: string; legacy?: string }> = {
+export const ENV_MAP: Record<SettingsValidKey, { primary: string; legacy?: string }> = {
   // Only the original runtime keys keep RIGGED_* aliases for upgrade
   // compatibility. New typed keys use OPENRIG_* only.
   "daemon.port": { primary: "OPENRIG_PORT", legacy: "RIGGED_PORT" },
@@ -327,7 +327,7 @@ const ENV_MAP: Record<SettingsValidKey, { primary: string; legacy?: string }> = 
   "queue.wake_swap_grace_seconds": { primary: "OPENRIG_QUEUE_WAKE_SWAP_GRACE_SECONDS" },
 };
 
-const KEY_TO_PATH: Record<SettingsValidKey, string[]> = {
+export const KEY_TO_PATH: Record<SettingsValidKey, string[]> = {
   "daemon.port": ["daemon", "port"],
   "daemon.host": ["daemon", "host"],
   "db.path": ["db", "path"],

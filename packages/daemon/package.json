@@ -29,6 +29,7 @@
     "./session-status": { "types": "./dist/session-status-surface.d.ts", "import": "./dist/session-status-surface.js" },
     "./daemon-lifecycle": { "types": "./dist/daemon-lifecycle-surface.d.ts", "import": "./dist/daemon-lifecycle-surface.js" },
     "./managed-sessions": { "types": "./dist/managed-sessions-surface.d.ts", "import": "./dist/managed-sessions-surface.js" },
+    "./settings-keys": { "types": "./dist/settings-keys-surface.d.ts", "import": "./dist/settings-keys-surface.js" },
     "./self-host-identity": { "types": "./dist/self-host-identity-surface.d.ts", "import": "./dist/self-host-identity-surface.js" },
     "./hc": { "types": "./dist/hc-surface.d.ts", "import": "./dist/hc-surface.js" },
     "./owned-temp": { "types": "./dist/owned-temp-surface.d.ts", "import": "./dist/owned-temp-surface.js" },

@@ -10,6 +10,7 @@
 //   - init-workspace creates the canonical project scaffold; idempotent
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SETTINGS_VALID_KEYS } from "@openrig/daemon/settings-keys";
 import { Command } from "commander";
 import { parse as parseYaml } from "yaml";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -113,110 +114,10 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
     restoreEnv();
   });
 
-  it("VALID_KEYS includes legacy, user-settings, ui.preview, recovery, agents, feed, and transcript-rotation keys", () => {
-    const expected = [
-      "daemon.port", "daemon.host",
-      // OPR.0.4.6.MH1 FR-1/FR-4 — host-selection pointer + own-host name.
-      "host.selected",
-      "host.name",
-      // OPR.0.4.6.WF5 FR-2 — the host-level maturity-dial default.
-      "workflow.exception_routing",
-      "db.path",
-      "transcripts.enabled", "transcripts.path",
-      // V1 pre-release CLI/daemon Item 1 — capture-pane rotation tunables.
-      "transcripts.lines", "transcripts.poll_interval_seconds",
-      "workspace.root", "workspace.slices_root", "workspace.steering_path",
-      "workspace.specs_root", "workspace.projects_root",
-      "workspace.catalog_path",
-      // OPR.0.5.3.6 D1 — the topology tree root (instance at its top).
-      "topology.root",
-      "context.root",
-      "context.system_world",
-      "skills.root",
-      "onboarding.default_pack.enabled",
-      "launch.non_interruptive",
-      "health.context_pressure.warning_percent",
-      "health.context_pressure.critical_percent",
-      "files.allowlist", "progress.scan_roots",
-      "ui.preview.refresh_interval_seconds", "ui.preview.max_pins", "ui.preview.default_lines", "ui.timezone",
-      "ui.enabled",
-      "recovery.auto_drive_provider_prompts",
-      "recovery.provider_auth_env_allowlist",
-      "recovery.post_restart_prompt",
-      // Native comms step 3: inbox-socket delivery to Claude seats (default off).
-      "transport.native_claude",
-      "transport.message_pump",
-      // V1 attempt-3 Phase 4 — Advisor/Operator placeholders.
-      "agents.advisor_session", "agents.operator_session",
-      // V0.3.1 slice 05 kernel-rig-as-default — operator seat name
-      // read by daemon mission-control + UI; default
-      // `operator-${USER}@kernel` derived in resolve().
-      "workspace.operator_seat_name",
-      // V1 attempt-3 Phase 5 P5-3 — For You feed subscription toggles.
-      "feed.subscriptions.action_required",
-      "feed.subscriptions.approvals",
-      "feed.subscriptions.shipped",
-      "feed.subscriptions.progress",
-      "feed.subscriptions.audit_log",
-      // plugin-primitive Phase 3a slice 3.5 — Codex feature flag.
-      "runtime.codex.hooks_enabled",
-      "runtime.readiness_timeout_seconds",
-      // Slice 27 — Claude auto-compaction policy. SC-29 EXCEPTION #10.
-      "policies.claude_compaction.enabled",
-      "policies.claude_compaction.threshold_percent",
-      "policies.claude_compaction.pre_compact_instruction",
-      "policies.claude_compaction.compact_instruction",
-      "policies.claude_compaction.message_inline",
-      "policies.claude_compaction.message_file_path",
-      "policies.claude_compaction.post_restore_audit_instruction",
-      // OPR.0.5.1 51-06 W2c — tunable watchdog auto-registration cadence.
-      "policies.idle_gate_qitem.scan_interval_seconds",
-      "policies.idle_gate_qitem.active_wake_interval_seconds",
-      // B6 founder ruling — auto-registration is not default-on.
-      "policies.idle_gate_qitem.auto_register",
-      "policies.idle_gate_qitem.opt_in_sessions",
-      "snapshots.periodic.enabled",
-      "snapshots.periodic.interval_seconds",
-      "snapshots.periodic.retention_keep",
-      // OPR.0.4.6.02 S1 — inner-tmux status-bar launch default (static bool).
-      "terminal.status_bar",
-      // Slice 15 (OPR.0.7.0.15) — compact command-output defaults switch.
-      "output.compact",
-      // Slice 15 P5 — the whoami peer bound under output.compact.
-      "output.whoami_peers",
-      // Slice 01 (OPR.0.7.0.1) — Codex usage windows switch.
-      "provider.usage_windows",
-      "usage.pi_cost_facts",
-      "usage.pi_openrouter_charge",
-      // pda L0 (review D2) — pda cost facts, both twins, default off.
-      "usage.pda_cost_facts",
-      "simulators.size_cap_gb", // OF-208
-      "simulators.claim_dirs", // OF-222
-      // OPR.0.4.6.FS-1 W2 — queue-retention maintenance knobs.
-      "retention.enabled",
-      "retention.transitions_days",
-      "retention.watchdog_days",
-      "retention.watchdog_keep_per_job",
-      "retention.batch_size",
-      "queue.pickup_stall_threshold_minutes",
-      // S02 — standing-stuck-sweep cadence + unclaimed-obligation age.
-      "queue.stuck_sweep_interval_seconds",
-      "queue.stuck_sweep_unclaimed_age_minutes",
-      // workspaces-ja6y — the idle-seat alert.
-      "idle_alert.minutes",
-      "idle_alert.seats",
-      // S01 — wake-or-escalate ladder knobs.
-      "queue.wake_retry_interval_seconds",
-      "queue.wake_retry_cap",
-      "queue.wake_unconfirmed_window_minutes",
-      "queue.wake_swap_grace_seconds",
-      "queue.wake_human_rung",
-      // RSI B1 — the improvement steward's session (unset arms nothing).
-      "rsi.steward_session",
-      // OF-279 — the operator's Pi login folder (unset links nothing).
-      "pi.operator_login_dir",
-    ];
-    expect([...VALID_KEYS]).toEqual(expected);
+  it("VALID_KEYS is the daemon's SETTINGS_VALID_KEYS, not a copy (workspaces-egy6.5); the daemon pins the documented set itself", () => {
+    // The list this test used to hand-write was a third copy of the registry. The daemon's own pin (user-settings-store.test.ts) names the
+    // documented key set; here the CLI must hold exactly that list, the same array.
+    expect(VALID_KEYS).toBe(SETTINGS_VALID_KEYS);
   });
 
   it("resolves context.root from the canonical default and OPENRIG_CONTEXT_ROOT", () => {
