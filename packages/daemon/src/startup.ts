@@ -814,7 +814,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // OF-183: only the host's installed daemon may change the shared ~/.codex/config.toml (see codex-config-write-policy.ts).
   const { startupCodexConfigWritePolicy } = await import("./domain/codex-config-write-policy.js");
   const codexConfigWritePolicy = startupCodexConfigWritePolicy(import.meta.dirname, OPENRIG_HOME, hostEnvironment);
-  const nodeLauncher = new NodeLauncher({ workspaceRepository,
+  const nodeLauncher = new NodeLauncher({ seatWriter, workspaceRepository,
     host: hostEnvironment,
     credentialFiles: nodeCredentialFileReader, // workspaces-o9o.151: judges a codex seat's auth.json link
     db,

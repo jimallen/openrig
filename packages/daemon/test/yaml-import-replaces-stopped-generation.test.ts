@@ -79,7 +79,7 @@ function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?:
   const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),
     catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus,
-    nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
+    nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
     startupOrchestrator,
     fsOps: {
       readFile: (p: string) => { if (p === AGENT_FILE) return 'name: impl\nversion: "1.0.0"\nresources:\n  skills: []\nprofiles:\n  default:\n    uses:\n      skills: []'; throw new Error(`Not found: ${p}`); },

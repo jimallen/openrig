@@ -126,7 +126,7 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
     service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db, sessionRegistry), eventBus, tmuxAdapter: tmux,
       listProcesses: () => Promise.resolve([{ pid: 4242, ppid: 1, pgid: 4242, tpgid: 4242, executableName: "claude", command: "claude", startedAt: "Sat Jan  1 12:00:00 2000" }]),
-      nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
+      nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
       startupOrchestrator: new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: () => Promise.resolve() }),
       runtimeAdapters: { "claude-code": adapter },
       relaunchChecks,

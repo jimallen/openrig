@@ -237,7 +237,7 @@ describe("SeatInventory: the same-connection guards (F1, the review's missing ch
     const sessionRegistry = new SessionRegistry(a);
     const eventBus = new EventBus(a, new SqliteRigEventLog(a));
     const tmux = mockTmuxAdapter();
-    const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: a, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(a, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: a, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
     const startupOrchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(a, sessionRegistry), outboxPorts: testOutboxPorts(a), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: a, sessionRegistry, eventBus, tmuxAdapter: tmux });
     const build = (inventory: ReturnType<typeof inventoryOver>) => new PodRigInstantiator({
       catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),

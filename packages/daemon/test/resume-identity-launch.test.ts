@@ -23,6 +23,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 type Launched = Awaited<ReturnType<RuntimeAdapter["launchHarness"]>>;
 const LAUNCHED: Launched = { ok: true, resumeType: "codex_id" };
@@ -357,7 +358,7 @@ describe("workspaces-sl1: node-launcher holds its launch's id the same way", () 
     if (fail === "tmux option defaults") {
       vi.spyOn(tmuxOptionDefaults, "applyToFreshSession").mockImplementation(() => Promise.reject(new Error("synthetic tmux option defaults exception")));
     }
-    const launcher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo: box.built.rigRepo, sessionRegistry: box.built.sessionRegistry,
+    const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, box.built.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo: box.built.rigRepo, sessionRegistry: box.built.sessionRegistry,
       eventBus: box.built.eventBus, tmuxAdapter: tmux, tmuxOptionDefaults });
     const rig = box.built.rigRepo.createRig("nl-rig");
     const node = box.built.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: tmpdir() });

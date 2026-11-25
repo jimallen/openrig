@@ -29,6 +29,7 @@ import { leasesOn } from "./helpers/classification-stores.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 // The monitor's dependency bag is what startup.ts hands the constructor; capture it, run the real class.
 const captured = vi.hoisted(() => ({ deps: null as null | { resolveOversightSeat(): string | null } }));
@@ -193,7 +194,7 @@ describe("classifier lease across a relaunch of the classifier seat (OF-22 lease
       listSessions: async () => [], listWindows: async () => [], listPanes: async () => [],
       hasSession: async () => false, sendText: async () => ({ ok: true as const }), sendKeys: async () => ({ ok: true as const }),
     } as unknown as TmuxAdapter;
-    launcher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: registry, eventBus, tmuxAdapter: tmux });
+    launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, registry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: registry, eventBus, tmuxAdapter: tmux });
     // The classifier seat is up and holds the lease.
     const first = await launcher.launchNode(mintRigId(rigId), mintLogicalId("dev.impl"));
     if (!first.ok) throw new Error("first launch failed");

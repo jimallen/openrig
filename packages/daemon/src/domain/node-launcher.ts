@@ -16,7 +16,8 @@ import {
 import type { TmuxOptionDefaultsApplier } from "./tmux-option-defaults.js";
 import { paneBindingFields } from "./binding-pane.js";
 import { observeSolePane, paneObservationVerdict } from "./pane-binding-observation.js";
-import { SeatIdentityStore } from "./seat-identity-store.js";
+import { identityOfVerdict, seatId } from "./seat/seat.js";
+import type { SeatWriter } from "./seat/seat-writer.js";
 import { ensureCodexSeatHome } from "./codex-seat-home.js";
 import type { CodexConfigWritePolicy } from "./codex-config-write-policy.js";
 import { ensureGitWorktreeShim, withWorktreeShimPath, type ShimFiles } from "./git-worktree-shim.js";
@@ -58,6 +59,8 @@ interface NodeLauncherDeps {
   host: Pick<HostEnvironment, "hostKind" | "homeDir">;
   /** The workspace repository the project rig's workspace folders are made through (the exclude entry) (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
   workspaceRepository?: WorkspaceRepository;
+  /** Records the identity observation of an unresolved pane inside the launch transaction (workspaces-pocg.10.5.3). It must write on `db`'s connection (refused at construction otherwise), so the write is part of the transaction. */
+  seatWriter: SeatWriter;
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
@@ -112,6 +115,7 @@ export class NodeLauncher {
   private readonly host: Pick<HostEnvironment, "hostKind" | "homeDir">;
 
   private readonly workspaceRepository: WorkspaceRepository;
+  private readonly seatWriter: SeatWriter;
 
   constructor(deps: NodeLauncherDeps) {
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
@@ -127,6 +131,10 @@ export class NodeLauncher {
     if (deps.db !== deps.eventBus.db) {
       throw new Error("NodeLauncher: eventBus must share the same db handle");
     }
+    if (!deps.seatWriter.sharesConnectionWith(deps.db)) {
+      throw new Error("NodeLauncher: seatWriter must share the same db handle");
+    }
+    this.seatWriter = deps.seatWriter;
 
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
@@ -341,12 +349,12 @@ export class NodeLauncher {
             ...paneBindingFields(this.host.hostKind(), paneObservation.ok ? paneObservation.pane : null),
           });
           if (!paneObservation.ok) {
-            new SeatIdentityStore(this.db).upsert(paneObservationVerdict({
+            this.seatWriter.recordIdentityVerdict(seatId(rigId, node.logicalId), identityOfVerdict(paneObservationVerdict({
               nodeId: node.id,
               sessionId: session.id,
               sessionName,
               observation: paneObservation,
-            }));
+            })));
           }
           return this.eventBus.persistWithinTransaction({
             type: "node.launched",
