@@ -254,8 +254,8 @@ interface ClearAttentionDeps {
   sendVerify?: SendVerifyFn;
   capture?: CaptureFn;
   db?: Database.Database;
-  /** Records the identity the pane check observes (workspaces-pocg.10.5.6). Absent beside `db`/`tmux`: the pane check is unavailable, answered as such, never skipped. */
-  seatWriter?: SeatWriter;
+  /** Records the identity the pane check observes (workspaces-pocg.10.5.6). Required: a composition root that forgets it fails to compile. */
+  seatWriter: SeatWriter;
   tmux?: PaneIdentityTmux;
   listProcesses?: NativeProcessLister;
   reconcileRestoreOutcome?: (rigId: RigId, nodeId: NodeId) => Promise<
@@ -371,7 +371,7 @@ export class SeatAttentionReconciler {
     // session to one concrete live pane. The same proof is strong enough to
     // clear any coexisting historical startup/restore attention class.
     if (identityClassActive) {
-      if (!this.deps.db || !this.deps.tmux || !this.deps.seatWriter) {
+      if (!this.deps.db || !this.deps.tmux) {
         return {
           ok: false,
           code: "not_demonstrably_responsive",
