@@ -10,6 +10,18 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### A seat's worktree records which seat made it (workspaces-o2ic U1)
+
+- New: when a seat's `git worktree add` makes a tree inside `<repo>/.rig-worktrees`, the rig-bin `git` shim writes `openrig-owner` into that tree's admin
+  directory, `<git-common-dir>/worktrees/<id>/openrig-owner`, with three lines: `session=<OPENRIG_SESSION_NAME>`, `node=<OPENRIG_NODE_ID>` and
+  `created=<UTC time>`. It is the ownership record the coming worktree recovery sweep reads (workspaces-o2ic U2); nothing reads it yet.
+- The file is invisible to `git status` in the tree, and `git worktree remove` deletes it with the tree.
+- It is written only after git exits 0, only for a caller with a seat identity (`OPENRIG_SESSION_NAME` set), only into a directory git names as
+  `.../worktrees/<id>`, never over an existing marker, and not at all when a value holds a CR or LF. A marker that cannot be written is skipped silently.
+- For that call git now runs as a child of the shim instead of replacing it; its exit status and output are unchanged. Every other git call is still `exec`'d.
+- Trees made before this release, or by a shell whose `git` is not the shim, have no marker.
+- The shim's sha256 changes, so every installed `rig-bin/git` is rewritten at the next daemon start.
+
 ### A queue row's `target_repo` must be absent, null or a non-empty string; anything else is refused (workspaces-pocg.8 F5)
 
 - Symptom: `queue create`, `handoff` and `handoff-and-complete` (and the cross-host forms) skipped the source-workspace check for any falsy `targetRepo`

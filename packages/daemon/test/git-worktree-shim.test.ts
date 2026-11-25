@@ -1252,3 +1252,226 @@ describe("git-worktree-shim", () => {
     await fs.rm(fakeOs, { recursive: true, force: true });
   });
 });
+
+// workspaces-o2ic U1: a seat's worktree records its owner when it is made, so the recovery sweep (U2) can tell a tree whose
+// owner is gone from one in use. The marker sits in the tree's admin dir, <git-common-dir>/worktrees/<id>/openrig-owner:
+// invisible to 'git status' in the tree, and removed with the tree by 'git worktree remove'. It is written only after git
+// made the tree (exit 0), only for a caller with a seat identity, and a marker that cannot be written never fails the add.
+describe("worktree add records the seat that made the tree (workspaces-o2ic U1)", () => {
+  const NOHOOKS = ["-c", "core.hooksPath=/dev/null"];
+  const realGits = () => [...new Set([realGitDir(), ...(existsSync("/usr/bin/git") ? ["/usr/bin"] : [])])];
+  const SEAT = { OPENRIG_SESSION_NAME: "build-arch@openrig", OPENRIG_NODE_ID: "node-7f3a" };
+  const STAMP = /^created=(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)$/;
+
+  async function repoAt(dir: string, gitDir: string): Promise<string> {
+    const git = path.join(gitDir, "git");
+    await fs.mkdir(dir, { recursive: true });
+    expect(spawnSync(git, ["init", "-q", dir]).status).toBe(0);
+    expect(spawnSync(git, ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"]).status).toBe(0);
+    await fs.mkdir(path.join(dir, ".git", "info"), { recursive: true }); // the git template may have no info/ (workspaces-o9o.70)
+    await fs.appendFile(path.join(dir, ".git", "info", "exclude"), ".rig-worktrees/\n");
+    return fs.realpath(dir);
+  }
+  /** The tree's admin dir, from git itself. */
+  const adminDir = (gitDir: string, tree: string) =>
+    spawnSync(path.join(gitDir, "git"), ["-C", tree, "rev-parse", "--absolute-git-dir"]).stdout.toString().replace(/\n$/, "");
+  /** Every openrig-owner file under the repo's .git, wherever it landed. */
+  async function markersUnder(repo: string): Promise<string[]> {
+    const found: string[] = [];
+    const walk = async (d: string) => {
+      for (const e of await fs.readdir(d, { withFileTypes: true })) {
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) await walk(p);
+        else if (e.name === "openrig-owner") found.push(p);
+      }
+    };
+    await walk(repo);
+    return found;
+  }
+
+  it("real git: a seat's inside add writes the marker in the tree's admin dir, with its session, node and UTC time; the tree stays clean", async () => {
+    const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
+    for (const [k, gitDir] of realGits().entries()) {
+      const repo = await repoAt(path.join(tmp, `own-${k}`), gitDir);
+      const tree = path.join(repo, ".rig-worktrees", "u1-tree");
+      const before = Date.now();
+      const r = runGit([...NOHOOKS, "worktree", "add", "-b", `u1-${k}`, tree], [shim, gitDir, "/usr/bin", "/bin"], repo, SEAT);
+      const after = Date.now();
+      expect(r.status, `${gitDir}: ${r.stderr}`).toBe(0);
+      expect(r.stderr, gitDir).not.toContain("openrig git shim");
+      const admin = adminDir(gitDir, tree);
+      expect(path.dirname(admin), gitDir).toBe(path.join(repo, ".git", "worktrees"));
+      expect(await markersUnder(repo), `${gitDir}: exactly one marker, in the admin dir`).toEqual([path.join(admin, "openrig-owner")]);
+      const lines = (await fs.readFile(path.join(admin, "openrig-owner"), "utf8")).split("\n");
+      expect(lines.length, gitDir).toBe(4);
+      expect(lines.slice(0, 2), gitDir).toEqual(["session=build-arch@openrig", "node=node-7f3a"]);
+      const stamp = STAMP.exec(lines[2]!);
+      expect(stamp, `${gitDir}: ${lines[2]}`).not.toBeNull();
+      const t = Date.parse(stamp![1]!);
+      expect(t, gitDir).toBeGreaterThanOrEqual(Math.floor(before / 1000) * 1000);
+      expect(t, gitDir).toBeLessThanOrEqual(after);
+      expect(lines[3], gitDir).toBe("");
+      const status = spawnSync(path.join(gitDir, "git"), ["-C", tree, "status", "--porcelain", "--ignored"]).stdout.toString();
+      expect(status, `${gitDir}: the marker is not in the tree`).toBe("");
+    }
+  });
+
+  it("real git: 'git worktree remove' (no --force) still removes a marked tree, and the marker goes with it", async () => {
+    const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
+    for (const [k, gitDir] of realGits().entries()) {
+      const repo = await repoAt(path.join(tmp, `rm-${k}`), gitDir);
+      const tree = path.join(repo, ".rig-worktrees", "gone");
+      const pathDirs = [shim, gitDir, "/usr/bin", "/bin"];
+      expect(runGit([...NOHOOKS, "worktree", "add", "--detach", tree], pathDirs, repo, SEAT).status).toBe(0);
+      expect((await markersUnder(repo)).length, gitDir).toBe(1);
+      const rm = runGit([...NOHOOKS, "worktree", "remove", tree], pathDirs, repo, SEAT);
+      expect(rm.status, `${gitDir}: ${rm.stderr}`).toBe(0);
+      expect(existsSync(tree), gitDir).toBe(false);
+      expect(await markersUnder(repo), gitDir).toEqual([]);
+    }
+  });
+
+  it("real git: with no seat identity (OPENRIG_SESSION_NAME empty) the tree is made and no marker is written", async () => {
+    const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
+    for (const [k, gitDir] of realGits().entries()) {
+      const repo = await repoAt(path.join(tmp, `anon-${k}`), gitDir);
+      const tree = path.join(repo, ".rig-worktrees", "anon");
+      const r = runGit([...NOHOOKS, "worktree", "add", "--detach", tree], [shim, gitDir, "/usr/bin", "/bin"], repo,
+        { OPENRIG_SESSION_NAME: "", OPENRIG_NODE_ID: "node-7f3a" });
+      expect(r.status, `${gitDir}: ${r.stderr}`).toBe(0);
+      expect(existsSync(path.join(tree, ".git")), gitDir).toBe(true);
+      expect(await markersUnder(repo), gitDir).toEqual([]);
+    }
+  });
+
+  it("real git: an identity with a newline in it writes no marker (one key per line, never a forged one) and the add succeeds", async () => {
+    const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
+    for (const [k, gitDir] of realGits().entries()) {
+      const repo = await repoAt(path.join(tmp, `nl-${k}`), gitDir);
+      for (const [i, env] of [
+        { OPENRIG_SESSION_NAME: "a@b\nnode=forged", OPENRIG_NODE_ID: "n" },
+        { OPENRIG_SESSION_NAME: "a@b", OPENRIG_NODE_ID: "n\rcreated=forged" },
+      ].entries()) {
+        const r = runGit([...NOHOOKS, "worktree", "add", "--detach", path.join(repo, ".rig-worktrees", `nl${i}`)], [shim, gitDir, "/usr/bin", "/bin"], repo, env);
+        expect(r.status, `${gitDir}: ${r.stderr}`).toBe(0);
+      }
+      expect(await markersUnder(repo), gitDir).toEqual([]);
+    }
+  });
+
+  it("real git: an add that git refuses keeps git's exit status and output, and writes no marker", async () => {
+    const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
+    for (const [k, gitDir] of realGits().entries()) {
+      const repo = await repoAt(path.join(tmp, `fail-${k}`), gitDir);
+      const tree = path.join(repo, ".rig-worktrees", "busy");
+      await fs.mkdir(tree, { recursive: true });
+      await fs.writeFile(path.join(tree, "keep"), "x"); // git refuses a path that exists and is not empty
+      const direct = spawnSync(path.join(gitDir, "git"), [...NOHOOKS, "worktree", "add", "--detach", tree], { cwd: repo });
+      expect(direct.status, gitDir).not.toBe(0);
+      const r = runGit([...NOHOOKS, "worktree", "add", "--detach", tree], [shim, gitDir, "/usr/bin", "/bin"], repo, SEAT);
+      expect(r.status, gitDir).toBe(direct.status);
+      expect(r.stderr, gitDir).toBe(direct.stderr.toString());
+      expect(await markersUnder(repo), gitDir).toEqual([]);
+    }
+  });
+
+  /** A stand-in git: 'worktree add' makes the path and exits with $ADD_EXIT; rev-parse --absolute-git-dir answers $GD. */
+  async function standInGit(): Promise<string> {
+    const dir = path.join(tmp, "standin");
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, "git"), [
+      "#!/bin/sh",
+      'if [ "$1" = rev-parse ] && [ "$2" = --show-toplevel ]; then pwd -P; exit 0; fi',
+      'if [ "$1" = rev-parse ] && [ "$2" = --absolute-git-dir ]; then printf "%s\\n" "$GD"; exit 0; fi',
+      'if [ "$1" = worktree ] && [ "$2" = add ]; then for a; do last="$a"; done; mkdir -p "$last"; echo "made $last"; exit "${ADD_EXIT:-0}"; fi',
+      "exit 0",
+      "",
+    ].join("\n"), { mode: 0o755 });
+    return dir;
+  }
+
+  it("a marker that cannot be written (admin dir not writable) never fails the add: git's exit 0, its output, nothing from the shim", async () => {
+    const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
+    const top = path.join(tmp, "ro-top");
+    await fs.mkdir(top, { recursive: true });
+    const gd = path.join(tmp, "ro-admin", "worktrees", "t");
+    await fs.mkdir(gd, { recursive: true });
+    await fs.chmod(gd, 0o500);
+    try {
+      const tree = path.join(top, ".rig-worktrees", "t");
+      const r = runGit(["worktree", "add", tree], [shim, await standInGit(), "/usr/bin", "/bin"], top, { ...SEAT, GD: gd });
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toBe(`made ${tree}\n`);
+      expect(r.stderr).toBe("");
+      expect(existsSync(path.join(gd, "openrig-owner"))).toBe(false);
+    } finally {
+      await fs.chmod(gd, 0o700);
+    }
+  });
+
+  it("git's own non-zero exit is the shim's exit, and no marker is written", async () => {
+    const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
+    const top = path.join(tmp, "x-top");
+    await fs.mkdir(top, { recursive: true });
+    const gd = path.join(tmp, "x-admin", "worktrees", "t");
+    await fs.mkdir(gd, { recursive: true });
+    const r = runGit(["worktree", "add", path.join(top, ".rig-worktrees", "t")], [shim, await standInGit(), "/usr/bin", "/bin"], top,
+      { ...SEAT, GD: gd, ADD_EXIT: "3" });
+    expect(r.status).toBe(3);
+    expect(existsSync(path.join(gd, "openrig-owner"))).toBe(false);
+  });
+
+  it("a git dir that is not '<...>/worktrees/<id>' (the main repo's .git, or a working tree) gets no marker", async () => {
+    const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
+    const top = path.join(tmp, "nw-top");
+    await fs.mkdir(top, { recursive: true });
+    for (const [i, rel] of ["repo/.git", "worktreesx/t", "worktrees"].entries()) {
+      const gd = path.join(tmp, `nw-${i}`, rel);
+      await fs.mkdir(gd, { recursive: true });
+      const r = runGit(["worktree", "add", path.join(top, ".rig-worktrees", `t${i}`)], [shim, await standInGit(), "/usr/bin", "/bin"], top, { ...SEAT, GD: gd });
+      expect(r.status, rel).toBe(0);
+      expect(existsSync(path.join(gd, "openrig-owner")), rel).toBe(false);
+    }
+  });
+
+  it("an admin dir that is a symlink gets no marker, and nothing is written where it points", async () => {
+    const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
+    const top = path.join(tmp, "ln-top");
+    await fs.mkdir(top, { recursive: true });
+    const elsewhere = path.join(tmp, "ln-elsewhere");
+    await fs.mkdir(elsewhere, { recursive: true });
+    const gd = path.join(tmp, "ln-admin", "worktrees", "t");
+    await fs.mkdir(path.dirname(gd), { recursive: true });
+    await fs.symlink(elsewhere, gd);
+    const r = runGit(["worktree", "add", path.join(top, ".rig-worktrees", "t")], [shim, await standInGit(), "/usr/bin", "/bin"], top, { ...SEAT, GD: gd });
+    expect(r.status, r.stderr).toBe(0);
+    expect(await fs.readdir(elsewhere)).toEqual([]);
+  });
+
+  it("an existing openrig-owner is never overwritten (the first writer keeps it)", async () => {
+    const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
+    const top = path.join(tmp, "ex-top");
+    await fs.mkdir(top, { recursive: true });
+    const gd = path.join(tmp, "ex-admin", "worktrees", "t");
+    await fs.mkdir(gd, { recursive: true });
+    await fs.writeFile(path.join(gd, "openrig-owner"), "session=first@rig\n");
+    const r = runGit(["worktree", "add", path.join(top, ".rig-worktrees", "t")], [shim, await standInGit(), "/usr/bin", "/bin"], top, { ...SEAT, GD: gd });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stderr).toBe("");
+    expect(await fs.readFile(path.join(gd, "openrig-owner"), "utf8")).toBe("session=first@rig\n");
+  });
+
+  it("an outside path is still refused before git runs, and leaves no marker", async () => {
+    const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
+    const top = path.join(tmp, "out-top");
+    await fs.mkdir(top, { recursive: true });
+    const gd = path.join(tmp, "out-admin", "worktrees", "t");
+    await fs.mkdir(gd, { recursive: true });
+    const outside = path.join(tmp, "out-elsewhere");
+    const r = runGit(["worktree", "add", outside], [shim, await standInGit(), "/usr/bin", "/bin"], top, { ...SEAT, GD: gd });
+    expect(r.status).toBe(128);
+    expect(r.stdout).toBe("");
+    expect(existsSync(outside)).toBe(false);
+    expect(existsSync(path.join(gd, "openrig-owner"))).toBe(false);
+  });
+});

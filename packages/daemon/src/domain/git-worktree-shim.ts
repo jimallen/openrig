@@ -16,6 +16,11 @@ import * as path from "node:path";
  * other git invocation byte-for-byte. The path computation happens inside the calling
  * shell's repo; the shim itself never guesses repos.
  *
+ * An inside `worktree add` made by a seat also records its owner (workspaces-o2ic U1): git runs as a child rather than
+ * by exec, and when it exits 0 the shim writes <git-common-dir>/worktrees/<id>/openrig-owner (session, node id, UTC
+ * time) for the recovery sweep. Git's exit status and output are the shim's; a marker that cannot be written is
+ * skipped silently and never fails the add.
+ *
  * Why a shim and not a hook: there is no git hook for `worktree add`.
  * Why daemon-owned: seats never bypass the harness env — and on the same host
  * the human's login shell PATH takes precedence over the shim (it prepends),
@@ -46,6 +51,24 @@ real_git() {
   return 127
 }
 real="\$(real_git)" || exit \$?
+# The owner marker (workspaces-o2ic U1), written after git made the tree at $1. It goes in the tree's own admin dir, which
+# git names: invisible to 'git status' in the tree, and removed with the tree by 'git worktree remove'. Written only for a
+# seat (OPENRIG_SESSION_NAME set), only when git's answer is a '<...>/worktrees/<id>' directory (never the main .git or a
+# working tree), never over an existing marker (noclobber), and never with a CR or LF in a value (one key per line). Every
+# failure returns quietly: a marker is a record for the sweep, never a reason to fail the add.
+record_owner() {
+  local gd parent
+  [ -n "\${OPENRIG_SESSION_NAME:-}" ] || return 0
+  case "$OPENRIG_SESSION_NAME\${OPENRIG_NODE_ID:-}" in *$'\\n'*|*$'\\r'*) return 0 ;; esac
+  gd="$(cd -P -- "$1" 2>/dev/null && "$real" rev-parse --absolute-git-dir 2>/dev/null && printf /)" || return 0
+  gd="\${gd%/}"; gd="\${gd%$'\\n'}"
+  parent="\${gd%/*}"
+  [ "$parent" != "$gd" ] && [ "\${parent##*/}" = worktrees ] && [ -n "\${gd##*/}" ] || return 0
+  [ -d "$gd" ] && [ ! -L "$gd" ] || return 0
+  ( umask 077; set -C
+    printf 'session=%s\\nnode=%s\\ncreated=%s\\n' "$OPENRIG_SESSION_NAME" "\${OPENRIG_NODE_ID:-}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$gd/openrig-owner"
+  ) 2>/dev/null || return 0
+}
 # Nesting guard (workspaces-o9o.96): this shim runs the first OTHER git on PATH, so a git wrapper found after it that runs
 # git again comes back here, and the two would run each other without end (a forking one made 44,000 processes on
 # 2026-11-17). Each pass counts one level in the environment the next git inherits; ordinary nesting (a hook or an alias
@@ -187,6 +210,12 @@ if [ \$((s+2)) -le "\$n" ] && [ "\${words[\$s]}" = "worktree" ] && [ "\${words[\
       printf 'openrig git shim: refusing worktree path %q: seat worktrees go in %q/<name>\\n' "\$target" "\$toplevel/.rig-worktrees" >&2
       exit 128
     fi
+    # Inside: git runs as a child, so the shim can record the owner once git has made the tree (workspaces-o2ic U1).
+    # Git's exit status is the shim's exit status, its output is its own (inherited), and no marker follows a failure.
+    rc=0
+    "$real" "$@" || rc=$?
+    if [ "$rc" -eq 0 ]; then record_owner "\${head%/}$rest" || true; fi
+    exit "$rc"
   fi
 fi
 exec "\$real" "\$@"
