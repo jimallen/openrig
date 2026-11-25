@@ -8,6 +8,7 @@ import { loadHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } fro
 import { resolveExternal } from "./gateway/external-admission.js";
 import type { PersistedEvent } from "./types.js";
 import type { OwnerNotificationLevel, QueueTransition, QueueTransitions, RecentQueueTransitionScope } from "./queue-transition-log.js";
+import type { QueueTransitionTelemetry } from "./finite-telemetry.js";
 import { assertQueuePortsShare, type QueuePorts } from "./queue-ports.js";
 import { WAKE_INTENT_PREFIX, labelForTmuxSend, type OutboxCustody, type OutboxOutcomeLabel, type SeatMessageClass } from "./outbox-handler.js";
 import { derivePickup, type PickupReceipt } from "./queue-pickup.js";
@@ -766,6 +767,8 @@ export function isWakeTimeoutSignal(s: string | undefined): boolean {
 export class QueueRepository {
   readonly db: Database.Database;
   readonly transitionLog: QueueTransitions;
+  /** The finite-telemetry reader over the transition log, when the bundle carries one (Q2c-1). */
+  readonly transitionTelemetry: QueueTransitionTelemetry | undefined;
   private readonly eventBus: EventBus;
   /** The typed finding for a destination that names no seat of a locally known rig (domain/seat-destination.ts); the words an operator reads are the route's. */
   readonly destinationAdvisory: (sessionRef: string) => UnmatchedDestinationSeat | null;
@@ -862,6 +865,7 @@ export class QueueRepository {
     this.eventBus = eventBus;
     assertQueuePortsShare(queuePorts, db);
     this.transitionLog = queuePorts.transitions;
+    this.transitionTelemetry = queuePorts.telemetry;
     this.wakeRepo = queuePorts.wakes;
     this.validateRig = opts?.validateRig ?? (() => true);
     this.destinationAdvisory = opts?.destinationAdvisory ?? (() => null);

@@ -252,6 +252,20 @@ describe("the queue ports' same-connection guard", () => {
     expect(() => new QueueRepository(a, bus, queuePortsMixedWakes)).toThrow("queuePorts.wakes");
     expect(() => new QueueRepository(a, bus, sqliteQueuePorts(a))).not.toThrow();
   });
+
+  it("Q2c-1: the production bundle carries the telemetry reader over the repository's own connection, the repository exposes it, and a reader over another handle is refused", () => {
+    const a = database();
+    const b = database();
+    const bus = new EventBus(a, new SqliteRigEventLog(a));
+    const production = new QueueRepository(a, bus, sqliteQueuePorts(a));
+    expect(production.transitionTelemetry).toBeInstanceOf(SqliteQueueTransitionTelemetry);
+    expect(production.transitionTelemetry?.sharesConnectionWith(a)).toBe(true);
+    const bare = sqliteQueuePorts(a);
+    expect(new QueueRepository(a, bus, { transitions: bare.transitions, wakes: bare.wakes }).transitionTelemetry).toBeUndefined();
+    const mixed = { ...sqliteQueuePorts(a), telemetry: new SqliteQueueTransitionTelemetry(b) };
+    expect(() => assertQueuePortsShare(mixed, a)).toThrow("queuePorts.telemetry must share the repository's database connection");
+    expect(() => new QueueRepository(a, bus, mixed)).toThrow("queuePorts.telemetry");
+  });
 });
 
 describe("a usage-limit timer's expiry is a moment read as UTC, whatever the host's zone (CoS ruling B2, verify-qa's case)", () => {

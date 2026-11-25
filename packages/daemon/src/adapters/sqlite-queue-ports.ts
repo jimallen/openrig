@@ -1,9 +1,10 @@
 import type Database from "better-sqlite3";
 import type { QueuePorts } from "../domain/queue-ports.js";
+import { SqliteQueueTransitionTelemetry } from "./sqlite-queue-telemetry.js";
 import { SqliteQueueTransitions } from "./sqlite-queue-transitions.js";
 import { SqliteQueueWakes } from "./sqlite-queue-wakes.js";
 
 /** The Queue aggregate's persistence ports over one connection (pocg.9.10 Q1): what startup hands to QueueRepository, and what a test fixture builds from its own db. */
 export function sqliteQueuePorts(db: Database.Database): QueuePorts {
-  return { transitions: new SqliteQueueTransitions(db), wakes: new SqliteQueueWakes(db) };
+  return { transitions: new SqliteQueueTransitions(db), wakes: new SqliteQueueWakes(db), telemetry: new SqliteQueueTransitionTelemetry(db) };
 }

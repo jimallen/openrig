@@ -21,7 +21,7 @@ export interface TelemetryRouteDeps {
   nowIso?: () => string;
   source?: TelemetrySource;
   /** The queue-transitions stream's port (workspaces-pocg.9.10 Q2c-1): unwired, that stream answers 503. */
-  queueTransitions?: () => QueueTransitionTelemetry;
+  queueTransitions?: () => QueueTransitionTelemetry | undefined;
 }
 
 export function telemetryRoutes(deps: TelemetryRouteDeps): Hono {

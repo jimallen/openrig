@@ -2,12 +2,15 @@
 // root (startup.ts) and by the test helper. The repository runs these ports' calls inside its own transaction, so each
 // one must run on the repository's connection (pocg9-rules, "Same-connection guards"): `assertQueuePortsShare` refuses a
 // port built over another handle. It is transitional and goes with the repository's own raw handle (U12d / Q3).
+import type { QueueTransitionTelemetry } from "./finite-telemetry.js";
 import type { QueueTransitions } from "./queue-transition-log.js";
 import type { QueueWakes } from "./queue-wake-repository.js";
 
 export interface QueuePorts {
   transitions: QueueTransitions;
   wakes: QueueWakes;
+  /** The finite-telemetry page reader over the same log (Q2c-1). Optional: only the production bundle builds it. */
+  telemetry?: QueueTransitionTelemetry;
 }
 
 export function assertQueuePortsShare(ports: QueuePorts, db: unknown): void {
@@ -16,5 +19,8 @@ export function assertQueuePortsShare(ports: QueuePorts, db: unknown): void {
   }
   if (!ports.wakes.sharesConnectionWith(db)) {
     throw new Error("QueueRepository: queuePorts.wakes must share the repository's database connection");
+  }
+  if (ports.telemetry && !ports.telemetry.sharesConnectionWith(db)) {
+    throw new Error("QueueRepository: queuePorts.telemetry must share the repository's database connection");
   }
 }
