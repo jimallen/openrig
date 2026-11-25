@@ -51,7 +51,7 @@ function buildApp(opts: {
   withDispatcher: boolean;
 }): { app: Hono; adapter: FakeAdapter | null; auditBrowse: MissionControlAuditBrowse; actionLog: MissionControlActionLog } {
   const db = (opts.bus as unknown as { db: Database.Database }).db;
-  const viewProjector = new ViewProjector(db, opts.bus);
+  const viewProjector = new ViewProjector(db, sqliteQueuePorts(db).transitions, opts.bus);
   const streamStore = new StreamStore(db, opts.bus);
   const rigRepo = new RigRepository(db);
   const fleetCli = new MissionControlFleetCliCapability({ db, eventBus: opts.bus, rigRepo });

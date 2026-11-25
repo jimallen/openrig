@@ -39,7 +39,7 @@ import { parse as parseYaml } from "yaml";
 import type Database from "better-sqlite3";
 import { shellQuote } from "./shell-quote.js";
 import { parseFrontmatter } from "./slices/slice-indexer.js";
-import { lastMeaningfulTransition } from "./queue-waiting.js";
+import type { QueueTransitions } from "./queue-transition-log.js";
 import { derivePickup } from "./queue-pickup.js";
 import type { SettingsReader } from "./user-settings/settings-store.js";
 import { resolveWorkNodeDirs } from "./current-work.js";
@@ -60,6 +60,8 @@ export interface ExecutionViewDeps {
   db: Database.Database;
   /** The Queue aggregate's park-wake port (pocg.9.10 Q1): a lifecycle packet's wake status is read through it, not from a raw table. */
   queueWakes: QueueWakes;
+  /** The queue's transition history, asked through its port (workspaces-b5qy): the motion after a claim, the last meaningful change and a packet's newest transition. */
+  queueTransitions: QueueTransitions;
   /** The workflow spec cache the graph reconciliation reads a bound instance's stored spec through (wired in startup.ts). */
   specCache: WorkflowSpecCache;
   /** The missions root (workspace.slices_root). Null => fs-derived sections floor
@@ -305,6 +307,9 @@ export const WAKES_UNREADABLE_REASON = "wake table unreadable";
 /** A read of the wake table that names a failure and answers `empty`. */
 type WakeRead = <T>(empty: T, read: () => T) => T;
 
+/** A read of the transition history that names a failure once and answers `empty` from then on. */
+type HistoryRead = <T>(empty: T, read: () => T) => T;
+
 function hasTable(db: Database.Database, table: string): boolean {
   return Boolean(db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(table));
 }
@@ -331,7 +336,7 @@ function lifecycleProjectAction(input: {
  * lifecycle_binding_json carries identity/provenance only. Older databases
  * have no migration-079 columns and therefore return an honest empty list.
  */
-function readLifecycleExecutions(db: Database.Database, wakes: QueueWakes, wakeRead: WakeRead, specCache: WorkflowSpecCache, workflowInstances: WorkflowInstances, mission: string, project?: string): Array<Record<string, unknown>> {
+function readLifecycleExecutions(db: Database.Database, wakes: QueueWakes, wakeRead: WakeRead, transitions: QueueTransitions, history: HistoryRead, specCache: WorkflowSpecCache, workflowInstances: WorkflowInstances, mission: string, project?: string): Array<Record<string, unknown>> {
   const instances = workflowInstances.listLifecycleBound();
   const output: Array<Record<string, unknown>> = [];
   for (const instance of instances) {
@@ -351,10 +356,8 @@ function readLifecycleExecutions(db: Database.Database, wakes: QueueWakes, wakeR
       const packet = db.prepare(
         `SELECT * FROM queue_items WHERE qitem_id = ?`,
       ).get(packetId) as Record<string, unknown> | undefined;
-      const transition = hasTable(db, "queue_transitions") ? db.prepare(
-        `SELECT ts, state, transition_note, actor_session FROM queue_transitions
-          WHERE qitem_id = ? ORDER BY transition_id DESC LIMIT 1`,
-      ).get(packetId) ?? null : null;
+      const newest = history(null, () => transitions.lastTransitionOf(packetId));
+      const transition = newest ? { ts: newest.tsText, state: newest.state, transition_note: newest.transitionNote, actor_session: newest.actorSession } : null;
       const wake = wakeRead(null, () => wakes.getStatus(packetId));
       const blocker = typeof packet?.blocked_on === "string" ? db.prepare(
         `SELECT qitem_id, summary, destination_session, state, evidence_ref FROM queue_items WHERE qitem_id = ?`,
@@ -705,42 +708,24 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     ? ["%"]
     : missionReferences(missionsRoot, mission).map((reference) => `%${reference}%`);
   const missionWhere = missionLikes.map(() => "(tags LIKE ? OR body LIKE ?)").join(" OR ");
-  // One rule for the transition history: a store without the table reads as no motion (an ordinary empty); a table that exists but cannot be read is
-  // named in the queue_db source cell, and the rows are still served without the motion count.
+  // One rule for the transition history, asked through the QueueTransitions port: a store without the log answers empty (an ordinary empty); a log that
+  // exists but cannot be read throws, is named in the queue_db source cell, and the rows are still served without it. The motion count is read for every
+  // candidate row that was ever claimed (the mission's rows, not limited), and the reads stop at the first failure.
   let transitionsUnreadable: string | null = null;
-  const motionColumn = (counted: boolean): string => counted
-    ? `(SELECT COUNT(*) FROM queue_transitions t
-                 WHERE t.qitem_id = queue_items.qitem_id
-                   AND t.ts > queue_items.claimed_at
-                   AND t.transition_note IS NOT 'claimed')`
-    : "0";
-  const readCandidateRows = (counted: boolean): QueueRowLite[] => deps.db
+  const history: HistoryRead = (empty, read) => {
+    if (transitionsUnreadable !== null) return empty;
+    try { return read(); } catch (error) { transitionsUnreadable = error instanceof Error ? error.message : String(error); return empty; }
+  };
+  const candidateRows = (deps.db
     .prepare(
       `SELECT qitem_id, source_session, destination_session, state, tags, body, summary, claimed_at,
-              last_heartbeat, blocked_on, ts_created, ts_updated,
-              ${motionColumn(counted)} AS post_claim_motion
+              last_heartbeat, blocked_on, ts_created, ts_updated
          FROM queue_items
         WHERE (${missionWhere})`,
     )
-    .all(...missionLikes.flatMap((like) => [like, like])) as QueueRowLite[];
-  const transitionsStored = hasTable(deps.db, "queue_transitions");
-  let candidateRows: QueueRowLite[];
-  try {
-    candidateRows = readCandidateRows(transitionsStored);
-  } catch (error) {
-    if (!transitionsStored) throw error;
-    transitionsUnreadable = error instanceof Error ? error.message : String(error);
-    candidateRows = readCandidateRows(false);
-  }
-  const meaningfulAt = (qitemId: string): string | undefined => {
-    if (transitionsUnreadable !== null) return undefined;
-    try {
-      return lastMeaningfulTransition(deps.db, qitemId)?.at;
-    } catch (error) {
-      transitionsUnreadable = error instanceof Error ? error.message : String(error);
-      return undefined;
-    }
-  };
+    .all(...missionLikes.flatMap((like) => [like, like])) as QueueRowLite[])
+    .map((row) => ({ ...row, post_claim_motion: row.claimed_at ? history(0, () => deps.queueTransitions.motionAfterClaim(row.qitem_id, row.claimed_at!)) : 0 }));
+  const meaningfulAt = (qitemId: QitemId): string | undefined => history(undefined, () => deps.queueTransitions.lastMeaningfulOf(qitemId)?.at);
 
   const rows = candidateRows.filter(row => !opts?.project || belongsToProject(row.tags, opts.project));
 
@@ -856,7 +841,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   const wakeRead: WakeRead = (empty, read) => {
     try { return read(); } catch { wakesUnreadable = WAKES_UNREADABLE_REASON; return empty; }
   };
-  const lifecycleExecutions = mission === INDETERMINATE ? [] : readLifecycleExecutions(deps.db, deps.queueWakes, wakeRead, deps.specCache, deps.workflowInstances, mission, opts?.project);
+  const lifecycleExecutions = mission === INDETERMINATE ? [] : readLifecycleExecutions(deps.db, deps.queueWakes, wakeRead, deps.queueTransitions, history, deps.specCache, deps.workflowInstances, mission, opts?.project);
   const arrangementSlice = (id: string, dir?: string): ArrangementSlice | null => {
     if (arrangement?.state !== "valid") return null;
     return arrangement.byId.get(id) ?? (dir ? arrangement.byDir.get(dir) : undefined) ?? null;

@@ -81,7 +81,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
     expect(view.composition.executableSteps.map(s => s.id)).toEqual(["plan", "build", "finish"]);
     expect(view.composition.explanation).toContain("not automatic nested children");
     expect(inspectGraph(db, instanceStoreOf(db), run.instanceId, runtime.specCache)).toBe(view);
-    const execution = await buildExecutionView({ repository: createNodeWorkspaceRepository(), db, queueWakes: sqliteQueuePorts(db).wakes, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => join(root, "missions"), rigsRoot: () => join(root, "no-rigs"), buildInfo: { semver: null, commit: null, dirty: null, builtAt: null } }, { mission: "trial" }) as any;
+    const execution = await buildExecutionView({ repository: createNodeWorkspaceRepository(), db, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => join(root, "missions"), rigsRoot: () => join(root, "no-rigs"), buildInfo: { semver: null, commit: null, dirty: null, builtAt: null } }, { mission: "trial" }) as any;
     expect(execution.lifecycle_instances[0].reconciliation).toEqual(view);
     expect(db.serialize()).toEqual(before);
     const receipt = reviseGraph(db, bus, instanceStoreOf(db), apply(run.instanceId), runtime.specCache);

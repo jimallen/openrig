@@ -229,7 +229,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
       await tick();
       ageMarkers(baton.qitemId, 10);
     }
-    const projector = new ViewProjector(db);
+    const projector = new ViewProjector(db, sqliteQueuePorts(db).transitions);
     const view = projector.show("escalations");
     const escRows = await escalationRowsFor("worker@r");
     expect(escRows).toHaveLength(1);
@@ -1020,7 +1020,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect(escRows).toHaveLength(1);
     expect(escRows[0]!.state).toBe("pending");
     expect(escRows[0]!.destinationSession).not.toBe("worker-c3@r"); // never INTO the dead seat
-    const view = new ViewProjector(db).show("escalations");
+    const view = new ViewProjector(db, sqliteQueuePorts(db).transitions).show("escalations");
     expect(view.rows.map((r) => r.qitem_id)).toContain(escRows[0]!.qitemId);
     expect(status.snapshot().escalationsOpen).toBeGreaterThanOrEqual(1);
   });

@@ -30,7 +30,7 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, viewsCustomSchema]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
-    projector = new ViewProjector(db, bus);
+    projector = new ViewProjector(db, sqliteQueuePorts(db).transitions, bus);
     // Seed live qitems for the views to project over.
     await queueRepo.create({
       sourceSession: "alice@product-lab",

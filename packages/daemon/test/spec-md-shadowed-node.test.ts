@@ -7,6 +7,7 @@
 //
 // This condition is LIVE on three nodes in this workspace today, so these are not hypotheticals.
 
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -86,7 +87,7 @@ describe("repair 2 — the shadowed node file is not scanned a second time", () 
     const idx = indexer();
     const record = idx.get(name);
     expect(record, `slice ${name} must index`).toBeTruthy();
-    const projector = new SliceDetailProjector({ db, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: idx, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)) });
+    const projector = new SliceDetailProjector({ db, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: idx, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)) });
     return projector.project(record!).acceptance;
   }
 

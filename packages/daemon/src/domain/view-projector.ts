@@ -1,6 +1,7 @@
 import type { ProjectRead } from "./workspace/project-read.js";
 import type Database from "better-sqlite3";
-import { lastMeaningfulTransition } from "./queue-waiting.js";
+import type { QueueTransitions } from "./queue-transition-log.js";
+import { qitemId as mintQitemId } from "./qitem-id.js";
 import { derivePickup } from "./queue-pickup.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import { ulid } from "ulid";
@@ -47,7 +48,12 @@ export interface ViewQueryResult {
   generatedAt: string;
   rows: Record<string, unknown>[];
   rowCount: number;
+  /** Set only when the transition history behind the rows could not be read: a short named reason (never the store's own message or a path). Absent when every read answered, and for a store with no history at all. */
+  transitionsUnreadable?: string;
 }
+
+/** What a view names when the transition history exists but cannot be read (workspaces-b5qy). */
+export const TRANSITIONS_UNREADABLE_REASON = "the transition history could not be read";
 
 interface ViewShowOptions {
   rig?: string;
@@ -109,13 +115,17 @@ export class ViewProjector {
   private readonly now: () => Date;
   /** The daemon's settings (the pickup stall threshold); DEFAULT_SETTINGS when absent (workspaces-6ul). */
   private readonly settings: SettingsReader;
+  /** The queue's transition history, asked through its port (workspaces-b5qy): the pickup lens never reads the table itself. */
+  private readonly transitions: QueueTransitions;
 
   constructor(
     db: Database.Database,
+    transitions: QueueTransitions,
     eventBus: EventBus,
     opts?: { now?: () => Date; settings?: SettingsReader },
   ) {
     this.db = db;
+    this.transitions = transitions;
     this.eventBus = eventBus;
     this.now = opts?.now ?? (() => new Date());
     this.settings = opts?.settings ?? DEFAULT_SETTINGS;
@@ -187,11 +197,7 @@ export class ViewProjector {
     if (name === "pickup") {
       const rows = this.db
         .prepare(
-          `SELECT qitem_id, source_session, destination_session, state, claimed_at, last_heartbeat, ts_updated,
-                  (SELECT COUNT(*) FROM queue_transitions t
-                     WHERE t.qitem_id = queue_items.qitem_id
-                       AND t.ts > queue_items.claimed_at
-                       AND t.transition_note IS NOT 'claimed') AS post_claim_motion
+          `SELECT qitem_id, source_session, destination_session, state, claimed_at, last_heartbeat, ts_updated
              FROM queue_items
             WHERE claimed_at IS NOT NULL
               AND state IN ('in-progress', 'blocked')
@@ -201,23 +207,37 @@ export class ViewProjector {
             LIMIT ?`,
         )
         .all(...rigParams, limit) as Record<string, unknown>[];
+      // One rule for the history: a store without it answers empty from the port (an ordinary empty); a history that exists but cannot be read throws,
+      // is named once on the result, and the rows are still served without it. At most `limit` claimed rows are read, so at most 2 x limit port calls.
+      let transitionsUnreadable = false;
+      const history = <T>(empty: T, read: () => T): T => {
+        if (transitionsUnreadable) return empty;
+        try { return read(); } catch { transitionsUnreadable = true; return empty; }
+      };
       const projected = rows.map((r) => {
         const activity = this.executionDeps?.seatActivity?.getSeatStateBySession(String(r.destination_session));
+        const id = mintQitemId(String(r.qitem_id));
+        const claimedAt = (r.claimed_at as string | null) ?? null;
+        const postClaimMotion = claimedAt === null ? 0 : history(0, () => this.transitions.motionAfterClaim(id, claimedAt));
         const receipt = derivePickup({
-          lastMeaningfulAt: lastMeaningfulTransition(this.db, String(r.qitem_id))?.at,
+          lastMeaningfulAt: history(undefined, () => this.transitions.lastMeaningfulOf(id)?.at),
           activity: activity?.activity, needsInput: activity?.needsInput.count,
           state: String(r.state),
           claimedAt: (r.claimed_at as string | null) ?? null,
           lastHeartbeat: (r.last_heartbeat as string | null) ?? null,
-          postClaimMotionCount: Number(r.post_claim_motion ?? 0),
+          postClaimMotionCount: postClaimMotion,
         }, this.settings);
         return {
           ...r,
+          post_claim_motion: postClaimMotion,
           pickup_state: receipt.state,
           ...(receipt.evidence ? { pickup_evidence: receipt.evidence } : {}),
         };
       });
-      return { viewName: name, generatedAt: this.now().toISOString(), rows: projected, rowCount: projected.length };
+      return {
+        viewName: name, generatedAt: this.now().toISOString(), rows: projected, rowCount: projected.length,
+        ...(transitionsUnreadable ? { transitionsUnreadable: TRANSITIONS_UNREADABLE_REASON } : {}),
+      };
     }
 
     let sql: string;

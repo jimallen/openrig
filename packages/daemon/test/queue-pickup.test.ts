@@ -230,11 +230,37 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     const row = await mkRow();
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
     ageClaim(row.qitemId, 60);
-    const projector = new ViewProjector(db, new EventBus(db, new SqliteRigEventLog(db)), { settings: openSettingsStore() });
+    const projector = new ViewProjector(db, sqliteQueuePorts(db).transitions, new EventBus(db, new SqliteRigEventLog(db)), { settings: openSettingsStore() });
     const result = projector.show("pickup");
     const mine = result.rows.find((r) => r.qitem_id === row.qitemId) as Record<string, unknown> | undefined;
     expect(mine, "the pickup lens must list the claimed row").toBeDefined();
     expect(String(mine!.pickup_state)).toBe("stalled-after-claim");
     expect(String(mine!.pickup_evidence)).toMatch(/no meaningful queue change/i);
+  });
+
+  // workspaces-b5qy: the pickup lens reads the transition history through the QueueTransitions port. A store without the log serves the rows (an
+  // ordinary empty, nothing named); a log that exists but cannot be read is named on the result, as a short reason and not the store's own message.
+  const pickupWith = async (breakLog: (d: Database.Database) => void, portFirst: boolean) => {
+    const row = await mkRow();
+    repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
+    ageClaim(row.qitemId, 60);
+    const early = sqliteQueuePorts(db).transitions;
+    breakLog(db);
+    const projector = new ViewProjector(db, sqliteQueuePorts(db).transitions, portFirst ? early : sqliteQueuePorts(db).transitions, new EventBus(db, new SqliteRigEventLog(db)), { settings: openSettingsStore() });
+    return { row, result: projector.show("pickup") };
+  };
+  const dropLog = (d: Database.Database) => { d.exec("DROP TABLE queue_transitions"); };
+  const breakLog = (d: Database.Database) => { d.exec("DROP TABLE queue_transitions; CREATE TABLE queue_transitions (transition_id INTEGER)"); };
+
+  it.each([[true], [false]])("the pickup lens over a store without the transition log serves the claimed row and names nothing (port built before the drop: %s)", async (portFirst) => {
+    const { row, result } = await pickupWith(dropLog, portFirst);
+    expect(result.rows.some((r) => r.qitem_id === row.qitemId)).toBe(true);
+    expect(result).not.toHaveProperty("transitionsUnreadable");
+  });
+
+  it("the pickup lens over a transition log that cannot be read names it on the result and still serves the claimed row", async () => {
+    const { row, result } = await pickupWith(breakLog, false);
+    expect(result.rows.some((r) => r.qitem_id === row.qitemId)).toBe(true);
+    expect(result.transitionsUnreadable).toBe("the transition history could not be read");
   });
 });

@@ -49,6 +49,7 @@
 // GREEN). They are NOT stamped as confirmed here — no leg is claimed green
 // until its recorded artifact lands.
 
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import * as fs from "node:fs";
 import { mkdtempSync, rmSync, cpSync, readFileSync, writeFileSync } from "node:fs";
@@ -134,7 +135,7 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
     // without ever mutating the committed bytes.
     cpSync(FIXTURE_DIR, join(slicesRoot, SLICE), { recursive: true });
     indexer = new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: null, db });
-    projector = new SliceDetailProjector({ db, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)) });
+    projector = new SliceDetailProjector({ db, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)) });
   });
 
   afterEach(() => {

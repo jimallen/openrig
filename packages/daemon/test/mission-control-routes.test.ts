@@ -65,7 +65,7 @@ describe("mission-control routes (PL-005 Phase A)", () => {
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-    const viewProjector = new ViewProjector(db, bus);
+    const viewProjector = new ViewProjector(db, sqliteQueuePorts(db).transitions, bus);
     const streamStore = new StreamStore(db, bus);
     const rigRepo = new RigRepository(db);
     const fleetCli = new MissionControlFleetCliCapability({ db, eventBus: bus, rigRepo });
@@ -279,7 +279,7 @@ describe("mission-control routes (PL-005 Phase A)", () => {
       probeRig: testCase.probe,
     });
     const readLayer = new MissionControlReadLayer({
-      db, queueRepo, viewProjector: new ViewProjector(db, bus),
+      db, queueRepo, viewProjector: new ViewProjector(db, sqliteQueuePorts(db).transitions, bus),
       fleetCliCapability: fleetCli,
     });
     const capabilityApp = buildApp({

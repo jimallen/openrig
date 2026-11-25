@@ -56,8 +56,9 @@ import {
   type PhaseDefinition,
   type CurrentStepPayload,
 } from "../workflow/slice-workflow-projection.js";
-import type { QitemId } from "../qitem-id.js";
+import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import type { MissionControlActionQuestions } from "../mission-control/audit-browse.js";
+import type { QueueTransitions } from "../queue-transition-log.js";
 
 export interface StoryEvent {
   ts: string;
@@ -193,8 +194,6 @@ export interface UnavailablePart {
 }
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-/** SQLite's own wording for a missing table (anchored: a table whose name merely starts with it does not match). `table` is a literal of this file. */
-const isAbsentTable = (error: unknown, table: string): boolean => error instanceof Error && new RegExp(`^no such table: (main\\.)?${table}$`).test(error.message);
 
 export interface SliceDetailPayload {
   readiness: ScopeReadiness;
@@ -231,6 +230,8 @@ export interface SliceDetailProjectorOpts {
   indexer: SliceIndexer;
   /** The mission-control action log, asked questions (workspaces-pocg.19): the timeline's operator verbs and the decisions tab read it through this port. */
   actionQuestions: MissionControlActionQuestions;
+  /** The queue's transition history, asked through its port (workspaces-b5qy): the story's transition events. A store without the log answers empty; a log that cannot be read throws and is named in `unavailable`. */
+  transitions: QueueTransitions;
   /** v1: optional WorkflowSpecCache used to resolve the bound
    *  workflow_instance's spec for spec-graph + phase + current-step
    *  projection. When omitted, the projector silently degrades to v0
@@ -246,6 +247,7 @@ export class SliceDetailProjector {
   private readonly db: Database.Database;
   private readonly indexer: SliceIndexer;
   private readonly actionQuestions: MissionControlActionQuestions;
+  private readonly transitions: QueueTransitions;
   private readonly workflowSpecCache: WorkflowSpecCache | undefined;
   private readonly workflowInstances: WorkflowInstances;
   private readonly workflowStepTrails: WorkflowStepTrails;
@@ -258,11 +260,12 @@ export class SliceDetailProjector {
     this.workflowStepTrails = opts.workflowStepTrails;
     this.indexer = opts.indexer;
     this.actionQuestions = opts.actionQuestions;
+    this.transitions = opts.transitions;
     this.workflowSpecCache = opts.workflowSpecCache;
   }
 
   withIndexer(indexer: SliceIndexer): SliceDetailProjector {
-    return new SliceDetailProjector({ db: this.db, indexer, actionQuestions: this.actionQuestions, workflowSpecCache: this.workflowSpecCache, workflowInstances: this.workflowInstances, workflowStepTrails: this.workflowStepTrails });
+    return new SliceDetailProjector({ db: this.db, indexer, actionQuestions: this.actionQuestions, transitions: this.transitions, workflowSpecCache: this.workflowSpecCache, workflowInstances: this.workflowInstances, workflowStepTrails: this.workflowStepTrails });
   }
 
   project(slice: SliceRecord): SliceDetailPayload {
@@ -405,33 +408,23 @@ export class SliceDetailProjector {
         // queue_items absent — skip
       }
 
-      // queue_transitions (per-state-change log; append-only per PL-004
-      // Phase A schema).
+      // The queue's transition history (per-state-change log), asked through the QueueTransitions port: a store without the log answers empty (an
+      // ordinary empty); a log that exists but cannot be read throws and is named (workspaces-bjuy, workspaces-b5qy).
       try {
-        const trows = this.db.prepare(
-          `SELECT qitem_id, ts, state, transition_note, actor_session, closure_reason
-             FROM queue_transitions WHERE qitem_id IN (${placeholders})
-             ORDER BY ts, transition_id`
-        ).all(...slice.qitemIds) as Array<{
-          qitem_id: QitemId; ts: string; state: string;
-          transition_note: string | null; actor_session: string;
-          closure_reason: string | null;
-        }>;
-        for (const t of trows) {
-          const note = t.transition_note ?? t.closure_reason;
+        for (const t of this.transitions.listForStory(slice.qitemIds.map(mintQitemId))) {
+          const note = t.transitionNote ?? t.closureReason;
           events.push({
             ts: t.ts,
-            phase: phaseFor(t.qitem_id),
+            phase: phaseFor(t.qitemId),
             kind: `transition.${t.state}`,
-            actorSession: t.actor_session,
-            qitemId: t.qitem_id,
+            actorSession: t.actorSession,
+            qitemId: t.qitemId,
             summary: `→ ${t.state}${note ? ` (${truncate(note, 60)})` : ""}`,
             detail: null,
           });
         }
       } catch (error) {
-        // workspaces-bjuy: an absent table (a store without the queue migration) is an ordinary empty; any other failure is named.
-        if (!isAbsentTable(error, "queue_transitions")) unavailable.push({ part: "story_transitions", message: errorText(error) });
+        unavailable.push({ part: "story_transitions", message: errorText(error) });
       }
 
       // The operator verbs from the action log (PL-005 Phase A), asked of the audit port.

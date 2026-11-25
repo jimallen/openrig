@@ -1,5 +1,6 @@
 // workspaces-pocg.9 U9c-1: the workflow-table reads that left five domain files, driven through the U9a ports on the full schema, the legacy one and a damaged one. Each
 // row answers the question the raw SQL it replaced answered (the base's text is quoted beside it), and the three constructors that took a new port refuse another connection.
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -205,7 +206,7 @@ describe("U9c-1: a port on another connection is refused at construction", () =>
   it("the slice detail projector refuses an instance port or a trail port on another connection and accepts its own", () => {
     const indexer = {} as SliceIndexer;
     const make = (instancesDb: Database.Database, trailsDb: Database.Database) => () => new SliceDetailProjector({
-      db: a, indexer, actionQuestions: new SqliteMissionControlAuditSearch(a), workflowInstances: new SqliteWorkflowInstances(instancesDb), workflowStepTrails: new SqliteWorkflowStepTrails(trailsDb),
+      db: a, indexer, actionQuestions: new SqliteMissionControlAuditSearch(a), transitions: sqliteQueuePorts(a).transitions, workflowInstances: new SqliteWorkflowInstances(instancesDb), workflowStepTrails: new SqliteWorkflowStepTrails(trailsDb),
     });
     expect(make(b, a)).toThrow("SliceDetailProjector: workflowInstances must read the same database connection as db");
     expect(make(a, b)).toThrow("SliceDetailProjector: workflowStepTrails must read the same database connection as db");
