@@ -596,6 +596,17 @@ describe("RestoreOrchestrator", () => {
     otherDb.close();
   });
 
+  it("constructor throws on a sessionRecords port that reads and writes through another handle", () => {
+    const otherDb = setupDb();
+    const tmux = mockTmux();
+    expect(() => new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+      db, rigRepo, sessionRecords: new SqliteSessionRecords(otherDb, new SessionRegistry(otherDb)), eventBus, snapshotRepo, snapshotCapture,
+      checkpointStore, nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux }),
+      tmuxAdapter: tmux, claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
+    })).toThrow("RestoreOrchestrator: sessionRecords must share the same db handle");
+    otherDb.close();
+  });
+
   it("constructor throws on mismatched snapshotCapture handle", () => {
     const otherDb = setupDb();
     const otherRigRepo = new RigRepository(otherDb);

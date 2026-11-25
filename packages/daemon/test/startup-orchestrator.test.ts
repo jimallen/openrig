@@ -125,6 +125,15 @@ describe("StartupOrchestrator", () => {
 
   afterEach(() => { db.close(); });
 
+  it("constructor throws on a sessionRecords port that reads and writes through another handle", () => {
+    const otherDb = createFullTestDb();
+    try {
+      expect(() => new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+        db, sessionRecords: new SqliteSessionRecords(otherDb, new SessionRegistry(otherDb)), eventBus, tmuxAdapter: tmux,
+      })).toThrow("StartupOrchestrator: sessionRecords must share the same db handle");
+    } finally { otherDb.close(); }
+  });
+
   function createOrchestrator(
     opts?: TmuxAdapter | { tmux?: TmuxAdapter; launchLines?: LaunchLineObservation; readFile?: (path: string) => string; readinessSettings?: Pick<SettingsStore, "resolveOne">; sleep?: (ms: number) => Promise<void>; listProcesses?: NativeProcessLister; now?: () => number },
   ): StartupOrchestrator {
