@@ -1,7 +1,11 @@
 // workspaces-pocg.9.7 U12c-4c: the in-flight launch ledger as a domain aggregate (src/domain/launch-ledger.ts), no database. Each invariant named in the file header has a row; one parity row
 // holds it to the registry's own Map ledger (still present until U12c-6); one wiring row asserts the composition root shares ONE instance among the launch paths and the hook route.
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "../src/domain/session-records.js";
 import { InMemoryLaunchLedger, LaunchGenerations, applyHeldLaunchIdentity, reserveLaunchGeneration, type LaunchIdSource } from "../src/domain/launch-ledger.js";
 import type { HookResumeIdentity, OccupantTenure } from "../src/domain/session-registry.js";
@@ -145,6 +149,40 @@ describe("parity with the registry's own ledger (transitional copy until U12c-6)
     expect(registry.inFlightLaunch(seat)).toBe(l.inFlight(seat));
     db.close();
   });
+  it("applyHeldLaunchIdentity and consume answer the same on both: the held id is written once, the entry is consumed, a repeat and a stale generation write nothing", () => {
+    const db = createFullTestDb();
+    const { sessionRegistry: registry, rigRepo } = createTestApp(db);
+    const records = new SqliteSessionRecords(db, registry);
+    const rig = rigRepo.createRig("parity-apply-rig").id;
+    const regSeat = rigRepo.addNode(rig, mintLogicalId("dev.reg"), { runtime: "codex" }).id;
+    const newSeat = rigRepo.addNode(rig, mintLogicalId("dev.new"), { runtime: "codex" }).id;
+    for (const [id, seat] of [["s-reg", regSeat], ["s-new", newSeat]] as const) {
+      db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES (?, ?, ?, 'running', '2020-01-01 00:00:01')").run(id, seat, id);
+    }
+    const l = new InMemoryLaunchLedger();
+    const gr = registry.reserveOccupantGeneration(regSeat)!;
+    const gn = registry.reserveOccupantGeneration(newSeat)!;
+    l.reserve(newSeat, gn);
+    // each side holds its own token: the same token on two rows would make the second write a duplicate-holder refusal, which is not what this row compares
+    expect(registry.holdLaunchIdentity(regSeat, gr, { ...ID, token: "tok-reg" })).toBe(l.hold(newSeat, gn, { ...ID, token: "tok-new" }));
+    // a stale generation consumes nothing on either side
+    expect(registry.applyHeldLaunchIdentity(regSeat, "s-reg", "nope")).toBe(applyHeldLaunchIdentity(records, l, newSeat, "s-new", "nope"));
+    expect(registry.inFlightLaunch(regSeat)).toBe(gr);
+    expect(l.inFlight(newSeat)).toBe(gn);
+    const viaRegistry = registry.applyHeldLaunchIdentity(regSeat, "s-reg", gr);
+    const viaLedger = applyHeldLaunchIdentity(records, l, newSeat, "s-new", gn);
+    expect(viaRegistry, "the registry wrote the held id").toBe(true);
+    expect(viaLedger).toBe(viaRegistry);
+    const cols = (id: string) => db.prepare("SELECT resume_type, resume_token, resume_provenance FROM sessions WHERE id = ?").get(id) as Record<string, unknown>;
+    expect({ ...cols("s-new"), resume_token: "x" }).toEqual({ ...cols("s-reg"), resume_token: "x" });
+    expect([cols("s-reg").resume_token, cols("s-new").resume_token]).toEqual(["tok-reg", "tok-new"]);
+    expect(registry.inFlightLaunch(regSeat)).toBe(l.inFlight(newSeat));
+    expect(l.inFlight(newSeat)).toBeNull();
+    // consumed once: a repeat writes nothing and the ledger has nothing to consume
+    expect(applyHeldLaunchIdentity(records, l, newSeat, "s-new", gn)).toBe(registry.applyHeldLaunchIdentity(regSeat, "s-reg", gr));
+    expect(l.consume(newSeat, gn)).toBeNull();
+    db.close();
+  });
 });
 
 describe("wiring: one LaunchGenerations instance", () => {
@@ -160,6 +198,35 @@ describe("wiring: one LaunchGenerations instance", () => {
     expect(src("../src/server.ts")).toMatch(/c\.set\("launchGenerations"\s+as\s+never, deps\.launchGenerations\)/);
     expect(src("../src/routes/seat.ts")).toMatch(/launchGenerations: c\.get\("launchGenerations"\s+as\s+never\) as LaunchGenerations/);
     expect(src("../src/routes/activity.ts").match(/c\.get\("launchGenerations"\s+as\s+never\) as LaunchGenerations\)\.ledger/g)).toHaveLength(3);
+  });
+  // The construction census (U12c-4c review N2): every `new InMemoryLaunchLedger()` / `new LaunchGenerations()` in src is found by the TypeScript parser, wherever it sits and however it is spelled,
+  // and each must be inside a function body (never module scope) of startup.ts, the composition root; the domain file that declares the classes is the only other place that names them.
+  const CONSTRUCTED = new Set(["InMemoryLaunchLedger", "LaunchGenerations"]);
+  type Site = { file: string; cls: string; moduleScope: boolean };
+  function constructionSites(file: string, text: string): Site[] {
+    const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+    const out: Site[] = [];
+    const visit = (n: ts.Node, inFunction: boolean): void => {
+      const here = inFunction || ts.isFunctionLike(n);
+      if (ts.isNewExpression(n) && ts.isIdentifier(n.expression) && CONSTRUCTED.has(n.expression.text)) out.push({ file, cls: n.expression.text, moduleScope: !inFunction });
+      ts.forEachChild(n, (c) => visit(c, here));
+    };
+    visit(sf, false);
+    return out;
+  }
+  it("the census sees a module-level construction, and one inside a function (positive control)", () => {
+    expect(constructionSites("x.ts", "const shared = new InMemoryLaunchLedger();")).toEqual([{ file: "x.ts", cls: "InMemoryLaunchLedger", moduleScope: true }]);
+    expect(constructionSites("x.ts", "export const shared = (): unknown => new LaunchGenerations({} as never);")).toEqual([{ file: "x.ts", cls: "LaunchGenerations", moduleScope: false }]);
+    expect(constructionSites("x.ts", "class C { private readonly l = new InMemoryLaunchLedger(); }")[0]?.moduleScope).toBe(true);
+    expect(constructionSites("x.ts", "const o = new Other();")).toEqual([]);
+  });
+  it("across every source file under src: ledger and service are constructed only in startup.ts, once each, never at module scope", () => {
+    const root = fileURLToPath(new URL("../src/", import.meta.url));
+    const files = readdirSync(root, { recursive: true, encoding: "utf-8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".d.ts"));
+    expect(files.length, "population: the src tree was enumerated").toBeGreaterThan(300);
+    const sites = files.flatMap((f) => constructionSites(f, readFileSync(join(root, f), "utf-8")));
+    expect(sites.filter((x) => x.moduleScope), "no module-scope construction").toEqual([]);
+    expect(sites.map((x) => `${x.file}:${x.cls}`).sort()).toEqual(["startup.ts:InMemoryLaunchLedger", "startup.ts:LaunchGenerations"]);
   });
   it("no domain class constructs the ledger, its service or an id source (ruling D)", () => {
     for (const f of ["node-launcher", "seat-handover-service", "resume-identity"]) {
