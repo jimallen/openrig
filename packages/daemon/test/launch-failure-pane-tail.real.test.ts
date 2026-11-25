@@ -24,6 +24,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 const HAS_TMUX = (() => { try { execFileSync("tmux", ["-V"], { stdio: "ignore" }); return true; } catch { return false; } })();
 
@@ -85,7 +86,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a launch swallowed b
       launchHarness: async () => { tmux("send-keys", "-t", `=${SESSION}:`, "-l", "claude --permission-mode auto"); tmux("send-keys", "-t", `=${SESSION}:`, "Enter"); return { ok: true as const }; },
       checkReady: async () => ({ ready: false, reason: "harness not interactive" }),
     };
-    const orch = new StartupOrchestrator({ outboxPorts: testOutboxPorts(database), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+    const orch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(database, sessionRegistry), outboxPorts: testOutboxPorts(database), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db: database, sessionRegistry, eventBus: new EventBus(database, new SqliteRigEventLog(database)), tmuxAdapter,
       sleep: async () => {}, listProcesses: async () => [],
     });

@@ -36,6 +36,7 @@ import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-re
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 const POD_SPEC = `version: "0.2"
 name: team
@@ -127,7 +128,7 @@ describe("OF-32 PodRigInstantiator records the spec source when it creates the r
     catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus,
       nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
-      startupOrchestrator: new StartupOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux }),
+      startupOrchestrator: new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux }),
       fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p), guardedRead: nodeGuardedReadOps },
       specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
       adapters: { "claude-code": adapter },

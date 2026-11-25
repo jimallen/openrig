@@ -26,6 +26,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 // A synthetic busy pane: proves the mechanism (an active pane blocks the drain), not Claude's screen.
 const COMPACTING_PANE = "⠋ Compacting conversation\nesc to interrupt";
@@ -128,7 +129,7 @@ describe("post-compact drain readiness without a usage sample", () => {
       listWindows: async () => [],
       listPanes: async () => [],
     };
-    realTransport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    realTransport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, tmuxAdapter: tmux, agentActivityStore: activity,
       now: () => new Date(clock), sleep: async (ms: number) => { clock += ms; }, waitForIdlePollMs: 10,
     } as never);

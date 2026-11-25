@@ -19,6 +19,7 @@ import { sessionName as mintSessionName } from "../../src/domain/session-name.js
 import { fixedHostEnvironment } from "./host-environment.js";
 import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace-repository.js";
 import { testOutboxPorts } from "./outbox-ports.js";
+import { SqliteSeatWriter } from "../../src/adapters/sqlite-seat-writer.js";
 
 const { SPD_DB: db, SPD_DIR: dir, SPD_SEAT: seat, SPD_SEAT_COMMAND: seatCommand, SPD_NODE: nodeId, SPD_RIG: rigId, SPD_SESSION: sessionId } = process.env;
 if (!db || !dir || !seat || !seatCommand || !nodeId || !rigId || !sessionId) throw new Error("SPD_DB, SPD_DIR, SPD_SEAT, SPD_SEAT_COMMAND, SPD_NODE, SPD_RIG and SPD_SESSION are required");
@@ -78,7 +79,7 @@ const adapter = Object.assign(new StubRuntimeAdapter({ workspaceRepository: crea
 });
 
 const file = (name: string): ResolvedStartupFile => ({ path: name, absolutePath: join(dir, name), ownerRoot: dir, deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] });
-const orchestrator = new StartupOrchestrator({ outboxPorts: testOutboxPorts(daemon.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: daemon.db, sessionRegistry: sessions, eventBus: daemon.deps.eventBus, tmuxAdapter: tmux, startupTextWaitMs: waitMs });
+const orchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(daemon.db, sessions), outboxPorts: testOutboxPorts(daemon.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: daemon.db, sessionRegistry: sessions, eventBus: daemon.deps.eventBus, tmuxAdapter: tmux, startupTextWaitMs: waitMs });
 
 note("booted");
 const result = await orchestrator.startNode({

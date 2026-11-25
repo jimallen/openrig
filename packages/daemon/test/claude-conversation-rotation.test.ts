@@ -24,6 +24,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { sessionRecordsContext } from "./helpers/activity-route-context.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 const original = "00000000-0000-4000-8000-000000000596";
 const rotated = "00000000-0000-4000-8000-000000000597";
@@ -183,7 +184,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
       return mode === "changed-process" && reads === 2
         ? rows.map(row => row.pid === 102 ? { ...row, startedAt: "replacement" } : row) : rows;
     };
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: registry, eventBus,
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: registry, eventBus,
       tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
     const send = vi.spyOn(transport, "send"); // Call through the actual delivery path for every consumer.
     if (consumer === "send") await transport.send(name, "isolated rotation message");

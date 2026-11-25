@@ -47,7 +47,8 @@ import { RUNNER_PASTE_OPEN_REASON, RUNNER_PASTE_LEFTOVER_REASON, RUNNER_STARTING
 import type { GuardTarget, SeatDeliveryGuard } from "./seat-delivery-guard.js";
 import { wrapPaneEnvelope, appendDeliveredSegment, type EnvelopeScope } from "../lib/pane-envelope.js";
 import { getSelfHostId } from "./hosts/fanout-contract.js";
-import { SeatIdentityStore } from "./seat-identity-store.js";
+import { identityOfVerdict, seatId } from "./seat/seat.js";
+import type { SeatWriter } from "./seat/seat-writer.js";
 import { isShellForeground } from "./shell-classifier.js";
 import { containsPasteTerminator } from "./packet-text.js";
 import { observeClaudeDelivery, verifyCodexPaneProcess, type ClaudeDeliveryObservation, type ClaudeResumeRotation, type NativeProcessLister } from "./native-process-lineage.js";
@@ -1194,6 +1195,8 @@ export interface BroadcastResult {
 
 interface SessionTransportDeps {
   db: Database.Database;
+  /** Where the transport records that tmux positively reported a seat's session absent (workspaces-pocg.10.5.4). The record runs after the probe's await, never inside a transaction. */
+  seatWriter: SeatWriter;
   /** The outbox row's two lifecycles (workspaces-pocg.9 U11a-3): injected, never built here from `db`; both must write on `db` (checked at construction). */
   outboxPorts: OutboxPorts;
   rigRepo: RigRepository;
@@ -1323,11 +1326,12 @@ interface NodeRow { rig_id: RigId; logical_id: LogicalId; }
 interface SessionMetaRow { runtime: string | null; attachment_type: string | null; node_id: NodeId | null; binding_session: string | null; pane: string | null; occupant: string | null; resume_token: string | null;
   resume_provenance: string | null; resume_rotated_from: string | null; resume_rotated_process: string | null; resume_launch_process: string | null; }
 interface ResolvedTarget { sessionName: string; rigName: string; nodeLogicalId: LogicalId; }
-interface AbsenceProbeTarget { session_id: string; node_id: NodeId; session_name: SessionName; tmux_pane: string | null; }
+interface AbsenceProbeTarget { session_id: string; node_id: NodeId; rig_id: RigId; logical_id: LogicalId; session_name: SessionName; tmux_pane: string | null; }
 
 export class SessionTransport {
   readonly db: Database.Database;
   private readonly outboxPorts: OutboxPorts;
+  private readonly seatWriter: SeatWriter;
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
   private tmuxAdapter: SessionTransportTerminal;
@@ -1355,6 +1359,7 @@ export class SessionTransport {
   constructor(deps: SessionTransportDeps) {
     assertOutboxPortsShare(deps.db, deps.outboxPorts, "SessionTransport");
     this.outboxPorts = deps.outboxPorts;
+    this.seatWriter = deps.seatWriter;
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
@@ -1384,7 +1389,7 @@ export class SessionTransport {
     if (!answering) return undefined;
     return this.db
       .prepare(`
-        SELECT s.id AS session_id, n.id AS node_id, s.session_name AS session_name, ${registeredPaneSql(this.db)} AS tmux_pane
+        SELECT s.id AS session_id, n.id AS node_id, n.rig_id AS rig_id, n.logical_id AS logical_id, s.session_name AS session_name, ${registeredPaneSql(this.db)} AS tmux_pane
         FROM nodes n
         JOIN sessions s ON s.node_id = n.id
           AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1)
@@ -1403,7 +1408,7 @@ export class SessionTransport {
     const current = this.absenceProbeTarget(target.session_name);
     if (!current || current.session_id !== target.session_id || current.node_id !== target.node_id
       || current.tmux_pane !== target.tmux_pane) return;
-    new SeatIdentityStore(this.db).upsert({
+    this.seatWriter.recordIdentityVerdict(seatId(target.rig_id, target.logical_id), identityOfVerdict({
       nodeId: target.node_id,
       verdict: "pane_missing",
       evidenceSource: "tmux_session",
@@ -1411,7 +1416,7 @@ export class SessionTransport {
       evidence: { registeredPane: target.tmux_pane, observedPid: null, observedCommand: null, matchedLayer: null },
       sessionName: target.session_name,
       observedAt,
-    });
+    }));
   }
 
   private getSessionMeta(sessionName: string): {

@@ -32,6 +32,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 const opened: Database.Database[] = [];
 afterEach(() => {
@@ -447,7 +448,7 @@ describe("StartupOrchestrator Declarative Integration", () => {
       launchHarness,
     } as unknown as RuntimeAdapter;
 
-    const orchestrator = new StartupOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+    const orchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db,
       sessionRegistry: registry,
       eventBus,
@@ -851,7 +852,7 @@ description: Custom member policy
           launchHarness,
         } as unknown as RuntimeAdapter;
 
-        const startupOrch = new StartupOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+        const startupOrch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
           db,
           sessionRegistry: registry,
           eventBus,
@@ -948,7 +949,7 @@ description: Custom member policy
           launchHarness,
         } as unknown as RuntimeAdapter;
 
-        const startupOrch = new StartupOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+        const startupOrch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
           db,
           sessionRegistry: registry,
           eventBus,
@@ -1047,7 +1048,7 @@ description: Custom rig policy
           launchHarness,
         } as unknown as RuntimeAdapter;
 
-        const startupOrch = new StartupOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+        const startupOrch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
           db,
           sessionRegistry: registry,
           eventBus,

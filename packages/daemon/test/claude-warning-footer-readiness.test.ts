@@ -14,6 +14,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 // The terminal structure and warning text are retained from Claude 2.1.220 captures.
 // Conversation/paths are omitted. The weekly-limit full screen was captured BEFORE
@@ -297,7 +298,7 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
       listPanes: async () => [], getPanePid: async () => null,
       sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys,
     } as unknown as TmuxAdapter;
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: repo, sessionRegistry: registry,
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: repo, sessionRegistry: registry,
       tmuxAdapter: tmux, agentActivityStore: store, now: () => now, sleep: async () => undefined, waitForIdlePollMs: 1 });
     return { transport, store, name, sendText, sendKeys };
   }

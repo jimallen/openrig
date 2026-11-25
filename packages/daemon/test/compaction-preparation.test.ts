@@ -19,6 +19,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { testOutboxPortsOver } from "./helpers/outbox-ports.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 const seat='writer@demo', input={sessionName:seat,runtime:'claude-code',usedPercentage:90};
 const homes:string[]=[];
 afterEach(()=>{vi.restoreAllMocks();for(const h of homes.splice(0))rmSync(h,{recursive:true,force:true});});
@@ -32,7 +33,7 @@ function fixture(manualPrepWaitMs=1000){
  const tmux={probeSession:vi.fn(async()=>({state:'present'})),get sendMessage() { return senderAlias(this, "sendText"); },sendText:vi.fn(async(_:string,text:string)=>{writes.push(text);return{ok:true};}),get sendKeystrokes() { return senderAlias(this, "sendKeys"); },sendKeys:vi.fn(async(_:string,k:string[])=>{keys.push(k);return{ok:true};})};
  const guard=new SeatDeliveryGuard(db,()=>({nodeId:mintNodeId('node-one'),session:seat,pane:'%1',occupant:generation}));
  Object.assign(tmux,{deliveryGuard:guard});
- const transport=new SessionTransport({ outboxPorts: testOutboxPortsOver(db), host: fixedHostEnvironment(),db,rigRepo:{} as any,sessionRegistry:{} as any,tmuxAdapter:tmux as any,sleep:async(ms)=>{clock+=ms;},now:()=>new Date(clock),waitForIdlePollMs:5});
+ const transport=new SessionTransport({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), outboxPorts: testOutboxPortsOver(db), host: fixedHostEnvironment(),db,rigRepo:{} as any,sessionRegistry:{} as any,tmuxAdapter:tmux as any,sleep:async(ms)=>{clock+=ms;},now:()=>new Date(clock),waitForIdlePollMs:5});
  (transport as any).getSessionMeta=()=>({runtime:'claude-code',attachmentType:'tmux',nodeId:'node-one',pane:'%1',occupant:generation,resumeToken:'native-one'});
  (transport as any).claudeDeliveryObservation=async()=>({state:'unknown',detail:'injected process observation'});
  (transport as any).classifySendReadiness=async()=>({state:activity,reason:'fixture',evidenceSource:'fixture'});

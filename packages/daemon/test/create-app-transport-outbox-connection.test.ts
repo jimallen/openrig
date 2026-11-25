@@ -11,6 +11,7 @@ import { createApp } from "../src/server.js";
 import { createTestApp } from "./helpers/test-app.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 /**
  * workspaces-pocg.9.12 (the adjacent seam verify-sec recorded when reviewing pocg.9.2): SessionTransport (before pocg.17: attempt built its own OutboxHandler over
@@ -25,7 +26,7 @@ function compose(db: Database.Database, transportDb?: Database.Database, outboxD
   const tmux = new TmuxAdapter(() => Promise.resolve(""));
   const setup = createTestApp(db, { tmux });
   const sessionTransport = transportDb
-    ? new SessionTransport({ host: fixedHostEnvironment(), db: transportDb, tmuxAdapter: tmux, rigRepo: new RigRepository(transportDb), sessionRegistry: new SessionRegistry(transportDb), outboxPorts: testOutboxPorts(transportDb), sleep: async () => {} })
+    ? new SessionTransport({ seatWriter: new SqliteSeatWriter(transportDb, new SessionRegistry(transportDb)), host: fixedHostEnvironment(), db: transportDb, tmuxAdapter: tmux, rigRepo: new RigRepository(transportDb), sessionRegistry: new SessionRegistry(transportDb), outboxPorts: testOutboxPorts(transportDb), sleep: async () => {} })
     : undefined;
   return () => createApp({ ...setup, sessionTransport, ...(outboxDb ? { outboxHandler: new OutboxHandler(outboxDb) } : {}) });
 }

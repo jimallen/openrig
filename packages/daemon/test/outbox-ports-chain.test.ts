@@ -22,6 +22,7 @@ import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entri
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 const open: Database.Database[] = [];
@@ -55,16 +56,23 @@ describe("assertOutboxPortsShare: the bundle's halves write on the connection of
 describe("the chain's classes refuse a split bundle at construction", () => {
   it("SessionTransport: control (own db) is built, a split bundle is refused", () => {
     const w = world();
-    const deps = { db: w.db, rigRepo: w.rigRepo, sessionRegistry: w.sessionRegistry, tmuxAdapter: w.tmux, host: fixedHostEnvironment(), eventBus: w.eventBus };
+    const deps = { seatWriter: new SqliteSeatWriter(w.db, w.sessionRegistry), db: w.db, rigRepo: w.rigRepo, sessionRegistry: w.sessionRegistry, tmuxAdapter: w.tmux, host: fixedHostEnvironment(), eventBus: w.eventBus };
     expect(() => new SessionTransport({ ...deps, outboxPorts: testOutboxPorts(w.db) })).not.toThrow();
     expect(() => new SessionTransport({ ...deps, outboxPorts: testOutboxPorts(w.other) })).toThrow(/SessionTransport requires outboxPorts bound to the SAME database connection/);
   });
 
   it("StartupOrchestrator: control is built, a split bundle is refused (by the SessionTransport it builds)", () => {
     const w = world();
-    const deps = { host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: w.db, sessionRegistry: w.sessionRegistry, eventBus: w.eventBus, tmuxAdapter: w.tmux };
+    const deps = { seatWriter: new SqliteSeatWriter(w.db, w.sessionRegistry), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: w.db, sessionRegistry: w.sessionRegistry, eventBus: w.eventBus, tmuxAdapter: w.tmux };
     expect(() => new StartupOrchestrator({ ...deps, outboxPorts: testOutboxPorts(w.db) })).not.toThrow();
     expect(() => new StartupOrchestrator({ ...deps, outboxPorts: testOutboxPorts(w.other) })).toThrow(/SAME database connection/);
+  });
+
+  it("workspaces-pocg.10.5.4: the SessionTransport a StartupOrchestrator builds records through the writer it was handed", () => {
+    const w = world();
+    const seatWriter = new SqliteSeatWriter(w.db, w.sessionRegistry);
+    const orchestrator = new StartupOrchestrator({ seatWriter, host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: w.db, sessionRegistry: w.sessionRegistry, eventBus: w.eventBus, tmuxAdapter: w.tmux, outboxPorts: testOutboxPorts(w.db) });
+    expect(Reflect.get(Reflect.get(orchestrator, "sessionTransport") as object, "seatWriter")).toBe(seatWriter);
   });
 });
 

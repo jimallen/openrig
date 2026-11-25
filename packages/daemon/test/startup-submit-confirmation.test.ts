@@ -23,6 +23,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 // A mockable wrapper is needed because native ESM namespace exports are immutable.
 vi.mock("node:crypto", async (importOriginal) => ({ ...await importOriginal<typeof import("node:crypto")>() }));
@@ -71,7 +72,7 @@ describe("startup prompt submission", () => {
       deliverStartup: vi.fn(realDelivery ? nativeAdapter.deliverStartup.bind(nativeAdapter) : async () => ({ delivered: 0, failed: [] })),
       launchHarness: vi.fn(async () => ({ ok: true })), checkReady: vi.fn(async () => ({ ready: true })),
     } as unknown as RuntimeAdapter;
-    const orch = new StartupOrchestrator({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry: registry, eventBus,
+    const orch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry: registry, eventBus,
       tmuxAdapter: tmux as unknown as TmuxAdapter, readFile, sleep });
     const start = (overrides: Partial<StartupInput> = {}) => orch.startNode({ rigId: rig.id, nodeId: node.id, sessionId: session.id,
       binding: { id: "binding", nodeId: node.id, tmuxSession: mintSessionName(name), tmuxPane: "%1", tmuxWindow: null,
@@ -709,7 +710,7 @@ describe("startup prompt submission", () => {
     const f = fixture(Infinity);
     f.tmux.capturePaneContent.mockResolvedValue(screen("different composer"));
     const sink = vi.fn(() => { throw new Error("diagnostic sink unavailable"); });
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), db: f.db, rigRepo: new RigRepository(f.db),
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(f.db)), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), db: f.db, rigRepo: new RigRepository(f.db),
       sessionRegistry: new SessionRegistry(f.db), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), tmuxAdapter: f.tmux as unknown as TmuxAdapter });
     expect(await transport.send("worker@startup-submit", "", {
       submitOnly: true, requireFullStagedText: true, expectedStagedText: "original composer", onStartupMismatch: sink,

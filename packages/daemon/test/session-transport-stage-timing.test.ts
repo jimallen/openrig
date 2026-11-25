@@ -12,6 +12,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 // workspaces-xuy: test runs turn the plugin auto-fetch off (OPENRIG_NO_PLUGIN_FETCH=1), so startup asks for nothing; any
 // request it makes is unexpected, and is recorded and refused here.
@@ -110,7 +111,7 @@ describe("SessionTransport stage timing", () => {
   afterEach(() => db.close());
 
   function transport(tmux: TmuxAdapter, timer: RecordingStageTimer): SessionTransport {
-    return new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    return new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db,
       rigRepo,
       sessionRegistry,

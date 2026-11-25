@@ -116,7 +116,7 @@ describe("managed Claude full down/up", () => {
       expect(tmux.sendKeys).not.toHaveBeenCalled();
       await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
       vi.mocked(tmux.sendText).mockClear(); vi.mocked(tmux.sendKeys).mockClear();
-      const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
+      const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
       const sent = await transport.send(name, "ordinary restored message");
       // Ordinary delivery warns on token-only uncertainty, even though strict
       // restore above still reports attention_required. This does not prove

@@ -137,7 +137,7 @@ function transportFixture() {
     const target = f.guard.maybeTarget(name);
     return target?.pane ? [{ id: target.pane } as never] : [];
   });
-  const transport = new SessionTransport({ outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), db: f.db, tmuxAdapter: tmux, rigRepo: {} as never, sessionRegistry: {} as never, sleep: async () => {} });
+  const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(f.db)), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), db: f.db, tmuxAdapter: tmux, rigRepo: {} as never, sessionRegistry: {} as never, sleep: async () => {} });
   return { ...f, tmux, transport, commands, files };
 }
 
@@ -226,7 +226,7 @@ function queueFixture() {
   vi.spyOn(tmux,"probeSession").mockResolvedValue({state:"present"});
   vi.spyOn(tmux,"getPaneCommand").mockResolvedValue("bash");
   vi.spyOn(tmux,"listPanes").mockImplementation(async name=>[{id:guard.target(name).pane!} as never]);
-  const transport=new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),db,tmuxAdapter:tmux,rigRepo,sessionRegistry,sleep:async()=>{}});
+  const transport=new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),db,tmuxAdapter:tmux,rigRepo,sessionRegistry,sleep:async()=>{}});
   const bus=new EventBus(db, new SqliteRigEventLog(db)), outbox=new OutboxHandler(db);
   const repo=new QueueRepository(db,bus, sqliteQueuePorts(db),{validateRig:()=>true,transport,loadHumanRegistry:()=>({ok:true,entities:[],warnings:[]})});
   repo.attachOutbox(outbox);

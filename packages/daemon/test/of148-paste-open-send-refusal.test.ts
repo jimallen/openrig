@@ -37,6 +37,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 const START = "\u001b[200~";
 const END = "\u001b[201~";
@@ -379,7 +380,7 @@ describe("OF-148 daemon: rig send to a runner seat with an open paste refuses wi
     const omp = new OmpRuntimeAdapter(piDeps);
     const map: Record<string, Pick<RuntimeAdapter, "sendReadiness">> = { pi, omp, pda };
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo: new RigRepository(db), sessionRegistry: new SessionRegistry(db), tmuxAdapter: tmux,
       agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, waitForIdlePollMs: 1,
       now: () => new Date(clock.t), runnerSendReadiness: runnerSendReadinessFromAdapters(map),

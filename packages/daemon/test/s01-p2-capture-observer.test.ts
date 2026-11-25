@@ -24,6 +24,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 /**
  * 0.6.0 S01/S02 P2 — read-only capture observer.
@@ -78,7 +79,7 @@ describe("S01/S02 P2 capture observer", () => {
   }
 
   function transport(adapter: TmuxAdapter, captureObserver?: CaptureObserverSink) {
-    return new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: sessions, tmuxAdapter: adapter, now, sleep: async () => {}, captureObserver });
+    return new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: sessions, tmuxAdapter: adapter, now, sleep: async () => {}, captureObserver });
   }
 
   async function drainAll(o: CaptureObserver): Promise<Observation[]> {

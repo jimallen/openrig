@@ -26,6 +26,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatLookup } from "../src/adapters/sqlite-seat-lookup.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -65,7 +66,7 @@ function fixture(runtime = "claude-code") {
         generation, hookEvent: event, subtype, occurredAt: new Date(now().getTime() - ageMs).toISOString() }) });
     expect(r.status).toBe(200);
   }
-  const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux as never, agentActivityStore: store,
+  const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux as never, agentActivityStore: store,
     now, sleep: async () => undefined, activityEndpointFile: () => null });
   // The production composition (index.ts): the oracle first, then the gate's retained-hook evidence.
   const readPromptState = makePromptStateReader({ db,

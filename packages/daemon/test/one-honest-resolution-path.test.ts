@@ -22,6 +22,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 // OPR.0.5.4.2 — one honest resolution path. The deterministic injected-exec
 // reproduction (diagnosis row 2b986f35) inverted into regression tests: the
@@ -110,7 +111,7 @@ describe("one path at the verbs: send and capture surface the transport outcome"
   function transportOver(make: () => Error, now?: () => Date): SessionTransport {
     // The REAL adapter over an injected failing exec — the diagnosis repro
     // shape, not a stubbed error at the seam under test.
-    return new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    return new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db,
       rigRepo,
       sessionRegistry,
@@ -171,7 +172,7 @@ describe("one path at the verbs: send and capture surface the transport outcome"
       db.exec(outboxEntriesSchema.sql);
       db.exec(seatDeliveryGuardSchema.sql);
       guarded.deliveryGuard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
-      const sentAfterWait = await new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: guarded }).send(SEAT, "hello", { waitForIdleMs: 1_000 });
+      const sentAfterWait = await new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: guarded }).send(SEAT, "hello", { waitForIdleMs: 1_000 });
       const captured = await transportOver(NO_SERVER).capture(SEAT);
       for (const result of [sent, sentAfterWait, captured]) {
         expect(result.ok).toBe(false);

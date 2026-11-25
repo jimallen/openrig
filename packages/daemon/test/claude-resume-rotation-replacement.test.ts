@@ -207,7 +207,7 @@ describe("a recorded Claude resume rotation after the qualifying process", () =>
       method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer fixture" }, body: "{}" });
     const clearBody = await cleared.json();
     const strict = await restore.reconcileNodeRuntimeTruth(rig.id, node.id);
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
     const sent = await transport.send(name, "isolated QA restore message");
     const warning = String((sent as { warning?: string }).warning ?? "");
     const same = after === "same";

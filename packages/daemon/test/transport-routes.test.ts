@@ -38,6 +38,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -132,7 +133,7 @@ describe("transport routes", () => {
   it("POST /send with valid session returns 200 with SendResult", async () => {
     seedRig();
     const tmux = mockTmux();
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/send", {
@@ -160,7 +161,7 @@ describe("transport routes", () => {
     const hasProv = (db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>)
       .some((c) => c.name === "identity_provenance");
     if (!hasProv) db.exec("ALTER TABLE outbox_entries ADD COLUMN identity_provenance TEXT");
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux() });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux() });
     return createApp({ sessionTransport: transport, outboxHandler: new OutboxHandler(db) });
   }
 
@@ -204,7 +205,7 @@ describe("transport routes", () => {
     seedRig();
     sendApp(); // migrates 027 and the 067 column, as the neighbouring tests do
     migrate(db, [outboxOutcomeLabelSchema]);
-    const appWithLabels = createApp({ sessionTransport: new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux() }), outboxHandler: new OutboxHandler(db) });
+    const appWithLabels = createApp({ sessionTransport: new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux() }), outboxHandler: new OutboxHandler(db) });
     const res = await appWithLabels.request("/api/transport/send", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-OpenRig-Session": "orch@my-rig" },
@@ -243,7 +244,7 @@ describe("transport routes", () => {
         db.exec("ALTER TABLE outbox_entries ADD COLUMN identity_provenance TEXT");
       }
       const tmux = mockTmux({ sendText: async (_target, text) => { pasted.push(text); return { ok: true as const }; } });
-      return createApp({ sessionTransport: new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux }), outboxHandler: new OutboxHandler(db), hosts: hosts ?? undefined });
+      return createApp({ sessionTransport: new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux }), outboxHandler: new OutboxHandler(db), hosts: hosts ?? undefined });
     }
     const send = (app: Hono, body: Record<string, unknown>) => app.request("/api/transport/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session: "dev-impl@my-rig", ...body }) });
 
@@ -314,7 +315,7 @@ describe("transport routes", () => {
   // not, and OF-74 deliberately does not change that (see PR scope note). Pinned so a change is seen.
   it("OF-74 — a FAILED single send (session missing) leaves its row failed, never a delivered one", async () => {
     seedRig();
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry,
       tmuxAdapter: mockTmux({ hasSession: async () => false }),
     });
@@ -337,7 +338,7 @@ describe("transport routes", () => {
   // so that dropping the `!body.submitOnly` guard (which would record a null-body row) is seen.
   it("OF-74 — a SUCCESSFUL submitOnly send (200) writes NO outbox row (no text typed, nothing to settle)", async () => {
     seedRig();
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry,
       tmuxAdapter: mockTmux({ capturePaneContent: async () => "staged draft text\n❯ staged draft text" }),
     });
@@ -475,7 +476,7 @@ describe("transport routes", () => {
 
   it("A3b — a PARTIAL fan-out records per-row delivery_state (delivered vs failed) — the truth one row could not express", async () => {
     seedRig();
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry,
       // dev-qa's pane is missing ⇒ its send fails; dev-impl lands. A partial fan-out.
       tmuxAdapter: mockTmux({ hasSession: async (name: string) => name !== "dev-qa@my-rig" }),
@@ -505,7 +506,7 @@ describe("transport routes", () => {
     migrate(db, [outboxOutcomeLabelSchema]);
     // workspaces-pocg.17: the ports are built when the transport is (the handler reads the outbox's columns then), so the schema must be complete first; the
     // transport used to build a fresh handler per call, after these migrations. Startup builds everything after all migrations, as here.
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry,
       tmuxAdapter: mockTmux({ hasSession: async (name: string) => name !== "dev-qa@my-rig" }),
     });
@@ -563,7 +564,7 @@ describe("transport routes", () => {
       ...mockTmux(),
       capturePaneContent: async () => "idle\nhello\n❯ ",
     } as unknown as TmuxAdapter;
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/send", {
@@ -585,7 +586,7 @@ describe("transport routes", () => {
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: async () => ({ ok: false as const, code: "session_not_found", message: "session died" }),
     } as unknown as TmuxAdapter;
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/send", {
@@ -630,7 +631,7 @@ describe("transport routes", () => {
               : mode === "plain assistant output" ? rendered.replace(/^❯/, "›") + "\nAssistant output without a role glyph"
               : mode === "quoted reply" ? rendered + "\n  ⏺ extra quoted body" : rendered) + "\n❯ ",
       });
-      const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux, sleep: async () => undefined });
+      const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux, sleep: async () => undefined });
       const res = await createApp({ sessionTransport: transport }).request("/api/transport/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -648,7 +649,7 @@ describe("transport routes", () => {
       ...mockTmux(),
       capturePaneContent: async () => "Working on task...\n⠋ Processing\nesc to interrupt",
     } as unknown as TmuxAdapter;
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/send", {
@@ -666,7 +667,7 @@ describe("transport routes", () => {
   it("POST /send to an interactive prompt returns 409 target_needs_input (default, no override)", async () => {
     seedRig();
     const tmux = { ...mockTmux(), capturePaneContent: async () => "❯ 1. Authorize\n  2. Hold" } as unknown as TmuxAdapter;
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
     const res = await app.request("/api/transport/send", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -679,7 +680,7 @@ describe("transport routes", () => {
   // OPR.0.4.1.10 — the route rejects contradictory / unauditable override requests before transport.
   it("POST /send rejects --dangerously-interact + --wait-for-idle with 400", async () => {
     seedRig();
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux() });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux() });
     const app = createApp({ sessionTransport: transport });
     const res = await app.request("/api/transport/send", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -691,7 +692,7 @@ describe("transport routes", () => {
 
   it("POST /send rejects --dangerously-interact without a reason with 400", async () => {
     seedRig();
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux() });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux() });
     const app = createApp({ sessionTransport: transport });
     const res = await app.request("/api/transport/send", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -704,7 +705,7 @@ describe("transport routes", () => {
   it("OF-148: POST /send with a paste-end sequence in the text returns 400 paste_terminator_in_text and sends nothing", async () => {
     seedRig();
     const sendText = vi.fn(async () => ({ ok: true as const }));
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux({ sendText }) });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux({ sendText }) });
     const app = createApp({ sessionTransport: transport });
     const res = await app.request("/api/transport/send", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -737,7 +738,7 @@ describe("transport routes", () => {
 
   function runnerTransport(tmux: TmuxAdapter, source: RunnerSendReadinessSource): SessionTransport {
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    return new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux, eventBus,
+    return new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux, eventBus,
       agentActivityStore: new AgentActivityStore({ db, eventBus }), runnerSendReadiness: source });
   }
 
@@ -773,7 +774,7 @@ describe("transport routes", () => {
     seedRig();
     const sendText = vi.fn(async () => ({ ok: true as const }));
     const tmux = mockTmux({ sendText, getPaneCommand: async () => "zsh" });
-    const app = createApp({ sessionTransport: new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux }) });
+    const app = createApp({ sessionTransport: new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux }) });
     const res = await app.request("/api/transport/send", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session: "dev-qa@my-rig", text: "hello" }),
@@ -801,7 +802,7 @@ describe("transport routes", () => {
       },
     });
     // The binding flips during the first idle-wait poll: the pre-paste recipient check must refuse.
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux,
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux,
       waitForIdlePollMs: 10,
       sleep: async () => { sessionRegistry.updateBinding(node1.id, { tmuxPane: "%rebound" }); } });
     const res = await createApp({ sessionTransport: transport }).request("/api/transport/send", {
@@ -829,7 +830,7 @@ describe("transport routes", () => {
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db,
       rigRepo,
       sessionRegistry,
@@ -856,7 +857,7 @@ describe("transport routes", () => {
   it("POST /send rejects force with waitForIdleMs before sending", async () => {
     seedRig();
     const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db,
       rigRepo,
       sessionRegistry,
@@ -883,7 +884,7 @@ describe("transport routes", () => {
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db,
       rigRepo,
       sessionRegistry,
@@ -912,7 +913,7 @@ describe("transport routes", () => {
       const node = rigRepo.addNode(rig.id, mintLogicalId("exec.cos"), { role: "orchestrator", runtime: "claude-code" });
       sessionRegistry.registerSession(node.id, mintSessionName("exec-cos@eztrack"));
     }
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux({ sendText: sendTextSpy }) });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux({ sendText: sendTextSpy }) });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/send", {
@@ -936,7 +937,7 @@ describe("transport routes", () => {
     sessionRegistry.registerSession(node2.id, mintSessionName("dev-impl@shared"));
 
     const tmux = mockTmux();
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/send", {
@@ -952,7 +953,7 @@ describe("transport routes", () => {
   it("POST /send to external_cli target returns 409 with honest transport guidance", async () => {
     seedExternalCliRig();
     const tmux = mockTmux();
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/send", {
@@ -969,7 +970,7 @@ describe("transport routes", () => {
   it("POST /capture with rig targeting returns multi-session results", async () => {
     seedRig();
     const tmux = mockTmux();
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/capture", {
@@ -988,7 +989,7 @@ describe("transport routes", () => {
     seedRig();
     seedExternalCliRig();
     const tmux = mockTmux();
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/capture", {
@@ -1006,7 +1007,7 @@ describe("transport routes", () => {
   it("POST /capture for external_cli target returns 409 with honest transport guidance", async () => {
     seedExternalCliRig();
     const tmux = mockTmux();
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/capture", {
@@ -1023,7 +1024,7 @@ describe("transport routes", () => {
   it("POST /broadcast without rig/pod broadcasts globally to all running sessions", async () => {
     seedRig(); // creates my-rig with dev-impl@my-rig and dev-qa@my-rig
     const tmux = mockTmux();
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/broadcast", {
@@ -1052,7 +1053,7 @@ describe("transport routes", () => {
       },
       capturePaneContent: async () => "idle\n❯ ",
     } as unknown as TmuxAdapter;
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/broadcast", {
@@ -1077,7 +1078,7 @@ describe("transport routes", () => {
     seedRig(); // dev-impl@my-rig + dev-qa@my-rig
     const delivered: string[] = [];
     const tmux = mockTmux({ sendText: async (_target: string, text: string) => { delivered.push(text); return { ok: true as const }; } });
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/broadcast", {
@@ -1107,7 +1108,7 @@ describe("transport routes", () => {
     seedRig();
     const delivered: string[] = [];
     const tmux = mockTmux({ sendText: async (_target: string, text: string) => { delivered.push(text); return { ok: true as const }; } });
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/broadcast", {
@@ -1124,7 +1125,7 @@ describe("transport routes", () => {
   it("POST /broadcast with an unknown seat in the list rejects honestly, naming the seat", async () => {
     seedRig();
     const tmux = mockTmux();
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/broadcast", {
@@ -1145,7 +1146,7 @@ describe("transport routes", () => {
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: async () => { n++; return n > 1 ? { ok: false as const, code: "e", message: "boom" } : { ok: true as const }; },
     });
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/broadcast", {
@@ -1181,7 +1182,7 @@ describe("transport routes", () => {
         return { ok: true as const };
       },
     });
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/broadcast", {
@@ -1215,7 +1216,7 @@ describe("transport routes", () => {
   it("POST /broadcast plumbs danger/reason/actorSession to EACH recipient send (per-seat, not per-batch)", async () => {
     seedRig();
     const tmux = mockTmux();
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
     const sendSpy = vi.spyOn(transport, "send");
     const app = createApp({ sessionTransport: transport });
 
@@ -1243,7 +1244,7 @@ describe("transport routes", () => {
   it("POST /broadcast includes external_cli targets as explicit transport_unavailable failures", async () => {
     seedExternalCliRig();
     const tmux = mockTmux();
-    const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/broadcast", {
@@ -1264,7 +1265,7 @@ describe("transport routes", () => {
     seedRig();
     const delivered: string[] = [];
     const tmux = mockTmux({ sendText: async (_t: string, text: string) => { delivered.push(text); return { ok: true as const }; } });
-    const app = createApp({ sessionTransport: new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux }) });
+    const app = createApp({ sessionTransport: new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux }) });
     const res = await app.request("/api/transport/broadcast", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-OpenRig-Session": "orch@my-rig" }, // the REAL sender
@@ -1284,7 +1285,7 @@ describe("transport routes", () => {
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: async (_t: string, text: string) => { delivered.push(text); return { ok: true as const }; },
     });
-    const app = createApp({ sessionTransport: new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux }) });
+    const app = createApp({ sessionTransport: new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux }) });
     const res = await app.request("/api/transport/broadcast", {
       method: "POST",
       headers: { "Content-Type": "application/json" }, // NO X-OpenRig-Session
@@ -1304,7 +1305,7 @@ describe("transport routes", () => {
     migrate(db, [outboxEntriesSchema]); // createFullTestDb excludes 027, as for the A3 tests above
     const delivered: string[] = [];
     const tmux = mockTmux({ sendText: async (_t: string, text: string) => { delivered.push(text); return { ok: true as const }; } });
-    const app = createApp({ sessionTransport: new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux }), outboxHandler: new OutboxHandler(db), operatorSeatName });
+    const app = createApp({ sessionTransport: new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux }), outboxHandler: new OutboxHandler(db), operatorSeatName });
     const res = await app.request("/api/transport/broadcast", {
       method: "POST", headers: { "Content-Type": "application/json" }, // NO X-OpenRig-Session
       body: JSON.stringify({ sessions: ["dev-impl@my-rig"], text: "hi", force: true, envelopeSender: "anyone@my-rig" }),
@@ -1325,7 +1326,7 @@ describe("transport routes", () => {
     seedRig();
     const delivered: string[] = [];
     const tmux = mockTmux({ sendText: async (_t: string, text: string) => { delivered.push(text); return { ok: true as const }; } });
-    const app = createApp({ sessionTransport: new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux }), operatorSeatName: "operator-jim@kernel" });
+    const app = createApp({ sessionTransport: new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux }), operatorSeatName: "operator-jim@kernel" });
     const res = await app.request("/api/transport/broadcast", {
       method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": "orch@my-rig" },
       body: JSON.stringify({ sessions: ["dev-impl@my-rig"], text: "hi", force: true, envelopeSender: "x" }),
@@ -1343,7 +1344,7 @@ describe("transport routes", () => {
   it("P21 I4 → S2: --dangerously-interact with NO identity delivers; a non-needs_input target writes NO override audit row", async () => {
     seedRig();
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const app = createApp({ sessionTransport: new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux(), eventBus, agentActivityStore: new AgentActivityStore({ db, eventBus }) }) });
+    const app = createApp({ sessionTransport: new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux(), eventBus, agentActivityStore: new AgentActivityStore({ db, eventBus }) }) });
     const res = await app.request("/api/transport/send", {
       method: "POST",
       headers: { "Content-Type": "application/json" }, // NO X-OpenRig-Session
@@ -1359,7 +1360,7 @@ describe("transport routes", () => {
 
   it("P21 I4: a body actorSession that DIFFERS from the header is SUPERSEDED (no identity_mismatch refusal)", async () => {
     seedRig();
-    const app = createApp({ sessionTransport: new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux() }) });
+    const app = createApp({ sessionTransport: new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux() }) });
     const res = await app.request("/api/transport/send", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-OpenRig-Session": "orch@my-rig" },
@@ -1397,7 +1398,7 @@ describe("transport routes", () => {
         capturePaneContent: async () => opts?.paneContent ?? "idle\n❯ ",
         getPaneCommand: async () => "claude",
       });
-      const transport = new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+      const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
         db, rigRepo, sessionRegistry, tmuxAdapter: tmux, eventBus, agentActivityStore,
       });
       return { app: createApp({ sessionTransport: transport }), sentTexts };

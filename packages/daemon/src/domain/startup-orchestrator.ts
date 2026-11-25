@@ -45,6 +45,7 @@ import { messageId, type MessageId } from "./seat-messaging/ports.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
+import type { SeatWriter } from "./seat/seat-writer.js";
 
 // Expanded startup text can put the current input marker above 50 scrollback lines.
 const STARTUP_SUBMIT_CAPTURE_LINES = 200;
@@ -225,6 +226,8 @@ export type StartupTerminal = SessionTransportTerminal & Pick<SessionLifecycle, 
 
 interface StartupOrchestratorDeps {
   db: Database.Database;
+  /** Handed on to the SessionTransport this builds (workspaces-pocg.10.5.4). */
+  seatWriter: SeatWriter;
   /** The outbox row's two lifecycles (workspaces-pocg.9 U11a-3), handed on to the SessionTransport this builds; both must write on `db` (that transport checks it). */
   outboxPorts: OutboxPorts;
   sessionRegistry: SessionRegistry;
@@ -304,6 +307,7 @@ export class StartupOrchestrator {
     this.appliedLaunchStore = new AppliedLaunchObservationStore(deps.db);
     this.sessionTransport = new SessionTransport({
       db: deps.db,
+      seatWriter: deps.seatWriter,
       outboxPorts: deps.outboxPorts,
       rigRepo: new RigRepository(deps.db),
       sessionRegistry: deps.sessionRegistry,
