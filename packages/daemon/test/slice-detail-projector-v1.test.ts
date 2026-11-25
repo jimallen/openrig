@@ -196,17 +196,69 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
     insertQitem(db, "q-A", "no-trail-table work A");
     bindInstance("inst-no-trail", ["q-A"], "step-a");
     db.exec("DROP TABLE workflow_step_trails");
-    const events = projector.project(indexer.get("no-trail-table")!).story.events.filter((e) => e.qitemId === "q-A");
+    const payload = projector.project(indexer.get("no-trail-table")!);
+    const events = payload.story.events.filter((e) => e.qitemId === "q-A");
     expect(events.length).toBeGreaterThan(0);
     expect(events.every((e) => e.phase === null)).toBe(true);
+    expect(payload.unavailable).toEqual([]);
   });
 
-  it("a trail table that cannot be read fails the projection with the read's error, never an untagged story", () => {
+  // workspaces-pocg.9.16 (supersedes the pocg.9.15 throw): a read that FAILED is named in `unavailable` and its part is served empty, the
+  // rest of the page is served. An untagged story is only ever served silently when the trail table is absent or the slice is unbound.
+  it("a trail table that cannot be read serves the page with the story's phase tags marked unavailable, naming the read's error", () => {
     writeSliceFolder(slicesRoot, "broken-trails", { slice: "broken-trails", "rail-item": "PL-test" });
     insertQitem(db, "q-A", "broken-trails work A");
     bindInstance("inst-broken", ["q-A"], "step-a");
     db.exec("DROP TABLE workflow_step_trails; CREATE TABLE workflow_step_trails (instance_id TEXT, step_id TEXT)");
-    expect(() => projector.project(indexer.get("broken-trails")!)).toThrow(/prior_qitem_id/);
+    const payload = projector.project(indexer.get("broken-trails")!);
+    expect(payload.unavailable.map((u) => u.part)).toEqual(["story_phase_tags"]);
+    expect(payload.unavailable[0]?.message).toMatch(/prior_qitem_id/);
+    const events = payload.story.events.filter((e) => e.qitemId === "q-A");
+    expect(events.length).toBeGreaterThan(0);
+    expect(events.every((e) => e.phase === null)).toBe(true);
+    expect(payload.workflowBinding?.instanceId).toBe("inst-broken");
+    expect(payload.story.phaseDefinitions).not.toBeNull();
+  });
+
+  it("a spec cache that cannot be read marks the spec unavailable; the spec-driven fields are null but the binding is still served", () => {
+    writeSliceFolder(slicesRoot, "broken-spec", { slice: "broken-spec", "rail-item": "PL-test" });
+    insertQitem(db, "q-A", "broken-spec work A");
+    bindInstance("inst-spec", ["q-A"], "step-a");
+    db.exec("DROP TABLE workflow_specs");
+    const payload = projector.project(indexer.get("broken-spec")!);
+    expect(payload.unavailable.map((u) => u.part)).toEqual(["workflow_spec"]);
+    expect(payload.unavailable[0]?.message).toMatch(/workflow_specs/);
+    expect(payload.story.phaseDefinitions).toBeNull();
+    expect(payload.acceptance.currentStep).toBeNull();
+    expect(payload.topology.specGraph).toBeNull();
+    expect(payload.workflowBinding?.instanceId).toBe("inst-spec");
+  });
+
+  it("a spec that is simply not cached is not a failure: the spec-driven fields are null and nothing is marked unavailable", () => {
+    writeSliceFolder(slicesRoot, "uncached-spec", { slice: "uncached-spec", "rail-item": "PL-test" });
+    insertQitem(db, "q-A", "uncached-spec work A");
+    bindInstance("inst-uncached", ["q-A"], "step-a");
+    db.exec("DELETE FROM workflow_specs");
+    const payload = projector.project(indexer.get("uncached-spec")!);
+    expect(payload.unavailable).toEqual([]);
+    expect(payload.story.phaseDefinitions).toBeNull();
+  });
+
+  it("an action log that cannot be read marks the decisions unavailable instead of serving none", () => {
+    writeSliceFolder(slicesRoot, "broken-actions", { slice: "broken-actions", "rail-item": "PL-test" });
+    insertQitem(db, "q-A", "broken-actions work A");
+    db.exec("DROP TABLE mission_control_actions");
+    const payload = projector.project(indexer.get("broken-actions")!);
+    expect(payload.unavailable.map((u) => u.part)).toEqual(["decisions"]);
+    expect(payload.unavailable[0]?.message).toMatch(/mission_control_actions/);
+    expect(payload.decisions.rows).toEqual([]);
+  });
+
+  it("every read answering serves unavailable as an empty list", () => {
+    writeSliceFolder(slicesRoot, "all-reads-ok", { slice: "all-reads-ok", "rail-item": "PL-test" });
+    insertQitem(db, "q-A", "all-reads-ok work A");
+    bindInstance("inst-ok", ["q-A"], "step-a");
+    expect(projector.project(indexer.get("all-reads-ok")!).unavailable).toEqual([]);
   });
 
   it("non-qitem events (doc edits, proof packets) get phase=null (v1: untagged)", () => {

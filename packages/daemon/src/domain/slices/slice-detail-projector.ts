@@ -180,6 +180,15 @@ export interface WorkflowBindingPayload {
   unreadable?: string[];
 }
 
+/** workspaces-pocg.9.16: a read behind the page that FAILED (not one that found nothing). The part it would have filled is served as
+ *  its empty shape, and this entry says why that shape is not an answer. `story_phase_tags`: the workflow step trail could not be read,
+ *  so the story's events carry no phase. `workflow_spec`: the bound workflow's spec could not be read from the cache, so the spec-driven
+ *  fields (phase definitions, current step, spec graph) are null. `decisions`: the action log could not be read, so the rows are empty. */
+export interface UnavailablePart {
+  part: "story_phase_tags" | "workflow_spec" | "decisions";
+  message: string;
+}
+
 export interface SliceDetailPayload {
   readiness: ScopeReadiness;
   name: string;
@@ -206,6 +215,8 @@ export interface SliceDetailPayload {
   docs: { tree: DocsTreeEntry[] };
   tests: { proofPackets: ProofPacketRendered[]; aggregate: { passCount: number; failCount: number } };
   topology: TopologyPayload;
+  /** The reads that failed while building this payload; `[]` when every read answered. An absent table or an unbound slice is not a failure. */
+  unavailable: UnavailablePart[];
 }
 
 export interface SliceDetailProjectorOpts {
@@ -255,10 +266,19 @@ export class SliceDetailProjector {
     // fields return null and v0 fallbacks apply.
     const bindingResult = findSliceWorkflowBinding(this.workflowInstances, slice.qitemIds);
     const binding = bindingResult.primary;
+    // workspaces-pocg.9.16: a read that FAILED is named in `unavailable` and its part served empty; a read that found nothing (unbound slice,
+    // spec not cached, trail table absent) stays an ordinary empty. pocg9-rules: a fallback never pretends.
+    const unavailable: UnavailablePart[] = [];
+    const attempt = <T>(part: UnavailablePart["part"], empty: T, read: () => T): T => {
+      try { return read(); } catch (error) { unavailable.push({ part, message: error instanceof Error ? error.message : String(error) }); return empty; }
+    };
     const spec = binding && this.workflowSpecCache
-      ? this.tryGetSpec(binding.workflowName, binding.workflowVersion)
+      ? attempt("workflow_spec", null, () => this.getSpec(binding.workflowName, binding.workflowVersion))
       : null;
-    const trailQitemToStep = binding ? this.buildTrailQitemToStepMap(binding.instanceId) : new Map<string, string>();
+    const trailQitemToStep = binding
+      ? attempt("story_phase_tags", new Map<string, string>(), () => this.buildTrailQitemToStepMap(binding.instanceId))
+      : new Map<string, string>();
+    const decisionRows = attempt("decisions", [] as DecisionRow[], () => this.buildDecisions(slice));
 
     const readiness = readSliceReadiness(slice.slicePath);
     return {
@@ -296,26 +316,24 @@ export class SliceDetailProjector {
           ? projectCurrentStep(spec, binding.currentStepId, binding.hopCount, binding.status)
           : null,
       },
-      decisions: { rows: this.buildDecisions(slice) },
+      decisions: { rows: decisionRows },
       docs: { tree: this.buildDocsTree(slice) },
       tests: this.buildTests(slice.proofPacket),
       topology: {
         ...this.buildTopology(slice),
         specGraph: spec && binding ? projectSpecGraph(spec, binding.currentStepId) : null,
       },
+      unavailable,
     };
   }
 
   // --- v1 helpers ---
 
-  private tryGetSpec(name: string, version: string) {
+  /** The cached spec, or null when none is cached under that name and version. A cache that cannot be read throws (the caller names it). */
+  private getSpec(name: string, version: string) {
     if (!this.workflowSpecCache) return null;
-    try {
-      const row = this.workflowSpecCache.getByNameVersion(name, version);
-      return row?.spec ?? null;
-    } catch {
-      return null;
-    }
+    const row = this.workflowSpecCache.getByNameVersion(name, version);
+    return row?.spec ?? null;
   }
 
   /**
@@ -651,20 +669,17 @@ export class SliceDetailProjector {
 
   private buildDecisions(slice: SliceRecord): DecisionRow[] {
     if (slice.qitemIds.length === 0) return [];
-    try {
-      return this.actionQuestions.actionsOnQitemsNewestFirst(slice.qitemIds).map((r) => ({
-        actionId: r.actionId,
-        ts: r.actedAt,
-        actor: r.actorSession,
-        verb: r.actionVerb,
-        qitemId: r.qitemId,
-        reason: r.annotation ?? r.reason,
-        beforeState: r.beforeStateJson,
-        afterState: r.afterStateJson,
-      }));
-    } catch {
-      return [];
-    }
+    // A failing action-log read throws; project() names it in `unavailable` (workspaces-pocg.9.16).
+    return this.actionQuestions.actionsOnQitemsNewestFirst(slice.qitemIds).map((r) => ({
+      actionId: r.actionId,
+      ts: r.actedAt,
+      actor: r.actorSession,
+      verb: r.actionVerb,
+      qitemId: r.qitemId,
+      reason: r.annotation ?? r.reason,
+      beforeState: r.beforeStateJson,
+      afterState: r.afterStateJson,
+    }));
   }
 
   // --- Docs tab ---

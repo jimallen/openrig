@@ -160,8 +160,9 @@ describe("PL-slice-story-view-v0 slices routes", () => {
       expect(Object.keys(body).sort()).toEqual([
         "acceptance", "commitRefs", "decisions", "displayName", "docs",
         "lastActivityAt", "missionId", "name", "qitemIds", "railItem", "rawStatus", "readiness",
-        "slicePath", "status", "story", "tests", "topology", "workflowBinding",
+        "slicePath", "status", "story", "tests", "topology", "unavailable", "workflowBinding",
       ]);
+      expect(body.unavailable).toEqual([]);
       const acc = (body.acceptance as { totalItems: number; doneItems: number; percentage: number });
       expect(acc.totalItems).toBe(2);
       expect(acc.doneItems).toBe(1);
