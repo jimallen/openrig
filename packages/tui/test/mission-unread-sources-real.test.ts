@@ -1,0 +1,63 @@
+// workspaces-b5qy.1: the mission overview in the REAL `rig tui` (startTuiHarness, a private instance with a staged project) names the two reads the
+// daemon reports as failed on sources.queue_db: transitions_unreadable (workspaces-nqjb) and wakes_unreadable (workspaces-pdf3). Before this the screen
+// showed the mission's motion with no word that a read behind it had failed. Each row starts its own harness and breaks its own database. The words
+// are the daemon's fixed short reasons, never the store's own text (no table or column names).
+import { afterEach, describe, expect, it } from "vitest";
+import { MAX_LOAD_SCALE } from "../../daemon/test/helpers/wait-timeout.js";
+import { canRunTuiHarness, startTuiHarness, STOP_MS, type StartTuiHarnessOptions, type TuiHarness } from "./helpers/tui-harness.js";
+
+const SCREEN_MS = 30_000;
+const ROW_MS = (120_000 + 6 * SCREEN_MS + STOP_MS) * MAX_LOAD_SCALE;
+
+function command(h: TuiHarness, text: string): void {
+  for (const c of text) h.keys(c === " " ? "space" : c);
+  h.keys("enter");
+}
+
+/** Opens the staged project and its mission, and returns the mission overview's screen (the slice row is on it). */
+async function openMissionOverview(h: TuiHarness): Promise<string> {
+  await h.waitForScreen(/cmd ▸/, SCREEN_MS, "the command line");
+  command(h, "projects");
+  await h.waitForScreen(/harness-project/, SCREEN_MS, "the project list");
+  h.keys("right");
+  h.keys("enter");
+  await h.waitForScreen(/Choose a mission/, SCREEN_MS, "the project's missions");
+  h.keys("down");
+  h.keys("enter");
+  return h.waitForScreen(/┗━ ⊙ harness-slice/, SCREEN_MS, "the mission overview's slice row");
+}
+
+describe.skipIf(!canRunTuiHarness())("the mission overview in the real TUI names a failed transition or wake read (workspaces-b5qy.1)", () => {
+  let h: TuiHarness | null = null;
+  afterEach(async () => { await h?.stop(); h = null; }, ROW_MS);
+
+  const open = async (opts: Partial<StartTuiHarnessOptions>): Promise<string> => {
+    h = await startTuiHarness({ cols: 160, rows: 60, projectFixture: "harness-project", sliceQitem: true, claimSliceQitem: true, ...opts });
+    return (await openMissionOverview(h)).replace(/\s+/g, " ");
+  };
+
+  it("every read answering: the overview says nothing is unavailable", async () => {
+    const screen = await open({});
+    expect(screen).not.toContain("UNAVAILABLE");
+  }, ROW_MS);
+
+  it("an absent transition history is an ordinary empty: nothing is named", async () => {
+    const screen = await open({ breakReads: { queue_transitions: "absent" } });
+    expect(screen).not.toContain("UNAVAILABLE");
+  }, ROW_MS);
+
+  it("a broken transition history is named with the daemon's reason, never the store's text", async () => {
+    const screen = await open({ breakReads: { queue_transitions: "broken" } });
+    expect(screen).toContain("UNAVAILABLE transition history · the transition history could not be read");
+    expect(screen).not.toContain("no such column");
+    expect(screen).not.toContain("armed wakes");
+  }, ROW_MS);
+
+  it("a broken armed-wake table is named with the daemon's reason, never the store's text", async () => {
+    const screen = await open({ breakReads: { queue_transition_wakes: "broken" } });
+    expect(screen).toContain("UNAVAILABLE armed wakes · wake table unreadable");
+    expect(screen).not.toContain("no such column");
+    // Measured at the base: the transition read filters its rows through queue_transition_wakes (queue-waiting.ts), so a broken wake table fails that read
+    // too and the overview names the transition history as well. That coupling is the daemon's, not pinned here.
+  }, ROW_MS);
+});

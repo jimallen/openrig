@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  applyReadBreaks, assertPrivateDaemonEnv, BOUND_WORKFLOW_INSTANCE, BREAKABLE_READS, checkBreakReads, checkProjectFixture, harnessDbPath, PROJECT_FIXTURE_MAX_BYTES,
+  applyReadBreaks, assertPrivateDaemonEnv, BOUND_WORKFLOW_INSTANCE, BREAKABLE_READS, checkBreakReads, CLAIMED_SLICE_QITEM_AT, claimHarnessSliceQitem, checkProjectFixture, harnessDbPath, PROJECT_FIXTURE_MAX_BYTES,
   HARNESS_QITEM_SUMMARY, insideScaffold, PROJECT_FIXTURE_MAX_ENTRIES, PROJECT_FIXTURE_ROOT, seedBoundWorkflow, startTuiHarness, stageProjectFixture, TuiHarnessRefused,
 } from "./helpers/tui-harness.js";
 
@@ -111,8 +111,8 @@ describe("breakReads: a closed list of tables and modes, constant statements, th
     try { return (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map((c) => c.name); } finally { db.close(); }
   };
 
-  it("takes only the three tables on the list, in the two modes", () => {
-    expect(Object.keys(BREAKABLE_READS).sort()).toEqual(["mission_control_actions", "queue_transitions", "workflow_step_trails"]);
+  it("takes only the four tables on the list, in the two modes", () => {
+    expect(Object.keys(BREAKABLE_READS).sort()).toEqual(["mission_control_actions", "queue_transition_wakes", "queue_transitions", "workflow_step_trails"]);
     for (const bad of ["other", "sqlite_master", "queue_items; DROP TABLE x", "__proto__", "constructor", ""]) {
       expect(() => checkBreakReads({ [bad]: "absent" })).toThrow(TuiHarnessRefused);
     }
@@ -268,5 +268,67 @@ describe("boundWorkflow: one constant instance bound to the fixture's slice qite
     await expect(startTuiHarness({ cols: 80, rows: 24, boundWorkflow: true })).rejects.toThrow(/boundWorkflow needs a projectFixture and sliceQitem/);
     await expect(startTuiHarness({ cols: 80, rows: 24, projectFixture: "harness-project", boundWorkflow: true })).rejects.toThrow(/boundWorkflow needs a projectFixture and sliceQitem/);
     await expect(startTuiHarness({ cols: 80, rows: 24, projectFixture: "harness-project", sliceQitem: true, boundWorkflow: "yes" as never })).rejects.toThrow(TuiHarnessRefused);
+  });
+});
+
+// workspaces-b5qy.1: claimSliceQitem marks the fixture's one slice qitem claimed, by one constant statement on the harness's own database.
+describe("claimSliceQitem: one constant statement, confined to the scaffold's own database", () => {
+  let root: string;
+  beforeEach(() => { root = mkdtempSync(join(tmpdir(), "b5qy1-claim-")); });
+  afterEach(() => { rmSync(root, { recursive: true, force: true }); });
+  const makeDb = (dir: string, qitems: Array<[string, string, string]>): string => {
+    const dbPath = join(dir, "scenario.db");
+    const db = new Database(dbPath);
+    db.exec("CREATE TABLE queue_items (qitem_id TEXT PRIMARY KEY, summary TEXT, state TEXT, claimed_at TEXT)");
+    for (const [id, summary, state] of qitems) db.prepare("INSERT INTO queue_items VALUES (?, ?, ?, NULL)").run(id, summary, state);
+    db.close();
+    return dbPath;
+  };
+  const read = (dbPath: string): Array<Record<string, unknown>> => {
+    const db = new Database(dbPath, { readonly: true });
+    try { return db.prepare("SELECT qitem_id, state, claimed_at FROM queue_items ORDER BY qitem_id").all() as Array<Record<string, unknown>>; } finally { db.close(); }
+  };
+
+  it("claims exactly the fixture's qitem and no other row", () => {
+    const db = makeDb(root, [["qitem-1", HARNESS_QITEM_SUMMARY, "pending"], ["qitem-other", "some other item", "pending"]]);
+    claimHarnessSliceQitem(db, root);
+    expect(read(db)).toEqual([
+      { qitem_id: "qitem-1", state: "in-progress", claimed_at: CLAIMED_SLICE_QITEM_AT },
+      { qitem_id: "qitem-other", state: "pending", claimed_at: null },
+    ]);
+  });
+
+  it("refuses unless exactly one slice qitem exists, and writes nothing", () => {
+    const none = makeDb(root, [["qitem-other", "some other item", "pending"]]);
+    expect(() => claimHarnessSliceQitem(none, root)).toThrow(/exactly one/);
+    expect(read(none)).toEqual([{ qitem_id: "qitem-other", state: "pending", claimed_at: null }]);
+    rmSync(none);
+    const two = makeDb(root, [["a", HARNESS_QITEM_SUMMARY, "pending"], ["b", HARNESS_QITEM_SUMMARY, "pending"]]);
+    expect(() => claimHarnessSliceQitem(two, root)).toThrow(/exactly one/);
+    expect(read(two).every((r) => r["state"] === "pending")).toBe(true);
+  });
+
+  it("refuses a qitem that is not pending, and leaves it as it was", () => {
+    const db = makeDb(root, [["qitem-1", HARNESS_QITEM_SUMMARY, "done"]]);
+    expect(() => claimHarnessSliceQitem(db, root)).toThrow(/not pending/);
+    expect(read(db)).toEqual([{ qitem_id: "qitem-1", state: "done", claimed_at: null }]);
+  });
+
+  it("refuses a database outside the scaffold, or reached through a link, and leaves it intact", () => {
+    const outsideRoot = mkdtempSync(join(tmpdir(), "b5qy1-out-"));
+    try {
+      const outside = makeDb(outsideRoot, [["qitem-out", HARNESS_QITEM_SUMMARY, "pending"]]);
+      expect(() => claimHarnessSliceQitem(outside, root)).toThrow(/outside the scaffold|the database/);
+      const linked = join(root, "linked.db");
+      symlinkSync(outside, linked);
+      expect(() => claimHarnessSliceQitem(linked, root)).toThrow(/outside the scaffold|the database/);
+      expect(read(outside)).toEqual([{ qitem_id: "qitem-out", state: "pending", claimed_at: null }]);
+    } finally { rmSync(outsideRoot, { recursive: true, force: true }); }
+  });
+
+  it("startTuiHarness refuses claimSliceQitem without a projectFixture or sliceQitem, or not true, before it starts anything", async () => {
+    await expect(startTuiHarness({ cols: 80, rows: 24, claimSliceQitem: true })).rejects.toThrow(/claimSliceQitem needs a projectFixture and sliceQitem/);
+    await expect(startTuiHarness({ cols: 80, rows: 24, projectFixture: "harness-project", claimSliceQitem: true })).rejects.toThrow(/claimSliceQitem needs a projectFixture and sliceQitem/);
+    await expect(startTuiHarness({ cols: 80, rows: 24, projectFixture: "harness-project", sliceQitem: true, claimSliceQitem: "yes" as never })).rejects.toThrow(TuiHarnessRefused);
   });
 });

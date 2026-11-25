@@ -375,6 +375,24 @@ function planningLines(execution: ExecutionViewSnap, width: number, wave?: strin
   ], width);
 }
 
+/** workspaces-b5qy.1: the two reads behind the mission's motion that the daemon names when they fail (sources.queue_db.transitions_unreadable, wakes_unreadable).
+ *  The daemon's fixed short reason is shown as served (it never carries the store's own text); an absent field says nothing, since the daemon omits it when the read answered. */
+const UNREAD_SOURCE_FIELDS: ReadonlyArray<readonly [string, string]> = [["transitions_unreadable", "transition history"], ["wakes_unreadable", "armed wakes"]];
+
+function unreadSourceLines(execution: ExecutionViewSnap, width: number): ContentLine[] {
+  const queueDb = record(execution.sources?.["queue_db"]);
+  const lines: ContentLine[] = [];
+  for (const [field, label] of UNREAD_SOURCE_FIELDS) {
+    const reason = queueDb[field];
+    if (typeof reason !== "string" || reason.trim() === "") continue;
+    lines.push(semantic([
+      { text: "  ⚠ UNAVAILABLE ", token: "warn", bold: true },
+      { text: `${label} · ${reason} · motion shown for this mission may be incomplete`, token: "bright" },
+    ], width));
+  }
+  return lines;
+}
+
 function waveRows(execution: ExecutionViewSnap, wave: string, members: SliceFacts[], width: number, expanded = false): ContentLine[] {
   const title = waveTitle(wave, members);
   const header = semantic([
@@ -515,6 +533,7 @@ function overviewLines(execution: ExecutionViewSnap, scopes: readonly MissionSco
     lines.push(...wrapDetailLines([{ text: `  derived ${localTime}` }], width));
   }
   lines.push(...lifecycleLines(execution, width));
+  lines.push(...unreadSourceLines(execution, width));
   lines.push(...planningLines(execution, width));
 
   if (slices.length === 0) lines.push({ text: "  (no slices on this mission)" });

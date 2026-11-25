@@ -685,4 +685,34 @@ describe("slice source provenance", () => {
     expect(body).toContain("wave map:     qitem-wave-map");
     expect(body).not.toContain("superseded by");
   });
+  // workspaces-b5qy.1: the daemon names a failed transition-history read and a failed armed-wake read on sources.queue_db; the overview says so
+  // instead of showing motion 0 silently. The reason shown is the daemon's fixed short text, as served.
+  describe("the mission overview names the daemon's failed reads (workspaces-b5qy.1)", () => {
+    const withQueueDb = (extra: Record<string, unknown>) => {
+      const fixture = executionFixture(2);
+      fixture.sources = { ...fixture.sources, queue_db: { ...(fixture.sources["queue_db"] as Record<string, unknown>), ...extra } };
+      return text(executionContentLines(fixture, executionScopes(2), [], null, 120));
+    };
+
+    it("control: both reads answered, so nothing says UNAVAILABLE", () => {
+      expect(withQueueDb({})).not.toContain("UNAVAILABLE");
+    });
+    it("a failed transition-history read is named with the daemon's reason", () => {
+      const body = withQueueDb({ transitions_unreadable: "the transition history could not be read" });
+      expect(body).toContain("UNAVAILABLE transition history · the transition history could not be read");
+      expect(body).not.toContain("armed wakes");
+    });
+    it("a failed armed-wake read is named with the daemon's reason", () => {
+      const body = withQueueDb({ wakes_unreadable: "wake table unreadable" });
+      expect(body).toContain("UNAVAILABLE armed wakes · wake table unreadable");
+      expect(body).not.toContain("transition history ·");
+    });
+    it("both failures are named, each once", () => {
+      const body = withQueueDb({ transitions_unreadable: "the transition history could not be read", wakes_unreadable: "wake table unreadable" });
+      expect(body.match(/UNAVAILABLE/g)).toHaveLength(2);
+    });
+    it("an empty or non-text field says nothing", () => {
+      expect(withQueueDb({ transitions_unreadable: "", wakes_unreadable: 1 })).not.toContain("UNAVAILABLE");
+    });
+  });
 });
