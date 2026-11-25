@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import type { ClosureReason } from "../domain/hot-potato-enforcer.js";
 import { archiveWhereClause } from "../domain/rig-repository.js";
 import type { QitemId } from "../domain/qitem-id.js";
+import { lastMeaningfulTransition } from "../domain/queue-waiting.js";
 import { instantOf, type Instant } from "../domain/time-values.js";
 import {
   CONTINUATION_MARKER,
@@ -11,6 +12,7 @@ import {
   type OwnerNotificationLevel,
   type FirstQueueTransition,
   type LastQueueTransition,
+  type StoryTransition,
   type QueueTransition,
   type QueueTransitionInput,
   type QueueTransitions,
@@ -237,6 +239,33 @@ export class SqliteQueueTransitions implements QueueTransitions {
     ).get(qitemId) as { ts: string; state: string; transition_note: string | null; actor_session: string } | undefined;
     if (!row) return null;
     return { ts: storedTransitionInstant(row.ts), tsText: row.ts, state: row.state, transitionNote: row.transition_note, actorSession: row.actor_session };
+  }
+
+  /** Asked at every read, not once at construction: a store whose log is dropped later reads as having none (workspaces-b5qy). */
+  private logStored(): boolean {
+    return this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'queue_transitions'").get() !== undefined;
+  }
+
+  lastMeaningfulOf(qitemId: QitemId): { id: number; at: string } | null {
+    return lastMeaningfulTransition(this.db, qitemId);
+  }
+
+  motionAfterClaim(qitemId: QitemId, claimedAt: string): number {
+    if (!this.logStored()) return 0;
+    const row = this.db.prepare(
+      "SELECT COUNT(*) AS n FROM queue_transitions WHERE qitem_id = ? AND ts > ? AND transition_note IS NOT 'claimed'",
+    ).get(qitemId, claimedAt) as { n: number };
+    return row.n;
+  }
+
+  listForStory(qitemIds: readonly QitemId[]): StoryTransition[] {
+    if (qitemIds.length === 0 || !this.logStored()) return [];
+    const rows = this.db.prepare(
+      `SELECT qitem_id, ts, state, transition_note, actor_session, closure_reason
+         FROM queue_transitions WHERE qitem_id IN (${qitemIds.map(() => "?").join(",")})
+         ORDER BY ts, transition_id`,
+    ).all(...qitemIds) as Array<{ qitem_id: QitemId; ts: string; state: string; transition_note: string | null; actor_session: string; closure_reason: string | null }>;
+    return rows.map((r) => ({ qitemId: r.qitem_id, ts: r.ts, state: r.state, transitionNote: r.transition_note, actorSession: r.actor_session, closureReason: r.closure_reason }));
   }
 
   touchedQitemsInWindow(startedAt: Instant, endedAt: Instant, limit: number): TouchedQitem[] {

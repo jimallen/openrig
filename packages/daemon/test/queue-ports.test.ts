@@ -350,3 +350,68 @@ describe("Q2c-1: the transition-log readers answer through QueueTransitions, not
     expect(/queue_transitions/.test(code("adapters/sqlite-queue-transitions.ts"))).toBe(true);
   });
 });
+
+// workspaces-b5qy: the read-model reads of the transition log (the mission views and the slice story) answer through the port. A store without the
+// table answers empty (an ordinary empty); a table that exists but cannot be read throws, so the caller can name the failure.
+describe("SqliteQueueTransitions read-model reads (workspaces-b5qy)", () => {
+  const Q2 = mintQitemId("qi-ports-2");
+  const EPOCH = "1970-01-01T00:00:00.000Z";
+
+  it("lastMeaningfulOf is the newest change a person or a state change made, not daemon bookkeeping in the same state", () => {
+    const db = database();
+    const log = new SqliteQueueTransitions(db);
+    expect(log.lastMeaningfulOf(Q)).toBeNull();
+    log.append({ qitemId: Q, state: "pending", actorSession: "a@rig-a" });
+    const moved = log.append({ qitemId: Q, state: "in-progress", actorSession: "owner@rig-a" });
+    log.append({ qitemId: Q, state: "in-progress", actorSession: "watchdog@system", transitionNote: "tick" });
+    expect(log.lastMeaningfulOf(Q)).toEqual({ id: moved.transitionId, at: moved.tsText });
+  });
+
+  it("motionAfterClaim counts the transitions after the claim, never the claim note itself", () => {
+    const db = database();
+    const log = new SqliteQueueTransitions(db);
+    expect(log.motionAfterClaim(Q, EPOCH)).toBe(0);
+    log.append({ qitemId: Q, state: "in-progress", actorSession: "owner@rig-a", transitionNote: "claimed" });
+    log.append({ qitemId: Q, state: "in-progress", actorSession: "owner@rig-a", transitionNote: "progress" });
+    log.append({ qitemId: Q, state: "in-progress", actorSession: "owner@rig-a", transitionNote: "more" });
+    expect(log.motionAfterClaim(Q, EPOCH)).toBe(2);
+    expect(log.motionAfterClaim(Q, "2999-01-01T00:00:00.000Z")).toBe(0);
+    expect(log.motionAfterClaim(Q2, EPOCH)).toBe(0);
+  });
+
+  it("listForStory is every named qitem's transitions in time then id order, with the note and the closure reason", () => {
+    const db = database();
+    const log = new SqliteQueueTransitions(db);
+    const a = log.append({ qitemId: Q, state: "pending", actorSession: "a@rig-a" });
+    const b = log.append({ qitemId: Q2, state: "done", actorSession: "b@rig-a", transitionNote: "finished", closureReason: "no-follow-on" });
+    log.append({ qitemId: mintQitemId("qi-other"), state: "pending", actorSession: "c@rig-a" });
+    expect(log.listForStory([Q, Q2]).map((t) => [t.qitemId, t.state, t.transitionNote, t.actorSession, t.closureReason])).toEqual([
+      [Q, "pending", null, "a@rig-a", null],
+      [Q2, "done", "finished", "b@rig-a", "no-follow-on"],
+    ]);
+    expect(a.transitionId).toBeLessThan(b.transitionId);
+    expect(log.listForStory([])).toEqual([]);
+  });
+
+  it("a store without the transition table answers empty, whether the table went before the port was built or after", () => {
+    const db = database();
+    const early = new SqliteQueueTransitions(db);
+    db.exec("DROP TABLE queue_transitions");
+    const late = new SqliteQueueTransitions(db);
+    for (const log of [early, late]) {
+      expect(log.lastMeaningfulOf(Q)).toBeNull();
+      expect(log.motionAfterClaim(Q, EPOCH)).toBe(0);
+      expect(log.listForStory([Q])).toEqual([]);
+    }
+  });
+
+  it("a transition table that exists but cannot be read throws, so a caller can name the failure", () => {
+    const db = database();
+    db.exec("DROP TABLE queue_transitions");
+    db.exec("CREATE TABLE queue_transitions (transition_id INTEGER)");
+    const log = new SqliteQueueTransitions(db);
+    expect(() => log.lastMeaningfulOf(Q)).toThrow(/no such column/);
+    expect(() => log.motionAfterClaim(Q, EPOCH)).toThrow(/no such column/);
+    expect(() => log.listForStory([Q])).toThrow(/no such column/);
+  });
+});

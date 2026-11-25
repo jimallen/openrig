@@ -58,6 +58,16 @@ export interface LastQueueTransition {
   actorSession: string;
 }
 
+/** One transition as a slice's story shows it (workspaces-b5qy): what changed, who changed it, and why it closed. */
+export interface StoryTransition {
+  qitemId: QitemId;
+  ts: string;
+  state: string;
+  transitionNote: string | null;
+  actorSession: string;
+  closureReason: string | null;
+}
+
 /** One qitem and how many live-log transitions it has in a window (the passive-ceremony health source's discovery read). */
 export interface TouchedQitem {
   qitemId: QitemId;
@@ -224,6 +234,15 @@ export interface QueueTransitions {
    * (a caller that must refuse a truncated window asks for one row more than it allows). The archive is not read.
    */
   touchedQitemsInWindow(startedAt: Instant, endedAt: Instant, limit: number): TouchedQitem[];
+  /**
+   * The newest change of a qitem that is progress rather than bookkeeping (a state change, or any actor but the daemon's own), or null when it has none
+   * or the log does not exist. A log that exists but cannot be read throws, so a reader can name the failure (workspaces-b5qy).
+   */
+  lastMeaningfulOf(qitemId: QitemId): { id: number; at: string } | null;
+  /** How many transitions a qitem logged after `claimedAt`, not counting the claim itself; 0 when the log does not exist. A log that cannot be read throws. */
+  motionAfterClaim(qitemId: QitemId, claimedAt: string): number;
+  /** Every transition of the named qitems in time then id order (a slice's story); empty when the log does not exist. A log that cannot be read throws. */
+  listForStory(qitemIds: readonly QitemId[]): StoryTransition[];
   /** The oldest live-log transition of a qitem (lowest transition id), or null when it has none. */
   firstTransitionOf(qitemId: QitemId): FirstQueueTransition | null;
   latestOwnerNotificationForQitem(qitemId: QitemId): QueueTransition | null;
