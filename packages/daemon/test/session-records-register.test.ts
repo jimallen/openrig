@@ -162,3 +162,28 @@ describe("registerClaimedSession", () => {
     expect(w.db.prepare("SELECT COUNT(*) AS n FROM sessions").get()).toEqual({ n: 0 });
   });
 });
+
+describe("the watchdog auto-registration observer (set on the registry) fires for port registrations (U12c-6b-1)", () => {
+  const observer = () => ({ ensure: vi.fn(), assertCoverage: vi.fn(), reconcileHandover: vi.fn(), eligible: true, isEligibleSessionName(): boolean { return this.eligible; } });
+
+  it("registerSession and registerClaimedSession each ensure and assert coverage of the seat's new session name, exactly as the registry's own calls do", () => {
+    const w = world();
+    const o = observer();
+    w.registry.setWatchdogRegistrationObserver(o);
+    w.records.registerSession(w.a, "dev-impl@rig-r" as SessionName);
+    w.records.registerClaimedSession(w.b, "dev-other@rig-r");
+    expect(o.ensure.mock.calls).toEqual([[w.a, "dev-impl@rig-r"], [w.b, "dev-other@rig-r"]]);
+    expect(o.assertCoverage.mock.calls).toEqual([[w.a, "dev-impl@rig-r"], [w.b, "dev-other@rig-r"]]);
+    expect(o.reconcileHandover).not.toHaveBeenCalled();
+  });
+
+  it("a handover registration of a name the watchdog does not own reconciles the baton instead of ensuring", () => {
+    const w = world();
+    const o = observer();
+    o.eligible = false;
+    w.registry.setWatchdogRegistrationObserver(o);
+    w.records.registerClaimedSession(w.a, "dev-successor@rig-r", { kind: "handover" });
+    expect(o.reconcileHandover.mock.calls).toEqual([[w.a, "dev-successor@rig-r"]]);
+    expect(o.ensure).not.toHaveBeenCalled();
+  });
+});

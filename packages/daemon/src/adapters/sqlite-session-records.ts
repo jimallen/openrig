@@ -281,6 +281,9 @@ export class SqliteSessionRecords implements SessionRecords {
     this.recordLaunchedClaudeHome(id, seat);
     this.recordLaunchedCodeMode(id, seat);
     this.mintTenureBestEffort(seat, kind, reservedGeneration, continuesConversation);
+    // TRANSITIONAL (U12c-6b-1): the watchdog auto-registration observer is still set on the SessionRegistry (startup.ts), so a port caller fires it through
+    // the registry's one implementation; U12c-6b-4 moves the observer to this adapter with the registry's copy's deletion.
+    this.registry.observeWatchdogRegistration(seat, sessionName, kind);
     return rowToSession(this.db.prepare("SELECT * FROM sessions WHERE id = ?").get(id) as SessionRow);
   }
 
@@ -311,6 +314,9 @@ export class SqliteSessionRecords implements SessionRecords {
       this.db.prepare("UPDATE sessions SET code_mode = 1 WHERE id = ?").run(id);
     }
     this.mintTenureBestEffort(seat, kind, reservedGeneration);
+    // TRANSITIONAL (U12c-6b-1): the watchdog auto-registration observer is still set on the SessionRegistry (startup.ts), so a port caller fires it through
+    // the registry's one implementation; U12c-6b-4 moves the observer to this adapter with the registry's copy's deletion.
+    this.registry.observeWatchdogRegistration(seat, sessionName, kind);
     return rowToSession(this.db.prepare("SELECT * FROM sessions WHERE id = ?").get(id) as SessionRow);
   }
 

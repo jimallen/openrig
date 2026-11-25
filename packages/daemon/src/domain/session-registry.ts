@@ -435,7 +435,8 @@ export class SessionRegistry {
   }
   private static tenureMintWarned = false;
 
-  private observeWatchdogRegistration(nodeId: NodeId, sessionName: string, kind: OccupantKind): void {
+  /** Public for SqliteSessionRecords's register verbs (TRANSITIONAL until U12c-6b-4 moves the observer to the adapter). */
+  observeWatchdogRegistration(nodeId: NodeId, sessionName: string, kind: OccupantKind): void {
     const observer = this.watchdogRegistrationObserver;
     if (!observer) return;
     if (observer.isEligibleSessionName?.(sessionName) === false) {
