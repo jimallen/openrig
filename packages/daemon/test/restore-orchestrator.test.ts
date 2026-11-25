@@ -69,6 +69,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORK_DIR = existingRigRoot("work");
 
@@ -171,7 +172,7 @@ describe("RestoreOrchestrator", () => {
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
     checkpointStore = new SqliteCheckpointStore(db);
-    snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
+    snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo, checkpointStore });
   });
 
   afterEach(() => {
@@ -600,7 +601,7 @@ describe("RestoreOrchestrator", () => {
     const otherSnapshotRepo2 = new SqliteSnapshotRepository(otherDb);
     const otherCheckpointStore = new SqliteCheckpointStore(otherDb);
     const otherSnapshotCapture = new SnapshotCapture({
-      db: otherDb, rigRepo: otherRigRepo, sessionRegistry: otherSessionRegistry,
+      db: otherDb, rigRepo: otherRigRepo, sessionRegistry: otherSessionRegistry, sessionRecords: new SqliteSessionRecords(otherSessionRegistry.db, otherSessionRegistry),
       eventBus: otherEventBus, snapshotRepo: otherSnapshotRepo2, checkpointStore: otherCheckpointStore,
     });
     const tmux = mockTmux();
@@ -2909,7 +2910,7 @@ describe("RestoreOrchestrator", () => {
       eventBus = new EventBus(db, new SqliteRigEventLog(db));
       snapshotRepo = new SqliteSnapshotRepository(db);
       checkpointStore = new SqliteCheckpointStore(db);
-      snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
+      snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo, checkpointStore });
     });
     function guardedTmux(heldAtKill: boolean[], nodeId: () => string) {
       const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));

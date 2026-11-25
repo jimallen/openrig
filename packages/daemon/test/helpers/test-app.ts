@@ -368,7 +368,7 @@ export function createTestApp(
   const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations, credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
   const snapshotRepo = new SqliteSnapshotRepository(db);
   const checkpointStore = new SqliteCheckpointStore(db);
-  const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
+  const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo, checkpointStore });
   // The host's real process table, handed to every reader that asks it, as startup.ts does (a test that injects its own lister overrides it).
   const processTable = createNodeProcessTable();
   const listProcesses = opts?.listProcesses ?? nativeProcessListerOf(processTable);
@@ -382,7 +382,7 @@ export function createTestApp(
     ...(opts?.seatLeases ? { seatLeases: opts.seatLeases } : {}),
   });
   const podRepo = new PodRepository(db);
-  const rigSpecExporter = new RigSpecExporter({ rigRepo, sessionRegistry, podRepo });
+  const rigSpecExporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), podRepo });
   const exec: ExecFn = async () => "";
   const rigSpecPreflight = new RigSpecPreflight({ rigRepo, tmuxAdapter: tmux, host: hostOfAdapter(tmux), exec: exec });
   const rigInstantiator = new RigInstantiator({ db, inventory: inventoryOver(db), rigRepo, sessionRegistry, eventBus, nodeLauncher, preflight: rigSpecPreflight });
@@ -451,7 +451,7 @@ export function createTestApp(
   const healthProjection = new HealthProjectionService(new LiveContextHealthSource({
     usageSamples: new SqliteUsageSamples(db),
     rigRepo,
-    sessionRegistry,
+    sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
     contextUsageStore,
   }));
   const whoamiService = new WhoamiService({ db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });

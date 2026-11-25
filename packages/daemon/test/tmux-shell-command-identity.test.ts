@@ -18,6 +18,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const INERT_DIR = existingRigRoot("inert");
 
@@ -60,7 +61,7 @@ async function fixture() {
     unlink: async path => { files.delete(path); },
   });
   const guard = new SeatDeliveryGuard(db, name => resolveGuardTarget(db, name)); tmux.deliveryGuard = guard;
-  const deps = { seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux };
+  const deps = { seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db, sessionRegistry), eventBus, tmuxAdapter: tmux };
   expect(await new Reconciler(deps).reconcile(rig.id)).toMatchObject({ detached: 2, errors: [] });
   const retained = () => ({
     nodes: db.prepare("SELECT * FROM nodes ORDER BY id").all(),

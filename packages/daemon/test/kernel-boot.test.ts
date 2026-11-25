@@ -27,7 +27,7 @@ import {
 } from "../src/domain/kernel-boot.js";
 import type { RigRepository } from "../src/domain/rig-repository.js";
 import type { BootstrapOrchestrator } from "../src/domain/bootstrap-orchestrator.js";
-import type { SessionRegistry } from "../src/domain/session-registry.js";
+import type { SessionRecords } from "../src/domain/session-records.js";
 import type { EventBus } from "../src/domain/event-bus.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { nodeAuthStatusCommand } from "../src/adapters/node-auth-status-command.js";
@@ -41,10 +41,10 @@ function makeRigRepo(existingRigs: Array<{ id?: string; name: string }>): RigRep
   } as unknown as RigRepository;
 }
 
-function makeSessionRegistry(sessionsByRig: Record<string, Array<{ sessionName: string; runtime?: string; startupStatus: string }>> = {}): SessionRegistry {
+function makeSessionRecords(sessionsByRig: Record<string, Array<{ sessionName: string; runtime?: string; startupStatus: string }>> = {}): SessionRecords {
   return {
-    getSessionsForRig: (rigId: string) => sessionsByRig[rigId] ?? [],
-  } as unknown as SessionRegistry;
+    sessionsOfRig: (rigId: string) => sessionsByRig[rigId] ?? [],
+  } as unknown as SessionRecords;
 }
 
 function makeEventBus(): { bus: EventBus; emitted: Array<{ type: string }> } {
@@ -88,7 +88,7 @@ function makeBaseDeps(
     host: fixedHostEnvironment(),
     authStatus: nodeAuthStatusCommand,
     rigRepo: makeRigRepo([]),
-    sessionRegistry: makeSessionRegistry(),
+    sessionRecords: makeSessionRecords(),
     eventBus: makeEventBus().bus,
     bootstrapOrchestrator: makeBootstrapMock(),
     specsDir,

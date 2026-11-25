@@ -31,6 +31,7 @@ import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.j
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -52,7 +53,7 @@ describe("SnapshotCapture", () => {
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
     checkpointStore = new SqliteCheckpointStore(db);
-    capture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
+    capture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo, checkpointStore });
   });
 
   afterEach(() => {
@@ -299,7 +300,7 @@ describe("SnapshotCapture", () => {
       new SnapshotCapture({
         db,
         rigRepo: otherRepo,
-        sessionRegistry,
+        sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
         eventBus,
         snapshotRepo,
         checkpointStore,
@@ -313,14 +314,14 @@ describe("SnapshotCapture", () => {
   // writes through another handle: a snapshot written through it would not be inside this capture's transaction.
   it("constructor throws on a snapshotRepo that writes through another handle", () => {
     const otherDb = setupDb();
-    expect(() => new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo: new SqliteSnapshotRepository(otherDb), checkpointStore }))
+    expect(() => new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo: new SqliteSnapshotRepository(otherDb), checkpointStore }))
       .toThrow("SnapshotCapture: snapshotRepo must share the same db handle");
     otherDb.close();
   });
 
   it("constructor throws on a checkpointStore that writes through another handle", () => {
     const otherDb = setupDb();
-    expect(() => new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore: new SqliteCheckpointStore(otherDb) }))
+    expect(() => new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo, checkpointStore: new SqliteCheckpointStore(otherDb) }))
       .toThrow("SnapshotCapture: checkpointStore must share the same db handle");
     otherDb.close();
   });

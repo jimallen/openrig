@@ -105,7 +105,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
     checkpointStore = new SqliteCheckpointStore(db);
-    snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
+    snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo, checkpointStore });
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), "restore-guidance-"));
     cwd = path.join(tmp, "seat");
     spec = path.join(tmp, "spec");

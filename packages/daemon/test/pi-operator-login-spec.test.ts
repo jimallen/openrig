@@ -33,6 +33,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -136,7 +137,7 @@ describe("the node keeps the declaration; a launch reads it back", () => {
     const pod = new PodRepository(db).createPod(rig.id, "build", "Build", {});
     r.addNode(rig.id, mintLogicalId("build.arch"), { runtime: "pi", podId: pod.id, agentRef: "local:agents/a", profile: "default", cwd: "/w", piLinkOperatorModels: true });
     r.addNode(rig.id, mintLogicalId("build.sec"), { runtime: "pi", podId: pod.id, agentRef: "local:agents/s", profile: "default", cwd: "/w" });
-    const exported = new RigSpecExporter({ rigRepo: r, sessionRegistry: new SessionRegistry(db), podRepo: new PodRepository(db) }).exportRig(rig.id);
+    const exported = new RigSpecExporter({ rigRepo: r, sessionRegistry: new SessionRegistry(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db, new SessionRegistry(db)), podRepo: new PodRepository(db) }).exportRig(rig.id);
     expect(exported).toMatchObject({ pods: [{ members: expect.arrayContaining([expect.objectContaining({ id: "arch", piLinkOperatorModels: true })]) }] });
     expect(JSON.stringify(exported)).not.toMatch(/"id":"sec"[^}]*piLinkOperatorModels/);
   });

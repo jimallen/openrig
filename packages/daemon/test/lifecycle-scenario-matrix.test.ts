@@ -45,6 +45,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -303,7 +304,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       const snapshotRepo = new SqliteSnapshotRepository(db);
       const checkpointStore = new SqliteCheckpointStore(db);
       const snapshotCapture = new SnapshotCapture({
-        db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore,
+        db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo, checkpointStore,
       });
       const tmux = mockTmuxForRestore({ hasSession: false }); // session does not exist yet
       const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
@@ -411,7 +412,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         const eventBus = new EventBus(db, new SqliteRigEventLog(db));
         const snapshotRepo = new SqliteSnapshotRepository(db);
         const checkpointStore = new SqliteCheckpointStore(db);
-        const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
+        const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo, checkpointStore });
         const tmux = mockTmuxForRestore({ hasSession: false });
         const resumeTmux = mockTmuxForRestore({ paneCommand });
         const pane = paneOf(screen);
@@ -530,7 +531,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         const snapshotRepo = new SqliteSnapshotRepository(db);
         const checkpointStore = new SqliteCheckpointStore(db);
         const snapshotCapture = new SnapshotCapture({
-          db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore,
+          db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo, checkpointStore,
         });
         const tmux = mockTmuxForRestore({ hasSession: false });
         const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
@@ -615,7 +616,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         const snapshotRepo = new SqliteSnapshotRepository(db);
         const checkpointStore = new SqliteCheckpointStore(db);
         const snapshotCapture = new SnapshotCapture({
-          db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore,
+          db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo, checkpointStore,
         });
         const tmux = mockTmuxForRestore();
         const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
@@ -706,7 +707,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       const snapshotRepo = new SqliteSnapshotRepository(db);
       const checkpointStore = new SqliteCheckpointStore(db);
       const snapshotCapture = new SnapshotCapture({
-        db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore,
+        db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo, checkpointStore,
       });
 
       // Mocked Claude returns attention_required for one node, success for
@@ -820,7 +821,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       const snapshotRepo = new SqliteSnapshotRepository(db);
       const checkpointStore = new SqliteCheckpointStore(db);
       const snapshotCapture = new SnapshotCapture({
-        db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore,
+        db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo, checkpointStore,
       });
       const tmux = mockTmuxForRestore({ hasSession: false });
       const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
@@ -881,7 +882,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       const snapshotRepo = new SqliteSnapshotRepository(db);
       const checkpointStore = new SqliteCheckpointStore(db);
       const snapshotCapture = new SnapshotCapture({
-        db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore,
+        db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo, checkpointStore,
       });
       const tmux = mockTmuxForRestore({
         hasSession: opts.hasSession ?? true,
@@ -1084,7 +1085,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       const snapshotRepo = new SqliteSnapshotRepository(db);
       const checkpointStore = new SqliteCheckpointStore(db);
       const snapshotCapture = new SnapshotCapture({
-        db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore,
+        db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo, checkpointStore,
       });
       const tmux = mockTmuxForRestore();
       const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
@@ -1127,7 +1128,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       const snapshotRepo = new SqliteSnapshotRepository(db);
       const checkpointStore = new SqliteCheckpointStore(db);
       const snapshotCapture = new SnapshotCapture({
-        db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore,
+        db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo, checkpointStore,
       });
       const tmux = mockTmuxForRestore();
       const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });

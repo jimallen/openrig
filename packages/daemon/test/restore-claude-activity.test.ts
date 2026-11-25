@@ -34,6 +34,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 // Real snapshot/restore/startup/projection and settings files; only terminal and
 // native launch/readiness are simulated. No Claude, provider or daemon is started.
@@ -88,7 +89,7 @@ describe("contained Claude restore activity resources", () => {
       ...(opts.resumeToken ? { resumeToken: opts.resumeToken, resumeType: "claude_id" } : {}) }));
     rigs = new RigRepository(db); registry = new SessionRegistry(db); events = new EventBus(db, new SqliteRigEventLog(db));
     snapshots = new SqliteSnapshotRepository(db); checkpoints = new SqliteCheckpointStore(db);
-    capture = new SnapshotCapture({ db, rigRepo: rigs, sessionRegistry: registry, eventBus: events,
+    capture = new SnapshotCapture({ db, rigRepo: rigs, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db, registry), eventBus: events,
       snapshotRepo: snapshots, checkpointStore: checkpoints });
   });
 

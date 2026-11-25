@@ -23,6 +23,7 @@ import { PodRepository } from "../src/domain/pod-repository.js";
 import { retainedPdaBindingAgrees } from "../src/domain/rigspec-instantiator.js";
 import type { RigSpec } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const member = (id: string, over: Record<string, unknown> = {}): Record<string, unknown> => ({
   id, agent_ref: "local:agents/pda-seat", profile: "default", runtime: "pda", cwd: "/work", pda: { agent: "research" }, ...over,
@@ -363,7 +364,7 @@ describe("exporter: the binding is read from the column and written back", () =>
     const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev", {});
     repo.addNode(rig.id, mintLogicalId("dev.research"), { runtime: "pda", podId: pod.id, agentRef: "local:agents/pda-seat", profile: "default", cwd: "/w", pda: { agent: "research", baseUrl: "http://127.0.0.1:9001" } });
     repo.addNode(rig.id, mintLogicalId("dev.plain"), { runtime: "codex", podId: pod.id, agentRef: "local:agents/pda-seat", profile: "default", cwd: "/w" });
-    const exported = new RigSpecExporter({ rigRepo: repo, sessionRegistry: new SessionRegistry(db), podRepo: new PodRepository(db) }).exportRig(rig.id) as unknown as RigSpec;
+    const exported = new RigSpecExporter({ rigRepo: repo, sessionRegistry: new SessionRegistry(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db, new SessionRegistry(db)), podRepo: new PodRepository(db) }).exportRig(rig.id) as unknown as RigSpec;
     const members = exported.pods.flatMap((p) => p.members);
     expect(members.find((m) => m.id === "research")!.pda).toEqual({ agent: "research", baseUrl: "http://127.0.0.1:9001" });
     expect(members.find((m) => m.id === "plain")!.pda).toBeUndefined();

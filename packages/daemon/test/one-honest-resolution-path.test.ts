@@ -23,6 +23,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 // OPR.0.5.4.2 — one honest resolution path. The deterministic injected-exec
 // reproduction (diagnosis row 2b986f35) inverted into regression tests: the
@@ -285,7 +286,7 @@ describe("cold-start preserved: boot reconciliation still detaches under a dead 
     const { rig } = seedRunningSession();
     const reconciler = new Reconciler({
       db,
-      sessionRegistry,
+      sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
       eventBus,
       tmuxAdapter: new TmuxAdapter(failingExec(NO_SERVER)),
     });
@@ -298,7 +299,7 @@ describe("cold-start preserved: boot reconciliation still detaches under a dead 
     const { rig } = seedRunningSession();
     const reconciler = new Reconciler({
       db,
-      sessionRegistry,
+      sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
       eventBus,
       tmuxAdapter: new TmuxAdapter(failingExec(SOCKET_GONE)),
     });
@@ -311,7 +312,7 @@ describe("cold-start preserved: boot reconciliation still detaches under a dead 
     const { rig } = seedRunningSession();
     const reconciler = new Reconciler({
       db,
-      sessionRegistry,
+      sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
       eventBus,
       tmuxAdapter: new TmuxAdapter(failingExec(PERMISSION)),
     });

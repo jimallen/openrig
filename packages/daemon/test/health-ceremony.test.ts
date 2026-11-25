@@ -25,6 +25,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { instantOf } from "../src/domain/time-values.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => cleanups.splice(0).reverse().forEach((f) => f()));
@@ -144,7 +145,7 @@ it("100 live-source context seats remain quiet below 95, clear naturally, and ne
       samples.appendContextSample({ nodeId: node.id, seatSession: session.sessionName, source: "codex_token_count_jsonl", sampledAt: at, totalInputTokens: 200000, totalOutputTokens: 0, usedPercentage: percent }, at);
     }
   })();
-  const context = new LiveContextHealthSource({ usageSamples: new SqliteUsageSamples(t.db), rigRepo: rigs, sessionRegistry: sessions, contextUsageStore: new ContextUsageStore(t.db, { host: fixedHostEnvironment(), stateDir: t.home }) });
+  const context = new LiveContextHealthSource({ usageSamples: new SqliteUsageSamples(t.db), rigRepo: rigs, sessionRecords: new SqliteSessionRecords(sessions.db, sessions), contextUsageStore: new ContextUsageStore(t.db, { host: fixedHostEnvironment(), stateDir: t.home }) });
   const projection = new HealthProjectionService({ read: () => [...context.read(), ...t.source.read()] }, () => t.policy.read(), delegatedPostureFixture);
   write(94, 0); expect(projection.list({ limit: 200 }).total).toBe(0);
   write(95, 10000); const ids = projection.list({ limit: 200 }).records.map((r) => r.id);

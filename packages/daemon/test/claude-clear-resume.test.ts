@@ -44,7 +44,7 @@ describe("Claude current conversation at shutdown", () => {
     registry = new SessionRegistry(db);
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
-    capture = new SnapshotCapture({ db, rigRepo, sessionRegistry: registry, eventBus, snapshotRepo, checkpointStore: new SqliteCheckpointStore(db) });
+    capture = new SnapshotCapture({ db, rigRepo, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db, registry), eventBus, snapshotRepo, checkpointStore: new SqliteCheckpointStore(db) });
   });
 
   afterEach(() => {

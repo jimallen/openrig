@@ -12,6 +12,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 // A seat's name is exact on hc: the terminal is found by the digest of the whole name (hcTerminalName), so a live seat whose
 // name merely starts with a missing seat's name can never stand in for it. tmux resolved `-t name` as a prefix unless
@@ -60,7 +61,7 @@ describe.skipIf(!findHc())("exact seat names on a private hc core", () => {
       const missing = registry.registerSession(missingNode.id, mintSessionName("worker@demo"));
       const live = registry.registerSession(liveNode.id, mintSessionName("worker@demo2"));
       forceSessionStatus(registry, missing.id, "running"); forceSessionStatus(registry, live.id, "running");
-      const reconciler = new Reconciler({ db, sessionRegistry: registry, eventBus, tmuxAdapter: adapter });
+      const reconciler = new Reconciler({ db, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db, registry), eventBus, tmuxAdapter: adapter });
       expect(await reconciler.reconcile(rig.id)).toEqual({ checked: 1, detached: 1, errors: [] });
       expect(registry.getSessionsForRig(rig.id)[0]!.status).toBe("detached");
       expect(registry.getSessionsForRig(neighborRig.id)[0]!.status).toBe("running");

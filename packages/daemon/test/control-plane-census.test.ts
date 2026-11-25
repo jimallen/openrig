@@ -23,6 +23,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const ROWS = [{ pid: 10, ppid: 1, command: "zsh" }];
 
@@ -92,7 +93,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       db,
       snapshotCapture: { captureSnapshot: () => {} } as never,
       snapshotRepo: { pruneSnapshotsByKind: () => {} } as never,
-      sessionRegistry,
+      sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
       resumeMetadataRefresher: refresher,
       processCensus: census,
     });

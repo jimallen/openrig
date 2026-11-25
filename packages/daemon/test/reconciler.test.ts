@@ -19,6 +19,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -66,7 +67,7 @@ describe("Reconciler", () => {
   });
 
   function createReconciler(tmux: TmuxAdapter) {
-    return new Reconciler({ db, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    return new Reconciler({ db, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: tmux });
   }
 
   function seedRigWithSessions(statuses: { logicalId: string; sessionName: string; status: string }[]) {
@@ -231,7 +232,7 @@ describe("Reconciler", () => {
       () =>
         new Reconciler({
           db,
-          sessionRegistry: otherRegistry,
+          sessionRegistry: otherRegistry, sessionRecords: new SqliteSessionRecords(otherRegistry.db, otherRegistry),
           eventBus,
           tmuxAdapter: mockTmuxAdapter({}),
         })

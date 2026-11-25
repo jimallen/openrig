@@ -14,6 +14,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 type Answer = SessionProbe | Error;
 
@@ -48,7 +49,7 @@ describe("OF-177 archived rigs keep no running session rows for gone hosts", () 
   });
   afterEach(() => db.close());
 
-  const reconciler = (adapter: TmuxAdapter) => new Reconciler({ db, sessionRegistry: sessions, eventBus, tmuxAdapter: adapter });
+  const reconciler = (adapter: TmuxAdapter) => new Reconciler({ db, sessionRegistry: sessions, sessionRecords: new SqliteSessionRecords(sessions.db, sessions), eventBus, tmuxAdapter: adapter });
 
   function seed(rigName: string, seats: { name: string; status: string }[], archived: boolean) {
     const rig = rigRepo.createRig(rigName);

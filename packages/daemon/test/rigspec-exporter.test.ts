@@ -25,6 +25,7 @@ import type { LegacyRigSpec } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 function setupDb(): Database.Database {
   const db = createFullTestDb();
@@ -49,7 +50,7 @@ describe("RigSpecExporter", () => {
     db = setupDb();
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    exporter = new RigSpecExporter({ rigRepo, sessionRegistry });
+    exporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry) });
   });
 
   afterEach(() => {
@@ -255,7 +256,7 @@ describe("RigSpecExporter", () => {
     const otherDb = setupDb();
     const otherRepo = new RigRepository(otherDb);
 
-    expect(() => new RigSpecExporter({ rigRepo: otherRepo, sessionRegistry }))
+    expect(() => new RigSpecExporter({ rigRepo: otherRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry) }))
       .toThrow(/same db handle/);
 
     otherDb.close();
@@ -274,7 +275,7 @@ describe("RigSpecExporter (pod-aware)", () => {
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
     podRepo = new PodRepository(db);
-    exporter = new RigSpecExporter({ rigRepo, sessionRegistry, podRepo });
+    exporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), podRepo });
   });
 
   afterEach(() => { db.close(); });

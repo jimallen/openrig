@@ -19,6 +19,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const VALID_YAML = `
 schema_version: 1
@@ -230,7 +231,7 @@ describe("Rigspec wiring", () => {
     const db2 = createFullTestDb();
     const otherRepo = new RigRepoClass(db2);
     const otherRegistry = new SessionRegistry(db2);
-    const badExporter = new RigSpecExporterClass({ rigRepo: otherRepo, sessionRegistry: otherRegistry });
+    const badExporter = new RigSpecExporterClass({ rigRepo: otherRepo, sessionRegistry: otherRegistry, sessionRecords: new SqliteSessionRecords(otherRegistry.db, otherRegistry) });
 
     expect(() => createTestApp(db1, { appDeps: { rigSpecExporter: badExporter } })).toThrow(/rigSpecExporter.*same db handle/);
     db1.close();

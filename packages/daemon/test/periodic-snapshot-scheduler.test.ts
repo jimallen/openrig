@@ -17,6 +17,7 @@ import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-reposi
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 describe("PeriodicSnapshotScheduler", () => {
   let db: Database.Database;
@@ -34,7 +35,7 @@ describe("PeriodicSnapshotScheduler", () => {
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);
-    snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
+    snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo, checkpointStore });
     scheduler = new PeriodicSnapshotScheduler({ db, snapshotCapture, snapshotRepo });
   });
 
@@ -161,7 +162,7 @@ describe("PeriodicSnapshotScheduler", () => {
     const rigId = seedRunningRig("r-fr4");
     const refresh = vi.fn(async (...args: unknown[]) => {});
     const fr4 = new PeriodicSnapshotScheduler({
-      db, snapshotCapture, snapshotRepo, sessionRegistry,
+      db, snapshotCapture, snapshotRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
       resumeMetadataRefresher: { refresh } as unknown as Refresher,
     });
     await fr4.tick();
@@ -180,7 +181,7 @@ describe("PeriodicSnapshotScheduler", () => {
   it("FR-4: a refresh that THROWS does not skip the snapshot (best-effort, own try/catch)", async () => {
     const rigId = seedRunningRig("r-fr4-throw");
     const fr4 = new PeriodicSnapshotScheduler({
-      db, snapshotCapture, snapshotRepo, sessionRegistry,
+      db, snapshotCapture, snapshotRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
       resumeMetadataRefresher: { refresh: vi.fn(async () => { throw new Error("refresh boom"); }) } as unknown as Refresher,
     });
     await fr4.tick();
@@ -270,7 +271,7 @@ describe("PsProjectionService periodic snapshot status", () => {
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);
-    const capture = new SnapshotCapture({ db, rigRepo, sessionRegistry: sessionReg, eventBus, snapshotRepo, checkpointStore });
+    const capture = new SnapshotCapture({ db, rigRepo, sessionRegistry: sessionReg, sessionRecords: new SqliteSessionRecords(sessionReg.db, sessionReg), eventBus, snapshotRepo, checkpointStore });
     const svc = new PsProjectionService({ db, inventory: inventoryOver(db) });
     const rig = rigRepo.createRig("count-rig");
     rigRepo.addNode(rig.id, mintLogicalId("w"), { role: "worker" });

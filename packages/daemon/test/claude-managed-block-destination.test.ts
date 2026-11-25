@@ -341,7 +341,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
     if (!withResumeToken) f.db.prepare("UPDATE sessions SET resume_type = NULL, resume_token = NULL WHERE node_id = ?").run(node.id);
     const snapshotRepo = new SqliteSnapshotRepository(f.db);
     const checkpointStore = new SqliteCheckpointStore(f.db);
-    const snap = new SnapshotCapture({ db: f.db, rigRepo: f.rigRepo, sessionRegistry: f.sessionRegistry, eventBus: f.eventBus, snapshotRepo, checkpointStore })
+    const snap = new SnapshotCapture({ db: f.db, rigRepo: f.rigRepo, sessionRegistry: f.sessionRegistry, sessionRecords: new SqliteSessionRecords(f.sessionRegistry.db, f.sessionRegistry), eventBus: f.eventBus, snapshotRepo, checkpointStore })
       .captureSnapshot(mintRigId(rigId), "manual");
     forceSessionStatus(f.sessionRegistry, session.id, "exited"); // the rig is down before restore
     f.db.close();
@@ -354,7 +354,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
     const orch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db2, s2.sessionRegistry), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
       db: db2, rigRepo: s2.rigRepo, sessionRegistry: s2.sessionRegistry, eventBus: s2.eventBus,
       snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2,
-      snapshotCapture: new SnapshotCapture({ db: db2, rigRepo: s2.rigRepo, sessionRegistry: s2.sessionRegistry, eventBus: s2.eventBus, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2 }),
+      snapshotCapture: new SnapshotCapture({ db: db2, rigRepo: s2.rigRepo, sessionRegistry: s2.sessionRegistry, sessionRecords: new SqliteSessionRecords(s2.sessionRegistry.db, s2.sessionRegistry), eventBus: s2.eventBus, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2 }),
       nodeLauncher: s2.nodeLauncher, tmuxAdapter: s2.tmux,
       claudeResume: { canResume: vi.fn(() => false), resume: vi.fn() },
       codexResume: { canResume: vi.fn(() => false), resume: vi.fn() },
@@ -424,7 +424,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
   it("export → YAML → import round trip keeps the selection (and the default exports nothing)", async () => {
     const f = fixture(LOCAL);
     const rigId = await launched(f);
-    const exported = new RigSpecExporter({ rigRepo: f.rigRepo, sessionRegistry: f.sessionRegistry, podRepo: f.podRepo }).exportRig(mintRigId(rigId));
+    const exported = new RigSpecExporter({ rigRepo: f.rigRepo, sessionRegistry: f.sessionRegistry, sessionRecords: new SqliteSessionRecords(f.sessionRegistry.db, f.sessionRegistry), podRepo: f.podRepo }).exportRig(mintRigId(rigId));
     const yaml = RigSpecCodec.serialize(exported as never);
     expect(yaml).toContain("managed_blocks:\n  claude-code: CLAUDE.local.md");
     const reparsed = RigSpecSchema.normalize(RigSpecCodec.parse(yaml) as Record<string, unknown>);
@@ -432,7 +432,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
 
     const g = fixture("");
     const defaultRig = await launched(g);
-    const defaultYaml = RigSpecCodec.serialize(new RigSpecExporter({ rigRepo: g.rigRepo, sessionRegistry: g.sessionRegistry, podRepo: g.podRepo }).exportRig(mintRigId(defaultRig)) as never);
+    const defaultYaml = RigSpecCodec.serialize(new RigSpecExporter({ rigRepo: g.rigRepo, sessionRegistry: g.sessionRegistry, sessionRecords: new SqliteSessionRecords(g.sessionRegistry.db, g.sessionRegistry), podRepo: g.podRepo }).exportRig(mintRigId(defaultRig)) as never);
     expect(defaultYaml).not.toContain("managed_blocks");
     f.db.close();
     g.db.close();

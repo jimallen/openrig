@@ -9,7 +9,7 @@ import { Hono } from "hono";
 import { kernelStatusRoutes } from "../src/routes/kernel-status.js";
 import { KernelBootTracker } from "../src/domain/kernel-boot-tracker.js";
 import type { EventBus } from "../src/domain/event-bus.js";
-import type { SessionRegistry } from "../src/domain/session-registry.js";
+import type { SessionRecords } from "../src/domain/session-records.js";
 import type { RigRepository } from "../src/domain/rig-repository.js";
 
 function mountWithTracker(tracker: KernelBootTracker | undefined) {
@@ -28,11 +28,11 @@ function makeTracker(opts: {
 } = {}) {
   const eventBus = { emit: () => undefined } as unknown as EventBus;
   // One node per session name; the runtime and the spec's `pod.member` (logicalId) live on the node row.
-  const sessionRegistry = {
-    getSessionsForRig: (rigId: string) => (opts.sessionsByRig?.[rigId] ?? []).map((s, i) => ({
+  const sessionRecords = {
+    sessionsOfRig: (rigId: string) => (opts.sessionsByRig?.[rigId] ?? []).map((s, i) => ({
       ...s, nodeId: s.sessionName, id: `session-${i}`, createdAt: `2026-10-08T00:00:0${i}Z`,
     })),
-  } as unknown as SessionRegistry;
+  } as unknown as SessionRecords;
   const rigRepo = {
     listRigs: () => opts.rigs ?? [],
     findRigsByName: (name: string) => (opts.rigs ?? []).filter((r) => r.name === name),
@@ -41,7 +41,7 @@ function makeTracker(opts: {
       nodes: (opts.sessionsByRig?.[rigId] ?? []).map((s) => ({ id: s.sessionName, logicalId: s.logicalId ?? s.sessionName, runtime: s.runtime })),
     }),
   } as unknown as RigRepository;
-  return new KernelBootTracker({ eventBus, sessionRegistry, rigRepo, degradedTimeoutMs: 0 });
+  return new KernelBootTracker({ eventBus, sessionRecords, rigRepo, degradedTimeoutMs: 0 });
 }
 
 describe("GET /api/kernel/status", () => {

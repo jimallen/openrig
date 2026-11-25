@@ -415,7 +415,7 @@ edges: []
     const node1 = rigRepo.addNode(rig.id, mintLogicalId("agent1"), { runtime: "claude-code", permissionPolicy: "builtin:locked", podId: pod.id });
     const node2 = rigRepo.addNode(rig.id, mintLogicalId("agent2"), { runtime: "claude-code", podId: pod.id });
 
-    const exporter = new RigSpecExporter({ rigRepo, podRepo, sessionRegistry });
+    const exporter = new RigSpecExporter({ rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry) });
     const exported = exporter.exportRig(rig.id) as RigSpec;
     expect(exported.permissionPolicy).toBe("builtin:auto");
     expect(exported.pods[0]?.members.find(m => m.id === "agent1")?.permissionPolicy).toBe("builtin:locked");

@@ -222,7 +222,7 @@ describe("RigTeardownOrchestrator", () => {
     const tmux = mockTmux();
     tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => ({ state: "absent" }));
     const { Reconciler } = await import("../src/domain/reconciler.js");
-    await new Reconciler({ db, sessionRegistry, eventBus, tmuxAdapter: tmux }).reconcile(mintRigId(rigId));
+    await new Reconciler({ db, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: tmux }).reconcile(mintRigId(rigId));
     expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId))).not.toBeNull();
     await buildTeardown(tmux).teardown(mintRigId(rigId));
     expect(db.prepare("SELECT status, intentionally_stopped FROM sessions WHERE id = ?").get(sessionId))
@@ -365,7 +365,7 @@ describe("RigTeardownOrchestrator", () => {
     const checkpointStore = new SqliteCheckpointStore(db);
     checkpointStore.createCheckpoint(mintNodeId(nodeId), { summary: "latest work", nextStep: "finish review" });
     const snapshotRepo = new SqliteSnapshotRepository(db);
-    const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
+    const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo, checkpointStore });
     const tmux = mockTmux();
     tmux.getPanePid = vi.fn(async () => 100);
     const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(), sessionRegistry, tmuxAdapter: tmux,

@@ -9,7 +9,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { KernelBootTracker } from "../src/domain/kernel-boot-tracker.js";
 import type { EventBus } from "../src/domain/event-bus.js";
-import type { SessionRegistry } from "../src/domain/session-registry.js";
+import type { SessionRecords } from "../src/domain/session-records.js";
 import type { RigRepository } from "../src/domain/rig-repository.js";
 
 // A session row as the registry returns it. Each defaults to its own node (named after the session) unless
@@ -47,15 +47,15 @@ function makeRigRepo(
   } as unknown as RigRepository;
 }
 
-function makeSessionRegistry(sessionsByRig: Record<string, FakeSession[]>): SessionRegistry {
+function makeSessionRecords(sessionsByRig: Record<string, FakeSession[]>): SessionRecords {
   return {
-    getSessionsForRig: (rigId: string) => (sessionsByRig[rigId] ?? []).map((s, i) => ({
+    sessionsOfRig: (rigId: string) => (sessionsByRig[rigId] ?? []).map((s, i) => ({
       ...s,
       nodeId: nodeOf(s),
       id: `session-${String(i).padStart(3, "0")}`,
       createdAt: `2026-10-08T00:00:${String(i).padStart(2, "0")}Z`,
     })),
-  } as unknown as SessionRegistry;
+  } as unknown as SessionRecords;
 }
 
 function makeEventBus(): { bus: EventBus; emitted: Array<{ type: string }> } {
@@ -77,7 +77,7 @@ describe("KernelBootTracker — initial state", () => {
   it("defaults to skipped with empty agents until set otherwise", () => {
     const tracker = new KernelBootTracker({
       eventBus: makeEventBus().bus,
-      sessionRegistry: makeSessionRegistry({}),
+      sessionRecords: makeSessionRecords({}),
       rigRepo: makeRigRepo([]),
     });
     const status = tracker.getStatus();
@@ -91,7 +91,7 @@ describe("KernelBootTracker — initial state", () => {
   it("setSkipped records the reason in detail", () => {
     const tracker = new KernelBootTracker({
       eventBus: makeEventBus().bus,
-      sessionRegistry: makeSessionRegistry({}),
+      sessionRecords: makeSessionRecords({}),
       rigRepo: makeRigRepo([]),
     });
     tracker.setSkipped("OPENRIG_NO_KERNEL=1");
@@ -103,7 +103,7 @@ describe("KernelBootTracker — initial state", () => {
   it("setAuthBlocked / setSpecMissing transition to the matching state with detail", () => {
     const tracker = new KernelBootTracker({
       eventBus: makeEventBus().bus,
-      sessionRegistry: makeSessionRegistry({}),
+      sessionRecords: makeSessionRecords({}),
       rigRepo: makeRigRepo([]),
     });
     tracker.setAuthBlocked("Error: ...");
@@ -121,7 +121,7 @@ describe("KernelBootTracker — agent readiness aggregation", () => {
     const rigId = "rig-kernel-1";
     const tracker = new KernelBootTracker({
       eventBus: makeEventBus().bus,
-      sessionRegistry: makeSessionRegistry({
+      sessionRecords: makeSessionRecords({
         [rigId]: [
           { sessionName: "advisor-lead@kernel", runtime: "claude-code", startupStatus: "ready" },
           { sessionName: "operator-agent@kernel", runtime: "codex", startupStatus: "ready" },
@@ -146,7 +146,7 @@ describe("KernelBootTracker — agent readiness aggregation", () => {
     const rigId = "rig-kernel-2";
     const tracker = new KernelBootTracker({
       eventBus: makeEventBus().bus,
-      sessionRegistry: makeSessionRegistry({
+      sessionRecords: makeSessionRecords({
         [rigId]: [
           { sessionName: "advisor-lead@kernel", runtime: "claude-code", startupStatus: "ready" },
           { sessionName: "operator-agent@kernel", runtime: "codex", startupStatus: "pending" },
@@ -167,7 +167,7 @@ describe("KernelBootTracker — agent readiness aggregation", () => {
     const rigId = "rig-kernel-3";
     const tracker = new KernelBootTracker({
       eventBus: makeEventBus().bus,
-      sessionRegistry: makeSessionRegistry({
+      sessionRecords: makeSessionRecords({
         [rigId]: [
           { sessionName: "advisor-lead@kernel", runtime: "claude-code", startupStatus: "pending" },
         ],
@@ -187,7 +187,7 @@ describe("KernelBootTracker — agent readiness aggregation", () => {
     const rigId = "rig-kernel-4";
     const tracker = new KernelBootTracker({
       eventBus: makeEventBus().bus,
-      sessionRegistry: makeSessionRegistry({
+      sessionRecords: makeSessionRecords({
         [rigId]: [
           { sessionName: "operator-agent@kernel", runtime: "codex", startupStatus: "failed" },
           { sessionName: "advisor-lead@kernel", runtime: "claude-code", startupStatus: "attention_required" },
@@ -212,7 +212,7 @@ describe("KernelBootTracker — bootstrap result transitions", () => {
   it("onBootstrapComplete with errors transitions to bootstrap_failed", async () => {
     const tracker = new KernelBootTracker({
       eventBus: makeEventBus().bus,
-      sessionRegistry: makeSessionRegistry({}),
+      sessionRecords: makeSessionRecords({}),
       rigRepo: makeRigRepo([]),
       degradedTimeoutMs: 0,
     });
@@ -229,7 +229,7 @@ describe("KernelBootTracker — bootstrap result transitions", () => {
   it("onBootstrapError (promise rejection) transitions to bootstrap_failed with thrown message", async () => {
     const tracker = new KernelBootTracker({
       eventBus: makeEventBus().bus,
-      sessionRegistry: makeSessionRegistry({}),
+      sessionRecords: makeSessionRecords({}),
       rigRepo: makeRigRepo([]),
       degradedTimeoutMs: 0,
     });
@@ -247,7 +247,7 @@ describe("KernelBootTracker — degraded timer telemetry", () => {
     const { bus, emitted } = makeEventBus();
     const tracker = new KernelBootTracker({
       eventBus: bus,
-      sessionRegistry: makeSessionRegistry({}),
+      sessionRecords: makeSessionRecords({}),
       rigRepo: makeRigRepo([]),
       degradedTimeoutMs: 10,
     });
@@ -272,7 +272,7 @@ describe("KernelBootTracker — degraded timer telemetry", () => {
     const rigId = "rig-kernel-fast";
     const tracker = new KernelBootTracker({
       eventBus: bus,
-      sessionRegistry: makeSessionRegistry({
+      sessionRecords: makeSessionRecords({
         [rigId]: [{ sessionName: "advisor-lead@kernel", runtime: "claude-code", startupStatus: "ready" }],
       }),
       rigRepo: makeRigRepo([{ id: rigId, name: "kernel" }]),
@@ -293,7 +293,7 @@ describe("KernelBootTracker — degraded timer telemetry", () => {
     const { bus, emitted } = makeEventBus();
     const tracker = new KernelBootTracker({
       eventBus: bus,
-      sessionRegistry: makeSessionRegistry({}),
+      sessionRecords: makeSessionRecords({}),
       rigRepo: makeRigRepo([]),
       degradedTimeoutMs: 10,
     });
@@ -306,17 +306,17 @@ describe("KernelBootTracker — degraded timer telemetry", () => {
   });
 });
 
-describe("KernelBootTracker — sessionRegistry error handling", () => {
-  it("getStatus returns empty agents[] when sessionRegistry throws (no 500)", () => {
-    const throwingRegistry: SessionRegistry = {
-      getSessionsForRig: vi.fn(() => {
+describe("KernelBootTracker — sessionRecords error handling", () => {
+  it("getStatus returns empty agents[] when sessionRecords throws (no 500)", () => {
+    const throwingRecords: SessionRecords = {
+      sessionsOfRig: vi.fn(() => {
         throw new Error("DB connection lost");
       }),
-    } as unknown as SessionRegistry;
+    } as unknown as SessionRecords;
     const rigId = "rig-kernel-broken";
     const tracker = new KernelBootTracker({
       eventBus: makeEventBus().bus,
-      sessionRegistry: throwingRegistry,
+      sessionRecords: throwingRecords,
       rigRepo: makeRigRepo([{ id: rigId, name: "kernel" }]),
       degradedTimeoutMs: 0,
     });
@@ -339,7 +339,7 @@ describe("KernelBootTracker — recovery after a boot failure (#1042)", () => {
   function failedTracker(rigId: string, nodes: FakeNode[], sessions: FakeSession[], seats: readonly string[] | null | undefined) {
     const tracker = new KernelBootTracker({
       eventBus: makeEventBus().bus,
-      sessionRegistry: makeSessionRegistry({ [rigId]: sessions }),
+      sessionRecords: makeSessionRecords({ [rigId]: sessions }),
       rigRepo: makeRigRepo([{ id: rigId, name: "kernel" }], { [rigId]: nodes }),
       degradedTimeoutMs: 0,
     });
@@ -421,7 +421,7 @@ describe("KernelBootTracker — recovery after a boot failure (#1042)", () => {
       const boot = new Promise((resolve) => { finish = () => resolve({ runId: "t", status: "ok", stages: [], errors: [], warnings: [] }); });
       const tracker = new KernelBootTracker({
         eventBus: makeEventBus().bus,
-        sessionRegistry: makeSessionRegistry({ [rigId]: sessions }),
+        sessionRecords: makeSessionRecords({ [rigId]: sessions }),
         rigRepo: makeRigRepo([{ id: rigId, name: "kernel" }], { [rigId]: nodes }),
         degradedTimeoutMs: 10,
       });
@@ -466,7 +466,7 @@ describe("KernelBootTracker — one entry per kernel seat (#1042)", () => {
     const archived: FakeSession[] = [{ sessionName: "operator-agent@kernel", startupStatus: "failed", nodeId: "node-old" }];
     const tracker = new KernelBootTracker({
       eventBus: makeEventBus().bus,
-      sessionRegistry: makeSessionRegistry({ [rigId]: sessions, "rig-kernel-archived": archived }),
+      sessionRecords: makeSessionRecords({ [rigId]: sessions, "rig-kernel-archived": archived }),
       rigRepo: makeRigRepo([{ id: "rig-kernel-archived", name: "kernel", archived: true }, { id: rigId, name: "kernel" }], {
         [rigId]: [
           { id: "node-operator", logicalId: "operator.agent", runtime: "claude-code" },
