@@ -664,7 +664,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
       // '# SKILL' content would classify the file as skill_install (pre-launch) if it were read plainly.
       fs.writeFileSync(real, BIG("# SKILL\n"));
       const sessionRegistry = new SessionRegistry(f.db);
-      const orch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(f.db, sessionRegistry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), tmuxAdapter: mockTmux(), readFile: (p: string) => fs.readFileSync(p, "utf-8"), sleep: async () => {} } as never);
+      const orch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(f.db, sessionRegistry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), tmuxAdapter: mockTmux(), readFile: (p: string) => fs.readFileSync(p, "utf-8"), sleep: async () => {} });
       const preLaunch: string[][] = [];
       const adapter = { ...noopAdapter("claude-code"), deliverStartup: vi.fn(async (files: ResolvedStartupFile[]) => { preLaunch.push(files.map((x) => x.path)); return { delivered: 0, failed: [] }; }) };
       const file: ResolvedStartupFile = { ...sendTextFile(real, true), deliveryHint: "auto" };

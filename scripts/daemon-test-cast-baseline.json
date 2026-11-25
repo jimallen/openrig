@@ -345,7 +345,7 @@
   "test/review-composer.test.ts": 2,
   "test/review-freeze.test.ts": 6,
   "test/review-routes.test.ts": 6,
-  "test/rig-add-culture-guard.test.ts": 15,
+  "test/rig-add-culture-guard.test.ts": 14,
   "test/rig-add-culture.test.ts": 3,
   "test/rig-archive.test.ts": 2,
   "test/rig-down-then-up-duplicates.test.ts": 5,
