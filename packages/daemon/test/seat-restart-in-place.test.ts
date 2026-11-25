@@ -20,6 +20,7 @@ import type { InPlaceRestartIo, ProcessFacts } from "../src/domain/seat-restart-
 import { accountLineNames, parseEffectiveSettings, shellWords } from "../src/domain/seat-restart-in-place.js";
 import { installProcessStartClock } from "../src/domain/process-start-clock.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -383,6 +384,13 @@ describe("rig seat restart --keep-conversation: gates before any signal", () => 
       expect((plan as { message: string }).message).toContain("Fix /work: it is not a directory");
       expect((plan as { message: string }).message).not.toContain("Create the folder");
       expect(w.calls).toEqual([]);
+    });
+
+    it("workspaces-pocg.10.5.6: the replacement's pane identity is recorded under the seat through the writer, not dropped", async () => {
+      const w = world({ shape: "direct_native" });
+      const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "new account" });
+      expect(result).toMatchObject({ ok: true, outcome: "restarted_account_unverified" });
+      expect(new SeatIdentityStore(w.db).getForNode(w.node.id)).toMatchObject({ verdict: "verified" });
     });
 
     it("the folder judged is the one the relaunch is handed, with Linux's ' (deleted)' suffix removed", async () => {

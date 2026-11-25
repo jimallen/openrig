@@ -117,4 +117,14 @@ describe("P16 A1 — the lifecycle-route construction injects the occupant inval
     const service = seatLifecycleService({ get: (key: never) => context[key] });
     expect(Reflect.get(service, "occupantInvalidator"), "SeatLifecycleService keeps it as occupantInvalidator").toBe(invalidator);
   });
+
+  it("workspaces-pocg.10.5.6: seatLifecycleService(c) hands the context's seat writer on", () => {
+    const db = {};
+    const writer = new InMemorySeats();
+    const context: Record<string, unknown> = {
+      seatInventory: refusingSeatInventory(), seatWriter: writer, rigRepo: { db }, sessionRegistry: { db }, eventBus: { db }, tmuxAdapter: {},
+    };
+    const service = seatLifecycleService({ get: (key: never) => context[key] });
+    expect(Reflect.get(service, "seatWriter")).toBe(writer);
+  });
 });
