@@ -247,6 +247,17 @@ describe("Rig CRUD routes", () => {
     expect(nodeData.data.status).toBe("running");
   });
 
+  it("GET /api/rigs/:id/graph -> node.data carries the resume token the session records hold (U12c-6b-1: the rig's sessions come from the port)", async () => {
+    const rig = repo.createRig("r01");
+    const node = repo.addNode(rig.id, mintLogicalId("dev1-impl"), { role: "worker", runtime: "claude-code" });
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("r01-dev1-impl"));
+    forceSessionStatus(sessionRegistry, session.id, "running");
+    expect(sessionRegistry.updateResumeToken(session.id, "claude_id", "11111111-2222-3333-4444-555555555555")).toBe(true);
+
+    const body = (await (await app.request(`/api/rigs/${rig.id}/graph`)).json()) as { nodes: Array<{ data: { logicalId: string; resumeToken: string | null } }> };
+    expect(body.nodes.find((n) => n.data.logicalId === "dev1-impl")?.data.resumeToken).toBe("11111111-2222-3333-4444-555555555555");
+  });
+
   // workspaces-fmfe: the two routes read one seat the same way. A seat whose session is confirmed missing read detached on the
   // node route and "running" + a re-derived attention_required on the graph route (a blocked launch, ✕ on the TUI's graph).
   it("GET /api/rigs/:id/graph -> a seat whose session is gone carries the node route's session and startup status", async () => {

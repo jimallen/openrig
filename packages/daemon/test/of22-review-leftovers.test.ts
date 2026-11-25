@@ -33,13 +33,17 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 
 // The monitor's dependency bag is what startup.ts hands the constructor; capture it, run the real class.
-const captured = vi.hoisted(() => ({ deps: null as null | { resolveOversightSeat(): string | null } }));
+type CapturedMonitorDeps = {
+  resolveOversightSeat(): string | null;
+  readEffectiveModel(seat: { nodeId: string; rigId: string; rigName: string; runtime: string | null; pinnedModel: string; sessionName: string; generation: string | null }): Promise<{ ok: true; model: string } | { ok: false; reason: string }>;
+};
+const captured = vi.hoisted(() => ({ deps: null as null | CapturedMonitorDeps }));
 vi.mock("../src/domain/model-divergence/model-divergence-monitor.js", async (importActual) => {
   const actual = await importActual<typeof import("../src/domain/model-divergence/model-divergence-monitor.js")>();
   class CapturingMonitor extends actual.ModelDivergenceMonitor {
     constructor(deps: ConstructorParameters<typeof actual.ModelDivergenceMonitor>[0]) {
       super(deps);
-      captured.deps = deps as unknown as { resolveOversightSeat(): string | null };
+      captured.deps = deps as unknown as CapturedMonitorDeps;
     }
   }
   return { ...actual, ModelDivergenceMonitor: CapturingMonitor };
@@ -136,6 +140,23 @@ describe("startup wiring of the live-first helpers (OF-22 S1/S2)", () => {
     ).run();
     expect(db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE session_name = 'watch-lead@oversight' AND status = 'running'").get()).toEqual({ n: 1 });
     expect(captured.deps!.resolveOversightSeat()).toBeNull();
+  });
+
+  it("U12c-6b-1: the effective-model read for a Claude seat joins the binding the session records hold (a recorded binding reaches the identity check, none stops at the binding)", async () => {
+    const rigRepo = new RigRepository(db);
+    const registry = new SessionRegistry(db);
+    const rig = rigRepo.createRig("bindread");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.reader"), { role: "worker", runtime: "claude-code" });
+    const name = mintSessionName("dev-reader@bindread");
+    const session = registry.registerSession(node.id, name);
+    forceSessionStatus(registry, session.id, "running");
+    const seat = { nodeId: node.id, rigId: rig.id, rigName: "bindread", runtime: "claude-code", pinnedModel: "claude-fable-5", sessionName: name, generation: "gen-1" };
+    const noBinding = await captured.deps!.readEffectiveModel(seat);
+    registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%9", attachmentType: "tmux" });
+    const bound = await captured.deps!.readEffectiveModel(seat);
+    const reasonOf = (read: { ok: true; model: string } | { ok: false; reason: string }): string => (read.ok ? "" : read.reason);
+    expect(reasonOf(noBinding)).toContain("no canonical tmux pane binding");
+    expect(reasonOf(bound)).toContain("no verified pane identity");
   });
 
   it("the classifier lease's liveness check is the live-first helper, not the permissive default", () => {
