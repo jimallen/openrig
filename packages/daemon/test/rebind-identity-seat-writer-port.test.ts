@@ -26,6 +26,7 @@ function recordingWriter() {
     launchFreshSession: unused, recordStop: unused, supersedeCurrent: unused, markStartup: unused, bindTo: unused,
     recordIdentityVerdict: (id, verdict) => { verdicts.push({ id, verdict }); return DONE; },
     recordIdentityMismatch: unused, keepIdentityVerdictsOnly: unused,
+    sharesConnectionWith: () => false,
   };
   return { writer, verdicts };
 }

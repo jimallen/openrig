@@ -1555,7 +1555,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatClaudeConfigDir: (session) => seatClaudeHomes.launchedHomeOfSession(session.sessionId),
     // workspaces-o9o.123: a code_mode seat's probe resume sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1.
     sessionCodeMode: (session) => sessionRecords.sessionCodeModeOf(session.sessionId) });
-  const sessionReconciler = new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+  const sessionReconciler = new SessionReconciler({ seatWriter,
     db, rigRepo, sessionRegistry, eventBus, tmuxAdapter, host: hostEnvironment, transcriptStore,
     // OPR.0.4.3.20 FR-3 — adoption-boundary resume-token capture deps
     // (Claude sidecar reader + Codex thread-id capturer, both reuse).
