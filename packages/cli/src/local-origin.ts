@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import { sqlite } from "./sqlite-binding.js";
 import { join } from "node:path";
 import { DAEMON_STATE_POLICY, readOwnFile } from "@openrig/daemon/credential-file";
+import { readSelfHostIdentity } from "@openrig/daemon/self-host-identity";
 import { ConfigStore } from "./config-store.js";
 import { getOpenRigHome } from "./openrig-compat.js";
 import { validateHostRegistry } from "./host-registry.js";
@@ -27,8 +28,8 @@ export function readLocalOrigin(): string | undefined {
       }
     }
     db = new (sqlite())(dbPath, { readonly: true, fileMustExist: true, timeout: 100 });
-    const row = db.prepare("SELECT host_id FROM self_host_identity WHERE singleton = 1").get() as { host_id?: unknown } | undefined;
-    const id = row?.host_id;
+    // workspaces-c09x: through the daemon's own adapter, so the record's SQL lives in one place.
+    const id: unknown = readSelfHostIdentity(db)?.hostId;
     if (typeof id !== "string" || id === "localhost") return undefined;
     const valid = validateHostRegistry({ hosts: [{ id, transport: "ssh", target: "identity-validation" }] }, "<local-origin>");
     return valid.ok ? id : undefined;

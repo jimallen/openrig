@@ -11,6 +11,12 @@ interface Row {
   reconciled_at: string;
 }
 
+/** The read side only, for a process that opens the daemon's database without the daemon (the CLI's origin read, workspaces-c09x):
+ *  the record, or null when there is none or the database has no table for it. The SQL stays in this adapter. */
+export function readSelfHostIdentity(db: Database.Database): SelfHostIdentity | null {
+  return new SqliteSelfHostIdentityRecords(db).current();
+}
+
 export class SqliteSelfHostIdentityRecords implements SelfHostIdentityRecords {
   constructor(private readonly db: Database.Database) {}
 

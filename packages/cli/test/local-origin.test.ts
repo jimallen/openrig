@@ -20,8 +20,8 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); rmSync(home, {recursive: true, force: true}); });
 function seed(id: string, file = dbPath) {
   const db = new Database(file);
-  db.exec("CREATE TABLE self_host_identity (singleton INTEGER PRIMARY KEY, host_id TEXT)");
-  db.prepare("INSERT INTO self_host_identity VALUES (1, ?)").run(id); db.close();
+  db.exec("CREATE TABLE self_host_identity (singleton INTEGER PRIMARY KEY, host_id TEXT, minted_at TEXT, reconciled_at TEXT)");
+  db.prepare("INSERT INTO self_host_identity VALUES (1, ?, '2026-11-25T00:00:00.000Z', '2026-11-25T00:00:00.000Z')").run(id); db.close();
 }
 function client(targetId?: string) {
   const requests: Array<{url: string; headers: Record<string,string>}> = [];

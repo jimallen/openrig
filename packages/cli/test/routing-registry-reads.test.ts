@@ -107,8 +107,8 @@ describe("the lifecycle reads daemon.json through its rule seam (o9o.160)", () =
 describe("the local origin's launch record is a daemon.json that passes the rule (o9o.160 review)", () => {
   const seed = (file: string, id: string) => {
     const db = new Database(file);
-    db.exec("CREATE TABLE self_host_identity (singleton INTEGER PRIMARY KEY, host_id TEXT)");
-    db.prepare("INSERT INTO self_host_identity VALUES (1, ?)").run(id);
+    db.exec("CREATE TABLE self_host_identity (singleton INTEGER PRIMARY KEY, host_id TEXT, minted_at TEXT, reconciled_at TEXT)");
+    db.prepare("INSERT INTO self_host_identity VALUES (1, ?, '2026-11-25T00:00:00.000Z', '2026-11-25T00:00:00.000Z')").run(id);
     db.close();
   };
   // The configured default database lives in the suite's fixture home (ConfigStore captures it at import), not in `dir`.

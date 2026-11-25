@@ -244,7 +244,7 @@ describe("send --host (http branch)", () => {
       home = mkdtempSync(join(tmpdir(), "o9o16-origin-"));
       vi.stubEnv("OPENRIG_DB", join(home, "origin.sqlite"));
       const db = new Database(process.env.OPENRIG_DB!);
-      db.exec("CREATE TABLE self_host_identity (singleton INTEGER PRIMARY KEY, host_id TEXT); INSERT INTO self_host_identity VALUES (1, 'origin-host')");
+      db.exec("CREATE TABLE self_host_identity (singleton INTEGER PRIMARY KEY, host_id TEXT, minted_at TEXT, reconciled_at TEXT); INSERT INTO self_host_identity VALUES (1, 'origin-host', '2026-11-25T00:00:00.000Z', '2026-11-25T00:00:00.000Z')");
       db.close();
     });
     afterEach(() => { rmSync(home, { recursive: true, force: true }); });
@@ -809,7 +809,7 @@ describe("broadcast --host (net-new, CLI-direct POST)", () => {
     const home = mkdtempSync(join(tmpdir(), "origin-broadcast-"));
     vi.stubEnv("OPENRIG_DB", join(home, "origin.sqlite"));
     const db = new Database(process.env.OPENRIG_DB!);
-    db.exec("CREATE TABLE self_host_identity (singleton INTEGER PRIMARY KEY, host_id TEXT); INSERT INTO self_host_identity VALUES (1, 'origin-host')");
+    db.exec("CREATE TABLE self_host_identity (singleton INTEGER PRIMARY KEY, host_id TEXT, minted_at TEXT, reconciled_at TEXT); INSERT INTO self_host_identity VALUES (1, 'origin-host', '2026-11-25T00:00:00.000Z', '2026-11-25T00:00:00.000Z')");
     db.close();
     try {
       const wire: { headers: Record<string, string> } = { headers: {} };
