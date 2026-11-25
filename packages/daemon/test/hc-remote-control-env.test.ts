@@ -20,6 +20,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const REMOTE_CONTROL = { remoteControl: true };
 /** Every name, valued so that each would turn Remote Control off. The URL's host is the secret a warning must not repeat. */
@@ -226,7 +227,7 @@ describe("NodeLauncher", () => {
       createSession: async (...args: unknown[]) => { calls.push(args); return createResult; },
       killSession: async (): Promise<TmuxResult> => ({ ok: true }), listPanes: async () => [],
     });
-    const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), launchGenerations: testLaunchGenerations(db, new SessionRegistry(db)), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter });
+    const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), launchGenerations: testLaunchGenerations(db, new SessionRegistry(db)), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: new SessionRegistry(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db, new SessionRegistry(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter });
     const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
     db.close();
     return { calls, result };

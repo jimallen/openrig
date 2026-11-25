@@ -20,6 +20,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const seat = (i: number) => `s${String(i).padStart(2, "0")}@bc-rig`;
 
@@ -41,7 +42,7 @@ describe("SessionTransport.broadcast", () => {
       sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat(i) });
     }
     transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry, agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, sleep: async () => undefined,
+      db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, sleep: async () => undefined,
       tmuxAdapter: tmuxStub({
         hasSession: async () => true, probeSession: async () => ({ state: "present" as const }),
         capturePaneContent: async () => "idle\n❯ ", listSessions: async () => [], listWindows: async () => [], listPanes: async () => [],

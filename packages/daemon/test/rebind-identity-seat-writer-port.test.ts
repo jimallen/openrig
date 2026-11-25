@@ -15,6 +15,7 @@ import type { TerminalPane } from "../src/domain/seat-terminal.js";
 import { nativeProcessListerOf } from "../src/domain/native-process-lineage.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const NOW = () => new Date("2026-11-25T09:00:00.000Z");
 const DONE: SeatWriteOutcome = { kind: "done" };
@@ -49,7 +50,7 @@ describe("rebindAndVerifyPaneIdentity writes through the SeatWriter port", () =>
     };
     const w = recordingWriter();
     const run = () => rebindAndVerifyPaneIdentity({
-      seatWriter: w.writer, seat: seatId(rig.id, mintLogicalId("dev.worker")), db, sessionRegistry: registry, tmux, nodeId: node.id,
+      seatWriter: w.writer, seat: seatId(rig.id, mintLogicalId("dev.worker")), db, sessionRecords: new SqliteSessionRecords(registry.db, registry), tmux, nodeId: node.id,
       sessionName: name, runtime: "claude-code", now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()),
     });
     return { db, node, rigId: rig.id, run, ...w };

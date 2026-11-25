@@ -16,6 +16,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const token = "00000000-0000-4000-8000-000000000197";
 const startedAt = "Thu Oct  1 11:00:00 2026";
@@ -132,7 +133,7 @@ it.each(modes)("selector and ordinary transport: %s", async (mode) => {
     } as unknown as TmuxAdapter;
     const observation = await verifyClaudePaneProcess({ target: "%1", tmux, listProcesses, expectedToken: token });
     reads = 0; // Each consumer starts its own observation sequence.
-    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
     const sent = await transport.send(name, "harmless fixture message");
     const expectedSend = [
       "npm-name", "versioned", "pane-command-unavailable", "unknown-both", "versioned-direct-pane",

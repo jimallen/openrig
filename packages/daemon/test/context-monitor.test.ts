@@ -21,8 +21,9 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 /** The provisioner ContextMonitor takes as its third parameter: the slots the spies below fill. */
-type ContextProvisioner = NonNullable<ConstructorParameters<typeof ContextMonitor>[2]>;
+type ContextProvisioner = NonNullable<ConstructorParameters<typeof ContextMonitor>[3]>;
 
 
 describe("ContextMonitor", () => {
@@ -48,7 +49,7 @@ describe("ContextMonitor", () => {
     store = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: tmpDir, codexHomeDir });
     ensureContextCollectorSpy = vi.fn();
     checkReadySpy = vi.fn(async (): Promise<ReadinessResult> => ({ ready: false, reason: "not_ready", code: "awaiting_runtime" }));
-    monitor = new ContextMonitor(db, store, {
+    monitor = new ContextMonitor(db, store, new SqliteSessionRecords(db, new SessionRegistry(db)), {
       ensureContextCollector: ensureContextCollectorSpy,
       checkReady: checkReadySpy,
     });
@@ -172,7 +173,7 @@ describe("ContextMonitor", () => {
     });
     const transport = { send } as unknown as SessionTransport;
     const enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), { openrigHome: tmpDir, resolveOccupantGeneration: () => "fixture-generation" });
-    monitor = new ContextMonitor(db, store, undefined, enforcer);
+    monitor = new ContextMonitor(db, store, new SqliteSessionRecords(db, new SessionRegistry(db)), undefined, enforcer);
     return send;
   }
 
@@ -314,7 +315,7 @@ describe("ContextMonitor", () => {
     writeCodexTokenCount(threadId);
     const rigId = (db.prepare("SELECT rig_id FROM nodes WHERE id = ?").get(codexNode.id) as { rig_id: string }).rig_id;
     const samples = new SqliteUsageSamples(db);
-    const nativeMonitor = new ContextMonitor(db, store, undefined, undefined, undefined, samples);
+    const nativeMonitor = new ContextMonitor(db, store, new SqliteSessionRecords(db, new SessionRegistry(db)), undefined, undefined, undefined, samples);
     rigRepo.archiveRig(mintRigId(rigId));
     await nativeMonitor.pollOnce();
     expect(db.prepare("SELECT COUNT(*) AS n FROM context_usage WHERE node_id = ?").get(codexNode.id)).toEqual({ n: 0 });
@@ -334,7 +335,7 @@ describe("ContextMonitor", () => {
     }
     const samples = new SqliteUsageSamples(db);
     const maybeAutoCompact = vi.fn(async () => {});
-    const nativeMonitor = new ContextMonitor(db, store, undefined,
+    const nativeMonitor = new ContextMonitor(db, store, new SqliteSessionRecords(db, new SessionRegistry(db)), undefined,
       { maybeAutoCompact } as unknown as ClaudeCompactionEnforcer, undefined, samples);
     rigRepo.archiveRig(rig.id);
 
@@ -573,7 +574,7 @@ describe("ContextMonitor", () => {
       .run(session.id);
 
     const codexReadySpy = vi.fn(async (): Promise<ReadinessResult> => ({ ready: true }));
-    monitor = new ContextMonitor(db, store, {
+    monitor = new ContextMonitor(db, store, new SqliteSessionRecords(db, new SessionRegistry(db)), {
       ensureContextCollector: ensureContextCollectorSpy,
       checkReady: checkReadySpy,
     }, undefined, {
@@ -626,7 +627,7 @@ describe("ContextMonitor", () => {
     });
     monitor = new ContextMonitor(
       db,
-      store,
+      store, new SqliteSessionRecords(db, new SessionRegistry(db)),
       { ensureContextCollector: ensureContextCollectorSpy, checkReady: checkReadySpy },
       { maybeAutoCompact } as never,
     );

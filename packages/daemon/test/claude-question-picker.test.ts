@@ -16,6 +16,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 // Native Claude 2.1.289 at 160x40 and 100x40; only setup/history before the
 // question or dismissed result is omitted. All combinations below are constructed.
@@ -157,7 +158,7 @@ describe("ordinary transport under current and historical questions", () => {
           getPaneCommand: async () => "claude", getPanePid: async () => null, listPanes: async () => [],
           hasSessionEnv: async () => false, capturePaneContent: capture, get sendMessage() { return senderAlias(this, "sendText"); }, sendText: paste, get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: enter,
         } as unknown as TmuxAdapter;
-        const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: repo, sessionRegistry: registry, tmuxAdapter: adapter,
+        const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: repo, sessionRecords: new SqliteSessionRecords(registry.db, registry), tmuxAdapter: adapter,
           agentActivityStore: store, now: () => now, sleep: async () => undefined, activityEndpointFile: () => null });
         const result = await transport.send(name, "Ordinary synthetic peer message");
 

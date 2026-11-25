@@ -16,6 +16,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 // Private core and in-memory registry: no agent runtime, credentials or live daemon.
 describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("terminal send verification through bash on an hc seat", () => {
@@ -47,7 +48,7 @@ describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("terminal send verific
       const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
       forceSessionStatus(sessionRegistry, session.id, "running");
       sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName, attachmentType: "hc" });
-      const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: hc, hcDelivery: new HcDelivery(hc.client, hc) });
+      const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), tmuxAdapter: hc, hcDelivery: new HcDelivery(hc.client, hc) });
       // Hold the command in flight so there is exactly one (historical) shell prompt.
       const result = await transport.send(sessionName, "printf 'SHELL_VERIFY_RECEIPT\\n'; sleep 15", { verify: true });
       const capture = await hc.capturePaneContent(sessionName, 30);

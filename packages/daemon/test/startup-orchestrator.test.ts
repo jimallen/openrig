@@ -31,6 +31,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 // The pane is pid 100. A launcher shell (101) runs Claude (102) WITHOUT exec, so the pane's foreground name is a shell.
 const T0 = "Wed Oct 28 08:00:00 2026";
@@ -132,7 +133,7 @@ describe("StartupOrchestrator", () => {
       : (opts ?? {});
     return new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db,
-      sessionRegistry,
+      sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
       eventBus,
       tmuxAdapter: normalized.tmux ?? tmux,
       readFile: normalized.readFile,

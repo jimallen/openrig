@@ -159,8 +159,8 @@ function wire(db: ReturnType<typeof createDb>, home: string) {
   const sessionRegistry = new SessionRegistry(db);
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const tmux = mockTmux();
-  const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-  const startupOrchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
+  const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: tmux });
+  const startupOrchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: tmux });
   const claude = new ClaudeCodeAdapter({ tmux, fsOps: realFs(home), sleep: async () => {} });
   const resolverFs: AgentResolverFsOps = {
     readFile: (p) => fs.readFileSync(p, "utf-8"),
@@ -352,7 +352,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
     const checkpointStore2 = new SqliteCheckpointStore(db2);
     const orch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db2, s2.sessionRegistry), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
-      db: db2, rigRepo: s2.rigRepo, sessionRegistry: s2.sessionRegistry, eventBus: s2.eventBus,
+      db: db2, rigRepo: s2.rigRepo, sessionRegistry: s2.sessionRegistry, sessionRecords: new SqliteSessionRecords(s2.sessionRegistry.db, s2.sessionRegistry), eventBus: s2.eventBus,
       snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2,
       snapshotCapture: new SnapshotCapture({ db: db2, rigRepo: s2.rigRepo, sessionRegistry: s2.sessionRegistry, sessionRecords: new SqliteSessionRecords(s2.sessionRegistry.db, s2.sessionRegistry), eventBus: s2.eventBus, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2 }),
       nodeLauncher: s2.nodeLauncher, tmuxAdapter: s2.tmux,

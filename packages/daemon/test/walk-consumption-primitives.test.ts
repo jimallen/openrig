@@ -38,6 +38,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 // The generation route reads these two from the app context (startup.ts builds them from the host's process table).
 type GenerationEnv = { Variables: { generationCensus: ProcessCensus; generationThreadIds: CodexThreadIdResolver } };
@@ -95,7 +96,7 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   afterEach(() => db.close());
 
   const makeTransport = (tmux: TmuxAdapter) =>
-    new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux, agentActivityStore, eventBus });
+    new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), tmuxAdapter: tmux, agentActivityStore, eventBus });
 
   const STAGED_PIECE = "# World from primitives\n\nThe seat learns the world by composing…";
 

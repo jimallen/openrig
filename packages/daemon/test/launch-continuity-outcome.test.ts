@@ -25,6 +25,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const T0 = "Wed Oct 28 08:00:00 2026";
 const PANE: NativeProcessRow[] = [
@@ -67,7 +68,7 @@ function forkedThenEnded() {
   const next = registry.registerSession(node.id, mintSessionName("impl@mo3k"));
   forceSessionStatus(registry, next.id, "running");
   const orchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-    guardedRead: nodeGuardedReadOps, db, sessionRegistry: registry, eventBus: new EventBus(db, new SqliteRigEventLog(db)),
+    guardedRead: nodeGuardedReadOps, db, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db, registry), eventBus: new EventBus(db, new SqliteRigEventLog(db)),
     tmuxAdapter: tmuxStub({
       sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
       sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),

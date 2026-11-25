@@ -16,6 +16,7 @@ import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 import { nativeProcessListerOf } from "../src/domain/native-process-lineage.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { seatOfNode } from "./helpers/seat-of-node.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const processMocks = vi.hoisted(() => ({ execFile: vi.fn(), spawn: vi.fn() }));
 vi.mock("node:child_process", async (importOriginal) => ({ ...(await importOriginal<object>()), execFile: processMocks.execFile, spawn: processMocks.spawn }));
@@ -79,7 +80,7 @@ async function strictRestore(processRows: Row[], panePid = 100, paths: Record<nu
     getPanePid: vi.fn(async () => panePid),
     getPaneCommand: vi.fn(async () => "claude"),
   };
-  const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, node.id), db, sessionRegistry: registry, tmux, nodeId: node.id,
+  const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, node.id), db, sessionRecords: new SqliteSessionRecords(registry.db, registry), tmux, nodeId: node.id,
     sessionName: name, runtime: "claude-code", expectedResumeToken: "review-token", requireExactResumeLineage: true,
     listProcesses: nativeProcessListerOf(createNodeProcessTable()) });
   return { ok: result.ok, observedPid: new SeatIdentityStore(db).getForNode(node.id)?.evidence.observedPid };

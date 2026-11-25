@@ -27,6 +27,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 // A synthetic busy pane: proves the mechanism (an active pane blocks the drain), not Claude's screen.
 const COMPACTING_PANE = "⠋ Compacting conversation\nesc to interrupt";
@@ -154,7 +155,7 @@ describe("post-compact drain readiness without a usage sample", () => {
     enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), {
       openrigHome: home, resolveOccupantGeneration: () => "gen-1", postCompactSendWaitMs: 40,
     });
-    monitor = new ContextMonitor(db, new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), undefined, enforcer);
+    monitor = new ContextMonitor(db, new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSessionRecords(db, new SessionRegistry(db)), undefined, enforcer);
   });
 
   afterEach(() => {

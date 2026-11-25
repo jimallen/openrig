@@ -29,6 +29,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const SEAT = "dev@hr";
 
@@ -75,7 +76,7 @@ describe("SessionTransport and the pump", () => {
     });
     tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
     activityStore = new AgentActivityStore({ db, eventBus });
-    transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, agentActivityStore: activityStore, eventBus, tmuxAdapter, sleep: async () => undefined, ...(extra.now ? { now: extra.now } : {}), ...(extra.seatTerminalStatus ? { seatTerminalStatus: extra.seatTerminalStatus } : {}) });
+    transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), agentActivityStore: activityStore, eventBus, tmuxAdapter, sleep: async () => undefined, ...(extra.now ? { now: extra.now } : {}), ...(extra.seatTerminalStatus ? { seatTerminalStatus: extra.seatTerminalStatus } : {}) });
     return { store, pump, tmuxAdapter };
   }
 

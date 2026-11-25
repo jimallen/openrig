@@ -41,7 +41,7 @@ function fixture() {
   });
   tmux.deliveryGuard = guard;
   vi.spyOn(tmux, "listPanes").mockImplementation(async () => [{ id: "%1" } as never]);
-  const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, tmuxAdapter: tmux, rigRepo: {} as never, sessionRegistry: {} as never, sleep: async () => {} });
+  const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, tmuxAdapter: tmux, rigRepo: {} as never, sessionRecords: {} as never, sleep: async () => {} });
   return { db, guard, outbox: new OutboxHandler(db), transport, commands, files };
 }
 

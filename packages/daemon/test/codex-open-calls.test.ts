@@ -30,6 +30,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -254,7 +255,7 @@ describe("a Codex seat's running tool in the rig send answer, and on the node ro
       sendText: async () => ({ ok: true as const }), sendKeys: async () => ({ ok: true as const }),
     });
     const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry, agentActivityStore: store, eventBus, tmuxAdapter, sleep: async () => undefined, now: () => new Date(T0 + 72 * SEC),
+      db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), agentActivityStore: store, eventBus, tmuxAdapter, sleep: async () => undefined, now: () => new Date(T0 + 72 * SEC),
       codexOpenCalls: new CodexRolloutOpenCalls((seat) => (seat === SEAT ? path : null)),
     });
     const posture = await transport.seatPostureFor(SEAT);

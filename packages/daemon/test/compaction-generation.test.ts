@@ -25,6 +25,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const seat = "writer@test-rig", node = "test-node";
 const input = { sessionName: seat, runtime: "claude-code", usedPercentage: 90 };
@@ -75,7 +76,7 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
     sendKeys: vi.fn(async (_: string, k: string[]) => { keys.push(k); return { ok: true }; }),
   };
   const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-    db, rigRepo, sessionRegistry: registry, tmuxAdapter: tmux,
+    db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db, registry), tmuxAdapter: tmux,
     sleep: async ms => { clock += ms; }, now: () => new Date(clock), waitForIdlePollMs: 5,
   });
   // Physical input and native activity are offline boundaries. SQL metadata,
@@ -90,7 +91,7 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
     sleep: async ms => { clock += ms; await onSleep?.(); },
     resolveOccupantGeneration: s => primaryMiss ? null : registry.currentOccupantGenerationForSession(s),
   });
-  const claim = new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, registry), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: registry,
+  const claim = new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, registry), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db, registry),
     eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux });
   const app = new Hono();
   app.use("*", async (c, next) => {

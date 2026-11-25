@@ -30,6 +30,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const hcName = (seat: string): string => `s-${createHash("sha256").update(seat).digest("hex").slice(0, 24)}`;
 
@@ -236,7 +237,7 @@ describe("ContextMonitor polls hc seats", () => {
   let sessionRegistry: SessionRegistry;
   let store: ContextUsageStore;
   let monitor: ContextMonitor;
-  let checkReady: Mock<NonNullable<NonNullable<ConstructorParameters<typeof ContextMonitor>[2]>["checkReady"]>>;
+  let checkReady: Mock<NonNullable<NonNullable<ConstructorParameters<typeof ContextMonitor>[3]>["checkReady"]>>;
   let dir: string;
 
   beforeEach(() => {
@@ -249,7 +250,7 @@ describe("ContextMonitor polls hc seats", () => {
     mkdirSync(join(dir, "codex-home", ".codex"), { recursive: true });
     store = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: dir, codexHomeDir: join(dir, "codex-home") });
     checkReady = vi.fn(async (): Promise<ReadinessResult> => ({ ready: false, reason: "not_ready", code: "awaiting_runtime" }));
-    monitor = new ContextMonitor(db, store, { ensureContextCollector: vi.fn(), checkReady });
+    monitor = new ContextMonitor(db, store, new SqliteSessionRecords(db, new SessionRegistry(db)), { ensureContextCollector: vi.fn(), checkReady });
   });
   afterEach(() => {
     monitor.stop();

@@ -440,7 +440,7 @@ describe("SeatLifecycleService", () => {
     tmux.setAlive(a.sessionName, false);
 
     const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-      db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux.adapter,
+      db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: tmux.adapter,
     });
 
     // The gap-3 defect at base: the binding survives death, so launch refuses forever.

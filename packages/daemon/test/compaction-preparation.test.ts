@@ -20,6 +20,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { testOutboxPortsOver } from "./helpers/outbox-ports.js";
 import { InMemorySeats } from "./helpers/in-memory-seats.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 const seat='writer@demo', input={sessionName:seat,runtime:'claude-code',usedPercentage:90};
 const homes:string[]=[];
 afterEach(()=>{vi.restoreAllMocks();for(const h of homes.splice(0))rmSync(h,{recursive:true,force:true});});
@@ -33,7 +34,7 @@ function fixture(manualPrepWaitMs=1000){
  const tmux={probeSession:vi.fn(async()=>({state:'present'})),get sendMessage() { return senderAlias(this, "sendText"); },sendText:vi.fn(async(_:string,text:string)=>{writes.push(text);return{ok:true};}),get sendKeystrokes() { return senderAlias(this, "sendKeys"); },sendKeys:vi.fn(async(_:string,k:string[])=>{keys.push(k);return{ok:true};})};
  const guard=new SeatDeliveryGuard(db,()=>({nodeId:mintNodeId('node-one'),session:seat,pane:'%1',occupant:generation}));
  Object.assign(tmux,{deliveryGuard:guard});
- const transport=new SessionTransport({ seatWriter: new InMemorySeats(), outboxPorts: testOutboxPortsOver(db), host: fixedHostEnvironment(),db,rigRepo:{} as any,sessionRegistry:{} as any,tmuxAdapter:tmux as any,sleep:async(ms)=>{clock+=ms;},now:()=>new Date(clock),waitForIdlePollMs:5});
+ const transport=new SessionTransport({ seatWriter: new InMemorySeats(), outboxPorts: testOutboxPortsOver(db), host: fixedHostEnvironment(),db,rigRepo:{} as any,sessionRecords: {} as any,tmuxAdapter:tmux as any,sleep:async(ms)=>{clock+=ms;},now:()=>new Date(clock),waitForIdlePollMs:5});
  (transport as any).getSessionMeta=()=>({runtime:'claude-code',attachmentType:'tmux',nodeId:'node-one',pane:'%1',occupant:generation,resumeToken:'native-one'});
  (transport as any).claudeDeliveryObservation=async()=>({state:'unknown',detail:'injected process observation'});
  (transport as any).classifySendReadiness=async()=>({state:activity,reason:'fixture',evidenceSource:'fixture'});
@@ -118,7 +119,7 @@ it('cancel between compact paste and Enter prevents execution and later replay',
 });
 it('existing context poll reconciles expiry even with no fresh usage',async()=>{
  const f=fixture();await f.e.maybeAutoCompact(input);f.advance(AUTO_PREP_WAIT_MS_DEFAULT+1);
- const monitor=new ContextMonitor({prepare:()=>({all:()=>[]})} as any,{} as any,undefined,f.e);await monitor.pollOnce();expect(f.e.getPreparationState(seat)?.status).toBe('stopped');expect(compacts(f)).toHaveLength(0);
+ const monitor=new ContextMonitor({prepare:()=>({all:()=>[]})} as any,{} as any, new SqliteSessionRecords({prepare:()=>({all:()=>[]})} as any, new SessionRegistry({prepare:()=>({all:()=>[]})} as any)),undefined,f.e);await monitor.pollOnce();expect(f.e.getPreparationState(seat)?.status).toBe('stopped');expect(compacts(f)).toHaveLength(0);
 });
 
 for(const mapBeforeRise of [true,false])it(`threshold dip retains the same attempt and deadline (map before rise: ${mapBeforeRise})`,async()=>{
@@ -345,7 +346,7 @@ it('registered cwd: automatic monitor forwards the launch workspace and isolates
  const usage={availability:'known',fresh:true,usedPercentage:90};
  const db={prepare:()=>({all:()=>[{node_id:'node-one',session_id:1,session_name:seat,runtime:'claude-code',cwd,startup_status:'ready'}]})};
  const store={readAndNormalize:()=>usage,persist:()=>{}};
- const monitor=new ContextMonitor(db as any,store as any,undefined,f.e);
+ const monitor=new ContextMonitor(db as any,store as any, new SqliteSessionRecords(db as any, new SessionRegistry(db as any)),undefined,f.e);
  await monitor.pollOnce();
  const a=f.e.getPreparationState(seat)!;
  expect(a.mapPath).toBe(join(cwd,'.openrig','compaction','preparation',seat,a.attemptId,'RESTORE-MAP.md'));

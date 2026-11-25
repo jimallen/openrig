@@ -28,6 +28,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 // ============================================================================
 // Fixtures
@@ -780,7 +781,7 @@ describe("StartupOrchestrator forkSource integration", () => {
 
   function createOrch(): StartupOrchestrator {
     return new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-      db, sessionRegistry, eventBus,
+      db, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus,
       tmuxAdapter: mockOrchTmux(),
       sleep: async () => {},
     });

@@ -51,6 +51,7 @@ import { createFullTestDb, migrationsForFullTestDb, mockTmuxAdapter } from "./he
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const opened: Database.Database[] = [];
 function fresh() {
@@ -238,11 +239,11 @@ describe("SeatInventory: the same-connection guards (F1, the review's missing ch
     const sessionRegistry = new SessionRegistry(a);
     const eventBus = new EventBus(a, new SqliteRigEventLog(a));
     const tmux = mockTmuxAdapter();
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(a, sessionRegistry), launchGenerations: testLaunchGenerations(a, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: a, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-    const startupOrchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(a, sessionRegistry), outboxPorts: testOutboxPorts(a), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: a, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(a, sessionRegistry), launchGenerations: testLaunchGenerations(a, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: a, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: tmux });
+    const startupOrchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(a, sessionRegistry), outboxPorts: testOutboxPorts(a), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: a, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: tmux });
     const build = (inventory: ReturnType<typeof inventoryOver>) => new PodRigInstantiator({
       catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
-      db: a, inventory, rigRepo, podRepo: new PodRepository(a), sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,
+      db: a, inventory, rigRepo, podRepo: new PodRepository(a), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, nodeLauncher, startupOrchestrator,
       fsOps: lexicalAgentFs({ readFile: () => "", exists: () => false }), adapters: {}, tmuxAdapter: tmux,
     });
     expect(() => build(inventoryOver(b))).toThrow(/PodRigInstantiator: inventory must read the same database connection as db/);

@@ -54,6 +54,7 @@ while True:
         os.write(1, b"\\x1b]7501;state=done:app=stub\\x1b\\\\")
 `;
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const SEAT = "dev@ucf-rig";
 
@@ -95,7 +96,7 @@ describe.skipIf(!HC)("an unconfirmed send is a row, so a core restart that loses
     sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT });
     const delivery = new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 1_000 }));
     const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry, agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, hcDelivery: delivery,
+      db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, hcDelivery: delivery,
       sleep: async () => undefined,
       tmuxAdapter: tmuxStub({
         hasSession: async () => true, probeSession: async () => ({ state: "present" as const }),

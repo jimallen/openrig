@@ -34,6 +34,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 
 describe("agent pane activity classifier", () => {
@@ -552,7 +553,7 @@ describe("SessionTransport", () => {
     return new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db,
       rigRepo,
-      sessionRegistry,
+      sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
       tmuxAdapter: tmux ?? mockTmux(),
       ...overrides,
     });
@@ -2868,7 +2869,7 @@ describe("wait-for-idle outside the seat delivery lease (review cases)", () => {
       listPanes: async () => [],
     };
     transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry, tmuxAdapter: tmux as unknown as TmuxAdapter,
+      db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), tmuxAdapter: tmux as unknown as TmuxAdapter,
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
       waitForIdlePollMs: 5,
     });

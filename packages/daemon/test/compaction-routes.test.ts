@@ -31,6 +31,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const POLICY: ClaudeCompactionPolicy = {
   enabled: true,
@@ -132,7 +133,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
       host: fixedHostEnvironment(),
       db,
       rigRepo,
-      sessionRegistry,
+      sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
       tmuxAdapter: idleTmux(async (_t, text) => {
         sentTexts.push(text);
         const marker = text.match(/<!-- openrig-compaction-complete .*? -->/)?.[0];

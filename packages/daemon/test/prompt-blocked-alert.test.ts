@@ -32,6 +32,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const seat = "worker@fixture";
 const registry = { ok: true as const, entities: [{
@@ -504,7 +505,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     const tmuxAdapter = { hasSession: async () => true, probeSession: async () => ({ state: "present" }),
       capturePaneContent: async () => "› 1. Yes, continue\n  2. No, cancel", getPaneCommand: async () => null,
       sendText, sendKeys } as unknown as TmuxAdapter;
-    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: sessions, tmuxAdapter });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessions.db, sessions), tmuxAdapter });
     expect(await transport.send(seat, "wake")).toMatchObject({ ok: false, reason: "target_needs_input" });
     expect(sendText).not.toHaveBeenCalled(); expect(sendKeys).not.toHaveBeenCalled();
   });

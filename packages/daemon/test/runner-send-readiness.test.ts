@@ -24,6 +24,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const SEAT = "dev-pda@my-rig";
 // The review's frame F1, verbatim from its probe: a runner pane whose last reply ends in a question. The
@@ -93,7 +94,7 @@ describe("pda L0: runner send readiness at the SessionTransport seam", () => {
     // `runtimes`, not for a function (battery R5 survived while this re-wrapped every source as pda-only).
     const runnerSendReadiness = dep === undefined ? undefined : "runtimes" in dep ? dep : source(dep);
     return new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry, tmuxAdapter: adapter, agentActivityStore, eventBus,
+      db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), tmuxAdapter: adapter, agentActivityStore, eventBus,
       waitForIdlePollMs: 1,
       ...(runnerSendReadiness ? { runnerSendReadiness } : {}),
     });

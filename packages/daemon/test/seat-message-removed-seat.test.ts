@@ -235,7 +235,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
 
   describe("rig send refuses a seat the live rig never had, and queues nothing", () => {
     const route = () => {
-      const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: rigs, sessionRegistry: registry, tmuxAdapter: new TmuxAdapter(async () => { throw new Error("no server running on /x"); }) });
+      const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: rigs, sessionRecords: new SqliteSessionRecords(registry.db, registry), tmuxAdapter: new TmuxAdapter(async () => { throw new Error("no server running on /x"); }) });
       const app = new Hono();
       app.use("*", async (c, next) => { c.set("sessionTransport" as never, transport); await next(); });
       app.route("/api/transport", transportRoutes());

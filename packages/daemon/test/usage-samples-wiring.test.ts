@@ -20,6 +20,7 @@ import type { ReadinessResult } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 describe("51-08 A1 wiring — the series accrues from the real poll tick", () => {
   let db: Database;
@@ -49,7 +50,7 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
 
     monitor = new ContextMonitor(
       db,
-      store,
+      store, new SqliteSessionRecords(db, new SessionRegistry(db)),
       {
         ensureContextCollector: vi.fn(),
         checkReady: vi.fn(async (): Promise<ReadinessResult> => ({ ready: true })),
@@ -135,7 +136,7 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
     };
     const m2 = new ContextMonitor(
       db,
-      store,
+      store, new SqliteSessionRecords(db, new SessionRegistry(db)),
       { ensureContextCollector: vi.fn(), checkReady: vi.fn(async (): Promise<ReadinessResult> => ({ ready: true })) },
       undefined,
       undefined,

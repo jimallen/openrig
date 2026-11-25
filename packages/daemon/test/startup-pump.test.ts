@@ -33,6 +33,7 @@ import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-re
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const SEAT = "dev-impl@seat-rig";
 const contents: Record<string, string> = { "/one.txt": "first file", "/two.txt": "second file" };
@@ -114,7 +115,7 @@ describe("startup text through the pump", () => {
   afterEach(() => { pump.stop(); db.close(); });
 
   const orchestrator = (waitMs = 300) => new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-    db, sessionRegistry: sessions, eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux, sleep: async () => {}, startupTextWaitMs: waitMs,
+    db, sessionRegistry: sessions, sessionRecords: new SqliteSessionRecords(sessions.db, sessions), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux, sleep: async () => {}, startupTextWaitMs: waitMs,
     readinessSettings: { resolveOne: () => ({ value: 5, source: "default" }) } as never,
   });
 

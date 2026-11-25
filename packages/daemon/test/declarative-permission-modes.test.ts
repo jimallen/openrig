@@ -451,7 +451,7 @@ describe("StartupOrchestrator Declarative Integration", () => {
 
     const orchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db,
-      sessionRegistry: registry,
+      sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db, registry),
       eventBus,
       tmuxAdapter: {} as TmuxAdapter,
     });
@@ -855,7 +855,7 @@ description: Custom member policy
 
         const startupOrch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
           db,
-          sessionRegistry: registry,
+          sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db, registry),
           eventBus,
           tmuxAdapter: {} as TmuxAdapter,
         });
@@ -952,7 +952,7 @@ description: Custom member policy
 
         const startupOrch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
           db,
-          sessionRegistry: registry,
+          sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db, registry),
           eventBus,
           tmuxAdapter: {} as TmuxAdapter,
         });
@@ -1051,7 +1051,7 @@ description: Custom rig policy
 
         const startupOrch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
           db,
-          sessionRegistry: registry,
+          sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db, registry),
           eventBus,
           tmuxAdapter: {} as TmuxAdapter,
         });

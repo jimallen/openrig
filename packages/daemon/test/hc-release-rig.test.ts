@@ -80,7 +80,7 @@ describe("rig release of a seat that reconcile-session claimed on an hc host (W3
     const rig = rigRepo.createRig("hc-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal", cwd: "/tmp" });
     registry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SESSION, terminalAddress: "t3" });
-    const reconciler = new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, registry), db, rigRepo, sessionRegistry: registry, eventBus, tmuxAdapter: host, host: hostOfAdapter(host) });
+    const reconciler = new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, registry), db, rigRepo, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db, registry), eventBus, tmuxAdapter: host, host: hostOfAdapter(host) });
     const out = await reconciler.reconcileSession({ sessionName: SESSION, rigId: rig.id, logicalId: mintLogicalId("dev.impl") });
     expect(out.ok).toBe(true);
     return { rigId: rig.id, nodeId: node.id };

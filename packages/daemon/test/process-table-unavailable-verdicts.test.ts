@@ -26,6 +26,7 @@ import { homeResolverOf } from "../src/domain/codex-thread-id.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { seatOfNode } from "./helpers/seat-of-node.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const NOW = () => new Date("2026-11-17T01:00:00Z");
 let scratch: string | undefined;
@@ -104,7 +105,7 @@ describe("o9o.67 review: the attention rebind records unavailable, never mismatc
     registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%67" });
     const tmux = { listSessions: vi.fn(async () => [{ name }] as never), listPanes: vi.fn(async () => [{ id: "%67" }] as never),
       getPanePid: vi.fn(async () => 4242), getPaneCommand: vi.fn(async () => command) };
-    const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, node.id), db, sessionRegistry: registry, tmux, nodeId: node.id, sessionName: name, runtime,
+    const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, node.id), db, sessionRecords: new SqliteSessionRecords(registry.db, registry), tmux, nodeId: node.id, sessionName: name, runtime,
       expectedResumeToken: "conv-1", ...(strict ? { requireExactResumeLineage: true } : {}) });
     return { result, verdict: new SeatIdentityStore(db).getForNode(node.id) };
   }
