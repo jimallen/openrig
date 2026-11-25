@@ -145,7 +145,8 @@ import { makeOwnedTemp, removeOwnedTemp } from "./adapters/owned-temp.js";
 import { writeFileAtomicWithMode } from "./adapters/write-file-atomic.js";
 import { SeatStructuralActivityService } from "./domain/seat-structural-activity-service.js";
 import { deriveSelfHostIdSource, SeatIdentityReconciler, reconcileSelfHostIdentity } from "./domain/seat-identity-reconciler.js";
-import { SeatIdentityStore, SelfHostIdentityStore } from "./domain/seat-identity-store.js";
+import { SeatIdentityStore } from "./domain/seat-identity-store.js";
+import { SqliteSelfHostIdentityRecords } from "./adapters/sqlite-self-host-identity-records.js";
 import { SqliteDaemonLifecycle } from "./adapters/sqlite-daemon-lifecycle.js";
 import { instantOf, mintBootEpoch } from "./domain/time-values.js";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -445,8 +446,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // CANDIDATE SEED (arch ruling cb19867f / DP4). Boot proceeds on a host.name
   // conflict (the stored id is kept and the conflict is surfaced loudly).
   const hostNameCandidate = openSettingsStore().resolveOne("host.name").value as string;
-  const selfHost = reconcileSelfHostIdentity(new SelfHostIdentityStore(db), {
-    nowIso: new Date().toISOString(),
+  const selfHost = reconcileSelfHostIdentity(new SqliteSelfHostIdentityRecords(db), {
+    nowIso: instantOf(new Date()),
     hostNameCandidate,
   });
   // 51-09 increment 2 — publish the resolved self-host id so the read-through

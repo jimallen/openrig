@@ -9,7 +9,8 @@
 
 import { describe, it, expect } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
-import { SelfHostIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SqliteSelfHostIdentityRecords } from "../src/adapters/sqlite-self-host-identity-records.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import {
   reconcileSelfHostIdentity,
   assertSelfHostIdRegistryAligned,
@@ -34,18 +35,18 @@ describe("51-09 incr2b: self-host id ↔ registry-id alignment", () => {
 
   it("reconcile fail-closes on a stored self-id that is not a valid registry id (pre-2b mint / DB tamper)", () => {
     const db = createFullTestDb();
-    const store = new SelfHostIdentityStore(db);
-    store.mint("bad/id", "2026-08-06T00:00:00.000Z"); // directly seed an invalid id, bypassing mint guards
+    const store = new SqliteSelfHostIdentityRecords(db);
+    store.mint("bad/id", parseInstant("2026-08-06T00:00:00.000Z")); // directly seed an invalid id, bypassing mint guards
     expect(() =>
-      reconcileSelfHostIdentity(store, { nowIso: "2026-08-06T01:00:00.000Z", hostNameCandidate: null }),
+      reconcileSelfHostIdentity(store, { nowIso: parseInstant("2026-08-06T01:00:00.000Z"), hostNameCandidate: null }),
     ).toThrow(/registry-alignment/);
   });
 
   it("a format-invalid host.name seed is NOT adopted — falls back to a generated registry-valid id (no boot brick)", () => {
     const db = createFullTestDb();
-    const store = new SelfHostIdentityStore(db);
+    const store = new SqliteSelfHostIdentityRecords(db);
     const r = reconcileSelfHostIdentity(store, {
-      nowIso: "2026-08-06T00:00:00.000Z",
+      nowIso: parseInstant("2026-08-06T00:00:00.000Z"),
       hostNameCandidate: "my/host",
     });
     expect(r.minted).toBe(true);
@@ -56,9 +57,9 @@ describe("51-09 incr2b: self-host id ↔ registry-id alignment", () => {
 
   it("a registry-valid host.name seed is adopted verbatim (good path preserved)", () => {
     const db = createFullTestDb();
-    const store = new SelfHostIdentityStore(db);
+    const store = new SqliteSelfHostIdentityRecords(db);
     const r = reconcileSelfHostIdentity(store, {
-      nowIso: "2026-08-06T00:00:00.000Z",
+      nowIso: parseInstant("2026-08-06T00:00:00.000Z"),
       hostNameCandidate: "mars-01",
     });
     expect(r.hostId).toBe("mars-01");

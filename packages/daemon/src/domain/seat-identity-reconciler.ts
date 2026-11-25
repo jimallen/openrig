@@ -10,7 +10,8 @@ import type Database from "better-sqlite3";
 import type { PaneObservation as TerminalPaneReads, SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { SeatIdentityVerdict } from "./types.js";
-import { SelfHostIdentityStore } from "./seat-identity-store.js";
+import type { SelfHostIdentityRecords } from "./self-host-identity-records.js";
+import type { Instant } from "./time-values.js";
 import { identityOfVerdict, seatId, type SeatId } from "./seat/seat.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
 import { rigId } from "./rig-id.js";
@@ -688,15 +689,15 @@ export interface SelfHostReconcileResult {
  * LOUD conflict naming BOTH is surfaced.
  */
 export function reconcileSelfHostIdentity(
-  store: SelfHostIdentityStore,
-  opts: { nowIso: string; hostNameCandidate?: string | null; log?: (message: string) => void },
+  store: SelfHostIdentityRecords,
+  opts: { nowIso: Instant; hostNameCandidate?: string | null; log?: (message: string) => void },
 ): SelfHostReconcileResult {
   const log = opts.log ?? ((message: string) => console.error(message));
   const candidate = normalizeCandidate(opts.hostNameCandidate);
-  const existing = store.get();
+  const existing = store.current();
 
   if (existing) {
-    store.touchReconciledAt(opts.nowIso);
+    store.markReconciled(opts.nowIso);
     assertNeverReservedHostId(existing.hostId);
     // 51-09 incr 2b: fail-closed if the stored self-id is not a valid registry id
     // (a pre-2b-minted or DB-tampered id that a remote could not adopt as a key).
