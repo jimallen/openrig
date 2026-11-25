@@ -192,8 +192,14 @@ export function slicesRoutes(): Hono {
     } catch (err) { return projectReadResponse(err); }
     const slice = deps.indexer.get(name);
     if (!slice) return c.json({ error: "slice_not_found", name }, 404);
-    const payload = deps.projector.project(slice);
-    return c.json(payload);
+    // workspaces-pocg.9.16: a read the projector does not name in `unavailable` that still fails answers a named JSON error (the shape
+    // routes/agent-images.ts serves for its own failures), not the app-wide plain-text "Internal Server Error", so a client's read error
+    // says what failed.
+    try {
+      return c.json(deps.projector.project(slice));
+    } catch (error) {
+      return c.json({ error: "slice_detail_failed", name, message: error instanceof Error ? error.message : String(error) }, 500);
+    }
   });
 
   return app;

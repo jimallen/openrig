@@ -162,11 +162,11 @@ const FIXTURES: Record<string, unknown> = {
   "/api/queue/recent-transitions?scope=rig&rig=myrig&limit=20": [],
 };
 
-function fixtureClient(overrides: Record<string, { status: number } | undefined> = {}, responses: Record<string, unknown> = {}): DaemonClient {
+function fixtureClient(overrides: Record<string, { status: number; body?: unknown } | undefined> = {}, responses: Record<string, unknown> = {}): DaemonClient {
   const fetchImpl = (async (url: unknown) => {
     const route = String(url).replace("http://x", "");
     const failure = overrides[route];
-    if (failure) return { ok: false, status: failure.status, json: async () => ({}) } as Response;
+    if (failure) return { ok: false, status: failure.status, json: async () => failure.body ?? {} } as Response;
     if (route in responses) return { ok: true, json: async () => responses[route] } as Response;
     if (!(route in FIXTURES)) throw new Error(`unexpected route in test: ${route}`);
     return { ok: true, json: async () => FIXTURES[route] } as Response;
@@ -245,6 +245,14 @@ describe("snapshot hydration over the §4.A reads (Phase 2)", () => {
     const snap = await hydrateSnapshot(fixtureClient({}, { [route]: detail }), undefined, "release-0.5.9", slice);
     expect(snap.sliceDetail).toEqual(detail);
     expect(snap.sliceDetailName).toBe(slice);
+  });
+  // workspaces-pocg.9.16 (b): the daemon's named JSON error reaches the TUI's read error, so it says more than "500".
+  it("a slice detail that fails with the daemon's named error reports the code in the read error, and serves no detail", async () => {
+    const slice = "11-production-tui-composed-system";
+    const body = { error: "slice_detail_failed", name: slice, message: "database disk image is malformed" };
+    const snap = await hydrateSnapshot(fixtureClient({ [`/api/slices/${slice}`]: { status: 500, body } }), undefined, "release-0.5.9", slice);
+    expect(snap.sliceDetail).toBeNull();
+    expect(snap.readErrors).toContain(`slice-detail(${slice}): daemon read failed: GET /api/slices/${slice} → 500 — slice_detail_failed`);
   });
   it("maps topology: pods grouped, agent rows VERBATIM from the maintained projection (PIN 2)", async () => {
     const snap = await hydrateSnapshot(fixtureClient());

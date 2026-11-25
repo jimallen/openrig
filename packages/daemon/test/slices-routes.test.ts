@@ -11,7 +11,7 @@
 //   - Route-order discipline: literal `/` not shadowed by `/:name`
 //   - 503 on slices_root_not_configured (graceful when env unset)
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Hono } from "hono";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -152,6 +152,16 @@ describe("PL-slice-story-view-v0 slices routes", () => {
   });
 
   describe("GET /api/slices/:name (detail)", () => {
+    // workspaces-pocg.9.16 (b): a failure the projector lets escape is a named JSON error, never the app-wide plain-text 500.
+    it("a projection that throws answers a 500 JSON body naming slice_detail_failed, the slice and the cause", async () => {
+      writeSlice(slicesRoot, "x", { "README.md": "---\nstatus: active\n---\n# X\n" });
+      vi.spyOn(projector, "project").mockImplementation(() => { throw new Error("database disk image is malformed"); });
+      const res = await app.request("/api/slices/x");
+      expect(res.status).toBe(500);
+      expect(res.headers.get("content-type")).toMatch(/application\/json/);
+      expect(await res.json()).toEqual({ error: "slice_detail_failed", name: "x", message: "database disk image is malformed" });
+    });
+
     it("returns full payload with all six tab sections", async () => {
       writeSlice(slicesRoot, "x", { "README.md": "---\nstatus: active\n---\n# X\n- [ ] Item 1\n- [x] Item 2\n" });
       const res = await app.request("/api/slices/x");
