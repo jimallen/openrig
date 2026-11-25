@@ -443,7 +443,7 @@ rigsRoutes.get("/:id/graph", async (c) => {
     return c.json({ error: "rig not found" }, 404);
   }
   const rigId = mintRigId(c.req.param("id"));
-  const sessions = getSessionRegistry(c).getSessionsForRig(rigId);
+  const sessions = (c.get("sessionRecords" as never) as SessionRecords).sessionsOfRig(rigId);
   // Overlay inventory data for enriched graph fields.
   const ctxStore = c.get("contextUsageStore" as never) as ContextUsageStore | undefined;
   const transcriptStore = c.get("transcriptStore" as never) as TranscriptStore | undefined;

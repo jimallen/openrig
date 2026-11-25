@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { Hono, type Context } from "hono";
 import type { AgentActivityStore } from "../domain/agent-activity-store.js";
-import type { RunnerIdentityRefusal, SessionRegistry } from "../domain/session-registry.js";
+import type { RunnerIdentityRefusal } from "../domain/session-registry.js";
 import type { SessionRecords } from "../domain/session-records.js";
 import { attributeResumeIdentity, recordHookResumeIdentity } from "../domain/resume-identity.js";
 import type { LaunchGenerations } from "../domain/launch-ledger.js";
@@ -372,9 +372,9 @@ activityRoutes.post("/hooks", async (c) => {
       return c.json({ ok: false, code: "missing_session_identity", error: "session_identity requires sessionId and sessionName" }, 400);
     }
 
-    const sessionRegistry = c.get("sessionRegistry" as never) as SessionRegistry | undefined;
+    const records = c.get("sessionRecords" as never) as SessionRecords | undefined;
     const eventBus = c.get("eventBus" as never) as EventBus | undefined;
-    if (!sessionRegistry || !eventBus) {
+    if (!records || !eventBus) {
       return c.json({ ok: false, code: "identity_hook_unconfigured", error: "Session registry not available" }, 503);
     }
 
@@ -425,7 +425,7 @@ activityRoutes.post("/hooks", async (c) => {
       });
       if (decision.refused) return runnerIdentityRefusal(c, "OMP", decision.refused);
       const tokenPersisted = materialized !== null
-        && (decision.written || sessionRegistry.resumeTokenMatches(resolved.sessionId, "omp_session_file", materialized));
+        && (decision.written || records.resumeTokenMatches(resolved.sessionId, "omp_session_file", materialized));
       eventBus.emit({
         type: "agent.session_identity",
         rigId: resolved.rigId,
@@ -456,7 +456,7 @@ activityRoutes.post("/hooks", async (c) => {
       if (decision.refused) return runnerIdentityRefusal(c, "Pi", decision.refused);
       // workspaces-kkrz: the stored state, as for OMP, never format validity alone (a write the registry refused is not persisted).
       const tokenPersisted = token !== null
-        && (decision.written || sessionRegistry.resumeTokenMatches(resolved.sessionId, "pi_session_file", token));
+        && (decision.written || records.resumeTokenMatches(resolved.sessionId, "pi_session_file", token));
       eventBus.emit({
         type: "agent.session_identity",
         rigId: resolved.rigId,
@@ -482,7 +482,7 @@ activityRoutes.post("/hooks", async (c) => {
     const generation = stringOrNull(body.generation);
     let currentGeneration = false;
     try {
-      currentGeneration = !!generation && sessionRegistry.currentOccupantTenure(resolved.nodeId)?.generationUuid === generation;
+      currentGeneration = !!generation && records.currentTenureOf(resolved.nodeId)?.generationUuid === generation;
     } catch { /* an unreadable ledger is no evidence */ }
     const source = stringOrNull(body.source);
     const resumeLaunch = stringOrNull(body.resumeLaunch);
@@ -493,11 +493,11 @@ activityRoutes.post("/hooks", async (c) => {
     // workspaces-o9o.72: an unreadable process table leaves the launching process unknown, not absent.
     let launchedProcessUnknown = false;
     const armed = runtime === "claude-code" && currentGeneration && source === "resume" && resumeLaunch
-      && body.resumeLaunchFirst === true ? sessionRegistry.armedResumeLaunch(resolved.sessionId) : null;
+      && body.resumeLaunchFirst === true ? records.armedResumeLaunch(resolved.sessionId) : null;
     const hookPid = typeof body.hookPid === "number" && Number.isInteger(body.hookPid) && body.hookPid > 0 ? body.hookPid : null;
     const tmux = c.get("tmuxAdapter" as never) as { getPanePid(target: string): Promise<number | null> } | undefined;
     if (armed && armed === resumeLaunch?.trim() && hookPid && tmux) {
-      const binding = sessionRegistry.getBindingForNode(resolved.nodeId);
+      const binding = records.bindingOf(resolved.nodeId);
       const target = binding?.tmuxPane ?? binding?.tmuxSession;
       if (target) {
         const table = watchProcessTable(c.get("listProcesses" as never) as NativeProcessLister | undefined);
@@ -513,7 +513,7 @@ activityRoutes.post("/hooks", async (c) => {
     });
     const tokenPersisted = validation.ok
       && (persistHook(validation.resumeType, validation.token)
-        || sessionRegistry.resumeTokenMatches(resolved.sessionId, validation.resumeType, validation.token));
+        || records.resumeTokenMatches(resolved.sessionId, validation.resumeType, validation.token));
     eventBus.emit({
       type: "agent.session_identity",
       rigId: resolved.rigId,
@@ -584,11 +584,11 @@ activityRoutes.post("/hooks", async (c) => {
   const proofEvent = result.event as { nodeId?: NodeId; runtime?: string } | undefined;
   const proofRuntime = proofEvent?.runtime ?? stringOrNull(body.runtime);
   if (proofEvent?.nodeId && proofRuntime === "claude-code" && result.activity.rawEvent === "UserPromptSubmit" && result.activity.generation != null) {
-    const sessionRegistry = c.get("sessionRegistry" as never) as SessionRegistry | undefined;
+    const records = c.get("sessionRecords" as never) as SessionRecords | undefined;
     try {
       const row = seatLookup.latestSessionOfSeat(proofEvent.nodeId);
-      if (row && sessionRegistry?.currentOccupantTenure(proofEvent.nodeId)?.generationUuid === result.activity.generation) {
-        sessionRegistry.confirmResumeProven(row.id);
+      if (row && records?.currentTenureOf(proofEvent.nodeId)?.generationUuid === result.activity.generation) {
+        records.confirmResumeProven(row.id);
       }
     } catch { /* an unreadable ledger proves nothing */ }
   }

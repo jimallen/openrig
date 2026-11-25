@@ -1217,7 +1217,7 @@ export class SeatHandoverService {
    *  only if the clock steps back a second or more, while a daemon runs or across a daemon restart (the id factory is per
    *  process) (z6 review F5, unit a2). */
   private lookupLatestSession(nodeId: NodeId): SessionRow | null {
-    return this.sessionRegistry.latestSessionOf(nodeId);
+    return this.sessionRecords.latestSessionOf(nodeId);
   }
 
   private lookupManagedOwner(tmuxSession: SessionName, targetNodeId: NodeId, ignoreArchived: boolean): BindingOwnerRow | null {
@@ -1242,7 +1242,7 @@ export class SeatHandoverService {
   }): SeatHandoverResult {
     const handoverAt = this.now().toISOString();
     const tx = this.db.transaction(() => {
-      const previousSessionIdsSuperseded = this.sessionRegistry.supersedeLiveSessions(input.node.id);
+      const previousSessionIdsSuperseded = this.sessionRecords.supersedeLiveSessions(input.node.id);
 
       // The discovery record's pane is what the successor launch observed: on hc that is the address of the terminal the
       // respawn minted (the record's `tmuxPane` field holds it), and the binding follows it, as a binding follows the seat's
@@ -1266,13 +1266,11 @@ export class SeatHandoverService {
       // atom-B: a seat handover mints a HANDOVER-kind occupant generation (not the default 'adopt').
       // OF-155 review: a successor OpenRig launched (fresh, fork, rebuild: respawned into the seat's pane) is OpenRig's,
       // so it is recorded 'launched'; only a discovered successor, a session the person started, is 'claimed'.
-      const newSession = this.sessionRegistry.registerClaimedSession(
-        input.node.id,
-        input.discovered.tmuxSession,
-        "handover",
-        input.occupantGeneration,
-        input.reportedSource.mode === "discovered" ? "claimed" : "launched",
-      );
+      const newSession = this.sessionRecords.registerClaimedSession(input.node.id, input.discovered.tmuxSession, {
+        kind: "handover",
+        reservedGeneration: input.occupantGeneration,
+        origin: input.reportedSource.mode === "discovered" ? "claimed" : "launched",
+      });
       // workspaces-o9o.123: the mode the successor's conversation was launched in (a fork: the forked conversation's).
       if (input.codeMode !== undefined) this.sessionRecords.recordCodeMode(newSession.id, input.codeMode);
       // W3: registerClaimedSession mints the successor generation. Only now may

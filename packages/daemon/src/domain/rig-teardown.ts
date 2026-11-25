@@ -133,7 +133,7 @@ export class RigTeardownOrchestrator {
     // 2. Get latest session per node
     const liveSessions = this.getLatestLiveSessions(rigId);
     // OF-54: a seat's older rows can still be live when its newest row is not (or is a dead running row).
-    const olderLiveSessions = this.deps.sessionRegistry.getOlderLiveSessions(rigId);
+    const olderLiveSessions = this.sessionRecords.olderLiveSessionsOfRig(rigId);
 
     // 3. Check if already stopped
     if (liveSessions.length === 0 && olderLiveSessions.length === 0) {
@@ -168,10 +168,10 @@ export class RigTeardownOrchestrator {
     const c: TeardownRun = {
       rigId, archived: archived.archived_at !== null, deleting: opts?.delete === true, result, killFailures: 0,
       handledNames: new Map(), rowsEndedEarly: [],
-      claimedNames: this.deps.sessionRegistry.getClaimedLiveSessionNames(rigId),
+      claimedNames: this.sessionRecords.claimedLiveSessionNamesOfRig(rigId),
       currentLiveGuidanceTargets,
     };
-    const supersededDuplicates = this.deps.sessionRegistry.getSupersededLiveSessions(rigId);
+    const supersededDuplicates = this.sessionRecords.supersededLiveSessionsOfRig(rigId);
     if (supersededDuplicates.length > 0) {
       const duplicateIds = new Set(supersededDuplicates.map(session => session.sessionId));
       const keptNames = new Map<string, Set<string>>();
@@ -185,7 +185,7 @@ export class RigTeardownOrchestrator {
         if (duplicate.origin !== "claimed" && keptNames.get(duplicate.nodeId)?.has(duplicate.sessionName)) {
           // The seat's kept row carries this very tmux name, so there is no second session to kill: end the ROW only (the
           // kept row's kill, below, ends the session). A failed kill puts the row back.
-          this.deps.sessionRegistry.markIntentionallyStopped(duplicate.sessionId);
+          this.sessionRecords.markIntentionallyStopped(duplicate.sessionId);
           c.rowsEndedEarly.push({ sessionId: duplicate.sessionId, sessionName: duplicate.sessionName, status: duplicate.status });
           continue;
         }
@@ -193,7 +193,7 @@ export class RigTeardownOrchestrator {
       }
     }
     // What is still live and older once the duplicates are ended: the rows the kill loop below acts on.
-    const olderRemaining = supersededDuplicates.length > 0 ? this.deps.sessionRegistry.getOlderLiveSessions(rigId) : olderLiveSessions;
+    const olderRemaining = supersededDuplicates.length > 0 ? this.sessionRecords.olderLiveSessionsOfRig(rigId) : olderLiveSessions;
 
     // 4. Auto-snapshot before teardown (always, best-effort)
     try {
@@ -229,7 +229,7 @@ export class RigTeardownOrchestrator {
     // A name whose kill failed is still live, so a duplicate row that was ended early only to keep the snapshot readable
     // goes back to running: the failure leaves every row of that name live (OF-68 F8).
     for (const early of c.rowsEndedEarly) {
-      if (c.handledNames.get(early.sessionName) === "failed") this.deps.sessionRegistry.restoreStatus(early.sessionId, early.status);
+      if (c.handledNames.get(early.sessionName) === "failed") this.sessionRecords.restoreStatus(early.sessionId, early.status);
     }
     const killFailures = c.killFailures;
     // Stop live sessions before probing historical rows; bookkeeping must not fail down.
@@ -339,7 +339,7 @@ export class RigTeardownOrchestrator {
       }
       // Success or already gone — update DB atomically
       // An older row never owns the node's binding: the newest row's kill outcome decides that.
-      if (older) this.deps.sessionRegistry.markIntentionallyStopped(session.sessionId);
+      if (older) this.sessionRecords.markIntentionallyStopped(session.sessionId);
       else this.atomicNodeCleanup(session);
       this.cleanupManagedGuidanceFileForNode(c.rigId, session.runtime, session.cwd, c.currentLiveGuidanceTargets());
       if (killResult.ok) result.sessionsKilled++;
@@ -354,8 +354,8 @@ export class RigTeardownOrchestrator {
   /** Atomically record the supported stop and clear its binding. */
   private atomicNodeCleanup(session: LatestNodeSession): void {
     const tx = this.db.transaction(() => {
-      this.deps.sessionRegistry.markIntentionallyStopped(session.sessionId);
-      this.deps.sessionRegistry.clearBinding(session.nodeId);
+      this.sessionRecords.markIntentionallyStopped(session.sessionId);
+      this.sessionRecords.clearBinding(session.nodeId);
     });
     tx();
   }
@@ -373,7 +373,7 @@ export class RigTeardownOrchestrator {
           ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1)
     `);
     for (const row of eligible.all(rigId) as Array<{ id: string; node_id: NodeId; session_name: SessionName }>) {
-      const binding = this.deps.sessionRegistry.getBindingForNode(row.node_id);
+      const binding = this.sessionRecords.bindingOf(row.node_id);
       if (binding && ((binding.attachmentType !== "tmux" && binding.attachmentType !== "hc") || binding.tmuxSession !== row.session_name)) continue;
       try {
         if ((await probe.call(this.deps.tmuxAdapter, row.session_name)).state !== "absent") continue;
@@ -383,9 +383,9 @@ export class RigTeardownOrchestrator {
       this.db.transaction(() => {
         // A launch may have rebound the node while the absence probe awaited.
         if ((eligible.all(rigId) as Array<{ id: string }>).some(current => current.id === row.id)
-          && JSON.stringify(this.deps.sessionRegistry.getBindingForNode(row.node_id)) === JSON.stringify(binding)) {
-          this.deps.sessionRegistry.markIntentionallyStopped(row.id);
-          this.deps.sessionRegistry.clearBinding(row.node_id);
+          && JSON.stringify(this.sessionRecords.bindingOf(row.node_id)) === JSON.stringify(binding)) {
+          this.sessionRecords.markIntentionallyStopped(row.id);
+          this.sessionRecords.clearBinding(row.node_id);
         }
       })();
     }
@@ -401,7 +401,7 @@ export class RigTeardownOrchestrator {
    *  OPR.0.4.3.20 FR-4 — delegates to the shared SessionRegistry method so the
    *  teardown pre-down path and the periodic/manual snapshot refresh share ONE query. */
   private getLatestLiveSessions(rigId: RigId): LatestNodeSession[] {
-    return this.deps.sessionRegistry.getLatestLiveSessions(rigId);
+    return this.sessionRecords.latestLiveSessionsOfRig(rigId);
   }
 
   private liveGuidanceTargets(rigId: RigId): Set<string> {
@@ -417,7 +417,7 @@ export class RigTeardownOrchestrator {
     }
     // A failed kill or inconclusive probe leaves this rig's session live.
     // Its file may also be shared with a sibling that stopped successfully.
-    for (const session of [...this.getLatestLiveSessions(rigId), ...this.deps.sessionRegistry.getOlderLiveSessions(rigId)]) {
+    for (const session of [...this.getLatestLiveSessions(rigId), ...this.sessionRecords.olderLiveSessionsOfRig(rigId)]) {
       const target = this.guidanceTargetPath(rigId, session.runtime, session.cwd);
       if (target) targets.add(this.guidancePathKey(target));
     }

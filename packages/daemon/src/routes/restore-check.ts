@@ -15,7 +15,6 @@ import { activeOccupantAmbiguityError, deriveRehydrateOccupantsByNode } from "..
 import { markDeliberateStops, readDeliberateStopIds, readFreshOccupantRelations } from "../domain/fresh-occupant-relation.js";
 import { savedRowDamage } from "../domain/node-row-damage.js";
 import { classifyRunningSessions } from "../domain/restore-running-sessions.js";
-import { SessionRegistry } from "../domain/session-registry.js";
 import type { RuntimeAdapter } from "../domain/runtime-adapter.js";
 import { relayEventNames } from "../domain/claude-activity-hooks.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
@@ -216,7 +215,7 @@ export function createRestoreCheckService(
     // as dead, exactly as `rig up --existing` reads it. A probe that throws or
     // outlives the deadline is "unreadable" (liveness unknown), never guessed.
     probeSeatLiveness: tmuxAdapter
-      ? (sessionName: string) => classifySessionLiveness(tmuxAdapter, createNodeHostEnvironment(() => tmuxAdapter.hostKind), sessionName, probeTimeoutMs, { runtimeOfSession: (name: string) => new SessionRegistry(rigRepo.db).runtimeOfSessionName(name), ...(opts?.listProcesses ? { listProcesses: opts.listProcesses } : {}) })
+      ? (sessionName: string) => classifySessionLiveness(tmuxAdapter, createNodeHostEnvironment(() => tmuxAdapter.hostKind), sessionName, probeTimeoutMs, { runtimeOfSession: (name: string) => (opts?.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS).runtimeOfSessionName(name), ...(opts?.listProcesses ? { listProcesses: opts.listProcesses } : {}) })
       : undefined,
     stateDir: OPENRIG_HOME,
     substrateRoot: dirname(resolveLegacyTopologyRigsRoot()),
@@ -273,7 +272,7 @@ export function createRestoreCheckService(
       const selected = snapshotRepo.selectRestoreUsable(rigId);
       if (!selected.ok || !snapshotMatchesCurrentOccupants(rigRepo.db, eventLog, rig, selected.snapshot)) {
         return {
-          currentStateRehydrate: withOccupantStops(rigRepo.db, eventLog, rig, assessCurrentStateRehydrateEligibility(rigRepo.db, eventLog, rig)),
+          currentStateRehydrate: withOccupantStops(rigRepo.db, opts?.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS, eventLog, rig, assessCurrentStateRehydrateEligibility(rigRepo.db, eventLog, rig)),
           reason: selected.ok ? "Selected snapshot names an older occupant" : selected.message,
         };
       }
@@ -289,7 +288,7 @@ export function createRestoreCheckService(
     readFile: (path: string) => readFileSync(path, "utf-8"),
     classifyRunningSessions: tmuxAdapter
       ? async (rigId, probe) => {
-        const sessions = new SessionRegistry(rigRepo.db).getSessionsForRig(rigId);
+        const sessions = (opts?.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS).sessionsOfRig(rigId);
         const classification = await classifyRunningSessions(sessions, probe);
         // OF-47: the advice names the sessions restore refuses on, so it carries their tmux names (restore needs only ids).
         const refusing = new Set([...classification.live, ...classification.unknown]);
@@ -435,8 +434,8 @@ restoreCheckRoutes.get("/", async (c) => {
  * own derivation); a seat with several running rows is then failed as an active-occupant ambiguity. The eligibility
  * assessment alone says nothing about that, so the check would call it actionable. Same functions, same wording.
  */
-function withOccupantStops(db: import("better-sqlite3").Database, events: RigEventLog, rig: NonNullable<ReturnType<RigRepository["getRig"]>>, eligibility: { ok: boolean; blockers: string[] }): { ok: boolean; blockers: string[]; occupantStops: string[] } {
-  const sessions = new SessionRegistry(db).getSessionsForRig(rig.rig.id);
+function withOccupantStops(db: import("better-sqlite3").Database, records: SessionRecords, events: RigEventLog, rig: NonNullable<ReturnType<RigRepository["getRig"]>>, eligibility: { ok: boolean; blockers: string[] }): { ok: boolean; blockers: string[]; occupantStops: string[] } {
+  const sessions = records.sessionsOfRig(rig.rig.id);
   const states = deriveRehydrateOccupantsByNode(markDeliberateStops(sessions, readDeliberateStopIds(db, rig.rig.id)), rig.nodes.map((n) => n.id), readFreshOccupantRelations(db, events, rig.rig.id));
   const occupantStops: string[] = [];
   for (const node of rig.nodes) {

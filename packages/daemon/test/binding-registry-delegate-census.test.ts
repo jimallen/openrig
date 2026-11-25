@@ -6,6 +6,7 @@
 // Instrument: the TypeScript AST over every .ts under packages/*/src (declaration files and node_modules/dist skipped), counting call expressions whose callee
 // is `x.getBindingForNode` / `x.updateBinding` or a bare identifier of that name. Declarations, comments and strings are not calls. Measured at 5381d04b1 by
 // the same instrument and by a text sweep that agreed: 23 getBindingForNode + 5 updateBinding = 28 sites in 13 files, all under packages/daemon/src. The plan's
+// U12c-6b-1: 13 getBindingForNode sites moved onto SessionRecords.bindingOf (23 -> 10), so the baseline is 15. The plan's
 // figures (14 files, 6 updateBinding) do not reproduce: `git grep` at the plan's own sha f38374ac9 gives the same 23 + 5 in 13 files, so no caller moved between.
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
@@ -22,18 +23,14 @@ const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/domain/node-launcher.ts#updateBinding": 1,
   "daemon/src/domain/restore-orchestrator.ts#getBindingForNode": 2,
   "daemon/src/domain/restore-orchestrator.ts#updateBinding": 1,
-  "daemon/src/domain/rig-teardown.ts#getBindingForNode": 2,
   "daemon/src/domain/rigspec-instantiator.ts#getBindingForNode": 1,
   "daemon/src/domain/seat-attention-reconciler.ts#getBindingForNode": 2,
   "daemon/src/domain/seat-attention-reconciler.ts#updateBinding": 1,
-  "daemon/src/domain/seat-lifecycle-service.ts#getBindingForNode": 9,
   "daemon/src/domain/session-reconciler.ts#updateBinding": 1,
   "daemon/src/domain/session-transport.ts#getBindingForNode": 1,
-  "daemon/src/routes/activity.ts#getBindingForNode": 1,
   "daemon/src/routes/sessions.ts#getBindingForNode": 2,
   "daemon/src/routes/startup.ts#getBindingForNode": 1,
   "daemon/src/seed.ts#updateBinding": 1,
-  "daemon/src/startup.ts#getBindingForNode": 1,
 };
 
 /** `method -> count` of the calls to the registry's binding methods in one source text. */
@@ -75,7 +72,7 @@ describe("the registry's binding methods have no new production caller (transiti
   it("positive control: the census read the source tree, and found the baseline's population", () => {
     expect(found.files, "files scanned").toBeGreaterThan(1000);
     expect(Object.keys(found.sites).length, "files#method rows found").toBeGreaterThan(0);
-    expect(Object.values(BASELINE).reduce((a, b) => a + b, 0)).toBe(28);
+    expect(Object.values(BASELINE).reduce((a, b) => a + b, 0)).toBe(15);
   });
 
   it("no production file calls getBindingForNode or updateBinding more than the baseline allows (a new caller asks the port)", () => {

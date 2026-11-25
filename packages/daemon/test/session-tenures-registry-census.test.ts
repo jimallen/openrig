@@ -24,7 +24,6 @@ const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/domain/session-registry.ts#mintOccupantTenure": 1,
   "daemon/src/domain/session-transport.ts#currentOccupantGenerationForSession": 1,
   "daemon/src/domain/startup-orchestrator.ts#currentOccupantTenure": 1,
-  "daemon/src/routes/activity.ts#currentOccupantTenure": 2,
   "daemon/src/routes/sessions.ts#currentOccupantTenure": 2,
 };
 

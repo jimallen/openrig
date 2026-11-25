@@ -277,7 +277,7 @@ export class RigLifecycleService {
     const tx = this.db.transaction(() => {
       this.sessionRegistry.markDetached(session.session_id);
       if (bound) {
-        this.sessionRegistry.clearBinding(session.node_id);
+        this.sessionRecords.clearBinding(session.node_id);
         this.discoveryRepo.releaseClaimByNodeId(session.node_id);
       } else if (!sharedLiveName) {
         this.discoveryRepo.releaseClaimByNodeAndSession(session.node_id, session.session_name);

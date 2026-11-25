@@ -2963,7 +2963,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           if (seat.runtime === "claude-code") {
             const tenure = sessionRecords.currentTenureOf(seat.nodeId);
             const sidecar = contextUsageStore.readSidecar(seat.sessionName);
-            const binding = sessionRegistry.getBindingForNode(seat.nodeId);
+            const binding = sessionRecords.bindingOf(seat.nodeId);
             const selection = await resolveIdentityVerifiedClaudeRecord({
               sessionName: seat.sessionName,
               generation: seat.generation,

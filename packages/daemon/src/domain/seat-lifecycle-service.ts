@@ -867,7 +867,7 @@ export class SeatLifecycleService {
     let emitted: EffortReport["emitted"];
     let observed: EffortReport["observed"];
     const session = this.latestSession(seat.nodeId);
-    const binding = this.sessionRegistry.getBindingForNode(seat.nodeId);
+    const binding = this.sessionRecords.bindingOf(seat.nodeId);
     const target = registeredPaneOf(binding) ?? binding?.tmuxSession ?? null;
     if (!session || isInactiveSessionStatus(session.status) || !target) {
       emitted = { state: "unknown", detail: "The seat has no running session, so no launch to read." };
@@ -1141,14 +1141,14 @@ export class SeatLifecycleService {
         // A kill that found no session (it vanished after the probe) ended nothing: stale cleanup, like a probe-absent row.
         const killed = kill && outcome?.gone !== true;
         if (killed || covered) {
-          this.sessionRegistry.markIntentionallyStopped(row.id);
+          this.sessionRecords.markIntentionallyStopped(row.id);
           ended.push({ sessionId: row.id, sessionName: row.session_name, killed, staleCleanup: false });
           persisted.push(this.eventBus.persistWithinTransaction({
             type: "session.stopped", rigId: seat.rigId, nodeId: seat.nodeId,
             sessionName: row.session_name, reason: reason.trim(), operator: operator ?? null,
           }));
         } else {
-          this.sessionRegistry.transition(row.id, "exited");
+          this.sessionRecords.transition(row.id, "exited");
           ended.push({ sessionId: row.id, sessionName: row.session_name, killed: false, staleCleanup: true });
           stale.push(row.session_name);
         }
@@ -1189,7 +1189,7 @@ export class SeatLifecycleService {
     }
     const seat = this.describe(resolved);
 
-    const binding = this.sessionRegistry.getBindingForNode(resolved.nodeId);
+    const binding = this.sessionRecords.bindingOf(resolved.nodeId);
     const nonTerminal = (this.db.prepare(
       "SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? ORDER BY id",
     ).all(resolved.nodeId) as LatestSessionRow[])
@@ -1248,10 +1248,10 @@ export class SeatLifecycleService {
     let persisted: PersistedEvent | null = null;
     const tx = this.db.transaction(() => {
       for (const row of nonTerminal) {
-        this.sessionRegistry.transition(row.id, "exited");
+        this.sessionRecords.transition(row.id, "exited");
         sessionsExited.push(row.session_name);
       }
-      this.sessionRegistry.clearBinding(resolved.nodeId);
+      this.sessionRecords.clearBinding(resolved.nodeId);
       persisted = this.eventBus.persistWithinTransaction({
         type: "session.cleaned",
         rigId: seat.rigId,
@@ -1287,7 +1287,7 @@ export class SeatLifecycleService {
     const seat = this.describe(resolved);
     const node = this.rigRepo.getRig(seat.rigId)?.nodes.find((n) => n.id === seat.nodeId);
     const session = this.latestSession(seat.nodeId);
-    const binding = this.sessionRegistry.getBindingForNode(seat.nodeId);
+    const binding = this.sessionRecords.bindingOf(seat.nodeId);
     if (!node || !session || !binding?.tmuxSession || !this.startupOrchestrator
       || !this.startupOrchestrator.canContinueFresh(node.id, session.id)) {
       return { ok: false as const, code: "continuation_unavailable", message: "No verified pending fresh-context delivery exists for this occupant. Refresh to inspect its actual state." };
@@ -1303,7 +1303,7 @@ export class SeatLifecycleService {
     if (startup.context.runtime !== node.runtime) return { ok: false as const, code: "startup_context_runtime_mismatch", message: "The saved startup context belongs to a different runtime." };
     // Recheck after the asynchronous native observation; startNode immediately
     // records pending before its first await, consuming the retained permission.
-    if (this.latestSession(node.id)?.id !== session.id || registeredPaneOf(this.sessionRegistry.getBindingForNode(node.id)) !== pane.pane
+    if (this.latestSession(node.id)?.id !== session.id || registeredPaneOf(this.sessionRecords.bindingOf(node.id)) !== pane.pane
       || !this.startupOrchestrator.canContinueFresh(node.id, session.id)) return { ok: false as const, code: "continuation_unavailable", message: "Startup changed during the readiness check. Refresh." };
     const result = await this.startupOrchestrator.startNode({
       rigId: seat.rigId, nodeId: node.id, sessionId: session.id,
@@ -1398,7 +1398,7 @@ export class SeatLifecycleService {
    */
   private async validateFreshCollision(resolved: ResolvedSeat, canonicalSessionName: SessionName, stop: boolean): Promise<LatestSessionRow | SeatRefusal> {
     const currentSession = this.latestSession(resolved.nodeId);
-    const currentBinding = this.sessionRegistry.getBindingForNode(resolved.nodeId);
+    const currentBinding = this.sessionRecords.bindingOf(resolved.nodeId);
     const currentManaged = currentSession !== null
       && !isInactiveSessionStatus(currentSession.status)
       && currentSession.origin !== "claimed"
@@ -1452,7 +1452,7 @@ export class SeatLifecycleService {
         guidance: "Stop the adopted process yourself, then run rig seat clean before launching fresh.",
       };
     }
-    const binding = this.sessionRegistry.getBindingForNode(nodeId);
+    const binding = this.sessionRecords.bindingOf(nodeId);
     const names = new Set([...rows.map(row => row.session_name), ...(binding?.tmuxSession ? [binding.tmuxSession] : [])]);
     for (const name of names) {
       if (name === canonicalSessionName) continue;
@@ -1653,7 +1653,7 @@ export class SeatLifecycleService {
     // transport remains a refusal.
     if ("code" in canonicalProbe) {
       const latest = this.latestSession(node.id);
-      const hasCurrentBinding = this.sessionRegistry.getBindingForNode(node.id) !== null;
+      const hasCurrentBinding = this.sessionRecords.bindingOf(node.id) !== null;
       const stoppedManagedOccupant = latest !== null
         && latest.session_name === canonicalSessionName
         && latest.status === "exited"
@@ -1709,7 +1709,7 @@ export class SeatLifecycleService {
 
     // Reuse clean's exhaustive, positive-absence gate for stale/history rows.
     const remaining = this.nonTerminalSessions(node.id);
-    const binding = this.sessionRegistry.getBindingForNode(node.id);
+    const binding = this.sessionRecords.bindingOf(node.id);
     if (remaining.length > 0 || binding !== null) {
       const cleaned = await this.cleanSeat({
         seatRef: canonicalSessionName,
@@ -1897,7 +1897,7 @@ export class SeatLifecycleService {
       listProcesses: this.listProcesses,
     });
     const attentionRequired = !startupResult.ok || !identity.ok;
-    if (!identity.ok) this.sessionRegistry.transitionStartup(launch.session.id, "attention_required");
+    if (!identity.ok) this.sessionRecords.transitionStartup(launch.session.id, "attention_required");
 
     let persisted: PersistedEvent | null = null;
     let driftPersisted: PersistedEvent | null = null;
@@ -2201,7 +2201,7 @@ export class SeatLifecycleService {
     if (probed.state === "absent") {
       return { ok: false, code: "session_not_live", message: `Session "${session.session_name}" is absent in tmux; there is nothing to restart in place.` };
     }
-    const binding = this.sessionRegistry.getBindingForNode(node.id);
+    const binding = this.sessionRecords.bindingOf(node.id);
     if (!binding?.tmuxSession || binding.tmuxSession !== session.session_name || !registeredPaneOf(binding)) {
       return { ok: false, code: "session_not_live", message: `Seat "${seatRef}" has no bound tmux pane for session "${session.session_name}".` };
     }
@@ -2252,12 +2252,12 @@ export class SeatLifecycleService {
     let persisted: PersistedEvent | null = null;
     const tx = this.db.transaction(() => {
       if (recordStopIntent && kill?.ok) {
-        this.sessionRegistry.markIntentionallyStopped(session.id);
+        this.sessionRecords.markIntentionallyStopped(session.id);
       } else {
         // An internal replacement stop or an unconfirmed kill must still affect health.
-        this.sessionRegistry.transition(session.id, "exited");
+        this.sessionRecords.transition(session.id, "exited");
       }
-      this.sessionRegistry.clearBinding(resolved.nodeId);
+      this.sessionRecords.clearBinding(resolved.nodeId);
       persisted = this.eventBus.persistWithinTransaction({
         type: "session.stopped",
         rigId: seat.rigId,
@@ -2311,13 +2311,13 @@ export class SeatLifecycleService {
     let persisted: PersistedEvent | null = null;
     const tx = this.db.transaction(() => {
       if (stopped) {
-        this.sessionRegistry.transition(input.launch.session.id, "exited");
-        this.sessionRegistry.clearBinding(input.seat.nodeId);
+        this.sessionRecords.transition(input.launch.session.id, "exited");
+        this.sessionRecords.clearBinding(input.seat.nodeId);
         this.db.prepare(
           "UPDATE nodes SET occupant_lifecycle = 'unknown', continuity_outcome = 'failed' WHERE id = ?",
         ).run(input.seat.nodeId);
       } else {
-        this.sessionRegistry.transitionStartup(input.launch.session.id, "attention_required");
+        this.sessionRecords.transitionStartup(input.launch.session.id, "attention_required");
         this.db.prepare(
           "UPDATE nodes SET occupant_lifecycle = 'active', continuity_outcome = 'fresh' WHERE id = ?",
         ).run(input.seat.nodeId);
