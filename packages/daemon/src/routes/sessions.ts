@@ -60,7 +60,7 @@ function getDeps(c: { get: (key: string) => unknown }) {
     shadowCapture: c.get("shadowCapture" as never) as ShadowCapture | undefined,
     rigRepo: c.get("rigRepo" as never) as RigRepository,
     sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry,
-    sessionRecords: c.get("sessionRecords" as never) as SessionRecords,
+    sessionRecords: c.get("sessionRecords") as SessionRecords,
     nodeLauncher: c.get("nodeLauncher" as never) as NodeLauncher,
     tmuxAdapter: c.get("tmuxAdapter" as never) as TmuxAdapter,
     agentActivityStore: c.get("agentActivityStore" as never) as AgentActivityStore | undefined,

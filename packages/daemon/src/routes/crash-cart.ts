@@ -59,7 +59,7 @@ function getDeps(c: { get: (key: string) => unknown }) {
     runtimeAdapters: c.get("runtimeAdapters" as never) as Record<string, RuntimeAdapter> | undefined,
     // AMENDMENT 2 — the shipped machinery the adopt branch composes.
     sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry | undefined,
-    sessionRecords: c.get("sessionRecords" as never) as SessionRecords | undefined,
+    sessionRecords: c.get("sessionRecords") as SessionRecords | undefined,
     tmuxAdapter: c.get("tmuxAdapter" as never) as TmuxAdapter | undefined,
     sessionReconciler: c.get("sessionReconciler" as never) as SessionReconciler | undefined,
   };

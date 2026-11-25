@@ -10163,7 +10163,7 @@
   },
   "packages/daemon/test/pda-held-send-gate.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/require-await": {
       "count": 16
@@ -13916,7 +13916,7 @@
   },
   "packages/daemon/test/session-transport-stage-timing.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/require-await": {
       "count": 18
