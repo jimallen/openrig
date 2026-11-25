@@ -1,0 +1,5 @@
+schema: openrig.mission/v0alpha1
+kind: mission
+composition:
+  slices:
+    - { ref: slices/harness-slice/slice.yaml, order: 10, active: true }

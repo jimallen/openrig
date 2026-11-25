@@ -1,0 +1,164 @@
+// workspaces-9asy: the guards of the harness's project fixture options (projectFixture, sliceQitem, breakReads), without starting a daemon.
+// threat (the unit's bead): in scope, an honest test misusing the options (a wrong name, a path, a symlink, an unknown table), and the
+// harness never opening a database or path outside its own scaffold; out of scope, same-uid races on the scaffold, and a hostile fixture
+// committed in the repo.
+import Database from "better-sqlite3";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  applyReadBreaks, assertPrivateDaemonEnv, BREAKABLE_READS, checkBreakReads, checkProjectFixture, harnessDbPath, PROJECT_FIXTURE_MAX_BYTES,
+  PROJECT_FIXTURE_MAX_ENTRIES, PROJECT_FIXTURE_ROOT, startTuiHarness, stageProjectFixture, TuiHarnessRefused,
+} from "./helpers/tui-harness.js";
+
+describe("projectFixture: the name and the tree are checked before anything is read or written", () => {
+  let root: string;
+  beforeEach(() => { root = mkdtempSync(join(tmpdir(), "9asy-fixture-")); });
+  afterEach(() => { rmSync(root, { recursive: true, force: true }); });
+  const project = (name: string, files: Record<string, string> = { "project.yaml": "id: x\n" }): string => {
+    for (const [rel, body] of Object.entries(files)) { mkdirSync(join(root, name, rel, ".."), { recursive: true }); writeFileSync(join(root, name, rel), body); }
+    return join(root, name);
+  };
+
+  it("the shipped fixture passes, and is a real project root", () => {
+    const dir = checkProjectFixture("harness-project");
+    expect(dir).toBe(join(PROJECT_FIXTURE_ROOT, "harness-project"));
+    expect(existsSync(join(dir, "missions", "harness-mission", "slices", "harness-slice", "README.md"))).toBe(true);
+  });
+
+  it.each(["../x", "a/b", "/etc", ".hidden", "UPPER", "", "a b", "a..b/c"])("refuses %j as a name, before any file is read", (name) => {
+    expect(() => checkProjectFixture(name, root)).toThrow(TuiHarnessRefused);
+  });
+
+  it("refuses a bad name even when a real project sits at that path (the name rule, not the missing folder, refuses)", () => {
+    project("Upper_Case");
+    project("nest/inner");
+    expect(() => checkProjectFixture("Upper_Case", root)).toThrow(/is not a fixture name/);
+    expect(() => checkProjectFixture("nest/inner", root)).toThrow(/is not a fixture name/);
+    expect(() => checkProjectFixture("../" + root.split("/").pop() + "/nest/inner", root)).toThrow(/is not a fixture name/);
+  });
+
+  it("refuses a name that is not there, a file where a folder belongs, and a folder without project.yaml", () => {
+    expect(() => checkProjectFixture("nope", root)).toThrow(/does not exist/);
+    writeFileSync(join(root, "afile"), "x");
+    expect(() => checkProjectFixture("afile", root)).toThrow(/not a folder/);
+    project("no-manifest", { "README.md": "x" });
+    expect(() => checkProjectFixture("no-manifest", root)).toThrow(/no project\.yaml/);
+  });
+
+  it("refuses a symlinked fixture folder, and a symlink anywhere inside one", () => {
+    project("real");
+    symlinkSync(join(root, "real"), join(root, "linked"));
+    expect(() => checkProjectFixture("linked", root)).toThrow(/not a folder/);
+    project("inner");
+    symlinkSync("/etc/hostname", join(root, "inner", "leak"));
+    expect(() => checkProjectFixture("inner", root)).toThrow(/is a symlink/);
+  });
+
+  it("refuses a fixture over the entry cap and one over the byte cap", () => {
+    const many: Record<string, string> = { "project.yaml": "id: x\n" };
+    for (let i = 0; i <= PROJECT_FIXTURE_MAX_ENTRIES; i++) many[`f${i}`] = "";
+    project("many", many);
+    expect(() => checkProjectFixture("many", root)).toThrow(/entries/);
+    project("big", { "project.yaml": "id: x\n", "blob": "x".repeat(PROJECT_FIXTURE_MAX_BYTES + 1) });
+    expect(() => checkProjectFixture("big", root)).toThrow(/bytes/);
+  });
+
+  it("stages a copy of the shipped fixture, refuses an existing destination and a relative one, and never writes for a refused name", () => {
+    const dest = join(root, "staged");
+    expect(stageProjectFixture("harness-project", dest)).toBe(dest);
+    expect(readFileSync(join(dest, "project.yaml"), "utf8")).toBe(readFileSync(join(PROJECT_FIXTURE_ROOT, "harness-project", "project.yaml"), "utf8"));
+    expect(() => stageProjectFixture("harness-project", dest)).toThrow(/already exists/);
+    expect(() => stageProjectFixture("harness-project", "relative/dest")).toThrow(/not an absolute path/);
+    const never = join(root, "never");
+    expect(() => stageProjectFixture("../etc", never, root)).toThrow(TuiHarnessRefused);
+    expect(existsSync(never)).toBe(false);
+  });
+});
+
+describe("breakReads: a closed list of tables and modes, constant statements, the harness's own database only", () => {
+  let root: string;
+  beforeEach(() => { root = mkdtempSync(join(tmpdir(), "9asy-db-")); });
+  afterEach(() => { rmSync(root, { recursive: true, force: true }); });
+  const seed = (dbPath: string): void => {
+    const db = new Database(dbPath);
+    db.exec("CREATE TABLE mission_control_actions (action_id TEXT, acted_at TEXT); CREATE TABLE queue_transitions (qitem_id TEXT, ts TEXT); CREATE TABLE other (x TEXT)");
+    db.close();
+  };
+  const columns = (dbPath: string, table: string): string[] => {
+    const db = new Database(dbPath, { readonly: true });
+    try { return (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map((c) => c.name); } finally { db.close(); }
+  };
+
+  it("takes only the two tables on the list, in the two modes", () => {
+    expect(Object.keys(BREAKABLE_READS).sort()).toEqual(["mission_control_actions", "queue_transitions"]);
+    for (const bad of ["other", "sqlite_master", "queue_items; DROP TABLE x", "__proto__", "constructor", ""]) {
+      expect(() => checkBreakReads({ [bad]: "absent" })).toThrow(TuiHarnessRefused);
+    }
+    expect(() => checkBreakReads({ queue_transitions: "gone" })).toThrow(/mode/);
+    expect(() => checkBreakReads({ queue_transitions: "absent; DROP TABLE other" })).toThrow(/mode/);
+    expect(checkBreakReads({ queue_transitions: "broken", mission_control_actions: "absent" })).toEqual([["queue_transitions", "broken"], ["mission_control_actions", "absent"]]);
+  });
+
+  it("absent drops the table; broken recreates it without the columns the readers use; nothing else is touched", () => {
+    const db = join(root, "scenario.db");
+    seed(db);
+    applyReadBreaks(db, [["queue_transitions", "absent"], ["mission_control_actions", "broken"]]);
+    expect(columns(db, "queue_transitions")).toEqual([]);
+    expect(columns(db, "mission_control_actions")).toEqual(["action_id"]);
+    expect(columns(db, "other")).toEqual(["x"]);
+  });
+
+  it("the database is <stateDir>/scenario.db inside the scaffold: a symlink, a missing file or a path that resolves outside is refused", () => {
+    const scaffold = join(root, "scaffold");
+    const state = join(scaffold, "state");
+    mkdirSync(state, { recursive: true });
+    expect(() => harnessDbPath(scaffold, state)).toThrow(/does not exist/);
+    const outside = join(root, "elsewhere.db");
+    seed(outside);
+    symlinkSync(outside, join(state, "scenario.db"));
+    expect(() => harnessDbPath(scaffold, state)).toThrow(/symlink/);
+    rmSync(join(state, "scenario.db"));
+    seed(join(state, "scenario.db"));
+    expect(harnessDbPath(scaffold, state)).toBe(join(state, "scenario.db"));
+    // a state folder that is itself a link out of the scaffold: the file's real path lies outside it
+    const stateLink = join(scaffold, "state-link");
+    seed(join(root, "scenario.db"));
+    symlinkSync(root, stateLink);
+    expect(() => harnessDbPath(scaffold, stateLink)).toThrow(/lies outside the scaffold/);
+  });
+});
+
+describe("a CLI call made by the helper can reach only the harness's own daemon", () => {
+  const url = "http://127.0.0.1:41234";
+  const ok = { OPENRIG_URL: url, HOME: "/tmp/scaf/home", OPENRIG_HOME: "/tmp/scaf/openrig-home" };
+  it("accepts the scaffold's own environment", () => {
+    expect(() => assertPrivateDaemonEnv(ok, url, "/tmp/scaf")).not.toThrow();
+  });
+  it.each([
+    ["a live daemon's URL", { ...ok, OPENRIG_URL: "http://127.0.0.1:7433" }],
+    ["no URL at all", { ...ok, OPENRIG_URL: undefined }],
+    ["a foreign RIGGED_URL", { ...ok, RIGGED_URL: "http://100.64.0.1:7433" }],
+    ["a foreign host", { ...ok, OPENRIG_HOST: "stu" }],
+    ["a foreign port", { ...ok, OPENRIG_PORT: "7433" }],
+    ["the account's HOME", { ...ok, HOME: "/home/someone" }],
+    ["the account's OPENRIG_HOME", { ...ok, OPENRIG_HOME: "/home/someone/.openrig" }],
+    ["no HOME", { ...ok, HOME: undefined }],
+  ])("refuses %s", (_what, env) => {
+    expect(() => assertPrivateDaemonEnv(env, url, "/tmp/scaf")).toThrow(TuiHarnessRefused);
+  });
+});
+
+describe("startTuiHarness refuses a misuse of the project options before it starts anything", () => {
+  it("sliceQitem and breakReads need a projectFixture", async () => {
+    await expect(startTuiHarness({ cols: 80, rows: 24, sliceQitem: true })).rejects.toThrow(/need a projectFixture/);
+    await expect(startTuiHarness({ cols: 80, rows: 24, breakReads: { queue_transitions: "absent" } })).rejects.toThrow(/need a projectFixture/);
+  });
+  it("a bad fixture name, an unknown table, an unknown mode and an unknown option", async () => {
+    await expect(startTuiHarness({ cols: 80, rows: 24, projectFixture: "../x" })).rejects.toThrow(TuiHarnessRefused);
+    await expect(startTuiHarness({ cols: 80, rows: 24, projectFixture: "harness-project", breakReads: { queue_items: "absent" } as never })).rejects.toThrow(/not one of/);
+    await expect(startTuiHarness({ cols: 80, rows: 24, projectFixture: "harness-project", breakReads: { queue_transitions: "gone" } as never })).rejects.toThrow(/mode/);
+    await expect(startTuiHarness({ cols: 80, rows: 24, projectFixture: "harness-project", dbPath: "/x" } as never)).rejects.toThrow(/unknown option dbPath/);
+  });
+});

@@ -1,0 +1,4 @@
+schema: openrig.slice/v0alpha1
+kind: slice
+execution:
+  depends_on: []

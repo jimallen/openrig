@@ -24,6 +24,7 @@
 import { randomBytes } from "node:crypto";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statfsSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, normalize, relative, resolve } from "node:path";
+import Database from "better-sqlite3";
 import { parse as parseYaml } from "yaml";
 import { HcAttach, type HcAttachment } from "../../../daemon/src/adapters/hc-attach.js";
 import { findHc, startHcScratch, type HcScratch } from "../../../daemon/test/helpers/hc-scratch.js";
@@ -60,9 +61,21 @@ export interface StartTuiHarnessOptions {
    *  ("hold"). Refused before anything starts unless every name is a fixture script and every member is the topology's, with a cwd
    *  no other member shares (checkStubScripts). Needs a topology. */
   stubScripts?: Readonly<Record<string, string>>;
+  /** workspaces-9asy: the NAME of a project in PROJECT_FIXTURE_ROOT/<name>/ (a project root: project.yaml, a README, missions/<mission>/slices/<slice>/),
+   *  copied into the harness's own scaffold and made the daemon's workspace root (OPENRIG_WORKSPACE_ROOT, set on the scaffold env before the
+   *  daemon starts), so the real TUI can open a project, its mission and its slice. Not a path: anything else is refused before any file is read
+   *  (checkProjectFixture). */
+  projectFixture?: string;
+  /** workspaces-9asy: creates ONE queue item tagged to the fixture's slice (HARNESS_MISSION / HARNESS_SLICE), through the shipped `rig queue create`
+   *  against the private daemon, so the slice's story reads (queue transitions, the action log) have a qitem to ask about. Needs projectFixture. */
+  sliceQitem?: boolean;
+  /** workspaces-9asy: reads of the slice detail to fail, by table, from the closed list BREAKABLE_READS: "absent" drops the table (a store without
+   *  it), "broken" recreates it with a column the code does not find (a table that exists but cannot be read the way the code reads it). Applied by
+   *  constant statements to the harness's own database, after the daemon is up and before the TUI opens. Needs projectFixture. */
+  breakReads?: Readonly<Partial<Record<BreakableRead, "absent" | "broken">>>;
 }
 /** The options startTuiHarness takes; any other key is refused (verify-sec2 F3: the process root is not a caller's to choose). */
-const OPTION_KEYS = new Set(["cols", "rows", "topology", "stubScripts"]);
+const OPTION_KEYS = new Set(["cols", "rows", "topology", "stubScripts", "projectFixture", "sliceQitem", "breakReads"]);
 
 /** The harness's own fixture tree: the only place a topology, its culture file and its local agents may come from (verify-sec2 F2). */
 export const FIXTURE_ROOT = resolve(import.meta.dirname, "../../../daemon/test/fixtures/scenarios");
@@ -70,6 +83,8 @@ export const FIXTURE_ROOT = resolve(import.meta.dirname, "../../../daemon/test/f
 export interface TuiHarness {
   /** The harness's own run id, carried in its terminal's label. */
   readonly id: string;
+  /** workspaces-9asy: the staged project's root inside the scaffold (the daemon's workspace root), or null without projectFixture. */
+  readonly projectRoot: string | null;
   /** The hc address of the TUI's terminal. */
   readonly terminal: string;
   /** The private daemon (its URL, and the scaffold environment the TUI runs under). */
@@ -253,6 +268,125 @@ export function checkFixtureSource(name: string, root: string): string {
     }
   }
   return spec;
+}
+
+/** workspaces-9asy: the harness's own project fixtures: the only place a project may come from. */
+export const PROJECT_FIXTURE_ROOT = join(FIXTURE_ROOT, "projects");
+/** The mission and slice the staged project fixture holds (the names the fixture's folders carry). */
+export const HARNESS_PROJECT = "harness-project";
+export const HARNESS_MISSION = "harness-mission";
+export const HARNESS_SLICE = "harness-slice";
+/** A project fixture is a handful of small files; anything bigger is not one. */
+export const PROJECT_FIXTURE_MAX_ENTRIES = 200;
+export const PROJECT_FIXTURE_MAX_BYTES = 1_048_576;
+
+/**
+ * workspaces-9asy: the path of the project fixture named `name` in `root`, refused (TuiHarnessRefused) unless the name is a plain fixture name
+ * (checked before any file is read), the folder is a real folder inside `root` (not a symlink, through any link), it holds a project.yaml, and
+ * everything under it is a regular file or folder (no symlink, socket, device or fifo), within the entry and byte caps.
+ */
+export function checkProjectFixture(name: string, root: string = PROJECT_FIXTURE_ROOT): string {
+  const refuse = (why: string): never => { throw new TuiHarnessRefused(`tui harness: refused: projectFixture must be a project fixture name in ${root}: ${why}`); };
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) refuse(`${JSON.stringify(name)} is not a fixture name (letters, digits and - only, no path)`);
+  const dir = join(root, name);
+  if (!existsSync(dir)) refuse(`${dir} does not exist`);
+  if (!lstatSync(dir).isDirectory()) refuse(`${dir} is not a folder (a symlink is not one)`);
+  const rel = relative(realpathSync(root), realpathSync(dir));
+  if (rel.startsWith("..") || isAbsolute(rel)) refuse(`${dir} resolves outside it`);
+  let entries = 0;
+  let bytes = 0;
+  const walk = (d: string): void => {
+    for (const entry of readdirSync(d)) {
+      const p = join(d, entry);
+      const st = lstatSync(p);
+      entries += 1;
+      if (entries > PROJECT_FIXTURE_MAX_ENTRIES) refuse(`more than ${PROJECT_FIXTURE_MAX_ENTRIES} entries`);
+      if (st.isSymbolicLink()) refuse(`${p} is a symlink`);
+      if (st.isDirectory()) walk(p);
+      else if (st.isFile()) { bytes += st.size; if (bytes > PROJECT_FIXTURE_MAX_BYTES) refuse(`more than ${PROJECT_FIXTURE_MAX_BYTES} bytes`); }
+      else refuse(`${p} is not a file or a folder`);
+    }
+  };
+  walk(dir);
+  if (!existsSync(join(dir, "project.yaml"))) refuse(`${dir} has no project.yaml`);
+  return dir;
+}
+
+/** Copies the project fixture `name` of `root` into `dest` (a folder that must not exist, absolute), file by file, every path checked inside `dest`
+ *  (under); returns `dest`. checkProjectFixture runs first, so nothing is read or written for a refused name. */
+export function stageProjectFixture(name: string, dest: string, root: string = PROJECT_FIXTURE_ROOT): string {
+  const from = checkProjectFixture(name, root);
+  if (!isAbsolute(dest)) throw new TuiHarnessRefused(`tui harness: refused: staging the project: the destination ${JSON.stringify(dest)} is not an absolute path`);
+  if (existsSync(dest)) throw new TuiHarnessRefused(`tui harness: refused: staging the project: the destination ${dest} already exists`);
+  const copy = (rel: string): void => {
+    const src = under(from, rel, "a project fixture path");
+    const out = under(dest, rel, "a staged project path");
+    if (lstatSync(src).isDirectory()) {
+      mkdirSync(out, { recursive: true, mode: 0o700 });
+      for (const entry of readdirSync(src)) copy(join(rel, entry));
+    } else copyFileSync(src, out);
+  };
+  mkdirSync(dest, { mode: 0o700 });
+  for (const entry of readdirSync(from)) copy(entry);
+  return dest;
+}
+
+/** workspaces-9asy: the reads of the slice detail a test may fail, each with its constant statements: "absent" drops the table, "broken" drops
+ *  it and recreates it with one column the readers do not find. No caller SQL: the options pick a name and a mode from this table. */
+export const BREAKABLE_READS = {
+  mission_control_actions: { absent: ["DROP TABLE IF EXISTS mission_control_actions"], broken: ["DROP TABLE IF EXISTS mission_control_actions", "CREATE TABLE mission_control_actions (action_id TEXT)"] },
+  queue_transitions: { absent: ["DROP TABLE IF EXISTS queue_transitions"], broken: ["DROP TABLE IF EXISTS queue_transitions", "CREATE TABLE queue_transitions (qitem_id TEXT)"] },
+} as const;
+export type BreakableRead = keyof typeof BREAKABLE_READS;
+
+/** The break options, refused (TuiHarnessRefused) unless every table is on the closed list and every mode is "absent" or "broken". */
+export function checkBreakReads(breaks: Readonly<Record<string, string>>): Array<[BreakableRead, "absent" | "broken"]> {
+  const out: Array<[BreakableRead, "absent" | "broken"]> = [];
+  for (const [table, mode] of Object.entries(breaks)) {
+    if (!Object.hasOwn(BREAKABLE_READS, table)) throw new TuiHarnessRefused(`tui harness: refused: breakReads: ${JSON.stringify(table)} is not one of ${Object.keys(BREAKABLE_READS).join(", ")}`);
+    if (mode !== "absent" && mode !== "broken") throw new TuiHarnessRefused(`tui harness: refused: breakReads: ${table}: mode ${JSON.stringify(mode)} is not "absent" or "broken"`);
+    out.push([table as BreakableRead, mode]);
+  }
+  return out;
+}
+
+/** The harness's own database inside its scaffold: <stateDir>/scenario.db, real-pathed, refused (TuiHarnessRefused) unless it is a regular file (not
+ *  a symlink) that lies inside the scaffold root. The harness never opens a database outside its own scaffold. */
+export function harnessDbPath(scaffoldRoot: string, stateDir: string): string {
+  const refuse = (why: string): never => { throw new TuiHarnessRefused(`tui harness: refused: the database: ${why}`); };
+  const db = join(stateDir, "scenario.db");
+  if (!existsSync(db)) refuse(`${db} does not exist`);
+  if (lstatSync(db).isSymbolicLink()) refuse(`${db} is a symlink`);
+  const real = realpathSync(db);
+  const rel = relative(realpathSync(scaffoldRoot), real);
+  if (rel.startsWith("..") || isAbsolute(rel)) refuse(`${real} lies outside the scaffold ${scaffoldRoot}`);
+  return real;
+}
+
+/** Applies the breaks to the harness's own database (the path from harnessDbPath), in one transaction, by the constant statements. */
+export function applyReadBreaks(dbPath: string, breaks: ReadonlyArray<[BreakableRead, "absent" | "broken"]>): void {
+  const db = new Database(dbPath, { fileMustExist: true });
+  try {
+    db.pragma("busy_timeout = 5000");
+    db.transaction(() => { for (const [table, mode] of breaks) for (const statement of BREAKABLE_READS[table][mode]) db.exec(statement); })();
+  } finally { db.close(); }
+}
+
+/** The environment a helper's CLI call may run under: refused (TuiHarnessRefused) unless it names the harness's own daemon and nothing else, so a
+ *  `rig queue create` can only reach the private daemon. OPENRIG_URL is the daemon's URL; no other OPENRIG_/RIGGED_ URL, host or port names
+ *  anything else; HOME and OPENRIG_HOME are inside the scaffold. */
+export function assertPrivateDaemonEnv(env: Readonly<Record<string, string | undefined>>, daemonUrl: string, scaffoldRoot: string): void {
+  const refuse = (why: string): never => { throw new TuiHarnessRefused(`tui harness: refused: the CLI call's environment: ${why}`); };
+  if (env.OPENRIG_URL !== daemonUrl) refuse(`OPENRIG_URL ${JSON.stringify(env.OPENRIG_URL)} is not the harness's daemon ${daemonUrl}`);
+  for (const k of ["RIGGED_URL", "OPENRIG_HOST", "RIGGED_HOST", "OPENRIG_PORT", "RIGGED_PORT"]) {
+    const v = env[k];
+    if (v !== undefined && v !== "" && v !== daemonUrl && v !== new URL(daemonUrl).port && v !== new URL(daemonUrl).hostname) refuse(`${k}=${JSON.stringify(v)} names something other than the harness's daemon`);
+  }
+  for (const k of ["HOME", "OPENRIG_HOME"]) {
+    const v = env[k];
+    const rel = v === undefined ? ".." : relative(resolve(scaffoldRoot), resolve(v));
+    if (rel.startsWith("..") || isAbsolute(rel)) refuse(`${k}=${JSON.stringify(v)} is not inside the scaffold ${scaffoldRoot}`);
+  }
 }
 
 /** How long `rig up` of a fixture topology may take before the harness gives up, load-scaled (waitBound). Seats launch one at a
@@ -496,12 +630,24 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
   const topology = topologyName === undefined ? null : checkFixtureSource(topologyName, FIXTURE_ROOT);
   if (opts.stubScripts !== undefined && topology === null) throw new TuiHarnessRefused("tui harness: refused: stubScripts needs a topology");
   const staged = opts.stubScripts === undefined || topologyName === undefined ? [] : checkStubScripts(opts.stubScripts, topologyName);
+  const projectName = opts.projectFixture;
+  if (projectName !== undefined) checkProjectFixture(projectName);
+  if ((opts.sliceQitem !== undefined || opts.breakReads !== undefined) && projectName === undefined) throw new TuiHarnessRefused("tui harness: refused: sliceQitem and breakReads need a projectFixture");
+  const breaks = opts.breakReads === undefined ? [] : checkBreakReads(opts.breakReads);
   const id = randomBytes(6).toString("hex");
   // The scaffold's own environment starts from PATH alone; spawning the daemon also starts the scaffold's private hc core (its seats'),
   // and daemon.stop() takes both down with the scaffold. A daemon that fails to start leaves the scaffold to remove here.
   const scaffold = prepareHermeticEnv({ baseEnv: { PATH: process.env.PATH } });
   let daemon: ScenarioDaemon;
-  try { daemon = await spawnScenarioDaemon(scaffold, { rigBin: RIG_BIN }); } catch (error) {
+  let projectRoot: string | null = null;
+  try {
+    // workspaces-9asy: the project is staged in the scaffold and named as the workspace root BEFORE the daemon starts, which reads it at start.
+    if (projectName !== undefined) {
+      projectRoot = stageProjectFixture(projectName, join(scaffold.root, "project"));
+      scaffold.env.OPENRIG_WORKSPACE_ROOT = projectRoot;
+    }
+    daemon = await spawnScenarioDaemon(scaffold, { rigBin: RIG_BIN });
+  } catch (error) {
     // A cleanup that fails too is reported with the start's error, never dropped.
     try { scaffold.cleanup(); } catch (cleanupError) { throw new AggregateError([error, cleanupError], "tui harness: the daemon did not start, and the scaffold's cleanup failed", { cause: cleanupError }); }
     throw error;
@@ -566,6 +712,12 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
         throw new Error(`tui harness: rig up ${topology} failed (exit ${up.code})${late}${settledLast}: ${(up.stderr || up.stdout).slice(0, 2000)}`);
       }
     }
+    if (opts.sliceQitem === true) {
+      assertPrivateDaemonEnv(daemon.readEnv, daemon.baseUrl, scaffold.root);
+      const created = await runRig(["queue", "create", "--source", "harness@scratch", "--destination", "human@kernel", "--mission", HARNESS_MISSION, "--slice", HARNESS_SLICE, "--tags", `project:${HARNESS_PROJECT}`, "--body", "a queue item on the harness slice", "--summary", "A queue item on the harness slice.", "--evidence-ref", "missions/harness-mission/README.md", "--json"], daemon.readEnv, RIG_BIN, 60_000, scaffold.root);
+      if (created.code !== 0) throw new Error(`tui harness: rig queue create failed (exit ${created.code}): ${`${created.stderr}\n${created.stdout}`.slice(-3000)}`);
+    }
+    if (breaks.length > 0) applyReadBreaks(harnessDbPath(scaffold.root, scaffold.stateDir), breaks);
     core = startHcScratch();
     // The TUI's whole environment: the scaffold's (private HOME and OPENRIG_HOME, OPENRIG_URL at the private daemon), minus anything
     // that names a display, a session bus or another terminal server, plus a terminal type.
@@ -597,7 +749,7 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
     };
     const screen = (): string => text(hcJson(scratch, ["read", terminal]), "text", "read");
     return {
-      id, terminal, daemon, scaffoldRoot: scaffold.root, rigUpJudgedBy, tuiEnv: env, launcher,
+      id, projectRoot, terminal, daemon, scaffoldRoot: scaffold.root, rigUpJudgedBy, tuiEnv: env, launcher,
       coreRoot: scratch.root, coreEnv: Object.freeze({ ...scratch.env }),
       startDecoy: (name, labels = {}) => runInBackground(scratch, name, ["sleep", "60"], labels),
       privateRoots: [scaffold.root, ...(scaffold.hcCore ? [scaffold.hcCore.root] : []), scratch.root],
