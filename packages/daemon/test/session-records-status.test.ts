@@ -2,9 +2,14 @@
 // restoreStatus, transitionStartup, supersedeLiveSessions and clearBinding now carry their own SQL; SessionRegistry keeps its copy (TRANSITIONAL until
 // U12c-6b, option (a)). Every row pins the EXPECTED answer, and each one also runs SessionRegistry's copy on a second row of the same database and compares
 // the result AND the stored row (last_seen_at aside), so a one-sided change to either copy fails exactly one assertion.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
-import { createFullTestDb } from "./helpers/test-app.js";
+import { createFullTestDb, migrationsForFullTestDb } from "./helpers/test-app.js";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -169,30 +174,47 @@ describe("supersedeLiveSessions", () => {
     expect((row(w, leave[1]!) as { intentionally_stopped: number }).intentionally_stopped).toBe(1);
   });
   // workspaces-pocg.9.7.2 review F3: the UPDATE's own `status IN (live)` predicate is what keeps a row that another writer moved to a supported stop between the
-  // live-set SELECT and the UPDATE from being overwritten to superseded. The write is interleaved at the statement boundary: it lands when the UPDATE is prepared.
-  const raceStopBetweenSelectAndUpdate = (w: World, id: string, run: () => string[]): string[] => {
-    const prepare = w.db.prepare.bind(w.db);
-    let fired = 0;
-    vi.spyOn(w.db, "prepare").mockImplementation((sql: string) => {
-      if (sql.includes("SET status = 'superseded'") && sql.includes("id IN")) {
-        fired++;
-        prepare("UPDATE sessions SET status = 'exited', intentionally_stopped = 1 WHERE id = ?").run(id);
-      }
-      return prepare(sql);
-    });
-    const ids = run();
-    expect(fired, "the interleaved write fired once, on the supersede UPDATE").toBe(1);
-    return ids;
+  // live-set SELECT and the UPDATE from being overwritten to superseded. The other writer is a SECOND SQLite connection to the same database file; its write
+  // lands when the supersede UPDATE is prepared, i.e. after the SELECT has read the row as live and before the UPDATE runs.
+  const raceStopBetweenSelectAndUpdate = (kind: "port" | "registry"): { ids: string[]; stored: unknown } => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "sr-status-race-"));
+    const file = path.join(root, "sessions.sqlite");
+    const db = createDb(file);
+    const other = createDb(file);
+    open.push(db, other);
+    try {
+      migrate(db, migrationsForFullTestDb);
+      const rigRepo = new RigRepository(db);
+      const seat = rigRepo.addNode(rigRepo.createRig("rig-race").id, mintLogicalId("race")).id;
+      const id = "session-race";
+      db.prepare("INSERT INTO sessions (id, node_id, session_name, status, intentionally_stopped, startup_status, last_seen_at) VALUES (?, ?, ?, 'running', 0, 'pending', '2000-01-01 00:00:00')")
+        .run(id, seat, `n-${id}`);
+      const registry = new SessionRegistry(db);
+      const records = new SqliteSessionRecords(db, registry);
+      const prepare = db.prepare.bind(db);
+      let fired = 0;
+      vi.spyOn(db, "prepare").mockImplementation((sql: string) => {
+        if (sql.includes("SET status = 'superseded'") && sql.includes("id IN")) {
+          fired++;
+          other.prepare("UPDATE sessions SET status = 'exited', intentionally_stopped = 1 WHERE id = ?").run(id);
+        }
+        return prepare(sql);
+      });
+      const ids = kind === "port" ? records.supersedeLiveSessions(seat) : registry.supersedeLiveSessions(seat);
+      expect(fired, "the second connection's write fired once, on the supersede UPDATE").toBe(1);
+      return { ids, stored: db.prepare("SELECT status, intentionally_stopped FROM sessions WHERE id = ?").get(id) };
+    } finally {
+      vi.restoreAllMocks();
+      while (open.length) open.pop()!.close();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   };
-  it("a row another writer stopped between the live-set read and the update is not overwritten to superseded (port and registry copy)", () => {
-    const wp = world();
-    const p = seed(wp, wp.a, { status: "running" });
-    expect(raceStopBetweenSelectAndUpdate(wp, p, () => wp.records.supersedeLiveSessions(wp.a))).toEqual([p]);
-    expect(row(wp, p)).toMatchObject({ status: "exited", intentionally_stopped: 1 });
-    const wr = world();
-    const r = seed(wr, wr.a, { status: "running" });
-    expect(raceStopBetweenSelectAndUpdate(wr, r, () => wr.registry.supersedeLiveSessions(wr.a))).toEqual([r]);
-    expect(row(wr, r)).toMatchObject({ status: "exited", intentionally_stopped: 1 });
+  it("a row a second connection stopped between the live-set read and the update is not overwritten to superseded (port and registry copy)", () => {
+    for (const kind of ["port", "registry"] as const) {
+      const r = raceStopBetweenSelectAndUpdate(kind);
+      expect(r.ids, kind).toEqual(["session-race"]);
+      expect(r.stored, kind).toEqual({ status: "exited", intentionally_stopped: 1 });
+    }
   });
   it("the ids come back in id order, not insertion order", () => {
     const w = world();
