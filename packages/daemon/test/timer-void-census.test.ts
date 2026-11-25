@@ -1,6 +1,7 @@
 // workspaces-8w5l: the census of every timer (setInterval / setTimeout / setImmediate) in packages/daemon/src whose callback lets a promise float: an expression
 // statement or `void` whose type is thenable and which no .catch (or two-argument .then) ends, or an async callback. A timer ignores what its callback
-// returns, so such a rejection is unhandled and Node 22 ends the daemon on it. Found by the TypeScript checker, one hop into a named callback.
+// returns, so such a rejection is unhandled and Node 22 ends the daemon on it. Found by the TypeScript checker. THE BOUND: a timer's own callback body plus the body of every function that callback calls directly; a float two or more calls deep
+// is not seen (a fixture states it), and is filed rather than claimed (workspaces-zqai holds the known three-deep TerminalSessionBroker site).
 // A float is allowed only where the promise's own function cannot reject (audited below, with the reason); everything else goes through runTimerTask
 // (src/domain/timer-edge.ts) or catches on its own. The count of timer sites is the positive control: a census that saw none would pass anything.
 import { describe, expect, it } from "vitest";
@@ -159,14 +160,23 @@ describe("the census instrument sees one call past the callback's own body (a fi
     expect(fixtureFloats(`${head}void this.run().catch(() => undefined).then(() => { throw new Error("g"); }); }, 10); } }`)).toHaveLength(1);
     expect(fixtureFloats(`${head}void this.run().then(() => undefined).catch(() => undefined); }, 10); } }`)).toEqual([]);
   });
+  it("THE STATED BOUND: a float two calls deep is NOT reported (the census reads the callback and the functions it calls, no further; a deeper one is filed, not claimed)", () => {
+    const found = fixtureFloats(`${timer}class C {
+      async connect(): Promise<void> { throw new Error("x"); }
+      inner(): void { void this.connect(); }
+      outer(): void { this.inner(); }
+      start(): void { setInterval(() => { this.outer(); }, 10); }
+    }`);
+    expect(found).toEqual([]);
+  });
   it("a callback with no float in its own body and a clean callee reports nothing, and a direct float is still found", () => {
     expect(fixtureFloats(`${timer}class C { go(): void {} start(): void { setInterval(() => { this.go(); }, 10); } }`)).toEqual([]);
     expect(fixtureFloats(`${timer}class C { async run(): Promise<void> {} start(): void { setInterval(() => { void this.run(); }, 10); } }`)).toHaveLength(1);
   });
 });
 
-describe("every timer callback that starts a promise handles its rejection", () => {
-  it("no timer callback floats a promise that can reject, outside the audited list", () => {
+describe("timer callbacks, and the functions they call directly, handle their promises' rejections (a ratchet: one call deep, not every depth)", () => {
+  it("no timer callback body, nor the body of a function it calls, floats a promise that can reject, outside the audited list", () => {
     const { program, root } = srcProgram();
     const { sites, floats } = floatingTimers(program, root, (f) => f.includes("/packages/daemon/src/"));
     expect(sites).toBeGreaterThan(100); // positive control: the census saw the timers
