@@ -52,6 +52,15 @@ describe("rig seat queued", () => {
     expect(out.join("\n")).toContain("paused: long_no_socket (socket: socket_missing)");
   });
 
+  it("a paused row whose endpoint the daemon reads as lost says so; one it does not, does not (workspaces-7w59 d)", async () => {
+    const lost = { ...LISTING.items[0]!, id: "seat-msg-lost", pauseReason: "long_no_socket", lastRefusal: "claude_pid_dead", endpointLost: true };
+    const other = { ...LISTING.items[0]!, id: "seat-msg-other", pauseReason: "long_no_socket", lastRefusal: "no_endpoint", endpointLost: false };
+    await run(["seat", "queued", "dev@my-rig"], { status: 200, data: { ...LISTING, total: 2, items: [lost, other] } });
+    const lines = out.join("\n").split("\n");
+    expect(lines.find((l) => l.includes("seat-msg-lost"))).toContain("paused: long_no_socket (socket: claude_pid_dead), endpoint lost");
+    expect(lines.find((l) => l.includes("seat-msg-other"))).not.toContain("endpoint lost");
+  });
+
   it("reads the seat's queued rows with one GET and shows each one: id, sender, time, state, attempts and a preview", async () => {
     await run(["seat", "queued", "dev@my-rig"], { status: 200, data: LISTING });
     expect(calls).toEqual([{ method: "GET", path: "/api/seat/queued/dev%40my-rig?limit=100" }]);

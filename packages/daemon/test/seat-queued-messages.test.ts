@@ -72,6 +72,18 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     f.db.close();
   });
 
+  it("says per row whether its socket refusal means a lost endpoint, so the CLI need not know the rule (workspaces-7w59 d)", async () => {
+    const f = fixture(); seed(f);
+    f.store.recordRefusal(messageId("c1"), "claude_not_in_seat_pane");
+    f.store.recordRefusal(messageId("c2"), "socket_pid_mismatch");
+    const items = (await f.get("/api/seat/queued/worker%40test")).body["items"] as Array<Record<string, unknown>>;
+    const byId = new Map(items.map((i) => [i["id"], i]));
+    expect(byId.get("c1")).toMatchObject({ lastRefusal: "claude_not_in_seat_pane", endpointLost: true });
+    expect(byId.get("c2")).toMatchObject({ lastRefusal: "socket_pid_mismatch", endpointLost: false });
+    expect(byId.get("s1")).toMatchObject({ lastRefusal: null, endpointLost: false });
+    f.db.close();
+  });
+
   it("previews each body through the transcript redaction, so a secret in a queued message is not shown", async () => {
     const f = fixture(); seed(f);
     const res = await f.get("/api/seat/queued/worker%40test");

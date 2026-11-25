@@ -13,6 +13,11 @@ import {
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { endpointLost } from "../src/domain/seat-messaging/endpoint-lost.js";
+
+/** workspaces-7w59 (d), the design's list, written here independently of the module: the refusals that mean the registered Claude process
+ *  is gone or is not the seat's own. Nothing re-registers such a process, so its socket comes back only with a new OpenRig launch. */
+const LOST_BY_DESIGN = new Set(["socket_missing", "claude_pid_dead", "claude_not_in_seat_pane", "seat_lacks_accept_setting"]);
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -651,11 +656,15 @@ describe("eligibility: every condition, or tmux (criteria 4 and 5)", () => {
     const f = make(); await register(f);
     mutate(f);
     expect(await f.inbox.eligibility(SEAT)).toEqual({ ok: false, reason });
+    // workspaces-7w59 (d): every refusal eligibility returns is classified here, where it is produced: the four that say the registered
+    // Claude process is gone or is not the seat's own are "endpoint lost", the rest are not.
+    expect(endpointLost(reason)).toBe(LOST_BY_DESIGN.has(reason));
   });
 
   it("no endpoint registered → tmux", async () => {
     const f = make();
     expect(await f.inbox.eligibility(SEAT)).toEqual({ ok: false, reason: "no_endpoint" });
+    expect(endpointLost("no_endpoint")).toBe(false);  // 7w59 (d): no process ever registered, so nothing was lost
   });
 });
 

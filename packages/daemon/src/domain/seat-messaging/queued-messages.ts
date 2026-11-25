@@ -1,4 +1,5 @@
 import { redactTranscriptContent } from "../transcript-redaction.js";
+import { endpointLost } from "./endpoint-lost.js";
 
 // workspaces-o9o.9 — what waits for a seat, row by row. Since d0303ca8 `rig send` tells a sender "N queued (seat busy)", and nothing
 // listed those rows: `rig seat held-messages` lists only what the typing guard retains. An operator deciding whether to relaunch a seat
@@ -45,6 +46,8 @@ export interface QueuedMessage extends Omit<QueuedRow, "body"> {
   preview: string;
   /** The row's whole body (as it will be delivered) in UTF-8 bytes, so a short preview of a long message reads as short. */
   bodyBytes: number;
+  /** workspaces-7w59 (d): whether `lastRefusal` means the seat's endpoint is lost, so a reader need not know the rule. */
+  endpointLost: boolean;
 }
 
 export interface QueuedListing {
@@ -68,7 +71,7 @@ export function listQueued(reader: QueuedMessageReader, seat: string, limit: num
     seat, knownSeat: reader.knownSeat(seat), total, redaction: "transcript",
     items: rows.map(({ body, ...row }) => {
       const shown = row.redeliveryOf === null ? body : reader.bodyOf(row.redeliveryOf) ?? body;
-      return { ...row, preview: previewOf(shown), bodyBytes: Buffer.byteLength(body, "utf8") };
+      return { ...row, preview: previewOf(shown), bodyBytes: Buffer.byteLength(body, "utf8"), endpointLost: endpointLost(row.lastRefusal) };
     }),
   };
 }

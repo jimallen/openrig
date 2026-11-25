@@ -231,6 +231,23 @@ describe("the fleet, as the pump reads it", () => {
       expect(row[0]).not.toContain("never pasted");
     });
 
+    it("a refusal that means the registered Claude process is gone says the endpoint is lost and what brings it back (workspaces-7w59 d)", () => {
+      const store = new MessageStore(db);
+      accept("long3");
+      store.claimAttempt(store.headOf("dev@r")!, 1);
+      store.recordHopPause(messageId("long3"), "long_no_socket", 2);
+      store.recordRefusal(messageId("long3"), "claude_pid_dead");
+      const lost = reasons();
+      expect(lost).toHaveLength(1);
+      expect(lost[0]).toContain("(socket: claude_pid_dead); its endpoint is lost");
+      expect(lost[0]).toContain("comes back when OpenRig launches the seat again");
+      // A refusal that is not a lost endpoint (no process ever registered) does not say so.
+      store.recordRefusal(messageId("long3"), "no_endpoint");
+      const other = reasons();
+      expect(other[0]).toContain("(socket: no_endpoint)");
+      expect(other[0]).not.toContain("endpoint is lost");
+    });
+
     it("a cleared record of a caller's id with a part's shape reopens that row, not its namesake", () => {
       const store = new MessageStore(db);
       accept("q.part1of1");

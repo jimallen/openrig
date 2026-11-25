@@ -35,7 +35,7 @@ describe("blocked-seat notices (the domain)", () => {
   let failing: boolean;
   const notices = () => new BlockedSeatNotices({
     store: { openBySeat: () => seats, sendersWaiting: (seat) => senders[seat] ?? [] },
-    teller: { tell: async (note) => { if (failing) throw new Error("queue down"); told.push(note); } },
+    teller: { tell: (note) => { if (failing) return Promise.reject(new Error("queue down")); told.push(note); return Promise.resolve(); } },
     human: HUMAN, afterMs: AFTER, clock: () => now, log: () => undefined,
   });
   beforeEach(() => {
@@ -152,6 +152,17 @@ describe("blocked-seat notices (the store and the queue)", () => {
       expect(row.body).toContain("rig seat queued cos@ok");
     }
     expect(rows[1]!.summary).toContain("cos@ok");
+  });
+
+  it("a notice whose refusal means the registered Claude process is gone says the endpoint is lost; another refusal does not (workspaces-7w59 d)", async () => {
+    const teller = new QueueBlockedSeatTeller(queue());
+    await teller.tell(note({ headId: "m-lost", socketRefusal: "seat_lacks_accept_setting" }));
+    await teller.tell(note({ headId: "m-other", socketRefusal: "no_endpoint" }));
+    const [lost, other] = items();
+    expect(lost!.body).toContain("long_no_socket (socket: seat_lacks_accept_setting); its endpoint is lost");
+    expect(lost!.body).toContain("comes back when OpenRig launches the seat again");
+    expect(other!.body).toContain("long_no_socket (socket: no_endpoint)");
+    expect(other!.body).not.toContain("endpoint is lost");
   });
 
   it("a sender no queue can reach, or on a rig this host does not know, gets nothing and is no error", async () => {
