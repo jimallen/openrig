@@ -4,7 +4,6 @@
 // and lived in the process that has since ended. The daemon holds both again from its own start (the token is persisted across restarts, the shim directory is
 // on disk), so the same composition NodeLauncher does at launch is rebuilt here, and the identity the labels kept wins over it.
 import { withWorktreeShimPath } from "./git-worktree-shim.js";
-import path from "node:path";
 import type { HostEnvironment } from "./host-environment.js";
 
 export interface SeatRestartEnvSources {

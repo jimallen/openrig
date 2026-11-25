@@ -22,7 +22,6 @@ import type { SeatWriter } from "./seat/seat-writer.js";
 import { ensureCodexSeatHome } from "./codex-seat-home.js";
 import type { CodexConfigWritePolicy } from "./codex-config-write-policy.js";
 import { ensureGitWorktreeShim, withWorktreeShimPath, type ShimFiles } from "./git-worktree-shim.js";
-import * as path from "node:path";
 import type { OccupantKind } from "./session-registry.js";
 import { getSeatCwdFault, seatCwdUnusableMessage } from "./cwd-resolution.js";
 import { recreateProjectRigWorkspace } from "./project-rig.js";
