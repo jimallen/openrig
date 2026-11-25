@@ -8,8 +8,8 @@ import type Database from "better-sqlite3";
 import { monotonicFactory } from "ulid";
 import { randomUUID } from "node:crypto";
 import type { NodeId } from "../domain/node-id.js";
-import type { SessionName } from "../domain/session-name.js";
-import type { MintTenureOptions, OwnerLookup, SessionOwner, SessionRecords } from "../domain/session-records.js";
+import { MAX_CLAIMED_SESSION_NAME_LENGTH, validateClaimedSessionName, validateSessionName, type SessionName } from "../domain/session-name.js";
+import type { MintTenureOptions, OwnerLookup, RegisterClaimedOptions, RegisterSessionOptions, SessionOwner, SessionRecords } from "../domain/session-records.js";
 import type { LatestLiveSession, LatestNodeSession, OccupantKind, OccupantTenure, SessionRegistry, StatusTransitionResult } from "../domain/session-registry.js";
 import type { RigId } from "../domain/rig-id.js";
 import { INACTIVE_SESSION_STATUSES, LIVE_SESSION_STATUSES, canTransition, isSessionStatus, sqlStatusList, type SessionStatus } from "../domain/session-status.js";
@@ -256,6 +256,93 @@ export class SqliteSessionRecords implements SessionRecords {
     console.warn(`session-registry: refused a startup status write for ${sessionId}: ${reason}${frame ? ` (caller ${frame})` : ""}`);
     return { ok: false, reason };
   }
+
+  /** U12c-6a: SessionRegistry.registerSession's SQL, moved here verbatim (option (a): the registry keeps its copy until U12c-6b, and session-records-register.test.ts
+   *  runs both on one fixture). The occupant tenure is minted best-effort in this call; the watchdog observation stays with the registry (a policy, not a record). */
+  registerSession(seat: NodeId, sessionName: SessionName, opts: RegisterSessionOptions = {}): Session {
+    const { kind = "initial", reservedGeneration, freshStart = false, continuesConversation = false } = opts;
+    if (!validateSessionName(sessionName)) {
+      throw new Error(
+        `Invalid session name "${sessionName}": must match legacy r{NN}-{suffix} or canonical {pod}-{member}@{rig} format with allowed characters (a-z, A-Z, 0-9, -, _, ., @)`
+      );
+    }
+    const id = ulid();
+    if (this.bothTablesHave("restore_policy")) {
+      this.db
+        .prepare("INSERT INTO sessions (id, node_id, session_name, restore_policy) VALUES (?, ?, ?, COALESCE((SELECT restore_policy FROM nodes WHERE id = ?), 'resume_if_possible'))")
+        .run(id, seat, sessionName, seat);
+    } else {
+      this.db.prepare("INSERT INTO sessions (id, node_id, session_name) VALUES (?, ?, ?)").run(id, seat, sessionName);
+    }
+    if ((kind === "fresh" || freshStart) && this.sessionsHaveColumn("fresh_start")) {
+      this.db.prepare("UPDATE sessions SET fresh_start = 1 WHERE id = ?").run(id);
+    }
+    this.recordLaunchedClaudeHome(id, seat);
+    this.recordLaunchedCodeMode(id, seat);
+    this.mintTenureBestEffort(seat, kind, reservedGeneration, continuesConversation);
+    return rowToSession(this.db.prepare("SELECT * FROM sessions WHERE id = ?").get(id) as SessionRow);
+  }
+
+  /** U12c-6a: SessionRegistry.registerClaimedSession's SQL, moved verbatim (same rule as registerSession). It skips the launch naming rule, sets origin and startup_status 'ready'. */
+  registerClaimedSession(seat: NodeId, sessionName: string, opts: RegisterClaimedOptions = {}): Session {
+    const { kind = "adopt", reservedGeneration, origin = "claimed", launchedClaudeHome, launchedCodeMode } = opts;
+    if (!validateClaimedSessionName(sessionName)) {
+      throw new Error(
+        `Invalid claimed session name "${sessionName.slice(0, 40).replace(/[^\x20-\x7e]/g, "?")}${sessionName.length > 40 ? "..." : ""}": allowed characters are a-z, A-Z, 0-9, -, _, ., @, at most ${MAX_CLAIMED_SESSION_NAME_LENGTH} of them`,
+      );
+    }
+    const id = ulid();
+    if (this.bothTablesHave("restore_policy")) {
+      this.db
+        .prepare("INSERT INTO sessions (id, node_id, session_name, status, origin, startup_status, restore_policy) VALUES (?, ?, ?, 'running', ?, 'ready', COALESCE((SELECT restore_policy FROM nodes WHERE id = ?), 'resume_if_possible'))")
+        .run(id, seat, sessionName, origin, seat);
+    } else {
+      this.db
+        .prepare("INSERT INTO sessions (id, node_id, session_name, status, origin, startup_status) VALUES (?, ?, ?, 'running', ?, 'ready')")
+        .run(id, seat, sessionName, origin);
+    }
+    if (origin === "launched") this.recordLaunchedClaudeHome(id, seat);
+    else if (launchedClaudeHome && this.bothTablesHave("claude_config_dir")) {
+      this.db.prepare("UPDATE sessions SET claude_config_dir = ? WHERE id = ?").run(launchedClaudeHome, id);
+    }
+    if (origin === "launched") this.recordLaunchedCodeMode(id, seat);
+    else if (launchedCodeMode && this.bothTablesHave("code_mode")) {
+      this.db.prepare("UPDATE sessions SET code_mode = 1 WHERE id = ?").run(id);
+    }
+    this.mintTenureBestEffort(seat, kind, reservedGeneration);
+    return rowToSession(this.db.prepare("SELECT * FROM sessions WHERE id = ?").get(id) as SessionRow);
+  }
+
+  private sessionsHaveColumn(column: string): boolean {
+    return (this.db.prepare("PRAGMA table_info(sessions)").all() as Array<{ name: string }>).some((c) => c.name === column);
+  }
+
+  private recordLaunchedClaudeHome(sessionId: string, seat: NodeId): void {
+    if (!this.bothTablesHave("claude_config_dir")) return;
+    this.db.prepare("UPDATE sessions SET claude_config_dir = (SELECT claude_config_dir FROM nodes WHERE id = ?) WHERE id = ?").run(seat, sessionId);
+  }
+
+  private recordLaunchedCodeMode(sessionId: string, seat: NodeId): void {
+    if (!this.bothTablesHave("code_mode")) return;
+    this.db.prepare("UPDATE sessions SET code_mode = (SELECT code_mode FROM nodes WHERE id = ?) WHERE id = ?").run(seat, sessionId);
+  }
+
+  /** A registration must not die because the additive tenure ledger write failed (a database that has not run the tenure migration): the failure is logged once per process and registration proceeds. */
+  private mintTenureBestEffort(seat: NodeId, kind: OccupantKind, reservedGeneration?: string | null, continuesConversation = false): void {
+    try {
+      this.mintTenure(seat, kind, { reservedGeneration, continuesConversation });
+    } catch (e) {
+      if (!SqliteSessionRecords.tenureMintWarned) {
+        SqliteSessionRecords.tenureMintWarned = true;
+        console.warn(
+          `[session-records] occupant-tenure mint FAILED for node_id="${seat}" (kind=${kind}): ${(e as Error).message} — ` +
+            `registration proceeds, but generation-scoped ghost-stage protection is UNAVAILABLE for this node. ` +
+            `Ensure migration 060_occupant_tenures ran. (Further mint failures suppressed this process.)`,
+        );
+      }
+    }
+  }
+  private static tenureMintWarned = false;
 
   bindingOf(seat: NodeId): Binding | null {
     const row = this.db.prepare("SELECT * FROM bindings WHERE node_id = ?").get(seat) as BindingRow | undefined;

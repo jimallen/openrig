@@ -1,5 +1,5 @@
-// workspaces-pocg.9.7.2 U12c-6a, TRANSITIONAL: SessionRegistry's status writes (transition, markIntentionallyStopped, restoreStatus, transitionStartup) and the
-// two session writes it still holds beside them (supersedeLiveSessions, clearBinding) stay (option (a)) until U12c-6b moves every production caller onto the
+// workspaces-pocg.9.7.2 U12c-6a, TRANSITIONAL: SessionRegistry's session writes (transition, markIntentionallyStopped, restoreStatus, transitionStartup, supersedeLiveSessions,
+// clearBinding, registerSession, registerClaimedSession) stay (option (a)) until U12c-6b moves every production caller onto the
 // SessionRecords port and deletes them, with this file. Until then the census only falls: no production file may call one of them on a SessionRegistry more often
 // than listed, and a file that calls it fewer times must lower its line. The registry's own internal calls (markDetached, markSuperseded and markIntentionallyStopped
 // delegating to transition) are listed as session-registry.ts rows.
@@ -12,10 +12,14 @@ import ts from "typescript";
 const DAEMON = fileURLToPath(new URL("..", import.meta.url));
 const SRC = nodePath.join(DAEMON, "src");
 const TSCONFIG = nodePath.join(DAEMON, "tsconfig.json");
-const NAMES = new Set(["transition", "markIntentionallyStopped", "restoreStatus", "transitionStartup", "supersedeLiveSessions", "clearBinding"]);
+const NAMES = new Set(["transition", "markIntentionallyStopped", "restoreStatus", "transitionStartup", "supersedeLiveSessions", "clearBinding", "registerSession", "registerClaimedSession"]);
 
 /** Production callers of the registry's status writes, `file#method: sites`. Only falls. */
 const BASELINE: Readonly<Record<string, number>> = {
+  "daemon/src/adapters/sqlite-seat-writer.ts#registerSession": 1,
+  "daemon/src/domain/node-launcher.ts#registerSession": 1,
+  "daemon/src/domain/session-reconciler.ts#registerClaimedSession": 1,
+  "daemon/src/domain/seat-handover-service.ts#registerClaimedSession": 1,
   "daemon/src/adapters/sqlite-seat-writer.ts#transition": 3,
   "daemon/src/adapters/sqlite-seat-writer.ts#transitionStartup": 1,
   "daemon/src/domain/context-monitor.ts#transitionStartup": 2,
@@ -69,14 +73,14 @@ if (!config) throw new Error("the daemon tsconfig did not parse");
 const program = ts.createProgram({ rootNames: config.fileNames, options: { ...config.options, noEmit: true } });
 const found = calls(program, SRC, NAMES, "SessionRegistry");
 
-describe("the registry's status writes have no new production caller (transitional, until U12c-6)", () => {
+describe("the registry's session writes have no new production caller (transitional, until U12c-6)", () => {
   it("positive control: the census read the source tree, and found the baseline's population", () => {
     expect(found.files, "files scanned").toBeGreaterThan(500);
     expect(Object.keys(found.sites).length, "files#method rows found").toBeGreaterThan(0);
     expect(Object.values(found.sites).reduce((a, b) => a + b, 0), "total sites").toBe(Object.values(BASELINE).reduce((a, b) => a + b, 0));
   });
 
-  it("no production file calls a registry status write more than the baseline allows (a new caller asks the port)", () => {
+  it("no production file calls a registry session write more than the baseline allows (a new caller asks the port)", () => {
     const over = Object.entries(found.sites).filter(([key, n]) => n > (BASELINE[key] ?? 0)).map(([key, n]) => `${key}: ${n} > ${BASELINE[key] ?? 0}`);
     expect(over, "callers above the baseline: move them onto the SessionRecords port").toEqual([]);
   });

@@ -13,6 +13,7 @@
 
 import type { SessionNameMatch } from "./session-name-matches.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 import type { RigId } from "./rig-id.js";
 import type { LogicalId } from "./logical-id.js";
 import type { ResumeIdentityQuery, ResumeIdentityRecordFacts, ResumeLaunchPlan } from "./resume-identity.js";
@@ -56,6 +57,28 @@ export interface ResumeContext {
   rigId: RigId;
   runtime: string | null;
   currentProvenance: string | null;
+}
+
+/** What a registration carries beyond the seat and the name. */
+export interface RegisterSessionOptions {
+  kind?: OccupantKind;
+  /** The generation reserved before the process started (the tenure minted carries it). */
+  reservedGeneration?: string | null;
+  /** The launch is a fresh start by the operator's choice, recorded on the row. */
+  freshStart?: boolean;
+  /** The launch resumes the seat's saved conversation: the generation is new, the conversation is the predecessor's. */
+  continuesConversation?: boolean;
+}
+
+export interface RegisterClaimedOptions {
+  kind?: OccupantKind;
+  reservedGeneration?: string | null;
+  /** Who started the process: `claimed` (the person started it, OpenRig adopted it) or `launched` (a handover successor OpenRig launched). */
+  origin?: "claimed" | "launched";
+  /** The Claude home a re-adopted process was launched with, when the caller knows it. */
+  launchedClaudeHome?: string | null;
+  /** The Code Mode a re-adopted process runs in, when the caller knows it. */
+  launchedCodeMode?: boolean;
 }
 
 export interface SessionRecords {
@@ -153,6 +176,10 @@ export interface SessionRecords {
   applyResumeIdentityWrite(session: string, type: string, token: string, launch: ResumeLaunchPlan | null): boolean;
   /** Can the occupant-tenure ledger be read at all? False when its table is missing or the read fails (a launch then carries no generation). */
   tenureLedgerAvailable(): boolean;
+  /** Register a new session row for the seat: it inherits the seat's restore policy, records the Claude home and Code Mode the seat launches with now, and mints its occupant tenure best-effort (a ledger fault does not fail the registration). Throws on a name that breaks the launch naming rule. */
+  registerSession(seat: NodeId, sessionName: SessionName, opts?: RegisterSessionOptions): Session;
+  /** Register a claimed (adopted) session: the claim naming rule, status `running`, startup `ready`. */
+  registerClaimedSession(seat: NodeId, sessionName: string, opts?: RegisterClaimedOptions): Session;
   /** The ONE forward write of a session row's status: the row's current status is read and the move judged by the SessionStatus table (session-status.ts). A legal move is written; a write onto a row already at the target or terminal is an explicit no-op that touches only last_seen_at; anything else is REFUSED with a warning and the reason returned. */
   transition(session: string, to: SessionStatus, opts?: { stopIntent?: boolean }): StatusTransitionResult;
   /** A supported stop (`rig down`, `rig seat stop`): `transition` onto `exited` with the stop intent. */
@@ -219,6 +246,8 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   resumeIdentityFacts: () => { throw new SessionRecordsUnavailableError("resumeIdentityFacts"); },
   applyResumeIdentityWrite: () => { throw new SessionRecordsUnavailableError("applyResumeIdentityWrite"); },
   tenureLedgerAvailable: () => { throw new SessionRecordsUnavailableError("tenureLedgerAvailable"); },
+  registerSession: () => { throw new SessionRecordsUnavailableError("registerSession"); },
+  registerClaimedSession: () => { throw new SessionRecordsUnavailableError("registerClaimedSession"); },
   transition: () => { throw new SessionRecordsUnavailableError("transition"); },
   markIntentionallyStopped: () => { throw new SessionRecordsUnavailableError("markIntentionallyStopped"); },
   restoreStatus: () => { throw new SessionRecordsUnavailableError("restoreStatus"); },
