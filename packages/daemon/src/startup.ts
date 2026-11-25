@@ -2655,7 +2655,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         store: seatMessages, teller: new QueueBlockedSeatTeller(queueRepoInstance), human: LOCAL_HUMAN_INBOX_ADDRESS,
         log: (line) => console.warn(`[seat-messaging] ${line}`),
       });
-      setInterval(() => { void blockedSeatNotices.pass(); }, 60_000).unref();
+      setInterval(() => { blockedSeatNotices.pass().catch((err: unknown) => console.warn(`[seat-messaging] blocked-seat notices: ${err instanceof Error ? err.message : String(err)}`)); }, 60_000).unref();
     }
     // After the hand-off is wired, so a gated seat's prompt is re-accepted on the pump's path and never takes the ungated loop.
     void postRestart.rederiveFromLog().catch((err) => console.warn(`[post-restart] ${err instanceof Error ? err.message : String(err)}`));

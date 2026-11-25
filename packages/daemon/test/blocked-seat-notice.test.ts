@@ -198,6 +198,6 @@ describe("blocked-seat notices (the wiring)", () => {
   const src = readFileSync(fileURLToPath(new URL("../src/startup.ts", import.meta.url)), "utf-8");
   it("startup builds them over the real store, the queue teller and the local human inbox, and runs a pass on a timer", () => {
     expect(src).toMatch(/new BlockedSeatNotices\(\{\s*store: seatMessages, teller: new QueueBlockedSeatTeller\(queueRepoInstance\), human: LOCAL_HUMAN_INBOX_ADDRESS,/);
-    expect(src).toMatch(/setInterval\(\(\) => \{ void blockedSeatNotices\.pass\(\); \}, 60_000\)/);
+    expect(src).toMatch(/setInterval\(\(\) => \{ blockedSeatNotices\.pass\(\)\.catch\(/);
   });
 });

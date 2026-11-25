@@ -589,18 +589,23 @@ describe("the hops", () => {
           });
           expect(texts.map((text) => bodyOf(text)).join("")).toBe(BIG);
         });
-        it("a body of ten or more parts: every part is still within the paste limit, its longer numbers included", async () => {
+        it("a labelled body of ten or more parts: every part is still within the paste limit, its longer numbers included", async () => {
+          // With the previous occupant's label every byte of the reserve is used, so a reserve sized for two parts would overflow here.
           eligible = false;
           const HUGE = "x".repeat(12_000);
+          const labelled = `${PREVIOUS_OCCUPANT_LABEL} ${HUGE}`;
           const h = hop({ inlineAfterMs: 0 });
-          await h.attempt({ ...message, body: HUGE });
+          await h.attempt({ ...message, body: labelled });
           const total = store.partsOf(ID)!;
           expect(total).toBeGreaterThanOrEqual(10);  // control: the part numbers reach two digits
-          for (let part = 2; part <= total; part += 1) await expect(h.attempt({ ...message, body: HUGE, part })).resolves.toEqual({ kind: "sent" });
+          for (let part = 2; part <= total; part += 1) await expect(h.attempt({ ...message, body: labelled, part })).resolves.toEqual({ kind: "sent" });
           const texts = pasted();
           expect(texts).toHaveLength(total);
-          for (const text of texts) expect(Buffer.byteLength(text)).toBeLessThanOrEqual(PASTE_LIMIT);
-          expect(texts.map((text) => bodyOf(text)).join("")).toBe(HUGE);
+          for (const text of texts) {
+            expect(text.startsWith(`${PREVIOUS_OCCUPANT_LABEL}\n`)).toBe(true);
+            expect(Buffer.byteLength(text)).toBeLessThanOrEqual(PASTE_LIMIT);
+          }
+          expect(texts.map((text) => bodyOf(text, 2)).join("")).toBe(HUGE);
         });
         it("once cut, a socket that comes back carries the next part, never the whole text, and so does a fresh hop (seam 1)", async () => {
           eligible = false;
