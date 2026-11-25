@@ -288,8 +288,9 @@ describe("live visual regressions", () => {
 
   describe("the attention count names its scope wherever the view shows fewer seats than the rig (verify-screen F1)", () => {
     // demo rig openrig-build: pod dev50 (driver, guard, qa) has no attention seat; pod orch (lead) is the daemon's one (attentionCount 1).
-    const lineOf = (drills: Array<Parameters<ReturnType<typeof createViewState>["dispatch"]>[0]>, filter: string, find: RegExp): string => {
+    const lineOf = (drills: Array<Parameters<ReturnType<typeof createViewState>["dispatch"]>[0]>, filter: string, find: RegExp, unread = false): string => {
       const snap = demoSnapshot();
+      if (unread) Reflect.deleteProperty(snap.hosts[0]!.rigs[0]!, "attentionCount"); // the daemon served no count for the rig
       const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
       for (const action of drills) view.dispatch(action);
       if (filter) view.dispatch({ type: "filter", text: filter });
@@ -317,6 +318,19 @@ describe("live visual regressions", () => {
       const line = lineOf([hostDrill, rigDrill], "dev50", rigLine);
       expect(line).toMatch(/^3 seats/);
       expect(line).toContain("rig: 1 needs attention");
+    });
+
+    it("an unread count stays unread, with no scope label, on a pod drill and under a filter (host and rig)", () => {
+      const pod = lineOf([hostDrill, rigDrill, podDrill], "", rigLine, true);
+      expect(pod).toMatch(/^3 seats/);
+      expect(pod).toContain("attention unread");
+      expect(pod).not.toContain("rig: ");
+      const rigFiltered = lineOf([hostDrill, rigDrill], "dev50", rigLine, true);
+      expect(rigFiltered).toContain("attention unread");
+      expect(rigFiltered).not.toContain("rig: ");
+      const hostFiltered = lineOf([hostDrill], "dev50", /^\d+ rigs? · /, true);
+      expect(hostFiltered).toContain("attention unread");
+      expect(hostFiltered).not.toContain("all rigs: ");
     });
 
     it("the host line under a filter says the count is for all rigs; unfiltered it does not", () => {

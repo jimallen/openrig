@@ -186,7 +186,6 @@ function contextCompact(value: number | null, narrow: boolean): string {
   return `${value}%${"▪".repeat(filled)}${"▫".repeat(3 - filled)}`;
 }
 
-/** workspaces-rxk: " · N terminal seat(s)" for rigs that have terminal (non-agent) seats, so no seat count leaves them out in silence. */
 /** workspaces-egy6.6: the daemon's attention count for these rigs (the sum of the ps read's attentionCount), or null when any rig's was not served. */
 function daemonAttention(rigs: readonly RigNode[]): number | null {
   let total = 0;
@@ -198,6 +197,7 @@ function daemonAttention(rigs: readonly RigNode[]): number | null {
   return total;
 }
 
+/** workspaces-rxk: " · N terminal seat(s)" for rigs that have terminal (non-agent) seats, so no seat count leaves them out in silence. */
 function terminalCount(rigs: readonly RigNode[]): string {
   const n = rigs.reduce((count, rig) => count + (rig.terminals?.length ?? 0), 0);
   return n ? ` · ${n} terminal ${n === 1 ? "seat" : "seats"}` : "";
