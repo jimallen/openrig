@@ -19,10 +19,17 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import { readWorkflowGuidance } from "../src/domain/workflow-guidance.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+
+// workspaces-egy6.13 (review N1): the runtime's own guidance read is observed through a pass-through spy on the reader.
+vi.mock("../src/domain/workflow-guidance.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../src/domain/workflow-guidance.js")>();
+  return { ...original, readWorkflowGuidance: vi.fn(original.readWorkflowGuidance) };
+});
 
 const SPEC = `workflow:
   id: cross-loop-three-step
@@ -101,5 +108,30 @@ describe("workflow step advance honours the injected transaction hold", () => {
     await advanceOnce();
     vi.unstubAllEnvs();
     expect(wait.mock.calls.some((c) => c[3] === 37)).toBe(false);
+  });
+
+  async function runtimeWith(ambient?: { openrigHome?: string }): Promise<{ runtime: WorkflowRuntime; instanceId: string }> {
+    const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo.attachOutbox(new OutboxHandler(db));
+    const runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, ...(ambient ? { ambient } : {}) });
+    const inst = await runtime.instantiate({ specPath, rootObjective: "guidance", createdBySession: "orchestrator@rig-orch" });
+    return { runtime, instanceId: inst.instance.instanceId };
+  }
+
+  it("the runtime's guidance read hands the reader the OpenRig home it was given, so a $OPENRIG_HOME/ address resolves under it", async () => {
+    const { runtime, instanceId } = await runtimeWith({ openrigHome: "/handed/openrig-home" });
+    vi.mocked(readWorkflowGuidance).mockClear();
+    runtime.guidance(instanceId);
+    expect(vi.mocked(readWorkflowGuidance)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(readWorkflowGuidance).mock.calls[0]?.[0]).toMatchObject({ openrigHome: "/handed/openrig-home" });
+  });
+
+  it("with no home handed in, the reader gets none (the process environment is not consulted)", async () => {
+    vi.stubEnv("OPENRIG_HOME", "/env/openrig-home");
+    const { runtime, instanceId } = await runtimeWith();
+    vi.mocked(readWorkflowGuidance).mockClear();
+    runtime.guidance(instanceId);
+    vi.unstubAllEnvs();
+    expect(vi.mocked(readWorkflowGuidance).mock.calls[0]?.[0].openrigHome).toBeUndefined();
   });
 });
