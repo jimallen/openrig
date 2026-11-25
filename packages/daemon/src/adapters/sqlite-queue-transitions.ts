@@ -9,6 +9,7 @@ import {
   projectRecentTransitions,
   storedTransitionInstant,
   type OwnerNotificationLevel,
+  type FirstQueueTransition,
   type LastQueueTransition,
   type QueueTransition,
   type QueueTransitionInput,
@@ -16,6 +17,7 @@ import {
   type RecentQueueTransition,
   type RecentQueueTransitionFact,
   type RecentQueueTransitionScope,
+  type TouchedQitem,
 } from "../domain/queue-transition-log.js";
 
 interface QueueTransitionRow {
@@ -235,6 +237,18 @@ export class SqliteQueueTransitions implements QueueTransitions {
     ).get(qitemId) as { ts: string; state: string; transition_note: string | null; actor_session: string } | undefined;
     if (!row) return null;
     return { ts: storedTransitionInstant(row.ts), tsText: row.ts, state: row.state, transitionNote: row.transition_note, actorSession: row.actor_session };
+  }
+
+  touchedQitemsInWindow(startedAt: Instant, endedAt: Instant, limit: number): TouchedQitem[] {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 10001) throw new Error("Invalid transition window limit");
+    const rows = this.db.prepare("SELECT qitem_id AS id, COUNT(*) AS n FROM queue_transitions WHERE ts >= ? AND ts <= ? GROUP BY qitem_id ORDER BY qitem_id LIMIT ?")
+      .all(startedAt, endedAt, limit) as Array<{ id: QitemId; n: number }>;
+    return rows.map((row) => ({ qitemId: row.id, count: row.n }));
+  }
+
+  firstTransitionOf(qitemId: QitemId): FirstQueueTransition | null {
+    const row = this.db.prepare("SELECT ts FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id LIMIT 1").get(qitemId) as { ts: string } | undefined;
+    return row ? { ts: storedTransitionInstant(row.ts), tsText: row.ts } : null;
   }
 
   latestOwnerNotificationForQitem(qitemId: QitemId): QueueTransition | null {

@@ -43,7 +43,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
     this.lastCoverage = undefined;
     const now = this.now(); const p = this.policy.read().policy;
     const start = new Date(Date.parse(now) - p.observationWindowSeconds * 1000).toISOString();
-    const touched = this.queue.db.prepare("SELECT qitem_id AS id, COUNT(*) AS n FROM queue_transitions WHERE ts >= ? AND ts <= ? GROUP BY qitem_id ORDER BY qitem_id LIMIT 2001").all(start, now) as Array<{ id: QitemId; n: number }>;
+    const touched = this.queue.transitionLog.touchedQitemsInWindow(instantOf(new Date(start)), instantOf(new Date(now)), 2001);
     if (touched.length > 2000) throw new Error("health_passive_queue_window_truncated");
     type Member = { qitemId: QitemId; handedOffFrom: string | null; tags: string[] };
     const roots = new Map<QitemId, Member>();
@@ -65,15 +65,15 @@ export class PassiveCeremonySource implements HealthObservationSource {
       return cached.get(id)!;
     };
     for (const item of touched) {
-      let row = get(item.id); const seen = new Set<QitemId>();
+      let row = get(item.qitemId); const seen = new Set<QitemId>();
       while (row && !excluded(row.tags)) {
         if (seen.has(row.qitemId) || seen.size >= 1000) throw new Error("health_passive_lineage_cycle_or_limit");
         seen.add(row.qitemId);
         if (!row.handedOffFrom) {
           roots.set(row.qitemId, row);
           if (!members.has(row.qitemId)) members.set(row.qitemId, new Set());
-          members.get(row.qitemId)!.add(item.id);
-          activity.set(row.qitemId, (activity.get(row.qitemId) ?? 0) + item.n);
+          members.get(row.qitemId)!.add(item.qitemId);
+          activity.set(row.qitemId, (activity.get(row.qitemId) ?? 0) + item.count);
           break;
         }
         row = get(mintQitemId(row.handedOffFrom));
@@ -132,7 +132,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
         const sliceId = one(slices);
         scope = sliceId ? { type: "slice", projectId, missionId, sliceId } : { type: "mission", projectId, missionId };
       }
-      const first = this.queue.db.prepare("SELECT ts FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id LIMIT 1").get(lineageId) as { ts: string } | undefined;
+      const first = this.queue.transitionLog.firstTransitionOf(lineageId);
       if (!first) throw new Error("health_passive_episode_start_unavailable");
       const boundaries = this.closedBoundaries(lineageId);
       const cuts = boundaries.map((b) => b.transitionId);
@@ -148,7 +148,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
         if (segment.length < p.thresholds.ceremonyTransitions) continue;
         const segmentFirst = segment[0]!;
         const resumed = cuts.some((cut) => cut < segmentFirst.transitionId);
-        const episodeStartedAt = resumed ? segmentFirst.tsText : first.ts;
+        const episodeStartedAt = resumed ? segmentFirst.tsText : first.tsText;
         const episodeKey = resumed ? `${lineageId}:${segmentFirst.transitionId}` : lineageId;
         const measuredEnd = boundaries.find((b) => b.transitionId === segment.at(-1)!.transitionId)?.endedAt ?? now;
         const scopeKey = healthHash({ scope, workspace });

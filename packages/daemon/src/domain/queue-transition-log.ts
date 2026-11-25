@@ -58,6 +58,18 @@ export interface LastQueueTransition {
   actorSession: string;
 }
 
+/** One qitem and how many live-log transitions it has in a window (the passive-ceremony health source's discovery read). */
+export interface TouchedQitem {
+  qitemId: QitemId;
+  count: number;
+}
+
+/** The first transition a qitem's live log holds. `ts` is null when the stored text is not a time the strict reader accepts; `tsText` is always the stored text. */
+export interface FirstQueueTransition {
+  ts: Instant | null;
+  tsText: string;
+}
+
 export type RecentQueueTransitionTargetKind = "qitem" | "slice" | "mission";
 export type RecentQueueTransitionScope = { kind: "instance" } | { kind: "rig"; rig: string };
 
@@ -207,6 +219,13 @@ export interface QueueTransitions {
   listRecent(scope: RecentQueueTransitionScope, requestedLimit?: number): RecentQueueTransition[];
   /** The newest transition of a qitem in the live log (the archive is not read: an archived qitem is terminal), or null when it has none or the log does not exist. */
   lastTransitionOf(qitemId: QitemId): LastQueueTransition | null;
+  /**
+   * Qitems with at least one live-log transition in [startedAt, endedAt], with their counts, ordered by qitem id, at most `limit` rows
+   * (a caller that must refuse a truncated window asks for one row more than it allows). The archive is not read.
+   */
+  touchedQitemsInWindow(startedAt: Instant, endedAt: Instant, limit: number): TouchedQitem[];
+  /** The oldest live-log transition of a qitem (lowest transition id), or null when it has none. */
+  firstTransitionOf(qitemId: QitemId): FirstQueueTransition | null;
   latestOwnerNotificationForQitem(qitemId: QitemId): QueueTransition | null;
   hasOwnerNotificationReceipt(qitemId: QitemId, notificationKey: string): boolean;
   /** The one connection every call runs on is `handle` (the transitional same-connection guard; deleted at U12d). */

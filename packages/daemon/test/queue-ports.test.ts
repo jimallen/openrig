@@ -1,5 +1,6 @@
 // pocg.9.10 Q1: the Queue aggregate's transition and park-wake ports. The pure projections are driven with plain facts, the
 // SQLite adapters over a real migrated database, and the same-connection guard with a port built over another handle.
+import { readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -8,6 +9,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
+import { SqliteQueueTransitionTelemetry } from "../src/adapters/sqlite-queue-telemetry.js";
 import { SqliteQueueWakes } from "../src/adapters/sqlite-queue-wakes.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { assertQueuePortsShare } from "../src/domain/queue-ports.js";
@@ -281,5 +283,56 @@ describe("a usage-limit timer's expiry is a moment read as UTC, whatever the hos
   it("canonical ISO text gives the same answer; text that is no moment gives no expiry", () => {
     expect(parkedWithTimer("2026-01-01T00:00:00.000Z", 90).getStatus(Q)?.expiresAt).toBe("2026-01-01T00:01:30.000Z");
     expect(parkedWithTimer("not a time", 90).getStatus(Q)?.expiresAt).toBeUndefined();
+  });
+});
+
+describe("Q2c-1: the transition-log readers answer through QueueTransitions, not a raw handle", () => {
+  const A = mintQitemId("qi-a");
+  const B = mintQitemId("qi-b");
+  const at = (text: string) => parseInstant(text);
+  function seeded() {
+    const db = database();
+    const log = new SqliteQueueTransitions(db);
+    const put = (qitem: string, ts: string, state = "pending") =>
+      db.prepare("INSERT INTO queue_transitions (qitem_id, ts, state, actor_session) VALUES (?, ?, ?, 'o@rig-a')").run(qitem, ts, state);
+    return { db, log, put };
+  }
+
+  it("touchedQitemsInWindow counts live transitions per qitem inside the closed window, ordered by qitem id and capped", () => {
+    const { log, put, db } = seeded();
+    put("qi-b", "2026-11-24T10:00:00.000Z"); put("qi-b", "2026-11-24T10:05:00.000Z"); put("qi-a", "2026-11-24T10:02:00.000Z");
+    put("qi-c", "2026-11-24T09:59:59.999Z"); put("qi-c", "2026-11-24T10:05:00.001Z");
+    db.prepare("INSERT INTO queue_transitions_archive (transition_id, qitem_id, ts, state, actor_session, archived_at) VALUES (900, 'qi-z', '2026-11-24T10:01:00.000Z', 'done', 'o@rig-a', '2026-11-24T10:01:00.000Z')").run();
+    expect(log.touchedQitemsInWindow(at("2026-11-24T10:00:00.000Z"), at("2026-11-24T10:05:00.000Z"), 10)).toEqual([{ qitemId: A, count: 1 }, { qitemId: B, count: 2 }]);
+    expect(log.touchedQitemsInWindow(at("2026-11-24T10:00:00.000Z"), at("2026-11-24T10:05:00.000Z"), 1)).toEqual([{ qitemId: A, count: 1 }]);
+    expect(log.touchedQitemsInWindow(at("2030-01-01T00:00:00.000Z"), at("2030-01-02T00:00:00.000Z"), 10)).toEqual([]);
+    expect(() => log.touchedQitemsInWindow(T0, T1, 0)).toThrow("Invalid transition window limit");
+  });
+
+  it("firstTransitionOf is the lowest transition id (not the earliest time), carries the stored text, and is null for none or only-archive qitems", () => {
+    const { log, put, db } = seeded();
+    put("qi-a", "2026-11-24T11:00:00.000Z"); put("qi-a", "2026-11-24T10:00:00.000Z");
+    put("qi-b", "2026-01-01 00:00:00"); put("qi-c", "not a time");
+    db.prepare("INSERT INTO queue_transitions_archive (transition_id, qitem_id, ts, state, actor_session, archived_at) VALUES (901, 'qi-z', '2026-11-24T10:01:00.000Z', 'done', 'o@rig-a', '2026-11-24T10:01:00.000Z')").run();
+    expect(log.firstTransitionOf(A)).toEqual({ ts: at("2026-11-24T11:00:00.000Z"), tsText: "2026-11-24T11:00:00.000Z" });
+    expect(log.firstTransitionOf(B)).toEqual({ ts: at("2026-01-01T00:00:00.000Z"), tsText: "2026-01-01 00:00:00" });
+    expect(log.firstTransitionOf(mintQitemId("qi-c"))).toEqual({ ts: null, tsText: "not a time" });
+    expect(log.firstTransitionOf(mintQitemId("qi-z"))).toBeNull();
+    expect(log.firstTransitionOf(mintQitemId("qi-none"))).toBeNull();
+  });
+
+  it("the telemetry adapter shares only its own connection", () => {
+    const a = database(); const b = database();
+    expect(new SqliteQueueTransitionTelemetry(a).sharesConnectionWith(a)).toBe(true);
+    expect(new SqliteQueueTransitionTelemetry(a).sharesConnectionWith(b)).toBe(false);
+  });
+
+  it("census: neither reader names a queue table in code any more (positive control: the adapters do)", () => {
+    const code = (path: string) => readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8").split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join("\n");
+    const TABLE = /queue_transitions|queue_items|queue_transition_wakes/;
+    expect(TABLE.test(code("domain/finite-telemetry.ts")), "finite-telemetry names a queue table").toBe(false);
+    expect(/queue_transitions/.test(code("domain/health/health-passive-ceremony.ts")), "health-passive-ceremony names queue_transitions").toBe(false);
+    expect(/queue_transitions/.test(code("adapters/sqlite-queue-telemetry.ts"))).toBe(true);
+    expect(/queue_transitions/.test(code("adapters/sqlite-queue-transitions.ts"))).toBe(true);
   });
 });

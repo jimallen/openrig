@@ -126,6 +126,7 @@ import { progressRoutes } from "./routes/progress.js";
 import { scopeAuditRoutes } from "./routes/scope-audit.js";
 import { scopesRoutes } from "./routes/scopes.js";
 import { telemetryRoutes } from "./routes/telemetry.js";
+import { SqliteQueueTransitionTelemetry } from "./adapters/sqlite-queue-telemetry.js";
 import { proofRoutes } from "./routes/proof.js";
 import { scopeApproveRoutes } from "./routes/scope-approve.js";
 import { registerTerminalAuthOnly, registerTerminalWs, type HcTerminalDeps } from "./routes/terminal-ws.js";
@@ -961,6 +962,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   // 51-08 A3 — usage series + top-N burn over usage_samples (one projection, CLI+HTTP).
   app.route("/api/telemetry", telemetryRoutes({ db: () => deps.rigRepo.db, usageSamples: () => new SqliteUsageSamples(deps.rigRepo.db),
     piUsage: () => new SqlitePiUsage(deps.rigRepo.db), pdaUsage: () => new SqlitePdaUsage(deps.rigRepo.db),
+    queueTransitions: () => new SqliteQueueTransitionTelemetry(deps.rigRepo.db),
     source: { hostId: getSelfHostId(), bootEpoch: deps.daemonBootEpoch ?? null } }));
   // OPR.0.4.4.19 FR-9 — scope approve: frontmatter stamp + audit row.
   app.route("/api/scope/approve", scopeApproveRoutes());
