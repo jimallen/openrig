@@ -19,10 +19,6 @@ const NAMES = new Set(["conversationCodeMode", "launchCodeMode", "recordSessionC
 /** Production callers of the db-taking copies, `file#function: sites`. Only falls. */
 const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/domain/claude-code-mode.ts#conversationCodeMode": 1,
-  "daemon/src/domain/restore-orchestrator.ts#conversationCodeMode": 1,
-  "daemon/src/domain/restore-orchestrator.ts#recordSessionCodeMode": 1,
-  "daemon/src/domain/startup-orchestrator.ts#launchCodeMode": 1,
-  "daemon/src/domain/startup-orchestrator.ts#recordSessionCodeMode": 1,
 };
 
 /** `function -> count` of the calls to the three functions in one source text. */

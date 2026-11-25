@@ -71,7 +71,7 @@ describe("Claude current conversation at shutdown", () => {
       killSession: vi.fn(async () => ({ ok: true })),
     } as unknown as TmuxAdapter;
     const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
-      sessionRegistry: registry, tmuxAdapter: tmux, homeDir: root,
+      sessionRecords: new SqliteSessionRecords(registry.db, registry), tmuxAdapter: tmux, homeDir: root,
       claudeConfigDir: configDir, listClaudeProcesses, probeClaudeResume: probe,
       ...(seatHome ? { seatClaudeConfigDir: (s: { sessionId: string }) => (s.sessionId === session.id ? seatHome : null) } : {}),
     });

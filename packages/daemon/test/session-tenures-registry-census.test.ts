@@ -16,11 +16,10 @@ const TSCONFIG = nodePath.join(DAEMON, "tsconfig.json");
 const NAMES = new Set(["currentOccupantTenure", "isOccupantGenerationRegistered", "currentOccupantGenerationForSession", "mintOccupantTenure"]);
 
 /** Production callers of the registry's tenure methods, `file#method: sites`. Only falls. */
-const BASELINE: Readonly<Record<string, number>> = {  "daemon/src/domain/restore-orchestrator.ts#currentOccupantTenure": 1,
+const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/domain/session-registry.ts#currentOccupantTenure": 3,
   "daemon/src/domain/session-registry.ts#isOccupantGenerationRegistered": 2,
   "daemon/src/domain/session-registry.ts#mintOccupantTenure": 1,
-  "daemon/src/domain/startup-orchestrator.ts#currentOccupantTenure": 1,
 };
 
 function receiverIs(checker: ts.TypeChecker, expr: ts.Expression, typeName: string): boolean {

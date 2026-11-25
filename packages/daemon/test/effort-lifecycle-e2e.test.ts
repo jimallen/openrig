@@ -208,7 +208,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
     const restoreOrch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
       db: ctx.db,
       rigRepo: ctx.rigRepo,
-      sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db, ctx.sessionRegistry),
+      sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db, ctx.sessionRegistry),
       eventBus: ctx.eventBus,
       snapshotRepo: ctx.snapshotRepo,
       snapshotCapture: ctx.snapshotCapture,
@@ -345,7 +345,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
     const restoreOrch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
       db: ctx.db,
       rigRepo: ctx.rigRepo,
-      sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db, ctx.sessionRegistry),
+      sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db, ctx.sessionRegistry),
       eventBus: ctx.eventBus,
       snapshotRepo: ctx.snapshotRepo,
       snapshotCapture: ctx.snapshotCapture,
@@ -540,7 +540,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
     const restoreOrch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
       db: ctx.db,
       rigRepo: ctx.rigRepo,
-      sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db, ctx.sessionRegistry),
+      sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db, ctx.sessionRegistry),
       eventBus: ctx.eventBus,
       snapshotRepo: ctx.snapshotRepo,
       snapshotCapture: ctx.snapshotCapture,
@@ -588,7 +588,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
     } as any;
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db, ctx.sessionRegistry), eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
     const restoreOrch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
-      db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db, ctx.sessionRegistry), eventBus: ctx.eventBus,
+      db: ctx.db, rigRepo: ctx.rigRepo, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db, ctx.sessionRegistry), eventBus: ctx.eventBus,
       snapshotRepo: ctx.snapshotRepo, snapshotCapture: ctx.snapshotCapture, checkpointStore: ctx.checkpointStore,
       nodeLauncher, tmuxAdapter: mockTmux,
       claudeResume: { canResume: vi.fn(() => false), resume: vi.fn() },
@@ -624,7 +624,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
     } as any;
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db, ctx.sessionRegistry), eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
     const restoreOrch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
-      db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db, ctx.sessionRegistry), eventBus: ctx.eventBus,
+      db: ctx.db, rigRepo: ctx.rigRepo, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db, ctx.sessionRegistry), eventBus: ctx.eventBus,
       snapshotRepo: ctx.snapshotRepo, snapshotCapture: ctx.snapshotCapture, checkpointStore: ctx.checkpointStore,
       nodeLauncher, tmuxAdapter: mockTmux,
       claudeResume: mockClaudeResume,
@@ -669,7 +669,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
       } as any;
       const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db, ctx.sessionRegistry), eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
       const restoreOrch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
-        db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db, ctx.sessionRegistry), eventBus: ctx.eventBus,
+        db: ctx.db, rigRepo: ctx.rigRepo, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db, ctx.sessionRegistry), eventBus: ctx.eventBus,
         snapshotRepo: ctx.snapshotRepo, snapshotCapture: ctx.snapshotCapture, checkpointStore: ctx.checkpointStore,
         nodeLauncher, tmuxAdapter: mockTmux, claudeResume, codexResume,
       });
@@ -705,7 +705,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
     } as any;
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db, ctx.sessionRegistry), eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
     const restoreOrch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
-      db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db, ctx.sessionRegistry), eventBus: ctx.eventBus,
+      db: ctx.db, rigRepo: ctx.rigRepo, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db, ctx.sessionRegistry), eventBus: ctx.eventBus,
       snapshotRepo: ctx.snapshotRepo, snapshotCapture: ctx.snapshotCapture, checkpointStore: ctx.checkpointStore,
       nodeLauncher, tmuxAdapter: mockTmux,
       claudeResume: { canResume: vi.fn(() => false), resume: vi.fn() },

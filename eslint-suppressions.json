@@ -9139,9 +9139,6 @@
     }
   },
   "packages/daemon/test/helpers/restore-fresh-harness.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/require-await": {
       "count": 22
     }
@@ -10260,7 +10257,7 @@
   },
   "packages/daemon/test/pda-of94-restore-snapshot-token.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 4
+      "count": 3
     },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 1
@@ -11726,7 +11723,7 @@
   },
   "packages/daemon/test/reread-skill-reconcile.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 1
@@ -11829,7 +11826,7 @@
   },
   "packages/daemon/test/restore-check-predicts-skill-conflict.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 1
@@ -11972,7 +11969,7 @@
   },
   "packages/daemon/test/restore-fresh-reread.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 3
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
@@ -12051,7 +12048,7 @@
   },
   "packages/daemon/test/restore-liveness-fresh-interlock.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 1
@@ -12173,7 +12170,7 @@
   },
   "packages/daemon/test/restore-startup-source-kinds.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 1
@@ -12187,7 +12184,7 @@
   },
   "packages/daemon/test/resume-metadata-refresher.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/require-await": {
       "count": 35
@@ -12272,7 +12269,7 @@
   },
   "packages/daemon/test/rig-add-culture-guard.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 15
+      "count": 13
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 7
@@ -13678,9 +13675,6 @@
     }
   },
   "packages/daemon/test/seat-skill-drift.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    },
     "@typescript-eslint/require-await": {
       "count": 42
     }
@@ -14499,7 +14493,7 @@
   },
   "packages/daemon/test/startup-path-as-typed.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 1

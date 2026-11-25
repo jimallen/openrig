@@ -342,7 +342,7 @@ describe("StartupOrchestrator rebuild integration", () => {
 
   function createOrch(): StartupOrchestrator {
     return new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-      db, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus,
+      db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus,
       tmuxAdapter: mockOrchTmux(),
       sleep: async () => {},
     });

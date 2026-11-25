@@ -6,7 +6,7 @@ import { StubRuntimeAdapter } from "../src/adapters/stub-runtime-adapter.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
 import { tmuxAttachCommand } from "../src/adapters/tmux-server.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
-import type { SessionRegistry } from "../src/domain/session-registry.js";
+import type { SessionRecords } from "../src/domain/session-records.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
@@ -157,7 +157,7 @@ describe("typed command lines are safe from keystroke-rewriting widgets (OF-65)"
 
   describe("resume-metadata refresher claude probe", () => {
     const probe = (h: ReturnType<typeof harness>) => (new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
-      sessionRegistry: {} as unknown as SessionRegistry, tmuxAdapter: h.tmux, sleep: async () => {}, homeDir: "/tmp",
+      sessionRecords: {} as unknown as SessionRecords, tmuxAdapter: h.tmux, sleep: async () => {}, homeDir: "/tmp",
     }) as unknown as { defaultProbeClaudeResume(s: string, t: string, c: string): Promise<string> })
       .defaultProbeClaudeResume("seat@rig", "tok-1", "/tmp");
 

@@ -19,15 +19,7 @@ const NAMES = new Set([
 ]);
 
 /** Production callers of the registry's tenure methods, `file#method: sites`. Only falls. */
-const BASELINE: Readonly<Record<string, number>> = {  "daemon/src/domain/restore-orchestrator.ts#claudeResumeRotatedFrom": 2,
-  "daemon/src/domain/restore-orchestrator.ts#recordResumeLaunch": 1,
-  "daemon/src/domain/restore-orchestrator.ts#recordResumeLaunchProcess": 1,
-  "daemon/src/domain/restore-orchestrator.ts#resumeTokenMatches": 1,
-  "daemon/src/domain/restore-orchestrator.ts#updateResumeToken": 1,
-  "daemon/src/domain/resume-metadata-refresher.ts#isForkClaimingHeldToken": 3,
-  "daemon/src/domain/resume-metadata-refresher.ts#markResumeProbeResult": 4,
-  "daemon/src/domain/resume-metadata-refresher.ts#resumeTokenMatches": 1,
-  "daemon/src/domain/resume-metadata-refresher.ts#writeResumeToken": 3,
+const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/domain/session-registry.ts#decideResumeIdentity": 1,
   "daemon/src/domain/session-registry.ts#hasOtherSession": 1,
   "daemon/src/domain/session-registry.ts#isTokenHeldByAnotherRow": 1,
@@ -38,13 +30,6 @@ const BASELINE: Readonly<Record<string, number>> = {  "daemon/src/domain/restore
   "daemon/src/domain/session-registry.ts#resumeTokenHoldersElsewhere": 2,
   "daemon/src/domain/session-registry.ts#updateResumeToken": 2,
   "daemon/src/domain/session-registry.ts#writeResumeToken": 1,
-  "daemon/src/domain/startup-orchestrator.ts#claudeResumeRotatedFrom": 1,
-  "daemon/src/domain/startup-orchestrator.ts#markResumeUnproven": 1,
-  "daemon/src/domain/startup-orchestrator.ts#recordResumeAttempt": 1,
-  "daemon/src/domain/startup-orchestrator.ts#recordResumeLaunch": 1,
-  "daemon/src/domain/startup-orchestrator.ts#recordResumeLaunchProcess": 2,
-  "daemon/src/domain/startup-orchestrator.ts#resumeTokenMatches": 1,
-  "daemon/src/domain/startup-orchestrator.ts#writeResumeToken": 1,
 };
 
 function receiverIs(checker: ts.TypeChecker, expr: ts.Expression, typeName: string): boolean {

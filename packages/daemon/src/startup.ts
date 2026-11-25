@@ -969,7 +969,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     settings: daemonSettings,
     // workspaces-l6g3: a restore that leaves a seat failed, awaiting a decision or parked tells the rig's Chief of Staff and the operator.
     notifyHeldSeats: restoreHeldSeatNotifier({ db, queue: queueRepoInstance, rigNameOf: (rigId) => rigRepo.getRig(rigId)?.rig.name ?? null, log: (line) => console.log(line) }),
-    db, rigRepo, sessionRegistry, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
+    db, rigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
     checkpointStore, nodeLauncher, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, claudeResume, codexResume, piResume, ompResume, pdaResume,
     transcriptStore, serviceOrchestrator,
     seatLeases: nodeRelaunchChecks(seatLeaseStore),
@@ -1127,7 +1127,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { PiRuntimeAdapter } = await import("./adapters/pi-runtime-adapter.js");
   const { OmpRuntimeAdapter } = await import("./adapters/omp-runtime-adapter.js");
 
-  const startupOrchestrator = new StartupOrchestrator({ seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, db, sessionRegistry, sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps });
+  const startupOrchestrator = new StartupOrchestrator({ seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, db, sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps });
   const runtimeSettings = openSettingsStore().resolveConfig();
   // workspaces-o9o.25: the seat plugin-copy prune's view of the disk: what a path is without following a link.
   const lstatKind = (p: string): "file" | "directory" | "symlink" | "other" | null => {
@@ -1563,7 +1563,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // #421 — the pane's current Claude process start time; a sidecar sampled earlier is not this
   // process's, so capture and null-fill skip it.
   const claudeProcessStartedAt = (sessionName: string) => observeClaudePaneStartedAt({ target: sessionName, tmux: tmuxAdapter, listProcesses: nativeListProcesses });
-  const resumeMetadataRefresher = new ResumeMetadataRefresher({ listProcesses: lenientListProcesses, listClaudeProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, host: hostEnvironment, sessionRegistry, tmuxAdapter, contextUsageStore, claudeProcessStartedAt, codexHome: configuredCodexHome,
+  const resumeMetadataRefresher = new ResumeMetadataRefresher({ listProcesses: lenientListProcesses, listClaudeProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, host: hostEnvironment, sessionRecords, tmuxAdapter, contextUsageStore, claudeProcessStartedAt, codexHome: configuredCodexHome,
     seatClaudeConfigDir: (session) => seatClaudeHomes.launchedHomeOfSession(session.sessionId),
     // workspaces-o9o.123: a code_mode seat's probe resume sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1.
     sessionCodeMode: (session) => sessionRecords.sessionCodeModeOf(session.sessionId) });

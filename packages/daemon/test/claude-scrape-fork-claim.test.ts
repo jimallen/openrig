@@ -16,6 +16,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const PARENT = "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e001";
 const OWN = "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e002";
@@ -53,7 +54,7 @@ function handedOver(forked: boolean, observed: string, site: "session-file" | "s
     { pid: 901, ppid: 900, pgid: 901, tpgid: 901, executableName: "claude", command: `claude --name ${SEAT}`, startedAt: STARTED },
   ];
   const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
-    sessionRegistry: registry,
+    sessionRecords: new SqliteSessionRecords(registry.db, registry),
     tmuxAdapter: tmuxStub({ getPanePid: vi.fn(() => Promise.resolve(900)) }),
     homeDir: root,
     claudeConfigDir: configDir,

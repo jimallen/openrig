@@ -22,9 +22,7 @@ const NAMES = new Set([
 ]);
 
 /** Production callers of the registry's session read methods, `file#method: sites`. Only falls. */
-const BASELINE: Readonly<Record<string, number>> = {  "daemon/src/domain/restore-orchestrator.ts#getSessionsForRig": 8,
-  "daemon/src/domain/restore-orchestrator.ts#latestSessionWasIntentionallyStopped": 1,
-  "daemon/src/domain/restore-orchestrator.ts#runtimeOfSessionName": 1,
+const BASELINE: Readonly<Record<string, number>> = {
 };
 
 function receiverIs(checker: ts.TypeChecker, expr: ts.Expression, typeName: string): boolean {
@@ -62,7 +60,6 @@ const found = calls(program, SRC, NAMES, "SessionRegistry");
 describe("the registry's session read methods have no new production caller (transitional, until U12c-6)", () => {
   it("positive control: the census read the source tree, and found the baseline's population", () => {
     expect(found.files, "files scanned").toBeGreaterThan(500);
-    expect(Object.keys(found.sites).length, "files#method rows found").toBeGreaterThan(0);
     expect(Object.values(found.sites).reduce((a, b) => a + b, 0), "total sites").toBe(Object.values(BASELINE).reduce((a, b) => a + b, 0));
   });
 

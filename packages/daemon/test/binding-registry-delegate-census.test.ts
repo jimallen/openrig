@@ -19,9 +19,7 @@ const NAMES = new Set(["getBindingForNode", "updateBinding"]);
 
 /** Production callers of the registry's binding methods, `file#method: sites`. Only falls. */
 const BASELINE: Readonly<Record<string, number>> = {
-  "daemon/src/domain/restore-orchestrator.ts#getBindingForNode": 2,
   "daemon/src/seed.ts#updateBinding": 1,
-  "daemon/src/domain/restore-orchestrator.ts#updateBinding": 1,
 };
 
 /** `method -> count` of the calls to the registry's binding methods in one source text. */
@@ -63,7 +61,7 @@ describe("the registry's binding methods have no new production caller (transiti
   it("positive control: the census read the source tree, and found the baseline's population", () => {
     expect(found.files, "files scanned").toBeGreaterThan(1000);
     expect(Object.keys(found.sites).length, "files#method rows found").toBeGreaterThan(0);
-    expect(Object.values(BASELINE).reduce((a, b) => a + b, 0)).toBe(4);
+    expect(Object.values(BASELINE).reduce((a, b) => a + b, 0)).toBe(1);
   });
 
   it("no production file calls getBindingForNode or updateBinding more than the baseline allows (a new caller asks the port)", () => {

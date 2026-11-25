@@ -1,4 +1,3 @@
-import { conversationCodeMode, recordSessionCodeMode } from "./claude-code-mode.js";
 import { decideSeatLaunchOutcome, decideSeatPreLaunchGate, liveSeatGateInputs, noFreshStartRemedy, readContinuityRow, snapshotSeatResumes } from "./restore-seat-gates.js";
 import { RUNTIMES_WITHOUT_FRESH_START } from "./runtime-adapter.js";
 import { classifyRunningSessions, type RunningSessionClassification } from "./restore-running-sessions.js";
@@ -13,7 +12,7 @@ import { NativePermissionStore } from "./native-permission-store.js";
 import type { RigRepository } from "./rig-repository.js";
 import { resolvePermissionPolicyAttachment } from "./permission-policy/policy-ref.js";
 import type { SessionRecords } from "./session-records.js";
-import { claudeResumeRotation, type SessionRegistry } from "./session-registry.js";
+import { claudeResumeRotation } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
 import { UnreadableSnapshotError, type SnapshotRepository } from "./snapshot-repository.js";
 import type { SnapshotCapture } from "./snapshot-capture.js";
@@ -199,7 +198,6 @@ interface RestoreOrchestratorDeps {
   workspaceRepository?: WorkspaceRepository;
   db: Database.Database;
   rigRepo: RigRepository;
-  sessionRegistry: SessionRegistry;
   sessionRecords: SessionRecords;
   /** Where the pane identity check records what it observed (workspaces-pocg.10.5.6); the rebind-and-verify callers pass it on, and the identity writes of this class move onto it (workspaces-pocg.10.5.5). */
   seatWriter: SeatWriter;
@@ -249,7 +247,6 @@ export class RestoreOrchestrator {
   readonly db: Database.Database;
   private activeRestores = new Set<string>();
   private rigRepo: RigRepository;
-  private sessionRegistry: SessionRegistry;
   private sessionRecords: SessionRecords;
   private readonly seatWriter: SeatWriter;
   private eventBus: EventBus;
@@ -283,8 +280,8 @@ export class RestoreOrchestrator {
     if (deps.db !== deps.rigRepo.db) {
       throw new Error("RestoreOrchestrator: rigRepo must share the same db handle");
     }
-    if (deps.db !== deps.sessionRegistry.db) {
-      throw new Error("RestoreOrchestrator: sessionRegistry must share the same db handle");
+    if (!deps.sessionRecords.sharesConnectionWith(deps.db)) {
+      throw new Error("RestoreOrchestrator: sessionRecords must share the same db handle");
     }
     if (deps.db !== deps.eventBus.db) {
       throw new Error("RestoreOrchestrator: eventBus must share the same db handle");
@@ -304,7 +301,6 @@ export class RestoreOrchestrator {
 
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
-    this.sessionRegistry = deps.sessionRegistry;
     this.sessionRecords = deps.sessionRecords;
     this.seatWriter = deps.seatWriter;
     this.eventBus = deps.eventBus;
@@ -492,7 +488,7 @@ export class RestoreOrchestrator {
       // 2b. NOW mark stale sessions as detached (safe: we've captured the
       // pre-restore snapshot and confirmed no live/unknown sessions remain)
       for (const sessionId of classification.stale) {
-        this.sessionRegistry.markDetached(sessionId);
+        this.sessionRecords.markDetached(sessionId);
       }
       await this.endEmptySeatShells(rigId, classification.stale, emptyShellNames, captureWarnings);
 
@@ -692,7 +688,7 @@ export class RestoreOrchestrator {
     for (const node of targetNodes) {
       const liveTarget = liveNodeOf(node);
       const liveId = liveTarget?.id ?? null;
-      const sessions = liveId === null ? [] : this.sessionRegistry.getSessionsForRig(rigId)
+      const sessions = liveId === null ? [] : this.sessionRecords.sessionsOfRig(rigId)
         .filter((s) => s.nodeId === liveId && s.status === "running");
 
       let isLive = false;
@@ -708,7 +704,7 @@ export class RestoreOrchestrator {
             // A preserved shell is not a running agent. Reuse the process-lineage
             // check's positive idle-shell evidence; opaque wrappers stay untouched.
             isLive = true;
-            const binding = this.sessionRegistry.getBindingForNode(liveId!);
+            const binding = this.sessionRecords.bindingOf(liveId!);
             const pane = binding?.tmuxSession === session.sessionName ? registeredPaneOf(binding) : null;
             const runtime = liveTarget?.runtime ?? node.runtime;
             // Launch needs consistent positive evidence: both samples idle with the same fingerprint, and the
@@ -794,7 +790,7 @@ export class RestoreOrchestrator {
     const held: Array<{ nodeId: NodeId; logicalId: LogicalId; reason: string }> = [];
     const holdReasonText = opts?.holdReason ?? "excluded_from_subset";
     for (const node of nonTargetNodes) {
-      const sessions = this.sessionRegistry.getSessionsForRig(rigId)
+      const sessions = this.sessionRecords.sessionsOfRig(rigId)
         .filter((s) => s.nodeId === node.id && s.status === "running");
 
       let running = false;
@@ -814,7 +810,7 @@ export class RestoreOrchestrator {
       // Clear stale DB-running rows for non-targets proven tmux-dead so
       // inventory projects heldReason honestly (not masked by stale running status).
       for (const session of sessions) {
-        this.sessionRegistry.markDetached(session.id);
+        this.sessionRecords.markDetached(session.id);
       }
 
       this.eventBus.emit({
@@ -845,8 +841,8 @@ export class RestoreOrchestrator {
   }
 
   private captureNodeState(nodeId: NodeId, rigId: RigId): { binding: import("./types.js").Binding | null; sessions: { id: string; status: string }[] } {
-    const binding = this.sessionRegistry.getBindingForNode(nodeId);
-    const sessions = this.sessionRegistry.getSessionsForRig(rigId)
+    const binding = this.sessionRecords.bindingOf(nodeId);
+    const sessions = this.sessionRecords.sessionsOfRig(rigId)
       .filter((s) => s.nodeId === nodeId && !isClosedSessionStatus(s.status))
       .map((s) => ({ id: s.id, status: s.status }));
     return { binding, sessions };
@@ -859,12 +855,12 @@ export class RestoreOrchestrator {
    */
   private classifyRunningSessions(rigId: RigId, emptyShellNames: Set<string>): Promise<RunningSessionClassification> {
     // The probe is shared with restore-check's advice (classifySessionLiveness) so the two cannot drift.
-    return classifyRunningSessions(this.sessionRegistry.getSessionsForRig(rigId), (sessionName) => classifySessionLiveness(this.tmuxAdapter, this.host, sessionName, undefined, this.seatLivenessContext(emptyShellNames)));
+    return classifyRunningSessions(this.sessionRecords.sessionsOfRig(rigId), (sessionName) => classifySessionLiveness(this.tmuxAdapter, this.host, sessionName, undefined, this.seatLivenessContext(emptyShellNames)));
   }
 
   /** OF-259: what makes a present terminal "the seat running" here is the agent under it, so an empty agent shell reads dead. */
   private seatLivenessContext(emptyShellNames?: Set<string>): { runtimeOfSession: (sessionName: string) => string | null; listProcesses?: NativeProcessLister; onEmptyShell?: (sessionName: string) => void } {
-    return { runtimeOfSession: (sessionName: string) => this.sessionRegistry.runtimeOfSessionName(sessionName), ...(this.listProcesses ? { listProcesses: this.listProcesses } : {}), ...(emptyShellNames ? { onEmptyShell: (name: string) => { emptyShellNames.add(name); } } : {}) };
+    return { runtimeOfSession: (sessionName: string) => this.sessionRecords.runtimeOfSessionName(sessionName), ...(this.listProcesses ? { listProcesses: this.listProcesses } : {}), ...(emptyShellNames ? { onEmptyShell: (name: string) => { emptyShellNames.add(name); } } : {}) };
   }
 
   /** OF-259: a stale row whose terminal the classification read as an empty shell is the shell the host restored under the seat's
@@ -873,7 +869,7 @@ export class RestoreOrchestrator {
    *  by hand today. A stale row the host said was gone is not asked about again. */
   private async endEmptySeatShells(rigId: RigId, staleSessionIds: string[], emptyShellNames: ReadonlySet<string>, warnings: string[]): Promise<void> {
     const context = this.seatLivenessContext();
-    const sessions = this.sessionRegistry.getSessionsForRig(rigId);
+    const sessions = this.sessionRecords.sessionsOfRig(rigId);
     for (const sessionId of staleSessionIds) {
       const session = sessions.find((s) => s.id === sessionId);
       if (!session || !emptyShellNames.has(session.sessionName)) continue;
@@ -888,11 +884,11 @@ export class RestoreOrchestrator {
   }
 
   private clearStaleState(nodeId: NodeId, rigId: RigId): void {
-    this.sessionRegistry.clearBinding(nodeId);
-    const sessions = this.sessionRegistry.getSessionsForRig(rigId);
+    this.sessionRecords.clearBinding(nodeId);
+    const sessions = this.sessionRecords.sessionsOfRig(rigId);
     for (const sess of sessions) {
       if (sess.nodeId === nodeId && !isClosedSessionStatus(sess.status)) {
-        this.sessionRegistry.markSuperseded(sess.id);
+        this.sessionRecords.markSuperseded(sess.id);
       }
     }
   }
@@ -906,9 +902,9 @@ export class RestoreOrchestrator {
     // then recreate from the prior fields — or leave absent when no prior
     // binding existed. Shared by launch-failure compensation and
     // rollbackToZeroSession so both carry the same exact semantics.
-    this.sessionRegistry.clearBinding(nodeId);
+    this.sessionRecords.clearBinding(nodeId);
     if (priorState.binding) {
-      this.sessionRegistry.updateBinding(nodeId, {
+      this.sessionRecords.bind(nodeId, {
         attachmentType: priorState.binding.attachmentType ?? undefined,
         tmuxSession: priorState.binding.tmuxSession ?? undefined,
         tmuxWindow: priorState.binding.tmuxWindow ?? undefined,
@@ -922,7 +918,7 @@ export class RestoreOrchestrator {
     const failures: string[] = [];
     for (const sess of priorState.sessions) {
       try {
-        this.sessionRegistry.restoreStatus(sess.id, sess.status);
+        this.sessionRecords.restoreStatus(sess.id, sess.status);
       } catch (err) {
         failures.push(`session ${sess.id}: ${err instanceof Error ? err.message : String(err)}`);
       }
@@ -1044,7 +1040,7 @@ export class RestoreOrchestrator {
       if (!progress.launchReturned && progress.nodeId && progress.knownSessionIds) {
         try {
           const nodeId = progress.nodeId;
-          launchedSessionLeft = this.sessionRegistry.getSessionsForRig(rigId)
+          launchedSessionLeft = this.sessionRecords.sessionsOfRig(rigId)
             .some((session) => session.nodeId === nodeId && !progress.knownSessionIds!.has(session.id));
         } catch {
           // Cannot tell: fall back to the launch-did-not-return reading and compensate.
@@ -1166,7 +1162,7 @@ export class RestoreOrchestrator {
     const priorState = this.captureNodeState(nodeId, rigId);
     progress.priorState = priorState;
     // Every session row the seat has now, superseded and exited included: a row outside this set is one the launch made.
-    progress.knownSessionIds = new Set(this.sessionRegistry.getSessionsForRig(rigId).filter((s) => s.nodeId === nodeId).map((s) => s.id));
+    progress.knownSessionIds = new Set(this.sessionRecords.sessionsOfRig(rigId).filter((s) => s.nodeId === nodeId).map((s) => s.id));
 
     // Clear stale state so NodeLauncher doesn't see already_bound
     this.clearStaleState(nodeId, rigId);
@@ -1202,7 +1198,7 @@ export class RestoreOrchestrator {
         // Binding present but the bound name is malformed → observable fallback.
         warnings?.push(`FR-5: durably-bound session name "${pinnedTarget}" for ${node.logicalId} is invalid; falling back to a derived name.`);
       }
-    } else if (this.sessionRegistry.latestSessionWasIntentionallyStopped(nodeId)) {
+    } else if (this.sessionRecords.latestSessionWasIntentionallyStopped(nodeId)) {
       // OF-138: `rig down` and `rig seat stop` end the seat's newest session with a stop intent and clear its binding
       // (rig-teardown.ts atomicNodeCleanup), so a seat restored after a supported stop never has a binding to pin to.
       // The derived name is the normal outcome there, not the old-data fallback this warning is for.
@@ -1469,7 +1465,7 @@ export class RestoreOrchestrator {
       await this.tmuxAdapter.killSession(sessionName);
     } catch { /* best-effort — the row + projection rollback below is the source of truth */ }
     if (launchedSessionId) {
-      try { this.sessionRegistry.markSuperseded(launchedSessionId); } catch { /* best-effort */ }
+      try { this.sessionRecords.markSuperseded(launchedSessionId); } catch { /* best-effort */ }
     }
     // workspaces-mo3k: the launch recorded its continuity outcome; no session runs now, so none is left describing one.
     try { this.rigRepo.recordNodeContinuityOutcome(nodeId, null); } catch { /* best-effort */ }
@@ -1634,23 +1630,23 @@ export class RestoreOrchestrator {
         if (launchedSessionId && this.claudeResume.canResume(resumeType, resumeToken)) {
           // Before the resume: Claude's SessionStart hook can land before attemptResume returns.
           try {
-            this.sessionRegistry.recordResumeLaunch(launchedSessionId, resumeToken);
+            this.sessionRecords.recordResumeLaunch(launchedSessionId, resumeToken);
           } catch { /* best-effort: without it a rotation stays unproved, as before */ }
         }
         // workspaces-o9o.123, finding 4: the resume continues the conversation, so it runs in the mode that conversation was launched in
         // (recorded on its session row), not the seat's current declaration, which applies to a fresh launch only.
-        const resumedCodeMode = resumeToken ? conversationCodeMode(this.db, resumeToken, launchedSessionId) : false;
+        const resumedCodeMode = resumeToken ? this.sessionRecords.conversationCodeModeOf(resumeToken, launchedSessionId) : false;
         const resumeOutcome = await this.attemptResume(node.id, sessionName, resumeType, resumeToken, node.cwd ?? "/", node.codexConfigProfile, node.model, this.resolveRestorePosture(node.id, rigId), effortForRestore(), warnings, node.remoteControl === true, node.askInModal === true, resumedCodeMode);
         if (resumeOutcome.kind === "resumed") {
           baseStatus = "resumed";
-          if (launchedSessionId && this.claudeResume.canResume(resumeType, resumeToken)) recordSessionCodeMode(this.db, launchedSessionId, resumedCodeMode);
+          if (launchedSessionId && this.claudeResume.canResume(resumeType, resumeToken)) this.sessionRecords.recordCodeMode(launchedSessionId, resumedCodeMode);
           if (launchedSessionId && this.claudeResume.canResume(resumeType, resumeToken)) {
             // The process this resume started, as the launch itself observes it (#1077): the one its
             // identity check proved, else one observed now.
             try {
               const launched = resumeOutcome.launchedProcess ?? await observeClaudeResumeLaunch({ target: sessionName, tmux: this.tmuxAdapter,
                 ...(this.listProcesses ? { listProcesses: this.listProcesses } : {}), token: resumeToken });
-              if (launched) this.sessionRegistry.recordResumeLaunchProcess(launchedSessionId, resumeToken, launched);
+              if (launched) this.sessionRecords.recordResumeLaunchProcess(launchedSessionId, resumeToken, launched);
             } catch { /* best-effort: without it a rotation stays unproved, as before */ }
           }
         } else if (resumeOutcome.kind === "attention_required") {
@@ -1843,7 +1839,7 @@ export class RestoreOrchestrator {
 
           try {
             const { StartupOrchestrator } = await import("./startup-orchestrator.js");
-            const startupOrch = new StartupOrchestrator({ seatWriter: this.seatWriter, guardedRead: RESTORE_GUARDED_READ, readinessSettings: this.settings, db: this.db, sessionRegistry: this.sessionRegistry, sessionRecords: this.sessionRecords, eventBus: this.eventBus, tmuxAdapter: this.tmuxAdapter, host: this.host, launchLines: this.launchLines,
+            const startupOrch = new StartupOrchestrator({ seatWriter: this.seatWriter, guardedRead: RESTORE_GUARDED_READ, readinessSettings: this.settings, db: this.db, sessionRecords: this.sessionRecords, eventBus: this.eventBus, tmuxAdapter: this.tmuxAdapter, host: this.host, launchLines: this.launchLines,
               outboxPorts: this.outboxPorts, ...(this.startupSleep ? { sleep: this.startupSleep } : {}),
               ...(this.listProcesses ? { listProcesses: this.listProcesses } : {}) });
             const replayAsRestore = baseStatus !== "fresh-primed";
@@ -2024,7 +2020,7 @@ export class RestoreOrchestrator {
         "SELECT id, session_name, status FROM sessions WHERE node_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
       ).get(node.id) as { id: string; session_name: SessionName; status: string } | undefined;
       if (current?.id === sessionId && current.session_name === sessionName && current.status === "running") {
-        this.sessionRegistry.transitionStartup(sessionId, "attention_required");
+        this.sessionRecords.transitionStartup(sessionId, "attention_required");
       }
     };
     if (!identity.ok) {
@@ -2049,13 +2045,13 @@ export class RestoreOrchestrator {
       // join; a hook/operator may have changed it meanwhile. Never backfill here.
       const fillable = observedResumeTokenToWrite(node.runtime, resumeToken);
       const retained = sameSession && (managedClaudeResume
-        ? this.sessionRegistry.resumeTokenMatches(sessionId, "claude_id", resumeToken)
+        ? this.sessionRecords.resumeTokenMatches(sessionId, "claude_id", resumeToken)
           // Claude continued the resumed conversation under a new id (its hook said so).
-          || this.sessionRegistry.claudeResumeRotatedFrom(sessionId, resumeToken)
+          || this.sessionRecords.claudeResumeRotatedFrom(sessionId, resumeToken)
         : current.resume_token === resumeToken
-          || (node.runtime === "claude-code" && this.sessionRegistry.claudeResumeRotatedFrom(sessionId, resumeToken))
+          || (node.runtime === "claude-code" && this.sessionRecords.claudeResumeRotatedFrom(sessionId, resumeToken))
           // OF-75: the token is checked against the runtime's format before it fills the empty slot.
-          || (!current.resume_token && fillable !== null && this.sessionRegistry.updateResumeToken(sessionId, node.runtime === "codex" ? "codex_id" : "claude_id", fillable, "scrape")));
+          || (!current.resume_token && fillable !== null && this.sessionRecords.writeResumeToken(sessionId, node.runtime === "codex" ? "codex_id" : "claude_id", fillable, "scrape").written));
       if (!retained) {
         markManagedResumeAttention();
         // Overwrites the stored observation's verdict and reason only; a seat with no observation gets none invented (the port's noop).
@@ -2167,7 +2163,7 @@ export class RestoreOrchestrator {
     | { kind: "failed"; message: string }
     | { kind: "attention_required"; message: string; evidence?: string }
   > {
-    const launchGeneration = this.sessionRegistry.currentOccupantTenure(nodeId)?.generationUuid;
+    const launchGeneration = this.sessionRecords.currentTenureOf(nodeId)?.generationUuid;
     const node = this.db.prepare("SELECT rig_id FROM nodes WHERE id = ?").get(nodeId) as { rig_id: RigId } | undefined;
     const nonInterruptive = node ? this.rigRepo.getRigNonInterruptive(node.rig_id) : false;
     let kernelAuthority = false;

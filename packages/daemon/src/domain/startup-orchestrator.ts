@@ -1,4 +1,4 @@
-import { launchCodeMode, recordSessionCodeMode, withCodeMode } from "./claude-code-mode.js";
+import { withCodeMode } from "./claude-code-mode.js";
 import { nonInterruptiveNotice } from "./non-interruptive.js";
 import { readGuardedStartupFileWith } from "./culture-file-guard.js";
 import type { GuardedReadOps } from "./credential-file.js";
@@ -6,7 +6,7 @@ import { inertStartupText } from "./packet-text.js";
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import type { SessionRecords } from "./session-records.js";
-import { describeResumeTokenRefusal, resumeTokenNotRecorded, type SessionRegistry } from "./session-registry.js";
+import { describeResumeTokenRefusal, resumeTokenNotRecorded } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
 import type { SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
@@ -234,7 +234,6 @@ interface StartupOrchestratorDeps {
   seatWriter: SeatWriter;
   /** The outbox row's two lifecycles (workspaces-pocg.9 U11a-3), handed on to the SessionTransport this builds; both must write on `db` (that transport checks it). */
   outboxPorts: OutboxPorts;
-  sessionRegistry: SessionRegistry;
   sessionRecords: SessionRecords;
   eventBus: EventBus;
   tmuxAdapter: StartupTerminal;
@@ -280,7 +279,7 @@ interface StartupOrchestratorDeps {
  */
 export class StartupOrchestrator {
   readonly db: Database.Database;
-  private sessionRegistry: SessionRegistry;
+  private sessionRecords: SessionRecords;
   private eventBus: EventBus;
   private tmuxAdapter: StartupTerminal;
   private sleep: (ms: number) => Promise<void>;
@@ -295,10 +294,10 @@ export class StartupOrchestrator {
   private startupTextWaitMs: number;
 
   constructor(deps: StartupOrchestratorDeps) {
-    if (deps.db !== deps.sessionRegistry.db) throw new Error("StartupOrchestrator: sessionRegistry must share the same db handle");
+    if (!deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("StartupOrchestrator: sessionRecords must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("StartupOrchestrator: eventBus must share the same db handle");
     this.db = deps.db;
-    this.sessionRegistry = deps.sessionRegistry;
+    this.sessionRecords = deps.sessionRecords;
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
     this.readFile = deps.readFile ?? (() => "");
@@ -333,12 +332,12 @@ export class StartupOrchestrator {
     pinned: ClaudeLaunchedProcess | undefined): Promise<void> {
     try {
       if (pinned) {
-        this.sessionRegistry.recordResumeLaunchProcess(sessionId, token, pinned);
+        this.sessionRecords.recordResumeLaunchProcess(sessionId, token, pinned);
         return;
       }
       if (!target) return;
       const launched = await observeClaudeResumeLaunch({ target, tmux: this.tmuxAdapter, listProcesses: this.listProcesses, token });
-      if (launched) this.sessionRegistry.recordResumeLaunchProcess(sessionId, token, launched);
+      if (launched) this.sessionRecords.recordResumeLaunchProcess(sessionId, token, launched);
     } catch { /* best-effort: without it a rotation stays unproved, as before */ }
   }
 
@@ -393,11 +392,11 @@ export class StartupOrchestrator {
           ? "rebuilt"
           : "fresh";
     let appliedLaunch: AppliedLaunchObservation | undefined;
-    const launchGeneration = this.sessionRegistry.currentOccupantTenure(input.nodeId)?.generationUuid;
+    const launchGeneration = this.sessionRecords.currentTenureOf(input.nodeId)?.generationUuid;
     deliveryInput.occupantGeneration = launchGeneration ?? null;
 
     // 1. Mark pending
-    this.sessionRegistry.transitionStartup(input.sessionId, "pending");
+    this.sessionRecords.transitionStartup(input.sessionId, "pending");
     const context = input.isRestore ? "restore" : "fresh_start";
     let startupProof: StartupProofSelection;
     try {
@@ -509,14 +508,15 @@ export class StartupOrchestrator {
           if (input.adapter.runtime === "claude-code") {
             // Before the launch: Claude's SessionStart hook can land before launchHarness returns.
             try {
-              this.sessionRegistry.recordResumeLaunch(input.sessionId, launchResumeToken ?? null);
+              this.sessionRecords.recordResumeLaunch(input.sessionId, launchResumeToken ?? null);
             } catch { /* best-effort: without it a rotation stays unproved, as before */ }
           }
           // workspaces-o9o.123, finding 4: a Claude launch that continues a conversation (this resume, or a fork of a native id) runs in
           // that conversation's recorded Code Mode; a fresh one (including the fallback below) in the seat's declaration.
           const forkingId = input.forkSource && !launchResumeToken && input.forkSource.kind === "native_id" ? input.forkSource.value : undefined;
-          const codeMode = input.adapter.runtime === "claude-code"
-            ? launchCodeMode(this.db, { declared: input.binding.codeMode === true, conversationId: launchResumeToken ?? forkingId, launchingSessionId: input.sessionId })
+          const continuedConversation = launchResumeToken ?? forkingId;
+          const codeMode = input.adapter.runtime === "claude-code" && continuedConversation
+            ? this.sessionRecords.conversationCodeModeOf(continuedConversation, input.sessionId)
             : input.binding.codeMode === true;
           const launchResult = await input.adapter.launchHarness(withCodeMode(input.binding, codeMode), {
             name: input.sessionName ?? input.binding.tmuxSession ?? "",
@@ -524,7 +524,7 @@ export class StartupOrchestrator {
             ...(input.forkSource && !launchResumeToken ? { forkSource: input.forkSource } : {}),
           });
           if (launchResult.ok) {
-            if (input.adapter.runtime === "claude-code") recordSessionCodeMode(this.db, input.sessionId, codeMode);
+            if (input.adapter.runtime === "claude-code") this.sessionRecords.recordCodeMode(input.sessionId, codeMode);
             appliedLaunch = launchResult.appliedLaunch;
             if (input.adapter.runtime === "claude-code" && launchResumeToken?.trim()) {
               await this.recordClaudeResumeLaunch(input.sessionId, registeredPaneOf(input.binding) ?? input.binding.tmuxSession, launchResumeToken.trim(), launchResult.launchedProcess);
@@ -542,7 +542,7 @@ export class StartupOrchestrator {
               // result's warnings (seats named, never the token): a later restore cannot resume this conversation until it is.
               const seat = input.sessionName ?? input.nodeId;
               try {
-                const write = this.sessionRegistry.writeResumeToken(input.sessionId, launchResult.resumeType ?? "", normalizedResumeToken, "scrape");
+                const write = this.sessionRecords.writeResumeToken(input.sessionId, launchResult.resumeType ?? "", normalizedResumeToken, "scrape");
                 if (resumeTokenNotRecorded(write)) warnings.push(`${seat}: the resume token was not recorded: ${describeResumeTokenRefusal(write)}.`);
               } catch (err) {
                 warnings.push(`${seat}: the resume token was not recorded: ${err instanceof Error ? err.message : String(err)}.`);
@@ -579,7 +579,7 @@ export class StartupOrchestrator {
             const normalizedResumeType = input.resumeType?.trim();
             if (normalizedResumeToken && normalizedResumeType) {
               try {
-                this.sessionRegistry.recordResumeAttempt(
+                this.sessionRecords.recordResumeAttempt(
                   input.sessionId,
                   normalizedResumeType,
                   normalizedResumeToken,
@@ -836,16 +836,16 @@ export class StartupOrchestrator {
     if (!input.skipHarnessLaunch && input.adapter.runtime === "claude-code"
       && continuityOutcome === "resumed" && input.resumeToken
       && ((input.resumeType !== undefined && !isClaudeResumeType(input.resumeType))
-        || !(this.sessionRegistry.resumeTokenMatches(input.sessionId, "claude_id", input.resumeToken.trim())
+        || !(this.sessionRecords.resumeTokenMatches(input.sessionId, "claude_id", input.resumeToken.trim())
           // Claude continued this resume under a new id; its current-generation hook said so.
-          || this.sessionRegistry.claudeResumeRotatedFrom(input.sessionId, input.resumeToken)))) {
+          || this.sessionRecords.claudeResumeRotatedFrom(input.sessionId, input.resumeToken)))) {
       return this.fail(deliveryInput, "attention_required", [
         "Native resume was observed but its requested type or current session metadata conflicts or could not be retained; session preserved.",
       ]);
     }
 
     // 8. Mark ready
-    this.sessionRegistry.transitionStartup(input.sessionId, "ready", { completedAt: new Date().toISOString() });
+    this.sessionRecords.transitionStartup(input.sessionId, "ready", { completedAt: new Date().toISOString() });
     const submission = deliveryInput.submissionWarnings.length
       ? { status: deliveryInput.stagedSubmissionWarning ? "staged" as const : "unverified" as const,
           reasons: deliveryInput.submissionWarnings,
@@ -855,7 +855,7 @@ export class StartupOrchestrator {
     // OF-162: a fresh Claude launch whose first message was not seen submitted has no transcript on disk, so the id it
     // stored (launch scrape or SessionStart hook) must not be offered as a resume target until a prompt proves it.
     if (submission && continuityOutcome === "fresh" && input.adapter.runtime === "claude-code") {
-      try { this.sessionRegistry.markResumeUnproven(input.sessionId); } catch { /* best-effort: the submission warning still stands */ }
+      try { this.sessionRecords.markResumeUnproven(input.sessionId); } catch { /* best-effort: the submission warning still stands */ }
     }
     if (rewritesContinuity) {
       try {
@@ -993,7 +993,7 @@ export class StartupOrchestrator {
         ? `The seat's terminal has ended, so it cannot be continued; to start this seat fresh, run: ${relaunch}`
         : `After resolving it in ${input.binding.tmuxSession}, run: rig seat continue ${shellQuote(input.binding.tmuxSession)}`);
     }
-    this.sessionRegistry.transitionStartup(input.sessionId, status);
+    this.sessionRecords.transitionStartup(input.sessionId, status);
     this.eventBus.emit({
       type: "node.startup_failed",
       rigId: input.rigId,

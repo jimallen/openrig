@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SessionRegistry, type ResumeTokenWrite } from "../src/domain/session-registry.js";
+import type { SessionRecords } from "../src/domain/session-records.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
 import { setDaemonTmuxServer, shellWord } from "../src/adapters/tmux-server.js";
@@ -53,7 +54,7 @@ describe("resume probe types only shell-inert words (OF-75)", () => {
       hasSession: vi.fn(async () => true),
     };
     const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
-      sessionRegistry: {} as unknown as SessionRegistry, tmuxAdapter: tmux as unknown as TmuxAdapter, sleep: async () => {}, homeDir: "/tmp",
+      sessionRecords: {} as unknown as SessionRecords, tmuxAdapter: tmux as unknown as TmuxAdapter, sleep: async () => {}, homeDir: "/tmp",
     }) as unknown as { defaultProbeClaudeResume(s: string, t: string, c: string): Promise<string> };
     return { tmux, result: refresher.defaultProbeClaudeResume(sessionName, token, "/tmp") };
   }
@@ -100,27 +101,27 @@ describe("resume probe types only shell-inert words (OF-75)", () => {
 
 describe("sidecar token fill stores only a well-formed token (OF-75)", () => {
   function fill(sessionId: unknown) {
-    const sessionRegistry = { isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn() } as unknown as SessionRegistry;
+    const sessionRecords = { isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn() } as unknown as SessionRecords;
     const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
-      sessionRegistry,
+      sessionRecords,
       tmuxAdapter: { getPaneCommand: vi.fn(async () => "claude") } as unknown as TmuxAdapter,
       contextUsageStore: { readSidecar: () => ({ ok: true as const, data: { session_id: sessionId } }) },
     });
-    return { sessionRegistry, run: () => refresher.refresh([
+    return { sessionRecords, run: () => refresher.refresh([
       { sessionId: "sess-c", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: null, resumeToken: null },
     ]) };
   }
 
   it.each(HOSTILE)("a sidecar session id holding %s is not written", async (_label, token) => {
-    const { sessionRegistry, run } = fill(token);
+    const { sessionRecords, run } = fill(token);
     await run();
-    expect(sessionRegistry.writeResumeToken).not.toHaveBeenCalled();
+    expect(sessionRecords.writeResumeToken).not.toHaveBeenCalled();
   });
 
   it("control: a well-formed sidecar session id is written trimmed, as scrape", async () => {
-    const { sessionRegistry, run } = fill("  abc-123_x.y  ");
+    const { sessionRecords, run } = fill("  abc-123_x.y  ");
     await run();
-    expect(sessionRegistry.writeResumeToken).toHaveBeenCalledWith("sess-c", "claude_id", "abc-123_x.y", "scrape");
+    expect(sessionRecords.writeResumeToken).toHaveBeenCalledWith("sess-c", "claude_id", "abc-123_x.y", "scrape");
   });
 });
 
@@ -128,35 +129,35 @@ describe("the codex thread id read from a live process is stored only when well-
   // The id comes from Codex's own logs database, and the next restore types it back into a pane
   // (`codex resume '<id>'`), so the census write is held to the same format as every other observed token.
   function census(threadId: string) {
-    const sessionRegistry = { isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn() } as unknown as SessionRegistry;
+    const sessionRecords = { isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn() } as unknown as SessionRecords;
     const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
-      sessionRegistry,
+      sessionRecords,
       tmuxAdapter: { getPanePid: vi.fn(async () => 100) } as unknown as TmuxAdapter,
       listProcesses: async () => [{ pid: 100, ppid: 1, command: "-zsh" }, { pid: 200, ppid: 100, command: "codex --no-alt-screen" }],
       readCodexThreadIdByPid: async () => threadId,
       sleep: async () => {},
     });
-    return { sessionRegistry, run: () => refresher.refresh([
+    return { sessionRecords, run: () => refresher.refresh([
       { sessionId: "sess-x", sessionName: mintSessionName("seat@rig"), runtime: "codex", resumeType: null, resumeToken: null },
     ]) };
   }
 
   it.each(HOSTILE)("a thread id holding %s is not written", async (_label, id) => {
-    const { sessionRegistry, run } = census(id);
+    const { sessionRecords, run } = census(id);
     await run();
-    expect(sessionRegistry.writeResumeToken).not.toHaveBeenCalled();
+    expect(sessionRecords.writeResumeToken).not.toHaveBeenCalled();
   });
 
   it("a thread id past 200 characters is not written", async () => {
-    const { sessionRegistry, run } = census("a".repeat(201));
+    const { sessionRecords, run } = census("a".repeat(201));
     await run();
-    expect(sessionRegistry.writeResumeToken).not.toHaveBeenCalled();
+    expect(sessionRecords.writeResumeToken).not.toHaveBeenCalled();
   });
 
   it("control: a well-formed thread id is written trimmed, as scrape", async () => {
-    const { sessionRegistry, run } = census("  019a-bc12_x.y  ");
+    const { sessionRecords, run } = census("  019a-bc12_x.y  ");
     await run();
-    expect(sessionRegistry.writeResumeToken).toHaveBeenCalledWith("sess-x", "codex_id", "019a-bc12_x.y", "scrape");
+    expect(sessionRecords.writeResumeToken).toHaveBeenCalledWith("sess-x", "codex_id", "019a-bc12_x.y", "scrape");
   });
 });
 

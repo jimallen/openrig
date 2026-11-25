@@ -115,7 +115,7 @@ describe("startup text through the pump", () => {
   afterEach(() => { pump.stop(); db.close(); });
 
   const orchestrator = (waitMs = 300) => new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-    db, sessionRegistry: sessions, sessionRecords: new SqliteSessionRecords(sessions.db, sessions), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux, sleep: async () => {}, startupTextWaitMs: waitMs,
+    db, sessionRecords: new SqliteSessionRecords(sessions.db, sessions), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux, sleep: async () => {}, startupTextWaitMs: waitMs,
     readinessSettings: { resolveOne: () => ({ value: 5, source: "default" }) } as never,
   });
 
