@@ -1,6 +1,6 @@
 // The SQLite adapter of SessionRecords (workspaces-pocg.9 U12c, slices 1 and 2). It owns the ownership question's SQL (moved verbatim from session-owner.ts),
-// the binding read and write (U12c-2, over its own connection only) and hands the four writes to the SessionRegistry that still writes the session and binding rows on the SAME connection; the registry's other methods move
-// behind this adapter in the later U12c slices, as the rig repository stays the writer of its rows behind SqliteRigRecords. The writes carry no
+// the binding read and write (U12c-2, over its own connection only) and (U12c-6a) the session status writes, supersede and clear-binding SQL, moved verbatim from the SessionRegistry, whose copies stay until U12c-6b; the registry's remaining
+// methods move behind this adapter in the rest of U12c-6a. The writes carry no
 // transaction of their own, so an adapter composing a cross-aggregate write runs them inside its own `db.transaction`.
 import { findLatestSessionNameMatch } from "../domain/latest-session-name-match.js";
 import type { SessionNameMatch } from "../domain/session-name-matches.js";
@@ -12,7 +12,8 @@ import type { SessionName } from "../domain/session-name.js";
 import type { MintTenureOptions, OwnerLookup, SessionOwner, SessionRecords } from "../domain/session-records.js";
 import type { LatestLiveSession, LatestNodeSession, OccupantKind, OccupantTenure, SessionRegistry, StatusTransitionResult } from "../domain/session-registry.js";
 import type { RigId } from "../domain/rig-id.js";
-import { INACTIVE_SESSION_STATUSES, LIVE_SESSION_STATUSES, sqlStatusList } from "../domain/session-status.js";
+import { INACTIVE_SESSION_STATUSES, LIVE_SESSION_STATUSES, canTransition, isSessionStatus, sqlStatusList, type SessionStatus } from "../domain/session-status.js";
+import { canTransitionStartup, isStartupStatus, type StartupStatus } from "../domain/startup-status.js";
 import { hasTerminalAddress } from "../domain/binding-pane.js";
 import type { Binding, BindingFields, Session } from "../domain/types.js";
 import type { ClaudeLaunchedProcess } from "../domain/native-process-lineage.js";
@@ -176,19 +177,84 @@ export class SqliteSessionRecords implements SessionRecords {
   }
 
   markDetached(sessionId: string): StatusTransitionResult {
-    return this.registry.markDetached(sessionId);
+    return this.transition(sessionId, "detached");
   }
 
   markSuperseded(sessionId: string): StatusTransitionResult {
-    return this.registry.markSuperseded(sessionId);
+    return this.transition(sessionId, "superseded");
   }
 
+  /** U12c-6a: SessionRegistry.supersedeLiveSessions's SQL, moved here verbatim (option (a): the registry keeps its copy until U12c-6b, and
+   *  session-records-status.test.ts runs both on one fixture). No transaction of its own. */
   supersedeLiveSessions(seat: NodeId): string[] {
-    return this.registry.supersedeLiveSessions(seat);
+    const ids = (this.db.prepare(
+      `SELECT id FROM sessions WHERE node_id = ? AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)}) ORDER BY id`
+    ).all(seat) as Array<{ id: string }>).map((row) => row.id);
+    if (ids.length > 0) {
+      this.db.prepare(
+        `UPDATE sessions SET status = 'superseded', last_seen_at = datetime('now') WHERE status IN (${sqlStatusList(LIVE_SESSION_STATUSES)}) AND id IN (${ids.map(() => "?").join(",")})`
+      ).run(...ids);
+    }
+    return ids;
   }
 
+  /** U12c-6a: SessionRegistry.clearBinding's SQL, moved here verbatim (same rule as supersedeLiveSessions). */
   clearBinding(seat: NodeId): void {
-    this.registry.clearBinding(seat);
+    this.db.prepare("DELETE FROM bindings WHERE node_id = ?").run(seat);
+  }
+
+  /** U12c-6a: SessionRegistry.transition's SQL and judgement (the SessionStatus table, session-status.ts), moved here verbatim. */
+  transition(sessionId: string, to: SessionStatus, opts?: { stopIntent?: boolean }): StatusTransitionResult {
+    const row = this.db.prepare("SELECT status, intentionally_stopped AS stopped FROM sessions WHERE id = ?").get(sessionId) as { status: string; stopped: number } | undefined;
+    if (!row) return this.refuseStatusWrite(sessionId, `no session row ${sessionId}`);
+    const stopIntent = to === "exited" && opts?.stopIntent === true;
+    const verdict = stopIntent && row.status === "exited" && row.stopped === 1 ? { kind: "noop" as const } : canTransition(row.status, to, { stopIntent });
+    if (verdict.kind === "refused") return this.refuseStatusWrite(sessionId, verdict.reason);
+    if (verdict.kind === "noop") {
+      this.db.prepare("UPDATE sessions SET last_seen_at = datetime('now') WHERE id = ?").run(sessionId);
+      return { ok: true, noop: true };
+    }
+    this.db.prepare("UPDATE sessions SET status = ?, intentionally_stopped = ?, last_seen_at = datetime('now') WHERE id = ?").run(to, stopIntent ? 1 : 0, sessionId);
+    return { ok: true };
+  }
+
+  markIntentionallyStopped(sessionId: string): StatusTransitionResult {
+    return this.transition(sessionId, "exited", { stopIntent: true });
+  }
+
+  /** U12c-6a: SessionRegistry.restoreStatus, moved verbatim: the one BACKWARD write (a compensation), status only, clearing the stop intent. */
+  restoreStatus(sessionId: string, status: string): StatusTransitionResult {
+    if (!isSessionStatus(status)) return this.refuseStatusWrite(sessionId, `"${status}" is not a session status`);
+    const written = this.db.prepare("UPDATE sessions SET status = ?, intentionally_stopped = 0, last_seen_at = datetime('now') WHERE id = ?").run(status, sessionId);
+    return written.changes === 0 ? this.refuseStatusWrite(sessionId, `no session row ${sessionId}`) : { ok: true };
+  }
+
+  private refuseStatusWrite(sessionId: string, reason: string): { ok: false; reason: string } {
+    const frame = (new Error().stack ?? "").split("\n").slice(3, 4).join("").trim();
+    console.warn(`session-registry: refused a session status write for ${sessionId}: ${reason}${frame ? ` (caller ${frame})` : ""}`);
+    return { ok: false, reason };
+  }
+
+  /** U12c-6a: SessionRegistry.transitionStartup, moved verbatim (the StartupStatus table, startup-status.ts). */
+  transitionStartup(sessionId: string, to: string, opts?: { completedAt?: string; onlyFrom?: readonly StartupStatus[] }): StatusTransitionResult {
+    const row = this.db.prepare("SELECT startup_status AS startup FROM sessions WHERE id = ?").get(sessionId) as { startup: string } | undefined;
+    if (!row) return this.refuseStartupWrite(sessionId, `no session row ${sessionId}`);
+    if (!isStartupStatus(to)) return this.refuseStartupWrite(sessionId, `"${to}" is not a startup status`);
+    if (opts?.onlyFrom && !(opts.onlyFrom as readonly string[]).includes(row.startup)) {
+      return { ok: false, reason: `the row is ${row.startup}, not one of ${opts.onlyFrom.join(", ")}` };
+    }
+    const verdict = canTransitionStartup(row.startup, to);
+    if (verdict.kind === "refused") return this.refuseStartupWrite(sessionId, verdict.reason);
+    if (verdict.kind === "noop") return { ok: true, noop: true };
+    if (opts?.completedAt) this.db.prepare("UPDATE sessions SET startup_status = ?, startup_completed_at = ? WHERE id = ?").run(to, opts.completedAt, sessionId);
+    else this.db.prepare("UPDATE sessions SET startup_status = ? WHERE id = ?").run(to, sessionId);
+    return { ok: true };
+  }
+
+  private refuseStartupWrite(sessionId: string, reason: string): { ok: false; reason: string } {
+    const frame = (new Error().stack ?? "").split("\n").slice(3, 4).join("").trim();
+    console.warn(`session-registry: refused a startup status write for ${sessionId}: ${reason}${frame ? ` (caller ${frame})` : ""}`);
+    return { ok: false, reason };
   }
 
   bindingOf(seat: NodeId): Binding | null {

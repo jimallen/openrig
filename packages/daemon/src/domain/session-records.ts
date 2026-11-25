@@ -19,6 +19,8 @@ import type { ResumeIdentityQuery, ResumeIdentityRecordFacts, ResumeLaunchPlan }
 import type { LatestLiveSession, LatestNodeSession, OccupantKind, OccupantTenure, ResumeTokenWrite, StatusTransitionResult } from "./session-registry.js";
 import type { Binding, BindingFields, Session } from "./types.js";
 import type { ClaudeLaunchedProcess } from "./native-process-lineage.js";
+import type { SessionStatus } from "./session-status.js";
+import type { StartupStatus } from "./startup-status.js";
 
 /** The seat that owns a tmux session name, with the rig it sits in. A rig name is not unique, so "the same rig" is decided on `rig_id`. */
 export interface SessionOwner {
@@ -151,6 +153,14 @@ export interface SessionRecords {
   applyResumeIdentityWrite(session: string, type: string, token: string, launch: ResumeLaunchPlan | null): boolean;
   /** Can the occupant-tenure ledger be read at all? False when its table is missing or the read fails (a launch then carries no generation). */
   tenureLedgerAvailable(): boolean;
+  /** The ONE forward write of a session row's status: the row's current status is read and the move judged by the SessionStatus table (session-status.ts). A legal move is written; a write onto a row already at the target or terminal is an explicit no-op that touches only last_seen_at; anything else is REFUSED with a warning and the reason returned. */
+  transition(session: string, to: SessionStatus, opts?: { stopIntent?: boolean }): StatusTransitionResult;
+  /** A supported stop (`rig down`, `rig seat stop`): `transition` onto `exited` with the stop intent. */
+  markIntentionallyStopped(session: string): StatusTransitionResult;
+  /** The one BACKWARD write: a compensation that puts a captured status back; status only, and it clears the stop intent. */
+  restoreStatus(session: string, status: string): StatusTransitionResult;
+  /** The ONE write of a session row's startup_status, judged by the StartupStatus table; `onlyFrom` is a precondition on the row's own state and a miss returns {ok:false} quietly. */
+  transitionStartup(session: string, to: string, opts?: { completedAt?: string; onlyFrom?: readonly StartupStatus[] }): StatusTransitionResult;
   /** TRANSITIONAL: whether `handle` is the connection this port reads and writes on. Deleted at U12d with its census. */
   sharesConnectionWith(handle: object): boolean;
 }
@@ -209,5 +219,9 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   resumeIdentityFacts: () => { throw new SessionRecordsUnavailableError("resumeIdentityFacts"); },
   applyResumeIdentityWrite: () => { throw new SessionRecordsUnavailableError("applyResumeIdentityWrite"); },
   tenureLedgerAvailable: () => { throw new SessionRecordsUnavailableError("tenureLedgerAvailable"); },
+  transition: () => { throw new SessionRecordsUnavailableError("transition"); },
+  markIntentionallyStopped: () => { throw new SessionRecordsUnavailableError("markIntentionallyStopped"); },
+  restoreStatus: () => { throw new SessionRecordsUnavailableError("restoreStatus"); },
+  transitionStartup: () => { throw new SessionRecordsUnavailableError("transitionStartup"); },
   sharesConnectionWith: () => true,
 };
