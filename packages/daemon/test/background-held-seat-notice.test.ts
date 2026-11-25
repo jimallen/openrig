@@ -186,6 +186,17 @@ describe("BackgroundHeldSeatNotifier", () => {
     expect(q.rows.size).toBe(1);
   });
 
+  it("one pass at a time: a pass that starts while another is still listing does nothing", async () => {
+    const q = queue(); let release: () => void = () => {}; const gate = new Promise<void>((resolve) => { release = resolve; });
+    const list = vi.fn(() => gate.then((): ClaudeSessionListingResult => ({ status: "ok", sessions: [] })));
+    const n = notifier({ seats: () => [cosSeat()], listing: { list }, queue: q });
+    await n.tick();
+    const first = n.tick(); const second = n.tick();
+    release();
+    await Promise.all([first, second]);
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
   it("a pass never throws: a seat reader that fails is logged once", async () => {
     const q = queue(); const log = vi.fn(); const l = listing({ status: "ok", sessions: [] });
     const n = notifier({ seats: () => { throw new Error("inventory down"); }, listing: l.port, queue: q, log });
