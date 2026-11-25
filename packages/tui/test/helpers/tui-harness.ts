@@ -562,6 +562,33 @@ export function launchesAsStaged(nodes: ReadonlyArray<{ logicalId: unknown; stat
   return [...blocked].sort().join("\n") === [...members].sort().join("\n");
 }
 
+/** workspaces-n12k: what a screen wait has seen so far: how many reads, how many of them differed from the one before, and when the last difference was. */
+export class ScreenWatch {
+  private reads = 1;
+  private changes = 0;
+  private lastChangeAt: number | null = null;
+  private previous: string;
+  constructor(first: string) { this.previous = first; }
+  read(screen: string, now: number): void {
+    this.reads++;
+    if (screen !== this.previous) { this.changes++; this.lastChangeAt = now; this.previous = screen; }
+  }
+  evidence(now: number, screen: string): { reads: number; changes: number; lastChangeAgoMs: number | null; screen: string } {
+    return { reads: this.reads, changes: this.changes, lastChangeAgoMs: this.lastChangeAt === null ? null : now - this.lastChangeAt, screen };
+  }
+}
+
+/**
+ * workspaces-n12k: the evidence a screen wait gives up with, from its own counters. A real-TUI row failed with a blank screen at load 47 and nothing said whether the
+ * TUI had drawn nothing or drawn and stalled; now the text says how many reads and screen changes the wait saw, how long before the end the last change was, and
+ * whether the last screen was blank, followed by its last 12 lines.
+ */
+export function screenWaitEvidence(w: { reads: number; changes: number; lastChangeAgoMs: number | null; screen: string }): string {
+  const blank = w.screen.trim() === "";
+  const history = w.changes > 0 && w.lastChangeAgoMs !== null ? `the last ${w.lastChangeAgoMs} ms before the end` : "it never changed from the first read";
+  return `${w.reads} screen read(s), ${w.changes} change(s): ${history}; the screen ${blank ? "was blank at the end" : "showed"}:\n${w.screen.trimEnd().split("\n").slice(-12).join("\n")}`;
+}
+
 /** The CLI's own `rig up` request is bounded at 120 s (LONG_RUNNING_UP_TIMEOUT_MS) and says the daemon may still be working. */
 const UP_STILL_IN_PROGRESS = /may STILL BE IN PROGRESS/;
 
@@ -780,10 +807,13 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
       waitForScreen: async (match, baseMs, what) => {
         const bound = waitBound(baseMs);
         let last = screen();
+        // workspaces-n12k: the wait counts what it saw, so a timeout says whether the TUI drew nothing or drew and then stalled. It does not feed the bound (no progress rule).
+        const watch = new ScreenWatch(last);
         while (!match.test(last)) {
-          if (bound.expired()) throw waitTimedOut(`tui harness: timed out waiting for ${what}`, bound, last.trimEnd().split("\n").slice(-12).join("\n"));
+          if (bound.expired()) throw waitTimedOut(`tui harness: timed out waiting for ${what}`, bound, screenWaitEvidence(watch.evidence(Date.now(), last)));
           await new Promise((r) => setTimeout(r, 100));
           last = screen();
+          watch.read(last, Date.now());
         }
         return last;
       },

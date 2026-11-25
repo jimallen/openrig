@@ -87,6 +87,9 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness, against a fi
     const message = err instanceof Error ? err.message : "";
     expect(message).toMatch(/^tui harness: timed out waiting for a screen that never comes after \d+ ms \(bound 1000 ms x /);
     expect(message, "the last screen is in the evidence").toMatch(/last: [\s\S]*\S/);
+    // workspaces-n12k: a blank screen at load 47 said nothing about why; the evidence now says how many times the screen changed while it waited.
+    expect(message, "the screen's change count is in the evidence").toMatch(/last: \d+ screen read\(s\), \d+ change\(s\)/);
+    expect(Number(/last: (\d+) screen read/.exec(message)?.[1]), "the wait read the screen again while it waited").toBeGreaterThan(1);
     expect(Date.now() - started, "bounded by its load-scaled bound, not the test's timeout").toBeLessThan(1_000 * MAX_LOAD_SCALE + 5_000);
   });
 
