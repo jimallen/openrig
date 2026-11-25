@@ -1630,6 +1630,43 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       return { minutes: Number(settings.resolveOne("idle_alert.minutes").value), seatPrefixes: parseIdleAlertSeats(settings.resolveOne("idle_alert.seats").value) };
     },
   });
+  // workspaces-o2ic U2: when a rig comes back, sweep its repos' worktrees and file one notice to its Chief of Staff listing those that need a look
+  // (report only; started post-bind by index.ts). The core judges; these adapters read git, /proc and the ledger file.
+  const { WorktreeSweepService } = await import("./domain/worktree-sweep-service.js");
+  const { rigChiefOfStaff } = await import("./domain/rig-chief-of-staff.js");
+  const { nodeWorktreeInventory } = await import("./adapters/node-worktree-inventory.js");
+  const { linuxProcCwds } = await import("./adapters/linux-proc-cwds.js");
+  const { fileWorktreeSweepLedger } = await import("./adapters/file-worktree-sweep-ledger.js");
+  const sweepRigOf = (rigId: RigId) => {
+    const rig = rigRepo.getRig(rigId);
+    if (!rig) return null;
+    const seatCwds = rig.nodes.map((n) => n.cwd).filter((c): c is string => typeof c === "string" && c.length > 0);
+    return { rigId: rig.rig.id, rigName: rig.rig.name, seatCwds };
+  };
+  const worktreeSweep = new WorktreeSweepService({
+    rigs: () => rigRepo.listRigs().flatMap((r) => sweepRigOf(r.id) ?? []),
+    rig: sweepRigOf,
+    liveSeats: () => {
+      const live = rigRepo.listRigs().flatMap((r) => sessionRecords.latestLiveSessionsOfRig(r.id));
+      return { sessions: new Set(live.map((s) => String(s.sessionName))), nodeIds: new Set(live.map((s) => String(s.nodeId))) };
+    },
+    inventory: nodeWorktreeInventory(),
+    processCwds: linuxProcCwds(),
+    recipient: (rigId) => {
+      const cos = rigChiefOfStaff(db, rigId);
+      return cos.ok ? { ok: true, session: cos.session, basis: cos.basis } : { ok: false, reason: cos.reason };
+    },
+    ledger: fileWorktreeSweepLedger(OPENRIG_HOME),
+    file: async (notice) => { await queueRepoInstance.create(notice); },
+    subscribe: (listener) => eventBus.subscribe((event) => listener({ type: event.type, rigId: "rigId" in event ? event.rigId : undefined })),
+    defer: (run, ms) => {
+      const timer = setTimeout(run, ms);
+      timer.unref();
+      return { cancel: () => clearTimeout(timer) };
+    },
+    now: () => new Date(),
+    log: (line) => console.warn(line),
+  });
   const seatQuestions = new SeatQuestionService({
     store: seatQuestionStore,
     now: () => new Date(),
@@ -1830,6 +1867,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatModelErrorLoopNotifier,
     // workspaces-ja6y: told when a watched seat has been idle with no work for N minutes; index.ts starts and stops it.
     idleSeatAlertNotifier,
+    // workspaces-o2ic U2: the report-only worktree sweep; index.ts starts and stops it.
+    worktreeSweep,
     // OPR.0.4.4.21 — agentActivity feeds the rig-rollup attention
     // predicate's needs_input signal (synchronous events lookup only).
     psProjectionService: new PsProjectionService({ db, inventory: seatInventory, seatActivity: seatActivityService, agentActivity: agentActivityStore }),

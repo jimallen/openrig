@@ -243,6 +243,8 @@ export interface AppDeps {
   seatModelErrorLoopNotifier?: import("./domain/seat-model-error-loop-notice.js").SeatModelErrorLoopNotifier;
   /** workspaces-ja6y: tells a rig's Chief of Staff when a watched seat has been idle with no work for N minutes, once per idle spell; index.ts starts it after bind and stops it on shutdown. */
   idleSeatAlertNotifier?: import("./domain/idle-seat-alert-notice.js").IdleSeatAlertNotifier;
+  /** workspaces-o2ic U2: the report-only worktree sweep, run when a rig comes back (daemon start, restore, seat launch); index.ts starts it after bind and stops it on shutdown. */
+  worktreeSweep?: import("./domain/worktree-sweep-service.js").WorktreeSweepService;
   psProjectionService: PsProjectionService;
   upRouter: UpCommandRouter;
   teardownOrchestrator: RigTeardownOrchestrator;

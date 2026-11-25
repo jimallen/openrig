@@ -1,0 +1,36 @@
+// workspaces-o2ic U2: the Linux adapter of the worktree sweep's process-cwd port (src/adapters/linux-proc-cwds.ts): only this uid's processes, a
+// process that vanishes mid-scan skipped, a deleted cwd dropped, and off Linux an "unsupported" answer the sweep reports, never an empty table.
+import { describe, expect, it } from "vitest";
+import { linuxProcCwds, type ProcCwdsIo } from "../src/adapters/linux-proc-cwds.js";
+
+function io(over: Partial<ProcCwdsIo> = {}): ProcCwdsIo {
+  const owners: Record<string, number> = { "1": 0, "10": 1000, "11": 1000, "12": 1000 };
+  const cwds: Record<string, string> = { "1": "/", "10": "/r/.rig-worktrees/a", "12": "/r/.rig-worktrees/b (deleted)" };
+  return {
+    platform: "linux", uid: 1000,
+    listPids: () => Promise.resolve(Object.keys(owners)),
+    ownerUid: (pid) => Promise.resolve(owners[pid]!),
+    cwdOf: (pid) => { const c = cwds[pid]; return c === undefined ? Promise.reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" })) : Promise.resolve(c); },
+    ...over,
+  };
+}
+
+describe("linux proc cwds", () => {
+  it("lists this uid's cwds; another uid's, a vanished process and a deleted cwd are left out", async () => {
+    expect(await linuxProcCwds(io())()).toEqual({ ok: true, cwds: ["/r/.rig-worktrees/a"] });
+  });
+
+  it("off Linux it answers unsupported, never an empty table", async () => {
+    expect(await linuxProcCwds(io({ platform: "darwin" }))()).toEqual({ ok: false, reason: "process cwds are read from /proc on Linux only; darwin is unsupported" });
+  });
+
+  it("an unlistable /proc is a named failure", async () => {
+    expect(await linuxProcCwds(io({ listPids: () => Promise.reject(new Error("EACCES")) }))()).toEqual({ ok: false, reason: "/proc could not be listed: EACCES" });
+  });
+
+  it.skipIf(process.platform !== "linux")("on Linux (skipped elsewhere: /proc is Linux's) the real reader finds this process's own cwd", async () => {
+    const out = await linuxProcCwds()();
+    expect(out.ok).toBe(true);
+    expect(out.ok && out.cwds).toContain(process.cwd());
+  });
+});

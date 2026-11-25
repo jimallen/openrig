@@ -1,0 +1,238 @@
+// workspaces-o2ic U2: the worktree sweep's pure core. Bounded context: seat worktree placement. The git shim (git-worktree-shim.ts) places a seat's
+// worktree at birth under <repo>/.rig-worktrees and records its owner (U1); this core tells, when a rig comes back, which of a repo's worktrees
+// need a look. Jim, 2026-11-25: "When a rig is restarted or crashed, it should eval things to make sure there are no orphan worktrees or any
+// cleanup needed." Design: .workspaces/handoffs/workspaces-o2ic-design.md (sections 2-6), with the CoS's go of 16:20Z.
+//
+// REPORT ONLY. Nothing here removes a tree, deletes a branch or stops a process, and nothing here names git, the file system or /proc: the facts
+// arrive through the ports in worktree-sweep-service.ts and this module turns them into rows.
+//
+// NO REMOVAL JUDGEMENT. Whether a tree may be removed is one rule, and it is `rig worktree sweep` (z3, packages/cli/src/worktree-sweep.ts):
+// merged into the remote default branch, clean, unlocked, not in use, not freshly touched (CoS, 2026-11-25 20:39Z, option A). This core reports
+// only what the daemon knows and z3 does not, the owner and whether its seat is live, and the placement; every worktree row's next command is
+// z3's dry run. Classes, in precedence order (the first that holds):
+//
+//   PRUNABLE       registered, but its directory is gone (git would prune the admin dir)
+//   OUTSIDE        registered outside <repo>/.rig-worktrees (e.g. the daemon's own rsi builds): its own class, never removed
+//   LIVE           its owner seat is running, or a process has its cwd inside it: counted, never listed
+//   LOCKED         `git worktree lock`ed: someone's explicit keep
+//   UNREADABLE     a fact this report needs could not be read (status, the process table): never called idle on a missing fact
+//   DIRTY          tracked changes or untracked files
+//   UNKNOWN_OWNER  no owner marker (made before U1, or by a shell the shim does not wrap)
+//   OWNER_STOPPED  none of the above: clean, and its owner seat is not running and no process is inside
+// plus STRAY: an entry under <repo>/.rig-worktrees that git does not know as a worktree (z3 lists worktrees only, so its command is `ls -la`).
+//
+// The notice's rows are text built here, escaped here (a path or marker field is data from disk, so a control character must not reach a
+// terminal or the queue body raw), and capped here. The rows and the error lines are the report's fingerprint: counts, the trigger and the
+// time are outside it, so a sweep that finds the same leftovers again sends nothing.
+import path from "node:path";
+
+/** The folder seats' worktrees go in, inside the repo's main work tree (the shim's placement rule). */
+export const RIG_WORKTREES_DIR = ".rig-worktrees";
+/** The longest one field of a row may be before it is cut. */
+export const SWEEP_FIELD_MAX = 240;
+/** The most rows one notice lists; the rest are counted. */
+export const SWEEP_ROWS_MAX = 200;
+
+export type SweepClass =
+  | "PRUNABLE" | "OUTSIDE" | "LIVE" | "LOCKED" | "UNREADABLE" | "DIRTY" | "UNKNOWN_OWNER" | "OWNER_STOPPED" | "STRAY";
+
+/** The order rows are listed in, and the summary's count order. */
+export const SWEEP_CLASS_ORDER: readonly SweepClass[] = [
+  "PRUNABLE", "OUTSIDE", "STRAY", "LOCKED", "UNREADABLE", "DIRTY", "UNKNOWN_OWNER", "OWNER_STOPPED", "LIVE",
+];
+
+/** A repo the rig's seats work in: git's common dir (its identity) and its main work tree. */
+export interface SweepRepo {
+  commonDir: string;
+  mainWorktree: string;
+}
+
+/** What the inventory port read about one registered worktree (never the main work tree). A null fact could not be read; `factError` says why. */
+export interface WorktreeFacts {
+  path: string;
+  /** git marked it prunable: its directory is gone. */
+  prunable: boolean;
+  locked: boolean;
+  /** The branch's short name, or null for a detached HEAD. */
+  branch: string | null;
+  head: string | null;
+  /** Tracked changes plus untracked files; null when status could not be read. */
+  dirtyEntries: number | null;
+  /** The raw text of the tree's openrig-owner marker (U1), or null when there is none. */
+  ownerMarker: string | null;
+  /** Why a fact above is null, when one is. */
+  factError: string | null;
+}
+
+/** One repo as the inventory port read it: its registered worktrees and the entries under .rig-worktrees git does not know. */
+export interface RepoListing {
+  trees: readonly WorktreeFacts[];
+  strays: readonly string[];
+}
+
+/** The owner recorded by the shim at `worktree add` (U1): `session=<name>`, `node=<id>`, `created=<UTC>`, one per line. */
+export interface WorktreeOwner {
+  session: string | null;
+  node: string | null;
+  created: string | null;
+}
+
+/** Who is running now, across every rig: a tree whose owner is among them is live. */
+export interface LiveSeats {
+  sessions: ReadonlySet<string>;
+  nodeIds: ReadonlySet<string>;
+}
+
+/** The process table's working directories, or why it could not be read (then no tree is called idle). */
+export type ProcessCwds = { ok: true; cwds: readonly string[] } | { ok: false; reason: string };
+
+export interface SweepRow {
+  cls: SweepClass;
+  repo: string;
+  path: string;
+  owner: string;
+  why: string;
+  command: string;
+}
+
+export interface RepoSweep {
+  repo: SweepRepo;
+  /** The repo could not be listed: the error line, and no rows. */
+  error?: string;
+  rows: readonly SweepRow[];
+}
+
+/** Parse a marker. Unknown keys are ignored; a marker with neither a session nor a node names no owner. */
+export function parseOwnerMarker(text: string): WorktreeOwner | null {
+  const owner: WorktreeOwner = { session: null, node: null, created: null };
+  for (const line of text.split("\n")) {
+    const eq = line.indexOf("=");
+    if (eq <= 0) continue;
+    const key = line.slice(0, eq).trim();
+    const value = line.slice(eq + 1).trim();
+    if (!value) continue;
+    if (key === "session") owner.session = value;
+    else if (key === "node") owner.node = value;
+    else if (key === "created") owner.created = value;
+  }
+  return owner.session || owner.node ? owner : null;
+}
+
+/** `inner` is `outer` or inside it, by path segments (so /a/bc is not inside /a/b). */
+export function isPathInside(inner: string, outer: string): boolean {
+  const rel = path.posix.relative(path.posix.resolve(outer), path.posix.resolve(inner));
+  return rel === "" || (!rel.startsWith("..") && !path.posix.isAbsolute(rel));
+}
+
+/** The class of one registered tree. `processes` failing makes every tree that would otherwise be idle UNREADABLE: never idle on a missing fact. */
+export function classifyWorktree(tree: WorktreeFacts, repo: SweepRepo, live: LiveSeats, processes: ProcessCwds): { cls: SweepClass; why: string } {
+  if (tree.prunable) return { cls: "PRUNABLE", why: "registered, but its directory is gone" };
+  if (!isPathInside(tree.path, path.posix.join(repo.mainWorktree, RIG_WORKTREES_DIR)) || path.posix.resolve(tree.path) === path.posix.resolve(repo.mainWorktree, RIG_WORKTREES_DIR)) {
+    return { cls: "OUTSIDE", why: `registered outside ${RIG_WORKTREES_DIR}; the sweep never removes it` };
+  }
+  const owner = tree.ownerMarker === null ? null : parseOwnerMarker(tree.ownerMarker);
+  if (owner && ((owner.session !== null && live.sessions.has(owner.session)) || (owner.node !== null && live.nodeIds.has(owner.node)))) {
+    return { cls: "LIVE", why: "its owner seat is running" };
+  }
+  if (processes.ok && processes.cwds.some((cwd) => isPathInside(cwd, tree.path))) return { cls: "LIVE", why: "a process has its cwd inside it" };
+  if (tree.locked) return { cls: "LOCKED", why: "locked with git worktree lock" };
+  // Any fact that failed (the status, or the owner marker: an unreadable marker is not "no marker") makes the tree UNREADABLE.
+  if (tree.dirtyEntries === null || tree.factError !== null) return { cls: "UNREADABLE", why: tree.factError ?? "a fact could not be read" };
+  if (!processes.ok) return { cls: "UNREADABLE", why: `the process table could not be read (${processes.reason}), so nothing is called idle` };
+  if (tree.dirtyEntries > 0) return { cls: "DIRTY", why: `${tree.dirtyEntries} changed or untracked path(s)` };
+  if (!owner) return { cls: "UNKNOWN_OWNER", why: "no owner marker (made before markers, or outside the shim)" };
+  return { cls: "OWNER_STOPPED", why: "clean; its owner seat is not running and no process is inside" };
+}
+
+/** Control characters (C0, DEL, C1) and the bidirectional controls become visible escapes; `|` (the column separator) too. */
+export function escapeSweepField(value: string, max: number = SWEEP_FIELD_MAX): string {
+  let out = "";
+  for (const ch of value) {
+    const cp = ch.codePointAt(0)!;
+    if (cp < 0x20 || cp === 0x7f || (cp >= 0x80 && cp < 0xa0) || cp === 0x7c) out += `\\x${cp.toString(16).padStart(2, "0")}`;
+    else if ((cp >= 0x202a && cp <= 0x202e) || (cp >= 0x2066 && cp <= 0x2069) || cp === 0x200e || cp === 0x200f) out += `\\u{${cp.toString(16)}}`;
+    else out += ch;
+  }
+  return out.length > max ? `${out.slice(0, max - 1)}…` : out;
+}
+
+/** A POSIX single-quoted shell word. */
+export function shellQuote(value: string): string {
+  return /^[A-Za-z0-9_./@:+=-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+/** z3's dry run for a worktree row (it reports, never removes, without --apply); `ls -la` for a stray, which z3 does not list. */
+function nextCommand(cls: SweepClass, repo: SweepRepo, treePath: string): string {
+  return cls === "STRAY" ? `ls -la ${shellQuote(treePath)}` : `rig worktree sweep --repo ${shellQuote(repo.mainWorktree)}`;
+}
+
+function ownerText(marker: string | null): string {
+  if (marker === null) return "unknown";
+  const owner = parseOwnerMarker(marker);
+  if (!owner) return "unknown (marker names no owner)";
+  return [owner.session, owner.node ? `node ${owner.node}` : null, owner.created ? `since ${owner.created}` : null].filter(Boolean).join(", ");
+}
+
+/** Every row for one repo: one per registered tree (LIVE included, for the count) and one per stray. */
+export function sweepRepo(repo: SweepRepo, listing: RepoListing, live: LiveSeats, processes: ProcessCwds): RepoSweep {
+  const rows: SweepRow[] = listing.trees.map((tree) => {
+    const { cls, why } = classifyWorktree(tree, repo, live, processes);
+    return { cls, repo: repo.mainWorktree, path: tree.path, owner: ownerText(tree.ownerMarker), why, command: nextCommand(cls, repo, tree.path) };
+  });
+  for (const stray of listing.strays) {
+    rows.push({ cls: "STRAY", repo: repo.mainWorktree, path: stray, owner: "unknown", why: `under ${RIG_WORKTREES_DIR} but not a registered worktree`, command: nextCommand("STRAY", repo, stray) });
+  }
+  return { repo, rows };
+}
+
+export interface SweepReport {
+  rigName: string;
+  repos: readonly RepoSweep[];
+  /** Named failures outside one repo (a seat's cwd that could not be resolved, the process table). */
+  errors: readonly string[];
+}
+
+export interface RenderedSweep {
+  /** Rows and error lines only: what the ledger compares. Empty when there is nothing to tell. */
+  fingerprint: string;
+  summary: string;
+  body: string;
+  listed: number;
+  live: number;
+}
+
+function rowLine(row: SweepRow): string {
+  return [row.path, row.owner, row.cls, row.why, row.command].map((f) => escapeSweepField(f)).join(" | ");
+}
+
+/** The notice for one rig. `trigger` and `at` are in the summary and the body's first line, never the fingerprint. */
+export function renderSweep(report: SweepReport, trigger: string, at: string, recipientNote: string): RenderedSweep {
+  const all = report.repos.flatMap((r) => r.rows);
+  const listedRows = all.filter((r) => r.cls !== "LIVE")
+    .sort((a, b) => SWEEP_CLASS_ORDER.indexOf(a.cls) - SWEEP_CLASS_ORDER.indexOf(b.cls) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const live = all.length - listedRows.length;
+  const errors = [...report.repos.flatMap((r) => (r.error ? [`repo ${r.repo.mainWorktree}: ${r.error}`] : [])), ...report.errors]
+    .map((e) => escapeSweepField(e, SWEEP_FIELD_MAX * 2));
+  const shown = listedRows.slice(0, SWEEP_ROWS_MAX).map(rowLine);
+  const hidden = listedRows.length - shown.length;
+  const fingerprintLines = [...listedRows.map(rowLine), ...errors.map((e) => `error: ${e}`)];
+  const fingerprint = fingerprintLines.join("\n");
+
+  const counts = SWEEP_CLASS_ORDER.filter((c) => c !== "LIVE")
+    .map((c) => [c, listedRows.filter((r) => r.cls === c).length] as const).filter(([, n]) => n > 0)
+    .map(([c, n]) => `${c.toLowerCase().replace("_", " ")} ${n}`);
+  const rig = escapeSweepField(report.rigName);
+  const summary = `${rig}: worktree sweep after ${trigger}: ${listedRows.length} to look at${counts.length ? ` (${counts.join(", ")})` : ""}, ${live} held by a live seat${errors.length ? `, ${errors.length} error(s)` : ""}`;
+
+  const lines = [
+    `Worktree sweep of rig ${rig} after ${trigger} (${at}). Report only: nothing was removed, pruned or stopped.`,
+    `${listedRows.length} worktree(s) need a look; ${live} held by a live seat are not listed.`,
+  ];
+  if (shown.length) {
+    lines.push("", "path | owner | class | why | command", ...shown);
+    if (hidden > 0) lines.push(`… and ${hidden} more row(s) not shown (cap ${SWEEP_ROWS_MAX}).`);
+  }
+  if (errors.length) lines.push("", "Errors (each part named here was not swept):", ...errors.map((e) => `- ${e}`));
+  lines.push("", recipientNote);
+  return { fingerprint, summary, body: lines.join("\n"), listed: listedRows.length, live };
+}

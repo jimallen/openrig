@@ -1,0 +1,51 @@
+// workspaces-o2ic U2: the Linux adapter of the worktree sweep's process-cwd port (ProcessCwds in domain/worktree-sweep.ts). It answers one
+// question: which directories are this user's processes working in? A worktree with a process inside it is live, whoever owns it.
+//
+// It reads /proc/<pid>/cwd with readlink, and only for processes of this uid (the owner of /proc/<pid>). It never opens a process's fd directory
+// or its environ (opening a pipe fd steals bytes from its reader), never signals a process, and judges nothing. A process that exits or is not
+// readable mid-scan is skipped: its cwd is no longer anyone's. Off Linux the port answers "unsupported", which the sweep reports as an error line;
+// the macOS reader is a follow-up.
+import { readdir, readlink, stat } from "node:fs/promises";
+import type { ProcessCwds } from "../domain/worktree-sweep.js";
+
+export interface ProcCwdsIo {
+  platform: NodeJS.Platform;
+  uid: number;
+  listPids(): Promise<string[]>;
+  ownerUid(pid: string): Promise<number>;
+  cwdOf(pid: string): Promise<string>;
+}
+
+const nodeIo = (): ProcCwdsIo => ({
+  platform: process.platform,
+  uid: typeof process.getuid === "function" ? process.getuid() : -1,
+  listPids: async () => (await readdir("/proc")).filter((name) => /^\d+$/.test(name)),
+  ownerUid: async (pid) => (await stat(`/proc/${pid}`)).uid,
+  cwdOf: (pid) => readlink(`/proc/${pid}/cwd`),
+});
+
+/** A cwd whose directory was deleted reads with this suffix; it is inside no tree any more. */
+const DELETED_SUFFIX = " (deleted)";
+
+export function linuxProcCwds(io: ProcCwdsIo = nodeIo()): () => Promise<ProcessCwds> {
+  return async () => {
+    if (io.platform !== "linux") return { ok: false, reason: `process cwds are read from /proc on Linux only; ${io.platform} is unsupported` };
+    let pids: string[];
+    try {
+      pids = await io.listPids();
+    } catch (err) {
+      return { ok: false, reason: `/proc could not be listed: ${err instanceof Error ? err.message : String(err)}` };
+    }
+    const cwds: string[] = [];
+    for (const pid of pids) {
+      try {
+        if ((await io.ownerUid(pid)) !== io.uid) continue;
+        const cwd = await io.cwdOf(pid);
+        if (!cwd.endsWith(DELETED_SUFFIX)) cwds.push(cwd);
+      } catch {
+        // Exited or unreadable between the listing and the read: skipped.
+      }
+    }
+    return { ok: true, cwds };
+  };
+}

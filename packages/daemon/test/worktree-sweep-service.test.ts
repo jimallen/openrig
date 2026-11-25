@@ -1,0 +1,247 @@
+// workspaces-o2ic U2: the worktree sweep's use case (src/domain/worktree-sweep-service.ts), driven through in-memory fakes of every outbound
+// port: when it sweeps (the triggers, the settle window, one sweep per rig at a time, boot never waits), what it files (one notice, to the
+// Chief of Staff or human@kernel, only when the rows changed), and how a failure becomes a named error line rather than a thrown sweep.
+import { describe, expect, it } from "vitest";
+import { rigId, type RigId } from "../src/domain/rig-id.js";
+import type { ProcessCwds, RepoListing, SweepRepo, WorktreeFacts } from "../src/domain/worktree-sweep.js";
+import {
+  SWEEP_SETTLE_MS, WORKTREE_SWEEP_HUMAN, WORKTREE_SWEEP_SOURCE, WorktreeSweepService, describeTriggers,
+  type SweepNotice, type SweepRecipient, type SweepRig, type SweepTriggerEvent, type WorktreeSweepPorts,
+} from "../src/domain/worktree-sweep-service.js";
+
+const RIG = rigId("rig-1");
+const repo: SweepRepo = { commonDir: "/r/.git", mainWorktree: "/r" };
+const dirtyTree: WorktreeFacts = {
+  path: "/r/.rig-worktrees/t1", prunable: false, locked: false, branch: null, head: "abc", dirtyEntries: 1,
+  ownerMarker: null, factError: null,
+};
+
+interface Timer { run: () => void; ms: number; cancelled: boolean }
+
+function harness(over: Partial<WorktreeSweepPorts> = {}) {
+  const filed: SweepNotice[] = [];
+  const logs: string[] = [];
+  const timers: Timer[] = [];
+  const ledger = new Map<RigId, string>();
+  let listener: ((e: SweepTriggerEvent) => void) | null = null;
+  let listing: RepoListing = { trees: [dirtyTree], strays: [] };
+  let recipient: SweepRecipient = { ok: true, session: "exec-cos@openrig", basis: "agent_ref" };
+  const rigs: SweepRig[] = [{ rigId: RIG, rigName: "openrig", seatCwds: ["/r/.workspaces/a", "/r/.workspaces/b", "/r/.workspaces/a"] }];
+  const listCalls: string[] = [];
+  const ports: WorktreeSweepPorts = {
+    rigs: () => rigs,
+    rig: (id) => rigs.find((r) => r.rigId === id) ?? null,
+    liveSeats: () => ({ sessions: new Set(), nodeIds: new Set() }),
+    inventory: {
+      repoOf: (cwd) => Promise.resolve(cwd.startsWith("/r/") ? repo : null),
+      list: (r) => { listCalls.push(r.mainWorktree); return Promise.resolve(listing); },
+    },
+    processCwds: (): Promise<ProcessCwds> => Promise.resolve({ ok: true, cwds: [] }),
+    recipient: () => recipient,
+    ledger: { lastFiled: (id) => ledger.get(id) ?? null, record: (id, fp) => { ledger.set(id, fp); } },
+    file: (n) => { filed.push(n); return Promise.resolve(); },
+    subscribe: (l) => { listener = l; return () => { listener = null; }; },
+    defer: (run, ms) => {
+      const t: Timer = { run, ms, cancelled: false };
+      timers.push(t);
+      return { cancel: () => { t.cancelled = true; } };
+    },
+    now: () => new Date("2026-11-25T20:00:00.000Z"),
+    log: (line) => { logs.push(line); },
+    ...over,
+  };
+  const service = new WorktreeSweepService(ports);
+  const flush = async (): Promise<void> => {
+    for (let i = 0; i < 20; i++) {
+      const due = timers.filter((t) => !t.cancelled);
+      for (const t of due) { t.cancelled = true; t.run(); }
+      await new Promise((r) => setImmediate(r));
+      if (!timers.some((t) => !t.cancelled)) return;
+    }
+  };
+  return {
+    service, filed, logs, timers, ledger, listCalls, flush,
+    emit: (e: SweepTriggerEvent) => listener?.(e),
+    hasListener: () => listener !== null,
+    setListing: (l: RepoListing) => { listing = l; },
+    setRecipient: (r: SweepRecipient) => { recipient = r; },
+  };
+}
+
+describe("worktree sweep service: when it sweeps", () => {
+  it("start() files nothing and returns at once: the daemon-start sweep waits out the settle window (boot never waits)", async () => {
+    const h = harness();
+    h.service.start();
+    expect(h.filed).toEqual([]);
+    expect(h.timers.map((t) => t.ms)).toEqual([SWEEP_SETTLE_MS]);
+    await h.flush();
+    expect(h.filed).toHaveLength(1);
+    expect(h.filed[0]!.summary).toContain("after daemon start");
+  });
+
+  it("restore and seat-launch events trigger a sweep of their rig; other events and events with no rig do not", async () => {
+    const h = harness();
+    h.service.start();
+    await h.flush();
+    h.ledger.clear();
+    h.emit({ type: "rig.imported", rigId: RIG });
+    h.emit({ type: "node.launched" });
+    expect(h.timers.filter((t) => !t.cancelled)).toHaveLength(0);
+    h.emit({ type: "restore.completed", rigId: RIG });
+    h.emit({ type: "node.launched", rigId: RIG });
+    h.emit({ type: "node.launched", rigId: RIG });
+    h.emit({ type: "restore.subset_completed", rigId: RIG });
+    expect(h.timers.filter((t) => !t.cancelled)).toHaveLength(1);
+    await h.flush();
+    expect(h.filed).toHaveLength(2);
+    expect(h.filed[1]!.summary).toContain("after restore ×2, seat launch ×2");
+  });
+
+  it("a request while the rig's sweep runs queues one more sweep after it, not a parallel one", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    let inFlight = 0;
+    let maxInFlight = 0;
+    let sweeps = 0;
+    const h = harness({
+      processCwds: async () => {
+        sweeps++;
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await gate;
+        inFlight--;
+        return { ok: true, cwds: [] };
+      },
+    });
+    h.service.request(RIG, "restore");
+    h.timers[0]!.cancelled = true;
+    h.timers[0]!.run();
+    await new Promise((r) => setImmediate(r));
+    h.service.request(RIG, "seat launch");
+    h.service.request(RIG, "seat launch");
+    expect(h.timers).toHaveLength(1);
+    release();
+    await h.flush();
+    expect(maxInFlight).toBe(1);
+    expect(sweeps).toBe(2);
+    expect(h.timers).toHaveLength(2);
+    expect(h.filed).toHaveLength(1);
+    expect(h.filed[0]!.summary).toContain("after restore");
+  });
+
+  it("stop() unsubscribes and cancels a pending sweep", () => {
+    const h = harness();
+    h.service.start();
+    h.service.stop();
+    expect(h.hasListener()).toBe(false);
+    expect(h.timers.every((t) => t.cancelled)).toBe(true);
+    h.service.request(RIG, "restore");
+    expect(h.timers).toHaveLength(1);
+  });
+});
+
+describe("worktree sweep service: what it files", () => {
+  it("one notice per rig, each repo listed once however many seats work in it, from daemon@kernel, not nudged", async () => {
+    const h = harness();
+    const out = await h.service.sweepAndFile(RIG, "daemon start");
+    expect(out.filed).toBe(true);
+    expect(h.listCalls).toEqual(["/r"]);
+    expect(h.filed).toHaveLength(1);
+    const n = h.filed[0]!;
+    expect(n).toMatchObject({ sourceSession: WORKTREE_SWEEP_SOURCE, destinationSession: "exec-cos@openrig", nudge: false, tags: ["worktree-sweep"] });
+    expect(n.evidenceRef).toBe("worktree sweep of rig openrig after daemon start at 2026-11-25T20:00:00.000Z");
+    expect(n.body).toContain("/r/.rig-worktrees/t1 | unknown | DIRTY | 1 changed or untracked path(s) | rig worktree sweep --repo /r");
+    expect(n.body).toContain("Sent to exec-cos@openrig as the rig's Chief of Staff");
+    expect(n.body).toContain("(found by agent_ref)");
+  });
+
+  it("the same rows again file nothing; a changed row files again", async () => {
+    const h = harness();
+    await h.service.sweepAndFile(RIG, "daemon start");
+    expect(await h.service.sweepAndFile(RIG, "seat launch")).toMatchObject({ filed: false, reason: "same as the last notice" });
+    expect(h.filed).toHaveLength(1);
+    h.setListing({ trees: [{ ...dirtyTree, dirtyEntries: 2 }], strays: [] });
+    expect((await h.service.sweepAndFile(RIG, "seat launch")).filed).toBe(true);
+    expect(h.filed).toHaveLength(2);
+  });
+
+  it("nothing to tell files nothing; after a clear sweep the same leftovers coming back are told again", async () => {
+    const h = harness();
+    await h.service.sweepAndFile(RIG, "daemon start");
+    h.setListing({ trees: [], strays: [] });
+    expect(await h.service.sweepAndFile(RIG, "restore")).toMatchObject({ filed: false, reason: "nothing to tell" });
+    expect(h.ledger.get(RIG)).toBe("");
+    h.setListing({ trees: [dirtyTree], strays: [] });
+    expect((await h.service.sweepAndFile(RIG, "restore")).filed).toBe(true);
+    expect(h.filed).toHaveLength(2);
+  });
+
+  it("a filing that fails is not recorded, so the next sweep files it", async () => {
+    let fail = true;
+    const filed: SweepNotice[] = [];
+    const h = harness({ file: (n) => { if (fail) return Promise.reject(new Error("queue down")); filed.push(n); return Promise.resolve(); } });
+    h.service.request(RIG, "daemon start");
+    await h.flush();
+    expect(h.logs).toEqual(["worktree sweep of rig rig-1: failed: queue down"]);
+    expect(h.ledger.has(RIG)).toBe(false);
+    fail = false;
+    expect((await h.service.sweepAndFile(RIG, "restore")).filed).toBe(true);
+    expect(filed).toHaveLength(1);
+  });
+
+  it("no Chief of Staff: the notice goes to human@kernel and says why", async () => {
+    const h = harness();
+    h.setRecipient({ ok: false, reason: "several_roots: a, b" });
+    await h.service.sweepAndFile(RIG, "daemon start");
+    expect(h.filed[0]!.destinationSession).toBe(WORKTREE_SWEEP_HUMAN);
+    expect(h.filed[0]!.body).toContain("Sent to human@kernel: the rig has no Chief of Staff by");
+    expect(h.filed[0]!.body).toContain("(several_roots: a, b)");
+  });
+
+  it("an unknown rig files nothing", async () => {
+    const h = harness();
+    expect(await h.service.sweepAndFile(rigId("gone"), "restore")).toMatchObject({ filed: false, reason: "no such rig" });
+  });
+});
+
+describe("worktree sweep service: failures are named lines, never a thrown sweep", () => {
+  it("a seat cwd that cannot be resolved, a repo that cannot be listed and an unreadable process table each name themselves", async () => {
+    const h = harness({
+      inventory: {
+        repoOf: (cwd) => (cwd.endsWith("/b") ? Promise.reject(new Error("git timed out")) : Promise.resolve(repo)),
+        list: () => Promise.reject(new Error("worktree list exited 128")),
+      },
+      processCwds: () => Promise.reject(new Error("EPERM")),
+    });
+    const out = await h.service.sweepAndFile(RIG, "daemon start");
+    expect(out.filed).toBe(true);
+    const body = h.filed[0]!.body;
+    expect(body).toContain("- repo /r: the worktrees could not be listed: worktree list exited 128");
+    expect(body).toContain("- seat cwd /r/.workspaces/b: the repo could not be read: git timed out");
+    expect(body).toContain("- the process table could not be read: EPERM");
+    expect(h.filed[0]!.summary).toContain("3 error(s)");
+  });
+
+  it("a process table that could not be read leaves no tree OWNER_STOPPED", async () => {
+    const safe: WorktreeFacts = { ...dirtyTree, dirtyEntries: 0, ownerMarker: "session=x@y\n" };
+    const h = harness({ processCwds: () => Promise.resolve({ ok: false, reason: "unsupported" }) });
+    h.setListing({ trees: [safe], strays: [] });
+    await h.service.sweepAndFile(RIG, "daemon start");
+    expect(h.filed[0]!.body).toContain("| UNREADABLE |");
+    expect(h.filed[0]!.body).not.toContain("| OWNER_STOPPED |");
+  });
+
+  it("the rigs failing to list at daemon start is logged, and start() still subscribes", () => {
+    const h = harness({ rigs: () => { throw new Error("db closed"); } });
+    h.service.start();
+    expect(h.logs).toEqual(["worktree sweep: the rigs could not be listed at daemon start: db closed"]);
+    expect(h.hasListener()).toBe(true);
+  });
+});
+
+describe("worktree sweep service: trigger words", () => {
+  it("counts repeats", () => {
+    expect(describeTriggers(["seat launch", "restore", "seat launch"])).toBe("seat launch ×2, restore");
+    expect(describeTriggers([])).toBe("a request");
+  });
+});

@@ -1,0 +1,219 @@
+// workspaces-o2ic U2: the worktree sweep's use case. When a rig comes back (the daemon starts, a restore completes, a seat is launched: `rig up`
+// and a relaunch both launch seats), sweep each repo its seats work in and file ONE notice listing the worktrees that need a look, only when that
+// list differs from the last one filed for the rig. Report only. The judgement is the pure core (worktree-sweep.ts); this class feeds it through
+// its outbound ports and files what it renders. Everything it touches arrives as a port; startup.ts builds the adapters and hands them in.
+//
+//   - Boot never waits: start() defers every sweep, and a sweep never throws (a failure is a named error line in the notice, or a log line).
+//   - One sweep per rig at a time. A launch storm (`rig up` launches every seat) is one sweep: requests for a rig inside SWEEP_SETTLE_MS of each
+//     other coalesce, and a request that arrives while the rig's sweep runs queues exactly one more after it.
+//   - The ledger is written only after the notice was filed, so a failed filing is tried again by the next sweep.
+//   - The notice goes to the rig's Chief of Staff (rigChiefOfStaff's rule), else to human@kernel, and its footer says which and why.
+import {
+  renderSweep, sweepRepo, type LiveSeats, type ProcessCwds, type RepoListing, type RepoSweep, type SweepRepo, type SweepReport, type RenderedSweep,
+} from "./worktree-sweep.js";
+import type { RigId } from "./rig-id.js";
+
+export const WORKTREE_SWEEP_SOURCE = "daemon@kernel";
+export const WORKTREE_SWEEP_HUMAN = "human@kernel";
+export const WORKTREE_SWEEP_TAG = "worktree-sweep";
+/** How long a rig's sweep waits after the last request before it runs, so one `rig up` is one sweep. */
+export const SWEEP_SETTLE_MS = 30_000;
+
+/** A rig as the sweep reads it: its name and the working directories its seats were given. */
+export interface SweepRig {
+  rigId: RigId;
+  rigName: string;
+  seatCwds: readonly string[];
+}
+
+/** Outbound port: the repos and their worktrees (the git and file-system adapter). */
+export interface WorktreeInventory {
+  /** The repo `cwd` is inside, or null when it is in none. Rejects only on a failure that is not "not a repo". */
+  repoOf(cwd: string): Promise<SweepRepo | null>;
+  /** Every registered worktree except the main one, with its facts, and the strays under .rig-worktrees. Rejects when the repo cannot be listed. */
+  list(repo: SweepRepo): Promise<RepoListing>;
+}
+
+/** Outbound port: the ledger of the last report filed per rig. */
+export interface SweepLedger {
+  /** The fingerprint last filed for the rig, or null for none (or one that cannot be read: then the notice is filed again, never lost). */
+  lastFiled(rigId: RigId): string | null;
+  record(rigId: RigId, fingerprint: string): void;
+}
+
+export type SweepRecipient = { ok: true; session: string; basis: string } | { ok: false; reason: string };
+
+export interface SweepNotice {
+  sourceSession: string;
+  destinationSession: string;
+  summary: string;
+  body: string;
+  evidenceRef: string;
+  tags: string[];
+  nudge: false;
+}
+
+/** The trigger events, as the event bus carries them (only `type` and `rigId` are read). */
+export interface SweepTriggerEvent {
+  type: string;
+  rigId?: RigId;
+}
+
+export interface WorktreeSweepPorts {
+  rigs(): readonly SweepRig[];
+  rig(rigId: RigId): SweepRig | null;
+  liveSeats(): LiveSeats;
+  inventory: WorktreeInventory;
+  processCwds(): Promise<ProcessCwds>;
+  recipient(rigId: RigId): SweepRecipient;
+  ledger: SweepLedger;
+  file(notice: SweepNotice): Promise<void>;
+  subscribe(listener: (event: SweepTriggerEvent) => void): () => void;
+  defer(run: () => void, ms: number): { cancel(): void };
+  now(): Date;
+  log(line: string): void;
+}
+
+/** Which bus events are "a rig came back", and the words the notice uses for each. */
+export const SWEEP_TRIGGERS: Readonly<Record<string, string>> = {
+  "restore.completed": "restore",
+  "restore.subset_completed": "restore",
+  "node.launched": "seat launch",
+};
+
+const RECIPIENT_RULE = "the rig's Chief of Staff: one node with role chief-of-staff, else one made from the chief-of-staff agent, else the one root of its delegates_to edges";
+
+export type SweepOutcome = { filed: boolean; reason: string; rendered: RenderedSweep | null };
+
+interface RigState { timer: { cancel(): void } | null; triggers: string[]; running: boolean; again: string[] | null }
+
+export class WorktreeSweepService {
+  private readonly state = new Map<RigId, RigState>();
+  private unsubscribe: (() => void) | null = null;
+  private stopped = false;
+
+  constructor(private readonly ports: WorktreeSweepPorts) {}
+
+  /** Subscribe to the trigger events and schedule a daemon-start sweep for every rig. Returns at once. */
+  start(): void {
+    if (this.unsubscribe || this.stopped) return;
+    this.unsubscribe = this.ports.subscribe((event) => {
+      const words = SWEEP_TRIGGERS[event.type];
+      if (words && event.rigId) this.request(event.rigId, words);
+    });
+    let rigs: readonly SweepRig[] = [];
+    try { rigs = this.ports.rigs(); } catch (err) { this.ports.log(`worktree sweep: the rigs could not be listed at daemon start: ${message(err)}`); }
+    for (const rig of rigs) this.request(rig.rigId, "daemon start");
+  }
+
+  stop(): void {
+    this.stopped = true;
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+    for (const s of this.state.values()) s.timer?.cancel();
+    this.state.clear();
+  }
+
+  /** Ask for a sweep of one rig, coalesced with the others inside the settle window. */
+  request(rigId: RigId, trigger: string): void {
+    if (this.stopped) return;
+    const s = this.state.get(rigId) ?? { timer: null, triggers: [], running: false, again: null };
+    this.state.set(rigId, s);
+    if (s.running) {
+      (s.again ??= []).push(trigger);
+      return;
+    }
+    s.triggers.push(trigger);
+    s.timer?.cancel();
+    s.timer = this.ports.defer(() => { void this.fire(rigId); }, SWEEP_SETTLE_MS);
+  }
+
+  private async fire(rigId: RigId): Promise<void> {
+    const s = this.state.get(rigId);
+    if (!s || this.stopped) return;
+    s.timer = null;
+    const triggers = s.triggers;
+    s.triggers = [];
+    s.running = true;
+    try {
+      await this.sweepAndFile(rigId, describeTriggers(triggers));
+    } catch (err) {
+      this.ports.log(`worktree sweep of rig ${rigId}: failed: ${message(err)}`);
+    } finally {
+      s.running = false;
+      const again = s.again;
+      s.again = null;
+      if (again && !this.stopped) {
+        s.triggers.push(...again);
+        s.timer = this.ports.defer(() => { void this.fire(rigId); }, SWEEP_SETTLE_MS);
+      }
+    }
+  }
+
+  /** Read every repo of the rig and judge it. Never rejects: a part that could not be read is a named error in the report. */
+  async report(rig: SweepRig): Promise<SweepReport> {
+    const errors: string[] = [];
+    const repos = new Map<string, SweepRepo>();
+    for (const cwd of [...new Set(rig.seatCwds)]) {
+      try {
+        const repo = await this.ports.inventory.repoOf(cwd);
+        if (repo && !repos.has(repo.commonDir)) repos.set(repo.commonDir, repo);
+      } catch (err) {
+        errors.push(`seat cwd ${cwd}: the repo could not be read: ${message(err)}`);
+      }
+    }
+    let live: LiveSeats;
+    try { live = this.ports.liveSeats(); } catch (err) {
+      errors.push(`the live seats could not be read: ${message(err)}`);
+      live = { sessions: new Set(), nodeIds: new Set() };
+    }
+    const processes = await this.ports.processCwds().catch((err: unknown): ProcessCwds => ({ ok: false, reason: message(err) }));
+    if (!processes.ok) errors.push(`the process table could not be read: ${processes.reason}`);
+    const swept: RepoSweep[] = [];
+    for (const repo of repos.values()) {
+      try {
+        swept.push(sweepRepo(repo, await this.ports.inventory.list(repo), live, processes));
+      } catch (err) {
+        swept.push({ repo, error: `the worktrees could not be listed: ${message(err)}`, rows: [] });
+      }
+    }
+    return { rigName: rig.rigName, repos: swept, errors };
+  }
+
+  /** One sweep of one rig: judge, then file the notice when its fingerprint differs from the one last filed. */
+  async sweepAndFile(rigId: RigId, trigger: string): Promise<SweepOutcome> {
+    const rig = this.ports.rig(rigId);
+    if (!rig) return { filed: false, reason: "no such rig", rendered: null };
+    const report = await this.report(rig);
+    const recipient = this.ports.recipient(rigId);
+    const destination = recipient.ok ? recipient.session : WORKTREE_SWEEP_HUMAN;
+    const note = recipient.ok
+      ? `Sent to ${recipient.session} as ${RECIPIENT_RULE} (found by ${recipient.basis}).`
+      : `Sent to ${WORKTREE_SWEEP_HUMAN}: the rig has no Chief of Staff by ${RECIPIENT_RULE} (${recipient.reason}).`;
+    const at = this.ports.now().toISOString();
+    const rendered = renderSweep(report, trigger, at, note);
+    const last = this.ports.ledger.lastFiled(rigId);
+    if (rendered.fingerprint === (last ?? "")) return { filed: false, reason: last === null ? "nothing to tell" : "same as the last notice", rendered };
+    if (rendered.fingerprint === "") {
+      this.ports.ledger.record(rigId, "");
+      return { filed: false, reason: "nothing to tell", rendered };
+    }
+    await this.ports.file({
+      sourceSession: WORKTREE_SWEEP_SOURCE, destinationSession: destination, summary: rendered.summary, body: rendered.body,
+      evidenceRef: `worktree sweep of rig ${rig.rigName} after ${trigger} at ${at}`, tags: [WORKTREE_SWEEP_TAG], nudge: false,
+    });
+    this.ports.ledger.record(rigId, rendered.fingerprint);
+    return { filed: true, reason: "filed", rendered };
+  }
+}
+
+/** "seat launch" ×5 and a restore read "restore, seat launch ×5". */
+export function describeTriggers(triggers: readonly string[]): string {
+  const counts = new Map<string, number>();
+  for (const t of triggers) counts.set(t, (counts.get(t) ?? 0) + 1);
+  return [...counts].map(([t, n]) => (n > 1 ? `${t} ×${n}` : t)).join(", ") || "a request";
+}
+
+function message(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}

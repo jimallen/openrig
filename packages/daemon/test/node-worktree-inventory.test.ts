@@ -1,0 +1,129 @@
+// workspaces-o2ic U2: the git and file-system adapter of the worktree sweep (src/adapters/node-worktree-inventory.ts), against a real repo in a
+// temp folder: every fact the core judges is read from git as git states it, and the strays under .rig-worktrees are found. Real git, isolated
+// from the user's config (GIT_CONFIG_GLOBAL and the system config are /dev/null, hooks off), so no global hook runs on `worktree add`.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { countStatusEntries, nodeWorktreeInventory, parseWorktreePorcelain } from "../src/adapters/node-worktree-inventory.js";
+import { sweepRepo } from "../src/domain/worktree-sweep.js";
+
+const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+
+function git(cwd: string, ...args: string[]): string {
+  return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], {
+    cwd, encoding: "utf8", env: { ...process.env, ...GIT_ENV },
+  });
+}
+
+beforeEach(() => {
+  for (const [k, v] of Object.entries(GIT_ENV)) vi.stubEnv(k, v);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("node worktree inventory: a real repo", () => {
+  it("reads each tree's facts and the strays, and the core classes them", async () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "o2ic-inv-")));
+    try {
+      const main = path.join(root, "repo");
+      mkdirSync(main);
+      git(main, "init", "-q", "-b", "main");
+      writeFileSync(path.join(main, "f.txt"), "1\n");
+      git(main, "add", "f.txt");
+      git(main, "commit", "-q", "-m", "one");
+      const wt = (name: string) => path.join(main, ".rig-worktrees", name);
+
+      // clean, detached at main's tip, with an owner marker
+      git(main, "worktree", "add", "-q", "--detach", wt("safe"));
+      const safeGitDir = git(wt("safe"), "rev-parse", "--path-format=absolute", "--git-dir").trim();
+      writeFileSync(path.join(safeGitDir, "openrig-owner"), "session=build-impl@openrig\nnode=n-1\ncreated=2026-11-25T10:00:00Z\n");
+      // dirty: an untracked file and a changed tracked one
+      git(main, "worktree", "add", "-q", "--detach", wt("dirty"));
+      writeFileSync(path.join(wt("dirty"), "new.txt"), "x");
+      writeFileSync(path.join(wt("dirty"), "f.txt"), "2\n");
+      // unique: a detached commit no ref holds
+      git(main, "worktree", "add", "-q", "--detach", wt("unique"));
+      git(wt("unique"), "commit", "-q", "--allow-empty", "-m", "only here");
+      // unmerged: a branch whose tip no other ref holds
+      git(main, "worktree", "add", "-q", "-b", "wip", wt("unmerged"));
+      git(wt("unmerged"), "commit", "-q", "--allow-empty", "-m", "wip");
+      // merged branch: its tip is main's
+      git(main, "worktree", "add", "-q", "-b", "done", wt("merged"));
+      // locked
+      git(main, "worktree", "add", "-q", "--detach", wt("locked"));
+      git(main, "worktree", "lock", "--reason", "keep", wt("locked"));
+      // prunable: its directory moved away (git still lists it)
+      git(main, "worktree", "add", "-q", "--detach", wt("gone"));
+      renameSync(wt("gone"), path.join(root, "gone-elsewhere"));
+      // outside .rig-worktrees
+      git(main, "worktree", "add", "-q", "--detach", path.join(root, "outside"));
+      // strays: a log file and a directory git does not know
+      writeFileSync(wt("stray.log"), "log");
+      mkdirSync(wt("not-a-tree"));
+
+      const inv = nodeWorktreeInventory();
+      const repo = await inv.repoOf(path.join(wt("safe")));
+      expect(repo).toEqual({ commonDir: path.join(main, ".git"), mainWorktree: main });
+      expect(await inv.repoOf(path.join(main, "sub-does-not-exist"))).toBeNull();
+      expect(await inv.repoOf(root)).toBeNull();
+
+      const listing = await inv.list(repo!);
+      const byName = Object.fromEntries(listing.trees.map((t) => [path.basename(t.path), t]));
+      expect(Object.keys(byName).sort()).toEqual(["dirty", "gone", "locked", "merged", "outside", "safe", "unique", "unmerged"]);
+      expect(byName.safe).toMatchObject({ dirtyEntries: 0, branch: null, factError: null });
+      expect(byName.safe!.ownerMarker).toContain("session=build-impl@openrig");
+      expect(byName.dirty).toMatchObject({ dirtyEntries: 2 });
+      expect(byName.unique).toMatchObject({ dirtyEntries: 0, branch: null, factError: null });
+      expect(byName.unmerged).toMatchObject({ dirtyEntries: 0, branch: "wip", factError: null });
+      expect(byName.merged).toMatchObject({ dirtyEntries: 0, branch: "done", factError: null });
+      expect(byName.locked).toMatchObject({ locked: true });
+      expect(byName.gone).toMatchObject({ prunable: true });
+      expect(listing.strays).toEqual([wt("not-a-tree"), wt("stray.log")]);
+
+      const live = { sessions: new Set<string>(), nodeIds: new Set<string>() };
+      const classes = Object.fromEntries(sweepRepo(repo!, listing, live, { ok: true, cwds: [] }).rows.map((r) => [path.basename(r.path), r.cls]));
+      expect(classes).toEqual({
+        safe: "OWNER_STOPPED", dirty: "DIRTY", unique: "UNKNOWN_OWNER", unmerged: "UNKNOWN_OWNER", merged: "UNKNOWN_OWNER", locked: "LOCKED", gone: "PRUNABLE",
+        outside: "OUTSIDE", "not-a-tree": "STRAY", "stray.log": "STRAY",
+      });
+      // Read only: the sweep's reads left every tree as it was.
+      expect(git(wt("dirty"), "status", "--porcelain").split("\n").filter(Boolean)).toHaveLength(2);
+      expect(git(main, "worktree", "list", "--porcelain")).toContain("prunable");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("the main work tree is never a row, and a repo with no .rig-worktrees has no strays", async () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "o2ic-inv-")));
+    try {
+      git(root, "init", "-q", "-b", "main");
+      git(root, "commit", "-q", "--allow-empty", "-m", "one");
+      const inv = nodeWorktreeInventory();
+      const repo = await inv.repoOf(root);
+      expect(await inv.list(repo!)).toEqual({ trees: [], strays: [] });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("node worktree inventory: the parsers", () => {
+  it("porcelain -z: records end with an empty field; locked and prunable carry optional reasons", () => {
+    const text = "worktree /r\0HEAD a\0branch refs/heads/main\0\0worktree /r/.rig-worktrees/x\0HEAD b\0detached\0locked why\0\0worktree /g\0HEAD c\0detached\0prunable gitdir file points to non-existent location\0\0";
+    expect(parseWorktreePorcelain(text)).toEqual([
+      { path: "/r", head: "a", branch: "main", bare: false, locked: false, prunable: false },
+      { path: "/r/.rig-worktrees/x", head: "b", branch: null, bare: false, locked: true, prunable: false },
+      { path: "/g", head: "c", branch: null, bare: false, locked: false, prunable: true },
+    ]);
+  });
+
+  it("status -z: a rename's source field is not counted as an entry", () => {
+    expect(countStatusEntries("")).toBe(0);
+    expect(countStatusEntries(" M a\0?? b\0")).toBe(2);
+    expect(countStatusEntries("R  new\0old\0 M c\0")).toBe(2);
+  });
+});

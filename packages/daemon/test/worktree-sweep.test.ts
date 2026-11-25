@@ -1,0 +1,159 @@
+// workspaces-o2ic U2: the worktree sweep's pure core (src/domain/worktree-sweep.ts): the classes and their precedence, the owner marker, the
+// escaping of on-disk text, the row cap, and the fingerprint the ledger compares.
+import { describe, expect, it } from "vitest";
+import {
+  SWEEP_ROWS_MAX, classifyWorktree, escapeSweepField, isPathInside, parseOwnerMarker, renderSweep, shellQuote, sweepRepo,
+  type LiveSeats, type ProcessCwds, type SweepRepo, type WorktreeFacts,
+} from "../src/domain/worktree-sweep.js";
+
+const repo: SweepRepo = { commonDir: "/r/.git", mainWorktree: "/r" };
+const none: LiveSeats = { sessions: new Set(), nodeIds: new Set() };
+const noProcs: ProcessCwds = { ok: true, cwds: [] };
+const marker = "session=build-impl@openrig\nnode=n-1\ncreated=2026-11-25T10:00:00Z\n";
+
+function tree(over: Partial<WorktreeFacts> = {}): WorktreeFacts {
+  return {
+    path: "/r/.rig-worktrees/t1", prunable: false, locked: false, branch: null, head: "abc123", dirtyEntries: 0,
+    ownerMarker: marker, factError: null, ...over,
+  };
+}
+
+const cls = (t: WorktreeFacts, live: LiveSeats = none, procs: ProcessCwds = noProcs) => classifyWorktree(t, repo, live, procs).cls;
+
+describe("worktree sweep core: one class per tree, in precedence order", () => {
+  it("OWNER_STOPPED only when clean, owner known and not running, and nothing inside", () => {
+    expect(cls(tree())).toBe("OWNER_STOPPED");
+  });
+
+  it.each([
+    ["PRUNABLE", tree({ prunable: true, dirtyEntries: null })],
+    ["OUTSIDE", tree({ path: "/home/u/.openrig/rsi/build/deadbeef" })],
+    ["OUTSIDE", tree({ path: "/r/.rig-worktreesX/t1" })],
+    ["OUTSIDE", tree({ path: "/r/.rig-worktrees" })],
+    ["LOCKED", tree({ locked: true })],
+    ["UNREADABLE", tree({ dirtyEntries: null, factError: "status: boom" })],
+    ["UNREADABLE", tree({ ownerMarker: null, factError: "owner marker: EACCES" })],
+    ["DIRTY", tree({ dirtyEntries: 2 })],
+    ["UNKNOWN_OWNER", tree({ ownerMarker: null })],
+    ["UNKNOWN_OWNER", tree({ ownerMarker: "created=2026-11-25T10:00:00Z\n" })],
+  ] as const)("%s", (expected, t) => {
+    expect(cls(t)).toBe(expected);
+  });
+
+  it("LIVE by the owner's session, by its node id, or by a process inside; a process in a sibling with a longer name is not inside", () => {
+    expect(cls(tree(), { sessions: new Set(["build-impl@openrig"]), nodeIds: new Set() })).toBe("LIVE");
+    expect(cls(tree(), { sessions: new Set(), nodeIds: new Set(["n-1"]) })).toBe("LIVE");
+    expect(cls(tree({ ownerMarker: null }), none, { ok: true, cwds: ["/r/.rig-worktrees/t1/packages/daemon"] })).toBe("LIVE");
+    expect(cls(tree(), none, { ok: true, cwds: ["/r/.rig-worktrees/t10"] })).toBe("OWNER_STOPPED");
+  });
+
+  it("precedence: prunable beats outside; outside beats live; live beats locked and dirty; unreadable beats dirty; dirty beats unknown owner", () => {
+    const liveSeat: LiveSeats = { sessions: new Set(["build-impl@openrig"]), nodeIds: new Set() };
+    expect(cls(tree({ prunable: true, path: "/elsewhere" }))).toBe("PRUNABLE");
+    expect(cls(tree({ path: "/elsewhere" }), liveSeat)).toBe("OUTSIDE");
+    expect(cls(tree({ locked: true, dirtyEntries: 3 }), liveSeat)).toBe("LIVE");
+    expect(cls(tree({ locked: true, dirtyEntries: 3 }))).toBe("LOCKED");
+    expect(cls(tree({ dirtyEntries: 1, factError: "owner marker: EACCES" }))).toBe("UNREADABLE");
+    expect(cls(tree({ dirtyEntries: 1, ownerMarker: null }))).toBe("DIRTY");
+  });
+
+  it("a process table that could not be read never lets a tree be called idle", () => {
+    const failed: ProcessCwds = { ok: false, reason: "EACCES" };
+    const judged = classifyWorktree(tree(), repo, none, failed);
+    expect(judged.cls).toBe("UNREADABLE");
+    expect(judged.why).toContain("EACCES");
+    expect(cls(tree({ dirtyEntries: 4 }), none, failed)).toBe("UNREADABLE");
+    // A live owner is still live without the table.
+    expect(cls(tree(), { sessions: new Set(["build-impl@openrig"]), nodeIds: new Set() }, failed)).toBe("LIVE");
+  });
+});
+
+describe("worktree sweep core: the owner marker and paths", () => {
+  it("parses the shim's three keys and ignores the rest", () => {
+    expect(parseOwnerMarker(marker)).toEqual({ session: "build-impl@openrig", node: "n-1", created: "2026-11-25T10:00:00Z" });
+    expect(parseOwnerMarker("node=n-2\nx=y\n=z\n")).toEqual({ session: null, node: "n-2", created: null });
+    expect(parseOwnerMarker("")).toBeNull();
+    expect(parseOwnerMarker("session=\n")).toBeNull();
+  });
+
+  it("isPathInside is by segment", () => {
+    expect(isPathInside("/a/b", "/a/b")).toBe(true);
+    expect(isPathInside("/a/b/c", "/a/b/")).toBe(true);
+    expect(isPathInside("/a/bc", "/a/b")).toBe(false);
+    expect(isPathInside("/a", "/a/b")).toBe(false);
+  });
+});
+
+describe("worktree sweep core: the notice is data-safe and capped", () => {
+  it("control characters, C1, DEL, bidi controls and the column bar are escaped; a long field is cut", () => {
+    expect(escapeSweepField("a\x1b[31mb\nc\x7f\x85|d‮e")).toBe("a\\x1b[31mb\\x0ac\\x7f\\x85\\x7cd\\u{202e}e");
+    expect(escapeSweepField("x".repeat(300), 10)).toBe(`${"x".repeat(9)}…`);
+  });
+
+  it("a hostile path reaches the body escaped, and its command quoted", () => {
+    const evil = "/r/.rig-worktrees/a\x1b]0;pwned\x07'; rm -rf ~ #";
+    const report = { rigName: "openrig", errors: [], repos: [sweepRepo(repo, { trees: [tree({ path: evil, ownerMarker: null })], strays: [] }, none, noProcs)] };
+    const { body } = renderSweep(report, "daemon start", "2026-11-25T20:00:00.000Z", "footer");
+    const raw = [...body].filter((ch) => { const cp = ch.codePointAt(0)!; return (cp < 0x20 && cp !== 0x0a) || cp === 0x7f; });
+    expect(raw).toEqual([]);
+    expect(body).toContain("a\\x1b]0;pwned\\x07");
+    expect(shellQuote("a'b")).toBe(`'a'\\''b'`);
+  });
+
+  it("lists every tree but the live ones, sorted by class, and caps the rows", () => {
+    const trees = Array.from({ length: SWEEP_ROWS_MAX + 5 }, (_, i) => tree({ path: `/r/.rig-worktrees/t${String(i).padStart(3, "0")}`, ownerMarker: null }));
+    trees.push(tree({ path: "/r/.rig-worktrees/zz-dirty", dirtyEntries: 1 }));
+    trees.push(tree({ path: "/r/.rig-worktrees/live" }));
+    const live: LiveSeats = { sessions: new Set(), nodeIds: new Set() };
+    const procs: ProcessCwds = { ok: true, cwds: ["/r/.rig-worktrees/live"] };
+    const report = { rigName: "openrig", errors: [], repos: [sweepRepo(repo, { trees, strays: ["/r/.rig-worktrees/stray.log"] }, live, procs)] };
+    const r = renderSweep(report, "daemon start", "2026-11-25T20:00:00.000Z", "footer");
+    expect(r.listed).toBe(SWEEP_ROWS_MAX + 7);
+    expect(r.live).toBe(1);
+    const rows = r.body.split("\n").filter((l) => l.startsWith("/r/"));
+    expect(rows).toHaveLength(SWEEP_ROWS_MAX);
+    expect(rows[0]).toContain("| STRAY |");
+    expect(rows[1]).toContain("| DIRTY |");
+    expect(r.body).toContain(`… and 7 more row(s) not shown (cap ${SWEEP_ROWS_MAX}).`);
+    expect(r.body).not.toContain("/r/.rig-worktrees/live ");
+    expect(r.summary).toBe(`openrig: worktree sweep after daemon start: ${SWEEP_ROWS_MAX + 7} to look at (stray 1, dirty 1, unknown owner ${SWEEP_ROWS_MAX + 5}), 1 held by a live seat`);
+    // The fingerprint holds every row, the hidden ones too.
+    expect(r.fingerprint.split("\n")).toHaveLength(SWEEP_ROWS_MAX + 7);
+  });
+
+  it("the fingerprint ignores the trigger, the time and the live count, and changes with a row or an error", () => {
+    const base = { rigName: "openrig", errors: [] as string[], repos: [sweepRepo(repo, { trees: [tree({ dirtyEntries: 1 })], strays: [] }, none, noProcs)] };
+    const a = renderSweep(base, "daemon start", "2026-11-25T20:00:00.000Z", "f1");
+    const withLive = { ...base, repos: [sweepRepo(repo, { trees: [tree({ dirtyEntries: 1 }), tree({ path: "/r/.rig-worktrees/l" })] , strays: [] }, none, { ok: true, cwds: ["/r/.rig-worktrees/l"] })] };
+    const b = renderSweep(withLive, "seat launch ×3", "2026-11-26T01:00:00.000Z", "f2");
+    expect(b.fingerprint).toBe(a.fingerprint);
+    expect(renderSweep({ ...base, errors: ["the process table could not be read: x"] }, "t", "t", "f").fingerprint).not.toBe(a.fingerprint);
+    expect(renderSweep({ ...base, repos: [sweepRepo(repo, { trees: [tree({ dirtyEntries: 2 })], strays: [] }, none, noProcs)] }, "t", "t", "f").fingerprint).not.toBe(a.fingerprint);
+  });
+
+  it("nothing to tell: an empty fingerprint", () => {
+    const r = renderSweep({ rigName: "openrig", errors: [], repos: [sweepRepo(repo, { trees: [tree({ path: "/r/.rig-worktrees/l" })], strays: [] }, none, { ok: true, cwds: ["/r/.rig-worktrees/l"] })] }, "t", "t", "f");
+    expect(r.fingerprint).toBe("");
+    expect(r.listed).toBe(0);
+  });
+
+  it("every worktree row's next command is z3's dry run for its repo; a stray's is ls; no row names a removal", () => {
+    const rows = sweepRepo(repo, {
+      trees: [tree({ prunable: true }), tree({ path: "/o/x" }), tree({ locked: true }), tree({ dirtyEntries: 1 }), tree({ ownerMarker: null }), tree()],
+      strays: ["/r/.rig-worktrees/s"],
+    }, none, noProcs).rows;
+    expect(rows.map((r) => [r.cls, r.command])).toEqual([
+      ["PRUNABLE", "rig worktree sweep --repo /r"],
+      ["OUTSIDE", "rig worktree sweep --repo /r"],
+      ["LOCKED", "rig worktree sweep --repo /r"],
+      ["DIRTY", "rig worktree sweep --repo /r"],
+      ["UNKNOWN_OWNER", "rig worktree sweep --repo /r"],
+      ["OWNER_STOPPED", "rig worktree sweep --repo /r"],
+      ["STRAY", "ls -la /r/.rig-worktrees/s"],
+    ]);
+    expect(rows.some((r) => /\b(remove|prune|--apply|rm)\b/.test(r.command))).toBe(false);
+    expect(sweepRepo({ commonDir: "/a b/.git", mainWorktree: "/a b" }, { trees: [tree({ path: "/a b/.rig-worktrees/t" })], strays: [] }, none, noProcs).rows[0]!.command)
+      .toBe("rig worktree sweep --repo '/a b'");
+    expect(rows[5]!.owner).toBe("build-impl@openrig, node n-1, since 2026-11-25T10:00:00Z");
+  });
+});

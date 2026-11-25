@@ -1,0 +1,146 @@
+// workspaces-o2ic U2: the node implementation of the worktree sweep's WorktreeInventory port (domain/worktree-sweep-service.ts). It reads git and
+// the file system and judges nothing: the classes are the domain core's (domain/worktree-sweep.ts). Read only: every git command here is a read
+// (`rev-parse`, `worktree list`, `status`), run with GIT_OPTIONAL_LOCKS=0 so a status never refreshes another seat's index, and
+// bounded, so a hung git cannot hold a sweep open.
+import { execFile } from "node:child_process";
+import { readFile, readdir, realpath } from "node:fs/promises";
+import path from "node:path";
+import { promisify } from "node:util";
+import { RIG_WORKTREES_DIR, type RepoListing, type WorktreeFacts } from "../domain/worktree-sweep.js";
+import type { WorktreeInventory } from "../domain/worktree-sweep-service.js";
+
+const execFileAsync = promisify(execFile);
+
+/** The longest one git read may take. */
+export const WORKTREE_GIT_TIMEOUT_MS = 15_000;
+const MAX_BUFFER = 64 * 1024 * 1024;
+/** The marker the git shim writes into a worktree's admin dir at `worktree add` (U1, git-worktree-shim.ts). */
+export const OWNER_MARKER_FILE = "openrig-owner";
+
+async function git(dir: string, args: readonly string[]): Promise<string> {
+  const { stdout } = await execFileAsync("git", ["-C", dir, ...args], {
+    encoding: "utf8", timeout: WORKTREE_GIT_TIMEOUT_MS, killSignal: "SIGKILL", maxBuffer: MAX_BUFFER,
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" },
+  });
+  return stdout;
+}
+
+/** git's answer for a directory that is in no repository (or does not exist): not an error, just no repo. */
+function isNotARepo(err: unknown): boolean {
+  const stderr = (err as { stderr?: unknown }).stderr;
+  const text = `${typeof stderr === "string" ? stderr : ""} ${err instanceof Error ? err.message : ""}`;
+  return /not a git repository|cannot change to|No such file or directory/i.test(text);
+}
+
+interface PorcelainTree { path: string; head: string | null; branch: string | null; bare: boolean; locked: boolean; prunable: boolean }
+
+/** `git worktree list --porcelain -z`: attributes end in NUL, and an empty attribute ends a record. */
+export function parseWorktreePorcelain(text: string): PorcelainTree[] {
+  const trees: PorcelainTree[] = [];
+  let cur: PorcelainTree | null = null;
+  for (const field of text.split("\0")) {
+    if (field === "") {
+      if (cur) trees.push(cur);
+      cur = null;
+      continue;
+    }
+    if (field.startsWith("worktree ")) {
+      if (cur) trees.push(cur);
+      cur = { path: field.slice(9), head: null, branch: null, bare: false, locked: false, prunable: false };
+    } else if (cur) {
+      if (field.startsWith("HEAD ")) cur.head = field.slice(5);
+      else if (field.startsWith("branch ")) cur.branch = field.slice(7).replace(/^refs\/heads\//, "");
+      else if (field === "bare") cur.bare = true;
+      else if (field === "locked" || field.startsWith("locked ")) cur.locked = true;
+      else if (field === "prunable" || field.startsWith("prunable ")) cur.prunable = true;
+    }
+  }
+  if (cur) trees.push(cur);
+  return trees;
+}
+
+/** Entries of `git status --porcelain=v1 -z`: a rename or copy carries its source as one more NUL field. */
+export function countStatusEntries(text: string): number {
+  const fields = text.split("\0");
+  let n = 0;
+  for (let i = 0; i < fields.length; i++) {
+    const f = fields[i]!;
+    if (f.length < 3) continue;
+    n++;
+    if (f[0] === "R" || f[0] === "C") i++;
+  }
+  return n;
+}
+
+async function factsOf(tree: PorcelainTree): Promise<WorktreeFacts> {
+  const facts: WorktreeFacts = {
+    // Canonical, as the main work tree is and as /proc's cwd links are, so a repo reached through a symlink still compares inside itself.
+    path: await canonical(tree.path), prunable: tree.prunable, locked: tree.locked, branch: tree.branch, head: tree.head,
+    dirtyEntries: null, ownerMarker: null, factError: null,
+  };
+  if (tree.prunable) return facts;
+  const errors: string[] = [];
+  try {
+    const gitDir = (await git(tree.path, ["rev-parse", "--path-format=absolute", "--git-dir"])).trim();
+    facts.ownerMarker = await readFile(path.join(gitDir, OWNER_MARKER_FILE), "utf8").catch((err: NodeJS.ErrnoException) => {
+      if (err.code === "ENOENT") return null;
+      throw err;
+    });
+  } catch (err) {
+    errors.push(`owner marker: ${short(err)}`);
+  }
+  try {
+    facts.dirtyEntries = countStatusEntries(await git(tree.path, ["status", "--porcelain=v1", "-z", "--untracked-files=normal"]));
+  } catch (err) {
+    errors.push(`status: ${short(err)}`);
+  }
+  if (errors.length) facts.factError = errors.join("; ");
+  return facts;
+}
+
+async function canonical(p: string): Promise<string> {
+  return realpath(p).catch(() => path.resolve(p));
+}
+
+/** The node adapter. */
+export function nodeWorktreeInventory(): WorktreeInventory {
+  return {
+    async repoOf(cwd) {
+      let commonDir: string;
+      let porcelain: string;
+      try {
+        commonDir = (await git(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim();
+        porcelain = await git(cwd, ["worktree", "list", "--porcelain", "-z"]);
+      } catch (err) {
+        if (isNotARepo(err)) return null;
+        throw err;
+      }
+      const main = parseWorktreePorcelain(porcelain)[0];
+      if (!main || main.bare) return null;
+      return { commonDir: await canonical(commonDir), mainWorktree: await canonical(main.path) };
+    },
+    async list(repo) {
+      const trees = parseWorktreePorcelain(await git(repo.mainWorktree, ["worktree", "list", "--porcelain", "-z"])).slice(1).filter((t) => !t.bare);
+      const facts = [];
+      for (const tree of trees) facts.push(await factsOf(tree));
+      const registered = new Set(await Promise.all(trees.map((t) => canonical(t.path))));
+      const root = path.join(repo.mainWorktree, RIG_WORKTREES_DIR);
+      const entries = await readdir(root).catch((err: NodeJS.ErrnoException) => {
+        if (err.code === "ENOENT") return [] as string[];
+        throw err;
+      });
+      const strays: string[] = [];
+      for (const name of entries.sort()) {
+        const full = path.join(root, name);
+        if (!registered.has(await canonical(full))) strays.push(full);
+      }
+      return { trees: facts, strays } satisfies RepoListing;
+    },
+  };
+}
+
+function short(err: unknown): string {
+  const stderr = (err as { stderr?: unknown }).stderr;
+  const text = typeof stderr === "string" && stderr.trim() ? stderr.trim() : err instanceof Error ? err.message : String(err);
+  return text.split("\n")[0]!.slice(0, 200);
+}
