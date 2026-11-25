@@ -37,69 +37,11 @@ import { getDaemonVersion } from "../domain/daemon-version.js";
 import { inspectBundleBehaviour } from "../domain/bundle/bundle-behaviour-inspect.js";
 import type { BundleBehaviour } from "../domain/bundle/bundle-behaviour.js";
 import { normalizePreconditionsBlock, type BundlePrecondition } from "../domain/bundle/bundle-types.js";
+import { checkBundleCompatibility } from "../domain/bundle/bundle-compatibility.js";
 import { assertShippableSubstance } from "../domain/agent-resolver.js";
 import { checkCultureFile, checkVendoredFile, guardedAgentRefFsOps, productionVendoredReadDeps } from "../adapters/node-guarded-file-reader.js";
 import { collectVendoredTree, readContainedVendoredFile, readContainedVendoredFileWithMode, VendoredFileRefused, VendoredTreeBudget } from "../domain/vendored-file-guard.js";
 import "./path-judge-context.js";
-
-/**
- * Compare two dotted numeric version strings (semver-ish). Returns -1 if
- * a < b, 0 if equal, 1 if a > b. Non-numeric segments coerce to 0. Adequate
- * for the 0.x.y / 1.x.y range; pre-release / build metadata not interpreted.
- * Item-2 install-time version check (Checkpoint 3.3).
- */
-function compareVersions(a: string, b: string): number {
-  const partsA = a.split(".").map((p) => parseInt(p, 10) || 0);
-  const partsB = b.split(".").map((p) => parseInt(p, 10) || 0);
-  const maxLen = Math.max(partsA.length, partsB.length);
-  for (let i = 0; i < maxLen; i++) {
-    const va = partsA[i] ?? 0;
-    const vb = partsB[i] ?? 0;
-    if (va !== vb) return va < vb ? -1 : 1;
-  }
-  return 0;
-}
-
-/** A single compatibility check failure surfaced in the 3-part error response. */
-interface CompatibilityFailure {
-  reason: "daemon_version_mismatch" | "cli_version_mismatch";
-  required: string;
-  actual: string;
-  description: string;
-}
-
-/**
- * Run the install-time compatibility check (Item 2 Checkpoint 3.3). Returns
- * an array of failures (one per kind), or null if all checks pass. Missing
- * fields in compat are no-ops (daemon-only check when min_cli_version absent;
- * full pass when both absent). cliVersion undefined skips the CLI check
- * silently (pre-Item-2 CLIs don't send it; honest backward compat).
- */
-function checkBundleCompatibility(
-  compat: BundleCompatibility | undefined,
-  daemonVersion: string,
-  cliVersion: string | undefined,
-): CompatibilityFailure[] | null {
-  if (!compat) return null;
-  const failures: CompatibilityFailure[] = [];
-  if (compat.minDaemonVersion && compareVersions(daemonVersion, compat.minDaemonVersion) < 0) {
-    failures.push({
-      reason: "daemon_version_mismatch",
-      required: compat.minDaemonVersion,
-      actual: daemonVersion,
-      description: `bundle requires daemon >= ${compat.minDaemonVersion}, current daemon is ${daemonVersion}`,
-    });
-  }
-  if (compat.minCliVersion && cliVersion && compareVersions(cliVersion, compat.minCliVersion) < 0) {
-    failures.push({
-      reason: "cli_version_mismatch",
-      required: compat.minCliVersion,
-      actual: cliVersion,
-      description: `bundle requires CLI >= ${compat.minCliVersion}, current CLI is ${cliVersion}`,
-    });
-  }
-  return failures.length > 0 ? failures : null;
-}
 
 /**
  * Extract bundle.yaml manifest from a .rigbundle archive via the canonical
@@ -1178,7 +1120,7 @@ bundleRoutes.post("/install", async (c) => {
     // Plan mode: no run lifecycle
     try {
       const result = await bootstrapOrchestrator.bootstrap({
-        mode: "plan", sourceRef: bundlePath, sourceKind: "rig_bundle", cwdOverride,
+        mode: "plan", sourceRef: bundlePath, sourceKind: "rig_bundle", cwdOverride, skipVersionCheck, cliVersion: clientCliVersion,
       });
       if (result.status === "planned") {
         eventBus.emit({ type: "bootstrap.planned", runId: result.runId, sourceRef: bundlePath, stages: result.stages.length });
@@ -1201,7 +1143,7 @@ bundleRoutes.post("/install", async (c) => {
   try {
     const result = await bootstrapOrchestrator.bootstrap({
       mode: "apply", sourceRef: bundlePath, sourceKind: "rig_bundle",
-      autoApprove, nonInterruptive, targetRoot, cwdOverride, runId: run.id,
+      autoApprove, nonInterruptive, targetRoot, cwdOverride, runId: run.id, skipVersionCheck, cliVersion: clientCliVersion,
     });
 
     if (result.status === "completed" || result.status === "partial") {

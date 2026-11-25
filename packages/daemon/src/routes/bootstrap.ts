@@ -21,7 +21,7 @@ function planFailureStatus(result: { stages: Array<{ stage: string; status: stri
 
   if (failedStage.stage === "resolve_spec") {
     const detail = failedStage.detail as { code?: string } | undefined;
-    if (detail?.code === "file_not_found" || detail?.code === "parse_error" || detail?.code === "validation_failed" || detail?.code === "invalid_cwd") {
+    if (detail?.code === "file_not_found" || detail?.code === "parse_error" || detail?.code === "validation_failed" || detail?.code === "invalid_cwd" || detail?.code === "bundle_version_mismatch") {
       return 400;
     }
     return 500;
@@ -52,6 +52,8 @@ bootstrapRoutes.post("/plan", async (c) => {
       mode: "plan",
       sourceRef,
       cwdOverride,
+      skipVersionCheck: body["skipVersionCheck"] === true,
+      cliVersion: typeof body["cliVersion"] === "string" ? body["cliVersion"] : undefined,
       sourceKind: typeof body["sourceKind"] === "string" ? body["sourceKind"] : undefined,
     });
 
@@ -109,6 +111,8 @@ bootstrapRoutes.post("/apply", async (c) => {
         autoApprove,
         approvedActionKeys,
         runId: run.id,
+        skipVersionCheck: body["skipVersionCheck"] === true,
+        cliVersion: typeof body["cliVersion"] === "string" ? body["cliVersion"] : undefined,
       });
     } catch (err) {
       // Exception boundary: update run to failed, emit failed event
@@ -134,7 +138,7 @@ bootstrapRoutes.post("/apply", async (c) => {
       const hasBadRequest = result.stages.some((s) => {
         if (s.stage !== "resolve_spec") return false;
         const detail = s.detail as { code?: string } | undefined;
-        return detail?.code === "file_not_found" || detail?.code === "parse_error" || detail?.code === "validation_failed" || detail?.code === "invalid_cwd";
+        return detail?.code === "file_not_found" || detail?.code === "parse_error" || detail?.code === "validation_failed" || detail?.code === "invalid_cwd" || detail?.code === "bundle_version_mismatch";
       });
       return c.json(result, hasBlocked ? 409 : hasBadRequest ? 400 : 500);
     }

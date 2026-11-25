@@ -176,6 +176,7 @@
     "daemon/test/bundle-create-vendor-guard.test.ts": 5,
     "daemon/test/bundle-integrity.test.ts": 1,
     "daemon/test/bundle-local-skills.test.ts": 4,
+    "daemon/test/bundle-min-version.test.ts": 1,
     "daemon/test/bundle-preconditions.test.ts": 1,
     "daemon/test/bundle-prelaunch-routing.test.ts": 1,
     "daemon/test/bundle-reinstall.test.ts": 2,

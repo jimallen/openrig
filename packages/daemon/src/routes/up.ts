@@ -386,6 +386,8 @@ upRoutes.post("/", async (c) => {
           sourceKind: entryKind as "rig_spec" | "rig_bundle",
           autoApprove,
           nonInterruptive,
+          skipVersionCheck: body["skipVersionCheck"] === true,
+          cliVersion: typeof body["cliVersion"] === "string" ? body["cliVersion"] : undefined,
         });
         if (result.status === "completed") {
           eventBus.emit({ type: "bootstrap.completed", runId: result.runId, rigId: result.rigId!, sourceRef: entryRef });
@@ -425,6 +427,8 @@ upRoutes.post("/", async (c) => {
         sourceKind,
         cwdOverride,
         targetRoot,
+        skipVersionCheck: body["skipVersionCheck"] === true,
+        cliVersion: typeof body["cliVersion"] === "string" ? body["cliVersion"] : undefined,
       });
 
       if (result.status === "planned") {
@@ -453,6 +457,8 @@ upRoutes.post("/", async (c) => {
         targetRoot,
         onExisting,
         runId: run.id,
+        skipVersionCheck: body["skipVersionCheck"] === true,
+        cliVersion: typeof body["cliVersion"] === "string" ? body["cliVersion"] : undefined,
         ...(specSourceRef ? { specSourceRef } : {}),
       });
 

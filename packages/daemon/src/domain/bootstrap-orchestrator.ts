@@ -24,7 +24,9 @@ import type { BootstrapStatus } from "./bootstrap-types.js";
 import type { LegacyBundleSourceResolver as BundleSourceResolver, BundleResolvedSource } from "./bundle/bundle-source-resolver.js";
 import { materializePodBundle, type PodBundleSourceResolver } from "./bundle/bundle-source-resolver.js";
 import { unpack } from "./bundle/bundle-archive.js";
-import { parsePodBundleManifest } from "./bundle/bundle-types.js";
+import { normalizeCompatibilityBlock, parsePodBundleManifest } from "./bundle/bundle-types.js";
+import { checkBundleCompatibility, type CompatibilityFailure } from "./bundle/bundle-compatibility.js";
+import { getDaemonVersion } from "./daemon-version.js";
 import type { HostEnvironment } from "./host-environment.js";
 import fs from "node:fs";
 import { getOpenRigInstallCwdError, resolveLaunchCwd } from "./cwd-resolution.js";
@@ -55,6 +57,10 @@ export interface BootstrapOptions {
   /** OF-32: the spec as the operator named it, when that differs from `sourceRef` (a spec library link,
    *  which `sourceRef` reaches by its real path). Recorded only when it resolves to the same file. */
   specSourceRef?: string;
+  /** The operator's explicit override of the bundle's declared minimum versions (workspaces-egy6.10). Absent, a too-new bundle is refused. */
+  skipVersionCheck?: boolean;
+  /** The calling CLI's version, when the client sends it; absent, the bundle's minimum CLI version is not judged. */
+  cliVersion?: string;
 }
 
 /** Stage result */
@@ -180,6 +186,7 @@ export class BootstrapOrchestrator {
     if (sourceKind === "rig_bundle") {
       // Peek at bundle manifest to detect schema version
       let bundleSchemaVersion = 1;
+      let versionFailures: CompatibilityFailure[] | null = null;
       const peekDir = fs.mkdtempSync(nodePath.join(this.deps.host.tempDir(), "bundle-peek-"));
       try {
         await unpack(sourceRef, peekDir);
@@ -190,9 +197,25 @@ export class BootstrapOrchestrator {
           if (raw && raw["schema_version"] === 2) {
             bundleSchemaVersion = 2;
           }
+          // The minimum-version verdict (workspaces-egy6.10): decided here, once, for every path that applies a bundle.
+          if (!opts.skipVersionCheck) {
+            versionFailures = checkBundleCompatibility(
+              normalizeCompatibilityBlock(raw ? raw["compatibility"] : undefined),
+              getDaemonVersion(),
+              opts.cliVersion,
+            );
+          }
         }
       } catch { /* peek failed — fall through to legacy */ }
       finally { try { fs.rmSync(peekDir, { recursive: true, force: true }); } catch {} }
+
+      if (versionFailures) {
+        const message = versionFailures.map((f) => f.description).join("; ");
+        stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "bundle_version_mismatch", failures: versionFailures, error: message } });
+        errors.push(message);
+        this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
+        return { runId: run.id, status: "failed", stages, errors, warnings };
+      }
 
       if (bundleSchemaVersion === 2 && this.deps.podBundleSourceResolver) {
         let podBundleTempDir: string | null = null;

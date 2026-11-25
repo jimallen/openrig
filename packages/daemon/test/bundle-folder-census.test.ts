@@ -17,6 +17,9 @@ const MOVED = [
   "bundle-source-resolver", "bundle-types", "bundle-workflow-specs-router",
 ].sort();
 
+// Files born in the folder after the move (not moved): workspaces-egy6.10 added the compatibility verdict.
+const ADDED = ["bundle-compatibility"];
+
 function walk(dir: string, out: string[] = []): string[] {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     if (e.name === "node_modules" || e.name === "dist") continue;
@@ -28,8 +31,8 @@ function walk(dir: string, out: string[] = []): string[] {
 }
 
 describe("workspaces-pocg.10 A4: the bundle cluster is in domain/bundle/", () => {
-  it("holds exactly the 20 moved files, and no bundle-* file stays at the domain root", () => {
-    expect(fs.readdirSync(folder).filter((f) => f.endsWith(".ts")).map((f) => f.replace(/\.ts$/, "")).sort()).toEqual(MOVED);
+  it("holds exactly the 20 moved files plus those born there, and no bundle-* file stays at the domain root", () => {
+    expect(fs.readdirSync(folder).filter((f) => f.endsWith(".ts")).map((f) => f.replace(/\.ts$/, "")).sort()).toEqual([...MOVED, ...ADDED].sort());
     expect(fs.readdirSync(domain).filter((f) => /^bundle-.*\.ts$/.test(f))).toEqual([]);
   });
 
