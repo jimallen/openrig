@@ -518,11 +518,10 @@ describe("S06 lifecycle productization", () => {
       db, queueWakes: sqliteQueuePorts(db).wakes, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
       slicesRoot: () => null,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
-    }, { mission: "release-0.5.9" }) as { lifecycle_instances: Array<{ instance_id: string; frontier_packets: Array<{ wake: unknown }> }>; sources: Array<{ id?: string; name?: string; wakes_unreadable?: string }> | Record<string, { wakes_unreadable?: string }> };
+    }, { mission: "release-0.5.9" }) as { lifecycle_instances: Array<{ instance_id: string; frontier_packets: Array<{ wake: unknown }> }>; sources: Record<string, { wakes_unreadable?: string }> };
     const mine = execution.lifecycle_instances.find((item) => item.instance_id === created.instance.instanceId)!;
     expect(mine.frontier_packets[0]!.wake).toBeNull();
-    const cell = Array.isArray(execution.sources) ? execution.sources.find((c) => c.wakes_unreadable !== undefined) : execution.sources["queue_db"];
-    expect(cell?.wakes_unreadable).toBe("wake table unreadable");
+    expect(execution.sources["queue_db"]?.wakes_unreadable).toBe("wake table unreadable");
   });
 
   it("requires the dedicated acceptance payload and aborts every live packet transactionally", async () => {
