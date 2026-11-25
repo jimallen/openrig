@@ -123,6 +123,8 @@ export class SqliteMissionControlAuditSearch implements MissionControlAuditSearc
   }
 
   private actionsOn(qitemIds: readonly string[], order: string): OperatorActionRecord[] {
+    // A store that never had the action log has no actions: an ordinary empty. A log that exists but cannot be read throws, and the caller names it.
+    if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'mission_control_actions'").get() === undefined) return [];
     const placeholders = qitemIds.map(() => "?").join(",");
     const rows = this.db
       .prepare(

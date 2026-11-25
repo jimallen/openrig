@@ -183,11 +183,16 @@ export interface WorkflowBindingPayload {
 /** workspaces-pocg.9.16: a read behind the page that FAILED (not one that found nothing). The part it would have filled is served as
  *  its empty shape, and this entry says why that shape is not an answer. `story_phase_tags`: the workflow step trail could not be read,
  *  so the story's events carry no phase. `workflow_spec`: the bound workflow's spec could not be read from the cache, so the spec-driven
- *  fields (phase definitions, current step, spec graph) are null. `decisions`: the action log could not be read, so the rows are empty. */
+ *  fields (phase definitions, current step, spec graph) are null. `decisions`: the action log could not be read, so the rows are empty.
+ *  An ABSENT table behind any of these is not a failure (an ordinary empty); only a read that failed on a table that exists is named. */
 export interface UnavailablePart {
   part: "story_phase_tags" | "workflow_spec" | "decisions";
   message: string;
 }
+
+const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+/** SQLite's own wording for a missing table (anchored: a table whose name merely starts with it does not match). `table` is a literal of this file. */
+const isAbsentTable = (error: unknown, table: string): boolean => error instanceof Error && new RegExp(`^no such table: (main\\.)?${table}$`).test(error.message);
 
 export interface SliceDetailPayload {
   readiness: ScopeReadiness;
@@ -269,11 +274,16 @@ export class SliceDetailProjector {
     // workspaces-pocg.9.16: a read that FAILED is named in `unavailable` and its part served empty; a read that found nothing (unbound slice,
     // spec not cached, trail table absent) stays an ordinary empty. pocg9-rules: a fallback never pretends.
     const unavailable: UnavailablePart[] = [];
-    const attempt = <T>(part: UnavailablePart["part"], empty: T, read: () => T): T => {
-      try { return read(); } catch (error) { unavailable.push({ part, message: error instanceof Error ? error.message : String(error) }); return empty; }
+    // One rule for every read here: an ABSENT table is an ordinary empty (a store that never had it); a read that FAILED on a table that
+    // exists (a broken schema, a locked database) is named. `table` is the one the read stands on.
+    const attempt = <T>(part: UnavailablePart["part"], empty: T, read: () => T, table?: string): T => {
+      try { return read(); } catch (error) {
+        if (table === undefined || !isAbsentTable(error, table)) unavailable.push({ part, message: errorText(error) });
+        return empty;
+      }
     };
     const spec = binding && this.workflowSpecCache
-      ? attempt("workflow_spec", null, () => this.getSpec(binding.workflowName, binding.workflowVersion))
+      ? attempt("workflow_spec", null, () => this.getSpec(binding.workflowName, binding.workflowVersion), "workflow_specs")
       : null;
     const trailQitemToStep = binding
       ? attempt("story_phase_tags", new Map<string, string>(), () => this.buildTrailQitemToStepMap(binding.instanceId))

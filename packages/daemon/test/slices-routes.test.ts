@@ -218,7 +218,9 @@ describe("PL-slice-story-view-v0 slices routes", () => {
       db.exec("DROP TABLE mission_control_actions");
       const bare = await app.request("/api/slices/mc-order-test");
       expect(bare.status).toBe(200);
-      expect(((await bare.json()) as { decisions: { rows: unknown[] } }).decisions.rows).toEqual([]);
+      const bareBody = (await bare.json()) as { decisions: { rows: unknown[] }; unavailable: unknown[] };
+      expect(bareBody.decisions.rows).toEqual([]);
+      expect(bareBody.unavailable).toEqual([]);
     });
 
     it("topology tab groups slice seats by rig with totalSeats aggregate", async () => {

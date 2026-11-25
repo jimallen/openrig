@@ -224,14 +224,25 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
     writeSliceFolder(slicesRoot, "broken-spec", { slice: "broken-spec", "rail-item": "PL-test" });
     insertQitem(db, "q-A", "broken-spec work A");
     bindInstance("inst-spec", ["q-A"], "step-a");
-    db.exec("DROP TABLE workflow_specs");
+    db.exec("DROP TABLE workflow_specs; CREATE TABLE workflow_specs (name TEXT)");
     const payload = projector.project(indexer.get("broken-spec")!);
     expect(payload.unavailable.map((u) => u.part)).toEqual(["workflow_spec"]);
-    expect(payload.unavailable[0]?.message).toMatch(/workflow_specs/);
+    expect(payload.unavailable[0]?.message).toMatch(/no such column/);
     expect(payload.story.phaseDefinitions).toBeNull();
     expect(payload.acceptance.currentStep).toBeNull();
     expect(payload.topology.specGraph).toBeNull();
     expect(payload.workflowBinding?.instanceId).toBe("inst-spec");
+  });
+
+  it("a store with no spec cache table is not a failure: the spec-driven fields are null, the binding is served, nothing is marked unavailable", () => {
+    writeSliceFolder(slicesRoot, "absent-spec", { slice: "absent-spec", "rail-item": "PL-test" });
+    insertQitem(db, "q-A", "absent-spec work A");
+    bindInstance("inst-absent-spec", ["q-A"], "step-a");
+    db.exec("DROP TABLE workflow_specs");
+    const payload = projector.project(indexer.get("absent-spec")!);
+    expect(payload.unavailable).toEqual([]);
+    expect(payload.story.phaseDefinitions).toBeNull();
+    expect(payload.workflowBinding?.instanceId).toBe("inst-absent-spec");
   });
 
   it("a spec that is simply not cached is not a failure: the spec-driven fields are null and nothing is marked unavailable", () => {
@@ -247,10 +258,19 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
   it("an action log that cannot be read marks the decisions unavailable instead of serving none", () => {
     writeSliceFolder(slicesRoot, "broken-actions", { slice: "broken-actions", "rail-item": "PL-test" });
     insertQitem(db, "q-A", "broken-actions work A");
-    db.exec("DROP TABLE mission_control_actions");
+    db.exec("DROP TABLE mission_control_actions; CREATE TABLE mission_control_actions (action_id TEXT)");
     const payload = projector.project(indexer.get("broken-actions")!);
     expect(payload.unavailable.map((u) => u.part)).toEqual(["decisions"]);
-    expect(payload.unavailable[0]?.message).toMatch(/mission_control_actions/);
+    expect(payload.unavailable[0]?.message).toMatch(/no such column/);
+    expect(payload.decisions.rows).toEqual([]);
+  });
+
+  it("a store with no action log table is not a failure: no decisions, nothing is marked unavailable", () => {
+    writeSliceFolder(slicesRoot, "absent-actions", { slice: "absent-actions", "rail-item": "PL-test" });
+    insertQitem(db, "q-A", "absent-actions work A");
+    db.exec("DROP TABLE mission_control_actions");
+    const payload = projector.project(indexer.get("absent-actions")!);
+    expect(payload.unavailable).toEqual([]);
     expect(payload.decisions.rows).toEqual([]);
   });
 

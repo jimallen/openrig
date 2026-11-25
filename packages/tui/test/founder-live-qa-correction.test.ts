@@ -544,8 +544,14 @@ describe("founder live-QA correction — slice information architecture", () => 
     const failed = content([
       { part: "decisions", message: "no such table: mission_control_actions" },
       { part: "story_phase_tags", message: "no such column: prior_qitem_id" },
+      { part: "workflow_spec", message: "no such column: spec_json" },
+      { part: "not_a_known_part", message: "boom from nowhere" },
     ]);
     expect(failed).toContain("decision: UNAVAILABLE — no such table: mission_control_actions");
+    expect(failed).toContain("workflow spec: UNAVAILABLE — no such column: spec_json");
+    // a decisions entry shows once, on the RULING card, never among the touched gaps; a part the page has no label for is dropped
+    expect(failed.split("UNAVAILABLE — no such table: mission_control_actions")).toHaveLength(2);
+    expect(failed).not.toContain("boom from nowhere");
     expect(failed).toContain("phase tags: UNAVAILABLE — no such column: prior_qitem_id");
     expect(failed).not.toContain("none in the served slice decision history");
 
