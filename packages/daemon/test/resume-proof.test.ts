@@ -72,7 +72,7 @@ describe("confirmResumeProvenByPrompt: the OF-162 proof transition", () => {
     ["an event recorded against no seat", { nodeId: null }],
   ] as const)("%s proves nothing and never reads either port", (_name, over) => {
     const { ports, state } = world();
-    confirmResumeProvenByPrompt(ports, prompt(over as Partial<PromptEvidence>));
+    confirmResumeProvenByPrompt(ports, prompt(over));
     expect(state).toMatchObject({ status: "unproven", confirmed: [], sessionReads: 0, tenureReads: 0 });
   });
 
