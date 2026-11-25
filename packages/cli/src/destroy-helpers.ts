@@ -5,6 +5,7 @@ import { dirname, parse, resolve } from "node:path";
 import type Database from "better-sqlite3";
 import { sqlite } from "./sqlite-binding.js";
 import { HcClient, HcError, SEAT_LABEL, hcTerminalName, resolveHcSocket } from "@openrig/daemon/hc";
+import { listManagedSessionNames, type ManagedAttachmentType } from "@openrig/daemon/managed-sessions";
 
 export const DESTROY_CONFIRM_TOKEN = "destroy-openrig-state";
 
@@ -146,47 +147,25 @@ export function buildBackupPath(targetPath: string, exists: (path: string) => bo
   return `${base}-${suffix}`;
 }
 
-function listManagedSessionNames(dbPath: string, attachmentType: "tmux" | "hc"): string[] {
+function listManagedSessionNamesAt(dbPath: string, attachmentType: ManagedAttachmentType): string[] {
   const db = new (sqlite())(dbPath, { readonly: true, fileMustExist: true });
   try {
-    // A node with no binding row reads as 'tmux' (the column default) and falls back to its latest session name. The
-    // hc pass also takes those: whichever host ran the seat, a name is only acted on after its own host vouches for it.
-    const rows = db.prepare(`
-      SELECT DISTINCT
-        COALESCE(
-          b.tmux_session,
-          (
-            SELECT s2.session_name
-            FROM sessions s2
-            WHERE s2.node_id = n.id
-            ORDER BY datetime(s2.created_at) DESC, s2.rowid DESC
-            LIMIT 1
-          )
-        ) AS session_name
-      FROM nodes n
-      LEFT JOIN bindings b ON b.node_id = n.id
-      WHERE COALESCE(b.attachment_type, 'tmux') = 'tmux' AND ? = 'tmux'
-         OR COALESCE(b.attachment_type, 'tmux') = 'hc' AND ? = 'hc'
-         OR b.id IS NULL AND ? = 'hc'
-    `).all(attachmentType, attachmentType, attachmentType) as Array<{ session_name: string | null }>;
-
-    return rows
-      .map((row) => row.session_name?.trim() ?? "")
-      .filter((name): name is string => Boolean(name))
-      .sort();
+    // The rule (no binding reads as tmux, latest session by created_at, bindingless nodes are hc candidates) is the daemon's, read through
+    // its adapter (workspaces-egy6.15); this file opens the database read-only and closes it.
+    return listManagedSessionNames(db, attachmentType);
   } finally {
     db.close();
   }
 }
 
 export function listManagedTmuxSessionsFromDb(dbPath: string): string[] {
-  return listManagedSessionNames(dbPath, "tmux");
+  return listManagedSessionNamesAt(dbPath, "tmux");
 }
 
 /** Seats bound to an hc terminal (migration 121 sets `attachment_type = 'hc'`), plus bindingless nodes. Reads only
  *  columns that exist before 121, so it also runs on a database that was never migrated. */
 export function listManagedHcSeatsFromDb(dbPath: string): string[] {
-  return listManagedSessionNames(dbPath, "hc");
+  return listManagedSessionNamesAt(dbPath, "hc");
 }
 
 export function buildDestroyPlan(

@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { sqlite } from "./sqlite-binding.js";
-import { join } from "node:path";
-import { OPENRIG_HOME, readOpenRigEnv } from "./openrig-compat.js";
+import { readDaemonLifecycleRecord } from "@openrig/daemon/daemon-lifecycle";
+import { resolveLocalDaemonDbPath } from "./local-db-path.js";
 
 /** The daemon's lifecycle record (mig-061), read CLI-side for the status render. */
 export interface DaemonLifecycleRecord {
@@ -44,36 +44,21 @@ export function describeLifecycle(record: DaemonLifecycleRecord | null): Lifecyc
  * isn't answering HTTP and daemon.json is deleted, but the SQLite row persists.
  * Returns null if the db/table is absent or unreadable (→ "unknown").
  */
-/** The daemon's db path, resolved the SAME way the daemon resolves it (D15):
- *  explicit OPENRIG_DB/RIGGED_DB wins, else OPENRIG_HOME/openrig.sqlite. Never
- *  CWD-relative. */
-export function resolveLifecycleDbPath(): string {
-  return readOpenRigEnv("OPENRIG_DB", "RIGGED_DB") || join(OPENRIG_HOME, "openrig.sqlite");
-}
-
-/** Read + classify the lifecycle record from the resolved db path (crash-surviving). */
+/** Read + classify the lifecycle record from the database the local daemon runs on (crash-surviving). The path is the one `rig start` hands
+ *  the daemon (workspaces-egy6.15: it used to ignore a configured `db.path`); a launch record the credential rule refuses reads as unknown. */
 export function readLifecycleDescription(): LifecycleDescription {
-  return describeLifecycle(readDaemonLifecycle(resolveLifecycleDbPath()));
+  const resolved = resolveLocalDaemonDbPath();
+  return describeLifecycle(resolved.ok ? readDaemonLifecycle(resolved.path) : null);
 }
 
 export function readDaemonLifecycle(dbPath: string): DaemonLifecycleRecord | null {
   let db: Database.Database | null = null;
   try {
     db = new (sqlite())(dbPath, { readonly: true, fileMustExist: true });
-    const row = db
-      .prepare(`SELECT boot_epoch, started_at, last_heartbeat_at, stopped_at FROM daemon_lifecycle WHERE singleton = 1`)
-      .get() as
-      | { boot_epoch: string; started_at: string; last_heartbeat_at: string | null; stopped_at: string | null }
-      | undefined;
-    if (!row) return null;
-    return {
-      bootEpoch: row.boot_epoch,
-      startedAt: row.started_at,
-      lastHeartbeatAt: row.last_heartbeat_at ?? null,
-      stoppedAt: row.stopped_at ?? null,
-    };
+    // The daemon's own adapter reads and validates the row; this file owns the open and the render only.
+    return readDaemonLifecycleRecord(db);
   } catch {
-    return null; // no db / no table / locked → unknown, never a crash of `rig status`
+    return null; // no db / no table / locked / a stored value the daemon would not accept → unknown, never a crash of `rig status`
   } finally {
     try {
       db?.close();

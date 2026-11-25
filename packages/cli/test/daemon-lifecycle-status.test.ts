@@ -43,14 +43,14 @@ describe("readDaemonLifecycle — crash-surviving SQLite read (real db)", () => 
     const db = new Database(dbPath);
     db.exec(
       `CREATE TABLE daemon_lifecycle (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), boot_epoch TEXT NOT NULL, started_at TEXT NOT NULL, last_heartbeat_at TEXT, stopped_at TEXT);
-       INSERT INTO daemon_lifecycle VALUES (1, 'ep', '2026-08-07T00:00:00Z', '2026-08-07T00:05:00Z', NULL);`,
+       INSERT INTO daemon_lifecycle VALUES (1, 'ep', '2026-08-07T00:00:00.000Z', '2026-08-07T00:05:00.000Z', NULL);`,
     );
     db.close();
 
     const rec = readDaemonLifecycle(dbPath);
     expect(rec).not.toBeNull();
     expect(rec!.bootEpoch).toBe("ep");
-    expect(rec!.lastHeartbeatAt).toBe("2026-08-07T00:05:00Z");
+    expect(rec!.lastHeartbeatAt).toBe("2026-08-07T00:05:00.000Z");
     expect(rec!.stoppedAt).toBeNull();
     // and the money classification
     expect(describeLifecycle(rec).kind).toBe("no-clean-shutdown");
