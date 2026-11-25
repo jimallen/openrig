@@ -1168,6 +1168,12 @@ export class MessageStore implements SeatMessages {
     });
   }
 
+  sendersWaiting(seat: string): string[] {
+    const rows = this.db.prepare(`SELECT sender_session AS sender FROM outbox_entries WHERE destination_session = ? AND ${OPEN} AND sender_session IS NOT NULL
+      GROUP BY sender_session ORDER BY min(rowid)`).all(seat) as Array<{ sender: string }>;
+    return rows.map((row) => row.sender);
+  }
+
   /** How many messages reached each end since `sinceIso`. SELECT only. */
   endedSince(sinceIso: string): { received: number; returned: number } {
     const received = this.db.prepare("SELECT count(*) AS n FROM outbox_entries WHERE message_state = 'received' AND gate_recorded_at >= ?").get(sinceIso) as { n: number };

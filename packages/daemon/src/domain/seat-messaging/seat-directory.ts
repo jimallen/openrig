@@ -3,6 +3,7 @@ import { QueueRepositoryError, type QueueRepository } from "../queue-repository.
 import type { SeatDeliveryGuard } from "../seat-delivery-guard.js";
 import type { HeldBinding, HeldMessages, HoldStatus, SenderReturn, SenderReturnResult } from "./pump-ports.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
+import type { BlockedSeatNote, BlockedSeatTeller } from "./blocked-seat-notice.js";
 
 // workspaces-f34: the better-sqlite3-backed DbSeatDirectory (the SeatDirectory port's persistence adapter) moved to
 // src/adapters/sqlite-seat-directory-repository.ts, so this domain module no longer names Database. GuardHeldMessages and QueueSenderReturn stay
@@ -53,5 +54,33 @@ export class QueueSenderReturn implements SenderReturn {
       throw error;
     }
     return { kind: "returned", qitemId };
+  }
+}
+
+/** The notice's queue item id, one per (head message, destination), so a repeat after a restart is the same item (workspaces-7w59). */
+export function blockedSeatQitemId(headId: string, destination: string): QitemId {
+  return mintQitemId(`qitem-blocked-${createHash("sha256").update(`${headId}\0${destination}`).digest("hex").slice(0, 24)}`);
+}
+
+/** The blocked-seat notice as a queue item from the daemon: a sender's item wakes it, the human inbox's is read, not woken. */
+export class QueueBlockedSeatTeller implements BlockedSeatTeller {
+  constructor(private readonly queue: Pick<QueueRepository, "create">) {}
+
+  async tell(note: BlockedSeatNote): Promise<void> {
+    if (!note.toHuman && !hasQueue(note.destination)) return;
+    const why = `${note.pauseReason}${note.socketRefusal ? ` (socket: ${note.socketRefusal})` : ""}`;
+    const body = `${note.open} message(s) to ${note.seat} are waiting: its oldest (${note.headId}, accepted ${note.since}) is paused: ${why}, and the rest wait behind it. `
+      + `Nothing is lost: each text stays on its row and goes when the seat can take it. See them with: rig seat queued ${note.seat}`;
+    try {
+      await this.queue.create({
+        qitemId: blockedSeatQitemId(note.headId, note.destination), sourceSession: "daemon@kernel", destinationSession: note.destination,
+        tags: ["seat-messaging:blocked"], body,
+        ...(note.toHuman ? { nudge: false, summary: `${note.seat}: ${note.open} message(s) blocked (${why})`, evidenceRef: `seat-messaging head ${note.headId} on ${note.seat}` } : {}),
+      });
+    } catch (error) {
+      // A sender on a rig this host does not know: the queue refuses before it writes, so a later pass would be refused the same way.
+      if (error instanceof QueueRepositoryError && error.code === "unknown_destination_rig") return;
+      throw error;
+    }
   }
 }

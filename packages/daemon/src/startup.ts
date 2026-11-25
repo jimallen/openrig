@@ -64,7 +64,9 @@ import { messageId } from "./domain/seat-messaging/ports.js";
 import { RuntimeSeatPorts } from "./adapters/runtime-seat-ports.js";
 import { piSeatRunner } from "./adapters/runner-seat-files.js";
 import { MessageObligations, NO_SEAT_MESSAGING_PORTS } from "./domain/seat-messaging/pump-ports.js";
-import { GuardHeldMessages, QueueSenderReturn } from "./domain/seat-messaging/seat-directory.js";
+import { GuardHeldMessages, QueueBlockedSeatTeller, QueueSenderReturn } from "./domain/seat-messaging/seat-directory.js";
+import { BlockedSeatNotices } from "./domain/seat-messaging/blocked-seat-notice.js";
+import { LOCAL_HUMAN_INBOX_ADDRESS } from "./domain/gateway/destination-resolver.js";
 import { DbSeatDirectory } from "./adapters/sqlite-seat-directory-repository.js";
 import { watchdogDeliveryOutcome, watchdogWakeObligation } from "./domain/watchdog-delivery-status.js";
 import { resolveOnPath } from "./adapters/tmux-exec.js";
@@ -2648,6 +2650,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       tmuxAdapter.messageHandOff = new PumpHandOff(seatMessages, messagePump, seatMessagingPorts);
       queueRepoInstance.attachMessagePump(tmuxAdapter.messageHandOff, messageObligations, (ownDb) => new OutboxHandler(ownDb));
       messagePump.start();
+      // workspaces-7w59 (c): a seat held by a pause only someone can end is pushed to its senders and the human inbox, once per head.
+      const blockedSeatNotices = new BlockedSeatNotices({
+        store: seatMessages, teller: new QueueBlockedSeatTeller(queueRepoInstance), human: LOCAL_HUMAN_INBOX_ADDRESS,
+        log: (line) => console.warn(`[seat-messaging] ${line}`),
+      });
+      setInterval(() => { void blockedSeatNotices.pass(); }, 60_000).unref();
     }
     // After the hand-off is wired, so a gated seat's prompt is re-accepted on the pump's path and never takes the ungated loop.
     void postRestart.rederiveFromLog().catch((err) => console.warn(`[post-restart] ${err instanceof Error ? err.message : String(err)}`));
