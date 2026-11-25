@@ -14,6 +14,7 @@ import type { PdaBinding } from "./runner-vocabulary.js";
 import { checkRunningNameGuard, confirmStoppedGenerations, goneGenerationRefusal, lifecycleHeldOf, makeRunningSessionCounter, setOff } from "./running-name-guard.js";
 import type { SeatInventory } from "./node-inventory.js";
 import { shellWord } from "./active-occupant.js";
+import type { SessionRecords } from "./session-records.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
 import type { NodeLauncher } from "./node-launcher.js";
@@ -34,6 +35,7 @@ interface RigInstantiatorDeps {
   inventory: SeatInventory;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
+  sessionRecords: SessionRecords;
   eventBus: EventBus;
   nodeLauncher: NodeLauncher;
   preflight: RigSpecPreflight;
@@ -45,6 +47,7 @@ export class RigInstantiator {
   private inventory: SeatInventory;
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
+  private sessionRecords: SessionRecords;
   private eventBus: EventBus;
   private nodeLauncher: NodeLauncher;
   private preflight: RigSpecPreflight;
@@ -71,6 +74,7 @@ export class RigInstantiator {
     this.inventory = deps.inventory;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
+    this.sessionRecords = deps.sessionRecords;
     this.eventBus = deps.eventBus;
     this.nodeLauncher = deps.nodeLauncher;
     this.preflight = deps.preflight;
@@ -199,7 +203,7 @@ export class RigInstantiator {
     try {
       for (const specNode of spec.nodes) {
         const restorePolicy = specNode.restorePolicy ?? "resume_if_possible";
-        const sessions = this.sessionRegistry.getSessionsForRig(rigId!);
+        const sessions = this.sessionRecords.sessionsOfRig(rigId!);
         const nodeDbId = nodeIdMap[specNode.id];
         const session = sessions.find((s) => s.nodeId === nodeDbId);
         if (session) {
@@ -378,6 +382,7 @@ interface PodInstantiatorDeps {
   rigRepo: RigRepository;
   podRepo: PodRepository;
   sessionRegistry: SessionRegistry;
+  sessionRecords: SessionRecords;
   eventBus: EventBus;
   nodeLauncher: NodeLauncher;
   startupOrchestrator: StartupOrchestrator;
@@ -1295,9 +1300,9 @@ export class PodRigInstantiator {
     const eligible = (): string | undefined => {
       const current = this.deps.rigRepo.getRig(rigId)?.nodes.find(n => n.id === nodeId);
       if (!current || JSON.stringify(current) !== JSON.stringify(node)) return "Seat changed during recovery checks; inspect it before retrying.";
-      if (this.deps.sessionRegistry.getBindingForNode(nodeId)) return "Seat is still bound. Exit the failed shell, then use rig seat clean; retry never stops a process.";
+      if (this.deps.sessionRecords.bindingOf(nodeId)) return "Seat is still bound. Exit the failed shell, then use rig seat clean; retry never stops a process.";
       if (this.db.prepare("SELECT 1 FROM node_startup_context WHERE node_id = ?").get(nodeId)) return "Startup context already exists; use the ordinary seat lifecycle commands.";
-      const sessions = this.deps.sessionRegistry.getSessionsForRig(rigId).filter(s => s.nodeId === nodeId);
+      const sessions = this.deps.sessionRecords.sessionsOfRig(rigId).filter(s => s.nodeId === nodeId);
       if (sessions.length === 0 || sessions.some(s => s.status !== "exited" || s.startupStatus !== "failed" || s.origin !== "launched" || s.resumeToken)) {
         return "Every prior session must be an exited, failed first start with no native resume token.";
       }
@@ -1367,7 +1372,7 @@ export class PodRigInstantiator {
       ...this.systemWorldResolutionContext(), rigNameOverride: rig.rig.name, inheritedPermissionPolicy: this.inheritedPermissionPolicy(rigId), exec: this.deps.exec, probeSeatRuntime: this.deps.probeSeatRuntime });
     if (!preflight.ready) return refuse(preflight.errors.join("; "));
     const names = new Set([deriveCanonicalSessionName(pod.id, member.id, rig.rig.name),
-      ...this.deps.sessionRegistry.getSessionsForRig(rigId).filter(s => s.nodeId === nodeId).map(s => s.sessionName)]);
+      ...this.deps.sessionRecords.sessionsOfRig(rigId).filter(s => s.nodeId === nodeId).map(s => s.sessionName)]);
     try {
       for (const name of names) {
         if ((await this.deps.tmuxAdapter?.probeSession(name))?.state !== "absent") return refuse(`Session "${name}" is live or its liveness is unknown; no retry was attempted.`);

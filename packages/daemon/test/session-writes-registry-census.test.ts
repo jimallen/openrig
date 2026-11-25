@@ -15,18 +15,9 @@ const TSCONFIG = nodePath.join(DAEMON, "tsconfig.json");
 const NAMES = new Set(["transition", "markIntentionallyStopped", "restoreStatus", "transitionStartup", "supersedeLiveSessions", "clearBinding", "registerSession", "registerClaimedSession"]);
 
 /** Production callers of the registry's status writes, `file#method: sites`. Only falls. */
-const BASELINE: Readonly<Record<string, number>> = {
-  "daemon/src/adapters/sqlite-seat-writer.ts#registerSession": 1,
-  "daemon/src/domain/node-launcher.ts#registerSession": 1,
-  "daemon/src/domain/session-reconciler.ts#registerClaimedSession": 1,
-  "daemon/src/adapters/sqlite-seat-writer.ts#transition": 3,
-  "daemon/src/adapters/sqlite-seat-writer.ts#transitionStartup": 1,
-  "daemon/src/domain/context-monitor.ts#transitionStartup": 2,
-  "daemon/src/domain/node-launcher.ts#transition": 1,
-  "daemon/src/domain/restore-orchestrator.ts#clearBinding": 2,
+const BASELINE: Readonly<Record<string, number>> = {  "daemon/src/domain/restore-orchestrator.ts#clearBinding": 2,
   "daemon/src/domain/restore-orchestrator.ts#restoreStatus": 1,
   "daemon/src/domain/restore-orchestrator.ts#transitionStartup": 1,
-  "daemon/src/domain/seat-attention-reconciler.ts#transitionStartup": 3,
   "daemon/src/domain/session-registry.ts#transition": 3,
   "daemon/src/domain/startup-orchestrator.ts#transitionStartup": 3,
 };

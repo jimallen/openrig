@@ -1,6 +1,7 @@
 import { findBindingNodeLiveFirst, findLatestSessionNameMatch } from "./latest-session-name-match.js";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
+import type { SessionRecords } from "./session-records.js";
 import { resumeTokenCaptureRefusal, type SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
 import type { HostEnvironment } from "./host-environment.js";
@@ -67,6 +68,7 @@ interface SessionReconcilerDeps {
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
+  sessionRecords: SessionRecords;
   eventBus: EventBus;
   /** Where a pane that cannot be resolved is recorded as the seat's identity observation (workspaces-pocg.10.5.2). It is called inside the
    *  reconcile transaction, so it must write on the same connection: the constructor refuses one that does not. */
@@ -103,6 +105,7 @@ export class SessionReconciler {
   readonly db: Database.Database;
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
+  private sessionRecords: SessionRecords;
   private eventBus: EventBus;
   private readonly seatWriter: SeatWriter;
   private tmuxAdapter: SessionReconcilerTerminal | null;
@@ -122,6 +125,7 @@ export class SessionReconciler {
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
+    this.sessionRecords = deps.sessionRecords;
     this.eventBus = deps.eventBus;
     this.seatWriter = deps.seatWriter;
     this.tmuxAdapter = deps.tmuxAdapter ?? null;
@@ -153,7 +157,7 @@ export class SessionReconciler {
     sessionId: string,
     tmuxWindow?: string | null,
   ): void {
-    this.sessionRegistry.updateBinding(node.id, {
+    this.sessionRecords.bind(node.id, {
       tmuxSession: sessionName,
       ...(tmuxWindow ? { tmuxWindow } : {}),
       // hc registers the terminal's address, never a tmux pane; the attachment type follows the host even when the observation failed.
@@ -229,7 +233,7 @@ export class SessionReconciler {
       // correctly preserved and the event must say so, not falsely claim a
       // captured adoption write at the exact boundary FR-3 makes authoritative.
       // workspaces-dnec: a refusal by the holder rule is named as such, never as a higher-rank token (resumeTokenCaptureRefusal).
-      const write = this.sessionRegistry.writeResumeToken(input.sessionId, validation.resumeType, validation.token, "adoption");
+      const write = this.sessionRecords.writeResumeToken(input.sessionId, validation.resumeType, validation.token, "adoption");
       try {
         this.eventBus.emit(write.written
           ? {
@@ -410,16 +414,16 @@ export class SessionReconciler {
       const tx = this.db.transaction(() => {
         // The live process being re-adopted is the one the seat's newest row of this name launched: it is still on that row's
         // Claude home, so the new row carries it (readers of its files key on the launched home).
-        const launchedHome = this.sessionRegistry.launchedClaudeHomeOf(nodeRow!.id, sessionName);
+        const launchedHome = this.sessionRecords.launchedClaudeHomeOf(nodeRow!.id, sessionName);
         // ...and in that row's Code Mode (workspaces-o9o.123: the conversation's mode, not the seat's current declaration).
-        const launchedCodeMode = this.sessionRegistry.launchedCodeModeOf(nodeRow!.id, sessionName);
+        const launchedCodeMode = this.sessionRecords.launchedCodeModeOf(nodeRow!.id, sessionName);
         const stale = this.db
           .prepare("SELECT id FROM sessions WHERE node_id = ? AND status = 'running'")
           .all(nodeRow!.id) as Array<{ id: string }>;
         for (const row of stale) {
           this.sessionRegistry.markSuperseded(row.id);
         }
-        const session = this.sessionRegistry.registerClaimedSession(nodeRow!.id, sessionName, undefined, undefined, undefined, launchedHome, launchedCodeMode);
+        const session = this.sessionRecords.registerClaimedSession(nodeRow!.id, sessionName, { launchedClaudeHome: launchedHome, launchedCodeMode });
         this.persistPaneBinding(nodeRow!, sessionName, paneObservation, session.id);
         sessionId = session.id;
         persistedEvent = this.eventBus.persistWithinTransaction({

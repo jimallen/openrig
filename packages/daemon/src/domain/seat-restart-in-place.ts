@@ -8,7 +8,7 @@ import Database from "better-sqlite3";
 import type BetterSqlite3 from "better-sqlite3";
 import type { ArbitratedSeatState } from "./activity-taxonomy.js";
 import type { EventBus } from "./event-bus.js";
-import type { SessionRegistry } from "./session-registry.js";
+import type { SessionRecords } from "./session-records.js";
 import type { HarnessLaunchResult, NodeBinding } from "./runtime-adapter.js";
 import type { PersistedEvent, RigEvent } from "./types.js";
 import {
@@ -90,7 +90,7 @@ export interface InPlaceRestartDeps {
   /** The host, for the home the thread-id read falls back to. */
   host: Pick<HostEnvironment, "homeDir" | "accountHomeDir">;
   db: BetterSqlite3.Database;
-  sessionRegistry: SessionRegistry;
+  sessionRecords: SessionRecords;
   /** Where the replacement's identity check records what it observed (workspaces-pocg.10.5.6). */
   seatWriter: SeatWriter;
   eventBus: EventBus;
@@ -664,7 +664,7 @@ export class CodexInPlaceRestart {
 
   private async verifyReplacement(target: InPlaceRestartTarget, report: InPlaceRestartReport, oldExe: string | null): Promise<InPlaceRestartReport> {
     const identity = await rebindAndVerifyPaneIdentity({
-      db: this.deps.db, sessionRegistry: this.deps.sessionRegistry, seatWriter: this.deps.seatWriter, tmux: this.deps.tmux,
+      db: this.deps.db, sessionRecords: this.deps.sessionRecords, seatWriter: this.deps.seatWriter, tmux: this.deps.tmux,
       seat: seatId(target.seat.rigId, target.seat.logicalId), nodeId: target.seat.nodeId, sessionName: target.sessionName, runtime: "codex",
       expectedResumeToken: report.conversationId, requireExactResumeLineage: true, listProcesses: this.listProcesses,
     });

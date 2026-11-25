@@ -1886,7 +1886,7 @@ export class SeatLifecycleService {
 
     const identity = await rebindAndVerifyPaneIdentity({
       db: this.db,
-      sessionRegistry: this.sessionRegistry,
+      sessionRecords: this.sessionRecords,
       seatWriter: this.seatWriter,
       tmux: this.tmuxAdapter,
       seat: seatId(seat.rigId, seat.logicalId),
@@ -2170,7 +2170,7 @@ export class SeatLifecycleService {
     const activity = this.activityOracle?.getSeatState ? this.activityOracle as { getSeatState(nodeId: NodeId): ArbitratedSeatState | null } : null;
     return new CodexInPlaceRestart({
       host: this.host,
-      db: this.db, sessionRegistry: this.sessionRegistry, seatWriter: this.seatWriter, eventBus: this.eventBus, tmux: this.tmuxAdapter,
+      db: this.db, sessionRecords: this.sessionRecords, seatWriter: this.seatWriter, eventBus: this.eventBus, tmux: this.tmuxAdapter,
       codex: adapter as InPlaceCodexLauncher, activity, listProcesses: this.listProcesses, resolveHomeDirByPid: this.resolveHomeDirByPid,
       io: this.inPlaceRestartIo, timing: this.inPlaceRestartTiming, daemonStartedAt: this.inPlaceRestartDaemonStartedAt,
     });

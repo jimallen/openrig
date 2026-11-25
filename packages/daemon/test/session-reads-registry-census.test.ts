@@ -22,18 +22,9 @@ const NAMES = new Set([
 ]);
 
 /** Production callers of the registry's session read methods, `file#method: sites`. Only falls. */
-const BASELINE: Readonly<Record<string, number>> = {
-  "daemon/src/domain/node-launcher.ts#getSessionsForRig": 1,
-  "daemon/src/domain/restore-orchestrator.ts#getSessionsForRig": 8,
+const BASELINE: Readonly<Record<string, number>> = {  "daemon/src/domain/restore-orchestrator.ts#getSessionsForRig": 8,
   "daemon/src/domain/restore-orchestrator.ts#latestSessionWasIntentionallyStopped": 1,
   "daemon/src/domain/restore-orchestrator.ts#runtimeOfSessionName": 1,
-  "daemon/src/domain/rigspec-instantiator.ts#getSessionsForRig": 3,
-  "daemon/src/domain/session-reconciler.ts#launchedClaudeHomeOf": 1,
-  "daemon/src/domain/session-reconciler.ts#launchedCodeModeOf": 1,
-  "daemon/src/domain/session-transport.ts#getSessionsForRig": 1,
-  "daemon/src/routes/sessions.ts#getSessionsForRig": 1,
-  "daemon/src/routes/startup.ts#getLatestLiveSessions": 1,
-  "daemon/src/routes/startup.ts#getSessionsForRig": 1,
 };
 
 function receiverIs(checker: ts.TypeChecker, expr: ts.Expression, typeName: string): boolean {

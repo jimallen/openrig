@@ -9,7 +9,7 @@ import {
 import type { UsageSamples, ProviderWindowSampleInput } from "./usage-samples.js";
 import type { ContextUsage } from "./types.js";
 import { readFreshStartupPending } from "./startup-orchestrator.js";
-import { SessionRegistry } from "./session-registry.js";
+import type { SessionRecords } from "./session-records.js";
 import { registeredPaneSql } from "./binding-pane.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
@@ -60,7 +60,7 @@ interface RuntimeReadinessChecker {
  */
 export class ContextMonitor {
   private db: Database.Database;
-  private sessionRegistry: SessionRegistry;
+  private sessionRecords: SessionRecords;
   private store: ContextUsageStore;
   private claudeContextProvisioner: ClaudeContextProvisioner | null;
   private compactionEnforcer: ClaudeCompactionEnforcer | null;
@@ -73,6 +73,7 @@ export class ContextMonitor {
   constructor(
     db: Database.Database,
     store: ContextUsageStore,
+    sessionRecords: SessionRecords,
     claudeContextProvisioner?: ClaudeContextProvisioner,
     compactionEnforcer?: ClaudeCompactionEnforcer,
     readinessCheckers?: Record<string, RuntimeReadinessChecker | undefined>,
@@ -80,7 +81,7 @@ export class ContextMonitor {
     providerWindowSampler?: () => ProviderWindowSampleInput[],
   ) {
     this.db = db;
-    this.sessionRegistry = new SessionRegistry(db);
+    this.sessionRecords = sessionRecords;
     this.store = store;
     this.usageSamples = usageSamples ?? null;
     this.providerWindowSampler = providerWindowSampler ?? null;
@@ -325,12 +326,12 @@ export class ContextMonitor {
           if (readFreshStartupPending(this.db, session.node_id, session.session_id) !== "not_pending") return;
           // The precondition on THIS row (failed or attention_required) is the registry's onlyFrom; the one above, about the NODE's newer
           // startup, is not a fact about this row and stays here.
-          this.sessionRegistry.transitionStartup(session.session_id, "ready", { completedAt: new Date().toISOString(), onlyFrom: ["failed", "attention_required"] });
+          this.sessionRecords.transitionStartup(session.session_id, "ready", { completedAt: new Date().toISOString(), onlyFrom: ["failed", "attention_required"] });
           return;
         }
 
         if (isAttentionRequiredReadinessCode(readiness.code)) {
-          this.sessionRegistry.transitionStartup(session.session_id, "attention_required");
+          this.sessionRecords.transitionStartup(session.session_id, "attention_required");
         }
       }).immediate();
     } catch {

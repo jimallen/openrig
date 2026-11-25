@@ -6,6 +6,7 @@ import { Hono } from "hono";
 import { observeInventoryHandler } from "../domain/request-phase-observer.js";
 import { getSelfHostId } from "../domain/hosts/fanout-contract.js";
 import type { RigRepository } from "../domain/rig-repository.js";
+import type { SessionRecords } from "../domain/session-records.js";
 import { describeResumeTokenRefusal, type SessionRegistry } from "../domain/session-registry.js";
 import type { NodeLauncher } from "../domain/node-launcher.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
@@ -59,6 +60,7 @@ function getDeps(c: { get: (key: string) => unknown }) {
     shadowCapture: c.get("shadowCapture" as never) as ShadowCapture | undefined,
     rigRepo: c.get("rigRepo" as never) as RigRepository,
     sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry,
+    sessionRecords: c.get("sessionRecords" as never) as SessionRecords,
     nodeLauncher: c.get("nodeLauncher" as never) as NodeLauncher,
     tmuxAdapter: c.get("tmuxAdapter" as never) as TmuxAdapter,
     agentActivityStore: c.get("agentActivityStore" as never) as AgentActivityStore | undefined,
@@ -94,8 +96,8 @@ async function resumeLaunchOpts(c: { get: (key: string) => unknown }): Promise<{
 // GET /api/rigs/:rigId/sessions
 sessionsRoutes.get("/", (c) => {
   const rigId = mintRigId(c.req.param("rigId")!);
-  const { sessionRegistry } = getDeps(c);
-  return c.json(sessionRegistry.getSessionsForRig(rigId));
+  const { sessionRecords } = getDeps(c);
+  return c.json(sessionRecords.sessionsOfRig(rigId));
 });
 
 // GET /api/rigs/:rigId/nodes — node inventory projection
@@ -582,7 +584,7 @@ sessionAdminRoutes.post("/:sessionName/clear-attention", terminalAuthGuard(), as
 // domain/pda-release.ts; the route only resolves its inputs.
 sessionAdminRoutes.post("/:sessionName/pda-release", terminalAuthGuard(), async (c) => {
   const sessionName = c.req.param("sessionName")!;
-  const { sessionRegistry } = getDeps(c);
+  const { sessionRegistry, sessionRecords } = getDeps(c);
   const eventBus = c.get("eventBus" as never) as EventBus | undefined;
   const adapters = c.get("runtimeAdapters" as never) as Record<string, unknown> | undefined;
   const pda = adapters?.["pda"] as { stateRoot?: unknown } | undefined;
@@ -592,7 +594,7 @@ sessionAdminRoutes.post("/:sessionName/pda-release", terminalAuthGuard(), async 
     db: sessionRegistry.db,
     stateRoot: typeof pda?.stateRoot === "string" ? pda.stateRoot : null,
     runner: pdaSeatRunner,
-    findSession: (name) => sessionRegistry.findResumeContextByName(name),
+    findSession: (name) => sessionRecords.findResumeContextByName(name),
     ...(eventBus ? { emit: (event) => eventBus.emit(event) } : {}),
   }, { sessionName, reason: body["reason"], actor });
   return result.ok ? c.json(result) : c.json(result, result.status);
@@ -618,7 +620,7 @@ function heldElsewhereAnswer(holders: string[]): { error: "resume_token_held_els
 // event — it is credential-class.
 sessionAdminRoutes.post("/:sessionName/resume-token", terminalAuthGuard(), async (c) => {
   const sessionName = c.req.param("sessionName")!;
-  const { sessionRegistry } = getDeps(c);
+  const { sessionRecords } = getDeps(c);
   const eventBus = c.get("eventBus" as never) as EventBus | undefined;
 
   const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
@@ -627,7 +629,7 @@ sessionAdminRoutes.post("/:sessionName/resume-token", terminalAuthGuard(), async
     return c.json({ error: "missing_reason", message: "set-resume-token requires --reason (operator attestation)." }, 400);
   }
 
-  const ctx = sessionRegistry.findResumeContextByName(sessionName);
+  const ctx = sessionRecords.findResumeContextByName(sessionName);
   if (!ctx) {
     return c.json({ error: "session_not_found", message: `Session '${sessionName}' not found.` }, 404);
   }
@@ -644,7 +646,7 @@ sessionAdminRoutes.post("/:sessionName/resume-token", terminalAuthGuard(), async
   // it ride the audit event with the operator's reason. An unreadable holder check refuses (the registry would refuse the write).
   let heldBy: string[];
   try {
-    heldBy = sessionRegistry.resumeTokenHoldersElsewhere(ctx.sessionId, validation.resumeType, validation.token);
+    heldBy = sessionRecords.resumeTokenHoldersElsewhere(ctx.sessionId, validation.resumeType, validation.token);
   } catch {
     return c.json({ error: "resume_token_holders_unreadable", message: "Resume token not set: could not check whether another seat holds it." }, 503);
   }
@@ -656,7 +658,7 @@ sessionAdminRoutes.post("/:sessionName/resume-token", terminalAuthGuard(), async
   // FR-1: operator/attested provenance OUTRANKS hook/scrape.
   // workspaces-dnec (verify-qa2 F3): the registry checks the holders again at the write; a refusal there (a holder that arrived
   // after the check above, or a check it could not read) is answered as not set, with no audit event.
-  const write = sessionRegistry.writeResumeToken(ctx.sessionId, validation.resumeType, validation.token, "operator", { allowHeldByOtherSeat: override });
+  const write = sessionRecords.writeResumeToken(ctx.sessionId, validation.resumeType, validation.token, "operator", { allowHeldByOtherSeat: override });
   if (!write.written) {
     if (write.reason === "held_by_other_seat") {
       return c.json(heldElsewhereAnswer(write.heldBy), 409);
@@ -714,14 +716,14 @@ sessionAdminRoutes.get("/:sessionName/generation-record", terminalAuthGuard(), a
   if (!store) {
     return c.json({ error: "unsupported_runtime", message: "No context-usage store on this daemon; the seat's generation record cannot be resolved." }, 409);
   }
-  const { sessionRegistry: registry, tmuxAdapter } = getDeps(c);
-  const context = registry?.findResumeContextByName(sessionName);
-  const occupant = context ? registry.currentOccupantTenure(context.nodeId) : null;
+  const { sessionRegistry: registry, sessionRecords, tmuxAdapter } = getDeps(c);
+  const context = sessionRecords?.findResumeContextByName(sessionName);
+  const occupant = context ? sessionRecords.currentTenureOf(context.nodeId) : null;
   const runtime = context?.runtime ?? "claude-code";
   let transcriptPath: string | null;
   let sessionId: string | null;
   if (runtime === "codex") {
-    const binding = registry.getBindingForNode(context!.nodeId);
+    const binding = sessionRecords.bindingOf(context!.nodeId);
     const identity = new SeatIdentityStore(registry.db).getForNode(context!.nodeId);
     const boundPane = registeredPaneOf(binding);
     if (!occupant || !binding || !boundPane || binding.tmuxSession !== sessionName
@@ -744,8 +746,8 @@ sessionAdminRoutes.get("/:sessionName/generation-record", terminalAuthGuard(), a
       if (!live.ok) return c.json({ error: "record_identity_unverified", message: live.reason }, 409);
       sessionId = live.id;
       transcriptPath = store.readCodexTranscriptPath(sessionId);
-      if (registry.currentOccupantTenure(context!.nodeId)?.generationUuid !== occupant.generationUuid
-        || registeredPaneOf(registry.getBindingForNode(context!.nodeId)) !== boundPane
+      if (sessionRecords.currentTenureOf(context!.nodeId)?.generationUuid !== occupant.generationUuid
+        || registeredPaneOf(sessionRecords.bindingOf(context!.nodeId)) !== boundPane
         || await tmuxAdapter.getPanePid?.(boundPane) !== pid) {
         return c.json({ error: "record_identity_unverified", message: `The occupant binding changed while resolving '${sessionName}'.` }, 409);
       }

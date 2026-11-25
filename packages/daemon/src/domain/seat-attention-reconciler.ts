@@ -3,6 +3,7 @@
 
 import type Database from "better-sqlite3";
 import { findLatestSessionNameMatch } from "./latest-session-name-match.js";
+import type { SessionRecords } from "./session-records.js";
 import { CLAUDE_RESUME_ROTATION_COLUMNS, claudeResumeRotation, type SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
 import type { AgentActivityStore } from "./agent-activity-store.js";
@@ -43,7 +44,7 @@ function storedRotation(db: Database.Database, nodeId: NodeId, expectedToken: st
  * session and positively identify its declared agent runtime. */
 export async function rebindAndVerifyPaneIdentity(input: {
   db: Database.Database;
-  sessionRegistry: SessionRegistry;
+  sessionRecords: SessionRecords;
   /** Where the observed identity is recorded (workspaces-pocg.10.5.6): the seat context's writer, by SeatId. */
   seatWriter: SeatWriter;
   tmux: PaneIdentityTmux;
@@ -68,7 +69,7 @@ export async function rebindAndVerifyPaneIdentity(input: {
     return { ok: false, detail: `tmux pane lookup failed: ${(error as Error).message}` };
   }
   if (panes.length !== 1) {
-    const registeredPane = registeredPaneOf(input.sessionRegistry.getBindingForNode(input.nodeId));
+    const registeredPane = registeredPaneOf(input.sessionRecords.bindingOf(input.nodeId));
     input.seatWriter.recordIdentityVerdict(input.seat, identityOfVerdict({
       nodeId: input.nodeId,
       verdict: panes.length === 0 ? "pane_missing" : "mismatch",
@@ -185,9 +186,9 @@ export async function rebindAndVerifyPaneIdentity(input: {
   // the same current binding. A non-green verdict remains applicable and
   // therefore keeps the public topology in attention_required.
   // The pane id the host reports is the terminal address for an hc seat: it belongs in `terminal_address`, never in `tmux_pane`.
-  input.sessionRegistry.updateBinding(input.nodeId, {
+  input.sessionRecords.bind(input.nodeId, {
     tmuxSession: input.sessionName,
-    ...(input.sessionRegistry.getBindingForNode(input.nodeId)?.attachmentType === "hc"
+    ...(input.sessionRecords.bindingOf(input.nodeId)?.attachmentType === "hc"
       ? { terminalAddress: pane.id }
       : { tmuxPane: pane.id }),
   });
@@ -249,6 +250,7 @@ export interface CaptureFn {
 
 interface ClearAttentionDeps {
   sessionRegistry: SessionRegistry;
+  sessionRecords: SessionRecords;
   eventBus: EventBus;
   agentActivityStore: AgentActivityStore;
   sendVerify?: SendVerifyFn;
@@ -291,7 +293,7 @@ export class SeatAttentionReconciler {
     sessionName: string,
     opts?: { reason?: string },
   ): Promise<ClearAttentionResult> {
-    const { sessionRegistry, eventBus, agentActivityStore } = this.deps;
+    const { sessionRecords, eventBus, agentActivityStore } = this.deps;
 
     // Resolve session -> node + current startup_status.
     const session = this.findLatestSessionByName(sessionName);
@@ -336,7 +338,7 @@ export class SeatAttentionReconciler {
       const clearedClasses: ("startup_status" | "restore_outcome" | "pane_identity")[] = ["restore_outcome"];
       if (identityClassActive) clearedClasses.push("pane_identity");
       if (startupClassActive) {
-        sessionRegistry.transitionStartup(session.id, "ready", { completedAt: new Date().toISOString() });
+        sessionRecords.transitionStartup(session.id, "ready", { completedAt: new Date().toISOString() });
         eventBus.emit({
           type: "seat.attention_cleared",
           rigId: session.rigId,
@@ -380,7 +382,7 @@ export class SeatAttentionReconciler {
       }
       const identity = await rebindAndVerifyPaneIdentity({
         db: this.deps.db,
-        sessionRegistry,
+        sessionRecords,
         seatWriter: this.deps.seatWriter,
         tmux: this.deps.tmux,
         seat: seatId(session.rigId, session.logicalId),
@@ -412,7 +414,7 @@ export class SeatAttentionReconciler {
     if (opts?.reason) {
       const clearedClasses: ("startup_status" | "restore_outcome" | "pane_identity")[] = [];
       if (startupClassActive) {
-        sessionRegistry.transitionStartup(session.id, "ready", { completedAt: new Date().toISOString() });
+        sessionRecords.transitionStartup(session.id, "ready", { completedAt: new Date().toISOString() });
         eventBus.emit({
           type: "seat.attention_cleared",
           rigId: session.rigId,
@@ -528,13 +530,13 @@ export class SeatAttentionReconciler {
     previousError: string | null,
     identityClassCleared = false,
   ): ClearAttentionResult {
-    const { sessionRegistry, eventBus } = this.deps;
+    const { sessionRecords, eventBus } = this.deps;
     const clearedClasses: ("startup_status" | "restore_outcome" | "pane_identity")[] = [];
 
     if (identityClassCleared) clearedClasses.push("pane_identity");
 
     if (startupClassActive) {
-      sessionRegistry.transitionStartup(session.id, "ready", { completedAt: new Date().toISOString() });
+      sessionRecords.transitionStartup(session.id, "ready", { completedAt: new Date().toISOString() });
       eventBus.emit({
         type: "seat.attention_cleared",
         rigId: session.rigId,

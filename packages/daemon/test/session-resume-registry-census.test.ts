@@ -19,8 +19,7 @@ const NAMES = new Set([
 ]);
 
 /** Production callers of the registry's tenure methods, `file#method: sites`. Only falls. */
-const BASELINE: Readonly<Record<string, number>> = {
-  "daemon/src/domain/restore-orchestrator.ts#claudeResumeRotatedFrom": 2,
+const BASELINE: Readonly<Record<string, number>> = {  "daemon/src/domain/restore-orchestrator.ts#claudeResumeRotatedFrom": 2,
   "daemon/src/domain/restore-orchestrator.ts#recordResumeLaunch": 1,
   "daemon/src/domain/restore-orchestrator.ts#recordResumeLaunchProcess": 1,
   "daemon/src/domain/restore-orchestrator.ts#resumeTokenMatches": 1,
@@ -29,7 +28,6 @@ const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/domain/resume-metadata-refresher.ts#markResumeProbeResult": 4,
   "daemon/src/domain/resume-metadata-refresher.ts#resumeTokenMatches": 1,
   "daemon/src/domain/resume-metadata-refresher.ts#writeResumeToken": 3,
-  "daemon/src/domain/session-reconciler.ts#writeResumeToken": 1,
   "daemon/src/domain/session-registry.ts#decideResumeIdentity": 1,
   "daemon/src/domain/session-registry.ts#hasOtherSession": 1,
   "daemon/src/domain/session-registry.ts#isTokenHeldByAnotherRow": 1,
@@ -47,9 +45,6 @@ const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/domain/startup-orchestrator.ts#recordResumeLaunchProcess": 2,
   "daemon/src/domain/startup-orchestrator.ts#resumeTokenMatches": 1,
   "daemon/src/domain/startup-orchestrator.ts#writeResumeToken": 1,
-  "daemon/src/routes/sessions.ts#findResumeContextByName": 3,
-  "daemon/src/routes/sessions.ts#resumeTokenHoldersElsewhere": 1,
-  "daemon/src/routes/sessions.ts#writeResumeToken": 1,
 };
 
 function receiverIs(checker: ts.TypeChecker, expr: ts.Expression, typeName: string): boolean {

@@ -5,6 +5,7 @@ import type { GuardedReadOps } from "./credential-file.js";
 import { inertStartupText } from "./packet-text.js";
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
+import type { SessionRecords } from "./session-records.js";
 import { describeResumeTokenRefusal, resumeTokenNotRecorded, type SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
 import type { SessionLifecycle } from "./seat-terminal.js";
@@ -234,6 +235,7 @@ interface StartupOrchestratorDeps {
   /** The outbox row's two lifecycles (workspaces-pocg.9 U11a-3), handed on to the SessionTransport this builds; both must write on `db` (that transport checks it). */
   outboxPorts: OutboxPorts;
   sessionRegistry: SessionRegistry;
+  sessionRecords: SessionRecords;
   eventBus: EventBus;
   tmuxAdapter: StartupTerminal;
   /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
@@ -313,7 +315,7 @@ export class StartupOrchestrator {
       seatWriter: deps.seatWriter,
       outboxPorts: deps.outboxPorts,
       rigRepo: new RigRepository(deps.db),
-      sessionRegistry: deps.sessionRegistry,
+      sessionRecords: deps.sessionRecords,
       tmuxAdapter: deps.tmuxAdapter,
       host: deps.host,
       eventBus: deps.eventBus,

@@ -829,7 +829,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     credentialFiles: nodeCredentialFileReader, // workspaces-o9o.151: judges a codex seat's auth.json link
     db,
     rigRepo,
-    sessionRegistry,
+    sessionRegistry, sessionRecords,
     eventBus,
     tmuxAdapter,
     transcriptStore,
@@ -969,7 +969,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     settings: daemonSettings,
     // workspaces-l6g3: a restore that leaves a seat failed, awaiting a decision or parked tells the rig's Chief of Staff and the operator.
     notifyHeldSeats: restoreHeldSeatNotifier({ db, queue: queueRepoInstance, rigNameOf: (rigId) => rigRepo.getRig(rigId)?.rig.name ?? null, log: (line) => console.log(line) }),
-    db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
+    db, rigRepo, sessionRegistry, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
     checkpointStore, nodeLauncher, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, claudeResume, codexResume, piResume, ompResume, pdaResume,
     transcriptStore, serviceOrchestrator,
     seatLeases: nodeRelaunchChecks(seatLeaseStore),
@@ -1049,7 +1049,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     rigRepo, tmuxAdapter, host: hostEnvironment, exec: opts?.tmuxExec ?? execPreflightCommand, probeSeatRuntime,
   });
   const rigInstantiator = new RigInstantiator({
-    db, inventory: seatInventory, rigRepo, sessionRegistry, eventBus, nodeLauncher, preflight: rigSpecPreflight, tmuxAdapter,
+    db, inventory: seatInventory, rigRepo, sessionRegistry, sessionRecords, eventBus, nodeLauncher, preflight: rigSpecPreflight, tmuxAdapter,
   });
 
   // Phase 4: Package install services
@@ -1127,7 +1127,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { PiRuntimeAdapter } = await import("./adapters/pi-runtime-adapter.js");
   const { OmpRuntimeAdapter } = await import("./adapters/omp-runtime-adapter.js");
 
-  const startupOrchestrator = new StartupOrchestrator({ seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, db, sessionRegistry, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps });
+  const startupOrchestrator = new StartupOrchestrator({ seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, db, sessionRegistry, sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps });
   const runtimeSettings = openSettingsStore().resolveConfig();
   // workspaces-o9o.25: the seat plugin-copy prune's view of the disk: what a path is without following a link.
   const lstatKind = (p: string): "file" | "directory" | "symlink" | "other" | null => {
@@ -1328,7 +1328,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // OF-103: a recorded spec source is judged again at every fresh-launch read, against the same roots as MCP (lazy:
     // the spec library roots are captured further down, before the library initializer runs).
     specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => mcpTrust.specRoots(), io: pathJudgeIo, runningInstall: () => mcpTrust.runningInstall() }),
-    sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,
+    sessionRegistry, sessionRecords, eventBus, nodeLauncher, startupOrchestrator,
     fsOps: { ...guardedAgentRefFsOps, agentsReleaseRoot: deployedAgentsReleaseRoot(), pathJudgeIo, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
     adapters: { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "omp": ompAdapter, "pda": pdaAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() },
     tmuxAdapter,
@@ -1568,7 +1568,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // workspaces-o9o.123: a code_mode seat's probe resume sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1.
     sessionCodeMode: (session) => sessionRecords.sessionCodeModeOf(session.sessionId) });
   const sessionReconciler = new SessionReconciler({ seatWriter,
-    db, rigRepo, sessionRegistry, eventBus, tmuxAdapter, host: hostEnvironment, transcriptStore,
+    db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, transcriptStore,
     // OPR.0.4.3.20 FR-3 — adoption-boundary resume-token capture deps
     // (Claude sidecar reader + Codex thread-id capturer, both reuse).
     contextUsageStore,
@@ -1720,7 +1720,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   }
   const { SeatAttentionReconciler } = await import("./domain/seat-attention-reconciler.js");
   const seatAttentionReconciler = new SeatAttentionReconciler({ seatWriter, listProcesses: nativeListProcesses,
-    sessionRegistry, eventBus, agentActivityStore, db, tmux: tmuxAdapter,
+    sessionRegistry, sessionRecords, eventBus, agentActivityStore, db, tmux: tmuxAdapter,
     reconcileRestoreOutcome: (rigId, nodeId) => restoreOrchestrator.reconcileNodeRuntimeTruth(rigId, nodeId),
     sendVerify: async (session, text, opts) => {
       const transport = deps.sessionTransport;
@@ -1918,7 +1918,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         db,
         outboxPorts,
         rigRepo,
-        sessionRegistry,
+        sessionRecords,
         tmuxAdapter,
         host: hostEnvironment,
         agentActivityStore,
@@ -3186,7 +3186,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // context lane appends beside the existing persist; the provider-window lane
   // drains the same statusline cache directory the read model scans.
   const { providerWindowSamplesFromSignals } = await import("./domain/usage-samples.js");
-  const contextMonitor = new ContextMonitor(db, contextUsageStore, claudeAdapter, compactionEnforcer, {
+  const contextMonitor = new ContextMonitor(db, contextUsageStore, sessionRecords, claudeAdapter, compactionEnforcer, {
     "claude-code": claudeAdapter,
     codex: codexAdapter,
     pi: piAdapter,

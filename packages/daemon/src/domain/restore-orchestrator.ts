@@ -12,6 +12,7 @@ import type Database from "better-sqlite3";
 import { NativePermissionStore } from "./native-permission-store.js";
 import type { RigRepository } from "./rig-repository.js";
 import { resolvePermissionPolicyAttachment } from "./permission-policy/policy-ref.js";
+import type { SessionRecords } from "./session-records.js";
 import { claudeResumeRotation, type SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
 import { UnreadableSnapshotError, type SnapshotRepository } from "./snapshot-repository.js";
@@ -199,6 +200,7 @@ interface RestoreOrchestratorDeps {
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
+  sessionRecords: SessionRecords;
   /** Where the pane identity check records what it observed (workspaces-pocg.10.5.6); the rebind-and-verify callers pass it on, and the identity writes of this class move onto it (workspaces-pocg.10.5.5). */
   seatWriter: SeatWriter;
   eventBus: EventBus;
@@ -248,6 +250,7 @@ export class RestoreOrchestrator {
   private activeRestores = new Set<string>();
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
+  private sessionRecords: SessionRecords;
   private readonly seatWriter: SeatWriter;
   private eventBus: EventBus;
   private snapshotRepo: SnapshotRepository;
@@ -302,6 +305,7 @@ export class RestoreOrchestrator {
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
+    this.sessionRecords = deps.sessionRecords;
     this.seatWriter = deps.seatWriter;
     this.eventBus = deps.eventBus;
     this.snapshotRepo = deps.snapshotRepo;
@@ -1839,7 +1843,7 @@ export class RestoreOrchestrator {
 
           try {
             const { StartupOrchestrator } = await import("./startup-orchestrator.js");
-            const startupOrch = new StartupOrchestrator({ seatWriter: this.seatWriter, guardedRead: RESTORE_GUARDED_READ, readinessSettings: this.settings, db: this.db, sessionRegistry: this.sessionRegistry, eventBus: this.eventBus, tmuxAdapter: this.tmuxAdapter, host: this.host, launchLines: this.launchLines,
+            const startupOrch = new StartupOrchestrator({ seatWriter: this.seatWriter, guardedRead: RESTORE_GUARDED_READ, readinessSettings: this.settings, db: this.db, sessionRegistry: this.sessionRegistry, sessionRecords: this.sessionRecords, eventBus: this.eventBus, tmuxAdapter: this.tmuxAdapter, host: this.host, launchLines: this.launchLines,
               outboxPorts: this.outboxPorts, ...(this.startupSleep ? { sleep: this.startupSleep } : {}),
               ...(this.listProcesses ? { listProcesses: this.listProcesses } : {}) });
             const replayAsRestore = baseStatus !== "fresh-primed";
@@ -2001,7 +2005,7 @@ export class RestoreOrchestrator {
   ): Promise<RestoreNodeResult> {
     const identity = await rebindAndVerifyPaneIdentity({
       db: this.db,
-      sessionRegistry: this.sessionRegistry,
+      sessionRecords: this.sessionRecords,
       seatWriter: this.seatWriter,
       tmux: this.tmuxAdapter,
       seat: seatId(rigId, node.logicalId),
@@ -2428,7 +2432,7 @@ export class RestoreOrchestrator {
     // One exact-lineage check per process, accepting the stored token or the recorded rotation.
     const identity = await rebindAndVerifyPaneIdentity({
       db: this.db,
-      sessionRegistry: this.sessionRegistry,
+      sessionRecords: this.sessionRecords,
       seatWriter: this.seatWriter,
       tmux: this.tmuxAdapter,
       seat: seatId(rigId, nodeRow.logical_id),

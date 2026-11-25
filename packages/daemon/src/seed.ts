@@ -9,6 +9,7 @@ import { bindingsSessionsSchema } from "./db/migrations/002_bindings_sessions.js
 import { eventsSchema } from "./db/migrations/003_events.js";
 import { RigRepository } from "./domain/rig-repository.js";
 import { SessionRegistry } from "./domain/session-registry.js";
+import { SqliteSessionRecords } from "./adapters/sqlite-session-records.js";
 import { logicalId as mintLogicalId } from "./domain/logical-id.js";
 
 const dbPath = process.argv[2] ?? "openrig.sqlite";
@@ -41,8 +42,8 @@ repo.addEdge(rig.id, orch.id, reviewer.id, "delegates_to");
 console.log("Created edges: orch->impl, orch->qa, impl->qa, orch->reviewer");
 
 // Add a tmux binding to the orchestrator
-const sessionRegistry = new SessionRegistry(db);
-sessionRegistry.updateBinding(orch.id, {
+const sessionRecords = new SqliteSessionRecords(db, new SessionRegistry(db));
+sessionRecords.bind(orch.id, {
   tmuxSession: "r99-demo1-lead",
 });
 console.log("Added tmux binding to orch1-lead (r99-demo1-lead)");

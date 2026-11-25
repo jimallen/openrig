@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "../domain/rig-repository.js";
+import type { SessionRecords } from "../domain/session-records.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
 import type { SnapshotRepository } from "../domain/snapshot-repository.js";
 import type { SnapshotCapture } from "../domain/snapshot-capture.js";
@@ -51,6 +52,7 @@ const active = new WeakMap<Database.Database, Set<string>>();
 function dep<T>(c: Context, key: string): T { return c.get(key as never) as T; }
 function repo(c: Context) { return dep<RigRepository>(c, "rigRepo"); }
 function sessions(c: Context) { return dep<SessionRegistry>(c, "sessionRegistry"); }
+function records(c: Context) { return dep<SessionRecords>(c, "sessionRecords"); }
 function tmux(c: Context) { return dep<TmuxAdapter>(c, "tmuxAdapter"); }
 
 /** OF-36 Q1: an auto-rehydrate capture that skips (and logs) a seat whose saved startup context is not JSON, instead of
@@ -76,7 +78,7 @@ function currentSnapshot(c: Context, rig: RigWithRelations) {
 }
 
 function seatSession(c: Context, rig: RigWithRelations, node: SeatNode): string {
-  return seatSessionName({ boundTmuxSession: sessions(c).getBindingForNode(node.id)?.tmuxSession, podId: node.podId, logicalId: node.logicalId, rigName: rig.rig.name });
+  return seatSessionName({ boundTmuxSession: records(c).bindingOf(node.id)?.tmuxSession, podId: node.podId, logicalId: node.logicalId, rigName: rig.rig.name });
 }
 
 function terminalOf(c: Context): SeatObservation {
@@ -104,7 +106,7 @@ async function observeSeat(c: Context, rig: RigWithRelations, node: SeatNode) {
 
 async function refreshNativeMetadata(c: Context, rigId: RigId) {
   const refresher = dep<ResumeMetadataRefresher | undefined>(c, "resumeMetadataRefresher");
-  if (refresher) await refresher.refresh(sessions(c).getLatestLiveSessions(rigId), { fillNullOnly: true });
+  if (refresher) await refresher.refresh(records(c).latestLiveSessionsOfRig(rigId), { fillNullOnly: true });
 }
 
 startupRoutes.get("/prerequisites", async (c) => c.json(await defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), dep<AuthStatusCommand>(c, "authStatusCommand"))));
@@ -141,7 +143,7 @@ startupRoutes.get("/:rigId", async (c) => {
   for (const node of rig.nodes) observedByNode.set(node.id, await observeSeat(c, rig, node));
   const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(repo(c).db, rig, snapshot), undefined, Date.now(), readFreshOccupantRelations(repo(c).db, dep<EventBus>(c, "eventBus").eventLog, rig.rig.id), new Map(), readPreviewContinuity(repo(c).db, rig), rigAdviceHandleIn(repo(c).db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name));
   const auth = await defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), dep<AuthStatusCommand>(c, "authStatusCommand"));
-  const history = sessions(c).getSessionsForRig(rig.rig.id);
+  const history = records(c).sessionsOfRig(rig.rig.id);
   const seats = [];
   for (const node of rig.nodes) {
     const forecast = plan.nodes.find((entry) => entry.logicalId === node.logicalId)!;

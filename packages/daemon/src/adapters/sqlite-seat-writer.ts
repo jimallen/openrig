@@ -3,8 +3,9 @@
 // the aggregate's own plans (domain/seat/seat.ts). node_id, snake_case columns and row shapes stay inside this file, as in the read ACL beside it.
 //
 // This adapter never writes sessions.status or sessions.startup_status (build-arch's ruling on the pocg.6 censuses, 2026-11-24): the Session
-// aggregate's write side, SessionRegistry, owns both columns, and every move here is one of its methods (transition, transitionStartup,
-// registerSession) called inside this adapter's own transaction, on the same connection, which the constructor checks.
+// aggregate's write side owns both columns, and every move here is one of the SessionRecords port's verbs (transition, transitionStartup,
+// registerSession) called inside this adapter's own transaction, on the same connection, which the constructor checks. The port is built here
+// from the registry the constructor is handed; U12c-6c makes the port itself the constructor's argument.
 //
 // No operation here composes an event: a launch or a stop records its event when its first writing consumer adopts the port, where it can be
 // pinned against that consumer's base event (seat-writer.ts header). The identity writes append none, as the store they replace appended none.
@@ -15,10 +16,12 @@ import { planBinding, planFreshLaunch, planStartup, planStop, planSupersedeCurre
 import type { SeatLaunchOutcome, SeatWriteOutcome, SeatWriter } from "../domain/seat/seat-writer.js";
 import type { SessionName } from "../domain/session-name.js";
 import { validateSessionName } from "../domain/session-name.js";
+import type { SessionRecords } from "../domain/session-records.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
 import { nodeId as asNodeId } from "../domain/node-id.js";
 import type { StartupStatus } from "../domain/startup-status.js";
 import { nodeOfSeat, SqliteSeatReader } from "./sqlite-seat-reader.js";
+import { SqliteSessionRecords } from "./sqlite-session-records.js";
 
 const newId = monotonicFactory();
 
@@ -40,11 +43,13 @@ const UPSERT_IDENTITY = `
 
 export class SqliteSeatWriter implements SeatWriter {
   private readonly reader: SqliteSeatReader;
+  private readonly sessions: SessionRecords;
 
   /** The registry must be built on the same connection: its writes are only part of this adapter's transaction when it is. A mismatch is a
    *  wiring error and refused here, at construction, not found as a half-written launch. */
-  constructor(private readonly db: Database.Database, private readonly sessions: SessionRegistry) {
-    if (sessions.db !== db) throw new Error("SqliteSeatWriter: the SessionRegistry is on a different connection than the writer; its status writes would escape the writer's transaction");
+  constructor(private readonly db: Database.Database, registry: SessionRegistry) {
+    if (registry.db !== db) throw new Error("SqliteSeatWriter: the SessionRegistry is on a different connection than the writer; its status writes would escape the writer's transaction");
+    this.sessions = new SqliteSessionRecords(db, registry);
     this.reader = new SqliteSeatReader(db);
   }
 
@@ -61,7 +66,7 @@ export class SqliteSeatWriter implements SeatWriter {
         const { supersede } = planFreshLaunch(seat);
         // A refused move throws, so the supersedes already made roll back with the transaction: a launch is all or nothing.
         for (const sessionId of supersede) this.must(this.sessions.transition(sessionId, "superseded"));
-        const session = this.sessions.registerSession(asNodeId(node), name, "fresh");
+        const session = this.sessions.registerSession(asNodeId(node), name, { kind: "fresh" });
         return { kind: "launched", sessionId: session.id, superseded: supersede };
       })();
     } catch (error) {

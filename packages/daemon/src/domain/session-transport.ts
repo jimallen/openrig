@@ -30,7 +30,8 @@ import { splitMarkedBlock } from "./seat-gate-marker.js";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import { describeAmbiguousSessionName, distinctRigIds, findSessionNameMatches } from "./session-name-matches.js";
-import { claudeResumeRotation, type SessionRegistry } from "./session-registry.js";
+import type { SessionRecords } from "./session-records.js";
+import { claudeResumeRotation } from "./session-registry.js";
 import type { PaneObservation, SeatDelivery, SessionControl, SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import { PASTE_ECHOING_RUNTIMES, startsLikeCommand, type HcDeliveryOutcome, type HcPendingSend } from "./hc-delivery-outcome.js";
@@ -1200,7 +1201,7 @@ interface SessionTransportDeps {
   /** The outbox row's two lifecycles (workspaces-pocg.9 U11a-3): injected, never built here from `db`; both must write on `db` (checked at construction). */
   outboxPorts: OutboxPorts;
   rigRepo: RigRepository;
-  sessionRegistry: SessionRegistry;
+  sessionRecords: SessionRecords;
   tmuxAdapter: SessionTransportTerminal;
   /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
   host: Pick<HostEnvironment, "hostKind">;
@@ -1333,7 +1334,7 @@ export class SessionTransport {
   private readonly outboxPorts: OutboxPorts;
   private readonly seatWriter: SeatWriter;
   private rigRepo: RigRepository;
-  private sessionRegistry: SessionRegistry;
+  private sessionRecords: SessionRecords;
   private tmuxAdapter: SessionTransportTerminal;
   private host: Pick<HostEnvironment, "hostKind">;
   private agentActivityStore?: AgentActivityStore;
@@ -1362,7 +1363,7 @@ export class SessionTransport {
     this.seatWriter = deps.seatWriter;
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
-    this.sessionRegistry = deps.sessionRegistry;
+    this.sessionRecords = deps.sessionRecords;
     this.tmuxAdapter = deps.tmuxAdapter;
     this.host = deps.host;
     this.agentActivityStore = deps.agentActivityStore;
@@ -1645,7 +1646,7 @@ export class SessionTransport {
   }
 
   private collectTransportTargetsForRig(rigId: RigId, rigName: string): ResolvedTarget[] {
-    const rigSessions = this.sessionRegistry.getSessionsForRig(rigId);
+    const rigSessions = this.sessionRecords.sessionsOfRig(rigId);
     const latestByNode = new Map<string, typeof rigSessions[0]>();
     for (const session of rigSessions) {
       const existing = latestByNode.get(session.nodeId);
@@ -1659,7 +1660,7 @@ export class SessionTransport {
 
     const targets: ResolvedTarget[] = [];
     for (const node of rig.nodes) {
-      const binding = this.sessionRegistry.getBindingForNode(node.id);
+      const binding = this.sessionRecords.bindingOf(node.id);
       const latestSession = latestByNode.get(node.id);
 
       if (binding?.attachmentType === "external_cli" && binding.externalSessionName) {
@@ -3236,7 +3237,7 @@ export class SessionTransport {
     // a cross-host --from relay (sender not a local session) resolves to null ⇒ UNKNOWN ⇒ the
     // render omits the gen suffix (never forges this host's generation onto a foreign sender).
     const genUuid = opts?.envelopeSender
-      ? (this.sessionRegistry.currentOccupantGenerationForSession(opts.envelopeSender) ?? undefined)
+      ? (this.sessionRecords.currentGenerationOfSessionName(opts.envelopeSender) ?? undefined)
       : undefined;
 
     // hc-w46 (QA F2): the recipients are independent seats, and herdr-core holds a send to a seat that starts no run for ~5 s, so

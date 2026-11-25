@@ -3,6 +3,7 @@ import type { LaunchGenerations } from "./launch-ledger.js";
 import type Database from "better-sqlite3";
 import { claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, seatClaudeConfigDirEnv, type ClaudeHomeReader } from "./claude-config-dir.js";
 import type { RigRepository } from "./rig-repository.js";
+import type { SessionRecords } from "./session-records.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
 import type { SeatTerminalSurface } from "./seat-terminal.js";
@@ -64,6 +65,7 @@ interface NodeLauncherDeps {
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
+  sessionRecords: SessionRecords;
   /** U12c-4c: the in-flight launch ledger's service, shared with SeatHandoverService and the hook route (one instance, built in the composition root). */
   launchGenerations: LaunchGenerations;
   eventBus: EventBus;
@@ -102,6 +104,7 @@ export class NodeLauncher {
   readonly db: Database.Database;
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
+  private sessionRecords: SessionRecords;
   private readonly launchGenerations: LaunchGenerations;
   private eventBus: EventBus;
   private tmuxAdapter: SeatTerminalSurface;
@@ -142,6 +145,7 @@ export class NodeLauncher {
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
+    this.sessionRecords = deps.sessionRecords;
     this.launchGenerations = deps.launchGenerations;
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
@@ -336,19 +340,17 @@ export class NodeLauncher {
       let createdSessionId: string | null = null;
       try {
         const txn = this.db.transaction(() => {
-          const session = this.sessionRegistry.registerSession(
-            node.id,
-            sessionName,
-            opts?.occupantKind ?? "initial",
-            occupantGeneration,
-            opts?.freshStart === true,
-            opts?.continuesConversation === true,
-          );
+          const session = this.sessionRecords.registerSession(node.id, sessionName, {
+            kind: opts?.occupantKind ?? "initial",
+            reservedGeneration: occupantGeneration,
+            freshStart: opts?.freshStart === true,
+            continuesConversation: opts?.continuesConversation === true,
+          });
           createdSessionId = session.id;
-          this.sessionRegistry.transition(session.id, "running");
+          this.sessionRecords.transition(session.id, "running");
           // workspaces-sl1: the id this launch's hook reported before the row existed lands on it now.
           this.launchGenerations.applyHeld(node.id, session.id, occupantGeneration);
-          this.sessionRegistry.updateBinding(node.id, {
+          this.sessionRecords.bind(node.id, {
             tmuxSession: sessionName,
             ...paneBindingFields(this.host.hostKind(), paneObservation.ok ? paneObservation.pane : null),
           });
@@ -386,9 +388,9 @@ export class NodeLauncher {
       this.eventBus.notifySubscribers(persistedEvent);
 
       // 6. Fetch the created session + binding for the caller
-      const sessions = this.sessionRegistry.getSessionsForRig(rigId);
+      const sessions = this.sessionRecords.sessionsOfRig(rigId);
       const session = sessions.find((s) => s.id === createdSessionId);
-      const binding = this.sessionRegistry.getBindingForNode(node.id);
+      const binding = this.sessionRecords.bindingOf(node.id);
 
       return {
         ok: true,
