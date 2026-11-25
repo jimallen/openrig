@@ -323,7 +323,7 @@ describe("ResumeMetadataRefresher", () => {
     const setServerOption = vi.fn(async () => ({ ok: true as const }));
     const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
       sessionRecords: records,
-      tmuxAdapter: mockTmux({ setSessionOption, setServerOption } as Partial<TmuxAdapter>),
+      tmuxAdapter: mockTmux({ setSessionOption, setServerOption }),
       // deterministic probe verdict so we exercise the refresh path without a
       // brittle live native-probe; the exclusion is about option-setters.
       probeClaudeResume: async () => "not_resumable" as const,
@@ -457,7 +457,7 @@ describe("ResumeMetadataRefresher", () => {
       tmuxAdapter: mockTmux(),
       contextUsageStore: { readSidecar: () => ({ ok: true as const, data: { session_id: "claude-uuid-xyz", sampled_at: new Date(Date.parse(processStart) + offsetMs).toISOString() } }) },
       claudeProcessStartedAt,
-    } as never);
+    });
     await refresher.refresh([
       { sessionId: "sess-c", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: null, resumeToken: null },
     ]);
