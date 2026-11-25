@@ -165,6 +165,8 @@ describe("BackgroundHeldSeatNotifier", () => {
     await n.tick(); await n.tick();
     expect([...q.rows.values()].map((i) => i.destinationSession)).toEqual(["exec-cos@eztrack"]);
     expect(log).toHaveBeenCalledWith(expect.stringContaining("could not tell operator-agent@kernel: queue closed"));
+    await n.tick(); await n.tick();
+    expect(log.mock.calls.filter((c) => String(c[0]).includes("could not tell operator-agent@kernel"))).toHaveLength(1); // a failure that repeats is said once
     const healed = queue(); const again = notifier({ seats: () => [cosSeat("claude"), implSeat("gone")], listing: l.port, queue: healed });
     await again.tick(); await again.tick();
     expect(healed.rows.size).toBe(2);
