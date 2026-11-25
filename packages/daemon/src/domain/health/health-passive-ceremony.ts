@@ -148,7 +148,9 @@ export class PassiveCeremonySource implements HealthObservationSource {
         if (segment.length < p.thresholds.ceremonyTransitions) continue;
         const segmentFirst = segment[0]!;
         const resumed = cuts.some((cut) => cut < segmentFirst.transitionId);
-        const episodeStartedAt = resumed ? segmentFirst.tsText : first.tsText;
+        // The episode starts at a validated moment: the port's Instant, never the stored text (SQLite's UTC spelling has no zone, so Date.parse reads it in the host's).
+        const episodeStartedAt = resumed ? segmentFirst.ts : first.ts;
+        if (!episodeStartedAt) throw new Error("health_passive_episode_start_unavailable");
         const episodeKey = resumed ? `${lineageId}:${segmentFirst.transitionId}` : lineageId;
         const measuredEnd = boundaries.find((b) => b.transitionId === segment.at(-1)!.transitionId)?.endedAt ?? now;
         const scopeKey = healthHash({ scope, workspace });

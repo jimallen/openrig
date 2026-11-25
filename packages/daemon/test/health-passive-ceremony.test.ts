@@ -176,6 +176,44 @@ it("a later qualifying interval after a cleared assessment gets a new episode; r
   expect(t.service.list()).toHaveLength(2); expect(t.send).toHaveBeenCalledTimes(2);
 });
 
+const ZONES = ["UTC", "Europe/Berlin"] as const;
+function underZones<T>(read: () => T): Record<(typeof ZONES)[number], T> {
+  const saved = process.env.TZ;
+  try {
+    const out = {} as Record<(typeof ZONES)[number], T>;
+    for (const zone of ZONES) { process.env.TZ = zone; out[zone] = read(); }
+    return out;
+  } finally { if (saved === undefined) delete process.env.TZ; else process.env.TZ = saved; }
+}
+
+it("workspaces-pocg.9.10 F1: a first transition stored in SQLite's UTC spelling starts the episode at one canonical moment in every zone", async () => {
+  const t = await setup();
+  t.db.prepare("UPDATE queue_transitions SET ts = ? WHERE transition_id = (SELECT MIN(transition_id) FROM queue_transitions WHERE qitem_id = 'root')").run("2026-09-05 12:00:00");
+  // A window that opens between 10:00Z and 12:00Z: the unzoned text reads as 12:00Z under UTC and 10:00Z under Berlin.
+  t.time(new Date(Date.parse("2026-09-05T11:00:40.000Z") + t.policy.read().policy.observationWindowSeconds * 1000).toISOString());
+  const seen = underZones(() => { const r = t.source.read()[0]!; return { at: r.episodeStartedAt, facts: r.kind === "coordination-lineage" ? (r.ceremony?.missingFacts ?? []) : [] }; });
+  expect(seen.UTC.at).toBe("2026-09-05T12:00:00.000Z");
+  expect(seen["Europe/Berlin"]).toEqual(seen.UTC);
+  expect(seen.UTC.facts).not.toContain("lineage begins before retained observation window; full interval unavailable");
+});
+
+it("workspaces-pocg.9.10 F1: a resumed episode whose first transition is stored in SQLite's UTC spelling starts at one canonical moment in every zone", async () => {
+  const t = await setup(); const id = (await t.service.evaluate("system:health", true)).actions[0]!.qitemId;
+  t.dispose(id, t.assessment("false-positive"));
+  for (let i = 0; i < 20; i++) t.db.prepare("INSERT INTO queue_transitions(qitem_id,ts,state,actor_session) VALUES(?,?,?,?)").run("root", i === 0 ? "2026-09-05 12:02:00" : `2026-09-05T12:02:${String(i).padStart(2, "0")}.000Z`, "pending", "builder@rig");
+  t.time("2026-09-05T12:02:30.000Z");
+  const resumed = () => t.source.read().find((r) => r.episodeKey?.includes(":"))!.episodeStartedAt;
+  const seen = underZones(resumed);
+  expect(seen.UTC).toBe("2026-09-05T12:02:00.000Z");
+  expect(seen["Europe/Berlin"]).toBe(seen.UTC);
+});
+
+it("workspaces-pocg.9.10 F1: a first transition whose stored text is no time makes the episode start unavailable, never raw text", async () => {
+  const t = await setup();
+  t.db.prepare("UPDATE queue_transitions SET ts = ? WHERE transition_id = (SELECT MIN(transition_id) FROM queue_transitions WHERE qitem_id = 'root')").run("not-a-time");
+  expect(() => t.source.read()).toThrow("health_passive_episode_start_unavailable");
+});
+
 it("confirmed policy sends one human request; suspicion, uncertainty, unavailable readiness and repeated evaluations cannot post", async () => {
   const t = await setup(); const p = t.policy.read().policy;
   t.policy.apply({ ...p, human: { address: "operator@external", conditions: ["confirmed ceremony"] } }, "operator@rig");
