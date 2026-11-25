@@ -820,7 +820,7 @@
     "tui/test/socket-utf8.test.ts": 1,
     "tui/test/socket-view-query.test.ts": 1,
     "tui/test/spec-launch-signal.test.ts": 1,
-    "tui/test/tui-harness-project-fixture.test.ts": 4,
+    "tui/test/tui-harness-project-fixture.test.ts": 6,
     "tui/test/tui-harness.test.ts": 1,
     "tui/test/usage-journey.test.ts": 1,
     "tui/test/workflow-journey.test.ts": 1,
