@@ -631,7 +631,7 @@ export async function hydrateSnapshot(
   let attentionByRig: Map<string, number> | null = null;
   const psAttention = async (): Promise<Map<string, number>> => {
     if (attentionByRig) return attentionByRig;
-    const psRigs = await safe<PsRigRead[]>("ps", () => client.ps() as Promise<PsRigRead[]>);
+    const psRigs = await safe<PsRigRead[]>("ps", () => client.ps());
     return attentionByRig = new Map((Array.isArray(psRigs) ? psRigs : []).flatMap((entry) => typeof entry.rigId === "string" && typeof entry.attentionCount === "number" ? [[entry.rigId, entry.attentionCount] as const] : []));
   };
   for (const rig of summaries ?? []) {
