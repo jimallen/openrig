@@ -225,3 +225,91 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
     await handle.done;
   });
 });
+
+// workspaces-8w5l (review F1, N1/V5): a socket factory that throws must never become an unhandled rejection, on the timer path and on the replace path, and the loop must retry.
+describe("a throwing socket factory is logged and retried, never an unhandled rejection (8w5l)", () => {
+  function rig() {
+    const fsx = memFs();
+    const receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx, clock);
+    const logs: string[] = [];
+    const router = new InboundRouter({
+      queue: { createQitem: async () => mintQitemId("unused") },
+      seen: new SeenStore("/s/seen.jsonl", fsx, clock),
+      deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clock),
+      destination: "operator-agent@kernel",
+      resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
+      log: () => {},
+    });
+    return { receipts, logs, router };
+  }
+  async function noUnhandled(run: () => Promise<void>): Promise<unknown[]> {
+    const seen: unknown[] = [];
+    const listener = (reason: unknown): void => { seen.push(reason); };
+    process.on("unhandledRejection", listener);
+    try {
+      await run();
+      await new Promise((r) => setTimeout(r, 20)); // a rejection is reported on a later tick
+    } finally {
+      process.off("unhandledRejection", listener);
+    }
+    return seen;
+  }
+
+  it("P1 timer path: the first factory call throws; it is logged, retried on the backoff, and the second call connects", async () => {
+    const { receipts, logs, router } = rig();
+    const healthy = makeFakeWs();
+    let calls = 0;
+    let handle!: ReturnType<typeof startSocketInbound>;
+    const unhandled = await noUnhandled(async () => {
+      handle = startSocketInbound("xapp-EXAMPLE-fake", router, {
+        transport: openFetch,
+        wsFactory: () => {
+          calls++;
+          if (calls === 1) throw new Error("factory threw (timer path)");
+          queueMicrotask(() => healthy.ws.onopen!());
+          return healthy.ws;
+        },
+        inboundMaxConnects: 2,
+        receipts,
+        log: (line: string) => logs.push(line),
+      });
+      await expect.poll(() => handle.status().state, { timeout: 4000 }).toBe("connected");
+    });
+    expect(unhandled).toEqual([]);
+    expect(calls).toBe(2);
+    expect(logs.some((l) => l.includes("connect threw: factory threw (timer path); reconnect in 1000ms"))).toBe(true);
+    expect(handle.status()).toMatchObject({ generation: 2, state: "connected" });
+    healthy.ws.onclose!();
+    await handle.done;
+  });
+
+  it("P2 replace path: open, Slack sends refresh_requested, the replacement's factory call throws; it is logged and retried, nothing is unhandled", async () => {
+    const { receipts, logs, router } = rig();
+    const first = makeFakeWs();
+    const second = makeFakeWs();
+    let calls = 0;
+    let handle!: ReturnType<typeof startSocketInbound>;
+    const unhandled = await noUnhandled(async () => {
+      handle = startSocketInbound("xapp-EXAMPLE-fake", router, {
+        transport: openFetch,
+        wsFactory: () => {
+          calls++;
+          if (calls === 1) { queueMicrotask(() => first.ws.onopen!()); return first.ws; }
+          if (calls === 2) throw new Error("factory threw (replace path)");
+          queueMicrotask(() => second.ws.onopen!());
+          return second.ws;
+        },
+        inboundMaxConnects: 3,
+        receipts,
+        log: (line: string) => logs.push(line),
+      });
+      await expect.poll(() => handle.status().state, { timeout: 2000 }).toBe("connected");
+      first.ws.onmessage!({ data: JSON.stringify({ type: "disconnect", reason: "refresh_requested" }) });
+      await expect.poll(() => calls >= 3, { timeout: 5000 }).toBe(true); // the retry after the throw
+    });
+    expect(unhandled).toEqual([]);
+    expect(logs.some((l) => l.includes("connect threw: factory threw (replace path)"))).toBe(true);
+    expect(calls).toBeGreaterThanOrEqual(3);
+    handle.stop?.();
+  });
+});

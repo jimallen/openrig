@@ -218,7 +218,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
   };
   pingChannel.subscribe(onPing);
 
-  let connectRef: (() => Promise<void>) | undefined;
+  let connectRef: (() => void) | undefined;
   /** Open a replacement first, then let the old connection go: Slack may hand a payload to any
    *  open connection, so the old one keeps handling until it closes. */
   const replace = (reason: string, slackRequested = false): void => {
@@ -239,7 +239,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
     status.lastAutoReconnect = { at: stamp(), reason };
     log(`replacing the socket (${reason}): opening a new connection before the old one goes`);
     receipt({ generation: current.generation, status: "replace-requested", reason });
-    void connectRef?.();
+    connectRef?.(); // the timer-safe entry: a throwing socket factory is logged and retried, never an unhandled rejection
   };
 
   const livenessTimer = setInterval(() => {
@@ -492,7 +492,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
         }
       };
     };
-    connectRef = connect;
+    connectRef = connectFromTimer;
     connectFromTimer();
   });
 

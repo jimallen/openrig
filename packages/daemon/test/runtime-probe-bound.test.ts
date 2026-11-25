@@ -606,3 +606,22 @@ setTimeout(() => process.exit(0), 60000);
     await untilNone(() => namedPids(dir), "processes naming the spawner's directory");
   }, 20_000 * MAX_LOAD_SCALE);
 });
+
+// workspaces-8w5l (review V7): ending the probe's group is itself fallible; the probe still answers its timeout and nothing is left unhandled.
+describe("boundedProbeExec answers its timeout when ending the group fails", () => {
+  it("rejects with ProbeTimeoutError, not hangs, when the group stop rejects, and reports no unhandled rejection", async () => {
+    const unhandled: unknown[] = [];
+    const listener = (reason: unknown): void => { unhandled.push(reason); };
+    process.on("unhandledRejection", listener);
+    let stops = 0;
+    const exec = boundedProbeExec(50, 50, { stopGroup: async () => { stops++; throw new Error("cannot end the group"); } });
+    try {
+      await expect(exec("sleep 1")).rejects.toBeInstanceOf(ProbeTimeoutError);
+      await new Promise((r) => setTimeout(r, 20));
+    } finally {
+      process.off("unhandledRejection", listener);
+    }
+    expect(stops).toBe(1);
+    expect(unhandled).toEqual([]);
+  });
+});

@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { nodeRunClaudeAuthStatus } from "../src/adapters/node-claude-auth-status.js";
 import { nodeAuthStatusCommand } from "../src/adapters/node-auth-status-command.js";
 
 /**
@@ -21,5 +25,34 @@ describe("nodeAuthStatusCommand", () => {
     const out = await nodeAuthStatusCommand("openrig-no-such-binary-xyz");
     expect(out.stdout).toBe("");
     expect(out.exitCode).toBe(127);
+  });
+});
+
+// workspaces-8w5l (review V9): finish() runs from a timer and from events that ignore its promise; a cleanup that throws must still answer the read, and must not be unhandled.
+describe("nodeRunClaudeAuthStatus answers when its cleanup throws", () => {
+  it("resolves with the timeout answer when stopping the group throws, and reports no unhandled rejection", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "auth-status-throw-"));
+    const bin = path.join(dir, "fake-claude");
+    writeFileSync(bin, "#!/bin/sh\nsleep 1\n", { mode: 0o755 });
+    const unhandled: unknown[] = [];
+    const listener = (reason: unknown): void => { unhandled.push(reason); };
+    process.on("unhandledRejection", listener);
+    const realNow = performance.now.bind(performance);
+    // groupGone (the group stop's wait) reads the clock: make exactly that caller throw.
+    const now = vi.spyOn(performance, "now").mockImplementation(() => {
+      if (new Error().stack?.includes("groupGone")) throw new Error("clock failed in the group stop");
+      return realNow();
+    });
+    try {
+      const run = await nodeRunClaudeAuthStatus({ file: bin, env: { PATH: "/usr/bin:/bin" }, cwd: dir, timeoutMs: 50, graceMs: 50 });
+      expect(run.timedOut).toBe(true);
+      expect(now.mock.calls.length).toBeGreaterThan(0);
+      await new Promise((r) => setTimeout(r, 20));
+    } finally {
+      now.mockRestore();
+      process.off("unhandledRejection", listener);
+      rmSync(dir, { recursive: true, force: true });
+    }
+    expect(unhandled).toEqual([]);
   });
 });

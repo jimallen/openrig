@@ -18,15 +18,13 @@ const AUDITED_SAFE: Record<string, string> = {
   "src/startup.ts|void nativeSweep();": "nativeSweep is one try/catch/finally that logs",
   "src/startup.ts|void hcSweep();": "hcSweep ends in .catch that logs",
   "src/adapters/node-claude-auth-status.ts|void finish({ code: null, signal: null });": "finish's cleanup is in try/catch and it always resolves",
+  "src/adapters/bounded-probe-exec.ts|void end().catch(() => undefined).then(() => reject(new ProbeTimeoutError(cmd, timeoutMs)));": "end() failure is caught first; the last link only calls reject() and constructs an Error, neither of which throws",
   "src/domain/seat-identity-reconciler.ts|void this.reconcileAll();": "pocg.10.5.1 N1 adds the catch (not on this base); drop this entry when it lands",
 };
 
-function floatingTimers(): { sites: number; floats: string[] } {
-  const cfgPath = fileURLToPath(new URL("../tsconfig.json", import.meta.url));
-  const root = dirname(cfgPath);
-  const cfg = ts.readConfigFile(cfgPath, (f) => ts.sys.readFile(f));
-  const parsed = ts.parseJsonConfigFileContent(cfg.config, ts.sys, root);
-  const program = ts.createProgram(parsed.fileNames, parsed.options);
+/** The census over one program. A timer's callback is read in its own body AND one call further: every function the body calls (a named method or function, resolved by the checker) has its own body read the same way.
+ *  The review of this unit found a Slack socket's `replace()` reached from a liveness timer ending in `void connect()`: one call past the callback's own body, which the first form of this census never read. */
+function floatingTimers(program: ts.Program, root: string, inScope: (fileName: string) => boolean): { sites: number; floats: string[] } {
   const checker = program.getTypeChecker();
   const thenable = (t: ts.Type | undefined): boolean => {
     if (!t) return false;
@@ -44,7 +42,7 @@ function floatingTimers(): { sites: number; floats: string[] } {
       const name = e.expression.name.text;
       if (name === "catch") return true;
       if (name === "then" && e.arguments.length >= 2) return true;
-      if (name === "then" || name === "finally") return handled(e.expression.expression);
+      // O1 (review): the LAST link decides. `p.catch(f).then(g)` leaves g's own rejection unhandled, so a chain whose final link is a one-argument then, or a finally, is not handled.
     }
     return false;
   };
@@ -61,8 +59,35 @@ function floatingTimers(): { sites: number; floats: string[] } {
   const isAsync = (fn: ts.FunctionLikeDeclaration): boolean => Boolean(ts.getModifiers(fn)?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword));
   let sites = 0;
   const floats: string[] = [];
+  const floatsIn = (body: ts.Node, owner: ts.Node): void => {
+    const rel = relative(root, owner.getSourceFile().fileName);
+    const inBody = (m: ts.Node): void => {
+      if (ts.isFunctionLike(m) && m !== body) return;
+      if (ts.isExpressionStatement(m)) {
+        const x = unwrap(m.expression);
+        if (!ts.isAwaitExpression(x) && (ts.isCallExpression(x) || ts.isNewExpression(x)) && thenable(checker.getTypeAtLocation(x)) && !handled(m.expression)) {
+          const entry = `${rel}|${m.getText().replace(/\s+/g, " ")}`;
+          if (!floats.includes(entry)) floats.push(entry);
+        }
+      }
+      ts.forEachChild(m, inBody);
+    };
+    inBody(body);
+  };
+  const calleesOf = (body: ts.Node): ts.FunctionLikeDeclaration[] => {
+    const out: ts.FunctionLikeDeclaration[] = [];
+    const walk = (m: ts.Node): void => {
+      if (ts.isCallExpression(m)) {
+        const callee = callbackOf(m.expression);
+        if (callee?.body && inScope(callee.getSourceFile().fileName) && !out.includes(callee)) out.push(callee);
+      }
+      ts.forEachChild(m, walk);
+    };
+    walk(body);
+    return out;
+  };
   for (const sf of program.getSourceFiles()) {
-    if (!sf.fileName.includes("/packages/daemon/src/") || sf.isDeclarationFile) continue;
+    if (!inScope(sf.fileName) || sf.isDeclarationFile) continue;
     const rel = relative(root, sf.fileName);
     const visit = (n: ts.Node): void => {
       if (ts.isCallExpression(n)) {
@@ -74,17 +99,8 @@ function floatingTimers(): { sites: number; floats: string[] } {
           if (cb) {
             if (isAsync(cb)) floats.push(`${rel}|async callback of ${n.arguments[0]!.getText()}`);
             if (cb.body) {
-              const inBody = (m: ts.Node): void => {
-                if (ts.isFunctionLike(m) && m !== cb.body) return;
-                if (ts.isExpressionStatement(m)) {
-                  const x = unwrap(m.expression);
-                  if (!ts.isAwaitExpression(x) && (ts.isCallExpression(x) || ts.isNewExpression(x)) && thenable(checker.getTypeAtLocation(x)) && !handled(m.expression)) {
-                    floats.push(`${rel}|${m.getText().replace(/\s+/g, " ")}`);
-                  }
-                }
-                ts.forEachChild(m, inBody);
-              };
-              inBody(cb.body);
+              floatsIn(cb.body, cb);
+              for (const callee of calleesOf(cb.body)) floatsIn(callee.body!, callee);
             }
           }
         }
@@ -96,9 +112,63 @@ function floatingTimers(): { sites: number; floats: string[] } {
   return { sites, floats };
 }
 
+function srcProgram(): { program: ts.Program; root: string } {
+  const cfgPath = fileURLToPath(new URL("../tsconfig.json", import.meta.url));
+  const root = dirname(cfgPath);
+  const cfg = ts.readConfigFile(cfgPath, (f) => ts.sys.readFile(f));
+  const parsed = ts.parseJsonConfigFileContent(cfg.config, ts.sys, root);
+  return { program: ts.createProgram(parsed.fileNames, parsed.options), root };
+}
+
+/** A program of one in-memory file, to prove the instrument itself: what it must see and what it must leave alone. */
+function fixtureFloats(source: string): string[] {
+  const name = "/fixture/timer-fixture.ts";
+  const host = ts.createCompilerHost({ target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, strict: true, lib: ["lib.es2022.d.ts"] });
+  const readFile = host.readFile.bind(host);
+  const fileExists = host.fileExists.bind(host);
+  host.readFile = (f) => (f === name ? source : readFile(f));
+  host.fileExists = (f) => f === name || fileExists(f);
+  host.getSourceFile = ((f: string, lang: ts.ScriptTarget) => {
+    const text = f === name ? source : readFile(f);
+    return text === undefined ? undefined : ts.createSourceFile(f, text, lang, true);
+  }) as ts.CompilerHost["getSourceFile"];
+  const program = ts.createProgram([name], { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, strict: true, lib: ["lib.es2022.d.ts"], types: [], noEmit: true }, host);
+  return floatingTimers(program, "/fixture", (f) => f === name).floats;
+}
+
+describe("the census instrument sees one call past the callback's own body (a fixture)", () => {
+  const timer = "declare function setInterval(cb: () => void, ms: number): unknown;\n";
+  it("a timer whose callback calls a method that ends in a floating async call is found, at the method's statement", () => {
+    const found = fixtureFloats(`${timer}class C {
+      async connect(): Promise<void> { throw new Error("x"); }
+      replace(): void { void this.connect(); }
+      start(): void { setInterval(() => { this.replace(); }, 10); }
+    }`);
+    expect(found).toEqual(["timer-fixture.ts|void this.connect();"]);
+  });
+  it("the same shape with the rejection caught is not reported (the hop does not invent findings)", () => {
+    const found = fixtureFloats(`${timer}class C {
+      async connect(): Promise<void> { throw new Error("x"); }
+      replace(): void { this.connect().catch(() => undefined); }
+      start(): void { setInterval(() => { this.replace(); }, 10); }
+    }`);
+    expect(found).toEqual([]);
+  });
+  it("O1: a catch followed by a one-argument then is still a float (the then's own rejection is unhandled); a chain ending in the catch is not", () => {
+    const head = `${timer}class C { async run(): Promise<void> {} start(): void { setInterval(() => { `;
+    expect(fixtureFloats(`${head}void this.run().catch(() => undefined).then(() => { throw new Error("g"); }); }, 10); } }`)).toHaveLength(1);
+    expect(fixtureFloats(`${head}void this.run().then(() => undefined).catch(() => undefined); }, 10); } }`)).toEqual([]);
+  });
+  it("a callback with no float in its own body and a clean callee reports nothing, and a direct float is still found", () => {
+    expect(fixtureFloats(`${timer}class C { go(): void {} start(): void { setInterval(() => { this.go(); }, 10); } }`)).toEqual([]);
+    expect(fixtureFloats(`${timer}class C { async run(): Promise<void> {} start(): void { setInterval(() => { void this.run(); }, 10); } }`)).toHaveLength(1);
+  });
+});
+
 describe("every timer callback that starts a promise handles its rejection", () => {
   it("no timer callback floats a promise that can reject, outside the audited list", () => {
-    const { sites, floats } = floatingTimers();
+    const { program, root } = srcProgram();
+    const { sites, floats } = floatingTimers(program, root, (f) => f.includes("/packages/daemon/src/"));
     expect(sites).toBeGreaterThan(100); // positive control: the census saw the timers
     const unexpected = floats.filter((f) => !(f in AUDITED_SAFE));
     expect(unexpected).toEqual([]);
