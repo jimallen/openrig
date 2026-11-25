@@ -1408,8 +1408,11 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
         // Slice 15 P2: with output.compact on, the empty fields are left out and counted.
         const compact = compactOutputEnabled() ? compactShow(transformed) : null;
         printResult(json, compact ? compact.item : transformed, res.status);
-        if (!json && bodyTruncated) {
-          console.log(`… (bounded preview — complete body is ${bodyBytes} bytes; full record ${view.fullJsonBytes} JSON bytes: ${fullCommand})`);
+        if (bodyTruncated) {
+          // workspaces-13ru: in --json the line goes to stderr, so a reader that takes only `.body` (or pipes stdout
+          // through jq) still sees that the body was cut; stdout stays one JSON document.
+          const marker = `… (bounded preview — complete body is ${bodyBytes} bytes; full record ${view.fullJsonBytes} JSON bytes: ${fullCommand})`;
+          if (json) console.error(marker); else console.log(marker);
         }
         if (compact && compact.emptyOmitted.length > 0) {
           const notice = showEmptyNotice(compact.emptyOmitted, fullCommand);

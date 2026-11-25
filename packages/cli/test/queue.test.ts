@@ -1869,6 +1869,34 @@ describe("rig queue CLI", () => {
       expect(Array.from(printed.body).length).toBe(PREVIEW_MAX_CODEPOINTS);
     });
 
+    // workspaces-13ru: a --json reader that takes only `.body` must still be told the body was cut, on stderr.
+    it("show default --json: a body one code point over the preview names the cut on stderr; stdout is the one JSON document", async () => {
+      const full = "E".repeat(PREVIEW_MAX_CODEPOINTS + 1);
+      const { deps } = showRoute({ qitemId: "qitem-1", body: full });
+      const program = createProgram({ queueDeps: deps });
+      program.exitOverride();
+      await program.parseAsync(["node", "rig", "queue", "show", "qitem-1", "--json"]);
+      expect(logs.length).toBe(1);
+      const printed = JSON.parse(must(logs[0], "the first log line")) as { body: string; bodyTruncated: boolean };
+      expect(printed.bodyTruncated).toBe(true);
+      const cut = errors.filter((e) => e.includes("bounded preview"));
+      expect(cut).toHaveLength(1);
+      expect(cut[0]).toContain(`complete body is ${PREVIEW_MAX_CODEPOINTS + 1} bytes; full record`);
+      expect(cut[0]).toContain("rig queue show 'qitem-1' --full --json");
+    });
+
+    it("show default --json: a body of exactly the preview size is whole, and nothing about a cut reaches stderr", async () => {
+      const full = "F".repeat(PREVIEW_MAX_CODEPOINTS);
+      const { deps } = showRoute({ qitemId: "qitem-1", body: full });
+      const program = createProgram({ queueDeps: deps });
+      program.exitOverride();
+      await program.parseAsync(["node", "rig", "queue", "show", "qitem-1", "--json"]);
+      const printed = JSON.parse(must(logs[0], "the first log line")) as { body: string; bodyTruncated: boolean };
+      expect(printed.body).toBe(full);
+      expect(printed.bodyTruncated).toBe(false);
+      expect(errors.filter((e) => e.includes("bounded preview"))).toEqual([]);
+    });
+
     it("show --full --json: byte-identical COMPLETE item body (compatibility contract — no preview fields)", async () => {
       const item = { qitemId: "qitem-1", state: "pending", body: "C".repeat(1000), chain_of_record: [{ a: 1 }] };
       const { deps } = showRoute(item);

@@ -43,13 +43,15 @@ describe("queue show and transitions (output.compact, P2/P3)", () => {
   const transitionsRoute = (data: unknown = LOG) => ({ [`GET /api/queue/${ID}/transitions`]: { status: 200, data } });
 
   describe("P2 queue show", () => {
-    it("switch off: today's preview, every field kept, no notice", async () => {
+    it("switch off: today's preview, every field kept, no empty-field notice; the cut body is named on stderr", async () => {
       vi.stubEnv("OPENRIG_OUTPUT_COMPACT", "0");
       const out = JSON.parse(await run(["show", ID, "--json"], showRoute()));
       expect(out).toHaveProperty("tier", null);
       expect(out).toHaveProperty("evidenceRef", null);
       expect(out.readView.complete).toBe(false); // the body preview, as today
-      expect(errors).toEqual([]);
+      // workspaces-13ru: the fixture body is over the preview, so its cut is the one stderr line.
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toContain("bounded preview — complete body is");
     });
 
     it("switch on: status fields and body marker kept, empty fields left out and counted, the full read named", async () => {
@@ -66,6 +68,7 @@ describe("queue show and transitions (output.compact, P2/P3)", () => {
       expect(out.readView.omittedFields[0].path).toBe("body (after preview)");
       expect(out.readView.complete).toBe(false);
       expect(errors.join("\n")).toContain(`${empties.items} empty fields not shown;`);
+      expect(errors.join("\n"), "workspaces-13ru: the cut body is named beside the empty fields").toContain("bounded preview — complete body is");
       expect(errors.join("\n")).toContain(`rig queue show '${ID}' --full --json`);
     });
 
