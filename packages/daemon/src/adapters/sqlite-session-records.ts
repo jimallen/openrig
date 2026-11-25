@@ -5,7 +5,7 @@
 import { findLatestSessionNameMatch } from "../domain/latest-session-name-match.js";
 import type { SessionNameMatch } from "../domain/session-name-matches.js";
 import type Database from "better-sqlite3";
-import { monotonicFactory } from "ulid";
+import { mintSessionRowId } from "../domain/session-row-id.js";
 import { randomUUID } from "node:crypto";
 import type { NodeId } from "../domain/node-id.js";
 import { MAX_CLAIMED_SESSION_NAME_LENGTH, validateClaimedSessionName, validateSessionName, type SessionName } from "../domain/session-name.js";
@@ -24,7 +24,7 @@ import type { ResumeIdentityQuery, ResumeIdentityRecordFacts, ResumeLaunchPlan, 
 import type { Instant } from "../domain/time-values.js";
 import { provenSessionOf, type ResumeProof } from "../domain/resume-proof.js";
 
-const ulid = monotonicFactory();
+const ulid = mintSessionRowId;
 
 /** The occupant_tenures row as SQLite holds it. */
 interface OccupantTenureRow {

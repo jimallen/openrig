@@ -163,6 +163,23 @@ describe("registerClaimedSession", () => {
   });
 });
 
+// U12c-6b-3: the registry and the port adapter both insert sessions rows, and a reader takes the latest row by `ORDER BY created_at DESC, id DESC`
+// (second-resolution created_at), so ids minted alternately by the two must still rise: one monotonic factory serves both.
+describe("session row ids rise across the registry and the port", () => {
+  it("ids minted alternately by the registry and the port are strictly increasing", () => {
+    const w = world();
+    const ids: string[] = [];
+    for (let i = 0; i < 60; i++) {
+      const seat = i % 2 === 0 ? w.a : w.b;
+      ids.push(i % 3 === 0 ? w.registry.registerSession(seat, `dev-impl@rig-r-${i}` as SessionName).id : w.records.registerSession(seat, `dev-impl@rig-r-${i}` as SessionName).id);
+      ids.push(i % 3 === 0 ? w.records.registerClaimedSession(seat, `claimed-${i}@rig-r`).id : w.registry.registerClaimedSession(seat, `claimed-${i}@rig-r`).id);
+    }
+    expect(ids).toHaveLength(120);
+    expect(new Set(ids).size, "positive control: every id is distinct").toBe(120);
+    expect(ids, "minted order is id order").toEqual([...ids].sort());
+  });
+});
+
 describe("the watchdog auto-registration observer (set on the registry) fires for port registrations (U12c-6b-1)", () => {
   const observer = () => ({ ensure: vi.fn(), assertCoverage: vi.fn(), reconcileHandover: vi.fn(), eligible: true, isEligibleSessionName(): boolean { return this.eligible; } });
 

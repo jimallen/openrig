@@ -2,10 +2,10 @@ import type Database from "better-sqlite3";
 import { findLatestSessionNameMatch } from "./latest-session-name-match.js";
 import { hasTerminalAddress } from "./binding-pane.js";
 import { sameProcessIdentity } from "./process-start-clock.js";
-import { monotonicFactory } from "ulid";
+import { mintSessionRowId } from "./session-row-id.js";
 import { randomUUID } from "node:crypto";
 
-const ulid = monotonicFactory();
+const ulid = mintSessionRowId;
 import type { Session, Binding, BindingFields } from "./types.js";
 import { validateSessionName, validateClaimedSessionName, MAX_CLAIMED_SESSION_NAME_LENGTH, type SessionName } from "./session-name.js";
 import { formatWatchdogRegistrationError } from "./watchdog-auto-registration.js";
