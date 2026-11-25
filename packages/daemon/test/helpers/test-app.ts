@@ -292,6 +292,8 @@ export function createTestApp(
   db: Database.Database,
   opts?: {
     tmux?: TmuxAdapter;
+    /** workspaces-l6g3: handed to the restore orchestrator (the daemon files the held-seat notice through it). */
+    notifyHeldSeats?: (rigId: import("../../src/domain/rig-id.js").RigId, snapshotId: string, result: import("../../src/domain/restore-result.js").RestoreResult) => void | Promise<void>;
     adapters?: Partial<Record<string, RuntimeAdapter>>;
     activityHookToken?: string;
     activityFreshnessMs?: number;
@@ -373,6 +375,7 @@ export function createTestApp(
     db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
     checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume, codexResume,
     listProcesses,
+    ...(opts?.notifyHeldSeats ? { notifyHeldSeats: opts.notifyHeldSeats } : {}),
     ...(opts?.seatLeases ? { seatLeases: opts.seatLeases } : {}),
   });
   const podRepo = new PodRepository(db);

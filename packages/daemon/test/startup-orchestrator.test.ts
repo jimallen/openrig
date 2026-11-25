@@ -1917,6 +1917,31 @@ describe("StartupOrchestrator", () => {
       expect(result).toMatchObject({ ok: false, startupStatus: "failed", recovery: "retry_fresh", missingConversation: true });
       expect(t.sendText).not.toHaveBeenCalled();
     });
+    // workspaces-l6g3: Claude refuses to resume a session that a slash command moved into a Claude background session. Measured on stu 2026-11-25: the
+    // terminal ended at once, and the restore said only "exited right after it launched". The pane names the session; the outcome names it and the remedy.
+    const BACKGROUND_REFUSAL = "This session is running in the background (7bb58631). Run `claude attach 7bb58631` to open it, or `claude stop 7bb58631` first to resume it here.\n";
+    it("hc: a resume refused because the session runs in a Claude background session names that session and the claude stop remedy", async () => {
+      const seed = seedSession();
+      const { adapter, orch } = endedHcTerminal("claude-code", BACKGROUND_REFUSAL);
+      const result = await orch.startNode(makeInput(seed, { adapter, isRestore: true, resumeToken: "tok-1", resumeType: "claude_id", allowFreshFallback: false, startupActions: [makeAction()] }));
+      expect(result).toMatchObject({ ok: false, startupStatus: "failed", backgroundSession: "7bb58631" });
+      if (result.ok) throw new Error("unreachable");
+      const text = result.errors.join("\n");
+      expect(text).toContain("running as a Claude background session (7bb58631)");
+      expect(text).toContain("claude stop 7bb58631");
+      // The seat is named from the restore's own ids: the verb that relaunches one seat of a running rig on its own conversation.
+      expect(text).toMatch(/`rig launch '[^']+' 'impl'`/);
+      // Not a missing conversation: the conversation exists, so restore must not roll the seat back to a blank one.
+      expect(result.missingConversation).toBeUndefined();
+    });
+    it("hc control: a background-session id that is not a plain id is not echoed into a command", async () => {
+      const seed = seedSession();
+      const { adapter, orch } = endedHcTerminal("claude-code", "This session is running in the background (x; rm -rf ~). Run it.\n");
+      const result = await orch.startNode(makeInput(seed, { adapter, isRestore: true, resumeToken: "tok-1", resumeType: "claude_id", allowFreshFallback: false, startupActions: [makeAction()] }));
+      if (result.ok) throw new Error("unreachable");
+      expect(result.backgroundSession).toBeUndefined();
+      expect(result.errors.join("\n")).not.toContain("claude stop");
+    });
     it("hc control: a terminal that ended with some other last screen is a plain failure, not a missing conversation", async () => {
       const seed = seedSession();
       const { adapter, orch } = endedHcTerminal("claude-code", "claude: command crashed\n");

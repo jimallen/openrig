@@ -1,4 +1,5 @@
 // workspaces-o9o.151: the one production CredentialFileReader, handed to every domain service that reads hosts.yaml or a bearer file.
+import { restoreHeldSeatNotifier } from "./domain/restore-held-seat-notice.js";
 import { SqliteSeatReader } from "./adapters/sqlite-seat-reader.js";
 import { SqliteSeatWriter } from "./adapters/sqlite-seat-writer.js";
 import { SqliteSeatInventoryFacts } from "./adapters/sqlite-seat-inventory-facts.js";
@@ -961,6 +962,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const seatLeaseStore = new SeatLeaseStore(nodePath.join(OPENRIG_HOME, "state", "seat-leases"));
   const restoreOrchestrator = new RestoreOrchestrator({ seatWriter, outboxPorts, workspaceRepository, listProcesses: nativeListProcesses,
     settings: daemonSettings,
+    // workspaces-l6g3: a restore that leaves a seat failed, awaiting a decision or parked tells the rig's Chief of Staff and the operator.
+    notifyHeldSeats: restoreHeldSeatNotifier({ db, queue: queueRepoInstance, rigNameOf: (rigId) => rigRepo.getRig(rigId)?.rig.name ?? null, log: (line) => console.log(line) }),
     db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
     checkpointStore, nodeLauncher, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, claudeResume, codexResume, piResume, ompResume, pdaResume,
     transcriptStore, serviceOrchestrator,

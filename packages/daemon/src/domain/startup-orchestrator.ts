@@ -33,6 +33,7 @@ import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-
 import { shellQuote } from "./shell-quote.js";
 import { observedResumeTokenToWrite } from "./resume-token-validation.js";
 import { observeClaudeResumeLaunch, type ClaudeLaunchedProcess, type NativeProcessLister, type NativeRuntime } from "./native-process-lineage.js";
+import { claudeBackgroundSessionIn, claudeBackgroundSessionMessage } from "./claude-background-session.js";
 import { assessNativeResumeProbe } from "./native-resume-probe.js";
 import { isResumeGoneCode, paneForegroundState, RESUME_SETTLE_MS, type PaneForegroundState, type PresentMemo } from "./resume-settle.js";
 import { readStoredJsonObject } from "./stored-json.js";
@@ -217,6 +218,8 @@ export type StartupResult = { warnings?: string[] } & (
   // `attentionEvidence` on the RestoreNodeResult. Internal type only;
   // not persisted on the failure event.
   | { ok: false; startupStatus: "attention_required" | "failed"; errors: string[]; evidence?: string; recovery?: string; missingConversation?: true;
+      /** workspaces-l6g3: the Claude background session the conversation is running in, when that is why the resume was refused. */
+      backgroundSession?: string;
       /** workspaces-o9o.3: the pane's last lines (redacted), TRANSIENT: callers show it and never store it. `errors` (which
        *  node.startup_failed persists) carries only the runner's ERROR line or the PANE_TAIL_NOT_STORED marker. */
       paneTail?: string });
@@ -653,7 +656,14 @@ export class StartupOrchestrator {
             const who = resumedRuntime === "codex" ? "Codex" : "Claude";
             // OF-205 (c): when what the finished terminal left says the runtime's own "not found" (the finished record stays readable), the conversation is
             // missing and restore rolls the seat back to zero session, as the legacy settle (settleResume) reports it; any other end stays a plain failure.
-            const missing = resumeMessageSaysMissing(resumedRuntime, await this.paneContent(input.binding.tmuxSession));
+            const endedContent = await this.paneContent(input.binding.tmuxSession);
+            const missing = resumeMessageSaysMissing(resumedRuntime, endedContent);
+            // workspaces-l6g3: a conversation that runs in a Claude background session is refused by name; it exists, so it is not "missing".
+            const background = resumedRuntime === "claude-code" ? claudeBackgroundSessionIn(endedContent) : null;
+            if (background) {
+              errors.push(claudeBackgroundSessionMessage(background, this.relaunchFor(input)));
+              return this.fail(input, "failed", errors, native || undefined, false, undefined, false, undefined, false, background);
+            }
             errors.push(`${who} resume failed: the resumed ${who} exited right after it launched and its terminal ended with it${native ? ` — ${native}` : ""}`);
             return this.fail(input, "failed", errors, native || undefined, false, "retry_fresh", missing);
           }
@@ -937,6 +947,15 @@ export class StartupOrchestrator {
     try { return !(await this.tmuxAdapter.hasSession(binding.tmuxSession)); } catch { return false; }
   }
 
+  /** workspaces-l6g3: `rig launch <rig id> <logical id>`, the verb that relaunches one seat of a running rig on its own conversation; null when the seat cannot be named. */
+  private relaunchFor(input: StartupInput): string | null {
+    try {
+      const rig = new RigRepository(this.db).getRig(input.rigId);
+      const node = rig?.nodes.find((candidate) => candidate.id === input.nodeId);
+      return rig && node ? `rig launch ${shellQuote(rig.rig.id)} ${shellQuote(node.logicalId)}` : null;
+    } catch { return null; }
+  }
+
   /** workspaces-dln: the fresh-start command for this seat (freshSeatLaunchCommand), or null when the seat cannot be named. */
   private freshLaunchFor(input: StartupInput): string | null {
     try {
@@ -956,6 +975,7 @@ export class StartupOrchestrator {
     missingConversation = false,
     paneTail?: string,
     terminalGone = false,
+    backgroundSession?: string,
   ): StartupResult {
     const stopped = this.guardAttention.get(input.sessionId);
     if (stopped) {
@@ -985,7 +1005,8 @@ export class StartupOrchestrator {
     // persists it (attentionEvidence in restore.completed), so it is redacted once, here.
     return { ok: false, startupStatus: status, errors, evidence: evidence === undefined ? undefined : redactPaneText(evidence), ...(recovery ? { recovery } : {}),
       ...(paneTail ? { paneTail } : {}),
-      ...(missingConversation ? { missingConversation: true as const } : {}) };
+      ...(missingConversation ? { missingConversation: true as const } : {}),
+      ...(backgroundSession ? { backgroundSession } : {}) };
   }
 
   private async executeActions(

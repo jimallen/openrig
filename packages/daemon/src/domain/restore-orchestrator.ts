@@ -183,6 +183,9 @@ export interface NarrowLaunchResult {
 }
 
 interface RestoreOrchestratorDeps {
+  /** workspaces-l6g3: told once when a finished restore left a seat failed, awaiting a decision or parked, so the rig's Chief of Staff and the operator hear of it
+   *  beyond the caller's output. Never throws into the restore: a failure here is logged by the adapter and the restore result stands. */
+  notifyHeldSeats?: (rigId: RigId, snapshotId: string, result: RestoreResult) => void | Promise<void>;
   /** The outbox row's two lifecycles (workspaces-pocg.9 U11a-3), handed on to every StartupOrchestrator a restore builds (and so to its SessionTransport). */
   outboxPorts: OutboxPorts;
   /** workspaces-pocg.17 (the seam oa25b measured: 52 tests pay RESUME_SETTLE_MS in real time through the StartupOrchestrator a restore builds): handed on to it; its own
@@ -270,6 +273,7 @@ export class RestoreOrchestrator {
 
   private readonly workspaceRepository: WorkspaceRepository;
 
+  private readonly notifyHeldSeats: RestoreOrchestratorDeps["notifyHeldSeats"];
   constructor(deps: RestoreOrchestratorDeps) {
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.settings = deps.settings;
@@ -317,6 +321,7 @@ export class RestoreOrchestrator {
     this.listProcesses = deps.listProcesses;
     assertOutboxPortsShare(deps.db, deps.outboxPorts, "RestoreOrchestrator");   // checked here, not at the first restore that builds a StartupOrchestrator
     this.outboxPorts = deps.outboxPorts;
+    this.notifyHeldSeats = deps.notifyHeldSeats;
     this.startupSleep = deps.startupSleep;
     this.seatStartupSource = deps.seatStartupSource ?? null;
     this.appliedLaunchStore = new AppliedLaunchObservationStore(deps.db);
@@ -558,6 +563,7 @@ export class RestoreOrchestrator {
       // 7. Emit restore.completed
       // workspaces-o9o.3: the response carries each failed startup's pane tail; the stored event never does.
       this.eventBus.emit({ type: "restore.completed", rigId, snapshotId, result: withoutPaneTails(restoreResult) });
+      try { await this.notifyHeldSeats?.(rigId, snapshotId, withoutPaneTails(restoreResult)); } catch { /* a notice that cannot be filed never fails the restore */ }
 
       return { ok: true, result: restoreResult };
     } catch (err) {
