@@ -20,6 +20,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { seatId, type SeatId, type SeatIdentity } from "../src/domain/seat/seat.js";
 
 function refuse(): never { throw new Error("hc stand-in: no exec"); }
 
@@ -110,6 +111,55 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
     try {
       expect(() => new SessionReconciler({ seatWriter: new SqliteSeatWriter(other, new SessionRegistry(other)), db, rigRepo, sessionRegistry: registry, eventBus: new EventBus(db, new SqliteRigEventLog(db)), host: hostOfAdapter(new HcHostStandIn(() => [])) })).toThrow(/seatWriter must share the same db handle/);
     } finally { other.close(); }
+  });
+
+  /** A real SqliteSeatWriter that records each identity verdict handed to it, then behaves as the real one (or throws, when told to). */
+  class RecordingWriter extends SqliteSeatWriter {
+    readonly verdicts: Array<{ id: SeatId; identity: SeatIdentity }> = [];
+    failWith: Error | null = null;
+    override recordIdentityVerdict(id: SeatId, identity: SeatIdentity): ReturnType<SqliteSeatWriter["recordIdentityVerdict"]> {
+      this.verdicts.push({ id, identity });
+      if (this.failWith) throw this.failWith;
+      return super.recordIdentityVerdict(id, identity);
+    }
+  }
+  const reconcilerWith = (writer: SqliteSeatWriter, host: TmuxAdapter) => new SessionReconciler({ seatWriter: writer, db, rigRepo, sessionRegistry: registry, eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: host, host: hostOfAdapter(host) });
+  const SEAT_KEY = () => ({ sessionName: SESSION, logicalId: mintLogicalId("dev.impl") });
+
+  it("workspaces-pocg.10.5.2 (N1): the unresolved-pane observation reaches the SeatWriter port, once, under the seat's SeatId and with no node id", async () => {
+    const { rigId, nodeId } = seat();
+    registry.registerSession(mintNodeId(nodeId), mintSessionName(SESSION));
+    const writer = new RecordingWriter(db, registry);
+    await reconcilerWith(writer, new HcHostStandIn(() => new Error("core unreachable"))).reconcileSession({ ...SEAT_KEY(), rigId: mintRigId(rigId) });
+    expect(writer.verdicts).toHaveLength(1);
+    expect(writer.verdicts[0]!.id).toEqual(seatId(mintRigId(rigId), mintLogicalId("dev.impl")));
+    expect(writer.verdicts[0]!.identity).toMatchObject({ verdict: "tmux_unavailable", reason: "tmux_unavailable", sessionName: SESSION });
+    expect(JSON.stringify(writer.verdicts[0]!.identity)).not.toContain(nodeId);
+  });
+
+  it("workspaces-pocg.10.5.2 (N1 control): a resolved pane hands the writer nothing", async () => {
+    const { rigId, nodeId } = seat();
+    registry.updateBinding(mintNodeId(nodeId), { attachmentType: "hc", tmuxSession: SESSION, terminalAddress: "t3" });
+    const writer = new RecordingWriter(db, registry);
+    await reconcilerWith(writer, new HcHostStandIn(() => ["t9"])).reconcileSession({ ...SEAT_KEY(), rigId: mintRigId(rigId) });
+    expect(writer.verdicts).toHaveLength(0);
+  });
+
+  it("workspaces-pocg.10.5.2 (N2): a writer that throws mid-reconcile leaves nothing behind (binding, sessions, event, identity row)", async () => {
+    const { rigId, nodeId } = seat();
+    registry.registerSession(mintNodeId(nodeId), mintSessionName(SESSION));
+    const snapshot = () => ({
+      binding: db.prepare("SELECT * FROM bindings WHERE node_id = ?").get(nodeId) ?? null,
+      sessions: db.prepare("SELECT id, status FROM sessions WHERE node_id = ? ORDER BY id").all(nodeId),
+      reconciled: db.prepare("SELECT COUNT(*) AS n FROM events WHERE type = 'node.reconciled'").get(),
+      verdicts: db.prepare("SELECT COUNT(*) AS n FROM seat_identity_verdicts").get(),
+    });
+    const before = snapshot();
+    const writer = new RecordingWriter(db, registry);
+    writer.failWith = new Error("writer failed mid-reconcile");
+    await reconcilerWith(writer, new HcHostStandIn(() => new Error("core unreachable"))).reconcileSession({ ...SEAT_KEY(), rigId: mintRigId(rigId) }).catch(() => undefined);
+    expect(writer.verdicts).toHaveLength(1);
+    expect(snapshot()).toEqual(before);
   });
 
   it("control: on a tmux host the pane id still goes in tmux_pane", async () => {

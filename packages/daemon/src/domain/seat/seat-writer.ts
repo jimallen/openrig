@@ -43,7 +43,7 @@ export interface SeatWriter {
    *  store's prune was global and so is this. An absent table has nothing to drop. */
   keepIdentityVerdictsOnly(live: readonly SeatId[]): void;
   /** TRANSITIONAL (see SeatInventoryFacts.sharesConnectionWith): does this writer write on `handle`'s connection? A caller that calls the writer
-   *  inside its own db.transaction asks at construction and refuses a mismatch, so the write is part of its transaction. Deleted with the
-   *  last such caller (workspaces-pocg.10.5.3-5). */
+   *  inside its own db.transaction asks at construction and refuses a mismatch, so the write is part of its transaction. It stays until the
+   *  last transaction owner (today SessionReconciler's reconcile transaction) has moved; its global delete and census is U12d-4, after U12c. */
   sharesConnectionWith(handle: unknown): boolean;
 }
