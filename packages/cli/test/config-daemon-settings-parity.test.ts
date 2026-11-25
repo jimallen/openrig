@@ -16,7 +16,7 @@ describe("rig config accepts exactly the daemon's settings keys (workspaces-egy6
   let store: ConfigStore;
 
   beforeEach(() => {
-    for (const k of Object.keys(process.env)) if (k.startsWith("OPENRIG_") || k.startsWith("RIGGED_")) vi.stubEnv(k, undefined as unknown as string);
+    for (const k of Object.keys(process.env)) if (k.startsWith("OPENRIG_") || k.startsWith("RIGGED_")) vi.stubEnv(k, undefined);
     dir = mkdtempSync(join(tmpdir(), "cfg-parity-"));
     store = new ConfigStore(join(dir, "config.json"));
   });
@@ -28,7 +28,9 @@ describe("rig config accepts exactly the daemon's settings keys (workspaces-egy6
     expect(String(store.get("ui.terminal.max_live_terminals"))).toBe("12");
     store.set("retention.usage_samples_days", "30");
     expect(store.get("retention.usage_samples_days")).toBe(30);
-    expect(JSON.parse(readFileSync(join(dir, "config.json"), "utf8"))).toMatchObject({ ui: { terminal: { maxLiveTerminals: expect.anything() } }, retention: { usageSamplesDays: 30 } });
+    const written: unknown = JSON.parse(readFileSync(join(dir, "config.json"), "utf8"));
+    expect(written).toMatchObject({ retention: { usageSamplesDays: 30 } });
+    expect((written as { ui: { terminal: { maxLiveTerminals: unknown } } }).ui.terminal.maxLiveTerminals).toBeDefined();
   });
 
   it("retention.usage_samples_days keeps the daemon's validation: an integer of at least 1, default 14", () => {
