@@ -2535,6 +2535,25 @@ describe("SessionTransport", () => {
     }
   });
 
+  // U12c-6b-3: the sender's occupant generation is read through the SessionRecords port, once per fan-out; a local sender's header carries
+  // its generation, a sender that is no local session (a cross-host relay) carries none.
+  it("broadcast header carries a local sender's occupant generation, and none for a sender that is not a local session", async () => {
+    seedCanonicalRig(); // dev-impl@my-rig is a local session with a minted occupant generation
+    seedLegacyRig(); // r00-legacy-worker-a
+    const generation = sessionRegistry.currentOccupantGenerationForSession("dev-impl@my-rig");
+    expect(generation, "positive control: the sender has a generation").toBeTruthy();
+    const sent: string[] = [];
+    const tmux = mockTmux({ sendText: async (_t, text) => { sent.push(text); return { ok: true }; } });
+    const transport = createTransport(tmux);
+
+    await transport.broadcast({ sessions: ["r00-legacy-worker-a"] }, "from a local sender", { envelopeSender: "dev-impl@my-rig", stampISO: "2026-08-06T17:42:09Z" });
+    await transport.broadcast({ sessions: ["r00-legacy-worker-a"] }, "from a foreign sender", { envelopeSender: "far@other-host", stampISO: "2026-08-06T17:42:09Z" });
+
+    expect(sent).toHaveLength(2);
+    expect(sent[0]).toContain(` · gen ${String(generation).slice(0, 8)}`);
+    expect(sent[1]).not.toContain(" · gen ");
+  });
+
   it("raw broadcast (no envelopeSender) is delivered unwrapped — no header change", async () => {
     seedCanonicalRig();
     const sent: string[] = [];
