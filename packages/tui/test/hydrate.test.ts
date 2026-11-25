@@ -44,6 +44,7 @@ const FIXTURES: Record<string, unknown> = {
     { id: "01JDOWN", name: "downrig", nodeCount: 2, hasServices: false, latestSnapshotAt: null, latestSnapshotId: null, archivedAt: null, lifecycleState: "recoverable" },
   ],
   "/api/rigs/01JDOWN/nodes": [],
+  "/api/ps": [{ rigId: "01JRIG", name: "myrig", attentionCount: 0 }, { rigId: "01JDOWN", name: "downrig", attentionCount: 0 }],
   "/api/rigs/01JDOWN/spec.json": { schemaVersion: 1, name: "downrig", version: "0.1.0", nodes: [], edges: [] },
   "/api/rigs/01JDOWN/status": {
     rigId: "01JDOWN", rigName: "downrig", isKernel: false, status: "down", seatsTotal: 2, seatsRunning: 0,
@@ -870,6 +871,7 @@ describe("a seat stopped on purpose reads stopped, not unknown (workspaces-7nh)"
 });
 
 describe("the summaries count seats of unknown activity apart from those needing attention (workspaces-fr2)", () => {
+  const PS_DOWNRIG = { rigId: "01JDOWN", name: "downrig", attentionCount: 0 };
   async function mixSnap(withUnknown: boolean) {
     const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Array<Record<string, unknown>>)[0]!;
     const running = { ...base, sessionStatus: "running", startupStatus: "ready", lifecycleState: "running", activityState: null, latestError: null };
@@ -879,7 +881,8 @@ describe("the summaries count seats of unknown activity apart from those needing
       { ...running, logicalId: "dev.rest", canonicalSessionName: "dev-rest@myrig", agentActivity: { state: "idle" }, terminalActive: null },
       ...(withUnknown ? [{ ...running, logicalId: "dev.nohook", canonicalSessionName: "dev-nohook@myrig", agentActivity: { state: "unknown" }, terminalActive: null }] : []),
     ];
-    return hydrateSnapshot(fixtureClient({}, { "/api/rigs/01JRIG/nodes": nodes }));
+    // workspaces-egy6.6: the count is the daemon's own; the fixture serves what its predicate gives these seats (only the asking one)
+    return hydrateSnapshot(fixtureClient({}, { "/api/rigs/01JRIG/nodes": nodes, "/api/ps": [{ rigId: "01JRIG", name: "myrig", attentionCount: 1 }, PS_DOWNRIG] }));
   }
   function summaries(snap: Awaited<ReturnType<typeof hydrateSnapshot>>, cols: number): { rig: string; host: string } {
     const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
@@ -906,6 +909,37 @@ describe("the summaries count seats of unknown activity apart from those needing
       expect(rig, `rig at ${cols}`).toContain("4 seats · 1 working · 1 needs attention · 1 unknown · ");
       expect(host, `host at ${cols}`).toContain("4 seats · 1 working · 1 needs attention · 1 unknown · ");
     }
+  });
+
+  // workspaces-egy6.6 (HEX-003): the count is the daemon's own (/api/ps attentionCount), never a regex over the TUI's status words.
+  async function loopSnap(ps: unknown, asking = false) {
+    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Array<Record<string, unknown>>)[0]!;
+    const running = { ...base, sessionStatus: "running", startupStatus: "ready", lifecycleState: "running", activityState: null, latestError: null };
+    const nodes = [
+      { ...running, logicalId: "dev.loop", canonicalSessionName: "dev-loop@myrig", agentActivity: { state: "running" }, terminalActive: null, modelErrorLoop: { failed: 5 } },
+      { ...running, logicalId: "dev.rest", canonicalSessionName: "dev-rest@myrig", agentActivity: { state: "idle" }, terminalActive: null },
+      ...(asking ? [{ ...running, logicalId: "dev.ask", canonicalSessionName: "dev-ask@myrig", agentActivity: { state: "needs_input" }, terminalActive: null }] : []),
+    ];
+    return hydrateSnapshot(fixtureClient(ps === undefined ? { "/api/ps": { status: 503 } } : {}, { "/api/rigs/01JRIG/nodes": nodes, ...(ps === undefined ? {} : { "/api/ps": ps }) }));
+  }
+
+  it("a seat looping on model errors is in the daemon's count, so the rig and host summaries read 1 needs attention", async () => {
+    const { rig, host } = summaries(await loopSnap([{ rigId: "01JRIG", name: "myrig", attentionCount: 1 }, PS_DOWNRIG]), 140);
+    expect(rig).toContain("2 seats · 1 working · 1 needs attention · ");
+    expect(host).toContain("2 seats · 1 working · 1 needs attention · ");
+  });
+
+  it("the daemon's zero stays zero, though a seat's own status word says it asks (control: the old regex counted this seat)", async () => {
+    const { rig, host } = summaries(await loopSnap([{ rigId: "01JRIG", name: "myrig", attentionCount: 0 }, PS_DOWNRIG], true), 140);
+    expect(rig).toContain("3 seats · 1 working · 0 need attention · ");
+    expect(host).toContain("3 seats · 1 working · 0 need attention · ");
+  });
+
+  it("with the daemon's count unread the summaries say so, and never fall back to a count of their own", async () => {
+    const { rig, host } = summaries(await loopSnap(undefined), 140);
+    expect(rig).toContain("attention unread");
+    expect(host).toContain("attention unread");
+    expect(rig + host).not.toMatch(/\d+ needs? attention/);
   });
 
   it("with no unreadable seat the summary has no unknown count", async () => {

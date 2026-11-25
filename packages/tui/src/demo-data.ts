@@ -13,6 +13,7 @@ export function demoSnapshot(): FleetSnapshot {
           {
             name: "openrig-build",
             hasLiveAgents: true,
+            attentionCount: 1, // the daemon's count for this rig: orch.lead
             pods: [
               {
                 name: "dev50",

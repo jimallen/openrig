@@ -29,6 +29,7 @@ async function rigPage(nodes: unknown[], cols: number, pod = false, where: "rig"
     if (u.pathname === "/healthz") return Response.json({ selfHostId: "fixture" });
     if (u.pathname === "/api/rigs/summary") return Response.json([{ id: `${RIG}-id`, name: RIG, lifecycleState: "running" }]);
     if (u.pathname === `/api/rigs/${RIG}-id/nodes`) return Response.json(nodes);
+    if (u.pathname === "/api/ps") return Response.json([{ rigId: `${RIG}-id`, name: RIG, attentionCount: 0 }]); // workspaces-egy6.6: the daemon's count; none of these seats needs a person
     if (u.pathname === "/api/queue/list" || u.pathname === "/api/queue/recent-transitions" || u.pathname === "/api/specs/library") return Response.json([]);
     if (u.pathname === "/api/queue/human-updates") return Response.json({ items: [], limit: 20, truncated: false });
     if (u.pathname === "/api/health") return Response.json({ schema: "openrig.health-list/v0alpha1", total: 0, limit: 200, records: [], truncated: false, evaluatedAt: null });

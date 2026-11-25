@@ -41,6 +41,7 @@ async function hydrated(where: Where, rigs: string[]) {
     if (u.pathname === "/api/rigs/summary") return Response.json(rigs.map((name) => ({ id: `${name}-id`, name, lifecycleState: "attention_required" })));
     if (u.pathname === `/api/rigs/${HELD}-id/nodes`) return Response.json(NODES);
     if (u.pathname === `/api/rigs/${BARE}-id/nodes`) return Response.json([]);
+    if (u.pathname === "/api/ps") return Response.json(rigs.map((name) => ({ rigId: `${name}-id`, name, attentionCount: name === HELD ? 1 : 0 })));
     if (u.pathname.startsWith("/api/rigs/") && u.pathname.endsWith("/status")) return Response.json({});
     if (u.pathname === `/api/rigs/${HELD}-id/spec.json`) return Response.json({ version: "0.2", name: "held-spec", pods: [], edges: [] });
     if (u.pathname === "/api/specs/library") return Response.json([

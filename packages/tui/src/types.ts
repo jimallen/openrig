@@ -93,6 +93,8 @@ export interface RigNode {
   hasLiveAgents?: boolean | null;
   inventoryNotLoaded?: boolean;
   inventoryUnavailable?: boolean;
+  /** workspaces-egy6.6: seats needing attention, as the daemon counts them (the ps read's attentionCount, served verbatim). Absent when that read failed. */
+  attentionCount?: number;
   authoredSpecName?: string;
   /** daemon rig id; absent only in static demo fixtures */
   id?: string;

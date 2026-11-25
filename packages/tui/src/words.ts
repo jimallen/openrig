@@ -7,6 +7,12 @@ export function noun(n: number, singular: string, plural = `${singular}s`): stri
 }
 
 /** "1 seat", "2 seats", "0 seats". */
+/** workspaces-egy6.6: the attention phrase of a summary line. The number is the daemon's own (the ps read's attentionCount); a count the daemon
+ *  did not serve is said to be unread, never rebuilt from the status words (HEX-003). `n` null = unread. */
+export function attentionWords(n: number | null): string {
+  return n === null ? "attention unread" : `${n} ${noun(n, "needs", "need")} attention`;
+}
+
 export function count(n: number, singular: string, plural?: string): string {
   return `${n} ${noun(n, singular, plural)}`;
 }

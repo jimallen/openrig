@@ -1,5 +1,5 @@
 import { damagedPhrase } from "./damaged.js";
-import { count, decidedByWord, evidenceSourceWord, noun, plainWords, rigStateWord, seatStateWord, seatsOf } from "./words.js";
+import { attentionWords, count, decidedByWord, evidenceSourceWord, noun, plainWords, rigStateWord, seatStateWord, seatsOf } from "./words.js";
 import { helpScreen } from "./commands/help.js";
 import { commandFocusVisible } from "./motion.js";
 import { attentionLines } from "./attention/attention-model.js";
@@ -187,6 +187,17 @@ function contextCompact(value: number | null, narrow: boolean): string {
 }
 
 /** workspaces-rxk: " · N terminal seat(s)" for rigs that have terminal (non-agent) seats, so no seat count leaves them out in silence. */
+/** workspaces-egy6.6: the daemon's attention count for these rigs (the sum of the ps read's attentionCount), or null when any rig's was not served. */
+function daemonAttention(rigs: readonly RigNode[]): number | null {
+  let total = 0;
+  for (const rig of rigs) {
+    if (rig.inventoryNotLoaded) continue; // its seats are not read, so none are counted (the host line says so)
+    if (rig.attentionCount === undefined) return null;
+    total += rig.attentionCount;
+  }
+  return total;
+}
+
 function terminalCount(rigs: readonly RigNode[]): string {
   const n = rigs.reduce((count, rig) => count + (rig.terminals?.length ?? 0), 0);
   return n ? ` · ${n} terminal ${n === 1 ? "seat" : "seats"}` : "";
@@ -866,7 +877,6 @@ function instanceContentLines(
   lines.push({ text: "━".repeat(columnsWidth(columns)) });
   let seatCount = 0;
   let workingCount = 0;
-  let attentionCount = 0;
   let unknownCount = 0;
   let openCount = 0;
   for (const rig of host.rigs) {
@@ -893,8 +903,7 @@ function instanceContentLines(
       // workspaces-fr2: "need attention" is a person must act (needs you, blocked, failed); a seat the daemon cannot read is
       // counted apart, as unknown.
       // workspaces-0xml: a held seat waits on a person too; the daemon's Feed lists it as well (workspaces-5pis)
-      if (/attention|needs|blocked|failed|held/.test(agent.status)) attentionCount += 1;
-      else if (agent.status === "unknown") unknownCount += 1;
+      if (agent.status === "unknown") unknownCount += 1;
       openCount += queue.count;
       lines.push({
         text: tableRow(columns, {
@@ -914,7 +923,7 @@ function instanceContentLines(
     }
   }
   // workspaces-fr2: wrapped, not clipped, so every count stays readable on a narrow pane.
-  lines.push({ text: "" }, ...wrapDetailLines([{ text: host.rigs.some(r => r.inventoryUnavailable) ? `${count(host.rigs.length, "rig")} · inventory incomplete · ${count(seatCount, "seat")} read` : `${count(host.rigs.length, "rig")} · ${count(seatCount, "seat")}${terminalCount(host.rigs)} · ${workingCount} working · ${attentionCount} ${noun(attentionCount, "needs", "need")} attention · ${unknownCount > 0 ? `${unknownCount} unknown · ` : ""}${openCount}${queueIncomplete(snap) ? "+ sampled" : ""} open ${noun(openCount, "row")}` }], contentWidth));
+  lines.push({ text: "" }, ...wrapDetailLines([{ text: host.rigs.some(r => r.inventoryUnavailable) ? `${count(host.rigs.length, "rig")} · inventory incomplete · ${count(seatCount, "seat")} read` : `${count(host.rigs.length, "rig")} · ${count(seatCount, "seat")}${terminalCount(host.rigs)} · ${workingCount} working · ${attentionWords(daemonAttention(host.rigs))} · ${unknownCount > 0 ? `${unknownCount} unknown · ` : ""}${openCount}${queueIncomplete(snap) ? "+ sampled" : ""} open ${noun(openCount, "row")}` }], contentWidth));
   lines.push(...recentLines(snap, scope, contentWidth, false, state.timeZone));
   return lines;
 }
@@ -1148,14 +1157,13 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
     lines.push({ text: "" });
     const working = rows.filter((agent) => ["active", "working", "running"].includes(agent.status)).length;
     // workspaces-fr2: unknown is counted apart from need attention (see the host summary).
-    const attention = rows.filter((agent) => /attention|needs|blocked|failed|held/.test(agent.status)).length; // 0xml: held too
     const unknown = rows.filter((agent) => agent.status === "unknown").length;
     // workspaces-rxk: terminal (non-agent) seats are counted apart and listed below the table, never dropped in silence.
     const terminals = (rig.terminals ?? [])
       .filter((t) => !podFilter || t.pod === podFilter)
       .filter((t) => !state.filter || t.name.includes(state.filter) || t.pod.includes(state.filter));
     const openRows = rows.reduce((n, agent) => n + queueFacts(snap, agent.session).count, 0);
-    lines.push({ text: `${count(rows.length, "seat")}${terminalCount([{ ...rig, terminals }])} · ${working} working · ${attention} ${noun(attention, "needs", "need")} attention · ${unknown > 0 ? `${unknown} unknown · ` : ""}${openRows}${queueIncomplete(snap) ? "+ sampled" : ""} open ${noun(openRows, "row")}` });
+    lines.push({ text: `${count(rows.length, "seat")}${terminalCount([{ ...rig, terminals }])} · ${working} working · ${attentionWords(daemonAttention([rig]))} · ${unknown > 0 ? `${unknown} unknown · ` : ""}${openRows}${queueIncomplete(snap) ? "+ sampled" : ""} open ${noun(openRows, "row")}` });
     if (terminals.length) {
       lines.push({ text: "" }, { text: `TERMINAL SEATS · ${terminals.length} · shells, not agents: no activity, context or queue is read` });
       for (const t of terminals) {

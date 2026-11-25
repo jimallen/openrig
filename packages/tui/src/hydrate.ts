@@ -34,6 +34,11 @@ interface RigSummaryRead {
   lifecycleState?: string;
   hasLiveAgents?: boolean | null;
 }
+/** One rig of the ps read: the daemon's own rollup, of which only the attention count is read here. */
+interface PsRigRead {
+  rigId?: string;
+  attentionCount?: number;
+}
 interface RigStatusRead {
   status?: string;
   seatsTotal?: number;
@@ -621,10 +626,19 @@ export async function hydrateSnapshot(
   // across rigs from the SAME nodes read that feeds topology (no extra fetch):
   // one entry per agent seat WITH a canonical session (infra seats have none).
   const seatActivity: SeatActivitySummary[] = [];
+  // workspaces-egy6.6: the attention count is the daemon's (the one predicate seatNeedsAttention), read here and never rebuilt from the seat
+  // statuses. Read once, and only when some rig's inventory is read: a names-only landing page reads nothing else (navigation-continuity).
+  let attentionByRig: Map<string, number> | null = null;
+  const psAttention = async (): Promise<Map<string, number>> => {
+    if (attentionByRig) return attentionByRig;
+    const psRigs = await safe<PsRigRead[]>("ps", () => client.ps() as Promise<PsRigRead[]>);
+    return attentionByRig = new Map((Array.isArray(psRigs) ? psRigs : []).flatMap((entry) => typeof entry.rigId === "string" && typeof entry.attentionCount === "number" ? [[entry.rigId, entry.attentionCount] as const] : []));
+  };
   for (const rig of summaries ?? []) {
     const readInventory = wantsConnections ? connectionsRead?.configuration?.inboundDestination?.split("@")[1] === rig.name
       : !focusedTopology || topologyLeaf?.kind === "host" || currentRigName === rig.name || pendingInventory;
     const nodes = readInventory ? await safe<NodeInventoryRead[]>(`nodes(${rig.name})`, () => client.rigNodes(rig.id)) : null;
+    const rigAttention = readInventory ? (await psAttention()).get(rig.id) : undefined;
     for (const node of nodes ?? []) {
       if (node.nodeKind !== "agent" || !node.canonicalSessionName) continue;
       seatActivity.push({
@@ -650,6 +664,7 @@ export async function hydrateSnapshot(
       ...(nodes ? { terminals: terminalSeats(nodes) } : {}),
       ...(!readInventory ? { inventoryNotLoaded: true } : nodes === null ? { inventoryUnavailable: true } : {}),
       ...(graph ? { graph } : {}),
+      ...(rigAttention !== undefined ? { attentionCount: rigAttention } : {}),
       ...(rig.lifecycleState ? { lifecycleState: rig.lifecycleState } : {}),
       hasLiveAgents: rig.hasLiveAgents ?? null,
       authoredSpecName: undefined as string | undefined,

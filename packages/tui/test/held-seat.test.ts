@@ -50,6 +50,8 @@ function client(): DaemonClient {
     if (u.pathname === "/healthz") return Response.json({ selfHostId: "fixture" });
     if (u.pathname === "/api/rigs/summary") return Response.json([{ id: `${RIG}-id`, name: RIG, lifecycleState: "stopped" }]);
     if (u.pathname === `/api/rigs/${RIG}-id/nodes`) return Response.json(NODES);
+    // workspaces-egy6.6: the count is the daemon's own; the fixture serves what the daemon's predicate gives these ten seats (held 4, failed 2, blocked 1)
+    if (u.pathname === "/api/ps") return Response.json([{ rigId: `${RIG}-id`, name: RIG, attentionCount: 7 }]);
     if (u.pathname === `/api/rigs/${RIG}-id/graph`) return Response.json({ nodes: [], edges: [] });
     if (u.pathname === `/api/rigs/${RIG}-id/status`) return Response.json({});
     if (u.pathname === `/api/rigs/${RIG}-id/spec.json`) return Response.json({ version: "0.2", name: null, pods: [], edges: [] });
@@ -120,7 +122,7 @@ describe("a held seat reads held, with the graph's ◐ (workspaces-0xml)", () =>
     expect(control, "control: a seat with no reason names no hold").not.toMatch(/waiting for operator/);
   });
 
-  it("the rig table counts held seats among those that need attention", async () => {
+  it("the rig table reads the daemon's count of the seats that need attention, held among them", async () => {
     const { lines } = await viewed([host, rig]);
     // held 4, failed 2, blocked 1 need a person; stopped and detached do not (no seat is unknown, so no unknown count shows)
     expect(lines.join("\n")).toMatch(/10 seats · 0 working · 7 need attention · 0 open rows/);
