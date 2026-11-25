@@ -216,7 +216,7 @@ describe("wiring: one LaunchGenerations instance", () => {
   }
   it("the census sees a module-level construction, and one inside a function (positive control)", () => {
     expect(constructionSites("x.ts", "const shared = new InMemoryLaunchLedger();")).toEqual([{ file: "x.ts", cls: "InMemoryLaunchLedger", moduleScope: true }]);
-    expect(constructionSites("x.ts", "export const shared = (): unknown => new LaunchGenerations({} as never);")).toEqual([{ file: "x.ts", cls: "LaunchGenerations", moduleScope: false }]);
+    expect(constructionSites("x.ts", "export const shared = (): unknown => new LaunchGenerations(deps);")).toEqual([{ file: "x.ts", cls: "LaunchGenerations", moduleScope: false }]);
     expect(constructionSites("x.ts", "class C { private readonly l = new InMemoryLaunchLedger(); }")[0]?.moduleScope).toBe(true);
     expect(constructionSites("x.ts", "const o = new Other();")).toEqual([]);
   });
