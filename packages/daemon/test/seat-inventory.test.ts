@@ -42,7 +42,7 @@ import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -344,7 +344,7 @@ describe("SeatReader.identityOfAllRigs: the identity the inventory takes", () =>
     rigRepo.createRig("id-none");
     const x = seat(rigRepo, a.id, "dev.x"); const y = seat(rigRepo, b.id, "dev.y");
     registry.registerSession(x.id, mintSessionName("x@id-a")); registry.registerSession(y.id, mintSessionName("y@id-b"));
-    const store = new SeatIdentityStore(db);
+    const store = new SeededSeatIdentityStore(db);
     const verdict = (nodeId: typeof x.id, sessionName: string) => ({
       nodeId, verdict: "verified" as const, evidenceSource: null, reason: null,
       evidence: { registeredPane: "%1", observedPid: 1, observedCommand: "codex", matchedLayer: 1 }, sessionName: mintSessionName(sessionName), observedAt: "2026-11-24T00:00:00.000Z",

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { HealthProjectionService } from "../src/domain/health/health-detectors.js";
 import { SeatLostHealthSource, inventoryOfLiveRigs } from "../src/domain/seat-lost-health.js";
@@ -45,7 +45,7 @@ function seed(opts: { rigId?: string; rigName?: string; logicalId?: string; sess
   }
   const verdict = opts.verdict ?? "session_missing";
   if (verdict !== "none") {
-    new SeatIdentityStore(db).upsert({
+    new SeededSeatIdentityStore(db).upsert({
       nodeId: mintNodeId(NODE),
       verdict: verdict === "tmux_unavailable" ? "tmux_unavailable" : "pane_missing",
       evidenceSource: "tmux_session",
@@ -183,7 +183,7 @@ describe("what is not a lost seat", () => {
   it("a seat that came back (session running again, the verdict replaced) clears: the next read has no finding", () => {
     seed();
     expect(records()).toHaveLength(1);
-    new SeatIdentityStore(db).upsert({
+    new SeededSeatIdentityStore(db).upsert({
       nodeId: mintNodeId(NODE), verdict: "verified", evidenceSource: null, reason: null,
       evidence: { registeredPane: "t7", observedPid: 9, observedCommand: "node", matchedLayer: 1 }, sessionName: SESSION, observedAt: "2026-11-02T12:29:00.000Z",
     });
@@ -193,7 +193,7 @@ describe("what is not a lost seat", () => {
   it("a seat that was lost, came back, and was lost again is a new episode: a new finding id", () => {
     seed();
     const first = records()[0]!.id;
-    const store = new SeatIdentityStore(db);
+    const store = new SeededSeatIdentityStore(db);
     store.upsert({ nodeId: mintNodeId(NODE), verdict: "verified", evidenceSource: null, reason: null, evidence: { registeredPane: "t7", observedPid: 9, observedCommand: "node", matchedLayer: 1 }, sessionName: SESSION, observedAt: "2026-11-02T12:25:00.000Z" });
     expect(records()).toEqual([]);
     store.upsert({ nodeId: mintNodeId(NODE), verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing", evidence: { registeredPane: "t7", observedPid: null, observedCommand: null, matchedLayer: null }, sessionName: SESSION, observedAt: "2026-11-02T12:28:00.000Z" });

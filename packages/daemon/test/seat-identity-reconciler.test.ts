@@ -13,7 +13,7 @@ import {
   SeatIdentityReconciler,
   classifyPaneRuntimeMatch,
 } from "../src/domain/seat-identity-reconciler.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
@@ -94,7 +94,7 @@ describe("A3 Claude shell sampling", () => {
     ];
     const listProcesses = vi.fn(async () => rows());
     const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, listProcesses, now: NOW });
-    const verdict = () => new SeatIdentityStore(db).getForNode(mintNodeId("n1"));
+    const verdict = () => new SeededSeatIdentityStore(db).getForNode(mintNodeId("n1"));
     return { db, tmux, rows, listProcesses, rec, verdict };
   }
 
@@ -261,7 +261,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
     ]);
     const listProcesses = vi.fn(async () => rows);
     const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, listProcesses, now: NOW });
-    const store = new SeatIdentityStore(db);
+    const store = new SeededSeatIdentityStore(db);
     await rec.reconcileAll();
     expect(listProcesses).toHaveBeenCalledTimes(2);
     for (const n of [1, 2]) expect(store.getForNode(mintNodeId(`c${n}`))).toMatchObject({ verdict: "verified", evidence: { observedPid: n * 10 + 1 } });
@@ -288,10 +288,10 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
     const listProcesses = vi.fn(async () => [{ pid: 10, ppid: 1, pgid: 10, tpgid: 10, executableName: "codex", command: "codex -m configured-model", startedAt: "Sat Jan  1 12:00:00 2000" }]);
     const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, listProcesses, now: NOW });
     await rec.reconcileAll();
-    expect(new SeatIdentityStore(db).getForNode(mintNodeId("c1"))?.verdict).toBe("verified");
+    expect(new SeededSeatIdentityStore(db).getForNode(mintNodeId("c1"))?.verdict).toBe("verified");
     vi.mocked(tmux.listSessions).mockRejectedValue(new Error("unavailable"));
     await rec.reconcileAll();
-    expect(new SeatIdentityStore(db).getForNode(mintNodeId("c1"))?.verdict).toBe("mismatch");
+    expect(new SeededSeatIdentityStore(db).getForNode(mintNodeId("c1"))?.verdict).toBe("mismatch");
     db.close();
   });
 
@@ -303,7 +303,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
 
     await rec.reconcileAll();
 
-    const v = new SeatIdentityStore(db).getForNode(mintNodeId("n1"));
+    const v = new SeededSeatIdentityStore(db).getForNode(mintNodeId("n1"));
     expect(v?.verdict).toBe("verified");
     expect(v?.evidence.observedPid).toBe(4242);
     expect(v?.evidence.registeredPane).toBe("%1");
@@ -320,7 +320,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
 
     await rec.reconcileAll();
 
-    const v = new SeatIdentityStore(db).getForNode(mintNodeId("n1"));
+    const v = new SeededSeatIdentityStore(db).getForNode(mintNodeId("n1"));
     expect(v?.verdict).toBe("mismatch");
     expect(v?.reason).toBe("process_identity_mismatch");
     expect(v?.evidenceSource).toBe("pane_process");
@@ -337,7 +337,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
 
     await rec.reconcileAll();
 
-    const v = new SeatIdentityStore(db).getForNode(mintNodeId("n1"));
+    const v = new SeededSeatIdentityStore(db).getForNode(mintNodeId("n1"));
     expect(v?.verdict).toBe("pane_missing");
     expect(v?.reason).toBe("pane_pid_gone");
     expect(v?.evidenceSource).toBe("pane_process");
@@ -353,10 +353,10 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
 
     await rec.reconcileAll();
     // OF-205 (b): the first poll that reads the session missing records nothing; the second one in a row does (seat-identity-missing-debounce.test.ts).
-    expect(new SeatIdentityStore(db).getForNode(mintNodeId("n1"))).toBeNull();
+    expect(new SeededSeatIdentityStore(db).getForNode(mintNodeId("n1"))).toBeNull();
     await rec.reconcileAll();
 
-    const v = new SeatIdentityStore(db).getForNode(mintNodeId("n1"));
+    const v = new SeededSeatIdentityStore(db).getForNode(mintNodeId("n1"));
     expect(v?.verdict).toBe("pane_missing");
     expect(v?.reason).toBe("session_missing");
     expect(v?.evidenceSource).toBe("tmux_session");
@@ -371,7 +371,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
 
     await rec.reconcileAll();
 
-    const v = new SeatIdentityStore(db).getForNode(mintNodeId("n1"));
+    const v = new SeededSeatIdentityStore(db).getForNode(mintNodeId("n1"));
     expect(v?.verdict).toBe("binding_absent");
     expect(v?.reason).toBe("binding_pane_missing");
     expect(v?.evidence.registeredPane).toBeNull();
@@ -387,7 +387,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
     await rec.reconcileAll();
     await rec.reconcileAll();  // OF-205 (b): two polls in a row
 
-    const v = new SeatIdentityStore(db).getForNode(mintNodeId("n1"));
+    const v = new SeededSeatIdentityStore(db).getForNode(mintNodeId("n1"));
     expect(v?.verdict).toBe("pane_missing");
     expect(v?.reason).toBe("session_missing");
     expect(v?.evidence.registeredPane).toBeNull();
@@ -402,7 +402,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
 
     await rec.reconcileAll();
 
-    const v = new SeatIdentityStore(db).getForNode(mintNodeId("n1"));
+    const v = new SeededSeatIdentityStore(db).getForNode(mintNodeId("n1"));
     expect(v?.verdict).toBe("tmux_unavailable");
     expect(v?.reason).toBe("tmux_unavailable");
     db.close();
@@ -416,7 +416,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
 
     await rec.reconcileAll();
 
-    const v = new SeatIdentityStore(db).getForNode(mintNodeId("n1"));
+    const v = new SeededSeatIdentityStore(db).getForNode(mintNodeId("n1"));
     expect(v?.verdict).toBe("tmux_unavailable");
     db.close();
   });
@@ -432,7 +432,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
     await rec.reconcileAll();
     await rec.reconcileAll();
 
-    const store = new SeatIdentityStore(db);
+    const store = new SeededSeatIdentityStore(db);
     expect(["n1", "n2", "n3"].map((n) => store.getForNode(mintNodeId(n))?.verdict)).toEqual(["tmux_unavailable", "tmux_unavailable", "tmux_unavailable"]);
     db.close();
   });
@@ -446,7 +446,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
 
     await rec.reconcileAll();
 
-    const store = new SeatIdentityStore(db);
+    const store = new SeededSeatIdentityStore(db);
     expect(store.getForNode(mintNodeId("n1"))?.verdict).toBe("verified");
     expect(store.getForNode(mintNodeId("n2"))).toBeNull();
     db.close();
@@ -466,7 +466,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
 
     await rec.reconcileAll();
 
-    expect(new SeatIdentityStore(db).getForNode(mintNodeId("n1"))?.verdict).toBe("pane_missing");
+    expect(new SeededSeatIdentityStore(db).getForNode(mintNodeId("n1"))?.verdict).toBe("pane_missing");
     db.close();
   });
 });
@@ -488,7 +488,7 @@ describe("seat_identity_verdicts schema (migration 046)", () => {
     const db = createFullTestDb();
     db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1','r')").run();
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd) VALUES ('n1','rig-1','p.n1','claude-code','/tmp')").run();
-    const store = new SeatIdentityStore(db);
+    const store = new SeededSeatIdentityStore(db);
     const base = {
       nodeId: mintNodeId("n1"),
       evidenceSource: "pane_process" as const,
@@ -524,7 +524,7 @@ describe("SeatIdentityReconciler — bounded polling", () => {
     // verdict read sees Claude during the held sweep; the next sees the shell.
     vi.mocked(tmux.getPaneCommand).mockImplementationOnce(async () => { await commandGate; return "claude"; });
     const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, listProcesses: async () => [] });
-    const store = new SeatIdentityStore(db);
+    const store = new SeededSeatIdentityStore(db);
     rec.start(100);
     try {
       await vi.advanceTimersByTimeAsync(2000);
@@ -560,7 +560,7 @@ describe("SeatIdentityReconciler — bounded polling", () => {
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const listProcesses = vi.fn(async () => rows).mockImplementationOnce(async () => { await gate; return rows; });
     const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, listProcesses });
-    const store = new SeatIdentityStore(db);
+    const store = new SeededSeatIdentityStore(db);
     rec.start(100);
     try {
       await vi.advanceTimersByTimeAsync(100);
@@ -589,7 +589,7 @@ describe("SeatIdentityReconciler — bounded polling", () => {
     vi.mocked(tmux.listSessions).mockRejectedValueOnce(new Error("unavailable"));
     vi.mocked(tmux.getPaneCommand).mockRejectedValueOnce(new Error("final pane read failed"));
     const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux });
-    const store = new SeatIdentityStore(db);
+    const store = new SeededSeatIdentityStore(db);
     try {
       await rec.reconcileAll();
       expect(store.getForNode(mintNodeId("n1"))?.verdict).toBe("tmux_unavailable");

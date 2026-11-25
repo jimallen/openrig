@@ -27,7 +27,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { ProcessCensus } from "../src/domain/process-census.js";
 import { CodexThreadIdResolver } from "../src/domain/codex-thread-id.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { sessionAdminRoutes } from "../src/routes/sessions.js";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -431,7 +431,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     const session = registry.registerSession(node.id, mintSessionName(seat));
     forceSessionStatus(registry, session.id, "running");
     registry.updateBinding(node.id, { tmuxSession: seat, tmuxPane: "%42" });
-    new SeatIdentityStore(db).upsert({ nodeId: node.id, verdict: "verified", evidenceSource: "env", reason: null,
+    new SeededSeatIdentityStore(db).upsert({ nodeId: node.id, verdict: "verified", evidenceSource: "env", reason: null,
       evidence: { registeredPane: "%42", observedPid: 10, observedCommand: "codex", matchedLayer: 1 },
       sessionName: seat, observedAt: new Date().toISOString() } as never);
     vi.spyOn(ProcessCensus.prototype, "list").mockResolvedValue([

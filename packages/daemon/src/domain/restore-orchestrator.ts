@@ -41,7 +41,6 @@ import { isShellForeground } from "./shell-classifier.js";
 import { rebindAndVerifyPaneIdentity } from "./seat-attention-reconciler.js";
 import { seatId } from "./seat/seat.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
-import { SeatIdentityStore } from "./seat-identity-store.js";
 import { validatePreRestore, startupInputFindings, type FreshSeatStartupOverride } from "./restore-preconditions.js";
 import { newestUsableSnapshotCopy, noUsableCopyMessage, noUsableCopyRemedy, seatStartupForRestore, unreadableSnapshotsNote, type SeatStartupForRestore } from "./own-startup-replay.js";
 import { resolveSnapshotRestoreTopology } from "./restore-topology.js";
@@ -2049,9 +2048,8 @@ export class RestoreOrchestrator {
           || (!current.resume_token && fillable !== null && this.sessionRegistry.updateResumeToken(sessionId, node.runtime === "codex" ? "codex_id" : "claude_id", fillable, "scrape")));
       if (!retained) {
         markManagedResumeAttention();
-        const store = new SeatIdentityStore(this.db);
-        const proof = store.getForNode(node.id);
-        if (proof) store.upsert({ ...proof, verdict: "mismatch", reason: "process_identity_mismatch" });
+        // Overwrites the stored observation's verdict and reason only; a seat with no observation gets none invented (the port's noop).
+        this.seatWriter.recordIdentityMismatch(seatId(rigId, node.logicalId), "process_identity_mismatch");
         return { nodeId: node.id, logicalId: node.logicalId, status: "attention_required",
           error: "Native resume was observed but its current session metadata conflicts or could not be retained; session preserved." };
       }

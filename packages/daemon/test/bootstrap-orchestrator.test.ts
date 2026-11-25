@@ -8,7 +8,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { BootstrapOrchestrator } from "../src/domain/bootstrap-orchestrator.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import { BootstrapRepository } from "../src/domain/bootstrap-repository.js";
 import { RuntimeVerifier } from "../src/domain/runtime-verifier.js";
 import { HC_TESTED_VERSION } from "../src/adapters/hc-version.js";
@@ -410,7 +410,7 @@ describe("BootstrapOrchestrator", () => {
         .run(`s-${reason}`, node.id, "dev-shell@x");
       db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, terminal_address) VALUES (?, ?, 'hc', 'dev-shell@x', 't1')")
         .run(`b-${reason}`, node.id);
-      new SeatIdentityStore(db).upsert({
+      new SeededSeatIdentityStore(db).upsert({
         nodeId: node.id, sessionName: "dev-shell@x", observedAt: "2026-11-10T14:23:00.000Z",
         verdict: reason === "session_missing" ? "pane_missing" : "tmux_unavailable",
         evidenceSource: reason === "session_missing" ? "tmux_session" : null, reason,
@@ -437,7 +437,7 @@ describe("BootstrapOrchestrator", () => {
       const node = repo.addNode(rig.id, mintLogicalId("dev.shell"), { cwd: path.join(project, ".workspaces", "dev-shell") });
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('s-f', ?, 'dev-shell@x', 'running', '2026-11-10 12:00:00')").run(node.id);
       db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, terminal_address) VALUES ('b-f', ?, 'hc', 'dev-shell@x', 't1')").run(node.id);
-      new SeatIdentityStore(db).upsert({
+      new SeededSeatIdentityStore(db).upsert({
         nodeId: node.id, sessionName: "dev-shell@x", observedAt: "2026-11-10T14:23:00.000Z", verdict: "pane_missing", evidenceSource: "tmux_session",
         reason: "session_missing", evidence: { registeredPane: "t1", observedPid: null, observedCommand: null, matchedLayer: null },
       });
@@ -455,7 +455,7 @@ describe("BootstrapOrchestrator", () => {
       const node = repo.addNode(rig.id, mintLogicalId("dev.shell"), { cwd: path.join(project, ".workspaces", "dev-shell") });
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('s-l', ?, 'dev-shell@x', 'running', '2026-11-10 12:00:00')").run(node.id);
       db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, terminal_address) VALUES ('b-l', ?, 'hc', 'dev-shell@x', 't1')").run(node.id);
-      new SeatIdentityStore(db).upsert({
+      new SeededSeatIdentityStore(db).upsert({
         nodeId: node.id, sessionName: "dev-shell@x", observedAt: "2026-11-10T14:23:00.000Z", verdict: "pane_missing", evidenceSource: "tmux_session",
         reason: "session_missing", evidence: { registeredPane: "t1", observedPid: null, observedCommand: null, matchedLayer: null },
       });

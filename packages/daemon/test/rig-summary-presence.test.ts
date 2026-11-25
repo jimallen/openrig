@@ -8,7 +8,7 @@ import type Database from "better-sqlite3";
 import type { RigRepository } from "../src/domain/rig-repository.js";
 import type { SessionRegistry } from "../src/domain/session-registry.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
@@ -89,7 +89,7 @@ describe("workspaces-qtwx: a rig's agent presence by its seats' session status",
     const session = sessions.registerSession(node.id, mintSessionName("dev-w0@missing-terminal"));
     forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
-    new SeatIdentityStore(db).upsert({
+    new SeededSeatIdentityStore(db).upsert({
       nodeId: node.id, sessionName: session.sessionName, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
       evidence: { registeredPane: "%1", observedPid: null, observedCommand: null, matchedLayer: null },
       observedAt: new Date(Date.now() + 1).toISOString(),

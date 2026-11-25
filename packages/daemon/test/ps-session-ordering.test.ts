@@ -5,7 +5,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { PsProjectionService } from "../src/domain/ps-projection.js";
 
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -70,7 +70,7 @@ describe("ps session ordering", () => {
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('peer', 'r', 'qa')").run();
     registry.registerClaimedSession(mintNodeId("peer"), "qa@ordering");
     vi.setSystemTime(clock + 5_000);
-    new SeatIdentityStore(db).upsert({
+    new SeededSeatIdentityStore(db).upsert({
       nodeId: mintNodeId("n"), verdict: "pane_missing", reason: "session_missing",
       evidenceSource: "tmux_session", sessionName: "dev@ordering",
       evidence: { registeredPane: "%1", observedPid: null, observedCommand: null, matchedLayer: null },
@@ -95,7 +95,7 @@ describe("ps session ordering", () => {
       registry.registerClaimedSession(mintNodeId("peer"), "qa@ordering");
     }
     vi.setSystemTime(clock + 10_000);
-    new SeatIdentityStore(db).upsert({
+    new SeededSeatIdentityStore(db).upsert({
       nodeId: mintNodeId("n"), verdict: "pane_missing", reason: "session_missing",
       evidenceSource: "tmux_session", sessionName: "dev@ordering",
       evidence: { registeredPane: "%1", observedPid: null, observedCommand: null, matchedLayer: null },

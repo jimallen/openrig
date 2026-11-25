@@ -5,7 +5,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SeatStatusService } from "../src/domain/seat-status-service.js";
 import { PodRepository } from "../src/domain/pod-repository.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
@@ -45,7 +45,7 @@ describe("SeatStatusService", () => {
     forceStartupStatus(registry, session.id, "ready");
     registry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
     const stored = db.prepare("SELECT * FROM sessions WHERE id = ?").get(session.id);
-    new SeatIdentityStore(db).upsert({
+    new SeededSeatIdentityStore(db).upsert({
       nodeId: node.id, sessionName: session.sessionName,
       verdict: "pane_missing", reason: "session_missing", evidenceSource: "tmux_session",
       evidence: { registeredPane: "%1", observedPid: null, observedCommand: null, matchedLayer: null },

@@ -16,7 +16,7 @@ import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { attentionRoutes } from "../src/routes/attention.js";
 import type { AttentionRead } from "../src/attention-surface.js";
 import type { RigEvent } from "../src/domain/types.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 
 import { seatsWaitingOnInput } from "../src/domain/seats-waiting-on-input.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -147,7 +147,7 @@ describe("GET /api/attention: seats waiting on input", () => {
   });
 
   function verdict(s: { nodeId: string; session: string }, kind: "mismatch" | "pane_missing", reason: "process_identity_mismatch" | "session_missing"): void {
-    new SeatIdentityStore(db).upsert({ nodeId: mintNodeId(s.nodeId), verdict: kind, evidenceSource: kind === "mismatch" ? "pane_process" : "tmux_session", reason,
+    new SeededSeatIdentityStore(db).upsert({ nodeId: mintNodeId(s.nodeId), verdict: kind, evidenceSource: kind === "mismatch" ? "pane_process" : "tmux_session", reason,
       evidence: { registeredPane: null, observedPid: null, observedCommand: null, matchedLayer: null }, sessionName: s.session, observedAt: new Date(Date.now() + 1000).toISOString() });
   }
 

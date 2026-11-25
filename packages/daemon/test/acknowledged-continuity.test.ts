@@ -7,7 +7,7 @@ import { SessionRegistry } from '../src/domain/session-registry.js';
 import { EventBus } from '../src/domain/event-bus.js';
 import { AgentActivityStore } from '../src/domain/agent-activity-store.js';
 import { SeatAttentionReconciler } from '../src/domain/seat-attention-reconciler.js';
-import { SeatIdentityStore } from '../src/domain/seat-identity-store.js';
+import { SeededSeatIdentityStore } from './helpers/seeded-seat-identity-store.js';
 
 import { sessionAdminRoutes } from '../src/routes/sessions.js';
 import { SeatStatusService } from '../src/domain/seat-status-service.js';
@@ -37,7 +37,7 @@ function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: str
     if (kind === 'full') bus.emit({type:'restore.started',rigId:rig.id,snapshotId:'synthetic-snapshot'});
     bus.emit({type:kind === 'full' ? 'restore.completed':'restore.subset_completed',rigId:rig.id,snapshotId:'synthetic-snapshot',result:{snapshotId:'synthetic-snapshot',preRestoreSnapshotId:null,rigResult:'partially_restored',nodes:[{nodeId:node.id,logicalId:'worker',status:'attention_required'}],warnings:[]}} as never);
   }
-  const identities = new SeatIdentityStore(db);
+  const identities = new SeededSeatIdentityStore(db);
   if (kind === 'identity') identities.upsert({nodeId:node.id,verdict:'mismatch',evidenceSource:'pane_process',reason:'process_identity_mismatch',evidence:{registeredPane:'%991',observedPid:991,observedCommand:'bash',matchedLayer:null},sessionName:name,observedAt:new Date().toISOString()});
   const sendVerify=vi.fn(async (): Promise<{ok:boolean; verified?:boolean}> => ({ok:false}));
   const clear = new SeatAttentionReconciler({ seatWriter: new SqliteSeatWriter(db, registry),db,sessionRegistry:registry,eventBus:bus,agentActivityStore:new AgentActivityStore({db,eventBus:bus}),sendVerify});

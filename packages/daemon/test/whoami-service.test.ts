@@ -20,7 +20,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import { WhoamiService } from "../src/domain/whoami-service.js";
 import { createFullTestDb } from "./helpers/test-app.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import type { SeatIdentityVerdict } from "../src/domain/types.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -268,7 +268,7 @@ describe("WhoamiService", () => {
         const { rig, self } = seedSelfWithRig();
         const dead = seedPeer("dev.killed", rig.id, [{ name: "dev-killed@my-rig", status: "running" }], "dev-killed@my-rig");
         seedPeer("dev.live", rig.id, [{ name: "dev-live@my-rig", status: "running" }], "dev-live@my-rig");
-        new SeatIdentityStore(db).upsert(verdict(dead.id, "dev-killed@my-rig", {}));
+        new SeededSeatIdentityStore(db).upsert(verdict(dead.id, "dev-killed@my-rig", {}));
 
         const result = svc.resolve({ nodeId: self.id })!;
 
@@ -282,7 +282,7 @@ describe("WhoamiService", () => {
         const dead = seedPeer("dev.killed", rig.id, [{ name: "dev-killed@my-rig", status: "running" }], "dev-killed@my-rig");
         sessionRegistry.updateBinding(dead.id, { attachmentType: "hc", terminalAddress: "t7" });
         seedPeer("dev.live", rig.id, [{ name: "dev-live@my-rig", status: "running" }], "dev-live@my-rig");
-        new SeatIdentityStore(db).upsert(verdict(dead.id, "dev-killed@my-rig", { evidence: { registeredPane: "t7", observedPid: null, observedCommand: null, matchedLayer: null } }));
+        new SeededSeatIdentityStore(db).upsert(verdict(dead.id, "dev-killed@my-rig", { evidence: { registeredPane: "t7", observedPid: null, observedCommand: null, matchedLayer: null } }));
 
         const result = svc.resolve({ nodeId: self.id })!;
 
@@ -300,7 +300,7 @@ describe("WhoamiService", () => {
         ];
         for (const [name, over] of kinds) {
           const node = seedPeer(`dev.${name}`, rig.id, [{ name: `dev-${name}@my-rig`, status: "running" }], `dev-${name}@my-rig`);
-          new SeatIdentityStore(db).upsert(verdict(node.id, `dev-${name}@my-rig`, over));
+          new SeededSeatIdentityStore(db).upsert(verdict(node.id, `dev-${name}@my-rig`, over));
         }
 
         const result = svc.resolve({ nodeId: self.id })!;
@@ -311,7 +311,7 @@ describe("WhoamiService", () => {
       it("ignores a session_missing verdict recorded for a different session name than the one advertised", () => {
         const { rig, self } = seedSelfWithRig();
         const node = seedPeer("dev.relaunched", rig.id, [{ name: "dev-relaunched-2@my-rig", status: "running" }], "dev-relaunched-2@my-rig");
-        new SeatIdentityStore(db).upsert(verdict(node.id, "dev-relaunched-1@my-rig", {}));
+        new SeededSeatIdentityStore(db).upsert(verdict(node.id, "dev-relaunched-1@my-rig", {}));
 
         const result = svc.resolve({ nodeId: self.id })!;
 
@@ -324,7 +324,7 @@ describe("WhoamiService", () => {
           { name: "dev-split@my-rig", status: "running" },
           { name: "dev-split-old@my-rig", status: "running" },
         ], "dev-split@my-rig");
-        new SeatIdentityStore(db).upsert(verdict(node.id, "dev-split-old@my-rig", {}));
+        new SeededSeatIdentityStore(db).upsert(verdict(node.id, "dev-split-old@my-rig", {}));
 
         const peer = svc.resolve({ nodeId: self.id })!.peers.find((p) => p.logicalId === "dev.split")!;
 
@@ -341,7 +341,7 @@ describe("WhoamiService", () => {
         ];
         for (const [name, over] of kinds) {
           const node = seedPeer(`dev.${name}`, rig.id, [{ name: `dev-${name}@my-rig`, status: "running" }], `dev-${name}@my-rig`);
-          new SeatIdentityStore(db).upsert(verdict(node.id, `dev-${name}@my-rig`, over));
+          new SeededSeatIdentityStore(db).upsert(verdict(node.id, `dev-${name}@my-rig`, over));
         }
 
         const result = svc.resolve({ nodeId: self.id })!;
@@ -355,7 +355,7 @@ describe("WhoamiService", () => {
           { name: "dev-relaunch@my-rig", status: "exited" },
           { name: "dev-relaunch@my-rig", status: "running" },
         ], "dev-relaunch@my-rig");
-        new SeatIdentityStore(db).upsert(verdict(node.id, "dev-relaunch@my-rig", { observedAt: "2020-01-01T00:00:00.000Z" }));
+        new SeededSeatIdentityStore(db).upsert(verdict(node.id, "dev-relaunch@my-rig", { observedAt: "2020-01-01T00:00:00.000Z" }));
 
         const result = svc.resolve({ nodeId: self.id })!;
 
@@ -367,14 +367,14 @@ describe("WhoamiService", () => {
         const { rig, self } = seedSelfWithRig();
         const node = seedPeer("dev.repaned", rig.id, [{ name: "dev-repaned@my-rig", status: "running" }], "dev-repaned@my-rig");
         db.prepare("UPDATE bindings SET tmux_pane = '%7' WHERE node_id = ?").run(node.id);
-        new SeatIdentityStore(db).upsert(verdict(node.id, "dev-repaned@my-rig", {
+        new SeededSeatIdentityStore(db).upsert(verdict(node.id, "dev-repaned@my-rig", {
           evidence: { registeredPane: "%1", observedPid: null, observedCommand: null, matchedLayer: null },
         }));
 
         expect(svc.resolve({ nodeId: self.id })!.peers.find((p) => p.logicalId === "dev.repaned")!.reachable).toBe(true);
 
         // Control: the same verdict against the matching pane does hide it.
-        new SeatIdentityStore(db).upsert(verdict(node.id, "dev-repaned@my-rig", {
+        new SeededSeatIdentityStore(db).upsert(verdict(node.id, "dev-repaned@my-rig", {
           evidence: { registeredPane: "%7", observedPid: null, observedCommand: null, matchedLayer: null },
         }));
         expect(svc.resolve({ nodeId: self.id })!.peers.find((p) => p.logicalId === "dev.repaned")!.reachable).toBe(false);
@@ -384,7 +384,7 @@ describe("WhoamiService", () => {
         const { rig, self } = seedSelfWithRig();
         const node = seedPeer("dev.handed", rig.id, [{ name: "dev-handed@my-rig", status: "running" }], "dev-handed@my-rig");
         db.prepare("UPDATE nodes SET handover_at = ? WHERE id = ?").run("2098-06-01T00:00:00.000Z", node.id);
-        new SeatIdentityStore(db).upsert(verdict(node.id, "dev-handed@my-rig", { observedAt: "2098-01-01T00:00:00.000Z" }));
+        new SeededSeatIdentityStore(db).upsert(verdict(node.id, "dev-handed@my-rig", { observedAt: "2098-01-01T00:00:00.000Z" }));
 
         expect(svc.resolve({ nodeId: self.id })!.peers.find((p) => p.logicalId === "dev.handed")!.reachable).toBe(true);
       });

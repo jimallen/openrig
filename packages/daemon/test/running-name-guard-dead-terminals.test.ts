@@ -16,7 +16,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { checkRunningNameGuard, makeRunningSessionCounter, lifecycleHeldOf, goneGenerationRefusal } from "../src/domain/running-name-guard.js";
 import { bundleInstallContext } from "../src/domain/bundle/bundle-install-context.js";
 import { PsProjectionService } from "../src/domain/ps-projection.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { shellArgv, commandIn } from "./helpers/shell-argv.js";
@@ -72,7 +72,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
       else if (kind === "before_session") verdict = { ...base, observedAt: "2026-11-10T11:00:00.000Z", verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing", evidence: evidence(pane) };
       else if (kind === "unavailable") verdict = { ...base, verdict: "tmux_unavailable", evidenceSource: null, reason: "tmux_unavailable", evidence: evidence(pane) };
       else verdict = { ...base, verdict: "verified", evidenceSource: "pane_process", reason: null, evidence: evidence(pane) };
-      new SeatIdentityStore(db).upsert(verdict);
+      new SeededSeatIdentityStore(db).upsert(verdict);
     });
     return rig.id;
   }

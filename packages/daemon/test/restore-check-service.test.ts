@@ -5,7 +5,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 
 import { relayEventNames } from "../src/domain/claude-activity-hooks.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import {
   RestoreCheckService,
   type RestoreCheckDeps,
@@ -142,7 +142,7 @@ describe("RestoreCheckService", () => {
       db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES ('node-1','rig-1','dev.impl','claude-code')").run();
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES ('session-1','node-1','dev-impl@test-rig','running',?,'2026-07-01 00:00:00')").run(stored);
       db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('binding-1','node-1','tmux','dev-impl@test-rig','%1')").run();
-      new SeatIdentityStore(db).upsert({
+      new SeededSeatIdentityStore(db).upsert({
         nodeId: mintNodeId("node-1"), verdict: "mismatch", evidenceSource: "pane_process", reason: "process_identity_ambiguous",
         evidence: { registeredPane: "%1", observedPid: 123, observedCommand: "node", matchedLayer: null },
         sessionName: "dev-impl@test-rig", observedAt: "2026-07-02T12:00:00.000Z",

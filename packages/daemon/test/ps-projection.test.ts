@@ -3,7 +3,7 @@ import type Database from "better-sqlite3";
 import { monotonicFactory } from "ulid";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { PsProjectionService, deriveRigLifecycleState, seatNeedsAttention, arbitratedNeedsInputSignal } from "../src/domain/ps-projection.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
@@ -730,7 +730,7 @@ describe("Slice-05 item-5 (D5) — ps running honesty vs identity verdict", () =
         "INSERT INTO bindings (id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('b-d5','n-d5','tmux','tmux-n-d5','%1')",
       ).run();
       // The live tmux session is gone; the reconciler recorded session_missing against THIS binding.
-      new SeatIdentityStore(db).upsert({
+      new SeededSeatIdentityStore(db).upsert({
         nodeId: mintNodeId("n-d5"),
         verdict: "pane_missing",
         evidenceSource: "tmux_session",

@@ -129,8 +129,14 @@ export class SqliteSeatWriter implements SeatWriter {
     return this.db.transaction((): SeatWriteOutcome => {
       const node = nodeOfSeat(this.db, id);
       if (node === null) return { kind: "no-seat" };
-      const written = this.db.prepare("UPDATE seat_identity_verdicts SET verdict = 'mismatch', reason = ? WHERE node_id = ?").run(reason, node);
-      return written.changes > 0 ? { kind: "done" } : { kind: "noop" };
+      try {
+        const written = this.db.prepare("UPDATE seat_identity_verdicts SET verdict = 'mismatch', reason = ? WHERE node_id = ?").run(reason, node);
+        return written.changes > 0 ? { kind: "done" } : { kind: "noop" };
+      } catch (error) {
+        // An absent table holds no observation: nothing to overwrite, as the store's read answered "none" (restore's proof, workspaces-pocg.10.5.5).
+        if (error instanceof Error && /no such table: seat_identity_verdicts/.test(error.message)) return { kind: "noop" };
+        throw error;
+      }
     })();
   }
 

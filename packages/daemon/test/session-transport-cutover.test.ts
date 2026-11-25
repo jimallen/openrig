@@ -5,7 +5,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -53,7 +53,7 @@ describe.each(["capture", "send"] as const)("%s absence observation", verb => {
           db.prepare("UPDATE bindings SET tmux_pane='%2' WHERE node_id='n'").run();
         }
         if (change !== "current occupant") {
-          new SeatIdentityStore(db).upsert({
+          new SeededSeatIdentityStore(db).upsert({
             nodeId: mintNodeId("n"), verdict: "verified", evidenceSource: "pane_process", reason: null,
             evidence: { registeredPane: change === "same-pane successor" ? "%1" : "%2", observedPid: 123, observedCommand: "claude", matchedLayer: null },
             sessionName: name, observedAt: new Date(start + 250).toISOString(),
@@ -62,7 +62,7 @@ describe.each(["capture", "send"] as const)("%s absence observation", verb => {
         now = start + 300;
         release();
         expect(await pending).toMatchObject({ ok: false, reason: "session_missing" });
-        const stored = new SeatIdentityStore(db).getForNode(mintNodeId("n"));
+        const stored = new SeededSeatIdentityStore(db).getForNode(mintNodeId("n"));
         if (change === "current occupant") {
           expect(stored).toMatchObject({ reason: "session_missing", observedAt: new Date(start + 100).toISOString(), evidence: { registeredPane: "%1" } });
           expect(inventoryOver(db).ofRig(mintRigId("r"))[0]!).toMatchObject({
@@ -76,4 +76,33 @@ describe.each(["capture", "send"] as const)("%s absence observation", verb => {
       } finally { db.close(); }
     },
   );
+});
+
+// workspaces-pocg.10.5.4 survivor Q3: a registered pane that is null is not a positive tmux absence of that pane, so nothing is recorded.
+describe("absence observation with no registered pane", () => {
+  it("records nothing through the SeatWriter, and stores no verdict", async () => {
+    const db = createFullTestDb();
+    try {
+      const name = "dev-impl@test-rig";
+      db.prepare("INSERT INTO rigs(id,name) VALUES('r','test-rig')").run();
+      db.prepare("INSERT INTO nodes(id,rig_id,logical_id,runtime) VALUES('n','r','dev.impl','claude-code')").run();
+      db.prepare("INSERT INTO sessions(id,node_id,session_name,status,startup_status,created_at) VALUES(?,'n',?,'running','ready','2026-07-02 12:00:00')").run(ulid(Date.parse("2026-07-02T12:00:00.000Z")), name);
+      db.prepare("INSERT INTO bindings(id,node_id,attachment_type,tmux_session,tmux_pane) VALUES('b','n','tmux',?,NULL)").run(name);
+      const recorded: unknown[] = [];
+      class RecordingWriter extends SqliteSeatWriter {
+        override recordIdentityVerdict(...args: Parameters<SqliteSeatWriter["recordIdentityVerdict"]>): ReturnType<SqliteSeatWriter["recordIdentityVerdict"]> {
+          recorded.push(args);
+          return super.recordIdentityVerdict(...args);
+        }
+      }
+      const registry = new SessionRegistry(db);
+      const transport = new SessionTransport({ seatWriter: new RecordingWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+        db, rigRepo: new RigRepository(db), sessionRegistry: registry,
+        tmuxAdapter: new TmuxAdapter(() => Promise.reject(new Error("can't find session: " + name))),
+      });
+      expect(await transport.send(name, "hello")).toMatchObject({ ok: false, reason: "session_missing" });
+      expect(recorded).toHaveLength(0);
+      expect(db.prepare("SELECT COUNT(*) AS n FROM seat_identity_verdicts").get()).toEqual({ n: 0 });
+    } finally { db.close(); }
+  });
 });

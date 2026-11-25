@@ -5,9 +5,7 @@ import type Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { logicalId } from "../src/domain/logical-id.js";
-import { nodeId } from "../src/domain/node-id.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { seatId, type SeatIdentity } from "../src/domain/seat/seat.js";
@@ -34,34 +32,39 @@ describe("SqliteSeatWriter: persistence behaviour", () => {
   });
   afterEach(() => db.close());
 
-  it("parity: recordIdentityVerdict leaves the same row the store's upsert left, on insert and on conflict", () => {
-    const viaStore = createFullTestDb();
-    try {
-      viaStore.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(RIG, "r1");
-      viaStore.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('N-DEV', ?, 'dev.impl')").run(RIG);
-      const store = new SeatIdentityStore(viaStore);
-      const second: SeatIdentity = { ...OBSERVED, verdict: "verified", evidenceSource: null, reason: null, observedAt: "2026-11-24T11:00:00.000Z" };
-      for (const v of [OBSERVED, second]) {
-        const { observedAt, ...rest } = v;
-        store.upsert({ nodeId: nodeId("N-DEV"), ...rest, observedAt });
-        expect(writer.recordIdentityVerdict(DEV, v)).toEqual({ kind: "done" });
-        expect(db.prepare(VERDICT_ROWS).all()).toEqual(viaStore.prepare(VERDICT_ROWS).all());
-      }
-      expect(db.prepare("SELECT COUNT(*) AS n FROM seat_identity_verdicts").get()).toEqual({ n: 1 });
-    } finally { viaStore.close(); }
+  const rowOf = (v: SeatIdentity) => ({
+    node_id: "N-DEV", verdict: v.verdict, evidence_source: v.evidenceSource, reason: v.reason, registered_pane: v.evidence.registeredPane,
+    observed_pid: v.evidence.observedPid, observed_command: v.evidence.observedCommand, matched_layer: v.evidence.matchedLayer,
+    session_name: v.sessionName, observed_at: v.observedAt,
   });
 
-  it("named change: a verdict for a seat whose node row is gone is no-seat and writes nothing (the store inserted an orphan row)", () => {
+  it("recordIdentityVerdict leaves one row per node, column for column the verdict, on insert and on conflict (the shape the removed store's upsert left)", () => {
+    const second: SeatIdentity = { ...OBSERVED, verdict: "verified", evidenceSource: null, reason: null, observedAt: "2026-11-24T11:00:00.000Z" };
+    for (const v of [OBSERVED, second]) {
+      expect(writer.recordIdentityVerdict(DEV, v)).toEqual({ kind: "done" });
+      expect(db.prepare(VERDICT_ROWS).all()).toEqual([rowOf(v)]);
+    }
+  });
+
+  // workspaces-pocg.10.5.5 (O2): restore's mismatch proof ran through the store, whose read answered "none" on an absent table.
+  it("recordIdentityMismatch on a fixture with no verdict table is a no-op, not a throw (the store's read answered none)", () => {
+    db.exec("DROP TABLE seat_identity_verdicts");
+    expect(writer.recordIdentityMismatch(DEV, "process_identity_mismatch")).toEqual({ kind: "noop" });
+  });
+
+  it("recordIdentityMismatch still throws on a failure that is not the absent table", () => {
+    db.exec("DROP TABLE seat_identity_verdicts; CREATE TABLE seat_identity_verdicts (node_id TEXT PRIMARY KEY)");
+    expect(() => writer.recordIdentityMismatch(DEV, "process_identity_mismatch")).toThrow(/no such column/);
+  });
+
+  it("a verdict for a seat whose node row is gone is no-seat and writes nothing (the removed store inserted an orphan row)", () => {
     expect(writer.recordIdentityVerdict(seatId(RIG, logicalId("dev.gone")), OBSERVED)).toEqual({ kind: "no-seat" });
     expect(db.prepare("SELECT COUNT(*) AS n FROM seat_identity_verdicts").get()).toEqual({ n: 0 });
-    new SeatIdentityStore(db).upsert({ nodeId: nodeId("N-GONE"), ...OBSERVED });
-    expect(db.prepare("SELECT COUNT(*) AS n FROM seat_identity_verdicts").get()).toEqual({ n: 1 });
   });
 
-  it("parity: an absent verdict table makes the write throw, as the store's upsert did", () => {
+  it("an absent verdict table makes the write throw (the removed store's upsert did too)", () => {
     db.exec("DROP TABLE seat_identity_verdicts");
     expect(() => writer.recordIdentityVerdict(DEV, OBSERVED)).toThrow(/no such table/);
-    expect(() => new SeatIdentityStore(db).upsert({ nodeId: nodeId("N-DEV"), ...OBSERVED })).toThrow(/no such table/);
   });
 
   it("parity: keepIdentityVerdictsOnly is global and removes the orphan row of a deleted node, as pruneExcept did", () => {

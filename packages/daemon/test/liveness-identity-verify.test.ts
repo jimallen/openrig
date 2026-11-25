@@ -11,7 +11,7 @@ import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { deriveNodeLifecycleState, attachAgentActivity, attachTerminalActivityAndWork } from "../src/domain/node-inventory.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import { projectRigToGraph, type InventoryOverlay } from "../src/domain/graph-projection.js";
 import type { SeatIdentityVerdict, SeatIdentityVerdictKind } from "../src/domain/types.js";
 import { identityVerdictDownranksRunning } from "../src/domain/node-inventory.js";
@@ -74,7 +74,7 @@ describe("getNodeInventory identity gating", () => {
     try {
       seedRunningSeat(db);
       db.prepare("UPDATE nodes SET runtime = ? WHERE id = 'n1'").run(runtime);
-      const identities = new SeatIdentityStore(db);
+      const identities = new SeededSeatIdentityStore(db);
       for (const kind of ["mismatch", "pane_missing"] as const) {
         identities.upsert(verdict(kind));
         expect(inventoryOver(db).ofRig(mintRigId("rig-1"))[0]!.startupStatus).toBe("attention_required");
@@ -109,7 +109,7 @@ describe("getNodeInventory identity gating", () => {
   it("verified verdict → running/active, verdict surfaced", () => {
     const db = createFullTestDb();
     seedRunningSeat(db);
-    new SeatIdentityStore(db).upsert(verdict("verified"));
+    new SeededSeatIdentityStore(db).upsert(verdict("verified"));
     const [n] = inventoryOver(db).ofRig(mintRigId("rig-1"));
     expect(n!.lifecycleState).toBe("running");
     expect(n!.occupantLifecycle).toBe("active");
@@ -121,7 +121,7 @@ describe("getNodeInventory identity gating", () => {
   it("MISMATCH verdict → NOT running/active; evidence surfaced", () => {
     const db = createFullTestDb();
     seedRunningSeat(db);
-    new SeatIdentityStore(db).upsert(verdict("mismatch", "process_identity_mismatch"));
+    new SeededSeatIdentityStore(db).upsert(verdict("mismatch", "process_identity_mismatch"));
     const [n] = inventoryOver(db).ofRig(mintRigId("rig-1"));
     expect(n!.lifecycleState).toBe("attention_required");
     expect(n!.occupantLifecycle).toBe("unknown");
@@ -136,7 +136,7 @@ describe("getNodeInventory identity gating", () => {
     seedRunningSeat(db);
     db.prepare("UPDATE nodes SET occupant_lifecycle = 'active' WHERE id = 'n1'").run();
     const stored = db.prepare("SELECT * FROM sessions WHERE id = 'sess1'").get();
-    new SeatIdentityStore(db).upsert(verdict("pane_missing", "session_missing"));
+    new SeededSeatIdentityStore(db).upsert(verdict("pane_missing", "session_missing"));
     const [n] = inventoryOver(db).ofRig(mintRigId("rig-1"));
     expect(n!.lifecycleState).toBe("detached");
     expect(n!.sessionStatus).toBe("detached");
@@ -161,7 +161,7 @@ describe("getNodeInventory identity gating", () => {
     const db = createFullTestDb();
     seedRunningSeat(db);
     db.prepare("UPDATE bindings SET tmux_pane = NULL WHERE node_id = 'n1'").run();
-    new SeatIdentityStore(db).upsert({
+    new SeededSeatIdentityStore(db).upsert({
       ...verdict("binding_absent", "binding_pane_missing"),
       evidence: { registeredPane: null, observedPid: null, observedCommand: null, matchedLayer: null },
     });
@@ -178,7 +178,7 @@ describe("getNodeInventory identity gating", () => {
     seedRunningSeat(db);
     db.prepare("UPDATE bindings SET tmux_pane = NULL WHERE node_id = 'n1'").run();
     expect(identityVerdictDownranksRunning("pane_missing")).toBe(true);
-    new SeatIdentityStore(db).upsert({
+    new SeededSeatIdentityStore(db).upsert({
       ...verdict("pane_missing", "session_missing"),
       evidence: { registeredPane: null, observedPid: null, observedCommand: null, matchedLayer: null },
     });
@@ -198,7 +198,7 @@ describe("getNodeInventory identity gating", () => {
     db.prepare(
       "INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body) VALUES (?, ?, ?, ?, ?, ?, ?)",
     ).run("q1", "2026-07-02T12:00:00Z", "2026-07-02T12:00:00Z", "op@rig", "dev-impl@rig", "pending", "work");
-    new SeatIdentityStore(db).upsert(verdict("mismatch", "process_identity_mismatch"));
+    new SeededSeatIdentityStore(db).upsert(verdict("mismatch", "process_identity_mismatch"));
     const [n] = inventoryOver(db).ofRig(mintRigId("rig-1"));
     expect(n!.lifecycleState).toBe("attention_required");
     db.close();
@@ -212,7 +212,7 @@ describe("getNodeInventory identity gating", () => {
     const db = createFullTestDb();
     try {
       seedRunningSeat(db);
-      new SeatIdentityStore(db).upsert(verdict(kind, reason));
+      new SeededSeatIdentityStore(db).upsert(verdict(kind, reason));
       const [entry] = inventoryOver(db).ofRig(mintRigId("rig-1"));
       expect(entry!.sessionStatus).toBe("running");
       expect(entry!.storedSessionStatus).toBe("running");
@@ -224,7 +224,7 @@ describe("getNodeInventory identity gating", () => {
     const db = createFullTestDb();
     try {
       seedRunningSeat(db);
-      new SeatIdentityStore(db).upsert(verdict("pane_missing", "session_missing"));
+      new SeededSeatIdentityStore(db).upsert(verdict("pane_missing", "session_missing"));
       db.prepare("INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body) VALUES ('q1', '2026-07-02', '2026-07-02', 'op@rig', 'dev-impl@rig', 'pending', 'work')").run();
       const seatActivity = {
         getSeatActivity: () => ({ isActiveWithinWindow: true, lastActivityAt: "2026-07-02T12:00:00.000Z", silenceWindowSeconds: 60 }),
@@ -253,7 +253,7 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
     const db = createFullTestDb();
     try {
       seedRunningSeat(db);
-      new SeatIdentityStore(db).upsert(verdict("pane_missing", "session_missing"));
+      new SeededSeatIdentityStore(db).upsert(verdict("pane_missing", "session_missing"));
       if (changed === "session") db.prepare("UPDATE sessions SET session_name = 'new-seat@rig' WHERE id = 'sess1'").run();
       if (changed === "pane") db.prepare("UPDATE bindings SET tmux_pane = '%2' WHERE node_id = 'n1'").run();
       if (changed === "registration") db.prepare("UPDATE sessions SET created_at = '2026-07-02 12:00:01' WHERE id = 'sess1'").run();
@@ -269,7 +269,7 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
     const db = createFullTestDb();
     try {
       seedRunningSeat(db);
-      const store = new SeatIdentityStore(db);
+      const store = new SeededSeatIdentityStore(db);
       const old = { ...verdict("mismatch", "process_identity_ambiguous"), observedAt: "2026-07-02T12:00:00.100Z" };
       if (timing === "retained") store.upsert(old);
       // The cutover keeps the canonical name and pane, supersedes the session,
@@ -306,7 +306,7 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
     try {
       seedRunningSeat(db);
       db.prepare("UPDATE sessions SET created_at = '2026-07-02 12:00:01' WHERE id = 'sess1'").run();
-      new SeatIdentityStore(db).upsert(verdict("pane_missing", "session_missing"));
+      new SeededSeatIdentityStore(db).upsert(verdict("pane_missing", "session_missing"));
       expect(inventoryOver(db).ofRig(mintRigId("rig-1"))[0]!.identityVerdict).toBeNull();
       expect(inventoryOver(db).ofRig(mintRigId("rig-1"))[0]!.startupStatus).toBe("ready");
     } finally { db.close(); }
@@ -317,7 +317,7 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
     try {
       seedRunningSeat(db);
       db.prepare("UPDATE nodes SET handover_at = ? WHERE id = 'n1'").run(verdict("mismatch").observedAt);
-      const store = new SeatIdentityStore(db);
+      const store = new SeededSeatIdentityStore(db);
       store.upsert(verdict("mismatch"));
       expect(inventoryOver(db).ofRig(mintRigId("rig-1"))[0]!.identityVerdict).toBeNull();
       store.upsert({ ...verdict("pane_missing", "session_missing"), observedAt: "2026-07-02T12:00:00.001Z" });
@@ -331,7 +331,7 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
       seedRunningSeat(db);
       const createdAt = Date.parse("2026-07-02T12:00:00.200Z");
       db.prepare("UPDATE sessions SET id = ?, created_at = '2026-07-02 12:00:00' WHERE id = 'sess1'").run(ulid(createdAt));
-      const store = new SeatIdentityStore(db);
+      const store = new SeededSeatIdentityStore(db);
       for (const offset of [-1, 0]) {
         store.upsert({ ...verdict("mismatch"), observedAt: new Date(createdAt + offset).toISOString() });
         expect(inventoryOver(db).ofRig(mintRigId("rig-1"))[0]!.identityVerdict).toBeNull();
@@ -363,7 +363,7 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
   it("stale VERIFIED verdict (old session+pane) is NOT applied to the new binding — treated as ABSENT", () => {
     const db = createFullTestDb();
     seedRunningSeat(db); // current session dev-impl@rig, pane %1
-    new SeatIdentityStore(db).upsert(staleVerdict("verified"));
+    new SeededSeatIdentityStore(db).upsert(staleVerdict("verified"));
     const [n] = inventoryOver(db).ofRig(mintRigId("rig-1"));
     // Fail-open + the stale `verified` is NOT surfaced (it would be a false
     // "verified" badge on a pane it was never computed against).
@@ -375,7 +375,7 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
   it("stale MISMATCH verdict (old session+pane) must NOT down-rank the new pane (no false-red)", () => {
     const db = createFullTestDb();
     seedRunningSeat(db);
-    new SeatIdentityStore(db).upsert(staleVerdict("mismatch", "process_identity_mismatch"));
+    new SeededSeatIdentityStore(db).upsert(staleVerdict("mismatch", "process_identity_mismatch"));
     const [n] = inventoryOver(db).ofRig(mintRigId("rig-1"));
     expect(n!.identityVerdict).toBeNull();
     expect(n!.lifecycleState).toBe("running"); // stale verdict does not apply
@@ -387,7 +387,7 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
   it("verdict matching session but STALE pane (pane-only rebind) is NOT applied — the AND gate is real", () => {
     const db = createFullTestDb();
     seedRunningSeat(db); // current pane %1
-    new SeatIdentityStore(db).upsert({
+    new SeededSeatIdentityStore(db).upsert({
       ...verdict("mismatch", "process_identity_mismatch"), // sessionName matches (dev-impl@rig)
       evidence: { registeredPane: "%OLD", observedPid: 9, observedCommand: "zsh", matchedLayer: 1 }, // ...but pane does not
     });
@@ -401,7 +401,7 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
   it("CRITICAL — a MATCHING mismatch verdict still down-ranks (gate does not over-suppress)", () => {
     const db = createFullTestDb();
     seedRunningSeat(db);
-    new SeatIdentityStore(db).upsert(verdict("mismatch", "process_identity_mismatch")); // session dev-impl@rig + pane %1 both match
+    new SeededSeatIdentityStore(db).upsert(verdict("mismatch", "process_identity_mismatch")); // session dev-impl@rig + pane %1 both match
     const [n] = inventoryOver(db).ofRig(mintRigId("rig-1"));
     expect(n!.identityVerdict?.verdict).toBe("mismatch");
     expect(n!.lifecycleState).toBe("attention_required");
@@ -411,7 +411,7 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
   it("CRITICAL — a MATCHING pane_missing verdict still down-ranks", () => {
     const db = createFullTestDb();
     seedRunningSeat(db);
-    new SeatIdentityStore(db).upsert(verdict("pane_missing", "session_missing"));
+    new SeededSeatIdentityStore(db).upsert(verdict("pane_missing", "session_missing"));
     const [n] = inventoryOver(db).ofRig(mintRigId("rig-1"));
     expect(n!.identityVerdict?.reason).toBe("session_missing");
     expect(n!.lifecycleState).toBe("detached");
@@ -441,7 +441,7 @@ describe("graph projection consumes the identity verdict (no false-green)", () =
     const db = createFullTestDb();
     try {
       seedRunningSeat(db);
-      if (v) new SeatIdentityStore(db).upsert(v);
+      if (v) new SeededSeatIdentityStore(db).upsert(v);
       const inventory = inventoryOver(db).ofRig(mintRigId("rig-1"));
       return { entry: inventory[0]!, graph: graphOf(inventory) };
     } finally { db.close(); }

@@ -8,7 +8,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { SeatAttentionReconciler } from "../src/domain/seat-attention-reconciler.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -177,7 +177,7 @@ describe("SeatAttentionReconciler", () => {
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "ready");
     sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%old" });
-    new SeatIdentityStore(db).upsert({
+    new SeededSeatIdentityStore(db).upsert({
       nodeId: node.id,
       verdict: "pane_missing",
       evidenceSource: "pane_process",
@@ -205,7 +205,7 @@ describe("SeatAttentionReconciler", () => {
     expect(result.ok).toBe(true);
     expect(result.clearedClasses).toEqual(["pane_identity"]);
     expect(sessionRegistry.getBindingForNode(node.id)?.tmuxPane).toBe("%new");
-    expect(new SeatIdentityStore(db).getForNode(node.id)?.verdict).toBe("verified");
+    expect(new SeededSeatIdentityStore(db).getForNode(node.id)?.verdict).toBe("verified");
     expect(inventoryOver(db).ofRig(rig.id)[0]!.lifecycleState).toBe("running");
   });
 
@@ -215,7 +215,7 @@ describe("SeatAttentionReconciler", () => {
     const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@r-pane-ambiguous"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%old" });
-    new SeatIdentityStore(db).upsert({
+    new SeededSeatIdentityStore(db).upsert({
       nodeId: node.id,
       verdict: "pane_missing",
       evidenceSource: "pane_process",

@@ -1623,7 +1623,7 @@ describe("RestoreOrchestrator", () => {
     const nodes = "result" in result ? result.result?.nodes : ("launched" in result ? result.launched : undefined);
     if (mode === "conflicting-hook") {
       expect(nodes?.[0]?.status).toBe("attention_required");
-      expect(db.prepare("SELECT verdict FROM seat_identity_verdicts WHERE node_id = ?").get(nodes![0]!.nodeId)).toEqual({ verdict: "mismatch" });
+      expect(db.prepare("SELECT verdict, reason FROM seat_identity_verdicts WHERE node_id = ?").get(nodes![0]!.nodeId)).toEqual({ verdict: "mismatch", reason: "process_identity_mismatch" });
       expect(db.prepare("SELECT resume_token, resume_provenance FROM sessions ORDER BY id DESC LIMIT 1").get()).toEqual({ resume_token: "other-thread", resume_provenance: "hook" });
       return;
     }

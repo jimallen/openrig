@@ -7,7 +7,7 @@ import { pack } from "../src/domain/bundle/bundle-archive.js";
 import { computeIntegrity } from "../src/domain/bundle/bundle-integrity.js";
 import { stringify } from "yaml";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import { materializePodBundle } from "../src/domain/bundle/bundle-source-resolver.js";
 import { shellArgv, commandIn } from "./helpers/shell-argv.js";
 import type { BootstrapResult, BootstrapStageResult } from "../src/domain/bootstrap-orchestrator.js";
@@ -288,7 +288,7 @@ describe("bundle reinstall through both public routes", () => {
   function seedCrashed(name: string) {
     const rig = seed(name, true);
     const node = db.prepare("SELECT id FROM nodes WHERE rig_id = ?").get(rig.id) as { id: string };
-    new SeatIdentityStore(db).upsert({
+    new SeededSeatIdentityStore(db).upsert({
       nodeId: mintNodeId(node.id), sessionName: `crew-old@${name}`, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
       evidence: { registeredPane: null, observedPid: null, observedCommand: null, matchedLayer: null },
       observedAt: new Date(Date.now() + 5000).toISOString(),
@@ -427,7 +427,7 @@ describe("bundle reinstall through both public routes", () => {
     const rigId = first.body.rigId as string;
     db.prepare("UPDATE sessions SET status = 'running' WHERE node_id IN (SELECT id FROM nodes WHERE rig_id = ?)").run(rigId);
     for (const node of db.prepare("SELECT id FROM nodes WHERE rig_id = ?").all(rigId) as { id: string }[]) {
-      new SeatIdentityStore(db).upsert({
+      new SeededSeatIdentityStore(db).upsert({
         nodeId: mintNodeId(node.id), sessionName: `crew-a@workshop`, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
         evidence: { registeredPane: null, observedPid: null, observedCommand: null, matchedLayer: null },
         observedAt: new Date(Date.now() + 5000).toISOString(),

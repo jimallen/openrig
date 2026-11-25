@@ -9,7 +9,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { SeatAttentionReconciler, rebindAndVerifyPaneIdentity } from "../src/domain/seat-attention-reconciler.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import { verifyClaudePaneProcess, type NativeProcessRow } from "../src/domain/native-process-lineage.js";
 import { sessionAdminRoutes } from "../src/routes/sessions.js";
 import { resolveIdentityVerifiedClaudeRecord } from "../src/domain/model-divergence/current-generation-record.js";
@@ -33,7 +33,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 function fixture(token: string | null = null) {
   const db = createFullTestDb(); databases.push(db);
   const repo = new RigRepository(db), registry = new SessionRegistry(db), bus = new EventBus(db, new SqliteRigEventLog(db));
-  const activity = new AgentActivityStore({ db, eventBus: bus }), store = new SeatIdentityStore(db);
+  const activity = new AgentActivityStore({ db, eventBus: bus }), store = new SeededSeatIdentityStore(db);
   const rig = repo.createRig("review197"), name = "worker@review197", pane = "%197";
   const node = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
   const session = registry.registerSession(node.id, mintSessionName(name));
