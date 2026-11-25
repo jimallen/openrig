@@ -33,8 +33,8 @@ const declare = (w: World, set: string, ...args: unknown[]): void => {
 };
 const extras = (w: World, id: string): unknown => w.db.prepare("SELECT claude_config_dir, code_mode, fresh_start, status, origin, startup_status, restore_policy FROM sessions WHERE id = ?").get(id);
 const tenures = (w: World, seat: NodeId): unknown[] => (w.db.prepare("SELECT generation_ordinal, generation_uuid, kind, native_session_id_at_boot, conversation_uuid FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal").all(seat) as Array<Record<string, unknown>>)
-  .map((t) => ({ ...t, generation_uuid: String(t.generation_uuid).replace(/^[0-9a-f-]{36}$/, "<uuid>"), conversation_uuid: t.conversation_uuid === null ? null : String(t.conversation_uuid).replace(/^[0-9a-f-]{36}$/, "<uuid>") }));
-const without = <T extends object>(s: T): Omit<T, "id" | "nodeId" | "createdAt" | "lastSeenAt"> => { const { id: _i, nodeId: _n, createdAt: _c, lastSeenAt: _l, ...rest } = s as T & { id: unknown; nodeId: unknown; createdAt: unknown; lastSeenAt: unknown }; return rest; };
+  .map((t) => ({ ...t, generation_uuid: String(t.generation_uuid).replace(/^[0-9a-f-]{36}$/, "<uuid>"), conversation_uuid: typeof t.conversation_uuid === "string" ? t.conversation_uuid.replace(/^[0-9a-f-]{36}$/, "<uuid>") : null }));
+const without = <T extends object>(s: T): Record<string, unknown> => Object.fromEntries(Object.entries(s).filter(([k]) => !["id", "nodeId", "createdAt", "lastSeenAt"].includes(k)));
 
 /** Register through the port on seat a and through the registry on seat b; the Session, the stored extras and the tenures must be the same, and equal to `expected`. */
 function same(w: World, viaPort: () => ReturnType<SessionRegistry["registerSession"]>, viaRegistry: () => ReturnType<SessionRegistry["registerSession"]>, expected: object, expectedExtras: object, expectedTenures: unknown[]): void {

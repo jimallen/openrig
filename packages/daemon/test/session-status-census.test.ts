@@ -9,6 +9,8 @@ import { describe, expect, it } from "vitest";
 const packagesDir = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const OWNER = "daemon/src/domain/session-status.ts";
 const REGISTRY = "daemon/src/domain/session-registry.ts";
+/** TRANSITIONAL (U12c-6a): the port's adapter carries the same status writes beside the registry until U12c-6b deletes the registry's copy; the census then has one writer again. */
+const ADAPTER = "daemon/src/adapters/sqlite-session-records.ts";
 
 function sourceFiles(): string[] {
   const out: string[] = [];
@@ -77,13 +79,14 @@ describe("the SessionStatus rule has one owner", () => {
     expect(hits, `files scanned: ${files.length}`).toEqual([]);
   });
 
-  it("only SessionRegistry writes sessions.status, and only in transition and restoreStatus", () => {
-    const writers = files.filter((f) => /UPDATE\s+sessions\s+SET\s+status\b/i.test(f.text)).map((f) => f.rel);
-    expect(writers, `files scanned: ${files.length}`).toEqual([REGISTRY]);
-    const registry = files.find((f) => f.rel === REGISTRY)!.text;
-    // two forward-or-backward writes (transition's allowed branch, restoreStatus) and supersedeLiveSessions' set-based supersede
-    const writes = registry.match(/UPDATE\s+sessions\s+SET\s+status\b/gi) ?? [];
-    expect(writes.length, "the registry's writes of status: transition, restoreStatus, supersedeLiveSessions").toBe(3);
+  it("only SessionRegistry and, until U12c-6b, its port's adapter write sessions.status, each only in transition, restoreStatus and supersedeLiveSessions", () => {
+    const writers = files.filter((f) => /UPDATE\s+sessions\s+SET\s+status\b/i.test(f.text)).map((f) => f.rel).sort();
+    expect(writers, `files scanned: ${files.length}`).toEqual([ADAPTER, REGISTRY]);
+    // two forward-or-backward writes (transition's allowed branch, restoreStatus) and supersedeLiveSessions' set-based supersede, in each copy
+    for (const rel of [REGISTRY, ADAPTER]) {
+      const writes = files.find((f) => f.rel === rel)!.text.match(/UPDATE\s+sessions\s+SET\s+status\b/gi) ?? [];
+      expect(writes.length, `${rel}'s writes of status: transition, restoreStatus, supersedeLiveSessions`).toBe(3);
+    }
   });
 
   it("no source file imports the test-only fixture setter", () => {

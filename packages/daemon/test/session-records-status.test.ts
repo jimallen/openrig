@@ -87,7 +87,7 @@ describe("transition", () => {
     both({ status: "detached" }, (t, id) => t.transition(id, "exited", { stopIntent: true }), { ok: true }, row_("exited", 1));
   });
   it("a row that has ended for good never goes back to a live word: refused, nothing written, a warning names the move", () => {
-    both({ status: "superseded" }, (t, id) => t.transition(id, "running"), { ok: false, reason: expect.stringContaining("superseded") }, row_("superseded", 0, "pending", null, "untouched"));
+    both({ status: "superseded" }, (t, id) => t.transition(id, "running"), { ok: false, reason: expect.stringContaining("superseded") as unknown }, row_("superseded", 0, "pending", null, "untouched"));
   });
   it("a missing row is refused with the row id in the reason", () => {
     const w = world();

@@ -8,6 +8,8 @@ import { describe, expect, it } from "vitest";
 const packagesDir = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const OWNER = "daemon/src/domain/startup-status.ts";
 const REGISTRY = "daemon/src/domain/session-registry.ts";
+/** TRANSITIONAL (U12c-6a): the port's adapter carries the same startup writes beside the registry until U12c-6b deletes the registry's copy. */
+const ADAPTER = "daemon/src/adapters/sqlite-session-records.ts";
 
 function sourceFiles(): string[] {
   const out: string[] = [];
@@ -51,9 +53,9 @@ describe("the StartupStatus rule has one owner and one enforcer", () => {
     expect(UPDATE_WRITE.test("UPDATE sessions SET status = 'x' WHERE id = 'a' AND startup_status = 'ready'")).toBe(false); // a read in the WHERE is not a write
   });
 
-  it("only SessionRegistry writes sessions.startup_status", () => {
-    const writers = live.filter((f) => UPDATE_WRITE.test(f.text) || INSERT_WRITE.test(f.text)).map((f) => f.rel);
-    expect(writers, `files scanned: ${live.length} of ${files.length} (migrations excluded)`).toEqual([REGISTRY]);
+  it("only SessionRegistry and, until U12c-6b, its port's adapter write sessions.startup_status", () => {
+    const writers = live.filter((f) => UPDATE_WRITE.test(f.text) || INSERT_WRITE.test(f.text)).map((f) => f.rel).sort();
+    expect(writers, `files scanned: ${live.length} of ${files.length} (migrations excluded)`).toEqual([ADAPTER, REGISTRY]);
     expect(files.some((f) => f.rel === "daemon/src/db/migrations/014_agentspec_reboot.ts" && UPDATE_WRITE.test(f.text)), "the excluded migration really does write it (positive control for the exclusion)").toBe(true);
   });
 
