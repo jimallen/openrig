@@ -14,18 +14,18 @@ const seat = (extra: Parameters<typeof terminal>[0] = {}) => terminal({ ...extra
 
 describe("TmuxAdapter.readPanePid", () => {
   it("reads the pid", async () => {
-    await expect(tmuxWith(async () => "4242\n").readPanePid("a@r")).resolves.toEqual({ state: "pid", pid: 4242 });
+    await expect(tmuxWith(() => Promise.resolve("4242\n")).readPanePid("a@r")).resolves.toEqual({ state: "pid", pid: 4242 });
   });
   it("reads gone only when tmux says the pane or the session is not there", async () => {
     for (const message of ["can't find pane: %9", "can't find session: a@r", "no current target"]) {
-      await expect(tmuxWith(async () => { throw new Error(message); }).readPanePid("a@r"), message).resolves.toEqual({ state: "gone" });
+      await expect(tmuxWith(() => Promise.reject(new Error(message))).readPanePid("a@r"), message).resolves.toEqual({ state: "gone" });
     }
   });
   it("reads unknown for every other failure and for an answer that is not a pid", async () => {
     for (const message of ["spawn tmux ENOENT", "timed out", "server exited unexpectedly", "no server running on /tmp/tmux-1000/default"]) {
-      await expect(tmuxWith(async () => { throw new Error(message); }).readPanePid("a@r"), message).resolves.toEqual({ state: "unknown" });
+      await expect(tmuxWith(() => Promise.reject(new Error(message))).readPanePid("a@r"), message).resolves.toEqual({ state: "unknown" });
     }
-    for (const out of ["", "not a pid", "0", "-3"]) await expect(tmuxWith(async () => out).readPanePid("a@r"), out).resolves.toEqual({ state: "unknown" });
+    for (const out of ["", "not a pid", "0", "-3"]) await expect(tmuxWith(() => Promise.resolve(out)).readPanePid("a@r"), out).resolves.toEqual({ state: "unknown" });
   });
 });
 

@@ -203,7 +203,7 @@ describe("BackgroundHeldSeatNotifier", () => {
 
   it("a pane read that FAILS is unknown, not gone: two passes over a failing terminal server with a background row in the same folder file nothing (verify-sec F1)", async () => {
     const q = queue(); const l = listing({ status: "ok", sessions: [bg("7bb58631", COS_DIR)] });
-    const failing = new TmuxAdapter(async () => { throw new Error("tmux: server exited unexpectedly"); });
+    const failing = new TmuxAdapter(() => Promise.reject(new Error("tmux: server exited unexpectedly")));
     const seats = async (): Promise<WatchedSeat[]> => [seatAt("exec.cos", "exec-cos@eztrack", COS_DIR, await classifyClaudePane({ target: "exec-cos@eztrack", tmux: failing, listProcesses: () => [] }))];
     const n = new BackgroundHeldSeatNotifier({ db, queue: q, seats, listing: l.port, canonicalPath: (p) => p, log: () => {} });
     await n.tick(); await n.tick(); await n.tick();
@@ -213,7 +213,7 @@ describe("BackgroundHeldSeatNotifier", () => {
 
   it("control: the same two passes over a terminal server that says the pane is not there DO file the notice", async () => {
     const q = queue(); const l = listing({ status: "ok", sessions: [bg("7bb58631", COS_DIR)] });
-    const absent = new TmuxAdapter(async () => { throw new Error("can't find pane: exec-cos@eztrack"); });
+    const absent = new TmuxAdapter(() => Promise.reject(new Error("can't find pane: exec-cos@eztrack")));
     const seats = async (): Promise<WatchedSeat[]> => [seatAt("exec.cos", "exec-cos@eztrack", COS_DIR, await classifyClaudePane({ target: "exec-cos@eztrack", tmux: absent, listProcesses: () => [] }))];
     const n = new BackgroundHeldSeatNotifier({ db, queue: q, seats, listing: l.port, canonicalPath: (p) => p, log: () => {} });
     await n.tick(); await n.tick();
