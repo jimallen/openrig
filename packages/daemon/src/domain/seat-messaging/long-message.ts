@@ -10,14 +10,14 @@ import { messageId, type MessageId } from "./ports.js";
  */
 export const LONG_PART_BYTES = 9000;
 
-/** The body in order, in parts of at most `LONG_PART_BYTES` UTF-8 bytes, never cut inside a character. Joined, the parts are the body. */
-export function splitLongMessage(body: string): string[] {
+/** The body in order, in parts of at most `maxBytes` UTF-8 bytes (default `LONG_PART_BYTES`), never cut inside a character. Joined, the parts are the body. */
+export function splitLongMessage(body: string, maxBytes: number = LONG_PART_BYTES): string[] {
   const parts: string[] = [];
   let part = "";
   let bytes = 0;
   for (const char of body) {
     const size = Buffer.byteLength(char);
-    if (bytes + size > LONG_PART_BYTES) { parts.push(part); part = ""; bytes = 0; }
+    if (bytes + size > maxBytes) { parts.push(part); part = ""; bytes = 0; }
     part += char;
     bytes += size;
   }
@@ -52,4 +52,29 @@ export function partId(id: MessageId, index: number, total: number): MessageId {
  *  to compare: see `MessageStore.reopenCleared`. */
 export function messageOfPart(id: MessageId): MessageId {
   return messageId(id.replace(/\.part\d+of\d+$/, ""));
+}
+
+/** workspaces-7w59 (a): how long a Claude message over the paste limit waits for its socket before it goes in inline parts. Long enough for a
+ *  socket that is coming back to win (a relaunch takes about a minute), short enough that 21 messages do not wait 15 h behind it. */
+export const LONG_INLINE_AFTER_MS = 5 * 60_000;
+
+/** workspaces-7w59 (a): the first line of an inline part, so the agent knows the text it reads is one share of a longer message. */
+export function inlinePartNote(index: number, total: number): string {
+  return `OpenRig: part ${index} of ${total} of one long message. Each part comes in its own turn.`;
+}
+
+/**
+ * workspaces-7w59 (a): a long message cut so that each part, pasted whole, fits in `limit` bytes with everything a paste adds to it, `reserve(total)`
+ * (the label, the part note, the part marker and their line breaks, at their longest for `total` parts). The reserve grows with the number of
+ * parts, so the cut is repeated until it holds. Null when no cut can hold: a reserve that leaves no room for a character.
+ */
+export function inlineParts(body: string, limit: number, reserve: (total: number) => number): string[] | null {
+  let total = 2;
+  for (;;) {
+    const room = limit - reserve(total);
+    if (room < 4) return null;  // four bytes: the longest UTF-8 character
+    const parts = splitLongMessage(body, room);
+    if (parts.length <= total) return parts;
+    total = parts.length;
+  }
 }

@@ -1,6 +1,7 @@
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
 import { shellWord } from "../active-occupant.js";
 import type { SeatMessages } from "./message-store.js";
+import { LONG_INLINE_AFTER_MS } from "./long-message.js";
 import type { SeatMessagingPorts } from "./pump-ports.js";
 import type { LogicalId } from "../logical-id.js";
 import type { RigId } from "../rig-id.js";
@@ -60,7 +61,7 @@ export class SeatMessagingHealthSource implements HealthObservationSource {
       // So is a message nothing can carry yet: it holds its lane, so the rest of that lane waits behind it.
       if (seat.pauseReason === "long_no_socket") {
         const socket = seat.lastRefusal ? ` (socket: ${seat.lastRefusal})` : "";
-        rows.push(notice(`${seat.open} message(s) to ${seat.seat} wait: the oldest (${seat.oldestId}) is too long to paste and the seat has no working socket${socket}. It is never pasted; it goes when the socket is back, and its lane waits behind it.`));
+        rows.push(notice(`${seat.open} message(s) to ${seat.seat} wait: the oldest (${seat.oldestId}) is too long to paste and the seat has no working socket${socket}. It goes by socket if one comes back, else in parts pasted whole after ${LONG_INLINE_AFTER_MS / 60_000} min; its lane waits behind it.`));
         continue;
       }
       // A far seat that lost its gate: only that host can change it, and the row can be cancelled here by id.

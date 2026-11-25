@@ -118,7 +118,7 @@ describe("blocked-seat notices (the domain)", () => {
 describe("blocked-seat notices (the store and the queue)", () => {
   let db: Database.Database;
   beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); });
-  const queue = () => new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: (s: string) => s.endsWith("@ok") || s === HUMAN } as never);
+  const queue = () => new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: (s: string) => s.endsWith("@ok") || s === HUMAN });
 
   it("the store names who sent the seat's open messages, each once, oldest first, and no one whose message ended", () => {
     const store = new MessageStore(db);

@@ -91,7 +91,7 @@ export interface SeatGate {
  *  a failure: the seat is busy, blocked on a dialog, held by the typing guard, or stopped, or its composer holds text that may be a person's
  *  (`draft`, Jim's rule: never touched, and the message goes the moment it clears), or the process in its terminal is not its agent
  *  (`agent_absent`: a paste into a login shell runs each line as a command, so nothing is typed until the agent is back), or its screen shows no composer at all, such as a picker (`screen_unreadable`), or the message is too long to paste and the seat has no socket
- *  (`long_no_socket`: decision 35, it goes when the socket is back), or a Pi or OMP runner already holds every id of the text (`runner_held`, OF-214:
+ *  (`long_no_socket`: decision 35; it goes by socket if one comes back, else in inline parts after the wait, workspaces-7w59 a), or a Pi or OMP runner already holds every id of the text (`runner_held`, OF-214:
  *  its gate log has the intent and no record yet, so a copy would only print in the pane and be dropped), or the runner in the terminal is not
  *  yet reading its input (`runner_starting`, workspaces-d7l: text typed before its pane editor takes bracketed pastes arrives split, the body
  *  without its marker, and the gate cannot stop a copy). */

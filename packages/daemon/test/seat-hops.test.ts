@@ -5,8 +5,9 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { CLAUDE_SPOOL_ROUTE, PASTE_LIMIT, ClaudeSeatHop, CodexSeatHop, PiSeatHop, foregroundHoldsAgent, isSeatAgent, markedText, readClaudeComposer, type HopGuard, type SeatSpool } from "../src/adapters/seat-hops.js";
+import { CLAUDE_SPOOL_ROUTE, LONG_INLINE_AFTER_MS, PASTE_LIMIT, ClaudeSeatHop, CodexSeatHop, PiSeatHop, foregroundHoldsAgent, isSeatAgent, markedText, readClaudeComposer, type HopGuard, type SeatSpool } from "../src/adapters/seat-hops.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import type { SeatDirectory } from "../src/domain/seat-messaging/pump-ports.js";
 import { promptMarkers, spooledNote, type SeatMarker } from "../src/adapters/seat-gate-marker.js";
 import { handoverTextId, startupTextId } from "../src/domain/seat-messaging/long-message.js";
 import type { NativeEligibility, NativeEndpointRow } from "../src/domain/claude-native-inbox.js";
@@ -427,8 +428,9 @@ describe("the hops", () => {
       const spooled: string[] = [];
       let refusal = "socket_missing";
       const spool = { declaredVersion: () => 2 as number | null, spool: (_s: string, _m: SeatMarker, t: string) => { spooled.push(t); }, discardSpool: () => {} };
-      const hop = (over: { version?: number | null; spoolRoute?: boolean } = {}) => new ClaudeSeatHop({
+      const hop = (over: { version?: number | null; spoolRoute?: boolean; inlineAfterMs?: number } = {}) => new ClaudeSeatHop({
         rows: store, guard, client, input, now: () => now, spool: { ...spool, declaredVersion: () => (over.version === undefined ? 2 : over.version) }, ...(over.spoolRoute === undefined ? {} : { spoolRoute: over.spoolRoute }),
+        ...(over.inlineAfterMs === undefined ? {} : { inlineAfterMs: over.inlineAfterMs }),
         eligibility: async (): Promise<NativeEligibility> => (eligible ? { ok: true, nodeId: mintNodeId("n"), endpoint } : { ok: false, reason: refusal }),
         writeToSeat: async (_e, sender, text) => { writes.push({ sender, text }); return written; },
       });
@@ -451,7 +453,7 @@ describe("the hops", () => {
         expect(spooled).toEqual([]);
       });
       for (const version of [2, 1, null]) {
-        it(`with no socket it is never pasted, at gate version ${version}: paused under its own reason`, async () => {
+        it(`with no socket, before the wait it is not pasted, at gate version ${version}: paused under its own reason`, async () => {
           eligible = false;
           await expect(hop({ version }).attempt({ ...message, body: LONG })).resolves.toEqual({ kind: "paused", reason: "long_no_socket", socketRefusal: "socket_missing" });
           expect(calls).toEqual([]);
@@ -541,6 +543,129 @@ describe("the hops", () => {
           expect(writes[0]!.text).toContain(LONG);
           expect(calls).toEqual([]);
         } finally { pump.stop(); }
+      });
+
+      describe("workspaces-7w59 (a): past the wait, with no socket, it goes in parts, each pasted whole with its body in the prompt", () => {
+        // 3050 bytes, two-byte characters first, so a cut inside a character would show.
+        const BIG = `${"é".repeat(1300)}${"x".repeat(450)}`;
+        const pasted = () => calls.filter((c) => c.startsWith("paste:")).map((c) => c.slice("paste:".length));
+        /** A part's text: its note on the first line, its marker on the last, its share of the body between. */
+        const bodyOf = (text: string, skip = 1) => text.split("\n").slice(skip, -1).join("\n");
+        const nonce = () => store.nonceOf(ID)!;
+
+        it("under the wait it pauses; from the wait on it pastes part 1 of n under the part's own marker, and nothing is spooled", async () => {
+          eligible = false;
+          const h = hop();
+          await expect(h.attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
+          now += LONG_INLINE_AFTER_MS - 1;
+          await expect(h.attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
+          expect(calls).toEqual([]);
+          expect(store.partsOf(ID)).toBeNull();
+          now += 1;
+          await expect(h.attempt({ ...message, body: BIG })).resolves.toEqual({ kind: "sent" });
+          const total = store.partsOf(ID)!;
+          expect(total).toBeGreaterThanOrEqual(4);
+          const [first] = pasted();
+          expect(first!.split("\n")[0]).toContain(`part 1 of ${total}`);
+          expect(first!.split("\n").at(-1)).toBe(`[openrig-msg m-1.part1of${total}:${nonce()}]`);
+          expect(BIG.startsWith(bodyOf(first!))).toBe(true);
+          expect(spooled).toEqual([]);
+        });
+        it("the wait is five minutes", () => {
+          expect(LONG_INLINE_AFTER_MS).toBe(5 * 60_000);
+        });
+        it("every part is within the paste limit and says which it is, and the parts joined are the body, cut by character", async () => {
+          eligible = false;
+          const h = hop({ inlineAfterMs: 0 });
+          await h.attempt({ ...message, body: BIG });
+          const total = store.partsOf(ID)!;
+          for (let part = 2; part <= total; part += 1) await expect(h.attempt({ ...message, body: BIG, part })).resolves.toEqual({ kind: "sent" });
+          const texts = pasted();
+          expect(texts).toHaveLength(total);
+          texts.forEach((text, i) => {
+            expect(Buffer.byteLength(text)).toBeLessThanOrEqual(PASTE_LIMIT);
+            expect(text.split("\n")[0]).toContain(`part ${i + 1} of ${total}`);
+            expect(text.split("\n").at(-1)).toBe(`[openrig-msg m-1.part${i + 1}of${total}:${nonce()}]`);
+          });
+          expect(texts.map((text) => bodyOf(text)).join("")).toBe(BIG);
+        });
+        it("once cut, a socket that comes back carries the next part, never the whole text, and so does a fresh hop (seam 1)", async () => {
+          eligible = false;
+          await hop({ inlineAfterMs: 0 }).attempt({ ...message, body: BIG });
+          const total = store.partsOf(ID)!;
+          const part2 = bodyOf(pasted()[0]!).length;  // part 1's share, to find part 2's
+          eligible = true;
+          await expect(hop().attempt({ ...message, body: BIG, part: 2 })).resolves.toEqual({ kind: "sent" });
+          expect(writes).toHaveLength(1);
+          expect(writes[0]!.text.split("\n").at(-1)).toBe(`[openrig-msg m-1.part2of${total}:${nonce()}]`);
+          expect(writes[0]!.text).not.toContain(BIG);
+          expect(BIG.slice(part2).startsWith(bodyOf(writes[0]!.text))).toBe(true);
+          expect(Buffer.byteLength(writes[0]!.text)).toBeLessThanOrEqual(PASTE_LIMIT);
+          expect(store.partsOf(ID)).toBe(total);
+        });
+        it("a socket the seat has takes the whole message at once: parts are only for no socket", async () => {
+          await expect(hop({ inlineAfterMs: 0 }).attempt({ ...message, body: BIG })).resolves.toEqual({ kind: "sent" });
+          expect(writes[0]!.text).toContain(BIG);
+          expect(store.partsOf(ID)).toBeNull();
+        });
+        it("a group whose first row is long: past the wait the first row goes alone, in parts", async () => {
+          eligible = false;
+          await expect(hop({ inlineAfterMs: 0 }).attempt(group(BIG, "b"))).resolves.toEqual({ kind: "sent", carried: [ID] });
+          expect(pasted()[0]).not.toContain("[openrig-msg m-2:");
+          expect(store.partsOf(ID)).toBeGreaterThan(1);
+        });
+        it("the previous occupant's label leads every part, and the cut does not move when the label appears after the first part", async () => {
+          eligible = false;
+          const h = hop({ inlineAfterMs: 0 });
+          await h.attempt({ ...message, body: BIG });
+          const total = store.partsOf(ID)!;
+          const labelled = `${PREVIOUS_OCCUPANT_LABEL} ${BIG}`;
+          for (let part = 2; part <= total; part += 1) await h.attempt({ ...message, body: labelled, part });
+          const texts = pasted();
+          expect(store.partsOf(ID)).toBe(total);
+          texts.slice(1).forEach((text) => expect(text.startsWith(`${PREVIOUS_OCCUPANT_LABEL}\n`)).toBe(true));
+          texts.forEach((text) => expect(Buffer.byteLength(text)).toBeLessThanOrEqual(PASTE_LIMIT));
+          expect([bodyOf(texts[0]!), ...texts.slice(1).map((text) => bodyOf(text, 2))].join("")).toBe(BIG);
+        });
+        it("a blocked repeat of a part is cleared by that part's own text", async () => {
+          eligible = false;
+          const h = hop({ inlineAfterMs: 0 });
+          await h.attempt({ ...message, body: BIG });
+          const first = pasted()[0]!;
+          calls.length = 0;
+          screen = `❯ ${first.replace(/\n/g, "\n  ")}\n──────────────\n`;
+          await h.afterReceived({ ...message, body: BIG, part: 1 });
+          expect(calls).toEqual(["keys:C-c"]);
+        });
+        it("startup text is still the named exception: it pastes whole, never in parts", async () => {
+          eligible = false;
+          const startup = messageId(startupTextId("gen", "attempt", 1));
+          store.accept({ id: startup, seat: SEAT, sender: "startup@system", body: "s" });
+          db.prepare("UPDATE outbox_entries SET native_nonce = 'abcdef0123456789abcdef0123456789' WHERE outbox_id = ?").run(startup);
+          await expect(hop({ inlineAfterMs: 0 }).attempt({ ...message, ids: [startup], body: BIG, messageClass: "lifecycle" })).resolves.toEqual({ kind: "sent" });
+          expect(pasted()[0]).toContain(BIG);
+          expect(store.partsOf(startup)).toBeNull();
+        });
+        it("through the pump: every part arrives once, in order, and the message is received", async () => {
+          eligible = false;
+          const gate = { version: 3, lookup: (_s: string, id: ReturnType<typeof messageId>) => Promise.resolve(calls.some((c) => c.includes(`[openrig-msg ${id}:`)) ? { kind: "seen" as const, record: gateRecordAt(id, "2026-11-02T00:00:00.000Z") } : { kind: "not_seen" as const }) };
+          db.prepare("UPDATE outbox_entries SET body = ?, message_state = 'accepted', attempts = 0, next_attempt_at = NULL WHERE outbox_id = 'm-1'").run(BIG);
+          const seatHop = hop({ inlineAfterMs: 0 });
+          const directory: SeatDirectory = { fate: () => ({ kind: "live", occupantGeneration: null }) };
+          const pump = new MessagePump({
+            store, ports: { gateFor: () => gate, hopFor: () => seatHop }, directory, held: { status: () => "held" },
+            senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path" as const, reason: "none" }) }, timing: { tickMs: 2, pauseRecheckMs: 2, backoffMs: [100_000] }, log: () => undefined,
+          });
+          pump.start();
+          try {
+            await vi.waitFor(() => expect(store.outcomeOf(ID)).toBe("received"), { timeout: 5_000 });
+          } finally { pump.stop(); }
+          const total = store.partsOf(ID)!;
+          const parts = pasted().filter((text) => text.includes("[openrig-msg m-1.part"));
+          expect(parts.map((text) => /\.part(\d+)of/.exec(text)![1])).toEqual(Array.from({ length: total }, (_, i) => String(i + 1)));
+          expect(parts.map((text) => bodyOf(text)).join("")).toBe(BIG);
+          expect(writes).toEqual([]);
+        });
       });
 
       describe("the on state: one line turns it on", () => {

@@ -611,7 +611,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
     const context = (s: F, id: string) => s.log().filter((l) => l.startsWith(`context ${id} `));
     const spoolFiles = (s: F) => (existsSync(join(s.gateDir, "spool")) ? readdirSync(join(s.gateDir, "spool")) : []);
 
-    it("claude-code, decision 35: with no socket it is never pasted, health names it at once, and the lane waits behind it", async () => {
+    it("claude-code, decision 35: with no socket, before the inline wait it is not pasted, health names it at once, and the lane waits behind it", async () => {
       const s = fixture([], "claude-code"); await s.launch();
       s.accept("long", "x".repeat(1500)); s.accept("next"); daemon(s);
       await until(() => s.read("long"), (r) => r?.message_pause_reason === "long_no_socket", "the pause");

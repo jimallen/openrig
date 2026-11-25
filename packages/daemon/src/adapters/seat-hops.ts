@@ -13,7 +13,7 @@ import type { PiRunnerState } from "./pi-runner-protocol.js";
 import { nativeMarker, type NativeEndpointRow, type NativeEligibility } from "../domain/claude-native-inbox.js";
 import type { InputPoint } from "../domain/seat-messaging/input-point.js";
 import { decideClaudeRetry } from "../domain/seat-messaging/claude-last-hop.js";
-import { partId, pastesWhole, splitLongMessage } from "../domain/seat-messaging/long-message.js";
+import { LONG_INLINE_AFTER_MS, inlinePartNote, inlineParts, partId, pastesWhole, splitLongMessage } from "../domain/seat-messaging/long-message.js";
 import { PREVIOUS_OCCUPANT_LABEL } from "../domain/seat-messaging/message-label.js";
 import type { LastHop, LastHopResult, MessageId, SeatMessage } from "../domain/seat-messaging/ports.js";
 import type { GuardTarget } from "../domain/seat-delivery-guard.js";
@@ -44,8 +44,42 @@ export const PASTE_LIMIT = 1000;
 
 /** Decision 35: the spool route is off for Claude, because a record with the body lost is the failure Jim's rule forbids and `additionalContext` is
  *  unmeasured on real Claude. Set this to true after the macOS Claude test: nothing else changes. While false, a Claude message over the paste
- *  limit goes by socket only, and with no socket it pauses (`long_no_socket`) and goes when the socket is back. */
+ *  limit goes by socket, and with no socket it pauses (`long_no_socket`); after `LONG_INLINE_AFTER_MS` with no socket it goes in parts, each pasted
+ *  whole with its share of the body in the prompt (workspaces-7w59 a), so a record of each part is that part's arrival and nothing is spooled. */
 export const CLAUDE_SPOOL_ROUTE = false;
+
+export { LONG_INLINE_AFTER_MS };
+
+/** A long message's head row cut into inline parts. */
+interface InlineCut { readonly row: SeatMessage; readonly parts: readonly string[] }
+
+/** The row a long group is cut for: the group's first row, alone. Null when the rows are not known apart. */
+function headRowOf(message: SeatMessage): SeatMessage | null {
+  if (message.ids.length === 1) return message;
+  if (message.bodies === undefined) return null;
+  const first = message.bodies[0]!;
+  return { ...message, ids: [message.ids[0]], body: first, bodies: [first] };
+}
+
+/** workspaces-7w59 (a): the row's body cut into parts that each paste whole within the limit. The cut never sees the previous-occupant label, and
+ *  always leaves room for it, so a label that appears after the first part moves no cut. Null with no nonce, or when no cut holds. */
+function cutInline(row: SeatMessage, rows: Pick<HopRows, "nonceOf">): readonly string[] | null {
+  const id = row.ids[0];
+  const nonce = rows.nonceOf(id);
+  if (nonce === null) return null;
+  const reserve = (total: number) => Buffer.byteLength(`${PREVIOUS_OCCUPANT_LABEL}\n${inlinePartNote(total, total)}\n\n${nativeMarker(partId(id, total, total), nonce)}`);
+  const parts = inlineParts(withoutPreviousOccupantLabel(row.body), PASTE_LIMIT, reserve);
+  return parts !== null && parts.length >= 2 ? parts : null;
+}
+
+/** One inline part as it is typed: the label if the row carries one, the part note, the part's text, and the part's own marker. The body is in
+ *  the prompt, so a gate record of the part means the part arrived (the decision-39 argument), and the spool is never used. */
+function inlinePartText(cut: InlineCut, index: number, rows: Pick<HopRows, "nonceOf">): string {
+  const id = cut.row.ids[0];
+  const total = cut.parts.length;
+  const label = cut.row.body.startsWith(`${PREVIOUS_OCCUPANT_LABEL} `) ? `${PREVIOUS_OCCUPANT_LABEL}\n` : "";
+  return `${label}${inlinePartNote(index, total)}\n${cut.parts[index - 1]!}\n${nativeMarker(partId(id, index, total), rows.nonceOf(id)!)}`;
+}
 
 /** The short paste that stands for a long message, when one is due: the text this attempt types. The spool is written and the row marked first,
  *  so both are committed before a byte. A short message, or a seat whose relay cannot add the text, goes as it is: whole, its marker perhaps hidden,
@@ -227,6 +261,8 @@ export interface ClaudeHopDeps {
   now?: () => number;
   /** Tests of the on state. Everything else takes `CLAUDE_SPOOL_ROUTE`. */
   spoolRoute?: boolean;
+  /** How long a long message waits for a socket before it goes in inline parts. Default `LONG_INLINE_AFTER_MS`. */
+  inlineAfterMs?: number;
   /** OF-285: has the seat passed a point where Claude takes queued socket lines since `sinceMs`? Absent: every repeat goes, as before. */
   inputPoint?(nodeId: NodeId, sinceMs: number): InputPoint;
 }
@@ -243,9 +279,54 @@ function stagedLongPaste(message: SeatMessage, rows: Pick<HopRows, "nonceOf" | "
 export class ClaudeSeatHop implements LastHop {
   private readonly now: () => number;
   private readonly spoolRoute: boolean;
+  private readonly inlineAfterMs: number;
+  /** When this process first found each long row with no socket: the wait for inline parts runs from here. A restart starts it again, which only delays. */
+  private readonly noSocketSince = new Map<MessageId, number>();
   constructor(private readonly deps: ClaudeHopDeps) {
     this.now = deps.now ?? Date.now;
     this.spoolRoute = deps.spoolRoute ?? CLAUDE_SPOOL_ROUTE;
+    this.inlineAfterMs = deps.inlineAfterMs ?? LONG_INLINE_AFTER_MS;
+  }
+
+  /** workspaces-7w59 (a), seam 1: a row once cut into inline parts goes as parts on every later attempt, by socket or paste, so a socket that comes back
+   *  never sends the whole text under the message's id while part records exist. "none": the row is not cut. "stuck": it is cut, and the cut cannot be
+   *  made again the same way; nothing is sent, since a different cut would repeat or drop text. */
+  private committedInline(message: SeatMessage): InlineCut | "none" | "stuck" {
+    if (this.spoolRoute || pastesWhole(message.ids[0])) return "none";
+    const total = this.deps.rows.partsOf(message.ids[0]);
+    if (total === null || total < 2) return "none";
+    const row = headRowOf(message);
+    const parts = row === null ? null : cutInline(row, this.deps.rows);
+    return row !== null && parts !== null && parts.length === total ? { row, parts } : "stuck";
+  }
+
+  /** The cut, once the row has waited `inlineAfterMs` with no socket; null until then, or when it cannot be cut. */
+  private inlineDue(message: SeatMessage): InlineCut | null {
+    if (this.spoolRoute || pastesWhole(message.ids[0])) return null;
+    const id = message.ids[0];
+    const since = this.noSocketSince.get(id) ?? this.now();
+    this.noSocketSince.set(id, since);
+    if (this.now() - since < this.inlineAfterMs) return null;
+    const row = headRowOf(message);
+    const parts = row === null ? null : cutInline(row, this.deps.rows);
+    return row !== null && parts !== null ? { row, parts } : null;
+  }
+
+  /** The socket under the lifecycle exclusion (workspaces-o9o.7): a result, or why the socket did not take it. */
+  private trySocket(message: SeatMessage, text: string): Promise<LastHopResult | string> {
+    const busy = async (): Promise<LastHopResult> => ({ kind: "paused", reason: "busy" });
+    const guard = this.deps.guard;
+    return guard.outsideLifecycle
+      ? guard.outsideLifecycle(message.seat, (clear) => this.socketAttempt(message, text, clear), busy)
+      : guard.heldByAnotherLifecycle?.(message.seat) ? busy() : this.socketAttempt(message, text, () => true);
+  }
+
+  /** One inline part: the one the pump asks for (from 1), by socket when the seat has one, else pasted whole. */
+  private async attemptPart(message: SeatMessage, cut: InlineCut): Promise<LastHopResult> {
+    const text = inlinePartText(cut, Math.min(message.part ?? 1, cut.parts.length), this.deps.rows);
+    const socket = await this.trySocket(cut.row, text);
+    if (typeof socket !== "string") return carrying(socket, cut.row, message);
+    return carrying(await this.paste(cut.row, text), cut.row, message);
   }
 
   /** The text of a paste this attempt may make, or null when it may make none. Off, the spool is never used, so a paste always carries its body
@@ -259,18 +340,24 @@ export class ClaudeSeatHop implements LastHop {
   async attempt(message: SeatMessage): Promise<LastHopResult> {
     const text = markedText(message, this.deps.rows);
     if (text === null) return unmarked;
+    const committed = this.committedInline(message);
+    if (committed === "stuck") return { kind: "refused", reason: "inline_parts_changed" };
+    if (committed !== "none") return this.attemptPart(message, committed);
     // workspaces-o9o.7: the socket types nothing, so it never queues on the guard, but it must not write into an occupant that a lifecycle operation
     // (a `rig seat launch --fresh --stop`, a handover, a restore) is replacing: that session is about to die with the text. The decision and the
     // write are made under the guard's lifecycle exclusion, so a lease taken while eligibility is read stops the write. It pauses as a paste does.
-    const busy = async (): Promise<LastHopResult> => ({ kind: "paused", reason: "busy" });
-    const guard = this.deps.guard;
-    const socket = guard.outsideLifecycle
-      ? await guard.outsideLifecycle(message.seat, (clear) => this.socketAttempt(message, text, clear), busy)
-      : guard.heldByAnotherLifecycle?.(message.seat) ? await busy() : await this.socketAttempt(message, text, () => true);
-    if (typeof socket !== "string") return socket;
+    const socket = await this.trySocket(message, text);
+    if (typeof socket !== "string") { this.noSocketSince.delete(message.ids[0]); return socket; }
     // The paste stays outside the exclusion: it queues on the guard's serial lease, which a lifecycle holds while it waits for socket writes to end.
     const pasted = this.pasteable(message);
-    if (pasted === null) return { kind: "paused", reason: "long_no_socket", socketRefusal: socket };
+    if (pasted === null) {
+      // workspaces-7w59 (a): past the wait, the row goes in parts pasted whole, body in the prompt. The cut is recorded before the first byte.
+      const cut = this.inlineDue(message);
+      if (cut === null) return { kind: "paused", reason: "long_no_socket", socketRefusal: socket };
+      this.deps.rows.markParts(cut.row.ids[0], cut.parts.length);
+      this.noSocketSince.delete(cut.row.ids[0]);
+      return carrying(await this.paste(cut.row, inlinePartText(cut, 1, this.deps.rows)), cut.row, message);
+    }
     return carrying(await this.paste(pasted, markedText(pasted, this.deps.rows)!), pasted, message);
   }
 
@@ -333,10 +420,21 @@ export class ClaudeSeatHop implements LastHop {
 
   /** M3: a blocked repeat comes back to the composer. Cleared only at rest, only when it holds exactly this text, only with `ctrl+c`. */
   async afterReceived(sentMessage: SeatMessage): Promise<void> {
+    const committed = this.committedInline(sentMessage);
+    if (committed === "stuck") return;
+    if (committed !== "none") {
+      // The part that arrived: the one named, or, for the whole message, its last.
+      const index = Math.min(sentMessage.part ?? committed.parts.length, committed.parts.length);
+      return this.clearRepeat(committed.row, inlinePartText(committed, index, this.deps.rows));
+    }
     const message = this.spoolRoute ? longGroupHead(sentMessage, this.deps.rows, this.deps.spool) : pasteHead(sentMessage, this.deps.rows);
     const whole = markedText(message, this.deps.rows);
     if (whole === null) return;
     const text = this.deps.rows.partsOf(message.ids[0]) === null ? whole : stagedLongPaste(message, this.deps.rows);
+    return this.clearRepeat(message, text);
+  }
+
+  private async clearRepeat(message: SeatMessage, text: string): Promise<void> {
     await guarded(this.deps.guard, message.seat, async () => {
       const seat = await readSeat(this.deps.client, message.seat, "claude-code", this.deps.foregroundGroup);
       if ("kind" in seat) return seat;

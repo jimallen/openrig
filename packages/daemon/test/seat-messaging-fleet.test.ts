@@ -226,6 +226,9 @@ describe("the fleet, as the pump reads it", () => {
       expect(row).toHaveLength(1);
       expect(row[0]).toContain("too long to paste");
       expect(row[0]).toContain("(socket: claude_pid_dead)");
+      // workspaces-7w59 (a): it no longer waits for the socket for ever, and health says what happens next.
+      expect(row[0]).toContain("in parts pasted whole after 5 min");
+      expect(row[0]).not.toContain("never pasted");
     });
 
     it("a cleared record of a caller's id with a part's shape reopens that row, not its namesake", () => {
