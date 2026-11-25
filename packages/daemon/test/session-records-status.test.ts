@@ -164,6 +164,11 @@ describe("supersedeLiveSessions", () => {
     expect(leave.map((id) => (row(w, id) as { status: string }).status)).toEqual(["detached", "exited", "superseded", "running"]);
     expect((row(w, leave[1]!) as { intentionally_stopped: number }).intentionally_stopped).toBe(1);
   });
+  it("the ids come back in id order, not insertion order", () => {
+    const w = world();
+    for (const id of ["z-2", "z-3", "z-1"]) w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES (?, ?, ?, 'running')").run(id, w.a, `n-${id}`);
+    expect(w.records.supersedeLiveSessions(w.a)).toEqual(["z-1", "z-2", "z-3"]);
+  });
   it("it leaves intentionally_stopped as it is on a live row (unlike markSuperseded) and matches the registry's copy row for row", () => {
     const w = world();
     const p = seed(w, w.a, { status: "running", stopped: 1 });
