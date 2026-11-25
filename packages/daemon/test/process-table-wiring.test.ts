@@ -107,7 +107,7 @@ describe("the app context carries the process-table readers the routes use", () 
     expect(probe[0]!.args).toContain("...(opts?.listProcesses ? { listProcesses: opts.listProcesses } : {})");
     const gate = sitesOf("classifySessionLiveness", "call").filter((s) => s.rel === "domain/restore-orchestrator.ts");
     expect(gate).toHaveLength(1);
-    expect(text("domain/restore-orchestrator.ts")).toContain("return { runtimeOfSession: (sessionName: string) => this.sessionRegistry.runtimeOfSessionName(sessionName), ...(this.listProcesses ? { listProcesses: this.listProcesses } : {})");
+    expect(text("domain/restore-orchestrator.ts")).toContain("return { runtimeOfSession: (sessionName: string) => this.sessionRecords.runtimeOfSessionName(sessionName), ...(this.listProcesses ? { listProcesses: this.listProcesses } : {})");
   });
 });
 

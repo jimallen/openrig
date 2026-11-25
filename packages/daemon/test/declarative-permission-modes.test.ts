@@ -499,6 +499,7 @@ describe("Restore & Handover Continuity", () => {
       db,
       rigRepo,
       sessionRegistry: registry,
+      sessionRecords: new SqliteSessionRecords(registry.db, registry),
       appliedLaunchStore: new AppliedLaunchObservationStore(db),
       claudeResume: { canResume: () => true, resume },
       codexResume: { canResume: () => false, resume },
@@ -568,6 +569,7 @@ description: Custom member policy
           db,
           rigRepo,
           sessionRegistry: registry,
+          sessionRecords: new SqliteSessionRecords(registry.db, registry),
           appliedLaunchStore: new AppliedLaunchObservationStore(db),
           claudeResume: { canResume: () => true, resume },
           codexResume: { canResume: () => false, resume },
@@ -652,6 +654,7 @@ description: Custom member policy
           db,
           rigRepo,
           sessionRegistry: registry,
+          sessionRecords: new SqliteSessionRecords(registry.db, registry),
           appliedLaunchStore: new AppliedLaunchObservationStore(db),
           claudeResume: { canResume: () => true, resume },
           codexResume: { canResume: () => false, resume },
@@ -739,6 +742,7 @@ description: Custom rig policy
           db,
           rigRepo,
           sessionRegistry: registry,
+          sessionRecords: new SqliteSessionRecords(registry.db, registry),
           appliedLaunchStore: new AppliedLaunchObservationStore(db),
           claudeResume: { canResume: () => true, resume },
           codexResume: { canResume: () => false, resume },
@@ -823,6 +827,7 @@ description: Custom member policy
           db,
           rigRepo,
           sessionRegistry: registry,
+          sessionRecords: new SqliteSessionRecords(registry.db, registry),
           appliedLaunchStore: new AppliedLaunchObservationStore(db),
         };
 
@@ -920,6 +925,7 @@ description: Custom member policy
           db,
           rigRepo,
           sessionRegistry: registry,
+          sessionRecords: new SqliteSessionRecords(registry.db, registry),
           appliedLaunchStore: new AppliedLaunchObservationStore(db),
         };
 
@@ -1020,6 +1026,7 @@ description: Custom rig policy
           db,
           rigRepo,
           sessionRegistry: registry,
+          sessionRecords: new SqliteSessionRecords(registry.db, registry),
           appliedLaunchStore: new AppliedLaunchObservationStore(db),
         };
 

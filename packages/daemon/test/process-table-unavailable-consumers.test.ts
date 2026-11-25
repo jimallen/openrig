@@ -129,7 +129,7 @@ describe("o9o.72 E: a Claude sidecar is not captured as current while the proces
       vi.spyOn(console, "warn").mockImplementation(() => {});
       const writeResumeToken = vi.fn((): ResumeTokenWrite => ({ written: true }));
       const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
-        sessionRegistry: { isForkClaimingHeldToken: () => false, writeResumeToken, clearResumeToken: vi.fn() },
+        sessionRecords: { isForkClaimingHeldToken: () => false, writeResumeToken, clearResumeToken: vi.fn() },
         tmuxAdapter: {}, contextUsageStore: store, claudeProcessStartedAt,
       } as never);
       await refresher.refresh([{ sessionId: "s", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: null, resumeToken: null }]);
@@ -142,7 +142,7 @@ describe("o9o.72 E: a Claude sidecar is not captured as current while the proces
       vi.spyOn(console, "warn").mockImplementation(() => {});
       const markResumeProbeResult = vi.fn();
       const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
-        sessionRegistry: { isForkClaimingHeldToken: () => false, writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn(), markResumeProbeResult },
+        sessionRecords: { isForkClaimingHeldToken: () => false, writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn(), markResumeProbeResult },
         tmuxAdapter: {}, contextUsageStore: store, claudeProcessStartedAt,
       } as never);
       await refresher.refresh([{ sessionId: "s", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: "claude_id", resumeToken: token }], { fillNullOnly: true });

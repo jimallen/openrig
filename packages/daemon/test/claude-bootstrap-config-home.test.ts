@@ -23,6 +23,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import type { SessionRecords } from "../src/domain/session-records.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const cleanup: Array<() => void> = [];
@@ -98,6 +99,13 @@ function fakeSessionRegistry(db: Database.Database, statuses: string[]): Session
   return { db, currentOccupantTenure: () => null,
     transitionStartup: (_id: string, state: string) => statuses.push(state), updateResumeToken: () => {} } as unknown as SessionRegistry;
 }
+/** The port over the reduced-schema fixture database: the real adapter, except the two reads and the one write the bootstrap path makes of the sessions table the fixture does not have. */
+function fakeSessionRecords(db: Database.Database, registry: SessionRegistry, statuses: string[]): SessionRecords {
+  return Object.assign(new SqliteSessionRecords(db, registry), {
+    currentTenureOf: () => null,
+    transitionStartup: (_id: string, state: string) => { statuses.push(state); return { ok: true as const }; },
+  });
+}
 function fakeEventBus(db: Database.Database): EventBus {
   return { db, emit: () => {} } as unknown as EventBus;
 }
@@ -146,7 +154,7 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
     const registry = fakeSessionRegistry(f.db, statuses);
     const eventBus = fakeEventBus(f.db);
     f.adapter.checkReady = async () => ({ ready: true });
-    const orchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(f.db, registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRecords: new SqliteSessionRecords(registry.db, registry), eventBus, tmuxAdapter: f.tmux });
+    const orchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(f.db, registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRecords: fakeSessionRecords(f.db, registry, statuses), eventBus, tmuxAdapter: f.tmux });
     const binding = { ...f.binding };
     delete (binding as Partial<NodeBinding>).cwd;
     const result = await orchestrator.startNode({ rigId: mintRigId("rig"), nodeId: mintNodeId("node"), sessionId: "session",
@@ -188,7 +196,7 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
     const eventBus = fakeEventBus(f.db);
     f.adapter.checkReady = async () => ({ ready: true });
     const launchSpy = vi.spyOn(f.adapter, "launchHarness");
-    const orchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(f.db, registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRecords: new SqliteSessionRecords(registry.db, registry), eventBus, tmuxAdapter: f.tmux });
+    const orchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(f.db, registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRecords: fakeSessionRecords(f.db, registry, statuses), eventBus, tmuxAdapter: f.tmux });
     const result = await orchestrator.startNode({ rigId: mintRigId("rig"), nodeId: mintNodeId("node"), sessionId: "session",
       binding: f.binding, adapter: f.adapter,
       plan: { runtime: "claude-code", cwd: f.cwd, entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },

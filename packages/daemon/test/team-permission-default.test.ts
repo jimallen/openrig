@@ -117,7 +117,7 @@ describe("team launch permission defaults", () => {
       const f = fixture(runtime), t = transport();
       const actual = runtime === "codex" ? new CodexResumeAdapter(t.tmux, t) : new ClaudeResumeAdapter(t.tmux);
       const resume = (...args: unknown[]) => (actual.resume as (...args: unknown[]) => unknown)(...args);
-      const ctx = { db: f.db, rigRepo: f.rigRepo, sessionRegistry: f.registry,
+      const ctx = { db: f.db, rigRepo: f.rigRepo, sessionRegistry: f.registry, sessionRecords: new SqliteSessionRecords(f.db, f.registry),
         claudeResume: { canResume: () => runtime === "claude-code", resume }, codexResume: { canResume: () => runtime === "codex", resume } };
       await (RestoreOrchestrator.prototype as any).attemptResume.call(ctx, f.node.id, f.session.sessionName,
         runtime === "codex" ? "codex_id" : "claude_id", "original", "/inert", null, "model", "floor");
