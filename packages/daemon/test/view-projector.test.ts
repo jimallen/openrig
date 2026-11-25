@@ -130,7 +130,7 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
   it("includeFixtures (OPENRIG_VIEW_INCLUDE_FIXTURES=1 at the composition root) includes fixture rigs, and the process environment alone does not", () => {
     process.env.OPENRIG_VIEW_INCLUDE_FIXTURES = "1";
     expect(projector.show("recently-active").rowCount).toBe(3); // control: the environment is not read by the domain
-    projector = new ViewProjector(db, bus, { includeFixtures: true });
+    projector = new ViewProjector(db, sqliteQueuePorts(db).transitions, bus, { includeFixtures: true });
     const result = projector.show("recently-active");
     expect(result.rowCount).toBe(4); // including the fixture qitem
   });
