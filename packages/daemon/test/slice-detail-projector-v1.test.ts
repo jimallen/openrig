@@ -255,23 +255,45 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
     expect(payload.story.phaseDefinitions).toBeNull();
   });
 
-  it("an action log that cannot be read marks the decisions unavailable instead of serving none", () => {
+  it("an action log that cannot be read marks the decisions AND the story's operator actions unavailable instead of serving none", () => {
     writeSliceFolder(slicesRoot, "broken-actions", { slice: "broken-actions", "rail-item": "PL-test" });
     insertQitem(db, "q-A", "broken-actions work A");
     db.exec("DROP TABLE mission_control_actions; CREATE TABLE mission_control_actions (action_id TEXT)");
     const payload = projector.project(indexer.get("broken-actions")!);
-    expect(payload.unavailable.map((u) => u.part)).toEqual(["decisions"]);
-    expect(payload.unavailable[0]?.message).toMatch(/no such column/);
+    expect(payload.unavailable.map((u) => u.part).sort()).toEqual(["decisions", "story_action_log"]);
+    for (const u of payload.unavailable) expect(u.message).toMatch(/no such column/);
     expect(payload.decisions.rows).toEqual([]);
+    expect(payload.story.events.some((e) => e.kind.startsWith("mission_control."))).toBe(false);
   });
 
-  it("a store with no action log table is not a failure: no decisions, nothing is marked unavailable", () => {
+  it("a store with no action log table is not a failure: no decisions, no operator actions in the story, nothing is marked unavailable", () => {
     writeSliceFolder(slicesRoot, "absent-actions", { slice: "absent-actions", "rail-item": "PL-test" });
     insertQitem(db, "q-A", "absent-actions work A");
     db.exec("DROP TABLE mission_control_actions");
     const payload = projector.project(indexer.get("absent-actions")!);
     expect(payload.unavailable).toEqual([]);
     expect(payload.decisions.rows).toEqual([]);
+    expect(payload.story.events.some((e) => e.kind.startsWith("mission_control."))).toBe(false);
+  });
+
+  // workspaces-bjuy: the story's queue_transitions read. A failure is named; an ABSENT table stays an ordinary empty.
+  it("a transitions log that cannot be read marks the story's transitions unavailable, and only those", () => {
+    writeSliceFolder(slicesRoot, "broken-transitions", { slice: "broken-transitions", "rail-item": "PL-test" });
+    insertQitem(db, "q-A", "broken-transitions work A");
+    db.exec("DROP TABLE queue_transitions; CREATE TABLE queue_transitions (qitem_id TEXT)");
+    const payload = projector.project(indexer.get("broken-transitions")!);
+    expect(payload.unavailable.map((u) => u.part)).toEqual(["story_transitions"]);
+    expect(payload.unavailable[0]?.message).toMatch(/ts/);
+    expect(payload.story.events.some((e) => e.kind.startsWith("transition."))).toBe(false);
+  });
+
+  it("a store with no transitions table is not a failure: the story is served without transition events and nothing is marked unavailable", () => {
+    writeSliceFolder(slicesRoot, "no-transitions-table", { slice: "no-transitions-table", "rail-item": "PL-test" });
+    insertQitem(db, "q-A", "no-transitions-table work A");
+    db.exec("DROP TABLE queue_transitions");
+    const payload = projector.project(indexer.get("no-transitions-table")!);
+    expect(payload.unavailable).toEqual([]);
+    expect(payload.story.events.some((e) => e.kind.startsWith("transition."))).toBe(false);
   });
 
   it("every read answering serves unavailable as an empty list", () => {

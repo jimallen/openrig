@@ -184,9 +184,11 @@ export interface WorkflowBindingPayload {
  *  its empty shape, and this entry says why that shape is not an answer. `story_phase_tags`: the workflow step trail could not be read,
  *  so the story's events carry no phase. `workflow_spec`: the bound workflow's spec could not be read from the cache, so the spec-driven
  *  fields (phase definitions, current step, spec graph) are null. `decisions`: the action log could not be read, so the rows are empty.
+ *  workspaces-bjuy: `story_transitions`: the queue_transitions read failed, so the story has no state-change events. `story_action_log`: the
+ *  action-log read failed, so the story has no operator-verb events.
  *  An ABSENT table behind any of these is not a failure (an ordinary empty); only a read that failed on a table that exists is named. */
 export interface UnavailablePart {
-  part: "story_phase_tags" | "workflow_spec" | "decisions";
+  part: "story_phase_tags" | "workflow_spec" | "decisions" | "story_transitions" | "story_action_log";
   message: string;
 }
 
@@ -317,7 +319,7 @@ export class SliceDetailProjector {
         ...(binding.unreadable ? { unreadable: binding.unreadable } : {}),
       } : null,
       story: {
-        events: this.buildStory(slice, trailQitemToStep),
+        events: this.buildStory(slice, trailQitemToStep, unavailable),
         phaseDefinitions: spec ? projectPhaseDefinitions(spec) : null,
       },
       acceptance: {
@@ -362,7 +364,7 @@ export class SliceDetailProjector {
 
   // --- Story tab ---
 
-  private buildStory(slice: SliceRecord, trailQitemToStep: Map<string, string>): StoryEvent[] {
+  private buildStory(slice: SliceRecord, trailQitemToStep: Map<string, string>, unavailable: UnavailablePart[]): StoryEvent[] {
     const events: StoryEvent[] = [];
     // v1: phase tag = spec step.id from trail mapping (when bound),
     // null otherwise. v0's hardcoded legacy phase taxonomy is gone.
@@ -430,8 +432,9 @@ export class SliceDetailProjector {
             detail: null,
           });
         }
-      } catch {
-        // queue_transitions absent — skip
+      } catch (error) {
+        // workspaces-bjuy: an absent table (a store without the queue migration) is an ordinary empty; any other failure is named.
+        if (!isAbsentTable(error, "queue_transitions")) unavailable.push({ part: "story_transitions", message: errorText(error) });
       }
 
       // The operator verbs from the action log (PL-005 Phase A), asked of the audit port.
@@ -448,8 +451,9 @@ export class SliceDetailProjector {
             detail: { before: a.beforeStateJson, after: a.afterStateJson },
           });
         }
-      } catch {
-        // the action log absent or unreadable — skip
+      } catch (error) {
+        // workspaces-bjuy: the same read as the decisions tab, so the same answer: a log that cannot be read is named, never skipped (a store without the log answers empty, in the adapter).
+        unavailable.push({ part: "story_action_log", message: errorText(error) });
       }
     }
 
