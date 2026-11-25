@@ -52,6 +52,13 @@ describe("SqliteSeatWriter: persistence behaviour", () => {
     expect(writer.recordIdentityMismatch(DEV, "process_identity_mismatch")).toEqual({ kind: "noop" });
   });
 
+  // verify-screen N1 (pocg.10.5.5): only the verdict table's own absence is swallowed, not any absent table, nor one that merely starts with its name.
+  it.each(["seat_identity_verdicts_archive", "other_table"])("recordIdentityMismatch still throws when a trigger on the verdict table reads the absent table %s", (missing) => {
+    expect(writer.recordIdentityVerdict(DEV, OBSERVED)).toEqual({ kind: "done" });
+    db.exec(`CREATE TRIGGER verdict_audit BEFORE UPDATE ON seat_identity_verdicts BEGIN SELECT * FROM ${missing}; END`);
+    expect(() => writer.recordIdentityMismatch(DEV, "process_identity_mismatch")).toThrow(new RegExp(`no such table: (main\\.)?${missing}`));
+  });
+
   it("recordIdentityMismatch still throws on a failure that is not the absent table", () => {
     db.exec("DROP TABLE seat_identity_verdicts; CREATE TABLE seat_identity_verdicts (node_id TEXT PRIMARY KEY)");
     expect(() => writer.recordIdentityMismatch(DEV, "process_identity_mismatch")).toThrow(/no such column/);

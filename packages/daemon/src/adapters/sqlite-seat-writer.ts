@@ -134,7 +134,7 @@ export class SqliteSeatWriter implements SeatWriter {
         return written.changes > 0 ? { kind: "done" } : { kind: "noop" };
       } catch (error) {
         // An absent table holds no observation: nothing to overwrite, as the store's read answered "none" (restore's proof, workspaces-pocg.10.5.5).
-        if (error instanceof Error && /no such table: seat_identity_verdicts/.test(error.message)) return { kind: "noop" };
+        if (error instanceof Error && /^no such table: seat_identity_verdicts$/.test(error.message)) return { kind: "noop" };
         throw error;
       }
     })();
