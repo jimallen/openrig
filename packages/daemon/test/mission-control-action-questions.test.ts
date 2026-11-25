@@ -86,15 +86,30 @@ describe("has the operator approved this slice's spec or delivery", () => {
 });
 
 describe("a database with no action log", () => {
-  it("every question throws, which the readers' catch turns into no approval and no events", () => {
+  // workspaces-pocg.9.16 (N1): the action-log reads of the slice detail follow one rule: a store that never had the table answers empty (both callers,
+  // the story events and the decisions, ended empty before too, through their catch); a table that exists but cannot be read still throws, so the
+  // projector names it. The approval question (review gather) is untouched: it still throws on an absent table.
+  it("the action reads answer empty, and the approval question still throws", () => {
     const bare = createDb();
     try {
       const absent = new SqliteMissionControlAuditSearch(bare);
       expect(() => absent.hasApprovalRecorded({ approvalScope: "spec", sliceId: "x", sliceName: "y" })).toThrow();
-      expect(() => absent.actionsOnQitemsOldestFirst(["q-1"])).toThrow();
-      expect(() => absent.actionsOnQitemsNewestFirst(["q-1"])).toThrow();
+      expect(absent.actionsOnQitemsOldestFirst(["q-1"])).toEqual([]);
+      expect(absent.actionsOnQitemsNewestFirst(["q-1"])).toEqual([]);
     } finally {
       bare.close();
+    }
+  });
+
+  it("a log that exists but cannot be read throws from both action reads", () => {
+    const broken = createDb();
+    try {
+      broken.exec("CREATE TABLE mission_control_actions (action_id TEXT)");
+      const port = new SqliteMissionControlAuditSearch(broken);
+      expect(() => port.actionsOnQitemsOldestFirst(["q-1"])).toThrow(/no such column/);
+      expect(() => port.actionsOnQitemsNewestFirst(["q-1"])).toThrow(/no such column/);
+    } finally {
+      broken.close();
     }
   });
 });
