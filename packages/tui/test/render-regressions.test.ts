@@ -254,6 +254,38 @@ describe("live visual regressions", () => {
     expect(output).toMatch(/\d+ seats? · \d+ working · \d+ needs? attention · (?:\d+ unknown · )?\d+ open rows?/);
   });
 
+  // workspaces-egy6.6: the host line adds the daemon's count of every rig whose seats were read, and says unread when one of those has none.
+  describe("the host summary's attention count is the sum of the daemon's per-rig counts", () => {
+    const hostLine = (counts: Array<number | undefined>, notLoaded: number[] = []): string => {
+      const base = demoSnapshot();
+      const demoRig = base.hosts[0]!.rigs[0]!;
+      const rigs = [...counts, ...notLoaded.map(() => undefined)].map((attentionCount, n) => {
+        const rig = { ...structuredClone(demoRig), name: `rig${n}`, ...(n >= counts.length ? { inventoryNotLoaded: true, pods: [] } : {}) };
+        Reflect.deleteProperty(rig, "attentionCount"); // the demo rig carries one; this rig has only what the case gives it
+        return attentionCount === undefined ? rig : { ...rig, attentionCount };
+      });
+      const snap: FleetSnapshot = { ...base, hosts: [{ ...base.hosts[0]!, rigs }, ...base.hosts.slice(1)] };
+      const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
+      view.dispatch({ type: "drill", resource: "host", name: snap.hosts[0]!.name });
+      const lines = renderScreen(view.get(), snap, { cols: 200, rows: 40 }).lines.map((l) => (l.split("┃").at(-1) ?? "").trim());
+      return lines.find((l) => /^\d+ rigs? · /.test(l)) ?? "";
+    };
+
+    it("three rigs read 2 + 3 + 4 = 9 need attention", () => {
+      expect(hostLine([2, 3, 4])).toContain("9 need attention");
+    });
+
+    it("a rig whose seats were not read adds nothing and does not make the count unread", () => {
+      expect(hostLine([2, 3], [0])).toContain("5 need attention");
+    });
+
+    it("a rig whose seats were read but whose count the daemon did not serve makes the host count unread", () => {
+      const line = hostLine([2, undefined, 4]);
+      expect(line).toContain("attention unread");
+      expect(line).not.toMatch(/\d+ needs? attention/);
+    });
+  });
+
   it("renders agent runtime/resources and makes each used-by rig a real reverse link", () => {
     const base = demoSnapshot();
     const snap: FleetSnapshot = {
