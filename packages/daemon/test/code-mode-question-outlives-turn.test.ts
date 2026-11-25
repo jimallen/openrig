@@ -20,7 +20,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
-import { recordSessionCodeMode } from "../src/domain/claude-code-mode.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SeatQuestionService, activityBackedPorts, settleQuestionsOnActivity, type SeatQuestionState } from "../src/domain/seat-question-policy.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -115,7 +115,7 @@ for (const mode of ["code", "plain"] as const) {
       const rig = rigs.createRig("cm-trial");
       const node = rigs.addNode(rig.id, mintLogicalId("dev.cm"), { runtime: "claude-code" }); nodeId = node.id;
       const session = sessions.registerSession(node.id, mintSessionName(sessionName)); forceSessionStatus(sessions, session.id, "running");
-      if (mode === "code") recordSessionCodeMode(db, session.id, true);
+      if (mode === "code") new SqliteSessionRecords(db, sessions).recordCodeMode(session.id, true);
       env = { OPENRIG_SESSION_NAME: sessionName, OPENRIG_RUNTIME: "claude-code", OPENRIG_OCCUPANT_GENERATION: "gen-1" };
       questions = new SqliteSeatQuestionStore(db);
       const activity = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(clock), onActivityRecorded: settleQuestionsOnActivity(questions) });
@@ -193,7 +193,7 @@ for (const mode of ["code", "plain"] as const) {
       it("the NEWEST session decides: a seat whose earlier conversation ran in Code Mode, relaunched without it, abandons on Stop", async () => {
         // An older session of this seat was launched in Code Mode; the running one (registered after it) was not.
         const older = new SessionRegistry(db).registerSession(mintNodeId(nodeId), mintSessionName(sessionName));
-        recordSessionCodeMode(db, older.id, true);
+        new SqliteSessionRecords(db, new SessionRegistry(db)).recordCodeMode(older.id, true);
         db.prepare("UPDATE sessions SET id = ? WHERE id = ?").run(`00000000-${older.id}`, older.id);   // sorts first: it is the older row
         await asksWhileBackgroundRuns();
         await backgroundEndsAndTurnStops();

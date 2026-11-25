@@ -47,44 +47,11 @@ export function claudeCodeModeEnv(codeMode: boolean | undefined): Record<string,
   return codeMode === true ? { [CLAUDE_CODE_MODE_ENV]: "1" } : {};
 }
 
-/** TRANSITIONAL (workspaces-pocg.9.7 U12c-5b, CoS ruling 2026-11-24 16:36Z, option D). The reads and the one write RestoreOrchestrator and StartupOrchestrator make of the
- *  daemon's database through this module, until U12c-6 makes `sessionRecords` a required dependency of both and deletes `conversationCodeMode`, `launchCodeMode`,
- *  `recordSessionCodeMode` and this interface. The port answers the same three questions (SessionRecords.sessionCodeModeOf / conversationCodeModeOf /
- *  recordCodeMode); session-records-code-mode.test.ts pins the two copies to each other and code-mode-db-census.test.ts lets their callers only fall. */
-export interface CodeModeDb {
-  prepare(sql: string): { get(...params: unknown[]): unknown; run(...params: unknown[]): unknown };
-}
-
 // Invariant (CoS ruling, verify-sec2's finding 4): Code Mode belongs to the CONVERSATION. A session row records the mode its conversation
 // was launched in (sessions.code_mode, migration 133); a launch that continues a conversation (resume, restore, fork, the resumability
 // probe, the resume line OpenRig shows) uses that recorded mode, and only a FRESH launch takes the seat's declaration (nodes.code_mode).
 // A conversation with no recorded mode (a row from before the column, or a session the person started and OpenRig claimed) is not Code
 // Mode. A read that fails is the same answer, which types every line as it was before code_mode existed.
-
-/** The mode of the conversation a launch continues, found by its native id (the resume token a resume passes, the parent id a fork
- *  passes): the newest session row carrying that id, other than the row of the launch asking (which may already carry it). */
-export function conversationCodeMode(db: CodeModeDb, conversationId: string, launchingSessionId?: string | null): boolean {
-  try {
-    const row = db.prepare("SELECT code_mode AS v FROM sessions WHERE resume_token = ? AND id IS NOT ? ORDER BY rowid DESC LIMIT 1")
-      .get(conversationId, launchingSessionId ?? null) as { v: number | null } | undefined;
-    return row?.v === 1;
-  } catch {
-    return false;
-  }
-}
-
-/** The mode a launch should run in: the continued conversation's recorded mode, or (a fresh launch, `conversationId` absent) the seat's
- *  declaration. */
-export function launchCodeMode(db: CodeModeDb, input: { declared: boolean; conversationId?: string | null; launchingSessionId?: string | null }): boolean {
-  return input.conversationId ? conversationCodeMode(db, input.conversationId, input.launchingSessionId) : input.declared;
-}
-
-/** Record on a session row the mode its conversation runs in. Best effort: a database without the column keeps the row as it is. */
-export function recordSessionCodeMode(db: CodeModeDb, sessionId: string, codeMode: boolean): void {
-  try {
-    db.prepare("UPDATE sessions SET code_mode = ? WHERE id = ?").run(codeMode ? 1 : null, sessionId);
-  } catch { /* a reduced-schema database: nothing to record into */ }
-}
 
 /** A binding with `codeMode` set to the launch's mode: the key present only when true, so an undeclared launch is unchanged. */
 export function withCodeMode<T extends { codeMode?: boolean }>(binding: T, codeMode: boolean): T {

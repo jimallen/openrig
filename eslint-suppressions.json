@@ -12265,9 +12265,6 @@
     }
   },
   "packages/daemon/test/rig-add-culture-guard.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 13
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 7
     },

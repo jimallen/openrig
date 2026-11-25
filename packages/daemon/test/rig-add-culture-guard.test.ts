@@ -343,10 +343,10 @@ describe("delivery and restore read the culture overlay through the shared guard
   });
   type Deliver = { name: string; make: (cwd: string) => { deliverStartup: (files: ResolvedStartupFile[], binding: never) => Promise<{ delivered: number; failed: Array<{ path: string; error: string }> }> }; guidance: string };
   const adapters: Deliver[] = [
-    { name: "claude-code", guidance: "CLAUDE.md", make: (cwd) => new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: realFsOps(nodePath.join(cwd, "home")) as never, sleep: async () => {}, sessionIdFactory: () => "s" }) as never },
-    { name: "codex", guidance: "AGENTS.md", make: (cwd) => new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: realFsOps(nodePath.join(cwd, "home")) as never, sleep: async () => {} }) as never },
-    { name: "pi", guidance: "AGENTS.md", make: (cwd) => new PiRuntimeAdapter({ tmux: mockTmux(), fsOps: realFsOps(nodePath.join(cwd, "home")) as never, stateRoot: nodePath.join(cwd, "state"), runnerEntryPath: "/nonexistent/runner.js", sleep: async () => {} }) as never },
-    { name: "stub", guidance: "AGENTS.md", make: (cwd) => new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux: mockTmux(), fsOps: realFsOps(nodePath.join(cwd, "home")) as never, sleep: async () => {} } as never) as never },
+    { name: "claude-code", guidance: "CLAUDE.md", make: (cwd) => new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: realFsOps(nodePath.join(cwd, "home")), sleep: async () => {}, sessionIdFactory: () => "s" }) },
+    { name: "codex", guidance: "AGENTS.md", make: (cwd) => new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: realFsOps(nodePath.join(cwd, "home")), sleep: async () => {} }) },
+    { name: "pi", guidance: "AGENTS.md", make: (cwd) => new PiRuntimeAdapter({ tmux: mockTmux(), fsOps: realFsOps(nodePath.join(cwd, "home")), stateRoot: nodePath.join(cwd, "state"), runnerEntryPath: "/nonexistent/runner.js", sleep: async () => {} }) },
+    { name: "stub", guidance: "AGENTS.md", make: (cwd) => new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux: mockTmux(), fsOps: realFsOps(nodePath.join(cwd, "home")), sleep: async () => {} }) },
   ];
 
   const setup = () => {
@@ -521,7 +521,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
     const repair = (row: Parameters<typeof snapshot>[0], cwd: string) => {
       fs.rmSync(nodePath.join(cwd, "CLAUDE.md"), { force: true }); // `rig down` strips the blocks; resume puts them back
       const ops = realOps(cwd);
-      const guidance = seatGuidance(snapshot(row) as never, cwd, null, ops.exists, ops.readFile, nodeGuardedReadOps)!;
+      const guidance = seatGuidance(snapshot(row), cwd, null, ops.exists, ops.readFile, nodeGuardedReadOps)!;
       return { guidance, repaired: restoreMissingGuidance(guidance, ops, nodeGuardedReadOps, createNodeWorkspaceRepository()) };
     };
 
@@ -562,7 +562,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
       fs.rmSync(real);
       execFileSync("mkfifo", [real]);
       const ops = realOps(f.addCwd);
-      const guidance = seatGuidance(snap as never, f.addCwd, null, ops.exists, ops.readFile, nodeGuardedReadOps)!;
+      const guidance = seatGuidance(snap, f.addCwd, null, ops.exists, ops.readFile, nodeGuardedReadOps)!;
       const item = guidance.items.find((i) => i.sourcePath === real)!;
       expect(item.unresolved).toBe(true);
       expect(item.unresolvedReason).toMatch(/is not a regular file/);
@@ -580,7 +580,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
       swap(real, f.outside);
       fs.rmSync(nodePath.join(f.addCwd, "CLAUDE.md"), { force: true });
       const ops = { exists: (p: string) => fs.existsSync(p), readFile: (p: string) => fs.readFileSync(p, "utf-8"), writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), cwd: f.addCwd };
-      const guidance = seatGuidance(snap as never, f.addCwd, null, ops.exists, ops.readFile, nodeGuardedReadOps)!;
+      const guidance = seatGuidance(snap, f.addCwd, null, ops.exists, ops.readFile, nodeGuardedReadOps)!;
       const item = guidance.items.find((i) => i.sourcePath === real)!;
       const repaired = restoreMissingGuidance(guidance, ops, nodeGuardedReadOps, createNodeWorkspaceRepository());
       f.db.close();
@@ -609,7 +609,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
       const snap = snapshot(row);
       snap.resolvedStartupFiles = snap.resolvedStartupFiles.map((e: ResolvedStartupFile) => (e.guardedRead ? { ...e, deliveryHint: "auto" } : e));
       fs.writeFileSync(real, BIG("# SKILL\n"));
-      const guidance = seatGuidance(snap as never, f.addCwd, null, (p: string) => fs.existsSync(p), (p: string) => fs.readFileSync(p, "utf-8"), nodeGuardedReadOps)!;
+      const guidance = seatGuidance(snap, f.addCwd, null, (p: string) => fs.existsSync(p), (p: string) => fs.readFileSync(p, "utf-8"), nodeGuardedReadOps)!;
       const item = guidance.items.find((i) => i.sourcePath === real);
       expect(item?.unresolved).toBe(true);
       expect(item?.unresolvedReason).toMatch(/over the 262144-byte limit/);
@@ -620,7 +620,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
   describe("ORCHESTRATOR reads", () => {
     const makeOrch = (db: never) => {
       const sessionRegistry = new SessionRegistry(db);
-      const orch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: mockTmux(), readFile: (p: string) => fs.readFileSync(p, "utf-8"), sleep: async () => {} } as never);
+      const orch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: mockTmux(), readFile: (p: string) => fs.readFileSync(p, "utf-8"), sleep: async () => {} });
       const sent: string[] = [];
       (orch as unknown as { sendInteractiveText: unknown }).sendInteractiveText = async (_i: unknown, text: string) => { sent.push(text); return null; };
       return { orch: orch as unknown as Record<string, (...a: unknown[]) => Promise<{ ok: boolean; remainingFiles: ResolvedStartupFile[] }>>, sent };
@@ -663,7 +663,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
       const { f, real, nodeId } = await added("culture.txt");
       // '# SKILL' content would classify the file as skill_install (pre-launch) if it were read plainly.
       fs.writeFileSync(real, BIG("# SKILL\n"));
-      const sessionRegistry = new SessionRegistry(f.db as never);
+      const sessionRegistry = new SessionRegistry(f.db);
       const orch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(f.db, sessionRegistry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), tmuxAdapter: mockTmux(), readFile: (p: string) => fs.readFileSync(p, "utf-8"), sleep: async () => {} } as never);
       const preLaunch: string[][] = [];
       const adapter = { ...noopAdapter("claude-code"), deliverStartup: vi.fn(async (files: ResolvedStartupFile[]) => { preLaunch.push(files.map((x) => x.path)); return { delivered: 0, failed: [] }; }) };

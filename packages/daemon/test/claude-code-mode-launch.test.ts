@@ -5,7 +5,6 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { claudeProbeCommand, ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
-import { conversationCodeMode, launchCodeMode } from "../src/domain/claude-code-mode.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 
@@ -400,13 +399,11 @@ describe("finding 4: a session records the mode its conversation was launched in
     rigRepo.setNodeCodeMode(node.id, false);
     const restoring = sessions.registerSession(node.id, mintSessionName("dev-cm@r"));
     db.prepare("UPDATE sessions SET resume_token = 'conv-1' WHERE id = ?").run(restoring.id); // the restore row already carries the id
-    expect(new SqliteSessionRecords(db, sessions).sessionCodeModeOf(restoring.id)).toBe(false); // recorded from the withdrawn seat at registration
-    expect(conversationCodeMode(db, "conv-1", restoring.id)).toBe(true); // ...but the conversation it continues is Code Mode
-    expect(conversationCodeMode(db, "conv-1")).toBe(false); // without excluding itself, the newest row (its own) answers
-    expect(conversationCodeMode(db, "unknown-conv")).toBe(false);
-    expect(launchCodeMode(db, { declared: true, conversationId: null })).toBe(true);
-    expect(launchCodeMode(db, { declared: false, conversationId: "conv-1", launchingSessionId: restoring.id })).toBe(true);
-    expect(launchCodeMode(db, { declared: true, conversationId: "unknown-conv" })).toBe(false);
+    const records = new SqliteSessionRecords(db, sessions);
+    expect(records.sessionCodeModeOf(restoring.id)).toBe(false); // recorded from the withdrawn seat at registration
+    expect(records.conversationCodeModeOf("conv-1", restoring.id)).toBe(true); // ...but the conversation it continues is Code Mode
+    expect(records.conversationCodeModeOf("conv-1")).toBe(false); // without excluding itself, the newest row (its own) answers
+    expect(records.conversationCodeModeOf("unknown-conv")).toBe(false);
     db.close();
   });
 });

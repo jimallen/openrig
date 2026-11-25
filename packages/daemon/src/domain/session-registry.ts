@@ -245,7 +245,7 @@ export class SessionRegistry {
 
   /** workspaces-o9o.123: record on the new session row the seat's Code Mode declaration (nodes.code_mode), the mode a FRESH launch
    *  of it runs in. A launch that continues a conversation (resume, restore, fork) overwrites it with that conversation's recorded
-   *  mode once it knows the conversation (claude-code-mode.ts, launchCodeMode), and a re-adoption carries the old row's. */
+   *  mode once it knows the conversation (StartupOrchestrator, through SessionRecords.conversationCodeModeOf), and a re-adoption carries the old row's. */
   private recordLaunchedCodeMode(sessionId: string, nodeId: NodeId): void {
     if (!this.hasCodeModeColumns()) return;
     this.db.prepare("UPDATE sessions SET code_mode = (SELECT code_mode FROM nodes WHERE id = ?) WHERE id = ?").run(nodeId, sessionId);

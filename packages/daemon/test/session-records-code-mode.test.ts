@@ -10,7 +10,6 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
-import { conversationCodeMode, launchCodeMode, recordSessionCodeMode } from "../src/domain/claude-code-mode.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import type { NodeId } from "../src/domain/node-id.js";
 
@@ -119,42 +118,30 @@ describe("a database before migration 133 (no code_mode column) answers 'not Cod
   });
 });
 
-// TRANSITIONAL (until U12c-6): RestoreOrchestrator and StartupOrchestrator still reach the same three answers through claude-code-mode.ts's CodeModeDb copies. Each row runs
-// the copy and the port on one fixture, beside the expected value, so a one-sided change to either fails exactly one assertion of its row.
-describe("the claude-code-mode.ts copies and the port answer alike (transitional)", () => {
+// The three answers the launch and restore paths ask of the port (the orchestrators call them through SessionRecords since U12c-6b-2).
+describe("the port's Code Mode answers on one fixture", () => {
   let w: World;
   beforeEach(() => { w = world(createFullTestDb()); seed(w); });
 
-  it("conversationCodeMode: the newest row, the launching row excluded", () => {
+  it("conversationCodeModeOf: the newest row, the launching row excluded", () => {
     for (const [conv, launching, expected] of [["conv-1", undefined, false], ["conv-1", "c2", true], ["conv-1", "c1", false], ["conv-2", null, true], ["unknown-conv", undefined, false]] as const) {
-      expect(conversationCodeMode(w.db, conv, launching)).toBe(expected);
       expect(w.records.conversationCodeModeOf(conv, launching)).toBe(expected);
     }
   });
 
-  it("launchCodeMode: a continued conversation takes the conversation's mode, a fresh launch the declaration", () => {
-    expect(launchCodeMode(w.db, { declared: true, conversationId: "conv-1" })).toBe(false);
-    expect(launchCodeMode(w.db, { declared: false, conversationId: "conv-1", launchingSessionId: "c2" })).toBe(true);
-    expect(launchCodeMode(w.db, { declared: true, conversationId: null })).toBe(true);
-    expect(launchCodeMode(w.db, { declared: false })).toBe(false);
-  });
-
-  it("recordSessionCodeMode: the same stored value as the port's write (1 or NULL), on that row only", () => {
-    recordSessionCodeMode(w.db, "c2", true);
-    expect(w.db.prepare("SELECT code_mode AS v FROM sessions WHERE id = 'c2'").get()).toEqual({ v: 1 });
-    recordSessionCodeMode(w.db, "c2", false);
-    expect(w.db.prepare("SELECT code_mode AS v FROM sessions WHERE id = 'c2'").get()).toEqual({ v: null });
+  it("recordCodeMode: stores 1 or NULL, on that row only", () => {
     w.records.recordCodeMode("c2", true);
     expect(w.db.prepare("SELECT code_mode AS v FROM sessions WHERE id = 'c2'").get()).toEqual({ v: 1 });
+    w.records.recordCodeMode("c2", false);
+    expect(w.db.prepare("SELECT code_mode AS v FROM sessions WHERE id = 'c2'").get()).toEqual({ v: null });
     expect(w.records.sessionCodeModeOf("c1")).toBe(true);
   });
 
-  it("a database without the column: the copies answer false and write nothing, like the port", () => {
+  it("a database without the column: the port answers false and writes nothing", () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS.filter((m) => m.name < "133"));
     const old = world(db);
-    expect(conversationCodeMode(db, "conv-x")).toBe(false);
-    expect(() => recordSessionCodeMode(db, "p1", true)).not.toThrow();
     expect(old.records.conversationCodeModeOf("conv-x")).toBe(false);
+    expect(() => old.records.recordCodeMode("p1", true)).not.toThrow();
   });
 });
