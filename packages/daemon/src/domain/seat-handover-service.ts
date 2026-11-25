@@ -175,7 +175,7 @@ interface SeatHandoverServiceDeps {
   /** The seat inventory (U12d-3a): the seat status the planner and the service read. */
   inventory: SeatInventory;
   /** The host: which terminal host the daemon runs on, and its home, which the successor launcher uses for a Codex seat's folders. */
-  host: Pick<HostEnvironment, "hostKind" | "homeDir">;
+  host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome">;
   /** The daemon's settings, for the successor launcher this service builds (the readiness window); DEFAULT_SETTINGS when absent
    *  (workspaces-6ul). */
   settings?: SettingsReader;
@@ -293,7 +293,7 @@ export class SeatHandoverService {
   private discoveryRepo: DiscoveryRepository;
   private eventBus: EventBus;
   private tmuxAdapter: SeatHandoverTerminal;
-  private host: Pick<HostEnvironment, "hostKind" | "homeDir">;
+  private host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome">;
   private successorLauncher: SuccessorSessionLauncher;
   private replacementChecks: OccupantReplacementChecks | null;
   private captureDeps: ResumeTokenCaptureDeps;

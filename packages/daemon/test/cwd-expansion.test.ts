@@ -125,7 +125,7 @@ describe("cwd resolution: an existing literal path wins, otherwise the expansion
       const member: RigSpecPodMember = { id: "impl", agentRef: "local:agents/test", profile: "default", runtime: "claude-code", cwd };
       const pod = { id: "dev", label: "Dev", members: [member], edges: [] };
       const ctx: ResolutionContext = { catalogPathJudgeIo: NODE_PATH_JUDGE_IO,
-        catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
+        catalogGitReads: NODE_CATALOG_GIT_READS, pluginHome: "/fixture/home/.openrig", catalogTreeReads: NODE_CATALOG_TREE_READS,
         baseSpec: {
           spec: {
             version: "1.0.0", name: "test-agent", imports: [],

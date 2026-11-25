@@ -57,7 +57,7 @@ interface LaunchOpts {
 
 interface NodeLauncherDeps {
   /** The host, for the home of the OpenRig and Codex folders a seat uses when nothing names one. */
-  host: Pick<HostEnvironment, "hostKind" | "homeDir">;
+  host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome">;
   /** The workspace repository the project rig's workspace folders are made through (the exclude entry) (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
   workspaceRepository?: WorkspaceRepository;
   /** Records the identity observation of an unresolved pane inside the launch transaction (workspaces-pocg.10.5.3). It must write on `db`'s connection (refused at construction otherwise), so the write is part of the transaction. */
@@ -116,7 +116,7 @@ export class NodeLauncher {
   private tmuxOptionDefaults: TmuxOptionDefaultsApplier | null;
   private shimFiles: ShimFiles | undefined;
 
-  private readonly host: Pick<HostEnvironment, "hostKind" | "homeDir">;
+  private readonly host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome">;
 
   private readonly workspaceRepository: WorkspaceRepository;
   private readonly seatWriter: SeatWriter;
@@ -249,7 +249,7 @@ export class NodeLauncher {
       const shimFiles = this.shimFiles;
       if (shimFiles) {
         try {
-          const shimHome = this.sessionEnv["OPENRIG_HOME"] ?? process.env["OPENRIG_HOME"] ?? path.join(this.host.homeDir(), ".openrig");
+          const shimHome = this.sessionEnv["OPENRIG_HOME"] ?? this.host.openrigHome();
           await ensureGitWorktreeShim(shimHome, shimFiles);
           withWorktreeShimPath(openRigEnv, shimHome);
         } catch (err) {

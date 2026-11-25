@@ -1,0 +1,79 @@
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createNodeHostEnvironment } from "../src/adapters/node-host-environment.js";
+import { seatRestartEnv } from "../src/domain/seat-restart-env.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
+
+/**
+ * workspaces-egy6.13 (F015, HEX-005): the domain does not read the process environment for the OpenRig home or the ambient switches the finding named.
+ * The home is one rule, in one place (the node host adapter); the other values are read once at the composition root and handed in.
+ */
+afterEach(() => { vi.unstubAllEnvs(); });
+
+const DOMAIN = path.resolve(import.meta.dirname, "../src/domain");
+
+function domainFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const full = path.join(dir, name);
+    return statSync(full).isDirectory() ? domainFiles(full) : full.endsWith(".ts") ? [full] : [];
+  });
+}
+/** The file's source with line comments and block comments removed, so a sentence naming an environment variable is not a read of it. */
+function code(file: string): string {
+  return readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map((line) => line.replace(/(^|\s)\/\/.*$/, "")).join("\n");
+}
+const reads = (file: string) => (code(file).match(/process\.env/g) ?? []).length;
+
+describe("the node host adapter is the one OpenRig-home rule", () => {
+  const home = () => createNodeHostEnvironment(() => "tmux").openrigHome();
+  it("OPENRIG_HOME wins", () => {
+    vi.stubEnv("OPENRIG_HOME", "/from/openrig-home"); vi.stubEnv("RIGGED_HOME", "/from/rigged-home");
+    expect(home()).toBe("/from/openrig-home");
+  });
+  it("RIGGED_HOME is the legacy name, used when OPENRIG_HOME is empty", () => {
+    vi.stubEnv("OPENRIG_HOME", ""); vi.stubEnv("RIGGED_HOME", "/from/rigged-home");
+    expect(home()).toBe("/from/rigged-home");
+  });
+  it("neither set: <home>/.openrig", () => {
+    vi.stubEnv("OPENRIG_HOME", ""); vi.stubEnv("RIGGED_HOME", "");
+    expect(home()).toMatch(/\.openrig$/);
+  });
+});
+
+describe("a home-dependent domain operation answers the host's home, whatever the process environment names", () => {
+  it("seatRestartEnv puts the shim under the host's home, with OPENRIG_HOME and RIGGED_HOME naming other places", () => {
+    vi.stubEnv("OPENRIG_HOME", "/env-only/openrig"); vi.stubEnv("RIGGED_HOME", "/env-only/rigged");
+    const env = seatRestartEnv({}, { sessionEnv: { PATH: "/usr/bin" }, runtimeSessionEnv: {}, runtimeOf: () => undefined, host: fixedHostEnvironment({ openrigHome: "/host/openrig-home" }) });
+    expect(env["PATH"] ?? "").toContain("/host/openrig-home");
+    expect(env["PATH"] ?? "").not.toContain("/env-only");
+  });
+  it("a seat's own OPENRIG_HOME still wins over the host's", () => {
+    const env = seatRestartEnv({}, { sessionEnv: { PATH: "/usr/bin", OPENRIG_HOME: "/seat/own-home" }, runtimeSessionEnv: {}, runtimeOf: () => undefined, host: fixedHostEnvironment({ openrigHome: "/host/openrig-home" }) });
+    expect(env["PATH"] ?? "").toContain("/seat/own-home");
+  });
+});
+
+describe("the named domain sites read no process environment", () => {
+  const SITES = [
+    "projection-planner.ts", "claude-compaction-enforcer.ts", "node-launcher.ts", "seat-restart-env.ts",
+    "workflow-guidance.ts", "workflow-projector.ts", "queue-wake-ladder.ts", "view-projector.ts",
+  ];
+  it.each(SITES)("%s", (name) => { expect(reads(path.join(DOMAIN, name))).toBe(0); });
+
+  it("codex-seat-home.ts keeps exactly one read, CODEX_HOME_DEFAULT (a different switch, a follow-up), and no OpenRig-home read", () => {
+    const file = path.join(DOMAIN, "codex-seat-home.ts");
+    expect(reads(file)).toBe(1);
+    expect(code(file)).not.toMatch(/process\.env\[?["'.]*(OPENRIG_HOME|RIGGED_HOME)/);
+  });
+
+  it("control: the population is the whole domain tree, and the census can see a read (other domain files do read the environment)", () => {
+    const files = domainFiles(DOMAIN);
+    expect(files.length).toBeGreaterThan(200);
+    expect(files.filter((f) => reads(f) > 0).length).toBeGreaterThan(10);
+  });
+
+  it("no named site imports the frozen-at-load OPENRIG_HOME constant", () => {
+    for (const name of SITES) expect(code(path.join(DOMAIN, name)), name).not.toMatch(/\bOPENRIG_HOME\b\s*[,}]/);
+  });
+});

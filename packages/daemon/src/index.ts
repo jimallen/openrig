@@ -30,6 +30,7 @@ import {
   makePromptStateReader,
   resolveWakeRetryIntervalSeconds,
   runWakeLadderTick,
+  WAKE_SUSPEND_OVERRIDE_ENV,
   WakeLadderScheduler,
 } from "./domain/queue-wake-ladder.js";
 import {
@@ -222,6 +223,7 @@ export function startWakeLadderScheduler(deps: {
   const scheduler = new WakeLadderScheduler({
     runTick: () => runWakeLadderTick({
       settings: openSettingsStore(),
+      wakeSuspendOverride: process.env[WAKE_SUSPEND_OVERRIDE_ENV],
       db,
       queueRepo,
       status,

@@ -197,6 +197,8 @@ export function resolveWakeHumanRung(settings: SettingsReader): WakeHumanRung {
 
 export interface WakeLadderDeps {
   db: Database.Database;
+  /** The operator's wake-suspend override (the OPENRIG_WAKE_SUSPEND value, `session:untilIso,...`), read once where the daemon is composed. Absent: none. */
+  wakeSuspendOverride?: string;
   queueRepo: QueueRepository;
   status?: WakeLadderStatus;
   /** Attempt a wake to `target` for `qitemId`; returns the outcome in the queue nudge
@@ -443,8 +445,8 @@ function readSuspension(
   destination: string,
   graceSeconds: number,
   now: Date,
+  override: string | undefined,
 ): { reason: string; until: string } | null {
-  const override = process.env[WAKE_SUSPEND_OVERRIDE_ENV];
   if (override) {
     for (const entry of override.split(",")) {
       const idx = entry.lastIndexOf(":");
@@ -476,14 +478,14 @@ function readSuspension(
   return null;
 }
 
-function suspensionReason(db: Database.Database, destination: string, graceSeconds: number, now: Date): string | null {
-  return readSuspension(db, destination, graceSeconds, now)?.reason ?? null;
+function suspensionReason(db: Database.Database, destination: string, graceSeconds: number, now: Date, override: string | undefined): string | null {
+  return readSuspension(db, destination, graceSeconds, now, override)?.reason ?? null;
 }
 
 /** Read the existing ladder's next eligible action; never create an intent,
  * reserve a retry, consume provider state or change its policy. The scheduler
  * still makes the final live-state decision at delivery time. */
-export function readWakeLadderBackstop(db: Database.Database, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS): WaitingView["nextBackstop"] | null {
+export function readWakeLadderBackstop(db: Database.Database, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS, wakeSuspendOverride?: string): WaitingView["nextBackstop"] | null {
   const row = db.prepare(`SELECT qitem_id AS qitemId, state, source_session AS sourceSession,
     destination_session AS destinationSession, claimed_at AS claimedAt, handed_off_from AS handedOffFrom,
     last_heartbeat AS lastHeartbeat, last_nudge_result AS lastNudgeResult,
@@ -530,7 +532,7 @@ export function readWakeLadderBackstop(db: Database.Database, qitemId: QitemId, 
       .all(row.destinationSession, `${LADDER_ATTEMPT_PREFIX}%`, new Date(now.getTime() - interval * 1000).toISOString(), cap) as Array<{ ts: string }>;
     if (attempts.length >= cap) due = Math.max(due, Date.parse(attempts[cap - 1]!.ts) + interval * 1000 + 1);
   }
-  const suspension = readSuspension(db, row.destinationSession, resolveWakeSwapGraceSeconds(settings), now);
+  const suspension = readSuspension(db, row.destinationSession, resolveWakeSwapGraceSeconds(settings), now, wakeSuspendOverride);
   if (suspension) due = Math.max(due, Date.parse(suspension.until));
   const orch = defaultResolveOrchestrator(db, row.destinationSession);
   const operator = ladder.orchRung || orch === null || orch === row.destinationSession;
@@ -836,7 +838,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
         view.lastMarkerTs ?? (row.lastNudgeAttempt ? Date.parse(row.lastNudgeAttempt) : null);
       const due =
         lastActivity === null || Number.isNaN(lastActivity) || now.getTime() - lastActivity >= intervalS * 1000;
-      const suspended = due ? suspensionReason(deps.db, row.destinationSession, graceS, now) : null;
+      const suspended = due ? suspensionReason(deps.db, row.destinationSession, graceS, now, deps.wakeSuspendOverride) : null;
 
       const recovery = disposition;
       const recoveryRow = recovery ? readRow(recovery.qitemId) : null;
@@ -1143,7 +1145,7 @@ async function advancePromptRefusals(
       }
       continue;
     }
-    if (state !== "blocked" || suspensionReason(deps.db, dest, graceS, now)) continue;
+    if (state !== "blocked" || suspensionReason(deps.db, dest, graceS, now, deps.wakeSuspendOverride)) continue;
     const members = [...group.rows.values()].map(row => ({ row, reason: "interactive prompt refuses the parked-owner wake" }));
     // Recovery owned elsewhere already has a route. A fallback finding sent
     // into this same blocked seat does not: include it in the aggregate while

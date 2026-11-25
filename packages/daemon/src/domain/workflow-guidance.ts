@@ -23,6 +23,8 @@ export interface GuidanceInput {
   library?: ContextPackLibraryService;
   /** The workspace repository the catalog root is located through (a work tree's top). */
   repository: WorkspaceRepository;
+  /** The OpenRig home a `$OPENRIG_HOME/` catalog address resolves against, read once at the composition root; absent = unavailable, and such an address is refused. */
+  openrigHome?: string;
 }
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 const mapping = (value: unknown, at: string): Mapping => {
@@ -127,8 +129,8 @@ export function readWorkflowGuidance(input: GuidanceInput) {
         const repository = top.path;
         catalogPath = resolve(repository, ref);
       } else if (ref.startsWith("$OPENRIG_HOME/")) {
-        if (!process.env.OPENRIG_HOME) throw Error("OPENRIG_HOME is unavailable for " + ref);
-        catalogPath = join(process.env.OPENRIG_HOME, ref.slice("$OPENRIG_HOME/".length));
+        if (!input.openrigHome) throw Error("OPENRIG_HOME is unavailable for " + ref);
+        catalogPath = join(input.openrigHome, ref.slice("$OPENRIG_HOME/".length));
       } else if (isAbsolute(ref) || ref.startsWith("./") || ref.startsWith("../")) {
         catalogPath = resolve(dirname(catalogSource), ref);
       } else {

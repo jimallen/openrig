@@ -167,7 +167,7 @@ const DEFAULT_CLAUDE_HOOKS_MANIFEST_PATH = nodePath.resolve(import.meta.dirname,
 
 export interface RigPreflightInput {
   /** The host, for the home an authored `~` cwd means. */
-  host: Pick<HostEnvironment, "homeDir">;
+  host: Pick<HostEnvironment, "homeDir" | "openrigHome">;
   rigSpecYaml: string;
   rigRoot: string;
   cwdOverride?: string;
@@ -199,7 +199,7 @@ export interface RigPreflightInput {
  */
 export interface PreflightSpecContext {
   /** The host, for the home a seat's authored `~` cwd means. */
-  host: Pick<HostEnvironment, "homeDir">;
+  host: Pick<HostEnvironment, "homeDir" | "openrigHome">;
   /** Seat directories the launch itself creates before any seat starts (a project rig's workspace folders). A plan
    *  runs before that step, so these alone may be missing at preflight time. */
   cwdsCreatedByLaunch?: readonly string[];
@@ -450,6 +450,7 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
       // where the call is, never through a variable.
       const configResult = resolveNodeConfig({
         homedir: preflightCtx.host.homeDir(),
+        pluginHome: preflightCtx.host.openrigHome(),
         baseSpec: resolveResult.resolved,
         importedSpecs: resolveResult.imports,
         collisions: resolveResult.collisions,

@@ -73,7 +73,7 @@ function makeCtx(overrides?: Partial<ResolutionContext>): ResolutionContext {
     pod: makePod(),
     rig: makeRig(),
     homedir: fixedHostEnvironment().homeDir(),
-    catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogPathJudgeIo: NODE_PATH_JUDGE_IO,
+    catalogGitReads: NODE_CATALOG_GIT_READS, pluginHome: "/fixture/home/.openrig", catalogTreeReads: NODE_CATALOG_TREE_READS, catalogPathJudgeIo: NODE_PATH_JUDGE_IO,
     ...overrides,
   };
 }

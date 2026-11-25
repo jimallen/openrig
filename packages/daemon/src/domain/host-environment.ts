@@ -11,6 +11,9 @@ export interface HostEnvironment {
   /** The home the account database records for the user running the daemon. Not $HOME: a scratch daemon is typically started with HOME
    *  pointing at its scratch directory, and a policy about the real account must not follow it (codex-config-write-policy). */
   accountHomeDir(): string;
+  /** The OpenRig home this daemon runs on: OPENRIG_HOME, else the legacy RIGGED_HOME, else `<home>/.openrig`. One rule, read once where the daemon is
+   *  composed (workspaces-egy6.13); the domain asks the host and never reads the process environment for it. */
+  openrigHome(): string;
   /** The directory for temporary files. */
   tempDir(): string;
   /** The kind of terminal host this daemon's seats run in. */

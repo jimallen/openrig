@@ -459,7 +459,7 @@ describe("Claude activity-hook — REAL SHIPPED-spec resolver -> planner -> adap
     expect(rr.ok, rr.ok ? "" : `resolve failed: ${JSON.stringify(rr)}`).toBe(true);
     if (!rr.ok) return;
     const ctx: ResolutionContext = { catalogPathJudgeIo: NODE_PATH_JUDGE_IO,
-      homedir: fixedHostEnvironment().homeDir(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
+      homedir: fixedHostEnvironment().homeDir(), catalogGitReads: NODE_CATALOG_GIT_READS, pluginHome: "/fixture/home/.openrig", catalogTreeReads: NODE_CATALOG_TREE_READS,
       baseSpec: rr.resolved as ResolvedAgentSpec, importedSpecs: rr.imports, collisions: rr.collisions,
       profileName: "default", member: member(), pod: pod(), rig: rig(),
     };

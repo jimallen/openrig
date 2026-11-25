@@ -816,6 +816,7 @@ export class QueueRepository {
   private readonly hasOwnerNotificationColumns: boolean;
   private readonly loadHumanRegistryFn: () => LoadResult;
   private readonly settings: SettingsReader;
+  private readonly wakeSuspendOverride: string | undefined;
   /** OPR.0.4.6.WF3 FR-6 — injected by startup (never imported): the
    *  workflow domain's is-live-frontier-packet predicate. */
   private readonly workflowFrontierPredicate:
@@ -859,6 +860,8 @@ export class QueueRepository {
       loadHumanRegistry?: () => LoadResult;
       /** The daemon's settings (pickup, waiting and wake-ladder timings); DEFAULT_SETTINGS when absent (workspaces-6ul). */
       settings?: SettingsReader;
+      /** The operator's wake-suspend override, read once at the composition root (workspaces-egy6.13). */
+      wakeSuspendOverride?: string;
     }
   ) {
     this.db = db;
@@ -874,6 +877,7 @@ export class QueueRepository {
     this.resolveOccupantGeneration = opts?.resolveOccupantGeneration;
     this.loadHumanRegistryFn = opts?.loadHumanRegistry ?? (() => loadHumanRegistry());
     this.settings = opts?.settings ?? DEFAULT_SETTINGS;
+    this.wakeSuspendOverride = opts?.wakeSuspendOverride;
     this.hasTargetRepoColumn = detectQueueColumn(db, "target_repo");
     this.hasSummaryColumn = detectQueueColumn(db, "summary");
     this.hasHumanIntentColumn = detectQueueColumn(db, "human_intent");
@@ -4180,7 +4184,7 @@ export class QueueRepository {
       if (awaitingHuman) {
         view.nextBackstop = { owner: view.owner, mechanism: "none (posted to the human; awaiting their decision)", dueAt: null, intervalSeconds: null };
       }
-      const recovery = readWakeLadderBackstop(this.db, qitemId, this.settings);
+      const recovery = readWakeLadderBackstop(this.db, qitemId, this.settings, this.wakeSuspendOverride);
       if (recovery) {
         if (!awaitingHuman) view.laterBackstop = { ...view.nextBackstop, note: "Conditional safety net; current delivery/recovery ownership is evaluated first." };
         view.nextBackstop = recovery;

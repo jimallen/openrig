@@ -45,6 +45,7 @@ import {
   type GateCompileResult,
   type ProjectStepInput,
   type ProjectStepResult,
+  type WorkflowAmbient,
 } from "./workflow-projector.js";
 import { loadHostRegistry } from "./hosts/hosts-registry-reader.js";
 import type { HostRegistryLookupFn } from "./workflow-validator.js";
@@ -86,6 +87,8 @@ const OPEN_QUEUE_STATES = ["pending", "in-progress", "blocked"] as const;
 
 export interface WorkflowRuntimeDeps {
   guidanceLibrary?: GuidanceInput["library"];
+  /** Environment values read once at the composition root (workspaces-egy6.13). */
+  ambient?: WorkflowAmbient;
   /** The workspace repository the workflow guidance locates a catalog's work tree through (startup.ts hands the node adapter); none handed: unavailable. */
   workspaceRepository?: WorkspaceRepository;
   /** workspaces-o9o.151: reads hosts.yaml and bearer files under the credential rule (required: wired in startup.ts). */
@@ -183,6 +186,7 @@ export class WorkflowRuntime {
   readonly projector: WorkflowProjector;
 
   private readonly guidanceLibrary?: GuidanceInput["library"];
+  private readonly ambient: WorkflowAmbient;
   private readonly workspaceRepository: WorkspaceRepository;
   private readonly db: Database.Database;
   private readonly inventory: SeatInventory;
@@ -195,6 +199,7 @@ export class WorkflowRuntime {
 
   constructor(deps: WorkflowRuntimeDeps) {
     this.guidanceLibrary = deps.guidanceLibrary;
+    this.ambient = deps.ambient ?? {};
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.db = deps.db;
     this.inventory = deps.inventory;
@@ -237,6 +242,7 @@ export class WorkflowRuntime {
       this.watchdogJobsRepo,
       deps.exceptionDial,
       deps.guidanceLibrary,
+      deps.ambient,
     );
     this.queueRepo.attachWorkflowGuidance(packetId => {
       const packet = this.queueRepo.getById(packetId);
@@ -270,7 +276,7 @@ export class WorkflowRuntime {
     const packet = packetId ? this.queueRepo.getById(packetId) : null;
     const stepId = packetId ? this.instanceStore.getFrontierBinding(instanceId, packetId)?.stepId ?? (instance.currentFrontier.length === 1 ? instance.currentStepId : null) : null;
     return readWorkflowGuidance({instanceId, contextRefs: spec?.context_refs, binding: instance.lifecycleBinding,
-      stepId: stepId ?? undefined, ownerSession: packet?.destinationSession, library: this.guidanceLibrary, repository: this.workspaceRepository, ...options, packetId});
+      stepId: stepId ?? undefined, ownerSession: packet?.destinationSession, library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome, ...options, packetId});
   }
 
   exceptionReadiness(instanceId: string): ExceptionReadiness | null {
@@ -830,7 +836,7 @@ export class WorkflowRuntime {
         destinationSession: entryOwner,
         body: workflowInstantiateBody({
           binding: instance.lifecycleBinding,
-          library: this.guidanceLibrary, repository: this.workspaceRepository,
+          library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome,
           spec: specRow.spec,
           instanceId: instance.instanceId,
           entryStep,
@@ -1256,7 +1262,7 @@ export class WorkflowRuntime {
         destinationSession: owner,
         body: withWorkflowContinuation({
           binding: instance.lifecycleBinding,
-          library: this.guidanceLibrary, repository: this.workspaceRepository,
+          library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome,
           body:
             `WORKFLOW RESUME (redrive)\n` +
             `workflow: ${instance.workflowName} v${instance.workflowVersion}\n` +
@@ -1489,7 +1495,7 @@ export class WorkflowRuntime {
         destinationSession: owner,
         body: withWorkflowContinuation({
           binding: instance.lifecycleBinding,
-          library: this.guidanceLibrary, repository: this.workspaceRepository,
+          library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome,
           body: `WORKFLOW RESUME (packet redrive)\nworkflow: ${instance.workflowName} v${instance.workflowVersion}\ninstance: ${instance.instanceId}\noccurrence: ${occurrence.occurrenceId}\nstep: ${step.id}\n${input.decision ? `decision: ${input.decision}\n` : ""}`,
           instanceId: instance.instanceId,
           packetId: redrivePacketId,
@@ -1668,7 +1674,7 @@ export class WorkflowRuntime {
         destinationSession: input.toSession,
         body: withWorkflowContinuation({
           binding: instance.lifecycleBinding,
-          library: this.guidanceLibrary, repository: this.workspaceRepository,
+          library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome,
           body: oldPacket.body,
           instanceId: instance.instanceId,
           packetId: routedPacketId,
@@ -1933,6 +1939,7 @@ export type WorkflowInstanceWithInspection = WorkflowInstanceWithDeadline & {
 function workflowInstantiateBody(input: {
   binding?: GuidanceInput["binding"];
   library?: GuidanceInput["library"];
+  openrigHome?: string;
   repository: WorkspaceRepository;
   spec: Pick<WorkflowSpec, "id" | "version" | "context_refs">;
   instanceId: string;
@@ -1967,6 +1974,7 @@ function workflowInstantiateBody(input: {
     binding: input.binding,
     repository: input.repository,
     library: input.library,
+    openrigHome: input.openrigHome,
     instanceId: input.instanceId,
     packetId: input.packetId,
     ownerSession: input.ownerSession,

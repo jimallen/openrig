@@ -92,7 +92,7 @@ interface BootstrapOrchestratorDeps {
   /** The workspace repository the project rig's exclude entry is written through (startup.ts hands the node adapter). */
   workspaceRepository: WorkspaceRepository;
   /** The host's temp directory, where a bundle is unpacked to read its manifest. */
-  host: Pick<HostEnvironment, "tempDir" | "homeDir">;
+  host: Pick<HostEnvironment, "tempDir" | "homeDir" | "openrigHome">;
   /** Runs the preflight's runtime probes (`<runtime> --version`); the node adapter in production. */
   preflightExec: ShellExec;
   bootstrapRepo: BootstrapRepository;

@@ -221,9 +221,6 @@ function sanitizeSessionKey(value: string): string {
   return value.replace(/[^a-zA-Z0-9_.@-]/g, "_");
 }
 
-function defaultOpenRigHome(host: Pick<HostEnvironment, "homeDir">): string {
-  return process.env["OPENRIG_HOME"] || process.env["RIGGED_HOME"] || path.join(host.homeDir(), ".openrig");
-}
 
 /**
  * OPR.0.4.1.09: parse a WELL-FORMED leading frontmatter block for a declared target
@@ -434,7 +431,7 @@ export class ClaudeCompactionEnforcer {
     settingsStore: SettingsStore,
     sessionTransport: SessionTransport,
     /** The host, for the OpenRig home when neither the options nor the environment name one. */
-    host: Pick<HostEnvironment, "homeDir">,
+    host: Pick<HostEnvironment, "homeDir" | "openrigHome">,
     opts?: {
       dedupWindowMs?: number;
       openrigHome?: string;
@@ -459,7 +456,7 @@ export class ClaudeCompactionEnforcer {
     this.sessionTransport = sessionTransport;
     this.dedupWindowMs = opts?.dedupWindowMs ?? DEDUP_WINDOW_MS_DEFAULT;
     this.postCompactRestoreCooldownMs = opts?.postCompactRestoreCooldownMs ?? POST_COMPACT_RESTORE_COOLDOWN_MS_DEFAULT;
-    this.openrigHome = opts?.openrigHome ?? defaultOpenRigHome(host);
+    this.openrigHome = opts?.openrigHome ?? host.openrigHome();
     this.manualPrepWaitMs = opts?.manualPrepWaitMs ?? MANUAL_PREP_WAIT_MS_DEFAULT;
     this.now = opts?.now ?? (() => Date.now());
     this.sleep = opts?.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms)));

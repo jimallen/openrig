@@ -92,6 +92,7 @@ export function withWorkflowContinuation(input: {
   contextRefs?: string[];
   binding?: GuidanceInput["binding"];
   library?: GuidanceInput["library"];
+  openrigHome?: string;
   repository: WorkspaceRepository;
   instanceId: string;
   packetId: QitemId;
@@ -204,6 +205,14 @@ export interface ProjectStepResult {
   absorbedReplay?: boolean;
 }
 
+/** Values the daemon reads from its process environment once, where it is composed, and hands the workflow domain (workspaces-egy6.13). */
+export interface WorkflowAmbient {
+  /** The OpenRig home for `$OPENRIG_HOME/` catalog addresses; absent when the process names none. */
+  openrigHome?: string;
+  /** Test-only: hold the step-advance transaction this long (ms) so a process-kill proof has a deterministic window. 0 or absent: no hold. */
+  txnHoldMs?: number;
+}
+
 export class WorkflowProjector {
   constructor(
     private readonly db: Database.Database,
@@ -228,6 +237,7 @@ export class WorkflowProjector {
       humanFallbackSeat: WorkflowHumanDestination;
     },
     private readonly guidanceLibrary?: GuidanceInput["library"],
+    private readonly ambient: WorkflowAmbient = {},
   ) {
     // Role resolution reads the inventory's assigned work inside this projector's own transaction (eventBus.withNotifyEnvelope): an inventory on another connection would choose the next owner from pre-transaction counts.
     if (!inventory.sharesConnectionWith(db)) {
@@ -616,7 +626,7 @@ export class WorkflowProjector {
           sourceSession: input.actorSession,
           destinationSession: resolvedNextOwner,
           body: workflowHandoffBody({
-            library: this.guidanceLibrary, repository: this.workspaceRepository,
+            library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome,
             spec,
             instance,
             currentStep,
@@ -680,7 +690,7 @@ export class WorkflowProjector {
       // SIGKILL the daemon mid-transaction. Default off/absent = zero
       // effect (test-only; never set in production). Synchronous by
       // design — better-sqlite3 transactions are sync.
-      const holdMs = Number(process.env.OPENRIG_TEST_WF_TXN_HOLD_MS ?? 0);
+      const holdMs = this.ambient.txnHoldMs ?? 0;
       if (holdMs > 0) {
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, holdMs);
       }
@@ -1155,7 +1165,7 @@ export class WorkflowProjector {
           sourceSession: input.actorSession,
           destinationSession: plan.owner,
           body: workflowHandoffBody({
-            library: this.guidanceLibrary, repository: this.workspaceRepository,
+            library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome,
             spec,
             instance,
             currentStep,
@@ -1791,6 +1801,7 @@ export function compileGate(
 
 function workflowHandoffBody(input: {
   library?: GuidanceInput["library"];
+  openrigHome?: string;
   repository: WorkspaceRepository;
   spec: WorkflowSpec;
   instance: WorkflowInstance;
@@ -1830,6 +1841,7 @@ function workflowHandoffBody(input: {
     binding: input.instance.lifecycleBinding,
     repository: input.repository,
     library: input.library,
+    openrigHome: input.openrigHome,
     instanceId: input.instance.instanceId,
     packetId: input.packetId,
     ownerSession: input.ownerSession,

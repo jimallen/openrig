@@ -16,7 +16,7 @@ import { listWakeSessionsBySeat } from "./domain/wake-resolve-service.js";
 import { discoverTailscaleSelfNames } from "./middleware/browser-boundary.js";
 import { configureShadowCapture } from "./domain/shadow-capture.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "./domain/seat-delivery-guard.js";
-import { queueRecoveryOwnsWake } from "./domain/queue-wake-ladder.js";
+import { queueRecoveryOwnsWake, WAKE_SUSPEND_OVERRIDE_ENV } from "./domain/queue-wake-ladder.js";
 import { HealthPolicyStore } from "./domain/health/health-policy.js";
 import { HealthCheckpointSource } from "./domain/health/health-checkpoints.js";
 import { PassiveCeremonySource } from "./domain/health/health-passive-ceremony.js";
@@ -554,6 +554,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const queuePorts = sqliteQueuePorts(db);
   const queueRepoInstance = new QueueRepository(db, eventBus, queuePorts, {
     settings: daemonSettings,
+    wakeSuspendOverride: process.env[WAKE_SUSPEND_OVERRIDE_ENV],
     validateRig: topologyValidateRig,
     destinationAdvisory: topologyDestinationAdvisory,
     // OPR.0.4.6.WF3 FR-6 — the frontier close-path guard's predicate,
@@ -578,7 +579,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const classificationAttemptsStore = new SqliteClassificationAttempts(db, classifierLeasesStore);
   // PL-004 Phase B — view-projector. Constructed early so both the
   // viewProjector dep slot and the view-event-bridge can share one instance.
-  const viewProjectorInstance = new ViewProjector(db, queuePorts.transitions, eventBus, { settings: daemonSettings });
+  const viewProjectorInstance = new ViewProjector(db, queuePorts.transitions, eventBus, { settings: daemonSettings, includeFixtures: process.env.OPENRIG_VIEW_INCLUDE_FIXTURES === "1" });
   // PL-004 Phase B R1 (closes guard BLOCKER 2): wire the view event bridge
   // so queue/inbox/project mutations emit view.changed for affected built-in
   // views. SSE consumers on /api/views/:name/sse now receive change events
@@ -2082,6 +2083,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     workflowRuntime = new WorkflowRuntime({ workspaceRepository, inventory: seatInventory,
       credentialFiles: nodeCredentialFileReader,
       guidanceLibrary: contextPackLibrary,
+      // The process environment, read once here and handed to the workflow domain (workspaces-egy6.13).
+      ambient: { openrigHome: process.env.OPENRIG_HOME, txnHoldMs: Number(process.env.OPENRIG_TEST_WF_TXN_HOLD_MS ?? 0) },
       workflowInstances: workflowInstancesStore,
       workflowStepTrails: workflowStepTrailsStore,
       db,

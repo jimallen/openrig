@@ -73,7 +73,7 @@ function resolveLean(cwd: string, runtime: "claude-code" | "codex", include: str
     profiles: { default: { uses: { skills: [], guidance: [], subagents: [], plugins: ["openrig-core"], runtimeResources: [], pluginSkills: { "openrig-core": include } } } },
   };
   return resolveNodeConfig({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO,
-    catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
+    catalogGitReads: NODE_CATALOG_GIT_READS, pluginHome: "/fixture/home/.openrig", catalogTreeReads: NODE_CATALOG_TREE_READS,
     baseSpec: { spec, sourcePath: cwd, hash: "h" }, importedSpecs: [], collisions: [], profileName: "default",
     member: { id: "impl", agentRef: "local:agents/lean", profile: "default", runtime, cwd },
     pod: { id: "build", label: "Build", members: [], edges: [] },

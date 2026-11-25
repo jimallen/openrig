@@ -368,7 +368,7 @@ interface PodInstantiatorDeps {
   /** The seat inventory (U12d-3a): the running-name guard reads which seats are confirmed gone. */
   inventory: SeatInventory;
   /** The host, for the home a seat's authored `~` cwd means. */
-  host: Pick<HostEnvironment, "homeDir">;
+  host: Pick<HostEnvironment, "homeDir" | "openrigHome">;
   /** The environment the agent-starter registry root is read from; the composition root passes the process environment. */
   env: NodeJS.ProcessEnv;
   /** OF-103: where a rig's recorded spec source may live, and (workspaces-c2w) how the judge reads a spec; judged again at every
@@ -2742,6 +2742,7 @@ export class PodRigInstantiator {
   }): ReturnType<typeof resolveNodeConfig> {
     return resolveNodeConfig({
       homedir: this.deps.host.homeDir(),
+      pluginHome: this.deps.host.openrigHome(),
       baseSpec: input.resolveResult.resolved,
       importedSpecs: input.resolveResult.imports,
       collisions: input.resolveResult.collisions,

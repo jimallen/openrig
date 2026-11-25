@@ -6,7 +6,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { runWakeLadderTick, queueRecoveryOwnsWake, WAKE_SUSPEND_OVERRIDE_ENV } from "../src/domain/queue-wake-ladder.js";
+import { runWakeLadderTick, queueRecoveryOwnsWake } from "../src/domain/queue-wake-ladder.js";
 import { lastMeaningfulTransition } from "../src/domain/queue-waiting.js";
 import { recoveryTag } from "../src/domain/queue-recovery.js";
 import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
@@ -24,11 +24,18 @@ describe("waiting face names the next action the existing ladder can actually ta
     vi.stubEnv("OPENRIG_QUEUE_WAKE_UNCONFIRMED_WINDOW_MINUTES", "30");
     db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs (id,name) VALUES ('r','rig')").run(); sends = [];
-    queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true, transport: { send: async target => {
+    suspendOverride = undefined;
+    queue = makeQueue();
+  });
+  // The wake-suspend override is a value the composition root hands the repository and the ladder (workspaces-egy6.13), not an environment read.
+  let suspendOverride: string | undefined;
+  function makeQueue() {
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true, ...(suspendOverride ? { wakeSuspendOverride: suspendOverride } : {}), transport: { send: async target => {
       sends.push(target); return target === "healthy@rig" ? { ok: true, verified: true } : { ok: false, error: "synthetic unavailable" };
     } } });
-    queue.attachOutbox(new OutboxHandler(db));
-  });
+    repo.attachOutbox(new OutboxHandler(db));
+    return repo;
+  }
   afterEach(() => { db.close(); vi.useRealTimers(); vi.unstubAllEnvs(); });
   async function handoff(target = "worker@rig") {
     const source = await queue.create({ sourceSession: "owner@rig", destinationSession: "owner@rig", body: "Prepare result", nudge: false });
@@ -39,7 +46,7 @@ describe("waiting face names the next action the existing ladder can actually ta
     return id;
   }
   const view = (id: string) => queue["getByIdOrThrow"](mintQitemId(id)).waiting!;
-  const tick = () => runWakeLadderTick({ settings: openSettingsStore(), db, queueRepo: queue, now: new Date(), resolveOrchestrator: () => null, log: () => {} });
+  const tick = () => runWakeLadderTick({ settings: openSettingsStore(), db, queueRepo: queue, ...(suspendOverride ? { wakeSuspendOverride: suspendOverride } : {}), now: new Date(), resolveOrchestrator: () => null, log: () => {} });
 
   it("separates failed retry and verified unclaimed grace, and advances only after the actual attempt", async () => {
     const good = await handoff("healthy@rig"), failed = await handoff();
@@ -55,7 +62,7 @@ describe("waiting face names the next action the existing ladder can actually ta
 
   it("shows the existing suspension deadline and resumes at it without mutating policy", async () => {
     const id = await handoff();
-    vi.stubEnv(WAKE_SUSPEND_OVERRIDE_ENV, "worker@rig:2026-09-08T00:20:00.000Z");
+    suspendOverride = "worker@rig:2026-09-08T00:20:00.000Z"; queue = makeQueue();
     expect(view(id).nextBackstop).toMatchObject({ mechanism: "queue-wake-ladder:retry", dueAt: "2026-09-08T00:20:00.000Z", suspendedUntil: "2026-09-08T00:20:00.000Z" });
     const count = sends.length; advance(301); expect((await tick()).actions).toContainEqual({ qitemId: id, action: "suspend" });
     expect(sends).toHaveLength(count); advance(899);

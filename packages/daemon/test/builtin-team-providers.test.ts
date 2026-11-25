@@ -65,7 +65,7 @@ describe("built-in team names and resource resolution", () => {
         const agent = resolveAgentRef(member.agentRef, root, fsOps);
         if (!agent.ok) throw new Error(JSON.stringify(agent));
         const resolved = resolveNodeConfig({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO,
-          catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
+          catalogGitReads: NODE_CATALOG_GIT_READS, pluginHome: "/fixture/home/.openrig", catalogTreeReads: NODE_CATALOG_TREE_READS,
           baseSpec: agent.resolved, importedSpecs: agent.imports, collisions: agent.collisions,
           profileName: member.profile, specRoot: root, cwdOverride: cwd,
           homedir: homedir(), systemSkills: [], member, pod, rig: spec,

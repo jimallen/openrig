@@ -116,7 +116,7 @@ export type SuccessorTerminal = PaneObservation & SessionLifecycle & Pick<Sessio
 
 export class SuccessorSessionLauncher {
   private tmuxAdapter: SuccessorTerminal;
-  private host: Pick<HostEnvironment, "hostKind" | "homeDir">;
+  private host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome">;
   private discoveryRepo: DiscoveryRepository;
   private sessionEnv: Record<string, string | undefined>;
   private runtimeSessionEnv: Record<string, Record<string, string | undefined>>;
@@ -139,7 +139,7 @@ export class SuccessorSessionLauncher {
     discoveryRepo: DiscoveryRepository,
     opts: {
       /** Which terminal host the daemon runs on and its home, for the Codex seat folders a successor's seat uses when nothing names one (the HostEnvironment startup.ts builds). */
-      host: Pick<HostEnvironment, "hostKind" | "homeDir">;
+      host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome">;
       sessionEnv?: Record<string, string | undefined>;
       /** Extra env for one runtime only, merged over sessionEnv (see NodeLauncher). */
       runtimeSessionEnv?: Record<string, Record<string, string | undefined>>;

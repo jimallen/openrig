@@ -94,8 +94,8 @@ export class ViewProjectorError extends Error {
  * with `test-` or `fixture-`. Used to filter views by default; opt-in via
  * OPENRIG_VIEW_INCLUDE_FIXTURES=1.
  */
-function fixtureExclusionClause(): string {
-  if (process.env.OPENRIG_VIEW_INCLUDE_FIXTURES === "1") return "1=1";
+function fixtureExclusionClause(includeFixtures: boolean): string {
+  if (includeFixtures) return "1=1";
   // Exclude qitems whose source_session OR destination_session has a rig
   // name starting with test- or fixture-.
   return `(
@@ -114,18 +114,21 @@ export class ViewProjector {
   private readonly settings: SettingsReader;
   /** The queue's transition history, asked through its port (workspaces-b5qy): the pickup lens never reads the table itself. */
   private readonly transitions: QueueTransitions;
+  /** Fixture rigs (`@test-*`, `@fixture-*`) are shown only when the composition root says so (OPENRIG_VIEW_INCLUDE_FIXTURES=1 there). */
+  private readonly includeFixtures: boolean;
 
   constructor(
     db: Database.Database,
     transitions: QueueTransitions,
     eventBus: EventBus,
-    opts?: { now?: () => Date; settings?: SettingsReader },
+    opts?: { now?: () => Date; settings?: SettingsReader; includeFixtures?: boolean },
   ) {
     this.db = db;
     this.transitions = transitions;
     this.eventBus = eventBus;
     this.now = opts?.now ?? (() => new Date());
     this.settings = opts?.settings ?? DEFAULT_SETTINGS;
+    this.includeFixtures = opts?.includeFixtures ?? false;
   }
 
   // S27 — execution-view wiring (startup calls this once the slices root
@@ -183,7 +186,7 @@ export class ViewProjector {
   }
 
   private runBuiltIn(name: BuiltInViewName, rig: string | undefined, limit: number): ViewQueryResult {
-    const fixtureClause = fixtureExclusionClause();
+    const fixtureClause = fixtureExclusionClause(this.includeFixtures);
     const rigClause = rig ? `AND (destination_session LIKE ? ESCAPE '\\' OR source_session LIKE ? ESCAPE '\\')` : "";
     const rigPattern = rig ? `%@${rig.replace(/[\\%_]/g, "\\$&")}` : undefined;
     const rigParams: unknown[] = rigPattern ? [rigPattern, rigPattern] : [];

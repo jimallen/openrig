@@ -19,7 +19,7 @@ describe('packaged SDLC entry', () => {
     if (!result.ok) throw new Error(JSON.stringify(result));
     const rig = RigSpecSchema.normalize({ version: '0.2', name: 'entry-fixture', pods: [{ id: 'work', members: [{ id: 'seat', agent_ref: `local:${role}`, profile: 'default', runtime: 'codex', cwd: '/isolated-sdlc-fixture' }] }] });
     const pod = rig.pods[0]!;
-    const config = resolveNodeConfig({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, baseSpec: result.resolved, importedSpecs: result.imports, collisions: result.collisions, profileName: 'default', member: pod.members[0]!, pod, rig, homedir: '/isolated-sdlc-fixture-home', skillsRoot: '/isolated-sdlc-fixture-catalog' });
+    const config = resolveNodeConfig({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, pluginHome: "/fixture/home/.openrig", catalogTreeReads: NODE_CATALOG_TREE_READS, baseSpec: result.resolved, importedSpecs: result.imports, collisions: result.collisions, profileName: 'default', member: pod.members[0]!, pod, rig, homedir: '/isolated-sdlc-fixture-home', skillsRoot: '/isolated-sdlc-fixture-catalog' });
     expect(config.ok).toBe(true);
     if (!config.ok) throw new Error(config.errors.join('\n'));
     const startup = config.config.startup;

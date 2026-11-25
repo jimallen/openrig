@@ -1,6 +1,5 @@
 import nodePath from "node:path";
 import type { HostEnvironment } from "./host-environment.js";
-import { OPENRIG_HOME } from "../openrig-compat.js";
 import type { StartupBlock } from "./startup-block.js";
 import { classifyResourceProjection } from "./conflict-detector.js";
 import type { ResolvedNodeConfig, QualifiedResource, ResolvedResources } from "./profile-resolver.js";
@@ -57,7 +56,7 @@ export interface ProjectionFsOps {
 
 export interface ProjectionInput {
   /** The host, for the home a plugin source path's leading `~` means. */
-  host: Pick<HostEnvironment, "homeDir">;
+  host: Pick<HostEnvironment, "homeDir" | "openrigHome">;
   config: ResolvedNodeConfig;
   collisions: ResourceCollision[];
   fsOps: ProjectionFsOps;
@@ -139,7 +138,7 @@ export function planProjection(input: ProjectionInput): PlanResult {
           errors.push(`Plugin "${qr.effectiveId}": openrig-home: requires a relative path.`);
           return { ok: false, errors };
         }
-        absolutePath = resolvePluginPath(resourcePath, qr.sourcePath, input.host.homeDir(), OPENRIG_HOME);
+        absolutePath = resolvePluginPath(resourcePath, qr.sourcePath, input.host.homeDir(), input.host.openrigHome());
       } else {
         resourcePath = (qr.resource as { path: string }).path;
         absolutePath = nodePath.resolve(qr.sourcePath, resourcePath);
@@ -285,7 +284,7 @@ function checkAmbiguity(selected: ResolvedResources, collisions: ResourceCollisi
  * `~user/...` (with explicit username) is NOT expanded; treated as a
  * literal relative segment per Node's nodePath convention.
  */
-export function resolvePluginPath(rawPath: string, specSourcePath: string, home: string, openrigHome: string = OPENRIG_HOME): string {
+export function resolvePluginPath(rawPath: string, specSourcePath: string, home: string, openrigHome: string): string {
   if (rawPath.startsWith("openrig-home:")) return nodePath.resolve(openrigHome, rawPath.slice("openrig-home:".length));
   if (rawPath === "~") return home;
   if (rawPath.startsWith("~/")) return nodePath.join(home, rawPath.slice(2));

@@ -59,18 +59,17 @@ function mockFs(): ProjectionFsOps {
 }
 
 describe("Projection planner — plugin path semantics", () => {
-  it("resolves the shipped shared agent's core plugin under the configured OpenRig home", async () => {
+  it("resolves the shipped shared agent's core plugin under the host's OpenRig home, with OPENRIG_HOME unset", () => {
     const home = mkdtempSync(nodePath.join(os.tmpdir(), "builtin-plugin-home-"));
-    vi.stubEnv("OPENRIG_HOME", home);
-    vi.resetModules();
+    vi.stubEnv("OPENRIG_HOME", "");
+    vi.stubEnv("RIGGED_HOME", "");
     try {
       const sourcePath = nodePath.resolve(import.meta.dirname, "../specs/agents/shared");
       const spec = normalizeAgentSpec(parseAgentSpec(readFileSync(nodePath.join(sourcePath, "agent.yaml"), "utf8")));
       const config = makeConfig(spec.resources.plugins.map(resource => ({
         effectiveId: resource.id, sourceSpec: spec.name, sourcePath, resource,
       })));
-      const { planProjection: configuredPlan } = await import("../src/domain/projection-planner.js");
-      const result = configuredPlan({ host: fixedHostEnvironment(), config, collisions: [], fsOps: mockFs() });
+      const result = planProjection({ host: fixedHostEnvironment({ openrigHome: home }), config, collisions: [], fsOps: mockFs() });
       expect(result.ok).toBe(true);
       if (result.ok) {
         expect(result.plan.entries).toMatchObject([{
@@ -80,29 +79,21 @@ describe("Projection planner — plugin path semantics", () => {
       }
     } finally {
       vi.unstubAllEnvs();
-      vi.resetModules();
       rmSync(home, { recursive: true, force: true });
     }
   });
 
-  it.each(["OPENRIG_HOME", "RIGGED_HOME"])("resolves openrig-home: from configured %s, not later shell values", async key => {
+  it("resolves openrig-home: from the host's OpenRig home, whatever the process environment names (workspaces-egy6.13)", () => {
     const config = makeConfig([makePluginQR("openrig-core", "openrig-home:plugins/openrig-core")]);
-    vi.stubEnv("OPENRIG_HOME", "");
-    vi.stubEnv("RIGGED_HOME", "");
-    vi.stubEnv(key, "/isolated/daemon-home");
-    vi.resetModules();
+    for (const key of ["OPENRIG_HOME", "RIGGED_HOME", "HOME"]) vi.stubEnv(key, `/wrong-${key}`);
     try {
-      const { planProjection: configuredPlan } = await import("../src/domain/projection-planner.js");
-      vi.stubEnv("OPENRIG_HOME", "/wrong-shell-home");
-      vi.stubEnv("RIGGED_HOME", "/wrong-legacy-shell-home");
-      vi.stubEnv("HOME", "/wrong-user-home");
-      const result = configuredPlan({ host: fixedHostEnvironment(), config, collisions: [], fsOps: mockFs() });
+      const result = planProjection({ host: fixedHostEnvironment({ openrigHome: "/isolated/daemon-home" }), config, collisions: [], fsOps: mockFs() });
       expect(result.ok).toBe(true);
       if (result.ok) {
         expect(result.plan.entries[0]!.absolutePath).toBe("/isolated/daemon-home/plugins/openrig-core");
         expect(result.plan.entries[0]!.resourcePath).toBe("openrig-home:plugins/openrig-core");
       }
-    } finally { vi.unstubAllEnvs(); vi.resetModules(); }
+    } finally { vi.unstubAllEnvs(); }
   });
 
   it("rejects an absolute suffix in the home-relative form", () => {
