@@ -206,7 +206,8 @@ describe("supersedeLiveSessions", () => {
     } finally {
       vi.restoreAllMocks();
       while (open.length) open.pop()!.close();
-      fs.rmSync(root, { recursive: true, force: true });
+      for (const suffix of ["", "-wal", "-shm"]) if (fs.existsSync(file + suffix)) fs.unlinkSync(file + suffix);
+      fs.rmdirSync(root);
     }
   };
   it("a row a second connection stopped between the live-set read and the update is not overwritten to superseded (port and registry copy)", () => {
