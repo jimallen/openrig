@@ -1,6 +1,7 @@
 import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable, PROCESS_TABLE_MAX_BYTES, PROCESS_TABLE_TIMEOUT_MS, ProcessTableTooLargeError, ProcessTableUnavailableError } from "./process-table.js";
 export { PROCESS_TABLE_MAX_BYTES, PROCESS_TABLE_TIMEOUT_MS, ProcessTableTooLargeError, ProcessTableUnavailableError };
 import { isShellForeground } from "./shell-classifier.js";
+import type { PanePidReads } from "./seat-terminal.js";
 import { runAsyncSite } from "./sync-site-wrap.js";
 import { sameProcessIdentity, withTrueStartTimes } from "./process-start-clock.js";
 import { type NativeRuntime, programOfNative, vendorOf } from "./runtime.js";
@@ -639,10 +640,12 @@ export async function observeClaudePaneRuntime(input: Omit<Parameters<typeof obs
 /** What a seat's pane shows, for a sweep that must tell "Claude is not there" from "could not tell" (workspaces-l6g3 b). "gone": the pane has no pid, its
  *  pid is not in the process table, or the table shows no Claude in its foreground group. "unknown": the tmux or process-table read failed, the pane's own row
  *  lacks what the match needs (start time, terminal group), or the table is ambiguous (duplicate pids, several Claudes). Never "gone" on a read failure. */
-export async function classifyClaudePane(input: Omit<Parameters<typeof observeClaudePaneRuntime>[0], "expectedToken" | "requireResume">): Promise<"present" | "gone" | "unknown"> {
+export async function classifyClaudePane(input: Omit<Parameters<typeof observeClaudePaneRuntime>[0], "expectedToken" | "requireResume" | "tmux"> & { tmux: PanePidReads }): Promise<"present" | "gone" | "unknown"> {
   try {
-    const pid = await input.tmux.getPanePid(input.target);
-    if (!pid) return "gone";
+    const read = await input.tmux.readPanePid(input.target);
+    if (read.state === "unknown") return "unknown";
+    if (read.state === "gone") return "gone";
+    const pid = read.pid;
     const rows = await (input.listProcesses ?? UNAVAILABLE_NATIVE_LISTER)();
     if (new Set(rows.map((row) => row.pid)).size !== rows.length) return "unknown";
     const root = rows.find((row) => row.pid === pid);

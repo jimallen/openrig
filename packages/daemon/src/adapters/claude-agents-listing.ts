@@ -10,7 +10,7 @@
 // no tokens, no API keys), with the seat's Claude config home pinned. No shell: the binary is a fixed name with fixed arguments.
 import { execFile } from "node:child_process";
 import path from "node:path";
-import type { BackgroundSession, ClaudeSessionListing, ClaudeSessionListingResult } from "../domain/background-held-seat.js";
+import { PLAIN_BACKGROUND_ID, type BackgroundSession, type ClaudeSessionListing, type ClaudeSessionListingResult } from "../domain/background-held-seat.js";
 
 export const CLAUDE_LISTING_TIMEOUT_MS = 10_000;
 const MAX_OUTPUT_BYTES = 1_048_576;
@@ -36,6 +36,7 @@ export function parseClaudeAgentsJson(stdout: string, home: string): ClaudeSessi
   try { parsed = JSON.parse(stdout); } catch { return { status: "unknown", reason: "the listing is not JSON" }; }
   if (!Array.isArray(parsed)) return { status: "unknown", reason: "the listing is not a JSON array" };
   const sessions: BackgroundSession[] = [];
+  let notPlain = 0;
   for (const row of parsed) {
     if (typeof row !== "object" || row === null) return { status: "unknown", reason: "a row of the listing is not an object" };
     const record = row as Record<string, unknown>;
@@ -44,8 +45,12 @@ export function parseClaudeAgentsJson(stdout: string, home: string): ClaudeSessi
     if (typeof id !== "string" || id === "" || typeof sessionId !== "string" || sessionId === "" || typeof cwd !== "string" || !path.isAbsolute(cwd)) {
       return { status: "unknown", reason: "a background row has no usable id, sessionId or absolute cwd" };
     }
+    if (!PLAIN_BACKGROUND_ID.test(id) || !PLAIN_BACKGROUND_ID.test(sessionId)) { notPlain++; continue; }
     sessions.push({ id, sessionId, cwd, home });
   }
+  // The anti-corruption point: an id is text the CLI printed, and it ends up in a notice a person reads. A row whose id is not plain could be the one that
+  // holds the seat, so it is not dropped; the whole listing is unknown, and the reason counts the rows without repeating what they said.
+  if (notPlain > 0) return { status: "unknown", reason: `${notPlain} background row${notPlain === 1 ? "" : "s"} of the listing ${notPlain === 1 ? "has" : "have"} an id or session id outside the plain charset (not repeated here)` };
   return { status: "ok", sessions };
 }
 

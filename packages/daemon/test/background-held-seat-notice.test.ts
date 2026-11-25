@@ -15,6 +15,8 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import type { RigId } from "../src/domain/rig-id.js";
+import { TmuxAdapter } from "../src/adapters/tmux.js";
+import { classifyClaudePane } from "../src/domain/native-process-lineage.js";
 
 const HOME = "/home/jima/.claude";
 const COS_DIR = "/work/eztrack/.workspaces/exec-cos";
@@ -69,7 +71,7 @@ describe("BackgroundHeldSeatNotifier", () => {
     const q = queue(); const l = listing({ status: "ok", sessions: [bg("7bb58631", COS_DIR)] });
     const n = notifier({ seats: () => [cosSeat(), implSeat()], listing: l.port, queue: q });
     await n.tick();
-    expect(q.rows.size).toBe(0); // one read of "gone" is not enough: getPanePid answers null for every tmux failure
+    expect(q.rows.size).toBe(0); // one read of "gone" is not enough
     await n.tick();
     expect([...q.rows.values()].map((i) => [i.destinationSession, i.sourceSession, i.qitemId])).toEqual([
       [BACKGROUND_HELD_SEAT_OPERATOR, "daemon@kernel", "bg-held-exec-cos-eztrack-7bb58631-to-operator-agent-kernel"],
@@ -197,6 +199,25 @@ describe("BackgroundHeldSeatNotifier", () => {
     release();
     await Promise.all([first, second]);
     expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it("a pane read that FAILS is unknown, not gone: two passes over a failing terminal server with a background row in the same folder file nothing (verify-sec F1)", async () => {
+    const q = queue(); const l = listing({ status: "ok", sessions: [bg("7bb58631", COS_DIR)] });
+    const failing = new TmuxAdapter(async () => { throw new Error("tmux: server exited unexpectedly"); });
+    const seats = async (): Promise<WatchedSeat[]> => [seatAt("exec.cos", "exec-cos@eztrack", COS_DIR, await classifyClaudePane({ target: "exec-cos@eztrack", tmux: failing, listProcesses: () => [] }))];
+    const n = new BackgroundHeldSeatNotifier({ db, queue: q, seats, listing: l.port, canonicalPath: (p) => p, log: () => {} });
+    await n.tick(); await n.tick(); await n.tick();
+    expect(q.create).not.toHaveBeenCalled();
+    expect(l.list).not.toHaveBeenCalled();
+  });
+
+  it("control: the same two passes over a terminal server that says the pane is not there DO file the notice", async () => {
+    const q = queue(); const l = listing({ status: "ok", sessions: [bg("7bb58631", COS_DIR)] });
+    const absent = new TmuxAdapter(async () => { throw new Error("can't find pane: exec-cos@eztrack"); });
+    const seats = async (): Promise<WatchedSeat[]> => [seatAt("exec.cos", "exec-cos@eztrack", COS_DIR, await classifyClaudePane({ target: "exec-cos@eztrack", tmux: absent, listProcesses: () => [] }))];
+    const n = new BackgroundHeldSeatNotifier({ db, queue: q, seats, listing: l.port, canonicalPath: (p) => p, log: () => {} });
+    await n.tick(); await n.tick();
+    expect(q.create).toHaveBeenCalledTimes(1);
   });
 
   it("a pass never throws: a seat reader that fails is logged once", async () => {

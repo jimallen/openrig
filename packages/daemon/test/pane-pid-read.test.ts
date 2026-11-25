@@ -1,0 +1,60 @@
+// workspaces-l6g3 (b) F1 (verify-sec): asking for a pane's pid answers three ways: the pid, "gone" (the terminal server positively said the pane is not there) or
+// "unknown" (it could not be asked). The adapters translate; the sweep's classification never reads a failed read as gone.
+import { describe, expect, it } from "vitest";
+import { TmuxAdapter } from "../src/adapters/tmux.js";
+import { HcIdentity } from "../src/adapters/hc-identity.js";
+import { HcUnavailableError } from "../src/adapters/hc-client.js";
+import { classifyClaudePane, type NativeProcessRow } from "../src/domain/native-process-lineage.js";
+import { FakeHc, notFound, terminal } from "./helpers/hc-fake-client.js";
+import { SEAT_LABEL } from "../src/adapters/hc-host.js";
+
+const tmuxWith = (exec: () => Promise<string>) => new TmuxAdapter(exec);
+const getting = (t: ReturnType<typeof terminal> | (() => unknown)) => ({ "terminal.get": typeof t === "function" ? t : () => t });
+const seat = (extra: Parameters<typeof terminal>[0] = {}) => terminal({ ...extra, labels: { [SEAT_LABEL]: "a@r" } });
+
+describe("TmuxAdapter.readPanePid", () => {
+  it("reads the pid", async () => {
+    await expect(tmuxWith(async () => "4242\n").readPanePid("a@r")).resolves.toEqual({ state: "pid", pid: 4242 });
+  });
+  it("reads gone only when tmux says the pane or the session is not there", async () => {
+    for (const message of ["can't find pane: %9", "can't find session: a@r", "no current target"]) {
+      await expect(tmuxWith(async () => { throw new Error(message); }).readPanePid("a@r"), message).resolves.toEqual({ state: "gone" });
+    }
+  });
+  it("reads unknown for every other failure and for an answer that is not a pid", async () => {
+    for (const message of ["spawn tmux ENOENT", "timed out", "server exited unexpectedly", "no server running on /tmp/tmux-1000/default"]) {
+      await expect(tmuxWith(async () => { throw new Error(message); }).readPanePid("a@r"), message).resolves.toEqual({ state: "unknown" });
+    }
+    for (const out of ["", "not a pid", "0", "-3"]) await expect(tmuxWith(async () => out).readPanePid("a@r"), out).resolves.toEqual({ state: "unknown" });
+  });
+});
+
+describe("HcIdentity.readPanePid", () => {
+  it("reads the pid of a live terminal", async () => {
+    await expect(new HcIdentity(new FakeHc(getting(seat({ pid: 777 })))).readPanePid("t1")).resolves.toEqual({ state: "pid", pid: 777 });
+  });
+  it("reads gone when hc says the terminal is not there, or it has finished", async () => {
+    await expect(new HcIdentity(new FakeHc(getting(() => { throw notFound(); }))).readPanePid("t1")).resolves.toEqual({ state: "gone" });
+    await expect(new HcIdentity(new FakeHc(getting(seat({ state: "finished", pid: 777, foreground: null })))).readPanePid("t1")).resolves.toEqual({ state: "gone" });
+  });
+  it("reads unknown when the core cannot be asked, or a live terminal shows no pid", async () => {
+    await expect(new HcIdentity(new FakeHc(getting(() => { throw new HcUnavailableError("down"); }))).readPanePid("t1")).resolves.toEqual({ state: "unknown" });
+    for (const pid of [null, 0, -1]) await expect(new HcIdentity(new FakeHc(getting(seat({ pid })))).readPanePid("t1"), String(pid)).resolves.toEqual({ state: "unknown" });
+  });
+});
+
+describe("classifyClaudePane over a pane read", () => {
+  const rows: NativeProcessRow[] = [{ pid: 10, ppid: 1, pgid: 10, tpgid: 11, executableName: "zsh", command: "-zsh", startedAt: "Sun Oct  4 15:21:03 2026" }];
+  const classify = (read: Awaited<ReturnType<TmuxAdapter["readPanePid"]>> | "throws") => classifyClaudePane({
+    target: "worker@rig",
+    tmux: { readPanePid: () => (read === "throws" ? Promise.reject(new Error("tmux down")) : Promise.resolve(read)) },
+    listProcesses: () => rows,
+  });
+  it("a pane read that could not be made is unknown, never gone", async () => {
+    await expect(classify({ state: "unknown" })).resolves.toBe("unknown");
+    await expect(classify("throws")).resolves.toBe("unknown");
+  });
+  it("a pane the terminal server says is not there is gone", async () => {
+    await expect(classify({ state: "gone" })).resolves.toBe("gone");
+  });
+});

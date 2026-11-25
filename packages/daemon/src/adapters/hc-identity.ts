@@ -2,6 +2,7 @@ import { HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcTe
 import { SEAT_LABEL, hcTerminalName } from "./hc-seat.js";
 import type { SessionWindowSnapshot, TmuxPane, TmuxResult, TmuxSession, TmuxWindow } from "./tmux.js";
 import type { SessionName } from "../domain/session-name.js";
+import type { PanePidRead } from "../domain/seat-terminal.js";
 
 /** hc addresses (`t7`, or `machine/t7` for a terminal on another machine). The number after `t` is written in base 30: the digits
  *  and the letters `bcdfghjkmnpqrstvwxyz` (no vowels, no `l`), so the 20th terminal of a core is `t1b` and the 1,000th `t1t0`
@@ -198,6 +199,18 @@ export class HcIdentity {
   // --- pane identity ---------------------------------------------------------------------------------------------------
 
   /** The pid of the terminal's own process (with a shell wrapper that execs, the shell). Null when it is gone or cannot be asked. */
+  /** The pid, three-valued: "gone" when hc says the terminal is not there or has finished; "unknown" when the core cannot be asked or a live terminal shows no pid. */
+  async readPanePid(paneId: string): Promise<PanePidRead> {
+    try {
+      const terminal = await this.find(paneId);
+      if (!terminal || terminal.state !== "live") return { state: "gone" };
+      return terminal.pid != null && terminal.pid > 0 ? { state: "pid", pid: terminal.pid } : { state: "unknown" };
+    } catch (err) {
+      if (isHcFailure(err)) return { state: "unknown" };
+      throw err;
+    }
+  }
+
   async getPanePid(paneId: string): Promise<number | null> {
     try {
       const terminal = await this.find(paneId);

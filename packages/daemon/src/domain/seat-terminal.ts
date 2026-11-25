@@ -113,6 +113,15 @@ export interface SeatDelivery {
   sendKeystrokes(target: string, keys: string[], beforeInput?: () => void, options?: { blocked?: BlockedDeliveryPolicy }): Promise<TerminalResult>;
 }
 
+/** What asking for a pane's pid answered. "gone": the terminal server positively said the pane is not there. "unknown": it could not be asked, or its answer
+ *  is not a pid. A caller that needs positive proof of absence (a sweep that tells a person a seat left its pane) reads only "gone" as absence. */
+export type PanePidRead = { readonly state: "pid"; readonly pid: number } | { readonly state: "gone" } | { readonly state: "unknown" };
+
+/** The three-valued pane pid read; `getPanePid` stays the null-on-any-failure read the other callers use. */
+export interface PanePidReads {
+  readPanePid(paneId: string): Promise<PanePidRead>;
+}
+
 export interface PaneObservation {
   getPaneCommand(paneId: string, options?: ShellExecOptions): Promise<string | null>;
   getPanePid(paneId: string): Promise<number | null>;

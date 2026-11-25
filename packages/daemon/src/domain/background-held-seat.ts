@@ -111,6 +111,10 @@ export interface BackgroundHeldSeatNotice {
 /** An id is echoed into a command only when it is a plain id: anything else is shown as data and the remedy says to read it from `claude agents`. */
 export const PLAIN_BACKGROUND_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
+/** An id or session id as a person sees it: the text when it is plain, else a fixed phrase. The listing adapter refuses anything else, so this is the second wall. */
+const NOT_SHOWN = "(an id that is not shown: it is not a plain id)";
+const shown = (text: string): string => (PLAIN_BACKGROUND_ID.test(text) ? text : NOT_SHOWN);
+
 const slug = (text: string): string => text.replace(/[^A-Za-z0-9._-]+/g, "-");
 const shortHash = (parts: readonly string[]): string => createHash("sha256").update(parts.join("\u0000")).digest("hex").slice(0, 12);
 
@@ -128,9 +132,9 @@ export function backgroundHeldSeatNotice(verdict: BackgroundHeldVerdict): Backgr
     const idForItem = PLAIN_BACKGROUND_ID.test(session.id) ? session.id : shortHash([session.id, session.sessionId]);
     return {
       itemId: `bg-held-${slug(seat.sessionName)}-${slug(idForItem)}`,
-      summary: `${seat.logicalId} of ${seat.rigName} is held by Claude background session ${session.id}`,
+      summary: `${seat.logicalId} of ${seat.rigName} is held by Claude background session ${shown(session.id)}`,
       body: [
-        `${seat.logicalId} (${seat.sessionName}) left its pane, and a Claude background session now holds a conversation in its folder ${seat.cwd}: background session ${session.id} (session ${session.sessionId}).`,
+        `${seat.logicalId} (${seat.sessionName}) left its pane, and a Claude background session now holds a conversation in its folder ${seat.cwd}: background session ${shown(session.id)} (session ${shown(session.sessionId)}).`,
         `A restart or \`rig up\` of this seat is refused while that session runs, and the seat looks gone to OpenRig.`,
         stopRemedy(session),
         CHECKED,
@@ -140,7 +144,7 @@ export function backgroundHeldSeatNotice(verdict: BackgroundHeldVerdict): Backgr
     };
   }
   const seatNames = verdict.seats.map((s) => `${s.logicalId} (${s.sessionName})`);
-  const sessionNames = verdict.sessions.map((s) => `${s.id} (session ${s.sessionId})`);
+  const sessionNames = verdict.sessions.map((s) => `${shown(s.id)} (session ${shown(s.sessionId)})`);
   const why = verdict.reason === "shared_cwd"
     ? `${verdict.seats.length} seats share the folder ${verdict.seats[0]!.cwd}, so OpenRig cannot say which one the background session belongs to`
     : `${verdict.sessions.length} Claude background sessions run in the folder ${verdict.seats[0]!.cwd}, so OpenRig cannot say which one holds the seat's conversation`;

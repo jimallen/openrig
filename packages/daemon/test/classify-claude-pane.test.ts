@@ -15,7 +15,7 @@ function table(): NativeProcessRow[] {
 }
 const classify = (rows: NativeProcessRow[] | (() => NativeProcessRow[]), pid: number | null | "throws" = 10) => classifyClaudePane({
   target: "worker@rig",
-  tmux: { getPanePid: () => (pid === "throws" ? Promise.reject(new Error("tmux down")) : Promise.resolve(pid)) },
+  tmux: { readPanePid: () => (pid === "throws" ? Promise.reject(new Error("tmux down")) : Promise.resolve(pid === null ? { state: "gone" as const } : { state: "pid" as const, pid })) },
   listProcesses: typeof rows === "function" ? rows : () => rows,
 });
 

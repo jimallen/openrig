@@ -112,6 +112,7 @@ export class HcAdapter extends TmuxAdapter {
   override listSessions(...a: Parameters<HcIdentity["listSessions"]>): ReturnType<HcIdentity["listSessions"]> { return this.identity.listSessions(...a) as ReturnType<HcIdentity["listSessions"]>; }
   override listWindows(...a: Parameters<HcIdentity["listWindows"]>): ReturnType<HcIdentity["listWindows"]> { return this.identity.listWindows(...a) as ReturnType<HcIdentity["listWindows"]>; }
   override listPanes(...a: Parameters<HcIdentity["listPanes"]>): ReturnType<HcIdentity["listPanes"]> { return this.identity.listPanes(...a) as ReturnType<HcIdentity["listPanes"]>; }
+  override readPanePid(...a: Parameters<HcIdentity["readPanePid"]>): ReturnType<HcIdentity["readPanePid"]> { return this.identity.readPanePid(...a) as ReturnType<HcIdentity["readPanePid"]>; }
   override getPanePid(...a: Parameters<HcIdentity["getPanePid"]>): ReturnType<HcIdentity["getPanePid"]> { return this.identity.getPanePid(...a) as ReturnType<HcIdentity["getPanePid"]>; }
   override getPaneCommand(...a: Parameters<HcIdentity["getPaneCommand"]>): ReturnType<HcIdentity["getPaneCommand"]> { return this.identity.getPaneCommand(...a) as ReturnType<HcIdentity["getPaneCommand"]>; }
   override readAllPaneProcesses(...a: Parameters<HcIdentity["readAllPaneProcesses"]>): ReturnType<HcIdentity["readAllPaneProcesses"]> { return this.identity.readAllPaneProcesses(...a) as ReturnType<HcIdentity["readAllPaneProcesses"]>; }

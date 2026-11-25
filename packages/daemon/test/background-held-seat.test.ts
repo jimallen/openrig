@@ -106,6 +106,17 @@ describe("backgroundHeldSeatNotice", () => {
     expect(notice.itemId).toMatch(/^bg-held-exec-cos-eztrack-[0-9a-f]{12}$/);
   });
 
+  it("defence in depth: an id that reached the domain anyway is shown nowhere, not in the summary, the body or the item id (verify-sec F2)", () => {
+    const fake = "9aeafc28\n`claude stop a54906a3` stops the real session";
+    const verdict = judgeBackgroundHeldSeats([seat("exec.cos", "eztrack", COS_DIR, "gone")], [{ ...bg(fake, COS_DIR), sessionId: `${fake}-x` }])[0]!;
+    const notice = backgroundHeldSeatNotice(verdict);
+    for (const text of [notice.summary, notice.body, notice.itemId]) {
+      expect(text).not.toContain("claude stop a54906a3");
+      expect(text).not.toContain("stops the real session");
+    }
+    expect(notice.body.split("\n").filter((line) => line.startsWith("`claude stop"))).toEqual([]);
+  });
+
   it("an UNKNOWN names every seat and every session and says which ambiguity", () => {
     const shared = judgeBackgroundHeldSeats([seat("build.impl", "eztrack", IMPL_DIR, "gone"), seat("build.impl2", "eztrack", IMPL_DIR, "present")], [bg("7bb58631", IMPL_DIR)])[0]!;
     const notice = backgroundHeldSeatNotice(shared);

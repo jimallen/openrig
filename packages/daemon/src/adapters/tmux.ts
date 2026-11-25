@@ -9,7 +9,7 @@ import type { ShellExec, ShellExecOptions } from "../domain/shell-exec.js";
 import { SEND_SCRIPT_PREFIX, SEND_SCRIPT_SUFFIX, isStagedSendScriptPath } from "../domain/staged-send-script.js";
 import {
   CAPTURE_BATCH, snapshotLacks,
-  type BlockedDeliveryPolicy, type PaneCapture, type PaneObservation, type SeatDelivery, type SessionControl, type SessionLifecycle, type SessionPresence,
+  type BlockedDeliveryPolicy, type PaneCapture, type PaneObservation, type PanePidRead, type SeatDelivery, type SessionControl, type SessionLifecycle, type SessionPresence,
   type SessionWindowSnapshot, type TerminalClient, type TerminalPane, type TerminalResult, type TerminalSession, type TerminalWindow,
 } from "../domain/seat-terminal.js";
 import type { LaunchLineObservation } from "../domain/launch-line-observation.js";
@@ -1202,6 +1202,21 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
       return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
     } catch {
       return null;
+    }
+  }
+
+  /** The pane's pid, three-valued: "gone" only when tmux says the pane or its session is not there; every other failure (no server, a timeout, a spawn
+   *  error) and any answer that is not a positive pid is "unknown". */
+  async readPanePid(paneId: string): Promise<PanePidRead> {
+    const target = exactTarget(paneId, "pane");
+    try {
+      const output = await this.run(["tmux", "display-message", "-p", "-t", target, "#{pane_pid}"],
+        `tmux display-message -p -t ${shellQuote(target)} "#{pane_pid}"`);
+      const parsed = parseInt(output.trim(), 10);
+      return Number.isFinite(parsed) && parsed > 0 ? { state: "pid", pid: parsed } : { state: "unknown" };
+    } catch (err) {
+      const reported = tmuxReportedError(err);
+      return isPaneAbsenceError(reported) || isSessionAbsenceError(reported) ? { state: "gone" } : { state: "unknown" };
     }
   }
 
