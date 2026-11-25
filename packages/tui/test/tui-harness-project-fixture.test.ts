@@ -1,4 +1,5 @@
 // workspaces-9asy: the guards of the harness's project fixture options (projectFixture, sliceQitem, breakReads), without starting a daemon.
+// workspaces-shud adds boundWorkflow: one constant active workflow instance whose frontier is the fixture's slice qitem.
 // threat (the unit's bead): in scope, an honest test misusing the options (a wrong name, a path, a symlink, an unknown table), and the
 // harness never opening a database or path outside its own scaffold; out of scope, same-uid races on the scaffold, and a hostile fixture
 // committed in the repo.
@@ -8,8 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  applyReadBreaks, assertPrivateDaemonEnv, BREAKABLE_READS, checkBreakReads, checkProjectFixture, harnessDbPath, PROJECT_FIXTURE_MAX_BYTES,
-  insideScaffold, PROJECT_FIXTURE_MAX_ENTRIES, PROJECT_FIXTURE_ROOT, startTuiHarness, stageProjectFixture, TuiHarnessRefused,
+  applyReadBreaks, assertPrivateDaemonEnv, BOUND_WORKFLOW_INSTANCE, BREAKABLE_READS, checkBreakReads, checkProjectFixture, harnessDbPath, PROJECT_FIXTURE_MAX_BYTES,
+  HARNESS_QITEM_SUMMARY, insideScaffold, PROJECT_FIXTURE_MAX_ENTRIES, PROJECT_FIXTURE_ROOT, seedBoundWorkflow, startTuiHarness, stageProjectFixture, TuiHarnessRefused,
 } from "./helpers/tui-harness.js";
 
 describe("projectFixture: the name and the tree are checked before anything is read or written", () => {
@@ -198,5 +199,70 @@ describe("startTuiHarness refuses a misuse of the project options before it star
     await expect(startTuiHarness({ cols: 80, rows: 24, projectFixture: "harness-project", breakReads: { queue_items: "absent" } as never })).rejects.toThrow(/not one of/);
     await expect(startTuiHarness({ cols: 80, rows: 24, projectFixture: "harness-project", breakReads: { queue_transitions: "gone" } as never })).rejects.toThrow(/mode/);
     await expect(startTuiHarness({ cols: 80, rows: 24, projectFixture: "harness-project", dbPath: "/x" } as never)).rejects.toThrow(/unknown option dbPath/);
+  });
+});
+
+// workspaces-shud: boundWorkflow seeds ONE constant active workflow_instances row whose frontier is the fixture's slice qitem, so the slice reads workflow_step_trails.
+describe("boundWorkflow: one constant instance bound to the fixture's slice qitem, in the harness's own database only", () => {
+  let root: string;
+  beforeEach(() => { root = mkdtempSync(join(tmpdir(), "shud-db-")); });
+  afterEach(() => { rmSync(root, { recursive: true, force: true }); });
+  const makeDb = (qitems: Array<[string, string]>): string => {
+    const dbPath = join(root, "scenario.db");
+    const db = new Database(dbPath);
+    db.exec(`CREATE TABLE queue_items (qitem_id TEXT, summary TEXT);
+      CREATE TABLE workflow_instances (instance_id TEXT PRIMARY KEY, workflow_name TEXT NOT NULL, workflow_version TEXT NOT NULL, created_by_session TEXT NOT NULL, created_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', current_frontier_json TEXT NOT NULL DEFAULT '[]', current_step_id TEXT, hop_count INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE other (x TEXT);`);
+    for (const [id, summary] of qitems) db.prepare("INSERT INTO queue_items VALUES (?, ?)").run(id, summary);
+    db.close();
+    return dbPath;
+  };
+  const rows = (dbPath: string): Array<Record<string, unknown>> => {
+    const db = new Database(dbPath, { readonly: true });
+    try { return db.prepare("SELECT * FROM workflow_instances").all() as Array<Record<string, unknown>>; } finally { db.close(); }
+  };
+
+  it("inserts one active instance whose frontier is exactly the slice qitem, with the constant id, name and step", () => {
+    const db = makeDb([["qitem-1", HARNESS_QITEM_SUMMARY], ["qitem-other", "some other item"]]);
+    seedBoundWorkflow(db, root);
+    expect(rows(db)).toEqual([expect.objectContaining({ instance_id: BOUND_WORKFLOW_INSTANCE.instanceId, workflow_name: BOUND_WORKFLOW_INSTANCE.workflowName, status: "active", current_frontier_json: JSON.stringify(["qitem-1"]), current_step_id: BOUND_WORKFLOW_INSTANCE.stepId })]);
+  });
+
+  it("refuses unless exactly one slice qitem exists (none, or two), and writes nothing", () => {
+    const none = makeDb([["qitem-other", "some other item"]]);
+    expect(() => seedBoundWorkflow(none, root)).toThrow(TuiHarnessRefused);
+    expect(rows(none)).toEqual([]);
+    rmSync(none);
+    const two = makeDb([["a", HARNESS_QITEM_SUMMARY], ["b", HARNESS_QITEM_SUMMARY]]);
+    expect(() => seedBoundWorkflow(two, root)).toThrow(/exactly one/);
+    expect(rows(two)).toEqual([]);
+  });
+
+  it("refuses a second seeding (the instance already exists) and leaves the first row", () => {
+    const db = makeDb([["qitem-1", HARNESS_QITEM_SUMMARY]]);
+    seedBoundWorkflow(db, root);
+    expect(() => seedBoundWorkflow(db, root)).toThrow(TuiHarnessRefused);
+    expect(rows(db)).toHaveLength(1);
+  });
+
+  it("refuses a database outside the scaffold, or reached through a link, and leaves it intact", () => {
+    const outsideRoot = mkdtempSync(join(tmpdir(), "shud-out-"));
+    try {
+      const outside = join(outsideRoot, "scenario.db");
+      const odb = new Database(outside); odb.exec("CREATE TABLE queue_items (qitem_id TEXT, summary TEXT); CREATE TABLE workflow_instances (instance_id TEXT PRIMARY KEY)"); odb.close();
+      expect(() => seedBoundWorkflow(outside, root)).toThrow(TuiHarnessRefused);
+      const linked = join(root, "linked.db");
+      symlinkSync(outside, linked);
+      expect(() => seedBoundWorkflow(linked, root)).toThrow(TuiHarnessRefused);
+      const check = new Database(outside, { readonly: true });
+      expect((check.prepare("SELECT COUNT(*) AS n FROM workflow_instances").get() as { n: number }).n).toBe(0);
+      check.close();
+    } finally { rmSync(outsideRoot, { recursive: true, force: true }); }
+  });
+
+  it("startTuiHarness refuses boundWorkflow without a projectFixture or without sliceQitem, before it starts anything", async () => {
+    await expect(startTuiHarness({ cols: 80, rows: 24, boundWorkflow: true })).rejects.toThrow(/boundWorkflow needs a projectFixture and sliceQitem/);
+    await expect(startTuiHarness({ cols: 80, rows: 24, projectFixture: "harness-project", boundWorkflow: true })).rejects.toThrow(/boundWorkflow needs a projectFixture and sliceQitem/);
+    await expect(startTuiHarness({ cols: 80, rows: 24, projectFixture: "harness-project", sliceQitem: true, boundWorkflow: "yes" as never })).rejects.toThrow(TuiHarnessRefused);
   });
 });

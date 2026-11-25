@@ -73,9 +73,13 @@ export interface StartTuiHarnessOptions {
    *  it), "broken" recreates it with a column the code does not find (a table that exists but cannot be read the way the code reads it). Applied by
    *  constant statements to the harness's own database, after the daemon is up and before the TUI opens. Needs projectFixture. */
   breakReads?: Readonly<Partial<Record<BreakableRead, "absent" | "broken">>>;
+  /** workspaces-shud: seeds ONE constant active workflow instance (BOUND_WORKFLOW_INSTANCE) whose frontier is the fixture's slice qitem, so the slice detail
+   *  reads workflow_step_trails (a slice unbound to a workflow never does). No caller SQL: the row is the helper's constants, inserted into the harness's
+   *  own database after the daemon is up and BEFORE breakReads applies. Needs projectFixture and sliceQitem. */
+  boundWorkflow?: boolean;
 }
 /** The options startTuiHarness takes; any other key is refused (verify-sec2 F3: the process root is not a caller's to choose). */
-const OPTION_KEYS = new Set(["cols", "rows", "topology", "stubScripts", "projectFixture", "sliceQitem", "breakReads"]);
+const OPTION_KEYS = new Set(["cols", "rows", "topology", "stubScripts", "projectFixture", "sliceQitem", "breakReads", "boundWorkflow"]);
 
 /** The harness's own fixture tree: the only place a topology, its culture file and its local agents may come from (verify-sec2 F2). */
 export const FIXTURE_ROOT = resolve(import.meta.dirname, "../../../daemon/test/fixtures/scenarios");
@@ -357,6 +361,31 @@ export const BREAKABLE_READS = {
   workflow_step_trails: { absent: ["DROP TABLE IF EXISTS workflow_step_trails"], broken: ["DROP TABLE IF EXISTS workflow_step_trails", "CREATE TABLE workflow_step_trails (instance_id TEXT, step_id TEXT)"] },
 } as const;
 export type BreakableRead = keyof typeof BREAKABLE_READS;
+
+/** The summary of the one queue item sliceQitem creates (and the only one the bound workflow's frontier names). */
+export const HARNESS_QITEM_SUMMARY = "A queue item on the harness slice.";
+
+/** workspaces-shud: the one workflow instance boundWorkflow seeds; every field is a constant of the harness. */
+export const BOUND_WORKFLOW_INSTANCE = { instanceId: "harness-workflow-instance", workflowName: "harness-workflow", stepId: "harness-step" } as const;
+
+/** Inserts the bound workflow instance into the harness's own database (the path from harnessDbPath), by one constant statement: active, its frontier the
+ *  fixture's single slice qitem. Refused (TuiHarnessRefused) unless the database resolves under the scaffold, exactly one queue item has the fixture's summary,
+ *  and the instance is not already there. */
+export function seedBoundWorkflow(dbPath: string, scaffoldRoot: string): void {
+  const db = new Database(insideScaffold(scaffoldRoot, dbPath, "the database"), { fileMustExist: true });
+  try {
+    db.pragma("busy_timeout = 5000");
+    db.transaction(() => {
+      const packets = db.prepare("SELECT qitem_id FROM queue_items WHERE summary = ?").all(HARNESS_QITEM_SUMMARY) as Array<{ qitem_id: string }>;
+      if (packets.length !== 1) throw new TuiHarnessRefused(`tui harness: refused: boundWorkflow needs exactly one slice queue item, found ${packets.length}`);
+      const present = db.prepare("SELECT COUNT(*) AS n FROM workflow_instances WHERE instance_id = ?").get(BOUND_WORKFLOW_INSTANCE.instanceId) as { n: number };
+      if (present.n !== 0) throw new TuiHarnessRefused(`tui harness: refused: boundWorkflow: the instance ${BOUND_WORKFLOW_INSTANCE.instanceId} already exists`);
+      db.prepare(`INSERT INTO workflow_instances (instance_id, workflow_name, workflow_version, created_by_session, created_at, status, current_frontier_json, current_step_id, hop_count)
+        VALUES (?, ?, '1', 'harness@scratch', '2026-11-25T00:00:00.000Z', 'active', ?, ?, 0)`)
+        .run(BOUND_WORKFLOW_INSTANCE.instanceId, BOUND_WORKFLOW_INSTANCE.workflowName, JSON.stringify([packets[0]!.qitem_id]), BOUND_WORKFLOW_INSTANCE.stepId);
+    })();
+  } finally { db.close(); }
+}
 
 /** The break options, refused (TuiHarnessRefused) unless every table is on the closed list and every mode is "absent" or "broken". */
 export function checkBreakReads(breaks: Readonly<Record<string, string>>): Array<[BreakableRead, "absent" | "broken"]> {
@@ -680,6 +709,7 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
   const projectName = opts.projectFixture;
   if (projectName !== undefined) checkProjectFixture(projectName);
   if ((opts.sliceQitem !== undefined || opts.breakReads !== undefined) && projectName === undefined) throw new TuiHarnessRefused("tui harness: refused: sliceQitem and breakReads need a projectFixture");
+  if (opts.boundWorkflow !== undefined && (opts.boundWorkflow !== true || projectName === undefined || opts.sliceQitem !== true)) throw new TuiHarnessRefused("tui harness: refused: boundWorkflow needs a projectFixture and sliceQitem (and is true or omitted)");
   const breaks = opts.breakReads === undefined ? [] : checkBreakReads(opts.breakReads);
   const id = randomBytes(6).toString("hex");
   // The scaffold's own environment starts from PATH alone; spawning the daemon also starts the scaffold's private hc core (its seats'),
@@ -761,9 +791,10 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
     }
     if (opts.sliceQitem === true) {
       assertPrivateDaemonEnv(daemon.readEnv, daemon.baseUrl, scaffold.root);
-      const created = await runRig(["queue", "create", "--source", "harness@scratch", "--destination", "human@kernel", "--mission", HARNESS_MISSION, "--slice", HARNESS_SLICE, "--tags", `project:${HARNESS_PROJECT}`, "--body", "a queue item on the harness slice", "--summary", "A queue item on the harness slice.", "--evidence-ref", "missions/harness-mission/README.md", "--json"], daemon.readEnv, RIG_BIN, 60_000, scaffold.root);
+      const created = await runRig(["queue", "create", "--source", "harness@scratch", "--destination", "human@kernel", "--mission", HARNESS_MISSION, "--slice", HARNESS_SLICE, "--tags", `project:${HARNESS_PROJECT}`, "--body", "a queue item on the harness slice", "--summary", HARNESS_QITEM_SUMMARY, "--evidence-ref", "missions/harness-mission/README.md", "--json"], daemon.readEnv, RIG_BIN, 60_000, scaffold.root);
       if (created.code !== 0) throw new Error(`tui harness: rig queue create failed (exit ${created.code}): ${`${created.stderr}\n${created.stdout}`.slice(-3000)}`);
     }
+    if (opts.boundWorkflow === true) seedBoundWorkflow(harnessDbPath(scaffold.root, scaffold.stateDir), scaffold.root);
     if (breaks.length > 0) applyReadBreaks(harnessDbPath(scaffold.root, scaffold.stateDir), scaffold.root, breaks);
     core = startHcScratch();
     // The TUI's whole environment: the scaffold's (private HOME and OPENRIG_HOME, OPENRIG_URL at the private daemon), minus anything

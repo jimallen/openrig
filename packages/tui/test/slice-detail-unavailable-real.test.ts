@@ -3,10 +3,10 @@
 // table (a store without it) stays an ordinary empty. Each row starts its own harness: the break is applied to that harness's own database.
 // workspaces-nqjb: the transition history follows the same rule in the mission's execution read, so the TUI reaches the slice with the table
 // absent (an ordinary empty) or broken (named). Before nqjb that read answered HTTP 500 and the slice was never reached.
-// workflow_step_trails (verify-sec F3) is on the harness's breakable list but has no row here: the projector reads it only for a slice bound to a
-// workflow instance, and the harness slice is unbound (measured on a private instance: workflowBinding null in the slice detail, and `rig workflow
-// instantiate` takes no mission or slice tag, so its entry packet is not the slice's). The read failure is pinned at projector level
-// (slice-detail-projector-v1.test.ts) and the harness's statements for it in tui-harness-project-fixture.test.ts.
+// workflow_step_trails (verify-sec F3): the projector reads it only for a slice bound to a workflow instance, and the default harness slice is unbound
+// (`rig workflow instantiate` takes no mission or slice tag). workspaces-shud adds boundWorkflow, which seeds one constant active instance whose frontier is
+// the slice's qitem; the three bound rows below cover that third table. The read failure is also pinned at projector level (slice-detail-projector-v1.test.ts)
+// and the harness's statements for it in tui-harness-project-fixture.test.ts.
 // Expected strings come from the code at the tip: execution-model.ts (the card words) and slice-detail-projector.ts (which reads name
 // which part, and which absence is an ordinary empty).
 import { afterEach, describe, expect, it } from "vitest";
@@ -82,6 +82,27 @@ describe.skipIf(!canRunTuiHarness())("the slice detail in the real TUI names a f
 
   // pocg.9.16 nit N1: one rule for every read: an ABSENT table (a store that never had it) is an ordinary empty, so the page says what it says
   // for no decisions; only a table that exists and cannot be read is named.
+  // workspaces-shud (verify-sec 9asy F3): boundWorkflow seeds one active workflow instance whose frontier is the slice's qitem, so the slice detail reads
+  // workflow_step_trails (its phase tags). The same rule as the other reads: a table that exists and cannot be read is named; an absent table is an ordinary empty.
+  it("a bound workflow with a broken trail table: the phase tags say UNAVAILABLE, with the daemon's reason", async () => {
+    const card = await open({ boundWorkflow: true, breakReads: { workflow_step_trails: "broken" } });
+    expect(card).toContain("phase tags: UNAVAILABLE");
+    expect(card).toContain("no such column: prior_qitem_id");
+    expect(card).toContain("actor: harness@scratch");
+  }, ROW_MS);
+
+  it("a bound workflow with an absent trail table is an ordinary empty: nothing says UNAVAILABLE", async () => {
+    const card = await open({ boundWorkflow: true, breakReads: { workflow_step_trails: "absent" } });
+    expect(card).not.toContain("UNAVAILABLE");
+    expect(card).toContain("actor: harness@scratch");
+  }, ROW_MS);
+
+  it("a bound workflow with every read answering: nothing says UNAVAILABLE", async () => {
+    const card = await open({ boundWorkflow: true });
+    expect(card).not.toContain("UNAVAILABLE");
+    expect(card).toContain("actor: harness@scratch");
+  }, ROW_MS);
+
   it("an absent action log is an ordinary empty: the decision card says none, and nothing says UNAVAILABLE", async () => {
     const card = await open({ breakReads: { mission_control_actions: "absent" } });
     expect(card).toContain("decision: none in the served slice decision history");
