@@ -44,8 +44,8 @@ describe("rebindAndVerifyPaneIdentity writes through the SeatWriter port", () =>
     registry.registerSession(node.id, mintSessionName(name));
     registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%7" });
     const tmux = {
-      listPanes: vi.fn(async () => panes),
-      getPanePid: vi.fn(async () => 4242), getPaneCommand: vi.fn(async () => "claude"),
+      listPanes: vi.fn(() => Promise.resolve(panes)),
+      getPanePid: vi.fn(() => Promise.resolve(4242)), getPaneCommand: vi.fn(() => Promise.resolve("claude")),
     };
     const w = recordingWriter();
     const run = () => rebindAndVerifyPaneIdentity({
