@@ -308,7 +308,7 @@ describe("NodeLauncher", () => {
       }
     }
     const launcherWith = (writer: SqliteSeatWriter, tmux: TmuxAdapter) => new NodeLauncher({ seatWriter: writer, credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
-    const failingPanes = () => mockTmuxAdapter({ listPanes: async () => { throw new Error("no server"); } });
+    const failingPanes = () => mockTmuxAdapter({ listPanes: () => Promise.reject(new Error("no server")) });
 
     it("an unresolved pane reaches the writer once, under the seat's SeatId, with no node id", async () => {
       const { rig, node } = seedRigWithNode();
@@ -323,7 +323,7 @@ describe("NodeLauncher", () => {
     it("a resolved pane hands the writer nothing (control)", async () => {
       const { rig } = seedRigWithNode();
       const writer = new RecordingWriter(db, sessionRegistry);
-      expect((await launcherWith(writer, mockTmuxAdapter({ listPanes: async () => [{ id: "%1" }] })).launchNode(rig.id, mintLogicalId("dev1-impl"))).ok).toBe(true);
+      expect((await launcherWith(writer, mockTmuxAdapter({ listPanes: () => Promise.resolve([{ id: "%1" }]) })).launchNode(rig.id, mintLogicalId("dev1-impl"))).ok).toBe(true);
       expect(writer.verdicts).toHaveLength(0);
     });
 
@@ -354,7 +354,7 @@ describe("NodeLauncher", () => {
     it("O1 parity: the launch still registers the session's kind and reserved generation, moves it to running, and applies the held identity, all through the registry", async () => {
       const { rig, node } = seedRigWithNode();
       const applied = vi.spyOn(sessionRegistry, "applyHeldLaunchIdentity");
-      const result = await createLauncher(mockTmuxAdapter({ listPanes: async () => [{ id: "%1" }] })).launchNode(rig.id, mintLogicalId("dev1-impl"), { occupantKind: "fresh" });
+      const result = await createLauncher(mockTmuxAdapter({ listPanes: () => Promise.resolve([{ id: "%1" }]) })).launchNode(rig.id, mintLogicalId("dev1-impl"), { occupantKind: "fresh" });
       expect(result.ok).toBe(true);
       const tenure = sessionRegistry.currentOccupantTenure(node.id);
       expect(tenure?.kind).toBe("fresh");
