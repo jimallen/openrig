@@ -1049,7 +1049,8 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     const doc = await showWithFreshWakePort();
     expect(parkedRow(doc).park_kind).toBe("indeterminate");
     expect(parkedRow(doc).wake_target).toBeNull();
-    expect(queueDbSource(doc).wakes_unreadable).toMatch(/no such column/);
+    expect(queueDbSource(doc).wakes_unreadable).toBe("wake table unreadable");
+    expect(String(queueDbSource(doc).wakes_unreadable)).not.toMatch(/no such|\//);
   });
 
   it("KNOWN: a wake table that vanishes after the port was built is named unreadable, not read as empty (the adapter decides availability once, at construction)", async () => {
@@ -1057,7 +1058,8 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     const doc = await show();
     expect(parkedRow(doc).park_kind).toBe("indeterminate");
     expect(parkedRow(doc).wake_target).toBeNull();
-    expect(queueDbSource(doc).wakes_unreadable).toMatch(/no such table/);
+    expect(queueDbSource(doc).wakes_unreadable).toBe("wake table unreadable");
+    expect(String(queueDbSource(doc).wakes_unreadable)).not.toMatch(/no such|\//);
   });
 
   it("stays a registered-name error at base and a clean not-found for unknown names either way", () => {

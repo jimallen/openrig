@@ -299,6 +299,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value != null && typeof value === "object" && !Array.isArray(value);
 }
 
+/** The reason the queue_db source cell gives when the wake table exists but cannot be read. Fixed text: the error's own message names tables and columns. */
+export const WAKES_UNREADABLE_REASON = "wake table unreadable";
+
+/** A read of the wake table that names a failure and answers `empty`. */
+type WakeRead = <T>(empty: T, read: () => T) => T;
+
 function hasTable(db: Database.Database, table: string): boolean {
   return Boolean(db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(table));
 }
@@ -325,7 +331,7 @@ function lifecycleProjectAction(input: {
  * lifecycle_binding_json carries identity/provenance only. Older databases
  * have no migration-079 columns and therefore return an honest empty list.
  */
-function readLifecycleExecutions(db: Database.Database, wakes: QueueWakes, specCache: WorkflowSpecCache, workflowInstances: WorkflowInstances, mission: string, project?: string): Array<Record<string, unknown>> {
+function readLifecycleExecutions(db: Database.Database, wakes: QueueWakes, wakeRead: WakeRead, specCache: WorkflowSpecCache, workflowInstances: WorkflowInstances, mission: string, project?: string): Array<Record<string, unknown>> {
   const instances = workflowInstances.listLifecycleBound();
   const output: Array<Record<string, unknown>> = [];
   for (const instance of instances) {
@@ -349,7 +355,7 @@ function readLifecycleExecutions(db: Database.Database, wakes: QueueWakes, specC
         `SELECT ts, state, transition_note, actor_session FROM queue_transitions
           WHERE qitem_id = ? ORDER BY transition_id DESC LIMIT 1`,
       ).get(packetId) ?? null : null;
-      const wake = wakes.getStatus(packetId);
+      const wake = wakeRead(null, () => wakes.getStatus(packetId));
       const blocker = typeof packet?.blocked_on === "string" ? db.prepare(
         `SELECT qitem_id, summary, destination_session, state, evidence_ref FROM queue_items WHERE qitem_id = ?`,
       ).get(packet.blocked_on) ?? null : null;
@@ -843,7 +849,14 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   const targetRef = arrangement?.state === "valid" && arrangement.integrationRef
     ? arrangement.integrationRef
     : "main";
-  const lifecycleExecutions = mission === INDETERMINATE ? [] : readLifecycleExecutions(deps.db, deps.queueWakes, deps.specCache, deps.workflowInstances, mission, opts?.project);
+  // One rule for the wake table, shared by every wake read of this view (the lifecycle frontier and the park honesty): a store without the table answers none
+  // (an ordinary empty); a table that exists but cannot be read throws from the QueueWakes port, is named in the queue_db source cell by a FIXED reason (never
+  // the SQLite text, which carries table and column names), and the rows are still served without a wake.
+  let wakesUnreadable: string | null = null;
+  const wakeRead: WakeRead = (empty, read) => {
+    try { return read(); } catch { wakesUnreadable = WAKES_UNREADABLE_REASON; return empty; }
+  };
+  const lifecycleExecutions = mission === INDETERMINATE ? [] : readLifecycleExecutions(deps.db, deps.queueWakes, wakeRead, deps.specCache, deps.workflowInstances, mission, opts?.project);
   const arrangementSlice = (id: string, dir?: string): ArrangementSlice | null => {
     if (arrangement?.state !== "valid") return null;
     return arrangement.byId.get(id) ?? (dir ? arrangement.byDir.get(dir) : undefined) ?? null;
@@ -1091,15 +1104,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   // ---- Q5 park honesty ----
   // The armed wake is asked of the QueueWakes port: a store without the wake table answers none (an ordinary empty); a table that exists but cannot be
   // read throws, is named in the queue_db source cell, and the park rows are still served without a wake.
-  let wakesUnreadable: string | null = null;
-  const armedWake = (qitemId: QitemId): { ref: string } | null => {
-    try {
-      return deps.queueWakes.armedWakeOf(qitemId);
-    } catch (error) {
-      wakesUnreadable = error instanceof Error ? error.message : String(error);
-      return null;
-    }
-  };
+  const armedWake = (qitemId: QitemId): { ref: string } | null => wakeRead(null, () => deps.queueWakes.armedWakeOf(qitemId));
   const q5 = rows
     .filter((r) => r.state === "blocked" || (r.claimed_at && ["in-progress", "pending"].includes(r.state)))
     .map((r) => {
