@@ -17,6 +17,7 @@ import { HealthDiagnosisService } from "../src/domain/health/health-diagnosis.js
 import { healthAuthority, readHealthArtifact } from "../src/domain/health/health-context.js";
 import type { CeremonyProgressAssessment } from "../src/domain/health/health-projection.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const cleanup: Array<() => void> = [];
@@ -212,6 +213,22 @@ it("workspaces-pocg.9.10 F1: a first transition whose stored text is no time mak
   const t = await setup();
   t.db.prepare("UPDATE queue_transitions SET ts = ? WHERE transition_id = (SELECT MIN(transition_id) FROM queue_transitions WHERE qitem_id = 'root')").run("not-a-time");
   expect(() => t.source.read()).toThrow("health_passive_episode_start_unavailable");
+});
+
+it("workspaces-pocg.9.10 F1: a resumed segment whose first transition is in the window with a stored text that is no Instant makes the episode start unavailable in every zone", async () => {
+  const t = await setup(); const id = (await t.service.evaluate("system:health", true)).actions[0]!.qitemId;
+  t.dispose(id, t.assessment("false-positive"));
+  const windowStartMs = Date.parse("2026-09-05T12:00:30.000Z");
+  const windowEnd = instantOf(new Date(windowStartMs + t.policy.read().policy.observationWindowSeconds * 1000));
+  t.time(windowEnd);
+  // No zone designator: the lexical window query lists it, and the port's Instant is null for it (it reads in the host's zone, so the text must never be used).
+  const noZone = "2026-09-05T12:00:31.000";
+  for (let i = 0; i < 20; i++) t.db.prepare("INSERT INTO queue_transitions(qitem_id,ts,state,actor_session) VALUES(?,?,?,?)").run("root", i === 0 ? noZone : new Date(windowStartMs + 2_000 + (i - 1) * 1_000).toISOString(), "pending", "builder@rig");
+  const listed = t.queue.transitionLog.listForQitemWindow(mintQitemId("root"), instantOf(new Date(windowStartMs)), windowEnd, 100);
+  expect(listed.some((row) => row.tsText === noZone && row.ts === null), "positive control: the window lists the row with a null Instant").toBe(true);
+  const seen = underZones(() => { try { return t.source.read().length; } catch (error) { return error instanceof Error ? error.message : String(error); } });
+  expect(seen.UTC).toBe("health_passive_episode_start_unavailable");
+  expect(seen["Europe/Berlin"]).toBe(seen.UTC);
 });
 
 it("confirmed policy sends one human request; suspicion, uncertainty, unavailable readiness and repeated evaluations cannot post", async () => {
