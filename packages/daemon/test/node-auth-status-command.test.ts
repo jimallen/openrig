@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { nodeRunClaudeAuthStatus } from "../src/adapters/node-claude-auth-status.js";
@@ -51,7 +51,8 @@ describe("nodeRunClaudeAuthStatus answers when its cleanup throws", () => {
     } finally {
       now.mockRestore();
       process.off("unhandledRejection", listener);
-      rmSync(dir, { recursive: true, force: true });
+      unlinkSync(bin);
+      rmdirSync(dir);
     }
     expect(unhandled).toEqual([]);
   });
