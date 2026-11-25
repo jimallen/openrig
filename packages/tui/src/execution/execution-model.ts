@@ -604,7 +604,7 @@ function unavailableRows(detail: SliceDetailSnap, parts: Record<string, string>,
 
 function touchedRows(detail: SliceDetailSnap | null, width: number, timeZone = hostTimeZone()): ContentLine[] {
   if (!detail) return [cardField("served data", "slice detail not loaded for this selection")];
-  const gaps = unavailableRows(detail, { story_phase_tags: "phase tags", workflow_spec: "workflow spec" }, width);
+  const gaps = unavailableRows(detail, { story_phase_tags: "phase tags", workflow_spec: "workflow spec", story_transitions: "transitions", story_action_log: "operator actions" }, width);
   const latest = new Map<string, SliceDetailSnap["story"]["events"][number]>();
   for (const event of detail.story.events) if (event.actorSession) latest.set(event.actorSession, event);
   if (latest.size === 0) return [cardField("actors", "none in the served slice event history"), ...gaps];

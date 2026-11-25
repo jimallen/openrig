@@ -555,6 +555,14 @@ describe("founder live-QA correction — slice information architecture", () => 
     expect(failed).toContain("phase tags: UNAVAILABLE — no such column: prior_qitem_id");
     expect(failed).not.toContain("none in the served slice decision history");
 
+    // workspaces-bjuy: the story's own reads (transitions, operator actions) are named the same way
+    const story = content([
+      { part: "story_transitions", message: "no such column: ts" },
+      { part: "story_action_log", message: "no such table: mission_control_actions" },
+    ]);
+    expect(story).toContain("transitions: UNAVAILABLE — no such column: ts");
+    expect(story).toContain("operator actions: UNAVAILABLE — no such table: mission_control_actions");
+
     // a story with no events still says why its phase tags are missing
     expect(content([{ part: "story_phase_tags", message: "no such column: prior_qitem_id" }], [])).toContain("phase tags: UNAVAILABLE — no such column: prior_qitem_id");
 

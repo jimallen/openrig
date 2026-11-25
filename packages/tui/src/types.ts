@@ -289,7 +289,7 @@ export interface SliceDetailSnap {
       reason: string | null;
     }>;
   };
-  /** workspaces-pocg.9.16: the reads behind this page that failed (`story_phase_tags`, `workflow_spec`, `decisions`); each part is served in its
+  /** workspaces-pocg.9.16: the reads behind this page that failed (`story_phase_tags`, `workflow_spec`, `decisions`, `story_transitions`, `story_action_log`); each part is served in its
    *  empty shape and this says why that shape is not an answer. Absent from a daemon that predates the field; `[]` when every read answered. */
   unavailable?: Array<{ part: string; message: string }>;
 }
