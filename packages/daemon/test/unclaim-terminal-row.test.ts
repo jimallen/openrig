@@ -6,6 +6,7 @@
 // Deployed entrypoint: routes/sessions.ts POST /api/sessions/:sessionRef/unclaim -> RigLifecycleService.unclaimSession. Nothing here
 // touches a real tmux: the harness tmux is an in-memory table of live session names. Rows are put in their state by SQL.
 import { afterEach, describe, expect, it } from "vitest";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
@@ -27,7 +28,7 @@ describe("rig unclaim of an adopted row that is already terminal (pocg.6)", () =
 
   function lifecycle(): RigLifecycleService {
     const eventBus = new EventBus(h.db, new SqliteRigEventLog(h.db));
-    return new RigLifecycleService({ host: fixedHostEnvironment(),
+    return new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(h.db, h.sessionRegistry), host: fixedHostEnvironment(),
       db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.rigRepo), rigDirectory: new SqliteRigDirectory(h.db), sessionRegistry: h.sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(h.db),
       eventBus, queueRepo: new QueueRepository(h.db, eventBus, sqliteQueuePorts(h.db)), tmuxAdapter: h.tmux,
     });

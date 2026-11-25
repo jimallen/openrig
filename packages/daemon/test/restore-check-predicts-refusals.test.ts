@@ -11,6 +11,7 @@
 // server.ts mounts routes/restore-check.ts and routes/up.ts, which build the check and the plan from the same
 // modules (fresh-seat-restore-decision.ts, own-startup-replay.ts) that restore calls.
 import fs from "node:fs";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
@@ -47,7 +48,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
   };
 
   async function runCheck(opts: { listed: boolean; startupFrom?: StartupFrom; noAdapters?: boolean }) {
-    const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: opts.noAdapters ? {} : { "claude-code": h.adapter }, specReader: h.inst });
+    const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: opts.noAdapters ? {} : { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db, h.sessionRegistry) });
     const result = await service.checkWithLiveness({
       rig: "team", noQueue: true, noHooks: true,
       ...(opts.listed ? { freshLogicalIds: [SEAT] } : {}),
@@ -202,7 +203,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
     const seat = await h.launchRig();
     await h.down(seat.rigId);
     const exploding = { readSeatStartupFromSpec: async () => { throw new Error("spec reader exploded (injected)"); } };
-    const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: { "claude-code": h.adapter }, specReader: exploding });
+    const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: { "claude-code": h.adapter }, specReader: exploding, sessionRecords: new SqliteSessionRecords(h.rigRepo.db, h.sessionRegistry) });
 
     const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, freshLogicalIds: [mintLogicalId(SEAT)] });
 

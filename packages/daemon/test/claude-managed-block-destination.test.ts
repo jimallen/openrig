@@ -1,4 +1,5 @@
 import { senderAlias } from "./helpers/sender-alias.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, vi, afterEach } from "vitest";
@@ -448,7 +449,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
 
 describe("#25 teardown — cleans the selected file only", () => {
   function teardown(f: ReturnType<typeof fixture>) {
-    return new RigTeardownOrchestrator({
+    return new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(f.db, f.sessionRegistry), 
       db: f.db, rigRepo: f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.rigRepo), sessionRegistry: f.sessionRegistry, tmuxAdapter: f.tmux, eventBus: f.eventBus,
       snapshotCapture: { db: f.db, captureSnapshot: vi.fn(() => ({ id: "snap" })) } as never,
     });

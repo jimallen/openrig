@@ -7,6 +7,7 @@
 // which clears the seat's `@rigged_*` identity through the host's setSessionOption (labels on an hc terminal, hc-identity.ts).
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -69,7 +70,7 @@ describe("rig release of a seat that reconcile-session claimed on an hc host (W3
   const SESSION = "dev-impl@hc-rig";
   const RIGGED = ["@rigged_node_id", "@rigged_session_name", "@rigged_rig_id", "@rigged_rig_name", "@rigged_logical_id"];
 
-  const lifecycle = (host: TmuxAdapter) => new RigLifecycleService({
+  const lifecycle = (host: TmuxAdapter) => new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db, registry), 
     db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRegistry: registry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
     queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db)), tmuxAdapter: host, host: hostOfAdapter(host),
   });

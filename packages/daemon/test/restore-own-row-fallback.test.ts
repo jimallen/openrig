@@ -15,6 +15,7 @@
 // Deployed entrypoint: startup.ts constructs RestoreOrchestrator; routes/up.ts and routes/restore-check.ts build restore
 // and the check from fresh-seat-restore-decision.ts / own-startup-replay.ts, the modules exercised here.
 import fs from "node:fs";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
@@ -77,7 +78,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
   const tmuxSessions = async () => (await h.tmux.listSessions()).map((s) => s.name);
 
   async function runCheck(opts: { listed: boolean; startupFrom?: StartupFrom }) {
-    const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst });
+    const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db, h.sessionRegistry) });
     const result = await service.checkWithLiveness({
       rig: "team", noQueue: true, noHooks: true,
       ...(opts.listed ? { freshLogicalIds: [SEAT] } : {}),

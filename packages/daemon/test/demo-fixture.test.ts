@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import fs from "node:fs";
 import path from "node:path";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
@@ -155,7 +156,7 @@ describe("Demo fixture validation", () => {
       listPanes: async () => [],
     } as any;
 
-    const teardown = new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus });
+    const teardown = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus });
     const result = await teardown.teardown(rig.id);
 
     expect(result.sessionsKilled).toBe(1);

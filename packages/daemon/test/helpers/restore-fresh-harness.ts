@@ -2,6 +2,7 @@
 // (restore-check-predicts-refusals.test.ts). Same world as restore-fresh-reread.test.ts: a spec library link, three
 // releases, a Claude adapter that records what it delivers, an in-memory tmux.
 import { senderAlias } from "./sender-alias.js";
+import { SqliteSessionRecords } from "../../src/adapters/sqlite-session-records.js";
 import { TMP_CREDENTIAL_FILES } from "./credential-files.js";
 import { vi } from "vitest";
 import fs from "node:fs";
@@ -202,7 +203,7 @@ export function createRestoreHarness(): RestoreHarness {
       return { rigId: outcome.result.rigId, nodeId: node.id, sessionName: "dev-impl@team" };
     },
     async down(rigId) {
-      const result = await new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus }).teardown(mintRigId(rigId));
+      const result = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus }).teardown(mintRigId(rigId));
       if (!result.snapshotId) throw new Error(`teardown wrote no snapshot: ${JSON.stringify(result)}`);
       delivered.length = 0;
       return result.snapshotId;

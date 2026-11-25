@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -41,7 +42,7 @@ describe("service teardown receipts", () => {
     });
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus,
       snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db) });
-    const orchestrator = new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, eventBus, snapshotCapture,
+    const orchestrator = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, eventBus, snapshotCapture,
       tmuxAdapter: new TmuxAdapter(async () => ""),
       serviceOrchestrator: new ServiceOrchestrator({ rigRepo, composeAdapter }) });
     const result = await orchestrator.teardown(rig.id);

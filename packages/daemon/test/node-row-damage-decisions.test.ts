@@ -5,6 +5,7 @@
 // literal JSON null: null stays the real "none" and must keep behaving as before.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
@@ -58,7 +59,7 @@ async function failedAdd() {
   const added = await setup.podInstantiator.addMemberToPod(rig.id, "dev", member, root);
   expect(added).toMatchObject({ ok: true, result: { node: { status: "failed", logicalId: "dev.pi" } } });
   const node = setup.rigRepo.getRig(rig.id)!.nodes.find(n => n.logicalId === "dev.pi")!;
-  const lifecycle = new SeatLifecycleService({ host: fixedHostEnvironment(), ...setup, db, inventory: inventoryOver(db), tmuxAdapter: tmux });
+  const lifecycle = new SeatLifecycleService({ host: fixedHostEnvironment(), ...setup, sessionRecords: new SqliteSessionRecords(db, setup.sessionRegistry), db, inventory: inventoryOver(db), tmuxAdapter: tmux });
   tmux.probeSession = vi.fn(async () => ({ state: "absent" as const }));
   const clean = await lifecycle.cleanSeat({ seatRef: "dev-pi@first-start", reason: "Projection failed before native launch; shell has exited" });
   expect(clean.ok).toBe(true);

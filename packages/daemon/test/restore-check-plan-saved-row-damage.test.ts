@@ -12,6 +12,7 @@
 // routes/restore-check.ts (createRestoreCheckService wires getSavedRowDamage) and routes/up.ts (plan=true ->
 // buildRestorePlanPreview).
 import fs from "node:fs";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
@@ -36,7 +37,7 @@ describe("restore-check and --plan say restore refuses a damaged saved row", () 
   ] as const;
 
   async function check() {
-    const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst });
+    const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db, h.sessionRegistry) });
     const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true } as never);
     return { result, damage: result.checks.find((c) => c.check === "rig.team.saved-rows") };
   }

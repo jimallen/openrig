@@ -175,10 +175,12 @@ describe("workspaces-sl1: a launch's own conversation id, reported while it laun
 describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launch too", () => {
   let db: Database.Database;
   let built: ReturnType<typeof createTestApp>;
+  let records: SqliteSessionRecords;
   let onLaunch: () => Promise<Launched>;
   beforeEach(() => {
     db = createFullTestDb();
     built = createTestApp(db, { activityHookToken: "tok" });
+    records = new SqliteSessionRecords(db, built.sessionRegistry);
     onLaunch = () => Promise.resolve(LAUNCHED);
   });
   afterEach(() => { vi.restoreAllMocks(); db.close(); });
@@ -196,7 +198,7 @@ describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launc
       launchHarness: (): Promise<Launched> => { const launch = onLaunch; onLaunch = () => Promise.resolve(LAUNCHED); return launch(); },
       checkReady: () => Promise.resolve({ ready: true }),
     });
-    return new SeatHandoverService({ launchGenerations: built.launchGenerations, sessionRecords: new SqliteSessionRecords(db, built.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
+    return new SeatHandoverService({ launchGenerations: built.launchGenerations, sessionRecords: records, host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       db, inventory: inventoryOver(db), rigRepo: built.rigRepo, sessionRegistry: built.sessionRegistry, discoveryRepo: built.discoveryRepo, eventBus: built.eventBus,
       tmuxAdapter, now: () => new Date("2026-04-24T18:30:00.000Z"), newSuccessorId: () => "01SUCCID0", seatCwdFault: () => null,
       runtimeAdapters: { codex },
@@ -263,7 +265,7 @@ describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launc
 
   it("the commit's registration throwing", async () => {
     const r = await failingHandover(() => {
-      vi.spyOn(built.sessionRegistry, "registerClaimedSession").mockImplementation(() => { throw new Error("synthetic register failure"); });
+      vi.spyOn(records, "registerClaimedSession").mockImplementation(() => { throw new Error("synthetic register failure"); });
     });
     expect(r.during).toBe(r.generation);
     expect(r.after).toBeNull();

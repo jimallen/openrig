@@ -1,4 +1,5 @@
 import { senderAlias } from "./helpers/sender-alias.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach, afterAll, vi, type Mock } from "vitest";
 import type Database from "better-sqlite3";
@@ -429,7 +430,7 @@ describe("finding 4: a restore resumes the conversation in the mode it was launc
       sendText: vi.fn(async () => ({ ok: true as const })), sendKeys: vi.fn(async () => ({ ok: true as const })),
     };
     const tmux = partialTmux as TmuxAdapter;
-    const down = await new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, eventBus, snapshotCapture, tmuxAdapter: tmux }).teardown(rig.id);
+    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, eventBus, snapshotCapture, tmuxAdapter: tmux }).teardown(rig.id);
     expect(down.errors).toEqual([]);
     // (A pod-aware restore never falls back to a fresh launch on its own: startNode's fallback is pinned in startup-orchestrator.test.ts.)
     const launchHarness = vi.fn<RuntimeAdapter["launchHarness"]>(async (_b, opts) => ({ ok: true as const, ...(opts.resumeToken ? { resumeToken: opts.resumeToken, resumeType: "claude_id" } : {}) }));
@@ -495,7 +496,7 @@ describe("code_mode: the pod-aware restore's FRESH relaunch (no resume token) bi
       sendKeys: vi.fn(async () => ({ ok: true as const })),
     };
     const tmux = partialTmux as TmuxAdapter;
-    const down = await new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, eventBus, snapshotCapture, tmuxAdapter: tmux }).teardown(rig.id);
+    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, eventBus, snapshotCapture, tmuxAdapter: tmux }).teardown(rig.id);
     expect(down.errors).toEqual([]);
     const launchHarness = vi.fn<RuntimeAdapter["launchHarness"]>(async () => ({ ok: true as const }));
     const adapter: RuntimeAdapter = {

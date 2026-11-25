@@ -7,6 +7,7 @@
 // Deployed entrypoints: routes/down.ts -> RigTeardownOrchestrator.teardown; startup.ts -> PeriodicSnapshotScheduler;
 // routes/up.ts, routes/rigs.ts, routes/startup.ts -> auto-rehydrate captures.
 import fs from "node:fs";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
 import type Database from "better-sqlite3";
@@ -42,7 +43,7 @@ describe("rig down and the periodic capture skip a seat whose saved startup cont
     const seat = await h.launchRig();
     h.db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run(NOT_JSON, seat.nodeId);
 
-    const result = await new RigTeardownOrchestrator({ db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.rigRepo), sessionRegistry: h.sessionRegistry, tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db, new SqliteRigEventLog(h.db)) })
+    const result = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(h.db, h.sessionRegistry), db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.rigRepo), sessionRegistry: h.sessionRegistry, tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db, new SqliteRigEventLog(h.db)) })
       .teardown(mintRigId(seat.rigId)).catch((err: Error) => ({ thrown: err.message }) as never);
 
     expect(result.snapshotId, JSON.stringify(result)).toBeTruthy();
