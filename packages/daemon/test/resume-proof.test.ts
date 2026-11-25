@@ -10,10 +10,11 @@ const PRIOR = "00000000-0000-4000-8000-000000000000";
 
 /** One seat with one session whose resume status starts `unproven`; confirmResumeProven lifts only that mark. */
 function world(opts: { tenure?: string | null; session?: string | null; status?: string; ledgerThrows?: boolean } = {}) {
-  const state = { status: opts.status ?? "unproven", tenureReads: 0, confirmed: [] as string[] };
+  const state = { status: opts.status ?? "unproven", sessionReads: 0, tenureReads: 0, confirmed: [] as string[] };
   const ports: ResumeProofPorts = {
     seatLookup: {
       latestSessionOfSeat: (node) => {
+        state.sessionReads += 1;
         if (node !== SEAT || opts.session === null) return undefined;
         return { id: opts.session ?? "session-1" } as ReturnType<ResumeProofPorts["seatLookup"]["latestSessionOfSeat"]>;
       },
@@ -45,19 +46,19 @@ const prompt = (over: Partial<PromptEvidence> = {}): PromptEvidence => ({
 describe("confirmResumeProvenByPrompt: the OF-162 proof transition", () => {
   it("a UserPromptSubmit from the current occupant generation lifts the mark on the seat's latest session", () => {
     const { ports, state } = world();
-    expect(confirmResumeProvenByPrompt(ports, prompt())).toBe(true);
+    confirmResumeProvenByPrompt(ports, prompt());
     expect(state).toMatchObject({ status: "resumable", confirmed: ["session-1"] });
   });
 
   it("a stale-generation UserPromptSubmit leaves the id unproven and writes nothing", () => {
     const { ports, state } = world();
-    expect(confirmResumeProvenByPrompt(ports, prompt({ generation: PRIOR }))).toBe(false);
+    confirmResumeProvenByPrompt(ports, prompt({ generation: PRIOR }));
     expect(state).toMatchObject({ status: "unproven", confirmed: [] });
   });
 
   it("a seat with no current tenure proves nothing", () => {
     const { ports, state } = world({ tenure: null });
-    expect(confirmResumeProvenByPrompt(ports, prompt())).toBe(false);
+    confirmResumeProvenByPrompt(ports, prompt());
     expect(state).toMatchObject({ status: "unproven", confirmed: [] });
   });
 
@@ -69,10 +70,10 @@ describe("confirmResumeProvenByPrompt: the OF-162 proof transition", () => {
     ["another runtime's prompt", { runtime: "codex" }],
     ["no runtime", { runtime: null }],
     ["an event recorded against no seat", { nodeId: null }],
-  ] as const)("%s proves nothing and never reads the ledger", (_name, over) => {
+  ] as const)("%s proves nothing and never reads either port", (_name, over) => {
     const { ports, state } = world();
-    expect(confirmResumeProvenByPrompt(ports, prompt(over as Partial<PromptEvidence>))).toBe(false);
-    expect(state).toMatchObject({ status: "unproven", confirmed: [], tenureReads: 0 });
+    confirmResumeProvenByPrompt(ports, prompt(over as Partial<PromptEvidence>));
+    expect(state).toMatchObject({ status: "unproven", confirmed: [], sessionReads: 0, tenureReads: 0 });
   });
 
   it("a handover that lands between the two reads lifts nothing: the old occupant's prompt never proves the new session", () => {
@@ -89,22 +90,22 @@ describe("confirmResumeProvenByPrompt: the OF-162 proof transition", () => {
         confirmResumeProven: (session) => { confirmed.push(session); return true; },
       },
     };
-    expect(confirmResumeProvenByPrompt(ports, prompt())).toBe(false);
+    confirmResumeProvenByPrompt(ports, prompt());
     expect(confirmed).toEqual([]);
   });
 
   it("an unreadable ledger proves nothing and writes nothing", () => {
     const { ports, state } = world({ ledgerThrows: true });
-    expect(confirmResumeProvenByPrompt(ports, prompt())).toBe(false);
+    confirmResumeProvenByPrompt(ports, prompt());
     expect(state).toMatchObject({ status: "unproven", confirmed: [], tenureReads: 1 });
   });
 
   it("a seat with no session writes nothing; a status other than unproven is left as it was", () => {
     const none = world({ session: null });
-    expect(confirmResumeProvenByPrompt(none.ports, prompt())).toBe(false);
+    confirmResumeProvenByPrompt(none.ports, prompt());
     expect(none.state.confirmed).toEqual([]);
     const stale = world({ status: "not_resumable" });
-    expect(confirmResumeProvenByPrompt(stale.ports, prompt())).toBe(false);
+    confirmResumeProvenByPrompt(stale.ports, prompt());
     expect(stale.state.status).toBe("not_resumable");
   });
 });

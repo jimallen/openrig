@@ -587,7 +587,7 @@ activityRoutes.post("/hooks", async (c) => {
   if (records) {
     confirmResumeProvenByPrompt({ seatLookup, sessionRecords: records }, {
       nodeId: proofEvent?.nodeId,
-      runtime: proofEvent?.runtime ?? stringOrNull(body.runtime),
+      runtime: proofEvent?.runtime,
       rawEvent: result.activity.rawEvent,
       generation: result.activity.generation,
     });

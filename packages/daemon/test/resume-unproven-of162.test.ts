@@ -170,4 +170,15 @@ describe("OF-162: a submitted prompt proves the conversation over the hook route
     await post("UserPromptSubmit", null);
     expect(probeOf(db, sessionId)).toMatchObject({ probe: "unproven", never_verified: 1 });
   });
+
+  it("a UserPromptSubmit posted with no runtime proves through the seat's runtime (claude-code)", async () => {
+    // workspaces-egy6.12 N1: the store stamps the recorded event with the posted runtime, else the seat's
+    // (agent-activity-store.ts), so the rule reads only the recorded event's runtime.
+    const { app } = createTestApp(db, { activityHookToken: "tok" });
+    const response = await app.request("/api/activity/hooks", { method: "POST",
+      headers: { "content-type": "application/json", "x-openrig-activity-token": "tok" },
+      body: JSON.stringify({ sessionName: "dev-impl@r", nodeId, hookEvent: "UserPromptSubmit", generation }) });
+    expect(response.status).toBe(200);
+    expect(probeOf(db, sessionId)).toMatchObject({ resume_token: CLAUDE_ID, probe: "resumable", never_verified: 0 });
+  });
 });
