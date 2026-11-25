@@ -202,7 +202,8 @@ describe("finite telemetry history", () => {
         transitions(db, 2);
         const wired = await app(db).request("/api/telemetry/v1/queue-transitions?start=retained");
         expect(wired.status).toBe(200);
-        expect((await wired.json()).rows.map((row: { transitionId: string }) => row.transitionId)).toEqual(["1", "2"]);
+        const body: unknown = await wired.json();
+        expect(body).toMatchObject({ rows: [{ transitionId: "1" }, { transitionId: "2" }] });
     });
     it("returns newest 32 tenures, retaining null native binding and one fixed descending window", () => {
         const db = fixture();
