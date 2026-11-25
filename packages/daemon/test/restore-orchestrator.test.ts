@@ -1709,9 +1709,11 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    const latest = db.prepare("SELECT resume_token FROM sessions WHERE node_id = ? AND status = 'running' ORDER BY id DESC LIMIT 1")
-      .get(result.result.nodes[0]!.nodeId) as { resume_token: string | null };
+    const latest = db.prepare("SELECT resume_token, resume_type FROM sessions WHERE node_id = ? AND status = 'running' ORDER BY id DESC LIMIT 1")
+      .get(result.result.nodes[0]!.nodeId) as { resume_token: string | null; resume_type: string | null };
     expect(latest.resume_token).toBe(stored ? resumeToken : null);
+    // The filled token is recorded under the codex type, never the claude one (a wrong type is typed into the pane as the wrong resume line).
+    if (stored) expect(latest.resume_type).toBe("codex_id");
   });
 
   it("reports a Codex resume when a preceding profile is also named resume", async () => {
