@@ -19,7 +19,8 @@ import { rigSpecSourceRoutes } from "../src/routes/rig-spec-source.js";
 import { mcpSpecRoots, type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
 import { runningShippedSpecsRoot } from "../src/domain/builtin-startup-files.js";
 import { SPEC_FILE_MAX_BYTES } from "../src/domain/culture-file-guard.js";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -835,37 +836,66 @@ edges:
       nothingRecorded();
     });
 
-    /** nodeSpecSourceFiles.readText(file) in a child process (a blocking read must not hang this worker); its outcome as text. */
-    const adapterRead = (file: string) => {
+    /** One adapterRead at the load ceiling: its start (20 s) and its read (3 s) bounds, each stretched by MAX_LOAD_SCALE, and 8 s for the rest of the test. */
+    const ADAPTER_READ_TEST_MS = (20_000 + 3_000) * MAX_LOAD_SCALE + 8_000;
+
+    /**
+     * nodeSpecSourceFiles.readText(file) in a child process (a blocking read must not hang this worker); its outcome as text.
+     * workspaces-oa25: the child's start (tsx and the import) and its read are judged apart. A fixed 8 s bound over both ended a child that was only slow to
+     * start ("TIMED OUT (SIGTERM)" at load 47), so the child says STARTED once the import is done, the start waits on that with a load-scaled bound, and only
+     * the read after it carries the hang bound ("a plain read blocks on a FIFO" is what that bound is for).
+     */
+    const adapterRead = async (file: string): Promise<string> => {
       const adapter = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../src/adapters/node-guarded-file-reader.ts");
       const code = `const m = await import(${JSON.stringify(adapter)});
+console.log("STARTED");
 try { const t = m.nodeSpecSourceFiles.readText(${JSON.stringify(file)}); console.log("READ " + t.length); }
 catch (e) { console.log("REFUSED " + e.code + " " + e.message); }`;
-      const run = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", code],
-        { cwd: path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."), encoding: "utf8", timeout: 8_000 });
-      return run.signal ? `TIMED OUT (${run.signal})` : run.stdout.trim().split("\n").pop() ?? "";
+      const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", code],
+        { cwd: path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."), stdio: ["ignore", "pipe", "pipe"] });
+      let out = "";
+      let err = "";
+      let closed = false;
+      child.stdout.on("data", (chunk) => { out += String(chunk); });
+      child.stderr.on("data", (chunk) => { err += String(chunk); });
+      child.on("close", () => { closed = true; });
+      try {
+        const start = waitBound(20_000);
+        while (!out.includes("STARTED\n") && !closed) {
+          if (start.expired()) throw waitTimedOut("the adapter child never finished starting", start, `${out} ${err}`);
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        const read = waitBound(3_000);
+        while (!closed) {
+          if (read.expired()) return "TIMED OUT (SIGKILL)";
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        return out.trim().split("\n").pop() ?? "";
+      } finally {
+        if (!closed) child.kill("SIGKILL");
+      }
     };
 
-    it("the adapter: a FIFO is refused at once, never read (a plain read blocks on it)", () => {
+    it("the adapter: a FIFO is refused at once, never read (a plain read blocks on it)", async () => {
       const fifo = path.join(root, "adapter-fifo");
       expect(spawnSync("mkfifo", [fifo]).status, "premise: mkfifo made the FIFO").toBe(0);
-      const out = adapterRead(fifo);
+      const out = await adapterRead(fifo);
       expect(out).toMatch(/^REFUSED spec_refused /);
       expect(out).toContain("is not a regular file");
-    }, 15_000);
+    }, ADAPTER_READ_TEST_MS);
 
-    it("the adapter: a file with a second hard link is refused, naming the count", () => {
+    it("the adapter: a file with a second hard link is refused, naming the count", async () => {
       const a = write("adapter-linked/rig.yaml", GOOD);
       fs.linkSync(a, path.join(trusted, "adapter-linked", "alias.yaml"));
-      expect(adapterRead(a)).toMatch(/^REFUSED spec_refused .*has 2 hard links/);
-    }, 15_000);
+      expect(await adapterRead(a)).toMatch(/^REFUSED spec_refused .*has 2 hard links/);
+    }, ADAPTER_READ_TEST_MS);
 
-    it("the adapter: a file over the size limit is refused, naming the limit; a missing file stays ENOENT; a good spec is read", () => {
+    it("the adapter: a file over the size limit is refused, naming the limit; a missing file stays ENOENT; a good spec is read", async () => {
       const big = write("adapter-big/rig.yaml", GOOD + "# " + "x".repeat(SPEC_FILE_MAX_BYTES) + "\n");
-      expect(adapterRead(big)).toMatch(new RegExp(`^REFUSED spec_refused .*over the ${SPEC_FILE_MAX_BYTES}-byte limit`));
-      expect(adapterRead(path.join(root, "absent.yaml"))).toMatch(/^REFUSED ENOENT /);
-      expect(adapterRead(write("adapter-good/rig.yaml", GOOD))).toBe(`READ ${GOOD.length}`);
-    }, 20_000);
+      expect(await adapterRead(big)).toMatch(new RegExp(`^REFUSED spec_refused .*over the ${SPEC_FILE_MAX_BYTES}-byte limit`));
+      expect(await adapterRead(path.join(root, "absent.yaml"))).toMatch(/^REFUSED ENOENT /);
+      expect(await adapterRead(write("adapter-good/rig.yaml", GOOD))).toBe(`READ ${GOOD.length}`);
+    }, 3 * ADAPTER_READ_TEST_MS);
 
     it("show reports a recorded source that has since become oversize as unavailable, with the guard's reason", async () => {
       const a = write("grows/rig.yaml", GOOD);
