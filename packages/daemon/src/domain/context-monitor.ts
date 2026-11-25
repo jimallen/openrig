@@ -14,6 +14,7 @@ import { registeredPaneSql } from "./binding-pane.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 import { runTimerTask } from "./timer-edge.js";
+import { instantOf } from "./time-values.js";
 
 /** Default polling interval: 30 seconds. */
 export const DEFAULT_POLL_INTERVAL_MS = 30_000;
@@ -326,7 +327,7 @@ export class ContextMonitor {
           if (readFreshStartupPending(this.db, session.node_id, session.session_id) !== "not_pending") return;
           // The precondition on THIS row (failed or attention_required) is the registry's onlyFrom; the one above, about the NODE's newer
           // startup, is not a fact about this row and stays here.
-          this.sessionRecords.transitionStartup(session.session_id, "ready", { completedAt: new Date().toISOString(), onlyFrom: ["failed", "attention_required"] });
+          this.sessionRecords.transitionStartup(session.session_id, "ready", { completedAt: instantOf(new Date()), onlyFrom: ["failed", "attention_required"] });
           return;
         }
 

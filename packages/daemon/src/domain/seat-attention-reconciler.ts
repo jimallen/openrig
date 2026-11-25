@@ -21,6 +21,7 @@ import type { RigId } from "./rig-id.js";
 import { type SeatTerminalSurface } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
 import { programOfNative } from "./runtime.js";
+import { instantOf } from "./time-values.js";
 
 type PaneIdentityTmux = Pick<SeatTerminalSurface, "listPanes" | "getPanePid" | "getPaneCommand">;
 type ProcessRow = NativeProcessRow;
@@ -338,7 +339,7 @@ export class SeatAttentionReconciler {
       const clearedClasses: ("startup_status" | "restore_outcome" | "pane_identity")[] = ["restore_outcome"];
       if (identityClassActive) clearedClasses.push("pane_identity");
       if (startupClassActive) {
-        sessionRecords.transitionStartup(session.id, "ready", { completedAt: new Date().toISOString() });
+        sessionRecords.transitionStartup(session.id, "ready", { completedAt: instantOf(new Date()) });
         eventBus.emit({
           type: "seat.attention_cleared",
           rigId: session.rigId,
@@ -414,7 +415,7 @@ export class SeatAttentionReconciler {
     if (opts?.reason) {
       const clearedClasses: ("startup_status" | "restore_outcome" | "pane_identity")[] = [];
       if (startupClassActive) {
-        sessionRecords.transitionStartup(session.id, "ready", { completedAt: new Date().toISOString() });
+        sessionRecords.transitionStartup(session.id, "ready", { completedAt: instantOf(new Date()) });
         eventBus.emit({
           type: "seat.attention_cleared",
           rigId: session.rigId,
@@ -536,7 +537,7 @@ export class SeatAttentionReconciler {
     if (identityClassCleared) clearedClasses.push("pane_identity");
 
     if (startupClassActive) {
-      sessionRecords.transitionStartup(session.id, "ready", { completedAt: new Date().toISOString() });
+      sessionRecords.transitionStartup(session.id, "ready", { completedAt: instantOf(new Date()) });
       eventBus.emit({
         type: "seat.attention_cleared",
         rigId: session.rigId,
