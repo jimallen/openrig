@@ -758,6 +758,7 @@
     "daemon/test/watchdog-pump.test.ts": 1,
     "daemon/test/watchdog-retention-ties.test.ts": 1,
     "daemon/test/web-ui-default-off.test.ts": 1,
+    "daemon/test/workflow-ambient-hold.test.ts": 1,
     "daemon/test/workflow-boot-sweep.test.ts": 1,
     "daemon/test/workflow-bound-rig.test.ts": 1,
     "daemon/test/workflow-continue-honesty.test.ts": 1,

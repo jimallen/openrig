@@ -318,14 +318,23 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect(calls).toEqual([{ qitemId: baton.qitemId, target: "worker@r" }]);
   });
 
-  it("DECLARED WINDOW IS OPERATOR OVERRIDE ONLY: OPENRIG_WAKE_SUSPEND suspends a destination with no swap in sight", async () => {
+  it("DECLARED WINDOW IS OPERATOR OVERRIDE ONLY: the OPENRIG_WAKE_SUSPEND value handed to the tick suspends a destination with no swap in sight", async () => {
+    const baton = await mkBaton();
+    setNudgeResult(baton.qitemId, "failed:tmux session not found", 60);
+    // workspaces-egy6.13: the composition root reads OPENRIG_WAKE_SUSPEND and hands the value in; the ladder reads no environment.
+    const override = `worker@r:${new Date(Date.now() + 3600_000).toISOString()}`;
+    await tick({ wakeSuspendOverride: override });
+    expect(calls).toHaveLength(0);
+    expect(markersOf(baton.qitemId, "ladder-suspend:")).toHaveLength(1);
+    expect(markersOf(baton.qitemId, "ladder-suspend:")[0]).toMatch(/operator/i); // named as the override
+  });
+
+  it("egy6.13: the process environment alone is not an operator override (the ladder reads no environment)", async () => {
     const baton = await mkBaton();
     setNudgeResult(baton.qitemId, "failed:tmux session not found", 60);
     process.env.OPENRIG_WAKE_SUSPEND = `worker@r:${new Date(Date.now() + 3600_000).toISOString()}`;
     await tick();
-    expect(calls).toHaveLength(0);
-    expect(markersOf(baton.qitemId, "ladder-suspend:")).toHaveLength(1);
-    expect(markersOf(baton.qitemId, "ladder-suspend:")[0]).toMatch(/operator/i); // named as the override
+    expect(markersOf(baton.qitemId, "ladder-suspend:").join(" ")).not.toMatch(/operator/i);
   });
 
   // ── G5: F3 — STORMS AGGREGATE ────────────────────────────────────────────────

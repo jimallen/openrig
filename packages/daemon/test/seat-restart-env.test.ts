@@ -47,25 +47,19 @@ describe("seatRestartEnv", () => {
     expect(env).toEqual({ OPENRIG_HOME: "/h/.openrig" });
   });
 
-  it("gives the shim the daemon's home when the session env names none", () => {
-    const saved = process.env["OPENRIG_HOME"];
-    process.env["OPENRIG_HOME"] = "/from/daemon";
-    try {
-      expect(seatRestartEnv({}, { sessionEnv: { PATH: "/bin" }, runtimeSessionEnv: {}, host: fixedHostEnvironment(), runtimeOf: () => undefined })["PATH"]).toBe("/from/daemon/rig-bin:/bin");
-    } finally {
-      if (saved === undefined) delete process.env["OPENRIG_HOME"]; else process.env["OPENRIG_HOME"] = saved;
-    }
+  it("gives the shim the daemon's home (the host's OpenRig home) when the session env names none", () => {
+    expect(seatRestartEnv({}, { sessionEnv: { PATH: "/bin" }, runtimeSessionEnv: {}, host: fixedHostEnvironment({ openrigHome: "/from/daemon" }), runtimeOf: () => undefined })["PATH"]).toBe("/from/daemon/rig-bin:/bin");
   });
 });
 
-describe("workspaces-pocg.3: the default OpenRig home comes from the host port", () => {
-  it("names the shim under the host's home when neither the seat's env nor the daemon's names an OpenRig home", () => {
+describe("workspaces-pocg.3 / egy6.13: the default OpenRig home comes from the host port", () => {
+  it("names the shim under the host's OpenRig home, whatever the process environment names", () => {
     const saved = process.env["OPENRIG_HOME"];
-    delete process.env["OPENRIG_HOME"];
+    process.env["OPENRIG_HOME"] = "/env-only/openrig";
     try {
-      expect(seatRestartEnv({}, { sessionEnv: { PATH: "/bin" }, runtimeSessionEnv: {}, host: fixedHostEnvironment({ homeDir: "/fake/home" }), runtimeOf: () => undefined })["PATH"]).toBe("/fake/home/.openrig/rig-bin:/bin");
+      expect(seatRestartEnv({}, { sessionEnv: { PATH: "/bin" }, runtimeSessionEnv: {}, host: fixedHostEnvironment({ homeDir: "/fake/home", openrigHome: "/fake/home/.openrig" }), runtimeOf: () => undefined })["PATH"]).toBe("/fake/home/.openrig/rig-bin:/bin");
     } finally {
-      if (saved !== undefined) process.env["OPENRIG_HOME"] = saved;
+      if (saved === undefined) delete process.env["OPENRIG_HOME"]; else process.env["OPENRIG_HOME"] = saved;
     }
   });
 });
