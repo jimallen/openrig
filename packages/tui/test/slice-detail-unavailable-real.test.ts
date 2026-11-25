@@ -3,6 +3,10 @@
 // table (a store without it) stays an ordinary empty. Each row starts its own harness: the break is applied to that harness's own database.
 // The transitions-table rows are not here: with queue_transitions broken or absent the mission's execution read itself answers HTTP 500
 // (execution-view.ts, a subselect on queue_transitions with no table guard), so the TUI never reaches the slice; bjuy covers them at projector level.
+// workflow_step_trails (verify-sec F3) is on the harness's breakable list but has no row here: the projector reads it only for a slice bound to a
+// workflow instance, and the harness slice is unbound (measured on a private instance: workflowBinding null in the slice detail, and `rig workflow
+// instantiate` takes no mission or slice tag, so its entry packet is not the slice's). The read failure is pinned at projector level
+// (slice-detail-projector-v1.test.ts) and the harness's statements for it in tui-harness-project-fixture.test.ts.
 // Expected strings come from the code at the tip: execution-model.ts (the card words) and slice-detail-projector.ts (which reads name
 // which part, and which absence is an ordinary empty).
 import { afterEach, describe, expect, it } from "vitest";

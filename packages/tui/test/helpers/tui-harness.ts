@@ -312,11 +312,29 @@ export function checkProjectFixture(name: string, root: string = PROJECT_FIXTURE
   return dir;
 }
 
-/** Copies the project fixture `name` of `root` into `dest` (a folder that must not exist, absolute), file by file, every path checked inside `dest`
- *  (under); returns `dest`. checkProjectFixture runs first, so nothing is read or written for a refused name. */
-export function stageProjectFixture(name: string, dest: string, root: string = PROJECT_FIXTURE_ROOT): string {
+/** workspaces-9asy (verify-sec F1): a path the exported helpers write to must resolve, by realpath, under the scaffold root. A path that does not exist yet
+ *  (a destination) is resolved through its deepest existing ancestor, so a linked folder on the way out of the scaffold is caught as well. Refused
+ *  (TuiHarnessRefused) otherwise; returns the resolved path. */
+export function insideScaffold(scaffoldRoot: string, path: string, what: string): string {
+  const refuse = (why: string): never => { throw new TuiHarnessRefused(`tui harness: refused: ${what}: ${why}`); };
+  if (!isAbsolute(path)) refuse(`${JSON.stringify(path)} is not an absolute path`);
+  if (!isAbsolute(scaffoldRoot)) refuse(`the scaffold root ${JSON.stringify(scaffoldRoot)} is not an absolute path`);
+  let head = resolve(path);
+  const tail: string[] = [];
+  while (!existsSync(head)) { tail.unshift(head.slice(dirname(head).length + 1)); const up = dirname(head); if (up === head) break; head = up; }
+  const real = join(realpathSync(head), ...tail);
+  const rel = relative(realpathSync(scaffoldRoot), real);
+  if (rel === ".." || rel.startsWith("../") || isAbsolute(rel)) refuse(`${real} lies outside the scaffold ${scaffoldRoot}`);
+  return real;
+}
+
+/** Copies the project fixture `name` of `root` into `dest` (a folder that must not exist, absolute, inside `scaffoldRoot` by realpath), file by file,
+ *  every path checked inside `dest` (under); returns `dest`. checkProjectFixture runs first, so nothing is read or written for a refused name or
+ *  a destination outside the scaffold. */
+export function stageProjectFixture(name: string, dest: string, scaffoldRoot: string, root: string = PROJECT_FIXTURE_ROOT): string {
   const from = checkProjectFixture(name, root);
   if (!isAbsolute(dest)) throw new TuiHarnessRefused(`tui harness: refused: staging the project: the destination ${JSON.stringify(dest)} is not an absolute path`);
+  insideScaffold(scaffoldRoot, dest, "staging the project");
   if (existsSync(dest)) throw new TuiHarnessRefused(`tui harness: refused: staging the project: the destination ${dest} already exists`);
   const copy = (rel: string): void => {
     const src = under(from, rel, "a project fixture path");
@@ -336,6 +354,7 @@ export function stageProjectFixture(name: string, dest: string, root: string = P
 export const BREAKABLE_READS = {
   mission_control_actions: { absent: ["DROP TABLE IF EXISTS mission_control_actions"], broken: ["DROP TABLE IF EXISTS mission_control_actions", "CREATE TABLE mission_control_actions (action_id TEXT)"] },
   queue_transitions: { absent: ["DROP TABLE IF EXISTS queue_transitions"], broken: ["DROP TABLE IF EXISTS queue_transitions", "CREATE TABLE queue_transitions (qitem_id TEXT)"] },
+  workflow_step_trails: { absent: ["DROP TABLE IF EXISTS workflow_step_trails"], broken: ["DROP TABLE IF EXISTS workflow_step_trails", "CREATE TABLE workflow_step_trails (instance_id TEXT, step_id TEXT)"] },
 } as const;
 export type BreakableRead = keyof typeof BREAKABLE_READS;
 
@@ -364,8 +383,9 @@ export function harnessDbPath(scaffoldRoot: string, stateDir: string): string {
 }
 
 /** Applies the breaks to the harness's own database (the path from harnessDbPath), in one transaction, by the constant statements. */
-export function applyReadBreaks(dbPath: string, breaks: ReadonlyArray<[BreakableRead, "absent" | "broken"]>): void {
-  const db = new Database(dbPath, { fileMustExist: true });
+export function applyReadBreaks(dbPath: string, scaffoldRoot: string, breaks: ReadonlyArray<[BreakableRead, "absent" | "broken"]>): void {
+  // verify-sec F1: the helper itself refuses a database that does not resolve, by realpath, under the scaffold.
+  const db = new Database(insideScaffold(scaffoldRoot, dbPath, "the database"), { fileMustExist: true });
   try {
     db.pragma("busy_timeout = 5000");
     db.transaction(() => { for (const [table, mode] of breaks) for (const statement of BREAKABLE_READS[table][mode]) db.exec(statement); })();
@@ -643,7 +663,7 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
   try {
     // workspaces-9asy: the project is staged in the scaffold and named as the workspace root BEFORE the daemon starts, which reads it at start.
     if (projectName !== undefined) {
-      projectRoot = stageProjectFixture(projectName, join(scaffold.root, "project"));
+      projectRoot = stageProjectFixture(projectName, join(scaffold.root, "project"), scaffold.root);
       scaffold.env.OPENRIG_WORKSPACE_ROOT = projectRoot;
     }
     daemon = await spawnScenarioDaemon(scaffold, { rigBin: RIG_BIN });
@@ -717,7 +737,7 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
       const created = await runRig(["queue", "create", "--source", "harness@scratch", "--destination", "human@kernel", "--mission", HARNESS_MISSION, "--slice", HARNESS_SLICE, "--tags", `project:${HARNESS_PROJECT}`, "--body", "a queue item on the harness slice", "--summary", "A queue item on the harness slice.", "--evidence-ref", "missions/harness-mission/README.md", "--json"], daemon.readEnv, RIG_BIN, 60_000, scaffold.root);
       if (created.code !== 0) throw new Error(`tui harness: rig queue create failed (exit ${created.code}): ${`${created.stderr}\n${created.stdout}`.slice(-3000)}`);
     }
-    if (breaks.length > 0) applyReadBreaks(harnessDbPath(scaffold.root, scaffold.stateDir), breaks);
+    if (breaks.length > 0) applyReadBreaks(harnessDbPath(scaffold.root, scaffold.stateDir), scaffold.root, breaks);
     core = startHcScratch();
     // The TUI's whole environment: the scaffold's (private HOME and OPENRIG_HOME, OPENRIG_URL at the private daemon), minus anything
     // that names a display, a session bus or another terminal server, plus a terminal type.

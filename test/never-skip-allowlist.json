@@ -1468,5 +1468,11 @@
   "kind": "skipIf",
   "task": "TUI rows in a real terminal that stage a launch or a long rig (workspaces-h896)",
   "when": "!canRunTuiHarness() || !HAS_PROC"
+ },
+ {
+  "file": "packages/tui/test/slice-detail-unavailable-real.test.ts",
+  "kind": "skipIf",
+  "task": "the slice detail in the real TUI names a failed read as UNAVAILABLE (workspaces-9asy)",
+  "when": "!canRunTuiHarness()"
  }
 ]

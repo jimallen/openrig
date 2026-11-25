@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   applyReadBreaks, assertPrivateDaemonEnv, BREAKABLE_READS, checkBreakReads, checkProjectFixture, harnessDbPath, PROJECT_FIXTURE_MAX_BYTES,
-  PROJECT_FIXTURE_MAX_ENTRIES, PROJECT_FIXTURE_ROOT, startTuiHarness, stageProjectFixture, TuiHarnessRefused,
+  insideScaffold, PROJECT_FIXTURE_MAX_ENTRIES, PROJECT_FIXTURE_ROOT, startTuiHarness, stageProjectFixture, TuiHarnessRefused,
 } from "./helpers/tui-harness.js";
 
 describe("projectFixture: the name and the tree are checked before anything is read or written", () => {
@@ -67,13 +67,32 @@ describe("projectFixture: the name and the tree are checked before anything is r
 
   it("stages a copy of the shipped fixture, refuses an existing destination and a relative one, and never writes for a refused name", () => {
     const dest = join(root, "staged");
-    expect(stageProjectFixture("harness-project", dest)).toBe(dest);
+    expect(stageProjectFixture("harness-project", dest, root)).toBe(dest);
     expect(readFileSync(join(dest, "project.yaml"), "utf8")).toBe(readFileSync(join(PROJECT_FIXTURE_ROOT, "harness-project", "project.yaml"), "utf8"));
-    expect(() => stageProjectFixture("harness-project", dest)).toThrow(/already exists/);
-    expect(() => stageProjectFixture("harness-project", "relative/dest")).toThrow(/not an absolute path/);
+    expect(() => stageProjectFixture("harness-project", dest, root)).toThrow(/already exists/);
+    expect(() => stageProjectFixture("harness-project", "relative/dest", root)).toThrow(/not an absolute path/);
     const never = join(root, "never");
-    expect(() => stageProjectFixture("../etc", never, root)).toThrow(TuiHarnessRefused);
+    expect(() => stageProjectFixture("../etc", never, root, root)).toThrow(TuiHarnessRefused);
     expect(existsSync(never)).toBe(false);
+  });
+
+  // verify-sec F1 (workspaces-9asy): the exported helper itself keeps the destination inside the scaffold, by realpath.
+  it("refuses a destination outside the scaffold, one that reaches out through a linked folder, and writes nothing there", () => {
+    const scaffold = join(root, "scaffold");
+    const elsewhere = join(root, "elsewhere");
+    mkdirSync(scaffold); mkdirSync(elsewhere);
+    const outside = join(elsewhere, "staged");
+    expect(() => stageProjectFixture("harness-project", outside, scaffold)).toThrow(/lies outside the scaffold/);
+    expect(existsSync(outside)).toBe(false);
+    symlinkSync(elsewhere, join(scaffold, "link"));
+    const viaLink = join(scaffold, "link", "staged");
+    expect(() => stageProjectFixture("harness-project", viaLink, scaffold)).toThrow(/lies outside the scaffold/);
+    expect(existsSync(join(elsewhere, "staged"))).toBe(false);
+    expect(() => stageProjectFixture("harness-project", join(scaffold, "..", "elsewhere", "dotdot"), scaffold)).toThrow(/lies outside the scaffold/);
+    expect(existsSync(join(elsewhere, "dotdot"))).toBe(false);
+    expect(() => stageProjectFixture("harness-project", scaffold + "-sibling", scaffold)).toThrow(/lies outside the scaffold/);
+    expect(stageProjectFixture("harness-project", join(scaffold, "inside"), scaffold)).toBe(join(scaffold, "inside"));
+    expect(insideScaffold(scaffold, join(scaffold, "a", "b"), "x")).toBe(join(scaffold, "a", "b"));
   });
 });
 
@@ -83,7 +102,7 @@ describe("breakReads: a closed list of tables and modes, constant statements, th
   afterEach(() => { rmSync(root, { recursive: true, force: true }); });
   const seed = (dbPath: string): void => {
     const db = new Database(dbPath);
-    db.exec("CREATE TABLE mission_control_actions (action_id TEXT, acted_at TEXT); CREATE TABLE queue_transitions (qitem_id TEXT, ts TEXT); CREATE TABLE other (x TEXT)");
+    db.exec("CREATE TABLE mission_control_actions (action_id TEXT, acted_at TEXT); CREATE TABLE queue_transitions (qitem_id TEXT, ts TEXT); CREATE TABLE workflow_step_trails (trail_id TEXT, instance_id TEXT, step_id TEXT, prior_qitem_id TEXT); CREATE TABLE other (x TEXT)");
     db.close();
   };
   const columns = (dbPath: string, table: string): string[] => {
@@ -91,8 +110,8 @@ describe("breakReads: a closed list of tables and modes, constant statements, th
     try { return (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map((c) => c.name); } finally { db.close(); }
   };
 
-  it("takes only the two tables on the list, in the two modes", () => {
-    expect(Object.keys(BREAKABLE_READS).sort()).toEqual(["mission_control_actions", "queue_transitions"]);
+  it("takes only the three tables on the list, in the two modes", () => {
+    expect(Object.keys(BREAKABLE_READS).sort()).toEqual(["mission_control_actions", "queue_transitions", "workflow_step_trails"]);
     for (const bad of ["other", "sqlite_master", "queue_items; DROP TABLE x", "__proto__", "constructor", ""]) {
       expect(() => checkBreakReads({ [bad]: "absent" })).toThrow(TuiHarnessRefused);
     }
@@ -104,10 +123,29 @@ describe("breakReads: a closed list of tables and modes, constant statements, th
   it("absent drops the table; broken recreates it without the columns the readers use; nothing else is touched", () => {
     const db = join(root, "scenario.db");
     seed(db);
-    applyReadBreaks(db, [["queue_transitions", "absent"], ["mission_control_actions", "broken"]]);
+    applyReadBreaks(db, root, [["queue_transitions", "absent"], ["mission_control_actions", "broken"], ["workflow_step_trails", "broken"]]);
     expect(columns(db, "queue_transitions")).toEqual([]);
     expect(columns(db, "mission_control_actions")).toEqual(["action_id"]);
+    // verify-sec F3: the trail read stands on prior_qitem_id (slice-detail-projector listPriorPacketSteps); the broken table lacks it
+    expect(columns(db, "workflow_step_trails")).toEqual(["instance_id", "step_id"]);
     expect(columns(db, "other")).toEqual(["x"]);
+    applyReadBreaks(db, root, [["workflow_step_trails", "absent"]]);
+    expect(columns(db, "workflow_step_trails")).toEqual([]);
+  });
+
+  // verify-sec F1 (workspaces-9asy): the exported helper itself refuses a database that does not resolve under the scaffold, and does not touch it.
+  it("applyReadBreaks refuses a database outside the scaffold, or reached through a link, and leaves it intact", () => {
+    const scaffold = join(root, "scaffold");
+    const elsewhere = join(root, "elsewhere");
+    mkdirSync(scaffold); mkdirSync(elsewhere);
+    const foreign = join(elsewhere, "other.db");
+    seed(foreign);
+    expect(() => applyReadBreaks(foreign, scaffold, [["queue_transitions", "absent"]])).toThrow(/lies outside the scaffold/);
+    symlinkSync(foreign, join(scaffold, "alias.db"));
+    expect(() => applyReadBreaks(join(scaffold, "alias.db"), scaffold, [["queue_transitions", "absent"]])).toThrow(/lies outside the scaffold/);
+    expect(() => applyReadBreaks("relative.db", scaffold, [["queue_transitions", "absent"]])).toThrow(/not an absolute path/);
+    expect(columns(foreign, "queue_transitions")).toEqual(["qitem_id", "ts"]);
+    expect(columns(foreign, "workflow_step_trails")).toEqual(["trail_id", "instance_id", "step_id", "prior_qitem_id"]);
   });
 
   it("the database is <stateDir>/scenario.db inside the scaffold: a symlink, a missing file or a path that resolves outside is refused", () => {
