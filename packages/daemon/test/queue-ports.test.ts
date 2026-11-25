@@ -377,6 +377,8 @@ describe("SqliteQueueTransitions read-model reads (workspaces-b5qy)", () => {
     expect(log.motionAfterClaim(Q, EPOCH)).toBe(2);
     expect(log.motionAfterClaim(Q, "2999-01-01T00:00:00.000Z")).toBe(0);
     expect(log.motionAfterClaim(Q2, EPOCH)).toBe(0);
+    const later = log.append({ qitemId: Q, state: "in-progress", actorSession: "owner@rig-a", transitionNote: "after" });
+    expect(log.motionAfterClaim(Q, later.tsText), "a transition AT the claim time is not after it").toBe(0);
   });
 
   it("listForStory is every named qitem's transitions in time then id order, with the note and the closure reason", () => {
