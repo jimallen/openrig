@@ -22,6 +22,7 @@ import type { Binding, BindingFields, Session } from "./types.js";
 import type { ClaudeLaunchedProcess } from "./native-process-lineage.js";
 import type { SessionStatus } from "./session-status.js";
 import type { StartupStatus } from "./startup-status.js";
+import type { Instant } from "./time-values.js";
 
 /** The seat that owns a tmux session name, with the rig it sits in. A rig name is not unique, so "the same rig" is decided on `rig_id`. */
 export interface SessionOwner {
@@ -187,7 +188,7 @@ export interface SessionRecords {
   /** The one BACKWARD write: a compensation that puts a captured status back; status only, and it clears the stop intent. */
   restoreStatus(session: string, status: string): StatusTransitionResult;
   /** The ONE write of a session row's startup_status, judged by the StartupStatus table; `onlyFrom` is a precondition on the row's own state and a miss returns {ok:false} quietly. */
-  transitionStartup(session: string, to: string, opts?: { completedAt?: string; onlyFrom?: readonly StartupStatus[] }): StatusTransitionResult;
+  transitionStartup(session: string, to: string, opts?: { completedAt?: Instant; onlyFrom?: readonly StartupStatus[] }): StatusTransitionResult;
   /** TRANSITIONAL: whether `handle` is the connection this port reads and writes on. Deleted at U12d with its census. */
   sharesConnectionWith(handle: object): boolean;
 }

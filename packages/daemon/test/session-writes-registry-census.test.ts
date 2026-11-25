@@ -60,6 +60,15 @@ function calls(program: ts.Program, root: string, names: ReadonlySet<string>, ty
       if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && names.has(node.expression.name.text) && receiverIs(checker, node.expression.expression, typeName)) {
         const key = `${rel}#${node.expression.name.text}`;
         sites[key] = (sites[key] ?? 0) + 1;
+      } else if (ts.isCallExpression(node) && ts.isElementAccessExpression(node.expression) && receiverIs(checker, node.expression.expression, typeName)) {
+        // Computed access (workspaces-pocg.9.7.2 review F2): `registry["transition"](...)` is the same call, counted under its name; a key the census cannot read
+        // as a literal (`registry[k](...)`) counts as `<computed>`, which is in no baseline, so it fails the census until it is a plain call or a port call.
+        const arg = node.expression.argumentExpression;
+        const literal = ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg) ? arg.text : null;
+        if (literal === null || names.has(literal)) {
+          const key = `${rel}#${literal ?? "<computed>"}`;
+          sites[key] = (sites[key] ?? 0) + 1;
+        }
       }
       ts.forEachChild(node, visit);
     };
@@ -110,6 +119,15 @@ describe("the instrument counts calls by the receiver's type, and nothing else",
 
   it("counts a call on a SessionRegistry, including through an optional receiver", () => {
     expect(probe("registry.transition('s', 'running'); maybe?.restoreStatus('s', 'running');")).toEqual({ transition: 1, restoreStatus: 1 });
+  });
+
+  it("counts a computed-name call on a SessionRegistry under its name, and an unreadable key as <computed> (F2)", () => {
+    expect(probe("registry['transition']('s', 'running'); registry[`restoreStatus`]('s', 'running'); maybe?.['transitionStartup']('s', 'ready');")).toEqual({ transition: 1, restoreStatus: 1, transitionStartup: 1 });
+    expect(probe("const k = 'transition' as string; registry[k]('s', 'running');")).toEqual({ "<computed>": 1 });
+  });
+
+  it("does not count a computed access to a name the census does not track, or on a SessionRecords", () => {
+    expect(probe("registry['getSession'](); records['transition']('s', 'running'); const k = 'x' as string; records[k]();")).toEqual({});
   });
 
   it("does not count the same method names on a SessionRecords", () => {

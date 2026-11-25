@@ -10,6 +10,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import type { NodeId } from "../src/domain/node-id.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 const open: Database.Database[] = [];
 afterEach(() => { vi.restoreAllMocks(); while (open.length) open.pop()!.close(); });
@@ -63,6 +64,9 @@ function both(seedRow: Seed, op: Op, expectedResult: unknown, expectedRow: unkno
 }
 
 const row_ = (status: string, stopped: number, startup = "pending", completed: unknown = null, seen: "touched" | "untouched" = "touched") => ({ status, intentionally_stopped: stopped, startup_status: startup, startup_completed_at: completed, last_seen_at: seen });
+
+// The port takes an Instant (pocg9 Time rule); the row stores its canonical text.
+const COMPLETED_AT = parseInstant("2020-02-02T02:02:02.000Z");
 
 describe("transition", () => {
   it("a legal move is written, stamps last_seen_at and clears the stop intent", () => {
@@ -124,10 +128,10 @@ describe("transitionStartup", () => {
     both({ startup: "pending" }, (t, id) => t.transitionStartup(id, "ready"), { ok: true }, row_("running", 0, "ready", null, "untouched"));
   });
   it("completedAt lands in startup_completed_at with the move", () => {
-    both({ startup: "pending" }, (t, id) => t.transitionStartup(id, "failed", { completedAt: "2020-02-02 02:02:02" }), { ok: true }, row_("running", 0, "failed", "2020-02-02 02:02:02", "untouched"));
+    both({ startup: "pending" }, (t, id) => t.transitionStartup(id, "failed", { completedAt: COMPLETED_AT }), { ok: true }, row_("running", 0, "failed", COMPLETED_AT, "untouched"));
   });
   it("the status the row already has is a no-op that writes nothing, completedAt included", () => {
-    both({ startup: "ready" }, (t, id) => t.transitionStartup(id, "ready", { completedAt: "2020-02-02 02:02:02" }), { ok: true, noop: true }, row_("running", 0, "ready", null, "untouched"));
+    both({ startup: "ready" }, (t, id) => t.transitionStartup(id, "ready", { completedAt: COMPLETED_AT }), { ok: true, noop: true }, row_("running", 0, "ready", null, "untouched"));
   });
   it("an illegal move (ready -> failed) is refused, nothing written", () => {
     both({ startup: "ready" }, (t, id) => t.transitionStartup(id, "failed"), { ok: false, reason: "ready -> failed is not a legal startup status move" }, row_("running", 0, "ready", null, "untouched"));
@@ -163,6 +167,32 @@ describe("supersedeLiveSessions", () => {
     expect(live.map((id) => stored(w, id))).toEqual(live.map(() => row_("superseded", 0)));
     expect(leave.map((id) => (row(w, id) as { status: string }).status)).toEqual(["detached", "exited", "superseded", "running"]);
     expect((row(w, leave[1]!) as { intentionally_stopped: number }).intentionally_stopped).toBe(1);
+  });
+  // workspaces-pocg.9.7.2 review F3: the UPDATE's own `status IN (live)` predicate is what keeps a row that another writer moved to a supported stop between the
+  // live-set SELECT and the UPDATE from being overwritten to superseded. The write is interleaved at the statement boundary: it lands when the UPDATE is prepared.
+  const raceStopBetweenSelectAndUpdate = (w: World, id: string, run: () => string[]): string[] => {
+    const prepare = w.db.prepare.bind(w.db) as (sql: string) => Database.Statement;
+    let fired = 0;
+    vi.spyOn(w.db, "prepare").mockImplementation(((sql: string) => {
+      if (sql.includes("SET status = 'superseded'") && sql.includes("id IN")) {
+        fired++;
+        prepare("UPDATE sessions SET status = 'exited', intentionally_stopped = 1 WHERE id = ?").run(id);
+      }
+      return prepare(sql);
+    }) as never);
+    const ids = run();
+    expect(fired, "the interleaved write fired once, on the supersede UPDATE").toBe(1);
+    return ids;
+  };
+  it("a row another writer stopped between the live-set read and the update is not overwritten to superseded (port and registry copy)", () => {
+    const wp = world();
+    const p = seed(wp, wp.a, { status: "running" });
+    expect(raceStopBetweenSelectAndUpdate(wp, p, () => wp.records.supersedeLiveSessions(wp.a))).toEqual([p]);
+    expect(row(wp, p)).toMatchObject({ status: "exited", intentionally_stopped: 1 });
+    const wr = world();
+    const r = seed(wr, wr.a, { status: "running" });
+    expect(raceStopBetweenSelectAndUpdate(wr, r, () => wr.registry.supersedeLiveSessions(wr.a))).toEqual([r]);
+    expect(row(wr, r)).toMatchObject({ status: "exited", intentionally_stopped: 1 });
   });
   it("the ids come back in id order, not insertion order", () => {
     const w = world();

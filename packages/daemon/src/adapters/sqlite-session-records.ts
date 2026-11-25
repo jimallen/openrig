@@ -21,6 +21,7 @@ import { CLAUDE_RESUME_ROTATION_COLUMNS, UNPROVEN_RESUME_STATUS, claudeResumeRot
 import type { ResumeTokenWrite } from "../domain/session-registry.js";
 import { decideResumeAttempt, decideResumeTokenWrite, resumeAttemptTarget, type ResumeWriteProvenance, type StoredResume, type StoredResumeFact } from "../domain/resume-token-policy.js";
 import type { ResumeIdentityQuery, ResumeIdentityRecordFacts, ResumeLaunchPlan, TenureFact } from "../domain/resume-identity.js";
+import type { Instant } from "../domain/time-values.js";
 
 const ulid = monotonicFactory();
 
@@ -236,7 +237,7 @@ export class SqliteSessionRecords implements SessionRecords {
   }
 
   /** U12c-6a: SessionRegistry.transitionStartup, moved verbatim (the StartupStatus table, startup-status.ts). */
-  transitionStartup(sessionId: string, to: string, opts?: { completedAt?: string; onlyFrom?: readonly StartupStatus[] }): StatusTransitionResult {
+  transitionStartup(sessionId: string, to: string, opts?: { completedAt?: Instant; onlyFrom?: readonly StartupStatus[] }): StatusTransitionResult {
     const row = this.db.prepare("SELECT startup_status AS startup FROM sessions WHERE id = ?").get(sessionId) as { startup: string } | undefined;
     if (!row) return this.refuseStartupWrite(sessionId, `no session row ${sessionId}`);
     if (!isStartupStatus(to)) return this.refuseStartupWrite(sessionId, `"${to}" is not a startup status`);

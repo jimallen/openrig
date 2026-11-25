@@ -56,11 +56,17 @@ const PENDING: readonly string[] = [
   "provider/claude-usage-windows.ts#DisagreeingSeat.resetsAt",
   "provider/claude-usage-windows.ts#Pick.observedAt",
   "provider/claude-usage-windows.ts#Pick.resetsAt",
+  "resume-identity.ts#ResumeLaunchPlan.startedAt", // base debt, found by 6a F1 inline reach (anonymous type literals inside a port member), unchanged from base; CoS ruling 2026-11-25 ~10:13Z (pocg.9.7.2 review F1); converted by workspaces-pocg.15
+  "rig-event-log.ts#RigEventLog.createdAt", // base debt, found by 6a F1 inline reach (anonymous type literals inside a port member), unchanged from base; CoS ruling 2026-11-25 ~10:13Z (pocg.9.7.2 review F1); converted by workspaces-pocg.15
   "rig-event-log.ts#StoredEvent.createdAt",
+  "rig-mode/rig-mode-store.ts#RigModeBindingStore.setAt", // base debt, found by 6a F1 inline reach (anonymous type literals inside a port member), unchanged from base; CoS ruling 2026-11-25 ~10:13Z (pocg.9.7.2 review F1); converted by workspaces-pocg.15
   "rig-mode/rig-mode-types.ts#OperatorContextModeBinding.setAt",
   "runner-vocabulary.ts#PdaUsageFact.entryTimestamp",
+  "seat-messaging/message-store.ts#RetiringOccupantHandOver.gateRecordedAt", // base debt, found by 6a F1 inline reach (anonymous type literals inside a port member), unchanged from base; CoS ruling 2026-11-25 ~10:13Z (pocg.9.7.2 review F1); converted by workspaces-pocg.15
   "seat-messaging/queued-messages.ts#QueuedRow.nextAttemptAt",
   "seat-messaging/queued-messages.ts#QueuedRow.recordedAt",
+  "seat-question-policy.ts#SeatQuestionRepository.askedAt", // base debt, found by 6a F1 inline reach (anonymous type literals inside a port member), unchanged from base; CoS ruling 2026-11-25 ~10:13Z (pocg.9.7.2 review F1); converted by workspaces-pocg.15
+  "seat-question-policy.ts#SeatQuestionRepository.dueAt", // base debt, found by 6a F1 inline reach (anonymous type literals inside a port member), unchanged from base; CoS ruling 2026-11-25 ~10:13Z (pocg.9.7.2 review F1); converted by workspaces-pocg.15
   "seat-question-policy.ts#SeatQuestionRow.askedAt",
   "seat-question-policy.ts#SeatQuestionRow.dueAt",
   "seat-question-policy.ts#SeatQuestionRow.loggedAt",
@@ -168,9 +174,21 @@ function measure(sources: Sources): Measure {
   for (const name of [...reach].sort()) {
     for (const d of decls.get(name) ?? []) {
       for (const m of d.members) {
-        if (!ts.isPropertySignature(m) || !m.type) continue;
-        if (!ts.isIdentifier(m.name) && !ts.isStringLiteral(m.name)) continue;
-        if (TIME_NAME.test(m.name.text) && isBareString(m.type)) offenders.push(`${d.file}#${name}.${m.name.text}`);
+        // The member itself, and every anonymous type literal inside it (a method's option bag, a nested object type): a time field typed
+        // there crosses the port as surely as one on a named type (workspaces-pocg.9.7.2 review F1: `opts?: { completedAt?: string }`).
+        const literals: ts.TypeElement[][] = [[m]];
+        const collect = (n: ts.Node): void => {
+          if (ts.isTypeLiteralNode(n)) literals.push([...n.members]);
+          ts.forEachChild(n, collect);
+        };
+        collect(m);
+        for (const group of literals) {
+          for (const p of group) {
+            if (!ts.isPropertySignature(p) || !p.type) continue;
+            if (!ts.isIdentifier(p.name) && !ts.isStringLiteral(p.name)) continue;
+            if (TIME_NAME.test(p.name.text) && isBareString(p.type)) offenders.push(`${d.file}#${name}.${p.name.text}`);
+          }
+        }
       }
     }
   }
@@ -223,6 +241,19 @@ describe("port time-field census (pocg.9.9)", () => {
         },
       };
       expect(measure(s).offenders).toEqual(["port.ts#Leaf.closedAt", "port.ts#Nested.startedAt"]);
+    });
+
+    it("flags a bare string time field in a method's inline option bag, and not a branded one (the F1 shape)", () => {
+      const s: Sources = {
+        adapters: { "a.ts": "class A implements Port {}" },
+        domain: { "port.ts": "export interface Port { move(to: string, opts?: { completedAt?: string; onlyFrom?: readonly string[] }): void; }" },
+      };
+      expect(measure(s).offenders).toEqual(["port.ts#Port.completedAt"]);
+      const branded: Sources = {
+        adapters: s.adapters,
+        domain: { "port.ts": "export type Instant = string & { readonly __instant: unique symbol };\nexport interface Port { move(to: string, opts?: { completedAt?: Instant }): void; }" },
+      };
+      expect(measure(branded).offenders).toEqual([]);
     });
 
     it("does not flag a type no port reaches (the scope control)", () => {
