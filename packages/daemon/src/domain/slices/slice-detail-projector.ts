@@ -276,16 +276,13 @@ export class SliceDetailProjector {
     // workspaces-pocg.9.16: a read that FAILED is named in `unavailable` and its part served empty; a read that found nothing (unbound slice,
     // spec not cached, trail table absent) stays an ordinary empty. pocg9-rules: a fallback never pretends.
     const unavailable: UnavailablePart[] = [];
-    // One rule for every read here: an ABSENT table is an ordinary empty (a store that never had it); a read that FAILED on a table that
-    // exists (a broken schema, a locked database) is named. `table` is the one the read stands on.
-    const attempt = <T>(part: UnavailablePart["part"], empty: T, read: () => T, table?: string): T => {
-      try { return read(); } catch (error) {
-        if (table === undefined || !isAbsentTable(error, table)) unavailable.push({ part, message: errorText(error) });
-        return empty;
-      }
+    // One rule for every read here: a store that never had the table answers empty from its adapter (an ordinary empty); a read that FAILED on a
+    // table that exists (a broken schema, a locked database) throws and is named here.
+    const attempt = <T>(part: UnavailablePart["part"], empty: T, read: () => T): T => {
+      try { return read(); } catch (error) { unavailable.push({ part, message: errorText(error) }); return empty; }
     };
     const spec = binding && this.workflowSpecCache
-      ? attempt("workflow_spec", null, () => this.getSpec(binding.workflowName, binding.workflowVersion), "workflow_specs")
+      ? attempt("workflow_spec", null, () => this.getSpec(binding.workflowName, binding.workflowVersion))
       : null;
     const trailQitemToStep = binding
       ? attempt("story_phase_tags", new Map<string, string>(), () => this.buildTrailQitemToStepMap(binding.instanceId))
@@ -344,7 +341,7 @@ export class SliceDetailProjector {
   /** The cached spec, or null when none is cached under that name and version. A cache that cannot be read throws (the caller names it). */
   private getSpec(name: string, version: string) {
     if (!this.workflowSpecCache) return null;
-    const row = this.workflowSpecCache.getByNameVersion(name, version);
+    const row = this.workflowSpecCache.getByNameVersionIfStored(name, version);
     return row?.spec ?? null;
   }
 

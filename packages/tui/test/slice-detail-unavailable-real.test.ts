@@ -1,8 +1,8 @@
 // workspaces-9asy: the slice detail in the REAL `rig tui` (startTuiHarness, a private instance with a staged project), including the
 // UNAVAILABLE cases of workspaces-pocg.9.16 and workspaces-bjuy: a read behind the page that FAILED is named on the card, and an ABSENT
 // table (a store without it) stays an ordinary empty. Each row starts its own harness: the break is applied to that harness's own database.
-// The transitions-table rows are not here: with queue_transitions broken or absent the mission's execution read itself answers HTTP 500
-// (execution-view.ts, a subselect on queue_transitions with no table guard), so the TUI never reaches the slice; bjuy covers them at projector level.
+// workspaces-nqjb: the transition history follows the same rule in the mission's execution read, so the TUI reaches the slice with the table
+// absent (an ordinary empty) or broken (named). Before nqjb that read answered HTTP 500 and the slice was never reached.
 // workflow_step_trails (verify-sec F3) is on the harness's breakable list but has no row here: the projector reads it only for a slice bound to a
 // workflow instance, and the harness slice is unbound (measured on a private instance: workflowBinding null in the slice detail, and `rig workflow
 // instantiate` takes no mission or slice tag, so its entry packet is not the slice's). The read failure is pinned at projector level
@@ -63,6 +63,18 @@ describe.skipIf(!canRunTuiHarness())("the slice detail in the real TUI names a f
     expect(card).toContain("operator actions: UNAVAILABLE — no such column: acted_at");
     expect(card).not.toContain("none in the served slice decision history");
     expect(card).not.toContain("transitions: UNAVAILABLE");
+    expect(card).toContain("actor: harness@scratch");
+  }, ROW_MS);
+
+  it("an absent transition history is an ordinary empty: the slice is reached and nothing says UNAVAILABLE (workspaces-nqjb)", async () => {
+    const card = await open({ breakReads: { queue_transitions: "absent" } });
+    expect(card).toContain("actor: harness@scratch");
+    expect(card).not.toContain("UNAVAILABLE");
+  }, ROW_MS);
+
+  it("a broken transition history: the slice is reached and the card names transitions UNAVAILABLE, with the daemon's reason (workspaces-nqjb)", async () => {
+    const card = await open({ breakReads: { queue_transitions: "broken" } });
+    expect(card).toMatch(/transitions: UNAVAILABLE — no such column/);
     expect(card).toContain("actor: harness@scratch");
   }, ROW_MS);
 

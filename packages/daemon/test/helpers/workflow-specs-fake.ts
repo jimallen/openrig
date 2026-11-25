@@ -28,6 +28,7 @@ export function fakeWorkflowSpecs(seed: StoredWorkflowSpec[] = []): FakeWorkflow
     asked, rows,
     seed: (r) => { rows.set(r.specId, r); },
     findByNameVersion: (name, version) => { note(`findByNameVersion ${name}@${version}`); return all().find((r) => r.name === name && r.version === version); },
+    findByNameVersionIfStored: (name, version) => { note(`findByNameVersionIfStored ${name}@${version}`); return all().find((r) => r.name === name && r.version === version); },
     findById: (id) => { note(`findById ${id}`); return rows.get(id); },
     findDiagnosticOnlyBySourcePath: (p) => { note(`findDiagnosticOnlyBySourcePath ${p}`); return all().find((r) => r.sourcePath === p && r.status === "error" && !r.specJson); },
     clearDiagnosticOnly: (p, keep) => {

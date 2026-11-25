@@ -617,6 +617,12 @@ export class WorkflowSpecCache {
     return row ? rowToWorkflowSpec(row) : null;
   }
 
+  /** getByNameVersion for a reader that only displays the spec (the slice detail): a store with no spec library answers null, a library that cannot be read throws. */
+  getByNameVersionIfStored(name: string, version: string): WorkflowSpecRow | null {
+    const row = this.specs.findByNameVersionIfStored(name, version);
+    return row ? rowToWorkflowSpec(row) : null;
+  }
+
   /**
    * OPR.0.3.3.04.1: resolve a passed identifier to a cached spec's STORED
    * (already-resolved) sourcePath by NAME / cache-key. Returns the source_path

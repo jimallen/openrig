@@ -55,6 +55,13 @@ function writeSpec(root: string, dir: string, frontmatter: string, body: string)
   return p;
 }
 
+/** The queue_db cell of the document's sources; a document without one fails the row that asked. */
+function queueDbSource(doc: Record<string, unknown>): Record<string, unknown> {
+  const cell = (doc.sources as Record<string, Record<string, unknown> | undefined>).queue_db;
+  if (cell === undefined) throw new Error("the execution document has no queue_db source cell");
+  return cell;
+}
+
 describe("execution view — S27 (OPR.0.5.6.27)", () => {
   let db: Database.Database;
   let projector: ViewProjector;
@@ -980,6 +987,39 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     expect((declaredErrSlice.adopted as Record<string, unknown>).basis).toBe(
       `merge-base failed in ${laneWorktree}: simulated merge-base failure`,
     );
+  });
+
+  // workspaces-nqjb: one rule for the transition history. A store without the table is an ordinary empty; a table that exists but cannot be read is
+  // named in the queue_db source cell. Neither answers an error: before this the mission read threw (HTTP 500) and the TUI never reached a slice.
+  it("an absent queue_transitions table is an ordinary empty: the mission read answers, nothing is named unreadable", async () => {
+    db.exec("DROP TABLE queue_transitions");
+    const doc = await show();
+    expect((doc.q5_park as unknown[]).length).toBeGreaterThan(0);
+    expect(queueDbSource(doc)).not.toHaveProperty("transitions_unreadable");
+  });
+
+  it("a queue_transitions table that exists but cannot be read is named in the queue_db source, and the rows are still served", async () => {
+    db.exec("DROP TABLE queue_transitions");
+    db.exec("CREATE TABLE queue_transitions (transition_id INTEGER)");
+    const doc = await show();
+    expect((doc.q5_park as unknown[]).length).toBeGreaterThan(0);
+    expect(queueDbSource(doc).transitions_unreadable).toMatch(/no such column/);
+  });
+
+  it("a broken transition history is named even when no row is claimed or parked (the motion count is the only read that fails)", async () => {
+    db.exec("DROP TABLE queue_transitions");
+    db.exec("CREATE TABLE queue_transitions (transition_id INTEGER)");
+    db.exec("UPDATE queue_items SET state = 'done'");
+    const doc = await show();
+    expect(queueDbSource(doc).transitions_unreadable).toMatch(/no such column/);
+  });
+
+  it("a transition history readable for the motion count but not for the last meaningful change is named too (the second read fails alone)", async () => {
+    db.exec("DROP TABLE queue_transitions");
+    db.exec("CREATE TABLE queue_transitions (transition_id INTEGER, qitem_id TEXT, ts TEXT, transition_note TEXT)");
+    const doc = await show();
+    expect((doc.q5_park as unknown[]).length).toBeGreaterThan(0);
+    expect(queueDbSource(doc).transitions_unreadable).toMatch(/no such column/);
   });
 
   it("stays a registered-name error at base and a clean not-found for unknown names either way", () => {

@@ -91,6 +91,11 @@ export class SqliteWorkflowSpecs implements WorkflowSpecs {
     return row ? stored(row) : undefined;
   }
 
+  findByNameVersionIfStored(name: string, version: string): StoredWorkflowSpec | undefined {
+    if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'workflow_specs'").get() === undefined) return undefined;
+    return this.findByNameVersion(name, version);
+  }
+
   findById(specId: string): StoredWorkflowSpec | undefined {
     const row = this.db.prepare(`SELECT * FROM workflow_specs WHERE spec_id = ?`).get(specId) as SpecRow | undefined;
     return row ? stored(row) : undefined;

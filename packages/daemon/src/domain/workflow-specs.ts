@@ -72,6 +72,9 @@ export interface WorkflowSpecUnderFolder {
 
 export interface WorkflowSpecs {
   findByNameVersion(name: string, version: string): StoredWorkflowSpec | undefined;
+  /** Like findByNameVersion, for a reader that must tell "this store holds no spec library" (an ordinary empty: undefined) from "the library cannot be
+   *  read" (a table that exists but fails: throws). */
+  findByNameVersionIfStored(name: string, version: string): StoredWorkflowSpec | undefined;
   findById(specId: string): StoredWorkflowSpec | undefined;
 
   /**

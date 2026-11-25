@@ -699,18 +699,42 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     ? ["%"]
     : missionReferences(missionsRoot, mission).map((reference) => `%${reference}%`);
   const missionWhere = missionLikes.map(() => "(tags LIKE ? OR body LIKE ?)").join(" OR ");
-  const candidateRows = deps.db
+  // One rule for the transition history: a store without the table reads as no motion (an ordinary empty); a table that exists but cannot be read is
+  // named in the queue_db source cell, and the rows are still served without the motion count.
+  let transitionsUnreadable: string | null = null;
+  const motionColumn = (counted: boolean): string => counted
+    ? `(SELECT COUNT(*) FROM queue_transitions t
+                 WHERE t.qitem_id = queue_items.qitem_id
+                   AND t.ts > queue_items.claimed_at
+                   AND t.transition_note IS NOT 'claimed')`
+    : "0";
+  const readCandidateRows = (counted: boolean): QueueRowLite[] => deps.db
     .prepare(
       `SELECT qitem_id, source_session, destination_session, state, tags, body, summary, claimed_at,
               last_heartbeat, blocked_on, ts_created, ts_updated,
-              (SELECT COUNT(*) FROM queue_transitions t
-                 WHERE t.qitem_id = queue_items.qitem_id
-                   AND t.ts > queue_items.claimed_at
-                   AND t.transition_note IS NOT 'claimed') AS post_claim_motion
+              ${motionColumn(counted)} AS post_claim_motion
          FROM queue_items
         WHERE (${missionWhere})`,
     )
     .all(...missionLikes.flatMap((like) => [like, like])) as QueueRowLite[];
+  const transitionsStored = hasTable(deps.db, "queue_transitions");
+  let candidateRows: QueueRowLite[];
+  try {
+    candidateRows = readCandidateRows(transitionsStored);
+  } catch (error) {
+    if (!transitionsStored) throw error;
+    transitionsUnreadable = error instanceof Error ? error.message : String(error);
+    candidateRows = readCandidateRows(false);
+  }
+  const meaningfulAt = (qitemId: string): string | undefined => {
+    if (transitionsUnreadable !== null) return undefined;
+    try {
+      return lastMeaningfulTransition(deps.db, qitemId)?.at;
+    } catch (error) {
+      transitionsUnreadable = error instanceof Error ? error.message : String(error);
+      return undefined;
+    }
+  };
 
   const rows = candidateRows.filter(row => !opts?.project || belongsToProject(row.tags, opts.project));
 
@@ -769,7 +793,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     const arbitrated = deps.seatActivity?.getSeatStateBySession(r.destination_session) ?? null;
     const pickup = derivePickup({
       state: r.state,
-      lastMeaningfulAt: lastMeaningfulTransition(deps.db, r.qitem_id)?.at,
+      lastMeaningfulAt: meaningfulAt(r.qitem_id),
       activity: arbitrated?.activity, needsInput: arbitrated?.needsInput.count,
       claimedAt: r.claimed_at,
       lastHeartbeat: r.last_heartbeat,
@@ -1070,7 +1094,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     .map((r) => {
       const activity = deps.seatActivity?.getSeatStateBySession(r.destination_session);
       const pickup = derivePickup({
-        lastMeaningfulAt: lastMeaningfulTransition(deps.db, r.qitem_id)?.at,
+        lastMeaningfulAt: meaningfulAt(r.qitem_id),
         activity: activity?.activity, needsInput: activity?.needsInput.count,
         state: r.state,
         claimedAt: r.claimed_at,
@@ -1175,7 +1199,11 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     mission,
     derived_at: derivedAt,
     sources: {
-      queue_db: { asof: asof(), basis: "queue_items/queue_transitions/queue_transition_wakes/sessions at read time" },
+      queue_db: {
+        asof: asof(),
+        basis: "queue_items/queue_transitions/queue_transition_wakes/sessions at read time",
+        ...(transitionsUnreadable !== null ? { transitions_unreadable: transitionsUnreadable } : {}),
+      },
       slice_frontmatter: { root: missionsRoot ?? INDETERMINATE, asof: asof() },
       wave_map: {
         row: waveMap.rowId,
