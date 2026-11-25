@@ -515,7 +515,7 @@ describe("S06 lifecycle productization", () => {
     db.exec("DROP TABLE queue_transition_wakes");
     db.exec("CREATE TABLE queue_transition_wakes (transition_id INTEGER)");
     const execution = await buildExecutionView({ repository: createNodeWorkspaceRepository(),
-      db, queueWakes: sqliteQueuePorts(db).wakes, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
+      db, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
       slicesRoot: () => null,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
     }, { mission: "release-0.5.9" }) as { lifecycle_instances: Array<{ instance_id: string; frontier_packets: Array<{ wake: unknown }> }>; sources: Record<string, { wakes_unreadable?: string }> };

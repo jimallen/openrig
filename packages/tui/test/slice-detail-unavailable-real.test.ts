@@ -74,7 +74,9 @@ describe.skipIf(!canRunTuiHarness())("the slice detail in the real TUI names a f
 
   it("a broken transition history: the slice is reached and the card names transitions UNAVAILABLE, with the daemon's reason (workspaces-nqjb)", async () => {
     const card = await open({ breakReads: { queue_transitions: "broken" } });
-    expect(card).toMatch(/transitions: UNAVAILABLE — no such column/);
+    // workspaces-b5qy: the daemon names the failure with its fixed reason, never the store's own text (which names tables and columns)
+    expect(card).toMatch(/transitions: UNAVAILABLE — the transition history could not be read/);
+    expect(card).not.toContain("no such column");
     expect(card).toContain("actor: harness@scratch");
   }, ROW_MS);
 
