@@ -84,6 +84,17 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     f.db.close();
   });
 
+  it("a seat whose live Claude lacks the accept setting is listed with endpointLost false (workspaces-7w59 N1)", async () => {
+    const f = fixture(); seed(f);
+    f.store.recordRefusal(messageId("c1"), "seat_lacks_accept_setting");
+    f.store.recordRefusal(messageId("c2"), "claude_pid_dead");  // control: a gone process is still lost
+    const items = (await f.get("/api/seat/queued/worker%40test")).body["items"] as Array<Record<string, unknown>>;
+    const byId = new Map(items.map((i) => [i["id"], i]));
+    expect(byId.get("c1")).toMatchObject({ lastRefusal: "seat_lacks_accept_setting", endpointLost: false });
+    expect(byId.get("c2")).toMatchObject({ lastRefusal: "claude_pid_dead", endpointLost: true });
+    f.db.close();
+  });
+
   it("previews each body through the transcript redaction, so a secret in a queued message is not shown", async () => {
     const f = fixture(); seed(f);
     const res = await f.get("/api/seat/queued/worker%40test");

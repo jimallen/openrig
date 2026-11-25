@@ -17,7 +17,8 @@ import { endpointLost } from "../src/domain/seat-messaging/endpoint-lost.js";
 
 /** workspaces-7w59 (d), the design's list, written here independently of the module: the refusals that mean the registered Claude process
  *  is gone or is not the seat's own. Nothing re-registers such a process, so its socket comes back only with a new OpenRig launch. */
-const LOST_BY_DESIGN = new Set(["socket_missing", "claude_pid_dead", "claude_not_in_seat_pane", "seat_lacks_accept_setting"]);
+// 7w59 N1: seat_lacks_accept_setting is a live endpoint that lacks the setting, not a lost one.
+const LOST_BY_DESIGN = new Set(["socket_missing", "claude_pid_dead", "claude_not_in_seat_pane"]);
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
