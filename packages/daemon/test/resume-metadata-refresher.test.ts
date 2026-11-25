@@ -589,11 +589,12 @@ describe("ResumeMetadataRefresher", () => {
 
   it("FR-4 rev1: a Codex thread id another seat already holds is not written (the port's held-token answer decides)", async () => {
     const isForkClaimingHeldToken = vi.fn(() => true);
+    const writeResumeToken = vi.fn((): ResumeTokenWrite => ({ written: true }));
     const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken, writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn() });
+      isForkClaimingHeldToken, writeResumeToken, clearResumeToken: vi.fn() });
     const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
       sessionRecords: records,
-      tmuxAdapter: mockTmux({ getPanePid: vi.fn(async () => 900) }),
+      tmuxAdapter: mockTmux({ getPanePid: vi.fn(() => Promise.resolve(900)) }),
       listProcesses: () => [
         { pid: 900, ppid: 1, command: "-zsh" },
         { pid: 901, ppid: 900, command: "codex" },
@@ -605,7 +606,7 @@ describe("ResumeMetadataRefresher", () => {
       { sessionId: "sess-x", sessionName: mintSessionName("dev-qa@demo-rig"), runtime: "codex", resumeType: null, resumeToken: null },
     ], { fillNullOnly: true });
     expect(isForkClaimingHeldToken).toHaveBeenCalledWith("sess-x", "codex_id", "019d45c3-e909-7152-b52e-34edab4070ed");
-    expect(records.writeResumeToken).not.toHaveBeenCalled();
+    expect(writeResumeToken).not.toHaveBeenCalled();
   });
 
   // OPR.0.4.3.20 FR-6.1 — periodic freshness re-stamp for present-and-valid tokens.
