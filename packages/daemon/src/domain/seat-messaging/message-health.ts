@@ -59,7 +59,8 @@ export class SeatMessagingHealthSource implements HealthObservationSource {
       }
       // So is a message nothing can carry yet: it holds its lane, so the rest of that lane waits behind it.
       if (seat.pauseReason === "long_no_socket") {
-        rows.push(notice(`${seat.open} message(s) to ${seat.seat} wait: the oldest (${seat.oldestId}) is too long to paste and the seat has no working socket. It is never pasted; it goes when the socket is back, and its lane waits behind it.`));
+        const socket = seat.lastRefusal ? ` (socket: ${seat.lastRefusal})` : "";
+        rows.push(notice(`${seat.open} message(s) to ${seat.seat} wait: the oldest (${seat.oldestId}) is too long to paste and the seat has no working socket${socket}. It is never pasted; it goes when the socket is back, and its lane waits behind it.`));
         continue;
       }
       // A far seat that lost its gate: only that host can change it, and the row can be cancelled here by id.

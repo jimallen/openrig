@@ -267,19 +267,19 @@ export class ClaudeSeatHop implements LastHop {
     const socket = guard.outsideLifecycle
       ? await guard.outsideLifecycle(message.seat, (clear) => this.socketAttempt(message, text, clear), busy)
       : guard.heldByAnotherLifecycle?.(message.seat) ? await busy() : await this.socketAttempt(message, text, () => true);
-    if (socket !== null) return socket;
+    if (typeof socket !== "string") return socket;
     // The paste stays outside the exclusion: it queues on the guard's serial lease, which a lifecycle holds while it waits for socket writes to end.
     const pasted = this.pasteable(message);
-    if (pasted === null) return { kind: "paused", reason: "long_no_socket" };
+    if (pasted === null) return { kind: "paused", reason: "long_no_socket", socketRefusal: socket };
     return carrying(await this.paste(pasted, markedText(pasted, this.deps.rows)!), pasted, message);
   }
 
-  /** The socket attempt: a result, or null when the socket wrote nothing and the paste should be tried. `clear` is read with no await before the
-   *  write, so a lifecycle lease taken while this was deciding stops it. */
-  private async socketAttempt(message: SeatMessage, text: string, clear: () => boolean): Promise<LastHopResult | null> {
+  /** The socket attempt: a result, or, when the socket wrote nothing and the paste should be tried, why it did not (workspaces-7w59: a row that
+   *  cannot be pasted keeps it). `clear` is read with no await before the write, so a lifecycle lease taken while this was deciding stops it. */
+  private async socketAttempt(message: SeatMessage, text: string, clear: () => boolean): Promise<LastHopResult | string> {
     const id = message.ids[0];
     const eligible = await this.deps.eligibility(message.seat);
-    if (!eligible.ok) return null;
+    if (!eligible.ok) return eligible.reason;
     const lastSocketWriteMs = this.deps.rows.lastSocketWriteMs(id);
     const step = decideClaudeRetry({ text, socketEligible: true, nowMs: this.now(), lastSocketAttemptMs: lastSocketWriteMs, gateSeen: false, atRest: true, composer: null });
     // An identical line inside the window would vanish with no trace (M1): this attempt was not made, so it costs no backoff.
@@ -291,7 +291,7 @@ export class ClaudeSeatHop implements LastHop {
     if (!clear()) return { kind: "paused", reason: "busy" };
     this.deps.rows.recordSocketWrite(id, this.now());
     const written = await this.deps.writeToSeat(eligible.endpoint, this.deps.rows.senderOf(id) ?? "unknown", text);
-    return written !== "none" ? { kind: "sent" } : null;
+    return written !== "none" ? { kind: "sent" } : "socket_wrote_nothing";
   }
 
   /** True only when the daemon's hook record shows the seat has not passed an input point since `sinceMs` AND its terminal does not read at rest.

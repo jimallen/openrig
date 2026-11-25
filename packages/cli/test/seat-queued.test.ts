@@ -46,6 +46,12 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); process.exitCode = undefined; });
 
 describe("rig seat queued", () => {
+  it("a paused row shows why its socket refused it too (workspaces-7w59 b)", async () => {
+    const item = { ...LISTING.items[0]!, pauseReason: "long_no_socket", lastRefusal: "socket_missing" };
+    await run(["seat", "queued", "dev@my-rig"], { status: 200, data: { ...LISTING, total: 1, items: [item] } });
+    expect(out.join("\n")).toContain("paused: long_no_socket (socket: socket_missing)");
+  });
+
   it("reads the seat's queued rows with one GET and shows each one: id, sender, time, state, attempts and a preview", async () => {
     await run(["seat", "queued", "dev@my-rig"], { status: 200, data: LISTING });
     expect(calls).toEqual([{ method: "GET", path: "/api/seat/queued/dev%40my-rig?limit=100" }]);

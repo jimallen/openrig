@@ -24,6 +24,8 @@ export interface QueuedListingView {
 }
 
 function why(item: QueuedItemView): string {
+  // workspaces-7w59: a long message with no socket also says why the socket would not take it.
+  if (item.pauseReason === "long_no_socket" && item.lastRefusal) return `, paused: ${item.pauseReason} (socket: ${item.lastRefusal})`;
   if (item.pauseReason) return `, paused: ${item.pauseReason}`;
   if (item.lastRefusal) return `, last refused: ${item.lastRefusal}`;
   return "";

@@ -425,15 +425,17 @@ describe("the hops", () => {
     describe("a long message (decision 35)", () => {
       const LONG = "y".repeat(PASTE_LIMIT);
       const spooled: string[] = [];
+      let refusal = "socket_missing";
       const spool = { declaredVersion: () => 2 as number | null, spool: (_s: string, _m: SeatMarker, t: string) => { spooled.push(t); }, discardSpool: () => {} };
       const hop = (over: { version?: number | null; spoolRoute?: boolean } = {}) => new ClaudeSeatHop({
         rows: store, guard, client, input, now: () => now, spool: { ...spool, declaredVersion: () => (over.version === undefined ? 2 : over.version) }, ...(over.spoolRoute === undefined ? {} : { spoolRoute: over.spoolRoute }),
-        eligibility: async (): Promise<NativeEligibility> => (eligible ? { ok: true, nodeId: mintNodeId("n"), endpoint } : { ok: false, reason: "no" }),
+        eligibility: async (): Promise<NativeEligibility> => (eligible ? { ok: true, nodeId: mintNodeId("n"), endpoint } : { ok: false, reason: refusal }),
         writeToSeat: async (_e, sender, text) => { writes.push({ sender, text }); return written; },
       });
       const group = (first: string, second: string): SeatMessage => ({ ...message, ids: [ID, messageId("m-2")], body: `${first}\n${second}`, bodies: [first, second] });
       beforeEach(() => {
         spooled.length = 0;
+        refusal = "socket_missing";
         store.accept({ id: messageId("m-2"), seat: SEAT, sender: "lead@r", body: "x" });
         store.claimAttempt(store.headOf(SEAT)!, 0);
         db.prepare("UPDATE outbox_entries SET native_nonce = 'abcdef0123456789abcdef0123456789' WHERE outbox_id = 'm-2'").run();
@@ -451,16 +453,22 @@ describe("the hops", () => {
       for (const version of [2, 1, null]) {
         it(`with no socket it is never pasted, at gate version ${version}: paused under its own reason`, async () => {
           eligible = false;
-          await expect(hop({ version }).attempt({ ...message, body: LONG })).resolves.toEqual({ kind: "paused", reason: "long_no_socket" });
+          await expect(hop({ version }).attempt({ ...message, body: LONG })).resolves.toEqual({ kind: "paused", reason: "long_no_socket", socketRefusal: "socket_missing" });
           expect(calls).toEqual([]);
           expect(spooled).toEqual([]);
           expect(store.partsOf(ID)).toBeNull();
         });
       }
-      it("a socket that wrote nothing is no socket", async () => {
+      it("a socket that wrote nothing is no socket, and says so", async () => {
         written = "none";
-        await expect(hop().attempt({ ...message, body: LONG })).resolves.toEqual({ kind: "paused", reason: "long_no_socket" });
+        await expect(hop().attempt({ ...message, body: LONG })).resolves.toEqual({ kind: "paused", reason: "long_no_socket", socketRefusal: "socket_wrote_nothing" });
         expect(calls).toEqual([]);
+      });
+      // workspaces-7w59 (b): on stu the pause read as plain WAITING with nothing on the row to say why the socket would not take it.
+      for (const reason of ["claude_pid_dead", "seat_lacks_accept_setting", "no_endpoint"]) it(`the pause names why the socket refused it: ${reason}`, async () => {
+        eligible = false;
+        refusal = reason;
+        await expect(hop().attempt({ ...message, body: LONG })).resolves.toEqual({ kind: "paused", reason: "long_no_socket", socketRefusal: reason });
       });
       it("the limit is on what the paste would carry, marker included: one byte under still pastes", async () => {
         eligible = false;
@@ -468,7 +476,7 @@ describe("the hops", () => {
         await expect(hop().attempt({ ...message, body: fits })).resolves.toEqual({ kind: "sent" });
         expect(calls[0]).toContain(fits);
         calls.length = 0;
-        await expect(hop().attempt({ ...message, body: `${fits}z` })).resolves.toEqual({ kind: "paused", reason: "long_no_socket" });
+        await expect(hop().attempt({ ...message, body: `${fits}z` })).resolves.toEqual({ kind: "paused", reason: "long_no_socket", socketRefusal: "socket_missing" });
         expect(calls).toEqual([]);
       });
       it("a short message keeps the paste path", async () => {
@@ -491,7 +499,7 @@ describe("the hops", () => {
       });
       it("a group whose first row is itself long, with no socket: paused, nothing typed", async () => {
         eligible = false;
-        await expect(hop().attempt(group("a".repeat(PASTE_LIMIT), "b"))).resolves.toEqual({ kind: "paused", reason: "long_no_socket" });
+        await expect(hop().attempt(group("a".repeat(PASTE_LIMIT), "b"))).resolves.toEqual({ kind: "paused", reason: "long_no_socket", socketRefusal: "socket_missing" });
         expect(calls).toEqual([]);
       });
       it("a blocked repeat of a group's first row is cleared by what was pasted", async () => {
@@ -526,6 +534,7 @@ describe("the hops", () => {
         pump.start();
         try {
           await vi.waitFor(() => expect(store.headOf(SEAT)?.pauseReason).toBe("long_no_socket"));
+          expect(store.headOf(SEAT)?.lastRefusal).toBe("socket_missing");  // 7w59 (b): the row says why, not null
           expect(calls).toEqual([]);
           eligible = true;
           await vi.waitFor(() => expect(store.outcomeOf(ID)).toBe("received"));

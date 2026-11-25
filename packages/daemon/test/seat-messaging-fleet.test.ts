@@ -216,6 +216,18 @@ describe("the fleet, as the pump reads it", () => {
       expect(store.headOf("dev@r")!.pauseReason).toBeNull();
     });
 
+    it("a long message with no socket names why the socket refused it (workspaces-7w59 b)", () => {
+      const store = new MessageStore(db);
+      accept("long2");
+      store.claimAttempt(store.headOf("dev@r")!, 1);
+      store.recordHopPause(messageId("long2"), "long_no_socket", 2);
+      store.recordRefusal(messageId("long2"), "claude_pid_dead");
+      const row = reasons();
+      expect(row).toHaveLength(1);
+      expect(row[0]).toContain("too long to paste");
+      expect(row[0]).toContain("(socket: claude_pid_dead)");
+    });
+
     it("a cleared record of a caller's id with a part's shape reopens that row, not its namesake", () => {
       const store = new MessageStore(db);
       accept("q.part1of1");
