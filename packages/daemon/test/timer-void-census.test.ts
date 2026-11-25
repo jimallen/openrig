@@ -131,7 +131,7 @@ function fixtureFloats(source: string): string[] {
   host.getSourceFile = ((f: string, lang: ts.ScriptTarget) => {
     const text = f === name ? source : readFile(f);
     return text === undefined ? undefined : ts.createSourceFile(f, text, lang, true);
-  }) as ts.CompilerHost["getSourceFile"];
+  });
   const program = ts.createProgram([name], { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, strict: true, lib: ["lib.es2022.d.ts"], types: [], noEmit: true }, host);
   return floatingTimers(program, "/fixture", (f) => f === name).floats;
 }

@@ -614,7 +614,7 @@ describe("boundedProbeExec answers its timeout when ending the group fails", () 
     const listener = (reason: unknown): void => { unhandled.push(reason); };
     process.on("unhandledRejection", listener);
     let stops = 0;
-    const exec = boundedProbeExec(50, 50, { stopGroup: async () => { stops++; throw new Error("cannot end the group"); } });
+    const exec = boundedProbeExec(50, 50, { stopGroup: () => { stops++; return Promise.reject(new Error("cannot end the group")); } });
     try {
       await expect(exec("sleep 1")).rejects.toBeInstanceOf(ProbeTimeoutError);
       await new Promise((r) => setTimeout(r, 20));

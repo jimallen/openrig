@@ -233,7 +233,7 @@ describe("a throwing socket factory is logged and retried, never an unhandled re
     const receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx, clock);
     const logs: string[] = [];
     const router = new InboundRouter({
-      queue: { createQitem: async () => mintQitemId("unused") },
+      queue: { createQitem: () => Promise.resolve(mintQitemId("unused")) },
       seen: new SeenStore("/s/seen.jsonl", fsx, clock),
       deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clock),
       destination: "operator-agent@kernel",
