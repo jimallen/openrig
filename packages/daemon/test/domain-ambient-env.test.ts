@@ -1,13 +1,9 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createNodeHostEnvironment } from "../src/adapters/node-host-environment.js";
 import { seatRestartEnv } from "../src/domain/seat-restart-env.js";
-import { ClaudeCompactionEnforcer } from "../src/domain/claude-compaction-enforcer.js";
-import type { SessionTransport } from "../src/domain/session-transport.js";
-import type { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 /**
@@ -56,21 +52,6 @@ describe("a home-dependent domain operation answers the host's home, whatever th
   it("a seat's own OPENRIG_HOME still wins over the host's", () => {
     const env = seatRestartEnv({}, { sessionEnv: { PATH: "/usr/bin", OPENRIG_HOME: "/seat/own-home" }, runtimeSessionEnv: {}, runtimeOf: () => undefined, host: fixedHostEnvironment({ openrigHome: "/host/openrig-home" }) });
     expect(env["PATH"] ?? "").toContain("/seat/own-home");
-  });
-});
-
-describe("the compaction enforcer takes the host's OpenRig home when none is passed", () => {
-  it("its first preparation prompt names a restore map under the host's home", async () => {
-    const hostHome = mkdtempSync(path.join(tmpdir(), "ambient-enforcer-")); vi.stubEnv("OPENRIG_HOME", "/env-only/openrig"); vi.stubEnv("RIGGED_HOME", "/env-only/rigged");
-    const policy = { enabled: true, thresholdPercent: 80, preCompactInstruction: "prep", compactInstruction: "", messageInline: "", messageFilePath: "", postRestoreAuditInstruction: "audit" };
-    const send = vi.fn(async () => ({ ok: true }));
-    const enforcer = new ClaudeCompactionEnforcer({ resolveClaudeCompactionPolicy: () => policy } as unknown as SettingsStore, { send, waitUntilIdle: async () => ({ ok: true, activity: { state: "idle", reason: "fixture", evidenceSource: "fixture" }, waitedMs: 0, attempts: 1 }) } as unknown as SessionTransport, fixedHostEnvironment({ openrigHome: hostHome }), { manualPrepWaitMs: 1, sleep: async () => {}, resolveOccupantGeneration: () => "g" });
-    await enforcer.maybeAutoCompact({ sessionName: "claude-seat@rig", runtime: "claude-code", usedPercentage: 90 });
-    const sent = (send.mock.calls as unknown as Array<[string, string]>).map((c) => c[1]).join("\n");
-    try {
-      expect(sent).toContain(`${hostHome}/compaction/preparation/`);
-      expect(sent).not.toContain("/env-only");
-    } finally { rmSync(hostHome, { recursive: true, force: true }); }
   });
 });
 

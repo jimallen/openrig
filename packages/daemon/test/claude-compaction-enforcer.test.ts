@@ -84,6 +84,21 @@ const POLICY_ENABLED_AT_80: ClaudeCompactionPolicy = {
   postRestoreAuditInstruction: DEFAULT_AUDIT_TEST_INSTRUCTION,
 };
 
+describe("workspaces-egy6.13: the enforcer takes the host's OpenRig home when none is passed", () => {
+  it("its first preparation prompt names a restore map under the host's home, whatever the process environment names", async () => {
+    const hostHome = mkdtempSync(join(tmpdir(), "enforcer-host-home-")); fixtureHomes.push(hostHome);
+    vi.stubEnv("OPENRIG_HOME", "/env-only/openrig"); vi.stubEnv("RIGGED_HOME", "/env-only/rigged");
+    try {
+      const { transport, send } = makeSessionTransport();
+      const enforcer = new ActualEnforcer(makeSettingsStore(POLICY_ENABLED_AT_80), transport, fixedHostEnvironment({ openrigHome: hostHome }), { manualPrepWaitMs: 1, sleep: async () => {}, resolveOccupantGeneration: () => "g" });
+      await enforcer.maybeAutoCompact({ sessionName: "claude-seat@rig", runtime: "claude-code", usedPercentage: 90 });
+      const sent = send.mock.calls.map((c) => String(c[1])).join("\n");
+      expect(sent).toContain(`${hostHome}/compaction/preparation/`);
+      expect(sent).not.toContain("/env-only");
+    } finally { vi.unstubAllEnvs(); }
+  });
+});
+
 describe("ClaudeCompactionEnforcer", () => {
   let dateNow: () => number;
   beforeEach(() => {
