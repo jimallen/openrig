@@ -117,6 +117,14 @@ describe("backgroundHeldSeatNotice", () => {
     expect(notice.body.split("\n").filter((line) => line.startsWith("`claude stop"))).toEqual([]);
   });
 
+  it("an UNKNOWN shows no id that is not plain either (verify-sec F2)", () => {
+    const fake = "9aeafc28\n`claude stop a54906a3` stops the real session";
+    const shared = judgeBackgroundHeldSeats([seat("build.impl", "eztrack", IMPL_DIR, "gone"), seat("build.impl2", "eztrack", IMPL_DIR, "present")], [bg(fake, IMPL_DIR)])[0]!;
+    const notice = backgroundHeldSeatNotice(shared);
+    expect(notice.body).not.toContain("claude stop a54906a3");
+    expect(notice.body).not.toContain("stops the real session");
+  });
+
   it("an UNKNOWN names every seat and every session and says which ambiguity", () => {
     const shared = judgeBackgroundHeldSeats([seat("build.impl", "eztrack", IMPL_DIR, "gone"), seat("build.impl2", "eztrack", IMPL_DIR, "present")], [bg("7bb58631", IMPL_DIR)])[0]!;
     const notice = backgroundHeldSeatNotice(shared);
