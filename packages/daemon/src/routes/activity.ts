@@ -25,6 +25,7 @@ import type { SettingsStore } from "../domain/user-settings/settings-store.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
+import { confirmResumeProvenByPrompt } from "../domain/resume-proof.js";
 
 // ── S19 A4 — the ingest half of the adapter seam: hook events reach the ONE oracle ──
 // (SeatActivityService) through this translation, so AgentActivityStore is reduced to a
@@ -578,19 +579,18 @@ activityRoutes.post("/hooks", async (c) => {
     return c.json({ ok: false, code: result.code, error: result.error }, status);
   }
 
-  // OF-162: a prompt submitted by the CURRENT occupant means Claude has persisted its transcript, so a resume id kept
-  // `unproven` after an unverified first message now names a real conversation.
+  // OF-162: a prompt submitted by the CURRENT occupant may prove a resume id kept `unproven`. The rule is the session
+  // lifecycle's (domain/resume-proof.ts, workspaces-egy6.12); the route passes the recorded event.
   const seatLookup = c.get("seatLookup" as never) as SeatLookup;
   const proofEvent = result.event as { nodeId?: NodeId; runtime?: string } | undefined;
-  const proofRuntime = proofEvent?.runtime ?? stringOrNull(body.runtime);
-  if (proofEvent?.nodeId && proofRuntime === "claude-code" && result.activity.rawEvent === "UserPromptSubmit" && result.activity.generation != null) {
-    const records = c.get("sessionRecords" as never) as SessionRecords | undefined;
-    try {
-      const row = seatLookup.latestSessionOfSeat(proofEvent.nodeId);
-      if (row && records?.currentTenureOf(proofEvent.nodeId)?.generationUuid === result.activity.generation) {
-        records.confirmResumeProven(row.id);
-      }
-    } catch { /* an unreadable ledger proves nothing */ }
+  const records = c.get("sessionRecords" as never) as SessionRecords | undefined;
+  if (records) {
+    confirmResumeProvenByPrompt({ seatLookup, sessionRecords: records }, {
+      nodeId: proofEvent?.nodeId,
+      runtime: proofEvent?.runtime ?? stringOrNull(body.runtime),
+      rawEvent: result.activity.rawEvent,
+      generation: result.activity.generation,
+    });
   }
 
   // S19 A4 — feed the ONE oracle through the adapter seam: the recorded (store-
