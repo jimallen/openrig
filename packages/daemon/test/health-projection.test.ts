@@ -16,6 +16,7 @@ import {
   type HealthEvidenceReference,
   type HealthRecordDraft,
 } from "../src/health-projection-surface.js";
+import type { Instant } from "../src/domain/time-values.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -48,12 +49,32 @@ function queueEvidence(
   return adaptQueueTransitionEvidence({
     qitemId: mintQitemId("qitem-a"),
     transitionId: sourceOrder + 1,
-    tsText: observedAt,
+    ts: observedAt as Instant,
     state: "in-progress",
     actorSession: "builder@rig",
     identityProvenance: "transport:v1",
   }, sourceOrder);
 }
+
+describe("workspaces-b7px: the queue-transition evidence time is the validated moment, never the stored text", () => {
+  const stored = (ts: string | null, tsText: string) => ({ qitemId: mintQitemId("qitem-a"), transitionId: 1, ts: ts as Instant | null, tsText, state: "in-progress", actorSession: "builder@rig", identityProvenance: "transport:v1" as const });
+  const emitted = (row: ReturnType<typeof stored>) => {
+    const saved = process.env.TZ; const out: Record<string, string | null> = {};
+    try {
+      for (const zone of ["UTC", "Europe/Berlin"]) { process.env.TZ = zone; out[zone] = adaptQueueTransitionEvidence(row, 0).observedAt; }
+    } finally { if (saved === undefined) delete process.env.TZ; else process.env.TZ = saved; }
+    return out;
+  };
+
+  it("emits the Instant when the stored text is SQLite's UTC spelling, the same in every zone", () => {
+    expect(emitted(stored("2026-09-05T12:00:29.000Z", "2026-09-05 12:00:29"))).toEqual({ UTC: "2026-09-05T12:00:29.000Z", "Europe/Berlin": "2026-09-05T12:00:29.000Z" });
+  });
+
+  it("emits null, not the raw text, when the stored text is no moment", () => {
+    expect(emitted(stored(null, "not-a-time"))).toEqual({ UTC: null, "Europe/Berlin": null });
+    expect(emitted(stored(null, "2026-09-05T12:00:29.000"))).toEqual({ UTC: null, "Europe/Berlin": null });
+  });
+});
 
 function freshSource(evidence: readonly HealthEvidenceReference[] = [queueEvidence()]): BoundedHealthEvidence {
   return boundHealthEvidence(evidence, QUERY, deriveHealthSourceFreshness({

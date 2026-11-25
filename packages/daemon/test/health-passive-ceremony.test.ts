@@ -231,6 +231,92 @@ it("workspaces-pocg.9.10 F1: a resumed segment whose first transition is in the 
   expect(seen["Europe/Berlin"]).toBe(seen.UTC);
 });
 
+const LAST_TRANSITION = "(SELECT MAX(transition_id) FROM queue_transitions WHERE qitem_id = 'root')";
+const latestOf = (t: Awaited<ReturnType<typeof setup>>) => t.source.read()[0]!.lastObservedAt;
+
+it("workspaces-b7px R3: a latest transition stored in SQLite's UTC spelling is the observation's last moment, as canonical ISO, in every zone", async () => {
+  const t = await setup();
+  // The other 29 transitions are 12:00:00..12:00:28 ISO; this one is 12:00:29 and the only unzoned text. Sorted as strings its space sorts before every 'T', so it would lose.
+  t.db.prepare(`UPDATE queue_transitions SET ts = ? WHERE transition_id = ${LAST_TRANSITION}`).run("2026-09-05 12:00:29");
+  const seen = underZones(() => latestOf(t));
+  expect(seen.UTC).toBe("2026-09-05T12:00:29.000Z");
+  expect(seen["Europe/Berlin"]).toBe(seen.UTC);
+});
+
+it("workspaces-b7px R4: the last moment is the true maximum across transitions and workflow receipts, whichever spelling each is stored in", async () => {
+  const t = await setup();
+  t.db.prepare("INSERT INTO workflow_instances(instance_id,workflow_name,workflow_version,created_by_session,created_at) VALUES('run','journey','1','owner@rig','2026-09-05T12:00:00Z')").run();
+  t.db.prepare("INSERT INTO workflow_step_trails(trail_id,instance_id,step_id,step_role,closed_at,closure_reason,actor_session,prior_qitem_id) VALUES('trail','run','accept','evaluator','2026-09-05T12:00:25.000Z','done','owner@rig','root')").run();
+  t.db.prepare(`UPDATE queue_transitions SET ts = ? WHERE transition_id = ${LAST_TRANSITION}`).run("2026-09-05 12:00:29");
+  const seen = underZones(() => latestOf(t));
+  expect(seen.UTC, "the transition at 12:00:29 is later than the receipt at 12:00:25").toBe("2026-09-05T12:00:29.000Z");
+  expect(seen["Europe/Berlin"]).toBe(seen.UTC);
+  t.db.prepare("UPDATE workflow_step_trails SET closed_at = ? WHERE trail_id = 'trail'").run("2026-09-05T12:00:29.500Z");
+  const later = underZones(() => latestOf(t));
+  expect(later.UTC, "control: a receipt later than every transition still wins").toBe("2026-09-05T12:00:29.500Z");
+  expect(later["Europe/Berlin"]).toBe(later.UTC);
+});
+
+it("workspaces-b7px R2: a transition whose stored text is no moment is not the last moment, and its raw text is never emitted", async () => {
+  const t = await setup();
+  t.db.prepare(`UPDATE queue_transitions SET ts = ? WHERE transition_id = ${LAST_TRANSITION}`).run("2026-09-05T12:00:29.000");  // no zone designator: the port's Instant is null
+  const seen = underZones(() => {
+    const r = t.source.read()[0]!;
+    return { last: r.lastObservedAt, observed: r.source.evidence.map((e) => e.observedAt) };
+  });
+  expect(seen.UTC.last, "the latest valid moment, 12:00:28").toBe("2026-09-05T12:00:28.000Z");
+  expect(seen.UTC.observed.filter((o) => o === null), "the unreadable transition's evidence time is unavailable").toHaveLength(1);
+  expect(seen.UTC.observed).not.toContain("2026-09-05T12:00:29.000");
+  expect(seen["Europe/Berlin"]).toEqual(seen.UTC);
+});
+
+it("workspaces-b7px R7: when no time of the episode's window is a moment, the last observation is unavailable in every zone, never raw text", async () => {
+  const t = await setup();
+  // The window opens just after the first transition, so the episode start is still known; every transition inside it carries unzoned text (listed lexically, null Instant).
+  t.time(new Date(Date.parse("2026-09-05T12:00:00.500Z") + t.policy.read().policy.observationWindowSeconds * 1000).toISOString());
+  t.db.prepare("UPDATE queue_transitions SET ts = '2026-09-05T12:00:' || substr('0' || (transition_id - (SELECT MIN(transition_id) FROM queue_transitions WHERE qitem_id = 'root')), -2) WHERE qitem_id = 'root' AND transition_id > (SELECT MIN(transition_id) FROM queue_transitions WHERE qitem_id = 'root')").run();
+  const seen = underZones(() => { try { return t.source.read().length; } catch (error) { return error instanceof Error ? error.message : String(error); } });
+  expect(seen.UTC).toBe("health_passive_last_observation_unavailable");
+  expect(seen["Europe/Berlin"]).toBe(seen.UTC);
+});
+
+it("workspaces-b7px R8: a workflow receipt whose stored time is no moment is never the last moment, in every zone", async () => {
+  const t = await setup();
+  t.db.prepare("INSERT INTO workflow_instances(instance_id,workflow_name,workflow_version,created_by_session,created_at) VALUES('run','journey','1','owner@rig','2026-09-05T12:00:00Z')").run();
+  // No zone designator: it passes the receipt query's lexical bounds, and as text it would sort after 12:00:29.000Z.
+  t.db.prepare("INSERT INTO workflow_step_trails(trail_id,instance_id,step_id,step_role,closed_at,closure_reason,actor_session,prior_qitem_id) VALUES('trail','run','accept','evaluator','2026-09-05T12:00:29.900','done','owner@rig','root')").run();
+  const listed = t.source.read()[0]!.ceremony!.workflowReceipts;
+  expect(listed.map((r) => r.at), "positive control: the receipt is in the observation").toEqual(["2026-09-05T12:00:29.900"]);
+  const seen = underZones(() => latestOf(t));
+  expect(seen.UTC).toBe("2026-09-05T12:00:29.000Z");
+  expect(seen["Europe/Berlin"]).toBe(seen.UTC);
+});
+
+it("workspaces-b7px R1: every queue-transition evidence item observedAt is canonical ISO for rows stored in either spelling, in every zone", async () => {
+  const t = await setup();
+  t.db.prepare(`UPDATE queue_transitions SET ts = ? WHERE transition_id = ${LAST_TRANSITION}`).run("2026-09-05 12:00:29");
+  const seen = underZones(() => t.source.read()[0]!.source.evidence.map((e) => e.observedAt));
+  expect(seen.UTC).toContain("2026-09-05T12:00:29.000Z");
+  expect(seen.UTC.every((o) => typeof o === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(o))).toBe(true);
+  expect(seen["Europe/Berlin"]).toEqual(seen.UTC);
+});
+
+it("workspaces-b7px R6: the projected interval never ends before it starts, and both ends read the same in every zone, when the episode's last transition is in SQLite's UTC spelling", async () => {
+  const t = await setup();
+  t.db.prepare(`UPDATE queue_transitions SET ts = ? WHERE transition_id = ${LAST_TRANSITION}`).run("2026-09-05 12:00:29");
+  const seen = underZones(() => { const r = t.projection.list().records[0]!; return { startedAt: r.startedAt, lastObservedAt: r.lastObservedAt }; });
+  expect(seen.UTC).toEqual({ startedAt: "2026-09-05T12:00:00.000Z", lastObservedAt: "2026-09-05T12:00:29.000Z" });
+  expect(seen["Europe/Berlin"]).toEqual(seen.UTC);
+});
+
+it("workspaces-b7px R5: the source freshness is measured from the same moment the observation reports as its last", async () => {
+  const t = await setup();
+  t.db.prepare(`UPDATE queue_transitions SET ts = ? WHERE transition_id = ${LAST_TRANSITION}`).run("2026-09-05 12:00:29");
+  const seen = underZones(() => { const r = t.source.read()[0]!; return { last: r.lastObservedAt, newest: r.source.freshness.newestSourceAt }; });
+  expect(seen.UTC).toEqual({ last: "2026-09-05T12:00:29.000Z", newest: "2026-09-05T12:00:29.000Z" });
+  expect(seen["Europe/Berlin"]).toEqual(seen.UTC);
+});
+
 it("confirmed policy sends one human request; suspicion, uncertainty, unavailable readiness and repeated evaluations cannot post", async () => {
   const t = await setup(); const p = t.policy.read().policy;
   t.policy.apply({ ...p, human: { address: "operator@external", conditions: ["confirmed ceremony"] } }, "operator@rig");

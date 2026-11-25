@@ -2,7 +2,7 @@ import { readdirSync, realpathSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { parse as parseYaml } from "yaml";
 import type { QueueRepository } from "../queue-repository.js";
-import { instantOf } from "../time-values.js";
+import { instantOf, storedInstantOf, type Instant } from "../time-values.js";
 import type { HealthCheckpointSource } from "./health-checkpoints.js";
 import type { OperatingPostureService } from "../rig-mode/operating-posture.js";
 import { readHealthArtifact, healthSelectedContext } from "./health-context.js";
@@ -177,7 +177,10 @@ export class PassiveCeremonySource implements HealthObservationSource {
         if (receipt?.evidenceChanged) missingFacts.push("assessment evidence changed or became unavailable");
         const assessment = receipt ? { result: receipt.result, actor: receipt.actor, at: receipt.at, transitionId: receipt.transitionId, identityProvenance: receipt.identityProvenance } : undefined;
         const ceremony: PassiveCeremony = { origin: "passive", stage: "needs-diagnosis", lineageId, basis, transitionIds, context, workflowReceipts, ...(assessment ? { assessment } : {}), missingFacts };
-        const latest = [...segment.map((t) => t.tsText), ...workflowReceipts.map((r) => r.at)].sort().at(-1)!;
+        // The last moment is the maximum of validated moments (canonical ISO, equal length, so string order is time order): a transition's port Instant and a receipt's stored time read through
+        // storedInstantOf. A time that is no moment is skipped, never compared as text; with none left the last observation is unavailable, as the episode start is.
+        const latest = [...segment.map((t) => t.ts), ...workflowReceipts.map((r) => storedInstantOf(r.at))].filter((m): m is Instant => m !== null).sort().at(-1);
+        if (!latest) throw new Error("health_passive_last_observation_unavailable");
         observations.push({ kind: "coordination-lineage", scope, episodeKey, episodeStartedAt,
           lastObservedAt: latest, lineageId, coordinationTransitions: segment.length,
           productStateChanges: null, boundedAuthority: false, reviewReturns: 0, candidateChanges: 0, newRiskClasses: 0, ceremony,

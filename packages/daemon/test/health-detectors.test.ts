@@ -27,6 +27,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import type { Instant } from "../src/domain/time-values.js";
 
 interface ReplayCorpus {
   cases: {
@@ -108,7 +109,7 @@ function queueEvidence(input: {
   return adaptQueueTransitionEvidence({
     transitionId: input.transitionId,
     qitemId: mintQitemId(input.qitemId ?? "qitem-lineage"),
-    tsText: input.observedAt,
+    ts: input.observedAt as Instant,
     state: input.state ?? "in-progress",
     actorSession: "orchestrator@rig",
     identityProvenance: "transport:v1",

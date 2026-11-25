@@ -22,6 +22,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import type { Instant } from "../src/domain/time-values.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => { vi.useRealTimers(); cleanup.splice(0).reverse().forEach((f) => f()); });
@@ -38,7 +39,7 @@ function setup() {
   ] }) });
   let now = "2026-09-05T21:00:00.000Z";
   const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }));
-  const evidence = [adaptQueueTransitionEvidence({ transitionId: 1, qitemId: mintQitemId("lineage"), tsText: now, state: "in-progress", actorSession: "owner@rig", identityProvenance: "transport:v1" }, 0)];
+  const evidence = [adaptQueueTransitionEvidence({ transitionId: 1, qitemId: mintQitemId("lineage"), ts: now as Instant, state: "in-progress", actorSession: "owner@rig", identityProvenance: "transport:v1" }, 0)];
   const observation = {
     kind: "coordination-lineage" as const, scope: { type: "rig" as const, rigId: mintRigId("rig") },
     episodeStartedAt: now, lastObservedAt: now, lineageId: mintQitemId("lineage"),

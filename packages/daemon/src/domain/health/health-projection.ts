@@ -196,13 +196,14 @@ export interface HealthRecord {
 }
 
 export function adaptQueueTransitionEvidence(
-  transition: Pick<QueueTransition, "transitionId" | "qitemId" | "tsText" | "state" | "actorSession" | "identityProvenance">,
+  transition: Pick<QueueTransition, "transitionId" | "qitemId" | "ts" | "state" | "actorSession" | "identityProvenance">,
   sourceOrder: number,
 ): HealthEvidenceReference {
   return {
     type: "queue-transition",
     sourceOrder: checkedSourceOrder(sourceOrder),
-    observedAt: transition.tsText,
+    // The validated moment (canonical ISO), never the stored text: SQLite's UTC spelling has no zone, so Date.parse reads it in the host's. null when the stored text is no moment (unavailable).
+    observedAt: transition.ts,
     transitionId: transition.transitionId,
     qitemId: transition.qitemId,
     state: transition.state,
