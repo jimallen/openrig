@@ -495,6 +495,32 @@ describe("TerminalSessionBroker - lifecycle hardening", () => {
     }, { timeout: DELIVERY_WAIT_MS });
   });
 
+  // workspaces-zqai: the tail timer reaches teardown three calls deep (startTail -> fanout -> detach). A teardown that rejects
+  // there (its onEmpty throws) is caught and logged, never left as an unhandled rejection.
+  it("a teardown that rejects when the tail timer detaches the last subscriber is logged, not unhandled", async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => { unhandled.push(reason); };
+    process.on("unhandledRejection", onUnhandled);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const broker = new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux(), {
+        pollMs: 10, onEmpty: () => { throw new Error("evict-boom"); },
+      });
+      const bad: FakeSub = { received: [], closed: [], send: () => { throw new Error("dead socket"); }, close: () => {} };
+      await broker.attach(bad);
+      fs.appendFileSync(broker.pipeOutputPath!, "TAIL-DATA");
+      await vi.waitFor(() => {
+        expect(broker.subscriberCount).toBe(0);
+        expect(warn.mock.calls.map((c) => String(c[0]))).toContain("[terminal-broker] teardown of dev@rig failed: evict-boom");
+      }, { timeout: DELIVERY_WAIT_MS });
+      await new Promise((r) => setTimeout(r, 20)); // let a stray rejection reach the process before asserting none did
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+      warn.mockRestore();
+    }
+  });
+
   it("last-detach unlinks even a NON-EMPTY pipe file (AC-7 no temp leak)", async () => {
     const broker = new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux(), { pollMs: 10 });
     const a = makeSub();
