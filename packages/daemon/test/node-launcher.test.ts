@@ -1,5 +1,6 @@
 import { senderAlias } from "./helpers/sender-alias.js";
 import { hostOfAdapter, fixedHostEnvironment } from "./helpers/host-environment.js";
+import type { HostEnvironment } from "../src/domain/host-environment.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll, vi } from "vitest";
 import { promises as fs } from "node:fs";
@@ -100,6 +101,7 @@ describe("NodeLauncher", () => {
     tmuxOptionDefaults?: TmuxOptionDefaultsApplier,
     shimFiles?: ShimFiles,
     launchGenerations = testLaunchGenerations(db, sessionRegistry),
+    host: HostEnvironment = { ...hostOfAdapter(tmux ?? {}), openrigHome: () => path.join(fakeHomes, "openrig") },   // the home the suite's beforeEach also names in OPENRIG_HOME
   ) {
     return new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations, credentialFiles: TMP_CREDENTIAL_FILES,
       db,
@@ -107,7 +109,7 @@ describe("NodeLauncher", () => {
       sessionRegistry,
       eventBus,
       tmuxAdapter: tmux ?? mockTmuxAdapter(),
-      host: hostOfAdapter(tmux ?? {}),
+      host,
       sessionEnv,
       tmuxOptionDefaults,
       shimFiles,
@@ -806,6 +808,18 @@ describe("NodeLauncher", () => {
       const launcher = createLauncher(mockTmuxAdapter(createSession ? { createSession } : undefined), { OPENRIG_HOME: home }, undefined, nodeShimFiles);
       return launcher.launchNode(rig.id, mintLogicalId("seat-a"));
     }
+
+    it("workspaces-egy6.13: with no OPENRIG_HOME in the seat's environment the shim goes under the host's OpenRig home", async () => {
+      const home = await fs.mkdtemp(path.join(fakeHomes, "host-home-"));
+      const rig = rigRepo.createRig("host-home");
+      rigRepo.addNode(rig.id, mintLogicalId("seat-a"), { role: "worker", runtime: "claude-code" });
+      const launcher = createLauncher(mockTmuxAdapter(), {}, undefined, nodeShimFiles, undefined, fixedHostEnvironment({ openrigHome: home }));
+      const result = await launcher.launchNode(rig.id, mintLogicalId("seat-a"));
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error("expected ok");
+      expect((result.warnings ?? []).some((w) => w.includes(SHIM_MARKER))).toBe(false);
+      expect((await fs.stat(shimDir(home))).isDirectory()).toBe(true);
+    });
 
     it("a failed worktree shim is reported and the launch still succeeds", async () => {
       const result = await launchWith("claude-code", await homeWithBlockedDirs({ shim: true }));

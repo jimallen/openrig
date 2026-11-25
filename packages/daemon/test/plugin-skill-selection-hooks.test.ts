@@ -66,14 +66,14 @@ function hookReadSkillFiles(): string[] {
   return [...found].sort();
 }
 
-function resolveLean(cwd: string, runtime: "claude-code" | "codex", include: string[]) {
+function resolveLean(cwd: string, runtime: "claude-code" | "codex", include: string[], opts: { pluginPath?: string; pluginHome?: string } = {}) {
   const spec: AgentSpec = {
     version: "1.0", name: "lean", imports: [], startup: { files: [], actions: [] },
-    resources: { skills: [], guidance: [], subagents: [], plugins: [{ id: "openrig-core", source: { kind: "local", path: PLUGIN_ROOT } }], runtimeResources: [] },
+    resources: { skills: [], guidance: [], subagents: [], plugins: [{ id: "openrig-core", source: { kind: "local", path: opts.pluginPath ?? PLUGIN_ROOT } }], runtimeResources: [] },
     profiles: { default: { uses: { skills: [], guidance: [], subagents: [], plugins: ["openrig-core"], runtimeResources: [], pluginSkills: { "openrig-core": include } } } },
   };
   return resolveNodeConfig({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO,
-    catalogGitReads: NODE_CATALOG_GIT_READS, pluginHome: "/fixture/home/.openrig", catalogTreeReads: NODE_CATALOG_TREE_READS,
+    catalogGitReads: NODE_CATALOG_GIT_READS, pluginHome: opts.pluginHome ?? "/fixture/home/.openrig", catalogTreeReads: NODE_CATALOG_TREE_READS,
     baseSpec: { spec, sourcePath: cwd, hash: "h" }, importedSpecs: [], collisions: [], profileName: "default",
     member: { id: "impl", agentRef: "local:agents/lean", profile: "default", runtime, cwd },
     pod: { id: "build", label: "Build", members: [], edges: [] },
@@ -81,6 +81,19 @@ function resolveLean(cwd: string, runtime: "claude-code" | "codex", include: str
     skillsRoot: nodePath.join(cwd, "no-catalog"), homedir: nodePath.join(cwd, "home"),
   });
 }
+
+describe("workspaces-egy6.13: an `openrig-home:` plugin resolves under the OpenRig home the resolver is handed", () => {
+  it("the plugin's skills are found under pluginHome, not under the user's home directory", () => {
+    const cwd = mkTemp(nodePath.join(os.tmpdir(), "openrig-plugin-home-"));
+    const openrigHome = nodePath.join(cwd, "daemon-home");
+    fs.mkdirSync(nodePath.join(openrigHome, "plugins"), { recursive: true });
+    fs.symlinkSync(PLUGIN_ROOT, nodePath.join(openrigHome, "plugins", "openrig-core"));
+    const resolved = resolveLean(cwd, "claude-code", ["messaging-the-human"], { pluginPath: "openrig-home:plugins/openrig-core", pluginHome: openrigHome });
+    expect(resolved.ok, JSON.stringify(resolved)).toBe(true);
+    if (!resolved.ok) return;
+    expect(resolved.config.skillLoadout?.entries.map((entry) => entry.id)).toEqual(["messaging-the-human"]);
+  });
+});
 
 describe("uses.plugin_skills keeps every file the openrig-core hooks read", () => {
   it("the shipped hooks do read files under the plugin's skills folder (the pin below is not vacuous)", () => {

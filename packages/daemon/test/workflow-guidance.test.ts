@@ -91,3 +91,28 @@ describe("selected workflow guidance",()=>{
     expect(readWorkflowGuidance({...f.input,library}).catalogPath).toBe(realpathSync(join(pack,"method.md")));
   });
 });
+
+describe("workspaces-egy6.13: a $OPENRIG_HOME/ catalog address resolves under the home the caller hands in", () => {
+  function homeFixture() {
+    const f = fixture();
+    const homeCatalog = join(f.root, "home-method.md");
+    f.write(homeCatalog, "# Method\n\n## Components\n\n" + f.prose);
+    f.write(f.project, { sdlc: { ...f.selected, catalog: { address: "$OPENRIG_HOME/home-method.md#components" } } });
+    return f;
+  }
+  it("with openrigHome given, the catalog is read from under it", () => {
+    const f = homeFixture();
+    const g = readWorkflowGuidance({ ...f.input, openrigHome: f.root });
+    expect(g.state).toBe("selected");
+    expect(g.lines.join("\n")).toContain("Preserve uncertainty");
+  });
+  it("with no openrigHome, the address is refused by name, and the process environment is not consulted", () => {
+    const f = homeFixture();
+    const previous = process.env.OPENRIG_HOME; process.env.OPENRIG_HOME = f.root;
+    try {
+      const g = readWorkflowGuidance(f.input);
+      expect(g.state).not.toBe("selected");
+      expect(JSON.stringify(g)).toContain("OPENRIG_HOME is unavailable");
+    } finally { if (previous === undefined) delete process.env.OPENRIG_HOME; else process.env.OPENRIG_HOME = previous; }
+  });
+});

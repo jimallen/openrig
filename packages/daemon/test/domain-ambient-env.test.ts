@@ -1,8 +1,13 @@
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
+import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createNodeHostEnvironment } from "../src/adapters/node-host-environment.js";
 import { seatRestartEnv } from "../src/domain/seat-restart-env.js";
+import { ClaudeCompactionEnforcer } from "../src/domain/claude-compaction-enforcer.js";
+import type { SessionTransport } from "../src/domain/session-transport.js";
+import type { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 /**
@@ -54,6 +59,21 @@ describe("a home-dependent domain operation answers the host's home, whatever th
   });
 });
 
+describe("the compaction enforcer takes the host's OpenRig home when none is passed", () => {
+  it("its first preparation prompt names a restore map under the host's home", async () => {
+    const hostHome = mkdtempSync(path.join(tmpdir(), "ambient-enforcer-")); vi.stubEnv("OPENRIG_HOME", "/env-only/openrig"); vi.stubEnv("RIGGED_HOME", "/env-only/rigged");
+    const policy = { enabled: true, thresholdPercent: 80, preCompactInstruction: "prep", compactInstruction: "", messageInline: "", messageFilePath: "", postRestoreAuditInstruction: "audit" };
+    const send = vi.fn(async () => ({ ok: true }));
+    const enforcer = new ClaudeCompactionEnforcer({ resolveClaudeCompactionPolicy: () => policy } as unknown as SettingsStore, { send, waitUntilIdle: async () => ({ ok: true, activity: { state: "idle", reason: "fixture", evidenceSource: "fixture" }, waitedMs: 0, attempts: 1 }) } as unknown as SessionTransport, fixedHostEnvironment({ openrigHome: hostHome }), { manualPrepWaitMs: 1, sleep: async () => {}, resolveOccupantGeneration: () => "g" });
+    await enforcer.maybeAutoCompact({ sessionName: "claude-seat@rig", runtime: "claude-code", usedPercentage: 90 });
+    const sent = (send.mock.calls as unknown as Array<[string, string]>).map((c) => c[1]).join("\n");
+    try {
+      expect(sent).toContain(`${hostHome}/compaction/preparation/`);
+      expect(sent).not.toContain("/env-only");
+    } finally { rmSync(hostHome, { recursive: true, force: true }); }
+  });
+});
+
 describe("the named domain sites read no process environment", () => {
   const SITES = [
     "projection-planner.ts", "claude-compaction-enforcer.ts", "node-launcher.ts", "seat-restart-env.ts",
@@ -75,5 +95,39 @@ describe("the named domain sites read no process environment", () => {
 
   it("no named site imports the frozen-at-load OPENRIG_HOME constant", () => {
     for (const name of SITES) expect(code(path.join(DOMAIN, name)), name).not.toMatch(/\bOPENRIG_HOME\b\s*[,}]/);
+  });
+});
+
+describe("the composition roots read each ambient switch once and hand it in", () => {
+  /** The text of each argument list of `new <name>(...)` / `<name>(...)` in the file, and the text of every object literal property of that name inside it. */
+  function argumentTexts(file: string, name: string): string[] {
+    const source = ts.createSourceFile(file, readFileSync(path.resolve(import.meta.dirname, "../src", file), "utf8"), ts.ScriptTarget.Latest, true);
+    const found: string[] = [];
+    const visit = (node: ts.Node): void => {
+      if ((ts.isNewExpression(node) || ts.isCallExpression(node)) && node.expression.getText(source) === name) found.push((node.arguments ?? []).map((a) => a.getText(source)).join(", "));
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    return found;
+  }
+  it("startup.ts hands the wake-suspend override to the queue repository", () => {
+    const calls = argumentTexts("startup.ts", "QueueRepository");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain("wakeSuspendOverride: process.env[WAKE_SUSPEND_OVERRIDE_ENV]");
+  });
+  it("startup.ts hands the fixtures switch to the view projector", () => {
+    const calls = argumentTexts("startup.ts", "ViewProjector");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain('includeFixtures: process.env.OPENRIG_VIEW_INCLUDE_FIXTURES === "1"');
+  });
+  it("startup.ts hands the OpenRig home and the step-advance hold to the workflow runtime", () => {
+    const calls = argumentTexts("startup.ts", "WorkflowRuntime");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain("ambient: { openrigHome: process.env.OPENRIG_HOME");
+    expect(calls[0]).toContain("txnHoldMs: Number(process.env.OPENRIG_TEST_WF_TXN_HOLD_MS ?? 0)");
+  });
+  it("the wake tick in index.ts hands the override to the ladder on every tick", () => {
+    const text = readFileSync(path.resolve(import.meta.dirname, "../src/index.ts"), "utf8");
+    expect(text).toContain("wakeSuspendOverride: process.env[WAKE_SUSPEND_OVERRIDE_ENV]");
   });
 });
