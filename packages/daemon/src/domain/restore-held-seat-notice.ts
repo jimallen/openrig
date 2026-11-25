@@ -12,7 +12,7 @@ import { qitemId as mintQitemId } from "./qitem-id.js";
 export const RESTORE_HELD_SEAT_SOURCE = "daemon@kernel";
 
 export interface RestoreHeldSeatNotice {
-  /** Stable per (restore, rig): the same restore filed twice is one item. */
+  /** Stable per restore ATTEMPT (the restore.started event seq): one attempt delivered twice is one item; a later attempt of the same snapshot is a new one. */
   itemId: string;
   summary: string;
   body: string;
@@ -27,15 +27,15 @@ function lineFor(node: RestoreNodeResult): string {
 }
 
 /** The notice for a finished restore, or null when no seat was held (every seat is running). Pure. */
-export function restoreHeldSeatNotice(rigName: string, snapshotId: string, result: RestoreResult): RestoreHeldSeatNotice | null {
+export function restoreHeldSeatNotice(rigName: string, snapshotId: string, attemptId: number, result: RestoreResult): RestoreHeldSeatNotice | null {
   const held = result.nodes.filter((node) => NON_RUNNING_LAUNCH_STATUSES.has(node.status));
   if (held.length === 0) return null;
   const seats = held.map((node) => node.logicalId as string);
   return {
-    itemId: `restore-held-${snapshotId}`,
+    itemId: `restore-held-${snapshotId}-a${attemptId}`,
     summary: `restore of ${rigName} left ${held.length} seat${held.length === 1 ? "" : "s"} not running: ${seats.join(", ")}`,
     body: [
-      `The restore of rig ${rigName} (snapshot ${snapshotId}) finished ${result.rigResult}. ${held.length} of ${result.nodes.length} seat${result.nodes.length === 1 ? "" : "s"} did not come back:`,
+      `The restore of rig ${rigName} (snapshot ${snapshotId}, attempt ${attemptId}) finished ${result.rigResult}. ${held.length} of ${result.nodes.length} seat${result.nodes.length === 1 ? "" : "s"} did not come back:`,
       ...held.map(lineFor),
       "",
       "This notice is filed by the daemon because a restore's own output can be dropped by the tool that started it.",
@@ -57,11 +57,11 @@ export interface RestoreHeldSeatNotifierDeps {
 
 /** Files the notice for a finished restore to the rig's Chief of Staff and to the operator. Each destination is tried alone, so one that cannot be
  *  reached (no CoS declared, a seat down) never costs the other; a destination that already holds this restore's item is left alone. */
-export function restoreHeldSeatNotifier(deps: RestoreHeldSeatNotifierDeps): (rigId: RigId, snapshotId: string, result: RestoreResult) => Promise<void> {
+export function restoreHeldSeatNotifier(deps: RestoreHeldSeatNotifierDeps): (rigId: RigId, snapshotId: string, attemptId: number, result: RestoreResult) => Promise<void> {
   const log = deps.log ?? (() => {});
-  return async (rigId, snapshotId, result) => {
+  return async (rigId, snapshotId, attemptId, result) => {
     const rigName = deps.rigNameOf(rigId) ?? String(rigId);
-    const notice = restoreHeldSeatNotice(rigName, snapshotId, result);
+    const notice = restoreHeldSeatNotice(rigName, snapshotId, attemptId, result);
     if (!notice) return;
     const cos = rigChiefOfStaff(deps.db, rigId);
     if (!cos.ok) log(`[restore-held-seat] no Chief of Staff for ${rigName} (${cos.reason}); the operator is still told`);

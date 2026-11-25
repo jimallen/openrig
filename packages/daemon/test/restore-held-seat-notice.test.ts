@@ -22,7 +22,7 @@ function result(nodes: RestoreNodeResult[], rigResult: RestoreResult["rigResult"
 
 describe("restoreHeldSeatNotice (pure)", () => {
   it("names every held seat with its status and error (the remedy rides in the error)", () => {
-    const notice = restoreHeldSeatNotice("eztrack", "snap-1", result([
+    const notice = restoreHeldSeatNotice("eztrack", "snap-1", 41, result([
       node("exec.cos", "failed", { error: "Claude resume failed: the conversation is running as a Claude background session (7bb58631). Run `claude stop 7bb58631`" }),
       node("build.impl", "awaiting-decision", { error: "Original session unresumable" }),
       node("verify.qa", "attention_required"),
@@ -34,12 +34,13 @@ describe("restoreHeldSeatNotice (pure)", () => {
     expect(notice?.body).toContain("- build.impl: awaiting-decision: Original session unresumable");
     expect(notice?.body).toContain("- verify.qa: attention_required: no detail recorded");
     expect(notice?.body).not.toContain("build.ux");
-    expect(notice?.itemId).toBe("restore-held-snap-1");
+    expect(notice?.itemId).toBe("restore-held-snap-1-a41");
+    expect(notice?.body).toContain("(snapshot snap-1, attempt 41)");
   });
 
   it("control: a restore whose every seat runs files nothing", () => {
-    expect(restoreHeldSeatNotice("eztrack", "snap-1", result([node("a.b", "resumed"), node("c.d", "fresh-primed"), node("e.f", "rebuilt")], "fully_restored"))).toBeNull();
-    expect(restoreHeldSeatNotice("eztrack", "snap-1", result([]))).toBeNull();
+    expect(restoreHeldSeatNotice("eztrack", "snap-1", 41, result([node("a.b", "resumed"), node("c.d", "fresh-primed"), node("e.f", "rebuilt")], "fully_restored"))).toBeNull();
+    expect(restoreHeldSeatNotice("eztrack", "snap-1", 41, result([]))).toBeNull();
   });
 });
 
@@ -67,35 +68,48 @@ describe("restoreHeldSeatNotifier", () => {
 
   it("files one item to the rig's Chief of Staff and one to the operator, from daemon@kernel", async () => {
     const r = eztrack(); const q = queue();
-    await restoreHeldSeatNotifier({ db, queue: q, rigNameOf: () => "eztrack" })(r.id, "snap-1", held);
+    await restoreHeldSeatNotifier({ db, queue: q, rigNameOf: () => "eztrack" })(r.id, "snap-1", 41, held);
     expect([...q.rows.values()].map((i) => [i.destinationSession, i.sourceSession, i.qitemId])).toEqual([
-      ["exec-cos@eztrack", "daemon@kernel", "restore-held-snap-1-cos"],
-      [RESTORE_HELD_SEAT_OPERATOR, "daemon@kernel", "restore-held-snap-1-operator"],
+      ["exec-cos@eztrack", "daemon@kernel", "restore-held-snap-1-a41-cos"],
+      [RESTORE_HELD_SEAT_OPERATOR, "daemon@kernel", "restore-held-snap-1-a41-operator"],
     ]);
     expect([...q.rows.values()][0]?.body).toContain("- build.impl: failed: boom");
   });
 
-  it("the same restore filed twice is one item per destination", async () => {
+  it("one restore attempt delivered twice is one item per destination", async () => {
     const r = eztrack(); const q = queue(); const notify = restoreHeldSeatNotifier({ db, queue: q, rigNameOf: () => "eztrack" });
-    await notify(r.id, "snap-1", held); await notify(r.id, "snap-1", held);
+    await notify(r.id, "snap-1", 41, held); await notify(r.id, "snap-1", 41, held);
     expect(q.create).toHaveBeenCalledTimes(2);
+  });
+
+  // verify-sec F1 (l6g3 fix 2): a later attempt of the SAME snapshot that holds seats again must tell them again (Jim retried one auto-pre-down snapshot several
+  // times; each failure needed telling). The key is the restore.started event seq, not the snapshot.
+  it("two attempts of one snapshot are two notices per destination", async () => {
+    const r = eztrack(); const q = queue(); const notify = restoreHeldSeatNotifier({ db, queue: q, rigNameOf: () => "eztrack" });
+    await notify(r.id, "snap-1", 41, held); await notify(r.id, "snap-1", 57, held);
+    expect(q.create).toHaveBeenCalledTimes(4);
+    expect([...q.rows.keys()].sort()).toEqual([
+      "restore-held-snap-1-a41-cos", "restore-held-snap-1-a41-operator", "restore-held-snap-1-a57-cos", "restore-held-snap-1-a57-operator",
+    ]);
+    await notify(r.id, "snap-1", 57, held);
+    expect(q.create).toHaveBeenCalledTimes(4);
   });
 
   it("a rig with no Chief of Staff still tells the operator; a destination that throws does not cost the other", async () => {
     const lone = rigs.createRig("lone"); rigs.addNode(lone.id, mintLogicalId("a.b"), { runtime: "claude-code" }); rigs.addNode(lone.id, mintLogicalId("c.d"), { runtime: "claude-code" });
     const q = queue(); const log = vi.fn();
-    await restoreHeldSeatNotifier({ db, queue: q, rigNameOf: () => "lone", log })(lone.id, "snap-1", held);
+    await restoreHeldSeatNotifier({ db, queue: q, rigNameOf: () => "lone", log })(lone.id, "snap-1", 41, held);
     expect([...q.rows.values()].map((i) => i.destinationSession)).toEqual([RESTORE_HELD_SEAT_OPERATOR]);
     const r = eztrack(); const failing = queue();
     failing.create.mockImplementationOnce(() => Promise.reject(new Error("queue closed")));
-    await restoreHeldSeatNotifier({ db, queue: failing, rigNameOf: () => "eztrack", log })(r.id, "snap-2", held);
+    await restoreHeldSeatNotifier({ db, queue: failing, rigNameOf: () => "eztrack", log })(r.id, "snap-2", 41, held);
     expect([...failing.rows.values()].map((i) => i.destinationSession)).toEqual([RESTORE_HELD_SEAT_OPERATOR]);
     expect(log).toHaveBeenCalledWith(expect.stringContaining("could not tell exec-cos@eztrack: queue closed"));
   });
 
   it("files nothing for a restore that held no seat", async () => {
     const r = eztrack(); const q = queue();
-    await restoreHeldSeatNotifier({ db, queue: q, rigNameOf: () => "eztrack" })(r.id, "snap-1", result([node("build.impl", "resumed")], "fully_restored"));
+    await restoreHeldSeatNotifier({ db, queue: q, rigNameOf: () => "eztrack" })(r.id, "snap-1", 41, result([node("build.impl", "resumed")], "fully_restored"));
     expect(q.create).not.toHaveBeenCalled();
   });
 });
@@ -106,7 +120,8 @@ describe("RestoreOrchestrator hands a finished restore to notifyHeldSeats", () =
     try {
       const tmux = mockTmuxAdapter();
       const seen: RestoreResult[] = [];
-      const setup = createTestApp(db, { tmux, wireRuntimeAdapters: true, notifyHeldSeats: (_rig, _snap, res) => { seen.push(res); } });
+      const attempts: number[] = [];
+      const setup = createTestApp(db, { tmux, wireRuntimeAdapters: true, notifyHeldSeats: (_rig, _snap, attempt, res) => { attempts.push(attempt); seen.push(res); } });
       const rig = setup.rigRepo.createRig("held-rig");
       db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod", rig.id, "Dev");
       const n = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "claude-code", podId: "pod", cwd: "/tmp" });
@@ -118,6 +133,13 @@ describe("RestoreOrchestrator hands a finished restore to notifyHeldSeats", () =
       expect(out.ok).toBe(true);
       expect(seen).toHaveLength(1);
       expect(seen[0]!.nodes.map((x) => x.status)).toContain("awaiting-decision");
+      // the attempt id the notifier is given is the persisted restore.started event seq, and a second restore of the same snapshot is a new attempt
+      const started = () => (db.prepare("SELECT seq FROM events WHERE type = 'restore.started' ORDER BY seq").all() as Array<{ seq: number }>).map((e) => e.seq);
+      expect(attempts).toEqual(started());
+      await setup.restoreOrchestrator.restore(snapshot.id, { adapters: {} });
+      expect(started()).toHaveLength(2);
+      expect(attempts).toEqual(started());
+      expect(new Set(attempts).size).toBe(2);
     } finally { db.close(); }
   });
 });
