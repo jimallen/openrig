@@ -81,6 +81,15 @@ const FIXTURES: Record<string, unknown> = {
       "      skills: [using-superpowers, tdd]",
     ].join("\n"),
   },
+  // the daemon's parked diagnosis of the rig (workspaces-egy6.7): the impl seat is parked with one open obligation, the qa seat is indeterminate
+  "/api/activity/parked?rig=myrig": {
+    ok: true,
+    rig: { parked: true, reason: "1 of 2 seats parked", scope: "rig", seats: [
+      { seatNodeId: "01JNODEIMPL", sessionName: "dev-impl@myrig", parked: true, reason: "idle-at-prompt with 2 open obligation(s)", obligations: { openCount: 2 } },
+      { seatNodeId: "01JNODEQA", sessionName: "dev-qa@myrig", parked: "indeterminate", reason: "activity unknown", obligations: { openCount: 0 } },
+    ] },
+  },
+  "/api/activity/parked?rig=downrig": { ok: true, rig: { parked: false, reason: "no running seats", scope: "rig", seats: [] } },
   "/api/rigs/01JRIG/nodes": [
     {
       nodeId: "01JNODEIMPL", rigId: "01JRIG", rigName: "myrig", logicalId: "dev.impl", podId: "01JPOD", podNamespace: "dev",
@@ -515,22 +524,36 @@ describe("snapshot hydration over the §4.A reads (Phase 2)", () => {
     expect(snap.readErrors.filter((e) => e.includes("queue-blocker") || e.includes("qitem-gone"))).toEqual([]);
   });
 
-  it("PULSE PARKED (2b): builds per-seat ps/activity (session→terminalActive+lastActivityAt) from the nodes reads, and carries the in-progress read", async () => {
+  it("PULSE PARKED (2b): builds per-seat ps/activity (session→served activity word+lastActivityAt) from the nodes reads, carries the daemon's parked verdicts and the in-progress read", async () => {
     const inProgress = [
       { qitemId: "qitem-p1", state: "in-progress", destinationSession: "dev-impl@myrig", blockedOn: null, handedOffTo: null, tier: null, tags: null, summary: "parked?", body: "", claimedAt: "2026-08-02T09:00:00.000Z", tsUpdated: "2026-08-02T09:00:00.000Z" },
     ];
-    const snap = await hydrateSnapshot(fixtureClient({}, { "/api/queue/list?state=in-progress": inProgress }));
+    // the daemon serves the impl seat's activity word (activityState.display); the qa seat serves none
+    const nodes = (FIXTURES["/api/rigs/01JRIG/nodes"] as Array<Record<string, unknown>>).map((n) => (n["logicalId"] === "dev.impl" ? { ...n, activityState: { activity: "idle", display: "idle" } } : n));
+    const snap = await hydrateSnapshot(fixtureClient({}, { "/api/queue/list?state=in-progress": inProgress, "/api/rigs/01JRIG/nodes": nodes }));
 
     // seatActivity: one entry per agent seat WITH a canonical session (svc.db has
-    // none → excluded). lastActivityAt carried VERBATIM; terminalActive verbatim.
+    // none → excluded). lastActivityAt carried VERBATIM; the served activity word (activityState.display) verbatim, none served → null.
     const bySession = Object.fromEntries(snap.seatActivity.map((s) => [s.session, s]));
-    expect(bySession["dev-impl@myrig"]).toEqual({ session: "dev-impl@myrig", logicalId: "dev.impl", terminalActive: false, lastActivityAt: "2026-08-02T09:15:00.000Z" });
-    expect(bySession["dev-qa@myrig"]).toEqual({ session: "dev-qa@myrig", logicalId: "dev.qa", terminalActive: null, lastActivityAt: null });
+    expect(bySession["dev-impl@myrig"]).toEqual({ session: "dev-impl@myrig", logicalId: "dev.impl", activity: "idle", lastActivityAt: "2026-08-02T09:15:00.000Z" });
+    expect(bySession["dev-qa@myrig"]).toEqual({ session: "dev-qa@myrig", logicalId: "dev.qa", activity: null, lastActivityAt: null });
+    // the daemon's per-seat parked verdicts are carried verbatim (an indeterminate verdict stays indeterminate)
+    expect(snap.parkedSeats).toEqual([
+      { session: "dev-impl@myrig", parked: true, reason: "idle-at-prompt with 2 open obligation(s)", openCount: 2 },
+      { session: "dev-qa@myrig", parked: "indeterminate", reason: "activity unknown", openCount: 0 },
+    ]);
     expect(snap.seatActivity.some((s) => s.session == null)).toBe(false); // infra seat (no session) excluded
 
     // in-progress read carried into the snapshot for the PARKED join
     expect(snap.inProgress.map((q) => q.qitemId)).toEqual(["qitem-p1"]);
     expect(snap.inProgress[0]?.destinationSession).toBe("dev-impl@myrig");
+  });
+
+  it("PULSE PARKED (egy6.7): a failed parked read is a NAMED error and adds no parked seat (never read as parked, never silent)", async () => {
+    const snap = await hydrateSnapshot(fixtureClient({ "/api/activity/parked?rig=myrig": { status: 503 } }));
+    expect(snap.parkedSeats).toEqual([]);
+    expect(snap.readErrors).toEqual([expect.stringMatching(/parked\(myrig\): .*503/)]);
+    expect(snap.seatActivity.length).toBeGreaterThan(0); // the other reads still hydrate
   });
 
   it("PULSE lanes (incr 3): carries the pending (UP NEXT) + done/handed-off (JUST FINISHED) reads and stamps hydratedAt", async () => {

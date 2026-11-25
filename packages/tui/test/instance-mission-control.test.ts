@@ -81,6 +81,7 @@ function multiRigSnapshot(): FleetSnapshot {
     blocked: [],
     inProgress: [],
     seatActivity: [],
+    parkedSeats: [],
     pending: [],
     recentlyFinished: [{ qitemId: "q-docs", state: "done", destinationSession: "write-editor@docs", blockedOn: null, handedOffTo: null, tier: null, tags: null, summary: null, body: "Document the operator journey\nRetain the exact human-readable work text.", claimedAt: null, tsUpdated: "2026-09-03T23:02:00Z" }],
     hostsDown: [],

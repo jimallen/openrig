@@ -121,7 +121,8 @@ describe("OF-146 Pulse lists mark a damaged row", () => {
     const snap = await f.read("rig");
     const finished: QueueRead = { ...snap.pending.find(r => r.unreadable)!, qitemId: "dmg-fin", state: "done", summary: "Shipped work", tsUpdated: "2026-10-27T11:40:00.000Z" };
     const live: FleetSnapshot = { ...snap,
-      seatActivity: [{ session: `${SEAT}@${RIG}`, logicalId: SEAT, terminalActive: false, lastActivityAt: "2026-10-27T11:00:00.000Z" }],
+      seatActivity: [{ session: `${SEAT}@${RIG}`, logicalId: SEAT, activity: "idle", lastActivityAt: "2026-10-27T11:00:00.000Z" }],
+      parkedSeats: [{ session: `${SEAT}@${RIG}`, parked: true, reason: "idle-at-prompt with open obligations", openCount: 1 }],
       recentlyFinished: [finished] };
     return { f, snap, live };
   }
@@ -133,7 +134,7 @@ describe("OF-146 Pulse lists mark a damaged row", () => {
 
   it("NOW lane: the damaged row's label leads with DAMAGED (the 30-column cell cuts it at the right)", async () => {
     const { live } = await laneFixture();
-    const now = pulseText({ ...live, seatActivity: [{ ...live.seatActivity[0]!, terminalActive: true }] });
+    const now = pulseText({ ...live, seatActivity: [{ ...live.seatActivity[0]!, activity: "working" }] });
     expect(lineWith(now, "● dev.worker")[0]).toContain("DAMAGED Strande");
   });
 

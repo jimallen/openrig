@@ -6,7 +6,7 @@ import { isHumanSeatSessionRef } from "@openrig/daemon/attention";
 // 2-3 build it from SHIPPED daemon reads (no new surface).
 import type { Token } from "../theme.js";
 import { damagedPhrase } from "../damaged.js";
-import type { Action, FleetSnapshot, QueueRead, SeatActivitySummary } from "../types.js";
+import type { Action, FleetSnapshot, ParkedSeatRead, QueueRead, SeatActivitySummary } from "../types.js";
 import { findAgentBySession } from "../state.js";
 
 /** One exception row: an accent glyph + bold subject + plain claim + dim metadata. */
@@ -237,38 +237,48 @@ function qitemShort(qitemId: string): string {
   return `${tail.slice(0, 4)}…`;
 }
 
-/** ◌ PARKED WITH BATON rows — the premature-park join (IMPL-PLAN §exceptions:
- * in-progress qitem ∧ idle owner ∧ no handoff — queue ⋈ ps/activity). "idle
- * owner" is the SHIPPED ps/activity idle boolean (terminalActive===false); a
- * null signal is honest-unknown and EXCLUDED (never assumed idle). The idle
- * DURATION is a VIEW derived HERE from the owner's raw lastActivityAt (arch
- * 3a947fb1) + the reader clock (nowMs) — the renderer-side test-clock seam,
- * DISTINCT from the .cjs OPENRIG_TEST_CLOCK_NOW env clock. Render: owner ·
- * qitem-short · idle-duration · no-handoff · the drill hint. */
+/** ◌ PARKED WITH BATON rows (workspaces-egy6.7, HEX-003): WHICH seats are parked is the daemon's verdict (its parked diagnosis, served per rig:
+ * idle-at-prompt or needs-input, with open obligations, pending included), carried in `parkedSeats`. This view never derives a verdict from the
+ * raw pane sample; an "indeterminate" or false verdict shows nothing (never assumed idle). A parked seat's rows are its in-progress, NOT-handed-off
+ * qitems (queue ⋈ the verdict); a parked seat with no in-progress qitem at all (parked on pending or blocked work) gets one seat row naming the
+ * daemon's open count. The idle DURATION is a VIEW derived HERE from the owner's raw lastActivityAt (arch 3a947fb1) + the reader clock (nowMs) —
+ * the renderer-side test-clock seam, DISTINCT from the .cjs OPENRIG_TEST_CLOCK_NOW env clock; it is not the verdict. Render: owner · qitem-short ·
+ * idle-duration · no-handoff · the drill hint. */
 function parkedRows(
   inProgress: QueueRead[],
+  allInProgress: QueueRead[],
+  parkedSeats: ParkedSeatRead[],
   seatBySession: Map<string, SeatActivitySummary>,
   nowMs: number,
 ): PulseException[] {
   const out: PulseException[] = [];
-  for (const q of inProgress) {
-    if (q.state !== "in-progress") continue;       // defensive: the read is already state=in-progress
-    if (q.handedOffTo != null) continue;           // handed off → not a stranded baton
-    const seat = seatBySession.get(q.destinationSession);
-    if (!seat || seat.terminalActive !== false) continue; // IDLE owner ONLY (null ≠ idle — honest-unknown)
-    const idle = ageLabel(seat.lastActivityAt, nowMs);
-    // r1 belt (incr-3): a false-active seat carries a record, so it carries a
-    // lastActivityAt (same-observation ladder) → this fallback is unreachable
-    // post-fold, purely defensive against a bare "in-progress  idle" if the age
-    // is ever absent/unparseable — never a fabricated duration.
+  for (const verdict of parkedSeats) {
+    if (verdict.parked !== true) continue;          // the daemon's verdict only; false and "indeterminate" show nothing
+    const seat = seatBySession.get(verdict.session);
+    const idle = ageLabel(seat?.lastActivityAt ?? null, nowMs);
+    // r1 belt (incr-3): a seat without a lastActivityAt reads "idle (age unknown)", never a fabricated duration.
     const idleText = idle ? `${idle} idle` : "idle (age unknown)";
-    out.push({
-      glyph: "◌",
-      token: "warn",
-      subject: q.destinationSession,
-      claim: ` · qitem ${qitemShort(q.qitemId)} in-progress ${idleText}, no handoff${damageSuffix(q)}`,
-      meta: " → enter: transcript check",
-    });
+    const batons = inProgress.filter((q) => q.state === "in-progress" && q.destinationSession === verdict.session && q.handedOffTo == null);
+    for (const q of batons) {
+      out.push({
+        glyph: "◌",
+        token: "warn",
+        subject: q.destinationSession,
+        claim: ` · qitem ${qitemShort(q.qitemId)} in-progress ${idleText}, no handoff${damageSuffix(q)}`,
+        meta: " → enter: transcript check",
+      });
+    }
+    // parked on work that is not in progress (pending or blocked): one seat row. A seat whose in-progress qitems are all handed off or already
+    // under NEEDS YOU shows nothing here (as before).
+    if (batons.length === 0 && !allInProgress.some((q) => q.destinationSession === verdict.session)) {
+      out.push({
+        glyph: "◌",
+        token: "warn",
+        subject: verdict.session,
+        claim: ` · ${idleText}, ${verdict.openCount} open ${verdict.openCount === 1 ? "obligation" : "obligations"}, none in progress`,
+        meta: " → enter: transcript check",
+      });
+    }
   }
   return out;
 }
@@ -303,9 +313,9 @@ function seatRowAction(snap: FleetSnapshot, session: string, fullDetail: string)
 }
 
 /** ● NOW rows — running seats with active work: each ACTIVE seat
- * (terminalActive===true) joined to its in-progress qitem (IMPL-PLAN §lanes).
- * null/false-activity owners are excluded here (idle → PARKED; null → honest-
- * unknown). An active seat with no in-progress qitem is still running, so it is
+ * (the daemon's served activity word is "working") joined to its in-progress
+ * qitem (IMPL-PLAN §lanes). Any other word, or none served, is excluded here
+ * (null → honest-unknown). An active seat with no in-progress qitem is still running, so it is
  * shown bare (the seat is the load-bearing referent; its work is context). The
  * lane LABEL is the seat's COMPACT logicalId (r1 mock-authority ruling — short
  * canonical forms in lanes, full sessions in exceptions); the full session is
@@ -316,7 +326,7 @@ function nowRows(seatActivity: SeatActivitySummary[], inProgress: QueueRead[], s
   for (const q of inProgress) if (!workBySession.has(q.destinationSession)) workBySession.set(q.destinationSession, q);
   const out: PulseLaneRow[] = [];
   for (const seat of seatActivity) {
-    if (seat.terminalActive !== true) continue; // ACTIVE only (null ≠ active — honest-unknown)
+    if (seat.activity !== "working") continue; // the daemon's served activity word (workspaces-egy6.7); none served ≠ working — honest-unknown
     const q = workBySession.get(seat.session);
     const work = q ? `${damagePrefix(q)}${q.summary ?? bodyHead(q.body)}` : "";
     // COMPACT label = logicalId; the FULL session lives in the drill action.
@@ -383,7 +393,7 @@ export function buildPulseModel(snap: FleetSnapshot, nowMs: number = Date.now())
   // the other live joins — the incr-2 "read pending" placeholder is retired.
   const seatBySession = new Map(snap.seatActivity.map((s) => [s.session, s]));
   const attentionIds = new Set(snap.attention.map(row => row.qitemId));
-  const parked = parkedRows(snap.inProgress.filter(row => !attentionIds.has(row.qitemId)), seatBySession, nowMs);
+  const parked = parkedRows(snap.inProgress.filter(row => !attentionIds.has(row.qitemId)), snap.inProgress, snap.parkedSeats, seatBySession, nowMs);
   if (parked.length > 0) exceptions.push({ glyph: "◌", token: "warn", label: "PARKED WITH BATON", rows: parked });
 
   const blocked = blockedRows(snap.blocked.filter(row => !attentionIds.has(row.qitemId)), nowMs);

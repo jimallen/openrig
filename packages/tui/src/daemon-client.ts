@@ -399,6 +399,10 @@ export class DaemonClient {
   attentionAggregate() {
     return this.get(`/api/queue/attention-aggregate`);
   }
+  /** The daemon's parked diagnosis for one rig (workspaces-egy6.7): a verdict per running seat, rig-scoped by name. */
+  parkedDiagnosis(rigName: string) {
+    return this.get(`/api/activity/parked?rig=${encodeURIComponent(rigName)}`);
+  }
   rigStatus(rigId: string) {
     return this.get(`/api/rigs/${encodeURIComponent(rigId)}/status`);
   }

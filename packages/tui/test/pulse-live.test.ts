@@ -43,16 +43,18 @@ const HR = 60 * MIN;
 function liveSnap(over: Partial<FleetSnapshot> = {}): FleetSnapshot {
   const base = demoSnapshot();
   // Zero ALL exception + lane sources by default; each test opts into the ones it drives.
-  return { ...base, attention: [], blocked: [], inProgress: [], seatActivity: [], pending: [], recentlyFinished: [], ...over };
+  return { ...base, attention: [], blocked: [], inProgress: [], seatActivity: [], parkedSeats: [], pending: [], recentlyFinished: [], ...over };
 }
 
 // The compact canonical id the daemon serves as node.logicalId (podNamespace.member).
 // For the simple fixture sessions here `dev50-guard@rig` → `dev50.guard`; a test that
 // cares about the exact compact form passes it explicitly.
 const compact = (session: string) => session.split("@")[0]!.replace(/-/g, ".");
-// A ps/activity row for one seat (the PARKED/NOW join's right side).
-const seat = (session: string, terminalActive: boolean | null, lastActivityAt: string | null, logicalId: string = compact(session)) =>
-  ({ session, logicalId, terminalActive, lastActivityAt });
+// A ps/activity row for one seat. `working`: the daemon serves activity "working" (true), "idle" (false) or none (null); NOW reads that word.
+const seat = (session: string, working: boolean | null, lastActivityAt: string | null, logicalId: string = compact(session)) =>
+  ({ session, logicalId, activity: working === null ? null : working ? "working" : "idle", lastActivityAt });
+// The daemon's parked verdict for one seat (workspaces-egy6.7): PARKED rows come from these, never from the activity row above.
+const verdict = (session: string, parked: boolean | "indeterminate", openCount = 1) => ({ session, parked, reason: "test", openCount });
 
 // An in-progress qitem (reuses attn's shape but with a real owner + in-progress state).
 const inprog = (over: Partial<QueueRead>): QueueRead =>
@@ -198,13 +200,14 @@ describe("PULSE view increment 2 — Exceptions strip LIVE", () => {
     expect(text).toContain("blocked on gate:review"); // honest raw reference, not a fabricated agent
   });
 
-  it("◌ PARKED WITH BATON: rows from in-progress qitems whose owner is IDLE (terminalActive===false) and NOT handed off; idle-duration derived from lastActivityAt at the renderer", () => {
+  it("◌ PARKED WITH BATON: rows from in-progress qitems whose owner the daemon says is PARKED and NOT handed off; idle-duration derived from lastActivityAt at the renderer", () => {
     const snap = liveSnap({
       inProgress: [
         inprog({ qitemId: "qitem-20260806-8f3a1b2c", destinationSession: "dev50-guard@openrig-build", summary: "slice 51-06 D2 atom" }),
       ],
-      // owner idle: terminalActive false, last output 47m ago
+      // the daemon says the owner is parked; last output 47m ago
       seatActivity: [seat("dev50-guard@openrig-build", false, ago(47 * MIN))],
+      parkedSeats: [verdict("dev50-guard@openrig-build", true)],
     });
     const model = buildPulseModel(snap, NOW);
     const parked = model.exceptions.find((s) => s.label === "PARKED WITH BATON");
@@ -222,7 +225,7 @@ describe("PULSE view increment 2 — Exceptions strip LIVE", () => {
     expect(text).not.toContain("idle-age read pending");
   });
 
-  it("◌ PARKED WITH BATON exclusions: ACTIVE owner (terminalActive===true), HANDED-OFF baton, and UNKNOWN-activity owner (null) are all excluded (null ≠ idle — honest)", () => {
+  it("◌ PARKED WITH BATON exclusions: a not-parked owner, a HANDED-OFF baton, and an INDETERMINATE verdict are all excluded (indeterminate ≠ parked — honest)", () => {
     const snap = liveSnap({
       inProgress: [
         inprog({ qitemId: "qitem-a-active01", destinationSession: "dev50-driver@openrig-build", summary: "actively working" }),
@@ -230,14 +233,52 @@ describe("PULSE view increment 2 — Exceptions strip LIVE", () => {
         inprog({ qitemId: "qitem-c-unknwn3", destinationSession: "dev50-qa@openrig-build", summary: "no activity signal" }),
       ],
       seatActivity: [
-        seat("dev50-driver@openrig-build", true, ago(1 * MIN)),   // ACTIVE → working, not parked
-        seat("dev50-guard@openrig-build", false, ago(47 * MIN)),  // idle, but THIS qitem is handed off
-        seat("dev50-qa@openrig-build", null, null),               // no signal → honest-unknown, NOT idle
+        seat("dev50-driver@openrig-build", true, ago(1 * MIN)),
+        seat("dev50-guard@openrig-build", false, ago(47 * MIN)),
+        seat("dev50-qa@openrig-build", null, null),
+      ],
+      parkedSeats: [
+        verdict("dev50-driver@openrig-build", false),            // the daemon says working → not parked
+        verdict("dev50-guard@openrig-build", true),              // parked, but THIS qitem is handed off (and it has no other work)
+        verdict("dev50-qa@openrig-build", "indeterminate"),      // the daemon cannot say → never shown as parked
       ],
     });
     const model = buildPulseModel(snap, NOW);
     // all three excluded → the ran join yields zero → SILENCE (section omitted)
     expect(model.exceptions.find((s) => s.label === "PARKED WITH BATON")).toBeUndefined();
+  });
+
+  it("egy6.7 (bead verification): a seat the daemon serves as working, with the raw pane signal false and an in-progress qitem, is NOT parked and IS in NOW", () => {
+    const snap = liveSnap({
+      inProgress: [inprog({ qitemId: "qitem-q-quiettool", destinationSession: "dev50-guard@openrig-build", summary: "long quiet tool call" })],
+      seatActivity: [{ session: "dev50-guard@openrig-build", logicalId: "dev50.guard", activity: "working", lastActivityAt: ago(47 * MIN) }],
+      parkedSeats: [verdict("dev50-guard@openrig-build", false)],
+    });
+    const model = buildPulseModel(snap, NOW);
+    expect(model.exceptions.find((s) => s.label === "PARKED WITH BATON")).toBeUndefined();
+    expect(model.lanes[0].rows.map((r) => r.label).join("\n")).toContain("dev50.guard");
+  });
+
+  it("egy6.7: a seat the daemon says is parked with ONLY pending work (no in-progress qitem) is shown, with the daemon's open count", () => {
+    const snap = liveSnap({
+      seatActivity: [seat("dev50-guard@openrig-build", false, ago(30 * MIN))],
+      parkedSeats: [verdict("dev50-guard@openrig-build", true, 3)],
+    });
+    const parked = buildPulseModel(snap, NOW).exceptions.find((s) => s.label === "PARKED WITH BATON");
+    expect(parked).toBeDefined();
+    const text = renderExceptionSection(parked!).map((l) => l.text).join("\n");
+    expect(text).toContain("dev50-guard@openrig-build");
+    expect(text).toContain("30m idle");
+    expect(text).toContain("3 open obligations, none in progress");
+  });
+
+  it("egy6.7: an INDETERMINATE or false verdict never renders as parked, even with an in-progress qitem and a quiet pane", () => {
+    const snap = liveSnap({
+      inProgress: [inprog({ qitemId: "qitem-i-indeterm", destinationSession: "dev50-guard@openrig-build", summary: "unknowable" })],
+      seatActivity: [{ session: "dev50-guard@openrig-build", logicalId: "dev50.guard", activity: null, lastActivityAt: ago(47 * MIN) }],
+      parkedSeats: [verdict("dev50-guard@openrig-build", "indeterminate")],
+    });
+    expect(buildPulseModel(snap, NOW).exceptions.find((s) => s.label === "PARKED WITH BATON")).toBeUndefined();
   });
 
   it("empty LIVE join is SILENCE: zero attention/blocked/parked reads omit their sections entirely", () => {
@@ -280,7 +321,7 @@ describe("PULSE view increment 2 — Exceptions strip LIVE", () => {
 });
 
 describe("PULSE view increment 3 — Lanes LIVE (NOW / JUST FINISHED / UP NEXT + live footer)", () => {
-  it("NOW: active seats (terminalActive===true) joined to their in-progress work; idle/unknown owners excluded", () => {
+  it("NOW: seats the daemon serves as working joined to their in-progress work; idle/unknown owners excluded", () => {
     const snap = liveSnap({
       inProgress: [
         inprog({ qitemId: "n1", destinationSession: "dev50-driver@openrig-build", summary: "pulse incr-3 build" }),
@@ -366,6 +407,7 @@ describe("PULSE view increment 3 — Lanes LIVE (NOW / JUST FINISHED / UP NEXT +
         seat("dev50-driver@openrig-build", true, ago(1 * MIN)),
         seat("dev50-guard@openrig-build", false, ago(47 * MIN)),
       ],
+      parkedSeats: [verdict("dev50-guard@openrig-build", true)],
       hydratedAt: ago(2000),
     });
     const model = buildPulseModel(snap, NOW);
@@ -383,10 +425,11 @@ describe("PULSE view increment 3 — Lanes LIVE (NOW / JUST FINISHED / UP NEXT +
     expect(buildPulseModel(liveSnap({ hydratedAt: undefined }), NOW).footer.updatedAgo).toBe("—");
   });
 
-  it("◌ PARKED age-unknown belt: an idle owner (terminalActive false) with NO lastActivityAt renders 'idle (age unknown)', never a bare/fabricated duration", () => {
+  it("◌ PARKED age-unknown belt: a parked owner with NO lastActivityAt renders 'idle (age unknown)', never a bare/fabricated duration", () => {
     const snap = liveSnap({
       inProgress: [inprog({ qitemId: "qitem-x-noagey1", destinationSession: "dev50-guard@openrig-build", summary: "stranded" })],
-      seatActivity: [seat("dev50-guard@openrig-build", false, null)], // idle owner, but NO activity stamp
+      seatActivity: [seat("dev50-guard@openrig-build", false, null)], // parked owner, but NO activity stamp
+      parkedSeats: [verdict("dev50-guard@openrig-build", true)],
     });
     const parked = buildPulseModel(snap, NOW).exceptions.find((s) => s.label === "PARKED WITH BATON")!;
     expect(parked).toBeDefined();
@@ -423,6 +466,7 @@ describe("PULSE view increment 4 — compact-seat lane form + drill-in actions",
     const snap = liveSnap({
       inProgress: [inprog({ qitemId: "pk", destinationSession: "dev50-guard@openrig-build", summary: "stranded" })],
       seatActivity: [seat("dev50-guard@openrig-build", false, ago(47 * MIN), "dev50.guard")],
+      parkedSeats: [verdict("dev50-guard@openrig-build", true)],
     });
     const parked = buildPulseModel(snap, NOW).exceptions.find((s) => s.label === "PARKED WITH BATON")!;
     const text = renderExceptionSection(parked).map((l) => l.text).join("\n");

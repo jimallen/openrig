@@ -171,17 +171,22 @@ export function demoSnapshot(): FleetSnapshot {
       { qitemId: "qitem-20260806-r10c331", state: "in-progress", destinationSession: "review50-r1@openrig-build", blockedOn: null, handedOffTo: null, tier: null, tags: null, summary: "review incr-3 lanes", body: "", claimedAt: "2026-08-06T11:45:00.000Z", tsUpdated: "2026-08-06T11:59:00.000Z" },
       { qitemId: "qitem-20260806-led0d442", state: "in-progress", destinationSession: "orch-lead@openrig-build", blockedOn: null, handedOffTo: null, tier: null, tags: ["mission:release-0.5.2", "slice:OPR.0.5.2.20"], summary: "fold receipt 0.5.2", body: "", claimedAt: "2026-08-06T11:50:00.000Z", tsUpdated: "2026-08-06T11:59:30.000Z" },
     ],
-    // Per-seat ps/activity — the NOW + PARKED join's right side (terminalActive
-    // idle boolean + raw lastActivityAt). driver/planner/r1/lead ACTIVE → NOW;
-    // guard IDLE (47m before the 12:00 demo clock) → PARKED; qa NO SIGNAL
-    // (detached → null, honest-unknown ≠ idle → shown in neither lane).
+    // Per-seat ps/activity — the NOW lane's right side (the daemon's served activity word
+    // + raw lastActivityAt). driver/planner/r1/lead working → NOW; guard idle (47m before
+    // the 12:00 demo clock); qa NO SIGNAL (detached → null, honest-unknown → shown in neither lane).
     seatActivity: [
-      { session: "dev50-driver@openrig-build", logicalId: "dev50.driver", terminalActive: true, lastActivityAt: "2026-08-06T11:58:30.000Z" },
-      { session: "dev50-planner@openrig-build", logicalId: "dev50.planner", terminalActive: true, lastActivityAt: "2026-08-06T11:59:10.000Z" },
-      { session: "review50-r1@openrig-build", logicalId: "review50.r1", terminalActive: true, lastActivityAt: "2026-08-06T11:59:20.000Z" },
-      { session: "orch-lead@openrig-build", logicalId: "orch.lead", terminalActive: true, lastActivityAt: "2026-08-06T11:59:40.000Z" },
-      { session: "dev50-guard@openrig-build", logicalId: "dev50.guard", terminalActive: false, lastActivityAt: "2026-08-06T11:13:00.000Z" },
-      { session: "dev50-qa@openrig-build", logicalId: "dev50.qa", terminalActive: null, lastActivityAt: null },
+      { session: "dev50-driver@openrig-build", logicalId: "dev50.driver", activity: "working", lastActivityAt: "2026-08-06T11:58:30.000Z" },
+      { session: "dev50-planner@openrig-build", logicalId: "dev50.planner", activity: "working", lastActivityAt: "2026-08-06T11:59:10.000Z" },
+      { session: "review50-r1@openrig-build", logicalId: "review50.r1", activity: "working", lastActivityAt: "2026-08-06T11:59:20.000Z" },
+      { session: "orch-lead@openrig-build", logicalId: "orch.lead", activity: "working", lastActivityAt: "2026-08-06T11:59:40.000Z" },
+      { session: "dev50-guard@openrig-build", logicalId: "dev50.guard", activity: "idle", lastActivityAt: "2026-08-06T11:13:00.000Z" },
+      { session: "dev50-qa@openrig-build", logicalId: "dev50.qa", activity: null, lastActivityAt: null },
+    ],
+    // The daemon's parked diagnosis (workspaces-egy6.7): the guard is idle at its prompt with an open in-progress qitem → parked; the rest are not.
+    parkedSeats: [
+      { session: "dev50-guard@openrig-build", parked: true, reason: "idle-at-prompt with 1 open obligation(s)", openCount: 1 },
+      { session: "dev50-driver@openrig-build", parked: false, reason: "working — not parked", openCount: 1 },
+      { session: "dev50-qa@openrig-build", parked: "indeterminate", reason: "activity is unknown", openCount: 0 },
     ],
     // PULSE ○ UP NEXT source — shaped like the shipped state=pending read
     // (unclaimed backlog, served ts_created DESC → carried verbatim). SIX items

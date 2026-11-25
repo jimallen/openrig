@@ -21,13 +21,18 @@ import type { ConnectionsRead, ControlPlaneRead, SlackManifestRead } from "./con
 import type { UsageRead } from "./usage/usage-model.js";
 import { DaemonClient } from "./daemon-client.js";
 import { parse as parseYaml } from "yaml";
-import type { AgentRow, FleetSnapshot, HealthCoverage, HealthRecord, HostNode, NeedsItem, PodNode, QueueRead, RecentTransitionSnap, SeatActivitySummary, SliceDetailSnap, SpecEntry, TerminalSeat, ViewState } from "./types.js";
+import type { AgentRow, FleetSnapshot, HealthCoverage, HealthRecord, HostNode, NeedsItem, ParkedSeatRead, PodNode, QueueRead, RecentTransitionSnap, SeatActivitySummary, SliceDetailSnap, SpecEntry, TerminalSeat, ViewState } from "./types.js";
 import { isHumanSeatSession } from "./pulse/pulse-model.js";
 import { postureLineParts } from "./time.js";
 import { identityDownranked, launchDidNotComplete } from "./seat-launch.js";
 
 // Narrow read-shapes: just the served fields this module consumes (names match
 // the daemon's serialized output — see the Phase-2 endpoint-shape survey).
+/** The daemon's parked diagnosis of one rig (the rig-scoped parked read): only the per-seat verdict, its reason and its open-obligation count are read. */
+interface ParkedRigRead {
+  rig?: { seats?: Array<{ sessionName?: string; parked?: boolean | "indeterminate"; reason?: string; obligations?: { openCount?: number } }> };
+}
+
 interface RigSummaryRead {
   id: string;
   name: string;
@@ -634,6 +639,8 @@ export async function hydrateSnapshot(
     const psRigs = await safe<PsRigRead[]>("ps", () => client.ps());
     return attentionByRig = new Map((Array.isArray(psRigs) ? psRigs : []).flatMap((entry) => typeof entry.rigId === "string" && typeof entry.attentionCount === "number" ? [[entry.rigId, entry.attentionCount] as const] : []));
   };
+  // workspaces-egy6.7: the daemon's parked diagnosis, one rig-scoped read per rig whose seats were read on a broad (PULSE-capable) hydration.
+  const parkedSeats: ParkedSeatRead[] = [];
   for (const rig of summaries ?? []) {
     const readInventory = wantsConnections ? connectionsRead?.configuration?.inboundDestination?.split("@")[1] === rig.name
       : !focusedTopology || topologyLeaf?.kind === "host" || currentRigName === rig.name || pendingInventory;
@@ -647,9 +654,17 @@ export async function hydrateSnapshot(
         // same value TABLE renders as the agent name — NOT reconstructed from
         // the session string (a hyphen split would be lossy).
         logicalId: node.logicalId,
-        terminalActive: node.terminalActive ?? null,
+        // workspaces-egy6.7: the daemon's served activity word (its arbitration), not the raw pane sample
+        activity: node.activityState?.display ?? null,
         lastActivityAt: node.lastActivityAt ?? null,
       });
+    }
+    if (broadReads && readInventory) {
+      const diagnosis = await safe<ParkedRigRead>(`parked(${rig.name})`, () => client.parkedDiagnosis(rig.name));
+      for (const seat of diagnosis?.rig?.seats ?? []) {
+        if (typeof seat.sessionName !== "string") continue;
+        parkedSeats.push({ session: seat.sessionName, parked: seat.parked === true || seat.parked === "indeterminate" ? seat.parked : false, reason: typeof seat.reason === "string" ? seat.reason : "", openCount: seat.obligations?.openCount ?? 0 });
+      }
     }
     // slice-17: the topology graph view consumes the DECLARED §4.A graph read
     // (nodes + edges + overlay in one fetch); a failed read leaves the view
@@ -871,6 +886,7 @@ export async function hydrateSnapshot(
     blocked: blockedResolved,
     inProgress: (inProgress ?? []).map(toQueueRead),
     seatActivity,
+    parkedSeats,
     pending: (pending ?? []).map(toQueueRead),
     recentlyFinished: (recentlyFinished ?? []).map(toQueueRead),
     hydratedAt: new Date().toISOString(),

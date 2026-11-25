@@ -257,8 +257,20 @@ export interface SeatActivitySummary {
    * recovered on drill-in. Carried, never reconstructed from the session string
    * (namespaces/members may contain hyphens → a split would be lossy). */
   logicalId: string;
-  terminalActive: boolean | null;
+  /** workspaces-egy6.7: the daemon's served activity word for the seat (`activityState.display`: "working", "idle", "needs-input", ...), verbatim; null =
+   *  none served → honest-unknown. NOW reads this, never the raw pane sample `terminalActive` (the daemon's arbitration decides what a seat is doing). */
+  activity: string | null;
   lastActivityAt: string | null;
+}
+
+/** workspaces-egy6.7: one seat's PARKED verdict as the daemon's parked diagnosis serves it: `true` / `false`, or
+ *  "indeterminate" when the daemon cannot support a verdict (activity unknown). The TUI renders this verdict; it never derives its own. */
+export interface ParkedSeatRead {
+  session: string;
+  parked: boolean | "indeterminate";
+  reason: string;
+  /** the daemon's count of the seat's open obligations (pending, in-progress, blocked). */
+  openCount: number;
 }
 
 import type { MissionScopesSnap } from "./scopes/scopes-model.js";
@@ -450,12 +462,14 @@ export interface FleetSnapshot {
    * blocked qitems); the render filters to NON-human blockedOn. */
   blocked: QueueRead[];
   /** PULSE ◌ PARKED WITH BATON source — the shipped state=in-progress read (ALL
-   * in-progress qitems); the render joins each to its owner's seatActivity and
-   * keeps only IDLE (terminalActive===false), NOT-handed-off owners. */
+   * in-progress qitems); the render joins each PARKED seat (parkedSeats: the daemon's verdict) to its in-progress, NOT-handed-off qitems. */
   inProgress: QueueRead[];
   /** Per-seat ps/activity (the PARKED join's right side), one entry per running
    * agent seat with a canonical session, from the shipped nodes read. */
   seatActivity: SeatActivitySummary[];
+  /** workspaces-egy6.7: the daemon's parked diagnosis per read rig, flattened to one verdict per seat. PARKED rows are built from the seats it says are
+   *  parked; a rig whose diagnosis could not be read adds none and a named read error. */
+  parkedSeats: ParkedSeatRead[];
   /** PULSE UP NEXT source (increment 3) — the shipped state=pending read
    * (unclaimed backlog). Carried in the daemon's served order (ts_created DESC);
    * the render keeps only unclaimed (claimedAt null) and caps for display. */
