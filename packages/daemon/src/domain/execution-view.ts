@@ -1093,7 +1093,6 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   // read throws, is named in the queue_db source cell, and the park rows are still served without a wake.
   let wakesUnreadable: string | null = null;
   const armedWake = (qitemId: QitemId): { ref: string } | null => {
-    if (wakesUnreadable !== null) return null;
     try {
       return deps.queueWakes.armedWakeOf(qitemId);
     } catch (error) {

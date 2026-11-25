@@ -1048,6 +1048,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     db.exec("CREATE TABLE queue_transition_wakes (transition_id INTEGER)");
     const doc = await showWithFreshWakePort();
     expect(parkedRow(doc).park_kind).toBe("indeterminate");
+    expect(parkedRow(doc).wake_target).toBeNull();
     expect(queueDbSource(doc).wakes_unreadable).toMatch(/no such column/);
   });
 
@@ -1055,6 +1056,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     db.exec("DROP TABLE queue_transition_wakes");
     const doc = await show();
     expect(parkedRow(doc).park_kind).toBe("indeterminate");
+    expect(parkedRow(doc).wake_target).toBeNull();
     expect(queueDbSource(doc).wakes_unreadable).toMatch(/no such table/);
   });
 
