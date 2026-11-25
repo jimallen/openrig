@@ -40,4 +40,26 @@ describe.skipIf(!canRunTuiHarness())("the host view's attention count is the dae
     expect(table, `the host summary says the daemon's ${daemonCount}\n${table}`).toContain(`${daemonCount} ${word}`);
     expect(table, "an unread count would say so, and this one was read").not.toContain("attention unread");
   }, ROW_MS);
+
+  it("120x40: a filter that hides seats says the count is for all rigs, still the daemon's number (verify-screen F1)", async () => {
+    const h = await startTuiHarness({
+      cols: 120, rows: 40, topology: "topo-tui-blocked",
+      stubScripts: { "dev.refused": "launch-exit", "dev.held": "launch-hold", "dev.fine": "launch-exit" },
+    });
+    started.push(h);
+    const ps = (await (await fetch(`${h.daemon.baseUrl}/api/ps`)).json()) as Array<{ name: string; attentionCount?: number }>;
+    const daemonCount = ps.find((r) => r.name === "tui-blocked")?.attentionCount;
+    expect(daemonCount, "positive control: the daemon counts seats here").toBeGreaterThan(0);
+
+    const home = await h.waitForScreen(/▦ tu\S* \(/, SCREEN_MS, "the rig in the Explorer");
+    const host = /⊕ (host-[0-9a-f]+)/.exec(home)?.[1];
+    expect(host, "the private host's name in the Explorer").toBeDefined();
+    command(h, `host ${host}`);
+    const whole = await h.waitForScreen(/✕ refused\b/, SCREEN_MS, "the host view's seat table");
+    expect(whole, "control: unfiltered, the count is unlabelled").not.toContain("all rigs:");
+    command(h, "/refused");
+    const word = daemonCount === 1 ? "needs attention" : "need attention";
+    const filtered = await h.waitForScreen(/all rigs: \d+ needs? attention/, SCREEN_MS, "the filtered host summary");
+    expect(filtered, `the filtered summary says the daemon's ${daemonCount}, labelled\n${filtered}`).toContain(`all rigs: ${daemonCount} ${word}`);
+  }, ROW_MS);
 });

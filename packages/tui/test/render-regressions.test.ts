@@ -286,6 +286,47 @@ describe("live visual regressions", () => {
     });
   });
 
+  describe("the attention count names its scope wherever the view shows fewer seats than the rig (verify-screen F1)", () => {
+    // demo rig openrig-build: pod dev50 (driver, guard, qa) has no attention seat; pod orch (lead) is the daemon's one (attentionCount 1).
+    const lineOf = (drills: Array<Parameters<ReturnType<typeof createViewState>["dispatch"]>[0]>, filter: string, find: RegExp): string => {
+      const snap = demoSnapshot();
+      const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
+      for (const action of drills) view.dispatch(action);
+      if (filter) view.dispatch({ type: "filter", text: filter });
+      const lines = renderScreen(view.get(), snap, { cols: 200, rows: 40 }).lines.map((l) => (l.split("┃").at(-1) ?? "").trim());
+      return lines.find((l) => find.test(l)) ?? "";
+    };
+    const rigLine = /^\d+ seats? · /;
+    const hostDrill = { type: "drill", resource: "host", name: "vm-host" } as const;
+    const rigDrill = { type: "drill", resource: "rig", name: "openrig-build", target: { host: "vm-host" } } as const;
+    const podDrill = { type: "drill", resource: "pod", name: "dev50", target: { host: "vm-host", rig: "openrig-build" } } as const;
+
+    it("control: the whole rig states the count unlabelled", () => {
+      const line = lineOf([hostDrill, rigDrill], "", rigLine);
+      expect(line).toContain("· 1 needs attention ·");
+      expect(line).not.toContain("rig: ");
+    });
+
+    it("a pod with no attention seat says the count is the rig's, never beside its own seats unlabelled", () => {
+      const line = lineOf([hostDrill, rigDrill, podDrill], "", rigLine);
+      expect(line).toMatch(/^3 seats/);
+      expect(line).toContain("rig: 1 needs attention");
+    });
+
+    it("a filter that hides seats says the count is the rig's", () => {
+      const line = lineOf([hostDrill, rigDrill], "dev50", rigLine);
+      expect(line).toMatch(/^3 seats/);
+      expect(line).toContain("rig: 1 needs attention");
+    });
+
+    it("the host line under a filter says the count is for all rigs; unfiltered it does not", () => {
+      expect(lineOf([hostDrill], "dev50", /^\d+ rigs? · /)).toContain("all rigs: 1 needs attention");
+      const whole = lineOf([hostDrill], "", /^\d+ rigs? · /);
+      expect(whole).toContain("1 needs attention");
+      expect(whole).not.toContain("all rigs: ");
+    });
+  });
+
   it("renders agent runtime/resources and makes each used-by rig a real reverse link", () => {
     const base = demoSnapshot();
     const snap: FleetSnapshot = {

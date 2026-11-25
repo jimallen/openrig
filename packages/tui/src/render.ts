@@ -1,5 +1,5 @@
 import { damagedPhrase } from "./damaged.js";
-import { attentionWords, count, decidedByWord, evidenceSourceWord, noun, plainWords, rigStateWord, seatStateWord, seatsOf } from "./words.js";
+import { attentionWords, scopedAttentionWords, count, decidedByWord, evidenceSourceWord, noun, plainWords, rigStateWord, seatStateWord, seatsOf } from "./words.js";
 import { helpScreen } from "./commands/help.js";
 import { commandFocusVisible } from "./motion.js";
 import { attentionLines } from "./attention/attention-model.js";
@@ -923,7 +923,7 @@ function instanceContentLines(
     }
   }
   // workspaces-fr2: wrapped, not clipped, so every count stays readable on a narrow pane.
-  lines.push({ text: "" }, ...wrapDetailLines([{ text: host.rigs.some(r => r.inventoryUnavailable) ? `${count(host.rigs.length, "rig")} · inventory incomplete · ${count(seatCount, "seat")} read` : `${count(host.rigs.length, "rig")} · ${count(seatCount, "seat")}${terminalCount(host.rigs)} · ${workingCount} working · ${attentionWords(daemonAttention(host.rigs))} · ${unknownCount > 0 ? `${unknownCount} unknown · ` : ""}${openCount}${queueIncomplete(snap) ? "+ sampled" : ""} open ${noun(openCount, "row")}` }], contentWidth));
+  lines.push({ text: "" }, ...wrapDetailLines([{ text: host.rigs.some(r => r.inventoryUnavailable) ? `${count(host.rigs.length, "rig")} · inventory incomplete · ${count(seatCount, "seat")} read` : `${count(host.rigs.length, "rig")} · ${count(seatCount, "seat")}${terminalCount(host.rigs)} · ${workingCount} working · ${scopedAttentionWords(daemonAttention(host.rigs), seatCount < host.rigs.reduce((n, r) => n + r.pods.reduce((m, p) => m + p.agents.length, 0), 0) ? "all rigs" : null)} · ${unknownCount > 0 ? `${unknownCount} unknown · ` : ""}${openCount}${queueIncomplete(snap) ? "+ sampled" : ""} open ${noun(openCount, "row")}` }], contentWidth));
   lines.push(...recentLines(snap, scope, contentWidth, false, state.timeZone));
   return lines;
 }
@@ -1163,7 +1163,7 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
       .filter((t) => !podFilter || t.pod === podFilter)
       .filter((t) => !state.filter || t.name.includes(state.filter) || t.pod.includes(state.filter));
     const openRows = rows.reduce((n, agent) => n + queueFacts(snap, agent.session).count, 0);
-    lines.push({ text: `${count(rows.length, "seat")}${terminalCount([{ ...rig, terminals }])} · ${working} working · ${attentionWords(daemonAttention([rig]))} · ${unknown > 0 ? `${unknown} unknown · ` : ""}${openRows}${queueIncomplete(snap) ? "+ sampled" : ""} open ${noun(openRows, "row")}` });
+    lines.push({ text: `${count(rows.length, "seat")}${terminalCount([{ ...rig, terminals }])} · ${working} working · ${scopedAttentionWords(daemonAttention([rig]), rows.length < all.length ? "rig" : null)} · ${unknown > 0 ? `${unknown} unknown · ` : ""}${openRows}${queueIncomplete(snap) ? "+ sampled" : ""} open ${noun(openRows, "row")}` });
     if (terminals.length) {
       lines.push({ text: "" }, { text: `TERMINAL SEATS · ${terminals.length} · shells, not agents: no activity, context or queue is read` });
       for (const t of terminals) {
