@@ -19,8 +19,9 @@ import { rigSpecSourceRoutes } from "../src/routes/rig-spec-source.js";
 import { mcpSpecRoots, type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
 import { runningShippedSpecsRoot } from "../src/domain/builtin-startup-files.js";
 import { SPEC_FILE_MAX_BYTES } from "../src/domain/culture-file-guard.js";
-import { spawn, spawnSync } from "node:child_process";
-import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { spawnSync } from "node:child_process";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { runStartedChild, STARTED_MARKER } from "./helpers/started-child.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -848,32 +849,14 @@ edges:
     const adapterRead = async (file: string): Promise<string> => {
       const adapter = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../src/adapters/node-guarded-file-reader.ts");
       const code = `const m = await import(${JSON.stringify(adapter)});
-console.log("STARTED");
+console.log(${JSON.stringify(STARTED_MARKER)});
 try { const t = m.nodeSpecSourceFiles.readText(${JSON.stringify(file)}); console.log("READ " + t.length); }
 catch (e) { console.log("REFUSED " + e.code + " " + e.message); }`;
-      const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", code],
-        { cwd: path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."), stdio: ["ignore", "pipe", "pipe"] });
-      let out = "";
-      let err = "";
-      let closed = false;
-      child.stdout.on("data", (chunk) => { out += String(chunk); });
-      child.stderr.on("data", (chunk) => { err += String(chunk); });
-      child.on("close", () => { closed = true; });
-      try {
-        const start = waitBound(20_000);
-        while (!out.includes("STARTED\n") && !closed) {
-          if (start.expired()) throw waitTimedOut("the adapter child never finished starting", start, `${out} ${err}`);
-          await new Promise((resolve) => setTimeout(resolve, 25));
-        }
-        const read = waitBound(3_000);
-        while (!closed) {
-          if (read.expired()) return "TIMED OUT (SIGKILL)";
-          await new Promise((resolve) => setTimeout(resolve, 25));
-        }
-        return out.trim().split("\n").pop() ?? "";
-      } finally {
-        if (!closed) child.kill("SIGKILL");
-      }
+      const run = await runStartedChild({
+        command: process.execPath, args: ["--import", "tsx", "--input-type=module", "-e", code],
+        cwd: path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."), startBaseMs: 20_000, workBaseMs: 3_000, what: `the adapter read of ${file}`,
+      });
+      return run.hung ? "TIMED OUT (SIGKILL)" : run.stdout.trim().split("\n").pop() ?? "";
     };
 
     it("the adapter: a FIFO is refused at once, never read (a plain read blocks on it)", async () => {

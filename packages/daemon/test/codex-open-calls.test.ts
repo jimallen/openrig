@@ -4,7 +4,7 @@
 // The consumers are driven through the real relay (its Codex UserPromptSubmit), the real AgentActivityStore and the real adapter on a file.
 import { createRequire } from "node:module";
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,7 +13,8 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { MAX_LOAD_SCALE, waitBound } from "./helpers/wait-timeout.js";
+import { runStartedChild, STARTED_MARKER } from "./helpers/started-child.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
@@ -148,28 +149,30 @@ describe("the rollout adapter", () => {
     expect(new CodexRolloutOpenCalls(() => real).openToolCalls({ sessionName: mintSessionName(SEAT) }).map((c) => c.callId)).toEqual(["c1"]);
   });
 
-  it("a path swapped after its lstat: the open neither follows a link nor waits on a FIFO (in a child, so a block cannot hang this run)", () => {
+  it("a path swapped after its lstat: the open neither follows a link nor waits on a FIFO (in a child, so a block cannot hang this run)", async () => {
     const real = rollout([R.turnStart(0), R.call("c1", SEC)]);
     const fifo = join(dir, "swap.fifo"); execFileSync("mkfifo", [fifo]);
     const link = join(dir, "swap.link"); symlinkSync(real, link);
     // The child reports what the adapter returns when lstat (the check before the open) is made to say "regular file" for every path.
-    // workspaces-gsge: each child's kill timeout is a wait bound scaled by the load when it starts (a loaded host starts node + tsx slowly:
-    // the child took ~10 s in full gates at load 15+ against the old fixed 5 s); a child that is killed gives up with its load evidence.
-    const probe = (path: string) => { const bound = waitBound(5_000); const run = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
+    // workspaces-oa25: the child's START (node + tsx + the import) and the OPEN that must not block are judged apart (helpers/started-child.ts). One kill bound
+    // over both had to be long enough for a slow start and short enough to catch a block; at load 12 (x1.00) the start alone outran 5 s ("a path swapped after its lstat" failed in a full run, 3/3 green alone).
+    const probe = (path: string) => runStartedChild({
+      command: process.execPath, cwd: new URL("..", import.meta.url).pathname, startBaseMs: 20_000, workBaseMs: 3_000, what: `the open of ${path}`,
+      args: ["--import", "tsx", "--input-type=module", "-e", `
       import fs from "node:fs";
       fs.lstatSync = () => ({ isFile: () => true });
       const { CodexRolloutOpenCalls } = await import(${JSON.stringify(new URL("../src/adapters/codex-rollout-open-calls.ts", import.meta.url).pathname)});
+      console.log(${JSON.stringify(STARTED_MARKER)});
       process.stdout.write(JSON.stringify(new CodexRolloutOpenCalls(() => ${JSON.stringify(path)}).openToolCalls({ sessionName: "s" })));
-    `], { encoding: "utf8", timeout: bound.ms, cwd: new URL("..", import.meta.url).pathname });
-      if (run.signal !== null) throw waitTimedOut(`${path}: the child was killed (${run.signal}), so the open blocked or never started`, bound);
-      return run; };
+    `],
+    });
     for (const path of [fifo, link]) {
-      const run = probe(path);
-      expect(run.signal, `${path} must not block`).toBeNull();
+      const run = await probe(path);
+      expect(run.hung, `${path} must not block`).toBe(false);
       expect(run.stdout, `${path}: ${run.stderr.slice(0, 400)}`).toBe("[]");
     }
-    expect(probe(real).stdout).toContain('"callId":"c1"');
-  }, 3 * 5_000 * MAX_LOAD_SCALE + 10_000);   // three children, each up to its bound at the load ceiling
+    expect((await probe(real)).stdout).toContain('"callId":"c1"');
+  }, 3 * (20_000 + 3_000) * MAX_LOAD_SCALE + 10_000);   // three children, each up to its start and work bounds at the load ceiling
 
   it("no seat, no rollout, a missing file or a lookup that throws: no open calls, never an error", () => {
     expect(new CodexRolloutOpenCalls(() => "/nonexistent/o9o31/rollout.jsonl").openToolCalls({ sessionName: mintSessionName(SEAT) })).toEqual([]);
