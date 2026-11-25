@@ -1,6 +1,6 @@
 import type { ProjectRead } from "./workspace/project-read.js";
 import type Database from "better-sqlite3";
-import type { QueueTransitions } from "./queue-transition-log.js";
+import { TRANSITIONS_UNREADABLE_REASON, type QueueTransitions } from "./queue-transition-log.js";
 import { qitemId as mintQitemId } from "./qitem-id.js";
 import { derivePickup } from "./queue-pickup.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
@@ -53,7 +53,6 @@ export interface ViewQueryResult {
 }
 
 /** What a view names when the transition history exists but cannot be read (workspaces-b5qy). */
-export const TRANSITIONS_UNREADABLE_REASON = "the transition history could not be read";
 
 interface ViewShowOptions {
   rig?: string;

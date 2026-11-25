@@ -284,7 +284,8 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
     db.exec("DROP TABLE queue_transitions; CREATE TABLE queue_transitions (qitem_id TEXT)");
     const payload = projector.project(indexer.get("broken-transitions")!);
     expect(payload.unavailable.map((u) => u.part)).toEqual(["story_transitions"]);
-    expect(payload.unavailable[0]?.message).toMatch(/ts/);
+    expect(payload.unavailable[0]?.message).toBe("the transition history could not be read");
+    expect(payload.unavailable[0]?.message).not.toMatch(/no such|\//);
     expect(payload.story.events.some((e) => e.kind.startsWith("transition."))).toBe(false);
   });
 

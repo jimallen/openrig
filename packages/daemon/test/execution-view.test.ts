@@ -37,6 +37,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
+import { TRANSITIONS_UNREADABLE_REASON } from "../src/domain/queue-transition-log.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 
@@ -1004,7 +1005,8 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     db.exec("CREATE TABLE queue_transitions (transition_id INTEGER)");
     const doc = await show();
     expect((doc.q5_park as unknown[]).length).toBeGreaterThan(0);
-    expect(queueDbSource(doc).transitions_unreadable).toMatch(/no such column/);
+    expect(queueDbSource(doc).transitions_unreadable).toBe(TRANSITIONS_UNREADABLE_REASON);
+    expect(String(queueDbSource(doc).transitions_unreadable)).not.toMatch(/no such|\//);
   });
 
   it("a broken transition history is named even when no row is claimed or parked (the motion count is the only read that fails)", async () => {
@@ -1012,7 +1014,8 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     db.exec("CREATE TABLE queue_transitions (transition_id INTEGER)");
     db.exec("UPDATE queue_items SET state = 'done'");
     const doc = await show();
-    expect(queueDbSource(doc).transitions_unreadable).toMatch(/no such column/);
+    expect(queueDbSource(doc).transitions_unreadable).toBe(TRANSITIONS_UNREADABLE_REASON);
+    expect(String(queueDbSource(doc).transitions_unreadable)).not.toMatch(/no such|\//);
   });
 
   it("a transition history readable for the motion count but not for the last meaningful change is named too (the second read fails alone)", async () => {
@@ -1020,7 +1023,8 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     db.exec("CREATE TABLE queue_transitions (transition_id INTEGER, qitem_id TEXT, ts TEXT, transition_note TEXT)");
     const doc = await show();
     expect((doc.q5_park as unknown[]).length).toBeGreaterThan(0);
-    expect(queueDbSource(doc).transitions_unreadable).toMatch(/no such column/);
+    expect(queueDbSource(doc).transitions_unreadable).toBe(TRANSITIONS_UNREADABLE_REASON);
+    expect(String(queueDbSource(doc).transitions_unreadable)).not.toMatch(/no such|\//);
   });
 
   // workspaces-pdf3: the armed-wake read (Q5) goes through the QueueWakes port. A store without the wake table is an ordinary empty (no armed wake);
@@ -1077,7 +1081,8 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       seatActivity: { getSeatStateBySession: (s: string) => arbitratedBySession.get(s) ?? null },
     });
     const doc = await show();
-    expect(queueDbSource(doc).transitions_unreadable).toBe("log unreadable");
+    expect(queueDbSource(doc).transitions_unreadable).toBe(TRANSITIONS_UNREADABLE_REASON);
+    expect(String(queueDbSource(doc).transitions_unreadable)).not.toContain("log unreadable");
     expect(calls).toBe(1);
   });
 

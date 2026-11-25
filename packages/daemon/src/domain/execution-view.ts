@@ -39,7 +39,7 @@ import { parse as parseYaml } from "yaml";
 import type Database from "better-sqlite3";
 import { shellQuote } from "./shell-quote.js";
 import { parseFrontmatter } from "./slices/slice-indexer.js";
-import type { QueueTransitions } from "./queue-transition-log.js";
+import { TRANSITIONS_UNREADABLE_REASON, type QueueTransitions } from "./queue-transition-log.js";
 import { derivePickup } from "./queue-pickup.js";
 import type { SettingsReader } from "./user-settings/settings-store.js";
 import { resolveWorkNodeDirs } from "./current-work.js";
@@ -714,7 +714,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   let transitionsUnreadable: string | null = null;
   const history: HistoryRead = (empty, read) => {
     if (transitionsUnreadable !== null) return empty;
-    try { return read(); } catch (error) { transitionsUnreadable = error instanceof Error ? error.message : String(error); return empty; }
+    try { return read(); } catch { transitionsUnreadable = TRANSITIONS_UNREADABLE_REASON; return empty; }
   };
   const candidateRows = (deps.db
     .prepare(

@@ -58,7 +58,7 @@ import {
 } from "../workflow/slice-workflow-projection.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import type { MissionControlActionQuestions } from "../mission-control/audit-browse.js";
-import type { QueueTransitions } from "../queue-transition-log.js";
+import { TRANSITIONS_UNREADABLE_REASON, type QueueTransitions } from "../queue-transition-log.js";
 
 export interface StoryEvent {
   ts: string;
@@ -423,8 +423,8 @@ export class SliceDetailProjector {
             detail: null,
           });
         }
-      } catch (error) {
-        unavailable.push({ part: "story_transitions", message: errorText(error) });
+      } catch {
+        unavailable.push({ part: "story_transitions", message: TRANSITIONS_UNREADABLE_REASON });
       }
 
       // The operator verbs from the action log (PL-005 Phase A), asked of the audit port.
