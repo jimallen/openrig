@@ -52,8 +52,6 @@ export interface ViewQueryResult {
   transitionsUnreadable?: string;
 }
 
-/** What a view names when the transition history exists but cannot be read (workspaces-b5qy). */
-
 interface ViewShowOptions {
   rig?: string;
   limit?: number;

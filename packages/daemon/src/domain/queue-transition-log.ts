@@ -58,10 +58,10 @@ export interface LastQueueTransition {
   actorSession: string;
 }
 
-/** One transition as a slice's story shows it (workspaces-b5qy): what changed, who changed it, and why it closed. */
 /** What a surface says when the transition history exists but cannot be read. Fixed text: the error's own message names tables and columns. */
 export const TRANSITIONS_UNREADABLE_REASON = "the transition history could not be read";
 
+/** One transition as a slice's story shows it (workspaces-b5qy): what changed, who changed it, and why it closed. */
 export interface StoryTransition {
   qitemId: QitemId;
   ts: string;

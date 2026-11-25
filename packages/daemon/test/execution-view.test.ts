@@ -1086,6 +1086,33 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     expect(calls).toBe(1);
   });
 
+  // verify-screen N1 (workspaces-b5qy): the last meaningful change, not the claim time, is what keeps a claimed row "working".
+  describe("the execution view's pickup state reads the last meaningful change through the port", () => {
+    const pickupOfLane31 = async (meaningfulAt: string | null): Promise<{ lane: unknown; park: unknown }> => {
+      class Scripted extends SqliteQueueTransitions {
+        override motionAfterClaim(): number { return 0; } // no counted motion: only lastMeaningfulOf can keep the row working
+        override lastMeaningfulOf(): { id: number; at: string } | null { return meaningfulAt === null ? null : { id: 1, at: meaningfulAt }; }
+      }
+      projector.setExecutionDeps({
+        repository: createNodeWorkspaceRepository(), db, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: new Scripted(db), workflowInstances: new SqliteWorkflowInstances(db),
+        specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
+        buildInfo: { semver: null, commit: null, dirty: null, builtAt: null }, now: () => fixedNow,
+        seatActivity: { getSeatStateBySession: () => null },
+      });
+      const doc = await show();
+      const lane = (doc.q1_lanes as Record<string, unknown>[]).find((l) => l.qitem_id === "qitem-lane-31")?.pickup as { state?: string } | undefined;
+      return { lane: lane?.state, park: (doc.q5_park as Record<string, unknown>[]).find((row) => row.qitem_id === "qitem-lane-31")?.pickup_state };
+    };
+
+    it("a change seconds before now keeps a row claimed an hour ago working", async () => {
+      expect(await pickupOfLane31("2026-08-29T21:59:30.000Z")).toEqual({ lane: "working", park: "working" });
+    });
+
+    it("with no meaningful change the same row has stalled since its claim (control: the claim alone does not keep it working)", async () => {
+      expect(await pickupOfLane31(null)).toEqual({ lane: "stalled-after-claim", park: "stalled-after-claim" });
+    });
+  });
+
   it("stays a registered-name error at base and a clean not-found for unknown names either way", () => {
     expect(() => projector.show("no-such-view")).toThrow(ViewProjectorError);
   });
