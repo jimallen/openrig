@@ -83,6 +83,7 @@
     "cli/test/host.test.ts": 2,
     "cli/test/import-running-name-render.test.ts": 1,
     "cli/test/init-workspace-mission-notes.test.ts": 1,
+    "cli/test/lifecycle-db-path.test.ts": 1,
     "cli/test/live-daemon-guard.test.ts": 2,
     "cli/test/local-origin.test.ts": 1,
     "cli/test/local-reading.test.ts": 1,
