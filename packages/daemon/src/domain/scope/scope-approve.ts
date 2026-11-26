@@ -367,7 +367,7 @@ export class ScopeApproveService {
       actionId = entry.actionId;
     } catch (err) {
       const restored = this.deps.fileIo.writer.overwriteInPlace(readmePath, originalBytes);
-      if (restored.kind === "failed") throw new Error(restored.message);
+      if (restored.kind === "failed") throw new Error(restored.message, { cause: err });
       throw new ScopeApproveError(
         "audit_write_failed",
         `The approval audit row could not be written; the frontmatter stamp was restored to its prior state (no half-stamp). Cause: ${err instanceof Error ? err.message : String(err)}`,

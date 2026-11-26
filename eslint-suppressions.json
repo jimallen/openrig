@@ -5351,9 +5351,6 @@
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 2
-    },
-    "no-useless-assignment": {
-      "count": 1
     }
   },
   "packages/daemon/src/domain/scope/scope-audit.ts": {

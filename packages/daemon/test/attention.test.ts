@@ -1,3 +1,4 @@
+import { fileIoMiddleware } from "./helpers/file-io-middleware.js";
 import { expect, it } from "vitest";
 import { instantOf } from "../src/domain/time-values.js";
 import { inventoryOver, seatInventoryMiddleware } from "./helpers/seat-inventory.js";
@@ -43,6 +44,7 @@ function fixture(extraHealth: (health: HealthDetectorObservation) => HealthObser
   const service = new HealthProjectionService([{ read: () => { if (!healthAvailable) throw new Error("health fixture unavailable"); return [health, health]; } }, ...extraHealth(health)]);
   const app = new Hono();
   app.use("*", seatInventoryMiddleware(inventoryOver(db)));
+  app.use("*", fileIoMiddleware);
   app.use("*", async (c, next) => {
     c.set("queueRepo" as never, queue as never);
     provideWorkflowStores(c, queue.db);

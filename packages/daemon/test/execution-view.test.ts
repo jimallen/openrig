@@ -10,6 +10,7 @@
 // folded-but-unadopted distinction via a real tmp git repo, a wave-map-v1 data
 // row, and slice frontmatter carrying EC-1 depends_on + approved-spec-dial.
 
+import { fileIoMiddleware } from "./helpers/file-io-middleware.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -699,6 +700,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     fs.writeFileSync(path.join(tmp, "SPEC.md"), "# Test project\n");
     fs.writeFileSync(path.join(missionsRoot, MISSION, "SPEC.md"), "# Test mission\n");
     const app = new Hono();
+    app.use("*", fileIoMiddleware);
     app.use("*", async (c, next) => {
       c.set("viewProjector" as never, projector);
       c.set("settingsStore" as never, { resolveOne: (key: string) => ({ value: key === "workspace.root" ? tmp : null }) });
@@ -779,6 +781,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
 
   it("RECEIVER: GET /api/views/execution?mission=… derives the full document through the HTTP route (not module-direct)", async () => {
     const app = new Hono();
+    app.use("*", fileIoMiddleware);
     app.use("*", async (c, next) => {
       c.set("viewProjector" as never, projector);
       c.set("eventBus" as never, new EventBus(db, new SqliteRigEventLog(db)));

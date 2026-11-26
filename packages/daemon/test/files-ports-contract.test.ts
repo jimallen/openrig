@@ -190,7 +190,9 @@ describe.each([["node adapter", realHarness], ["in-memory fake", fakeHarness]] a
     const p = h.seed("stamp.md", "before", 0o640);
     expect(h.io.writer.overwriteInPlace(p, "after")).toEqual({ kind: "overwritten" });
     expect(h.read(p)).toBe("after");
-    expect(h.io.reader.facts(p)).toMatchObject({ kind: "file", mode: expect.any(Number) });
+    const after = h.io.reader.facts(p);
+    expect(after.kind).toBe("file");
+    expect(after.kind === "file" && typeof after.mode === "number").toBe(true);
     const missing = h.io.writer.overwriteInPlace(`${h.dir}/no-such-dir/x.md`, "t");
     expect(missing.kind).toBe("failed");
   });

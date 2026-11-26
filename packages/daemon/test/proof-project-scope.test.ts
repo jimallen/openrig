@@ -1,5 +1,6 @@
 // #132 — proof show/judge resolve a project-qualified scope through the workspace catalog, applying
 // containment per project root; unqualified scopes keep the selected `workspace.slices_root` behavior.
+import { fileIoMiddleware } from "./helpers/file-io-middleware.js";
 import { afterEach, describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import { join } from "node:path";
@@ -33,6 +34,7 @@ function fixture(alphaMissions = "missions") {
   // The daemon's single selected slices root is a different (legacy) project.
   const legacy = project(join(workspace, "legacy"), "legacy", "judge@rig");
   const app = new Hono();
+  app.use("*", fileIoMiddleware);
   app.use("*", async (c, next) => {
     c.set("sliceIndexer" as never, { isReady: () => true, slicesRoot: legacy.missions, invalidate: () => {} });
     c.set("proofSourceWatch" as never, { observation: () => ({ state: "watching", revision: "workspace-1" }) }); // the selected workspace's watcher
@@ -179,6 +181,7 @@ describe("project-qualified proof scope (#132)", () => {
     write(join(slice, "proof", "evidence.md"), "Observed.\n");
     const sibling = join(ws, "other-project", "secret.md"); write(sibling, "not this project's evidence\n");
     const app = new Hono();
+    app.use("*", fileIoMiddleware);
     app.use("*", async (c, next) => {
       c.set("sliceIndexer" as never, { isReady: () => true, slicesRoot: join(root, "missions"), invalidate: () => {} });
       c.set("settingsStore" as never, { resolveOne: (key: string) => ({ value: key === "workspace.root" ? ws : join(ws, "workspace.yaml") }) });
@@ -221,6 +224,7 @@ describe("project-qualified proof scope (#132)", () => {
     const slice = mission(join(ws, "readme-only"), { proofPolicy: { judges: ["judge@rig"] } });
     mission(join(ws, "bare"), {});   // no policy anywhere under its own root
     const app = new Hono();
+    app.use("*", fileIoMiddleware);
     app.use("*", async (c, next) => {
       c.set("sliceIndexer" as never, { isReady: () => true, slicesRoot: join(ws, "missions"), invalidate: () => {} });
       c.set("settingsStore" as never, { resolveOne: (key: string) => ({ value: key === "workspace.root" ? ws : join(ws, "workspace.yaml") }) });
