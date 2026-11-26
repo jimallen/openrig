@@ -124,8 +124,8 @@ const CHANNEL_MAP_APPLY =
 function resolveSecrets(surface: SlackSurface, cfg: SlackConnectorConfig): { bot: string | null; app: string | null } {
   const envFile = cfg.secretsEnvFile ?? undefined;
   return {
-    bot: surface.resolveSecret(SECRET_BOT, { envFile, credentialFiles: nodeCredentialFileReader }),
-    app: surface.resolveSecret(SECRET_APP, { envFile, credentialFiles: nodeCredentialFileReader }),
+    bot: surface.resolveSecret(SECRET_BOT, { envFile, credentialFiles: nodeCredentialFileReader, env: process.env }),
+    app: surface.resolveSecret(SECRET_APP, { envFile, credentialFiles: nodeCredentialFileReader, env: process.env }),
   };
 }
 
