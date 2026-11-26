@@ -99,7 +99,7 @@ export type ResumeTokenWritePlan =
     provenance: ResumeWriteProvenance | null;
     /** Stamp the verification (freshness marker, probe status `resumable`); false keeps the row's own (the `unproven` re-write). */
     certify: boolean;
-    /** The token's value changes: the rotation recorded for the old value is dropped. */
+    /** The credential changes (its resume type or its id): the rotation recorded for the old one is dropped. */
     clearRotation: boolean;
   };
 

@@ -344,6 +344,16 @@ describe("writeResumeToken", () => {
     expect(same.rows.find((x) => (x as { id: string }).id === "a1")).toMatchObject({ resume_rotated_from: "t0" });
   });
 
+  // workspaces-weyo: the same id text under another resume type is another credential, so the adapter applies the rule's plan for a new one:
+  // it certifies over an unproven row and clears the rotation recorded for the old credential. Through the port only: the registry's legacy
+  // copy (SessionRegistry.writeResumeToken, no production caller) still compares the id text, until U12c-6b deletes it.
+  it("the same id text under another type certifies over an unproven row and clears the old credential's rotation", () => {
+    const w = world();
+    put(w, "a1", { resume_type: "codex_id", resume_token: "tok-new", resume_last_probe_status: "unproven", resume_rotated_from: "t0", resume_rotated_process: "{}" });
+    expect(w.records.writeResumeToken("a1", "claude_id", "tok-new", "hook")).toEqual({ written: true });
+    expect(row(w, "a1")).toMatchObject({ resume_type: "claude_id", resume_token: "tok-new", resume_last_probe_status: "resumable", verified: 1, resume_rotated_from: null, resume_rotated_process: null });
+  });
+
   it("refuses an id another live seat holds, naming the seat; the operator override writes it anyway; an unreadable holder check refuses", () => {
     const held = (w: World): void => { put(w, "b1", { resume_type: "claude_id", resume_token: "tok-new" }); };
     const refused = parity(held, (w) => WRITE(w, "operator"), (w) => REG(w, "operator"));
