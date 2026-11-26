@@ -246,7 +246,7 @@ describe("MCP Server", () => {
 
   // workspaces-ej8u: a bundle's min_cli_version is judged by the daemon against the version the request sends; rig_up sends it like rig up does.
   it("rig_up sends the CLI version and skipVersionCheck=false, so a bundle's minimum CLI is judged", async () => {
-    const postFn = vi.fn(async (..._args: Parameters<DaemonClient["post"]>) => ({ status: 200, data: { status: "planned", stages: [], errors: [] } }));
+    const postFn = vi.fn<DaemonClient["post"]>().mockResolvedValue({ status: 200, data: { status: "planned", stages: [], errors: [] } });
     await setup({ post: postFn });
     await mcpClient.callTool({ name: "rig_up", arguments: { sourceRef: "/tmp/team.rigbundle", plan: true } });
     const call = postFn.mock.calls.find((c) => c[0] === "/api/up");
