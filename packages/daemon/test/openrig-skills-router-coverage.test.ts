@@ -217,7 +217,7 @@ describe("S22 OpenRig skill router coverage", () => {
       writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
       saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OWNER", secretsEnvFile: secrets }, home);
       const posts: Array<Record<string, unknown>> = [];
-      const wire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES,
+      const wire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, env: {},
         home,
         queueRepo: repo,
         registry: { loadHumanRegistry: () => registry, resolveSlackHandle },

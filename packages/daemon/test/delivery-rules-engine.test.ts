@@ -317,6 +317,7 @@ describe("OPR.0.5.6.1 §3 — the gateway consults the engine before dispatch", 
     writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OWNER", secretsEnvFile: secrets }, home);
     return buildSlackGatewayWire({
+      env: {},
       credentialFiles: TMP_CREDENTIAL_FILES,
       home,
       queueRepo: repo,
@@ -459,6 +460,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OWNER", secretsEnvFile: secrets }, home);
     return buildSlackGatewayWire({
+      env: {},
       credentialFiles: TMP_CREDENTIAL_FILES,
       home,
       queueRepo: repo,
@@ -930,6 +932,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OWNER", secretsEnvFile: secrets }, home);
     return buildSlackGatewayWire({
+      env: {},
       credentialFiles: TMP_CREDENTIAL_FILES,
       home,
       queueRepo: repo,

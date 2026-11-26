@@ -276,7 +276,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OWNER", secretsEnvFile: secrets }, home);
     const posts: Array<Record<string, unknown>> = [];
-    const wire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES,
+    const wire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home,
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
@@ -365,7 +365,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       });
     };
 
-    const firstWire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES,
+    const firstWire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home,
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
@@ -384,7 +384,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       firstWire.stop();
     }
 
-    const replayWire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES,
+    const replayWire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home,
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
@@ -447,7 +447,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       });
     };
 
-    const firstWire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES,
+    const firstWire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home,
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
@@ -463,7 +463,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       firstWire.stop();
     }
 
-    const replayWire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES,
+    const replayWire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home,
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },

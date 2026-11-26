@@ -129,12 +129,12 @@ export function healthAuthority(workspace: string, checkpoints: HealthCheckpoint
  * No notification is posted here; the existing gateway owns posting and receipts. */
 /** `credentialFiles` (workspaces-o9o.151) reads the Slack secrets env file under the credential rule; `slackTransport`
  *  (workspaces-o9o.183) is the HTTP the live Slack checks go through. */
-export async function healthHumanReadiness(credentialFiles: CredentialFileReader, home: string, address: string, gatewayActive: boolean, slackTransport: SlackTransport) {
+export async function healthHumanReadiness(credentialFiles: CredentialFileReader, env: Record<string, string | undefined>, home: string, address: string, gatewayActive: boolean, slackTransport: SlackTransport) {
   const registry = loadHumanRegistry(home);
   const human = registry.ok ? registry.entities.find((h) => h.address === address) : undefined;
   if (!human) return { ready: false, reason: "registered human primary connector unavailable" };
   const cfg = loadConfig(home);
-  const token = resolveSecret("SLACK_BOT_TOKEN", { envFile: cfg.secretsEnvFile ?? undefined, credentialFiles });
+  const token = resolveSecret("SLACK_BOT_TOKEN", { envFile: cfg.secretsEnvFile ?? undefined, credentialFiles, env });
   const readiness = await resolveHumanDeliveryReadiness({
     human,
     config: cfg,

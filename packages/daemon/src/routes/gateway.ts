@@ -44,7 +44,7 @@ export function gatewayRoutes(opts: {
     const subsystem = c.get("gatewaySubsystem" as never) as SubsystemHandle | undefined;
     let status: Record<string, unknown> | null = null;
     try { status = subsystem?.status() ?? null; } catch { /* unavailable is preserved */ }
-    return c.json(connectionsProjection(nodeCredentialFileReader, opts.home ?? OPENRIG_HOME, status,
+    return c.json(connectionsProjection(nodeCredentialFileReader, process.env, opts.home ?? OPENRIG_HOME, status,
       c.get("settingsStore" as never) as SettingsStore | undefined));
   });
 
@@ -71,7 +71,7 @@ export function gatewayRoutes(opts: {
     const human = registry.entities.find((candidate) => candidate.entityId === entityId);
     if (!human) return c.json({ error: "human_not_found", entityId }, 404);
     const cfg = loadConfig(home);
-    const botToken = resolveSecret("SLACK_BOT_TOKEN", { envFile: cfg.secretsEnvFile ?? undefined, credentialFiles: nodeCredentialFileReader });
+    const botToken = resolveSecret("SLACK_BOT_TOKEN", { envFile: cfg.secretsEnvFile ?? undefined, credentialFiles: nodeCredentialFileReader, env: process.env });
     const readiness = await resolveHumanDeliveryReadiness({ human, config: cfg, gatewayState, botToken }, { slackTransport: slackHttpTransport });
     return c.json({ ok: true, readiness });
   });

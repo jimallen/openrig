@@ -39,7 +39,7 @@ describe("the connections view reads it under the same rule (o9o.160)", () => {
   it("shows a refused connector config as unavailable, not as its contents", () => {
     put(path.join(home, "elsewhere.json"), ENABLED, 0o644);
     fs.symlinkSync(path.join(home, "elsewhere.json"), configPathFor(home));
-    const read = readConnectionConfiguration(home, NO_CREDENTIAL_FILES);
+    const read = readConnectionConfiguration(home, NO_CREDENTIAL_FILES, {});
     expect(read.sourceState).toBe("unavailable");
     expect(read.cfg).toBeNull();
   });

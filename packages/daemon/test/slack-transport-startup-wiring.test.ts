@@ -24,7 +24,7 @@ vi.mock("../src/domain/health/health-context.js", async (importOriginal) => {
   return {
     ...original,
     healthHumanReadiness: async (...args: Parameters<typeof original.healthHumanReadiness>) => {
-      seen.readinessTransports.push(args[4]);
+      seen.readinessTransports.push(args[5]);
       return { ready: false, reason: "startup-wiring fixture: readiness is not computed here" };
     },
   };

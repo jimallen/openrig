@@ -63,6 +63,8 @@ export interface SlackWireOpts {
   queueRepo: QueueRepository;
   /** workspaces-o9o.151: reads the secrets env file under the credential rule (required: wired in startup.ts). */
   credentialFiles: CredentialFileReader;
+  /** The environment the Slack secrets are read from (required: startup.ts hands in process.env; the domain reads none). */
+  env: Record<string, string | undefined>;
   log?: (msg: string) => void;
   /** HTTP to Slack (o9o.183: required; startup.ts wires src/adapters/slack-http-transport.ts, tests a fake). */
   transport: SlackTransport;
@@ -215,8 +217,8 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
   const ignored = unsupportedChannelMapFields(cfg);
   if (ignored.length) log(`slack channel map: IGNORING unsupported field(s) ${ignored.join(", ")} (written by a newer OpenRig?); \`rig slack status\` names them`);
   const envFile = cfg.secretsEnvFile ?? undefined;
-  const bot = resolveSecret(SECRET_BOT, { envFile, credentialFiles: opts.credentialFiles });
-  const app = resolveSecret(SECRET_APP, { envFile, credentialFiles: opts.credentialFiles });
+  const bot = resolveSecret(SECRET_BOT, { envFile, credentialFiles: opts.credentialFiles, env: opts.env });
+  const app = resolveSecret(SECRET_APP, { envFile, credentialFiles: opts.credentialFiles, env: opts.env });
   // workspaces-o9o.151: a refused secrets file is never read, so its tokens stay unresolved and the wire below is inert; the
   // daemon still starts. Say why, naming the file and the fix (CoS decision 3).
   const secretsRefusal = envFile ? checkEnvFilePermissions(envFile, opts.credentialFiles) : null;

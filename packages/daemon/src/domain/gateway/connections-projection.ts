@@ -15,7 +15,7 @@ const connectorFileOps = credentialFileOpsFrom(
 );
 
 /** `credentialFiles` (workspaces-o9o.151) reads the Slack secrets env file under the credential rule. */
-export function readConnectionConfiguration(home: string, credentialFiles: CredentialFileReader) {
+export function readConnectionConfiguration(home: string, credentialFiles: CredentialFileReader, env: Record<string, string | undefined>) {
   let cfg: SlackConnectorConfig | null = null;
   const configPath = configPathFor(home);
   let configState = "unavailable";
@@ -47,8 +47,8 @@ export function readConnectionConfiguration(home: string, credentialFiles: Crede
   let app: string | null = null;
   let secretsAvailable = true;
   try {
-    bot = resolveSecret("SLACK_BOT_TOKEN", { envFile: cfg?.secretsEnvFile ?? undefined, credentialFiles });
-    app = resolveSecret("SLACK_APP_TOKEN", { envFile: cfg?.secretsEnvFile ?? undefined, credentialFiles });
+    bot = resolveSecret("SLACK_BOT_TOKEN", { envFile: cfg?.secretsEnvFile ?? undefined, credentialFiles, env });
+    app = resolveSecret("SLACK_APP_TOKEN", { envFile: cfg?.secretsEnvFile ?? undefined, credentialFiles, env });
   } catch { secretsAvailable = false; }
   const text = (v: unknown): string | null => {
     if (typeof v !== "string") return null;
@@ -60,8 +60,8 @@ export function readConnectionConfiguration(home: string, credentialFiles: Crede
 }
 
 /** Passive evidence only. No provider client, queue writer, or service activation. */
-export function connectionsProjection(credentialFiles: CredentialFileReader, home: string, gateway: Record<string, unknown> | null, settings?: SettingsStore,
-  read = readConnectionConfiguration(home, credentialFiles)) {
+export function connectionsProjection(credentialFiles: CredentialFileReader, env: Record<string, string | undefined>, home: string, gateway: Record<string, unknown> | null, settings?: SettingsStore,
+  read = readConnectionConfiguration(home, credentialFiles, env)) {
   const { cfg, configPath, configState, sourceState, bot, app, secretsAvailable, text } = read;
   const connector = gateway?.connector as Record<string, unknown> | undefined;
   const inbound = connector?.inbound as Record<string, unknown> | undefined;

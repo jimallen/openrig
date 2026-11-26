@@ -43,7 +43,7 @@ describe("echo registration for every post", () => {
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-TEST", secretsEnvFile: secrets, minimumLevelThatInterrupts: "NOTICE" }, home);
     const sockets: WsLike[] = [];
     let posts = 0;
-    const wire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES,
+    const wire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
       transport: async (url) => {
         if (String(url).endsWith("apps.connections.open")) return reply({ ok: true, url: "wss://example.invalid/socket" });

@@ -206,6 +206,7 @@ describe("structured human questions (#193)", () => {
       resolveOverride = undefined;
       wire = buildSlackGatewayWire(wireOpts = {
         credentialFiles: TMP_CREDENTIAL_FILES,
+        env: {},
         home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
         resolveHumanReply: (input) => (resolveOverride ?? realResolve)(input),
         wsFactory: () => { const ws: WsLike = { send: () => {}, close: () => {}, onopen: null, onmessage: null, onclose: null, onerror: null }; sockets.push(ws); return ws; },

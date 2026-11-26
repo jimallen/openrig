@@ -71,6 +71,8 @@ describe("the named domain sites read no process environment", () => {
     "hosts/remote-daemon-client.ts",
     // workspaces-ilu0, group B: handed the environment they read (the codex-home and native-resume reads are a later group).
     "kernel-boot.ts", "permission-drift-observer.ts", "restore-check-service.ts", "seat-restart-in-place.ts", "whoami-service.ts",
+    // workspaces-ilu0, slice 5: the Slack secrets are resolved from the environment the caller hands in.
+    "gateway/slack/secrets.ts", "gateway/slack/slack-subsystem.ts", "gateway/connections-projection.ts", "health/health-context.ts", "user-settings/settings-browser.ts",
   ];
   it.each(SITES)("%s", (name) => { expect(reads(path.join(DOMAIN, name))).toBe(0); });
 
@@ -130,6 +132,25 @@ describe("the composition roots read each ambient switch once and hand it in", (
     const calls = argumentTexts("startup.ts", "steeringOptsFromSettings");
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatch(/,\s*process\.env$/);
+  });
+  it("startup.ts hands the process environment to the Slack gateway wire and to the human-readiness check", () => {
+    const wire = argumentTexts("startup.ts", "buildSlackGatewayWire");
+    expect(wire).toHaveLength(1);
+    expect(wire[0]).toMatch(/\benv:\s*process\.env\b/);
+    const readiness = argumentTexts("startup.ts", "healthHumanReadiness");
+    expect(readiness).toHaveLength(1);
+    expect(readiness[0]).toMatch(/nodeCredentialFileReader,\s*process\.env,/);
+  });
+  it("the routes hand the process environment to the Slack secret resolution, the connections projection and the settings browser", () => {
+    const projection = argumentTexts("routes/gateway.ts", "connectionsProjection");
+    expect(projection).toHaveLength(1);
+    expect(projection[0]).toMatch(/^nodeCredentialFileReader,\s*process\.env,/);
+    const secret = argumentTexts("routes/gateway.ts", "resolveSecret");
+    expect(secret).toHaveLength(1);
+    expect(secret[0]).toMatch(/env:\s*process\.env\b/);
+    const browser = argumentTexts("routes/config.ts", "settingsBrowser");
+    expect(browser).toHaveLength(1);
+    expect(browser[0]).toMatch(/^nodeCredentialFileReader,\s*process\.env,/);
   });
   it("startup.ts hands the fixtures switch to the view projector", () => {
     const calls = argumentTexts("startup.ts", "ViewProjector");
