@@ -115,4 +115,15 @@ describe("production sites hand the domain the instance's human registry (worksp
     expect(found, "sites inspected").toBeGreaterThanOrEqual(SITES.length);
     expect(missing).toEqual([]);
   });
+
+  it("every human-registry read in the composition root is of the instance's own home", () => {
+    const text = withoutComments(readFileSync(join(SRC, "startup.ts"), "utf8"));
+    const reads = [...text.matchAll(/\bloadHumanRegistry\(/g)];
+    const wrong = reads
+      .map((m) => callText(text, (m.index ?? 0) + m[0].length).slice(0, -1).trim())
+      .filter((argument) => argument !== "getOpenRigHome()");
+    console.log(`startup.ts: ${reads.length} loadHumanRegistry reads, ${wrong.length} of another home`);
+    expect(reads.length, "population: the positive control that the filter sees the reads").toBeGreaterThanOrEqual(4);
+    expect(wrong).toEqual([]);
+  });
 });

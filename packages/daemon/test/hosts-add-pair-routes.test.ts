@@ -37,6 +37,7 @@ import { addHostEntry as daemonAddHostEntry } from "../src/domain/hosts/hosts-re
 import { addHostEntry as cliAddHostEntry } from "../../cli/src/host-registry.js";
 import type { HumanFragment, LoadResult } from "../src/domain/gateway/human-registry.js";
 import { hostsRoutes } from "../src/routes/hosts.js";
+import { addHumanFragment } from "../src/domain/gateway/human-registry.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
@@ -109,6 +110,7 @@ describe("POST /api/hosts/add — the narrow named add seam", () => {
   let db: Database.Database;
   let app: Hono;
   let home: string;
+  let repo: QueueRepository;
   let savedHome: string | undefined;
 
   beforeEach(() => {
@@ -117,7 +119,7 @@ describe("POST /api/hosts/add — the narrow named add seam", () => {
     process.env["OPENRIG_HOME"] = home;
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     app = buildApp(repo, BEARER);
   });
   afterEach(() => {
@@ -128,6 +130,18 @@ describe("POST /api/hosts/add — the narrow named add seam", () => {
   });
 
   const auth = { Authorization: `Bearer ${BEARER}`, "Content-Type": "application/json" };
+
+  it("pair-request with no injected registry reads the human registry of the process's OpenRig home", async () => {
+    expect(addHumanFragment({ entityId: "alex", class: "human", displayName: "Alex", address: "alex@external",
+      connectorBindings: [{ kind: "slack", connectorRef: "main", secretsRef: "vault://slack/alex", role: "primary" }],
+      prefs: { deliveryClass: "A" } }, home).ok).toBe(true);
+    const bare = new Hono<{ Variables: { queueRepo: QueueRepository } }>();
+    bare.use("*", async (c, next) => { c.set("queueRepo", repo); await next(); });
+    bare.route("/api/hosts", hostsRoutes({ bearerToken: BEARER }));
+    const response = await bare.request("/api/hosts/pair-request", { method: "POST", body: JSON.stringify({ requester: "tester@somewhere" }) });
+    expect(response.status).toBe(200);
+    expect(repo.list({ limit: 100 })[0]?.destinationSession).toBe("alex@external");
+  });
 
   it("writes a valid entry through the writer twin and the CLI-visible registry file", async () => {
     const res = await app.request("/api/hosts/add", {

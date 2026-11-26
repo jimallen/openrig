@@ -290,6 +290,20 @@ describe("Claude activity-hook delivery — instance path transition", () => {
       .toEqual(enabled ? [...userCommands, OWNED_CMD] : userCommands);
   });
 
+  it("with no configured instance the relay and the hook command go under the process's OpenRig home", async () => {
+    vi.stubEnv("OPENRIG_HOME", "/stubbed-home");
+    try {
+      const fs = enableFs();
+      const mkdirp = vi.spyOn(fs, "mkdirp");
+      const adapter = new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: fs, activityRelayPath: RELAY_SRC, claudeHooksManifestPath: MANIFEST_SRC });
+      await adapter.project(plan([activityEntry()]), binding());
+      const dest = "/stubbed-home/state/claude-activity-hooks/activity-relay.cjs";
+      expect(mkdirp).toHaveBeenCalledWith("/stubbed-home/state/claude-activity-hooks");
+      expect(fs._store[dest]).toBe("// relay");
+      expect(JSON.stringify(readSettings(fs).hooks)).toContain(dest);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it("keeps different configured instances from overwriting each other's relay", async () => {
     const fs = enableFs();
     await makeAdapter(fs).project(plan([activityEntry()]), binding());

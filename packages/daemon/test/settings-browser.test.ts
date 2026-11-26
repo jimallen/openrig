@@ -92,6 +92,20 @@ describe("passive CONFIG read view", () => {
     expect(JSON.stringify(result)).not.toContain(credential);
   });
 
+  it("the route without an injected home reports the process's OpenRig home, as the injected one does", async () => {
+    const browse = async (opts: { home?: string }): Promise<{ home: string }> => {
+      const http = new Hono<{ Variables: { settingsStore: typeof store } }>();
+      http.use("*", async (c, next) => { c.set("settingsStore", store); await next(); });
+      http.route("/api/config", configRoutes(opts));
+      return await (await http.request("/api/config?view=browser")).json() as { home: string };
+    };
+    vi.stubEnv("OPENRIG_HOME", home);
+    try {
+      const injected = await browse({ home });
+      expect((await browse({})).home).toBe(injected.home);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it("covers structured owners safely and does not repair, write or contact a target during repeated route reads", async () => {
     const envFile = join(home, "credentials.env");
     writeFileSync(envFile, "SLACK_BOT_TOKEN=" + credential + "\n", { mode: 0o600 });

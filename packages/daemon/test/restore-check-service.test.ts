@@ -995,6 +995,29 @@ describe("RestoreCheckService", () => {
     expect(hookChecks).toHaveLength(0);
   });
 
+  it("with no stateDir the activity relay is looked for under the process's OpenRig home", () => {
+    vi.stubEnv("OPENRIG_HOME", "/stubbed-home");
+    const cwd = path.join(os.tmpdir(), "restore-check-activity-seat-home");
+    const settingsPath = path.join(cwd, ".claude", "settings.local.json");
+    const relayPath = "/stubbed-home/state/claude-activity-hooks/activity-relay.cjs";
+    const events = ["SessionStart"];
+    const settings = JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: `node '${relayPath}'` }] }] } });
+    const service = new RestoreCheckService(mockDeps({
+      stateDir: undefined,
+      seatsOfRig: () => [claudeNode({ cwd })],
+      getStartupContext: () => ({
+        status: "ok", runtime: "claude-code", resolvedStartupFiles: [],
+        projectionEntries: [{ absolutePath: "/source/openrig-core", effectiveId: "shared:openrig-core", category: "runtime_resource", resourceType: "claude_activity_hooks" }],
+      }),
+      getClaudeActivityHookEvents: () => events,
+      exists: (candidate) => candidate === settingsPath || candidate === relayPath || candidate.endsWith("host-infra.json"),
+      readFile: (candidate) => candidate === settingsPath ? settings : VALID_HOST_INFRA_DECLARATION,
+    }));
+    const hook = service.check({}).checks.find((entry) => entry.check === "seat.dev-impl@test-rig.hooks");
+    expect(hook?.status).toBe("green");
+    expect(hook?.evidence).toContain(relayPath);
+  });
+
   it.each([undefined, "*", "startup|resume", "startup, resume", "^(startup|resume)$"])("checks usable selected activity-hook matcher %s", (matcher) => {
     const cwd = path.join(os.tmpdir(), "restore-check-activity-seat");
     const settingsPath = path.join(cwd, ".claude", "settings.local.json");
