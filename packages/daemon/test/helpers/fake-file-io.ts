@@ -9,6 +9,8 @@ interface Entry { kind: FileKind; bytes: Uint8Array; mtime: string; mode: number
 export interface FailureScript {
   /** Fail the next temp write (step temp_write). */
   tempWrite?: string;
+  /** Fail the next appendLine. */
+  append?: string;
   /** Fail the next rename/link step (step replace / create). */
   replace?: string;
 }
@@ -66,6 +68,7 @@ export class FakeFileIo implements FileIo {
       return { kind: "created" };
     },
     appendLine: (target, line): AppendResult => {
+      if (this.fail.append !== undefined) { const message = this.fail.append; this.fail = {}; return { kind: "failed", message }; }
       const prior = this.entries.get(target);
       this.put(target, (prior ? new TextDecoder().decode(prior.bytes) : "") + line, prior?.mode ?? 0o644);
       return { kind: "appended" };

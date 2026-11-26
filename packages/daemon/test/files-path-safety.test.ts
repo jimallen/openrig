@@ -146,13 +146,11 @@ describe("UI Enhancement Pack v0 — resolveAllowedFile / resolveAllowedDirector
   });
 
   it("resolveAllowedFile on a directory rejects with 'not_a_file'", () => {
-    try { resolveAllowedFile(allowlist, reader, "ws", "dir-only"); }
-    catch (e) { expect((e as FilePathSafetyError).code).toBe("not_a_file"); }
+    expect(() => resolveAllowedFile(allowlist, reader, "ws", "dir-only")).toThrow(expect.objectContaining({ code: "not_a_file" }));
   });
 
   it("resolveAllowedFile on a missing path rejects with 'stat_failed'", () => {
-    try { resolveAllowedFile(allowlist, reader, "ws", "ghost.md"); }
-    catch (e) { expect((e as FilePathSafetyError).code).toBe("stat_failed"); }
+    expect(() => resolveAllowedFile(allowlist, reader, "ws", "ghost.md")).toThrow(expect.objectContaining({ code: "stat_failed" }));
   });
 
   it("resolveAllowedDirectory on a real directory returns the absolute path", () => {
@@ -160,7 +158,6 @@ describe("UI Enhancement Pack v0 — resolveAllowedFile / resolveAllowedDirector
   });
 
   it("resolveAllowedDirectory on a file rejects with 'not_a_directory'", () => {
-    try { resolveAllowedDirectory(allowlist, reader, "ws", "real.md"); }
-    catch (e) { expect((e as FilePathSafetyError).code).toBe("not_a_directory"); }
+    expect(() => resolveAllowedDirectory(allowlist, reader, "ws", "real.md")).toThrow(expect.objectContaining({ code: "not_a_directory" }));
   });
 });

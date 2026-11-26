@@ -110,6 +110,11 @@ describe("Operator Surface Reconciliation v0 — /api/files/read truncation", ()
       }
     });
 
+  it("classifies a valid UTF-8 file containing a NUL byte as binary", () => {
+    writeFileSync(join(tempDir, "ws", "nul.dat"), Buffer.from("abc\0def"));
+    expect(readAllowedFile(new PathSafety(allowlist, createNodeFileIo().reader), createNodeFileIo().reader, "ws", "nul.dat").binary).toBe(true);
+  });
+
   it("keeps the byte cap and binary classification for an invalid UTF-8 file", () => {
     const bytes = Buffer.alloc(FILE_READ_TRUNCATION_BYTES + 2, 0x61);
     bytes[FILE_READ_TRUNCATION_BYTES - 1] = 0xff;

@@ -144,6 +144,12 @@ describe.each([["node adapter", realHarness], ["in-memory fake", fakeHarness]] a
       expect(h.io.reader.exists(`${h.dir}/audit.jsonl`)).toBe(false);
     });
 
+    it("writeAtomic refuses a stale mtime even when the content hash matches", () => {
+      const p = h.seed("S.md", "before");
+      expect(() => service().writeAtomic({ rootName: "ws", path: "S.md", content: "after", expectedMtime: "2001-01-01T00:00:00.000Z", expectedContentHash: sha256Hex("before"), actor: "t" })).toThrow(WriteConflictError);
+      expect(h.read(p)).toBe("before");
+    });
+
     it("writeAtomic maps a temp-write failure to tmp_write_failed, leaves the old content and no temp file", () => {
       const p = h.seed("S.md", "before");
       const f = h.io.reader.facts(p);
@@ -165,6 +171,12 @@ describe.each([["node adapter", realHarness], ["in-memory fake", fakeHarness]] a
       try { service().createAtomic({ rootName: "ws", path: "F.md", content: "again", actor: "t" }); } catch (e) { caught = e; }
       expect((caught as FileWriteError).code).toBe("target_exists");
       expect(h.read(p)).toBe("frozen");
+    });
+
+    it("createAtomic names the refusal before writing anything", () => {
+      h.seed("F.md", "frozen");
+      expect(() => service().createAtomic({ rootName: "ws", path: "F.md", content: "again", actor: "t" })).toThrow(/refusing to overwrite existing file/);
+      expect(h.survivingTemps()).toEqual([]);
     });
 
     it("createAtomic creates a missing file and audits it with null previous hash", () => {
@@ -191,5 +203,19 @@ describe("node adapter specifics", () => {
     expect(io.reader.facts(join(dir, "link")).kind).toBe("directory");
     expect(io.reader.realPath(join(dir, "link", "t.md"))).toBe(join(dir, "real", "t.md"));
     expect(statSync(join(dir, "link")).isDirectory()).toBe(true);
+  });
+});
+
+describe("the files domain over the fake: an audit append failure", () => {
+  it("is reported as audit_write_failed after the write landed", () => {
+    const fake = new FakeFileIo();
+    fake.seed("/fake/ws/S.md", "before");
+    const f = fake.reader.facts("/fake/ws/S.md");
+    if (f.kind === "unreadable") throw new Error("seed unreadable");
+    fake.fail = { append: "EIO: i/o error" };
+    const svc = new FileWriteService({ pathSafety: new PathSafety([{ name: "ws", canonicalPath: "/fake/ws" }], fake.reader), io: fake, auditFilePath: "/fake/ws/audit.jsonl" });
+    expect(() => svc.writeAtomic({ rootName: "ws", path: "S.md", content: "after", expectedMtime: f.mtime, expectedContentHash: sha256Hex("before"), actor: "t" }))
+      .toThrow(expect.objectContaining({ code: "audit_write_failed" }));
+    expect(new TextDecoder().decode((fake.reader.readBytes("/fake/ws/S.md") as { bytes: Uint8Array }).bytes)).toBe("after");
   });
 });
