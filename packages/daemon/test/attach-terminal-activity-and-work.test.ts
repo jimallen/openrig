@@ -132,6 +132,31 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     expect(statusWith(null)).toBe("idle");
   });
 
+  // workspaces-de3o: the served entry carries the arbitrated needs-input answer (needsInputSignal, arbitratedNeedsInputSignal over the oracle's
+  // state), and its seatStatus reads it first: an authoritative rung that observed the seat clear wins over a hook still saying needs_input;
+  // a count of 0 that no such rung supplied is no answer, and the hook decides.
+  it("de3o: an arbitrated clear outranks a stale needs_input hook in the served status; an unobserved 0 leaves it to the hook", () => {
+    const rig = seedRig(db, "status-needs-input");
+    const n = seedNode(db, rig, "dev");
+    seedSession(db, n, "dev@rig", "running");
+    const stateWith = (needsInputEvidence: ArbitratedSeatState["needsInputEvidence"]) => new (class extends SeatActivityService {
+      override getSeatStateBySession(): ArbitratedSeatState {
+        return { seatNodeId: mintNodeId(rig), activity: "idle-at-prompt", needsInput: { count: 0, reason: null }, needsInputEvidence, decidedBy: null, seq: 1,
+          changedAt: "2026-05-16T00:00:00.000Z", rungs: [], lastSwap: null };
+      }
+    })({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date("2026-05-16T00:00:00Z") });
+    const hookWaits = inventoryOver(db).ofRig(mintRigId(rig)).map((e) => ({ ...e,
+      agentActivity: { state: "needs_input" as const, reason: "permission prompt", evidenceSource: "runtime_hook" as const, sampledAt: "2026-05-16T00:00:00.000Z", evidence: null } }));
+    const served = (needsInputEvidence: ArbitratedSeatState["needsInputEvidence"]) =>
+      attachTerminalActivityAndWork(hookWaits, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: stateWith(needsInputEvidence) })[0]!;
+    const clear = served({ rung: "lifecycle-hooks", observedAt: "2026-05-16T00:00:00.000Z" });
+    expect(clear.activityState?.needsInputSignal).toBe(false);
+    expect(clear.seatStatus?.status).toBe("idle");
+    const unobserved = served(null);
+    expect(unobserved.activityState?.needsInputSignal).toBeNull();
+    expect(unobserved.seatStatus).toMatchObject({ status: "needs_input", decidedBy: "the seat's runtime hook" });
+  });
+
   it("HG-3 DIRECTION B — node SILENT with queued work: terminalActive=false, hasAssignedWork=true", () => {
     const rig = seedRig(db, "work-only");
     const n = seedNode(db, rig, "dev");

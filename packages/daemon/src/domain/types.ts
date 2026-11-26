@@ -615,6 +615,10 @@ export interface NodeInventoryEntry {
     activity: string;
     display: string;
     needsInput: { count: number; reason: string | null };
+    /** workspaces-de3o: the arbitrated needs-input answer (arbitratedNeedsInputSignal, seat-status.ts) over the oracle's state: true (the
+     *  seat waits), false (an authoritative rung observed it clear), null (no answer; the hook store decides). Absent on an older
+     *  enrichment path. */
+    needsInputSignal?: boolean | null;
     decidedBy: string | null;
     seq: number;
     lastSwap: { generation: string; at: string } | null;

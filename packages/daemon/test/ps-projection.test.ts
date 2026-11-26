@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { monotonicFactory } from "ulid";
 import { createFullTestDb } from "./helpers/test-app.js";
-import { PsProjectionService, deriveRigLifecycleState, seatNeedsAttention, arbitratedNeedsInputSignal } from "../src/domain/ps-projection.js";
+import { PsProjectionService, deriveRigLifecycleState, seatNeedsAttention } from "../src/domain/ps-projection.js";
+import { arbitratedNeedsInputSignal } from "../src/domain/seat-status.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 
 import { SessionRegistry } from "../src/domain/session-registry.js";

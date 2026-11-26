@@ -2,7 +2,7 @@ import type Database from "better-sqlite3";
 import type { NodeInventoryEntry, NodeLifecycleState, RigLifecycleState } from "./types.js";
 import type { AgentActivity } from "./agent-activity.js";
 import { identityVerdictConfirmsSessionMissing } from "./types.js";
-import { seatAttention } from "./seat-status.js";
+import { arbitratedNeedsInputSignal, seatAttention, seatWaitsOnInput } from "./seat-status.js";
 import {
   countAssignedWorkForEntry,
   type AssignedWorkCounts,
@@ -11,15 +11,11 @@ import {
 import { archiveWhereClause, type RigArchiveFilter } from "./rig-repository.js";
 import type { SeatActivityService } from "./seat-activity-service.js";
 import type { AgentActivityStore } from "./agent-activity-store.js";
-import type { ArbitratedSeatState, EvidenceRungId } from "./activity-taxonomy.js";
 import type { RigId } from "./rig-id.js";
 import { LIVE_SESSION_STATUSES, INACTIVE_SESSION_STATUSES } from "./session-status.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 
-/** The rungs that can answer the needs-input signal (the ones `arbitrate` consults,
- *  chrome > self-report while live > hooks; workspaces-bode). Sampling carries no needs-input evidence. */
-const NEEDS_INPUT_RUNGS: readonly EvidenceRungId[] = ["needs-input-chrome", "self-report", "lifecycle-hooks"];
 
 export interface PsEntry {
   rigId: RigId;
@@ -93,41 +89,6 @@ export function seatNeedsAttention(
   modelErrorLoop: { line: string } | null = null,
 ): boolean {
   return seatAttention(entry, { modelErrorLoop, waitsOnInput: () => seatWaitsOnInput(arbitratedNeedsInput, activity) }) !== null;
-}
-
-/**
- * workspaces-neg — THE rule for "this seat is stopped waiting on a person": the arbitrated answer
- * (`arbitratedNeedsInputSignal`) when it has one, else the hook store's live `needs_input` (a stale hook
- * reads `unknown` and counts nothing). The rig attention count and the Feed's seat items
- * (seats-waiting-on-input.ts) both read it, so they cannot disagree about the same seat.
- */
-export function seatWaitsOnInput(arbitratedNeedsInput: boolean | null, activity: AgentActivity | null): boolean {
-  return arbitratedNeedsInput ?? activity?.state === "needs_input";
-}
-
-/**
- * #180 review — the arbitrated needs-input answer is TRI-STATE; collapsing it to
- * `needsInput.count > 0` treats `count: 0` as a definite "no" even when no source said
- * "no". `count: 0` is also the default when no authoritative rung reported needs-input:
- * a Codex seat (hooks at `trial`), a generic/Pi/OMP seat (sampling floor only), a seat
- * with no declaration, or a Claude seat whose declared rungs have not reported (after a
- * daemon restart, or once its hook rung is downgraded). A live `PermissionRequest` in
- * the hook store must still count there. Rules:
- *   - count > 0                                    → true  (the service only reports a
- *     positive count from an authoritative source)
- *   - count is 0 AND needs-input evidence from an authoritative rung supplied it → false
- *     (an observed clear legitimately supersedes a stale hook)
- *   - otherwise                                    → null (let the hook store decide).
- *     A declared rung is a capability, not an observation that the seat is clear.
- */
-export function arbitratedNeedsInputSignal(
-  state: Pick<ArbitratedSeatState, "needsInput" | "needsInputEvidence"> | null,
-): boolean | null {
-  if (!state) return null;
-  if (state.needsInput.count > 0) return true;
-  const observedClear = state.needsInputEvidence != null
-    && NEEDS_INPUT_RUNGS.includes(state.needsInputEvidence.rung);
-  return observedClear ? false : null;
 }
 
 /**

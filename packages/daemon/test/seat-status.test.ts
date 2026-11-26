@@ -141,3 +141,37 @@ describe("deriveSeatStatus: the identity down-rank reads a running seat only (wo
     expect(seatAttention(base({ identityVerdict: MISMATCH, lifecycleState: "attention_required" }), facts)).toMatchObject({ kind: "attention-required" });
   });
 });
+
+// workspaces-de3o: the needs_input rung reads the one rule the rig count and the Feed use (seatWaitsOnInput): the ARBITRATED answer when it has
+// one, else the hook. The served activityState carries that answer as needsInputSignal: true (waiting), false (an authoritative rung observed it
+// clear, which wins over a hook that still says needs_input) or null (no answer: the hook decides). An entry served without the field (an older
+// enrichment) has no evidence of a clear, so only a positive count answers.
+describe("deriveSeatStatus: needs_input is the arbitrated answer first, as the count reads it (workspaces-de3o)", () => {
+  const IDLE = { activity: "idle", display: "idle", needsInput: { count: 0, reason: null }, decidedBy: null, seq: 1, lastSwap: null };
+  const HOOK_WAITS = { state: "needs_input" as const, reason: "the hook asks" };
+  it("an arbitrated clear (observed) wins over a hook that still says needs_input", () => {
+    expect(deriveSeatStatus(base({ activityState: { ...IDLE, needsInputSignal: false }, agentActivity: HOOK_WAITS })).status).toBe("idle");
+  });
+  it("with no arbitrated answer the hook decides, and its reason and source are named", () => {
+    for (const activityState of [{ ...IDLE, needsInputSignal: null }, IDLE, null, undefined]) {
+      expect(deriveSeatStatus(base({ activityState, agentActivity: HOOK_WAITS }))).toMatchObject({ status: "needs_input", reason: "the hook asks", decidedBy: "the seat's runtime hook" });
+    }
+  });
+  it("an arbitrated wait reads needs_input from the arbitrated state, whatever the hook says", () => {
+    for (const agentActivity of [HOOK_WAITS, { state: "idle" as const, reason: "q" }, undefined]) {
+      expect(deriveSeatStatus(base({ activityState: { ...WAITING, needsInputSignal: true }, agentActivity }))).toMatchObject({ status: "needs_input", reason: "approve a command", decidedBy: "the arbitrated seat state" });
+    }
+  });
+  it("the whole table: needs_input exactly when the arbitrated answer is true, or it has none and the hook says needs_input", () => {
+    const answers: Array<[string, Seat["activityState"], boolean | null]> = [
+      ["true", { ...WAITING, needsInputSignal: true }, true], ["false", { ...IDLE, needsInputSignal: false }, false],
+      ["null", { ...IDLE, needsInputSignal: null }, null], ["absent, count 0", IDLE, null], ["absent, count 1", WAITING, true],
+      ["no state", null, null], ["not wired", undefined, null],
+    ];
+    const hooks: Array<[string, Seat["agentActivity"]]> = [["waits", HOOK_WAITS], ["idle", { state: "idle", reason: "q" }], ["running", { state: "running", reason: "q" }], ["none", undefined]];
+    for (const [a, activityState, answer] of answers) for (const [h, agentActivity] of hooks) {
+      const want = answer ?? agentActivity?.state === "needs_input";
+      expect(deriveSeatStatus(base({ activityState, agentActivity })).status === "needs_input", `answer ${a}, hook ${h}`).toBe(want);
+    }
+  });
+});

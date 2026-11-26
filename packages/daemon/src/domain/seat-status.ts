@@ -9,6 +9,7 @@
 import { identityVerdictConfirmsSessionMissing, type NodeInventoryEntry, type SeatIdentityVerdict } from "./types.js";
 import { plainWords } from "./plain-words.js";
 import type { AgentActivity } from "./agent-activity.js";
+import type { ArbitratedSeatState, EvidenceRungId } from "./activity-taxonomy.js";
 
 /** The seat's status, closed. `not_running` is a seat whose session is not running (the entry's own `sessionStatus` says what it is). */
 export type SeatStatusName =
@@ -34,6 +35,47 @@ export interface SeatStatusFields extends Pick<NodeInventoryEntry,
   identityVerdict?: Pick<SeatIdentityVerdict, "verdict" | "reason"> | null;
   agentActivity?: Pick<AgentActivity, "state" | "reason"> | null;
   modelErrorLoop?: { line: string } | null;
+}
+
+// workspaces-de3o: the needs-input rules moved here from ps-projection.ts, unchanged, so the status reads the one rule the rig count and
+// the Feed read, without an import cycle (ps-projection imports this module).
+/** The rungs that can answer the needs-input signal (the ones `arbitrate` consults,
+ *  chrome > self-report while live > hooks; workspaces-bode). Sampling carries no needs-input evidence. */
+const NEEDS_INPUT_RUNGS: readonly EvidenceRungId[] = ["needs-input-chrome", "self-report", "lifecycle-hooks"];
+
+/**
+ * workspaces-neg — THE rule for "this seat is stopped waiting on a person": the arbitrated answer
+ * (`arbitratedNeedsInputSignal`) when it has one, else the hook store's live `needs_input` (a stale hook
+ * reads `unknown` and counts nothing). The rig attention count and the Feed's seat items
+ * (seats-waiting-on-input.ts) both read it, so they cannot disagree about the same seat.
+ */
+export function seatWaitsOnInput(arbitratedNeedsInput: boolean | null, activity: Pick<AgentActivity, "state"> | null | undefined): boolean {
+  return arbitratedNeedsInput ?? activity?.state === "needs_input";
+}
+
+/**
+ * #180 review — the arbitrated needs-input answer is TRI-STATE; collapsing it to
+ * `needsInput.count > 0` treats `count: 0` as a definite "no" even when no source said
+ * "no". `count: 0` is also the default when no authoritative rung reported needs-input:
+ * a Codex seat (hooks at `trial`), a generic/Pi/OMP seat (sampling floor only), a seat
+ * with no declaration, or a Claude seat whose declared rungs have not reported (after a
+ * daemon restart, or once its hook rung is downgraded). A live `PermissionRequest` in
+ * the hook store must still count there. Rules:
+ *   - count > 0                                    → true  (the service only reports a
+ *     positive count from an authoritative source)
+ *   - count is 0 AND needs-input evidence from an authoritative rung supplied it → false
+ *     (an observed clear legitimately supersedes a stale hook)
+ *   - otherwise                                    → null (let the hook store decide).
+ *     A declared rung is a capability, not an observation that the seat is clear.
+ */
+export function arbitratedNeedsInputSignal(
+  state: Pick<ArbitratedSeatState, "needsInput" | "needsInputEvidence"> | null,
+): boolean | null {
+  if (!state) return null;
+  if (state.needsInput.count > 0) return true;
+  const observedClear = state.needsInputEvidence != null
+    && NEEDS_INPUT_RUNGS.includes(state.needsInputEvidence.rung);
+  return observedClear ? false : null;
 }
 
 const of = (status: SeatStatusName, reason: string, decidedBy: string): SeatStatus => ({ status, reason, decidedBy });
@@ -66,9 +108,15 @@ export function deriveSeatStatus(seat: SeatStatusFields, input: SeatStatusInput 
   }
   const loop = seat.sessionStatus === "running" ? (input.modelErrorLoop !== undefined ? input.modelErrorLoop : seat.modelErrorLoop ?? null) : null;
   if (loop) return of("model_error", loop.line, "the seat's model-error-loop detector (OF-286)");
-  if (seat.activityState?.display === "needs-input" || seat.agentActivity?.state === "needs_input") {
-    return of("needs_input", seat.activityState?.needsInput?.reason ?? seat.agentActivity?.reason ?? "input required; no reason recorded",
-      seat.activityState?.display === "needs-input" ? "the arbitrated seat state" : "the seat's runtime hook");
+  // workspaces-de3o: the needs_input rung is seatWaitsOnInput, the rule the rig count and the Feed read: the arbitrated answer when there is
+  // one (an authoritative rung that observed the seat clear wins over a hook still saying needs_input), else the hook. An entry served
+  // without the answer (an older enrichment) has evidence only of a wait: a positive count answers, a count of 0 does not.
+  const served = seat.activityState?.needsInputSignal;
+  const answer = served !== undefined ? served : (seat.activityState?.needsInput?.count ?? 0) > 0 ? true : null;
+  if (seatWaitsOnInput(answer, seat.agentActivity)) {
+    return answer === true
+      ? of("needs_input", seat.activityState?.needsInput?.reason ?? seat.agentActivity?.reason ?? "input required; no reason recorded", "the arbitrated seat state")
+      : of("needs_input", seat.agentActivity?.reason ?? "input required; no reason recorded", "the seat's runtime hook");
   }
   // workspaces-6lsc: a seat is live only while its session is "running", the inventory's one rule (deriveNodeLifecycleState, the startup
   // down-rank, deriveHeldReason). "ready" is not a session value; "idle" has no writer and a launch commits "unknown" only inside its own
@@ -96,7 +144,7 @@ export type SeatAttention =
 export interface SeatAttentionFacts {
   /** The model-error-loop flag, read with the same running guard the status applies; null when none. */
   modelErrorLoop: { line: string } | null;
-  /** Whether the seat is stopped waiting on a person (ps-projection seatWaitsOnInput). Read only when no status above needs-input decides. */
+  /** Whether the seat is stopped waiting on a person (seatWaitsOnInput, above). Read only when no status above needs-input decides. */
   waitsOnInput: () => boolean;
 }
 

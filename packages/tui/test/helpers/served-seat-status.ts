@@ -51,6 +51,10 @@ function fieldsOf(node: object): SeatStatusFields {
         activity: text(field(activitySource, "activity")) ?? "",
         display: text(field(activitySource, "display")) ?? "",
         needsInput: { count: typeof count === "number" ? count : 0, reason: needsInput ? text(field(needsInput, "reason")) : null },
+        // workspaces-de3o: the served arbitrated answer, when the fixture carries one (true, false or null); anything else reads as absent
+        ...(typeof field(activitySource, "needsInputSignal") === "boolean" || field(activitySource, "needsInputSignal") === null
+          ? { needsInputSignal: field(activitySource, "needsInputSignal") === null ? null : field(activitySource, "needsInputSignal") === true }
+          : {}),
         decidedBy: text(field(activitySource, "decidedBy")),
         seq: 0,
         lastSwap: null,

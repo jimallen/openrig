@@ -4,14 +4,13 @@
 // A seat in this state needs the human as much as a queue item addressed to them does, so the Feed (GET /api/attention)
 // carries one action per seat. Which seats are listed, and as what, is seatAttention (seat-status.ts, workspaces-yt0e), the one rule
 // the rig attention count also calls: the seat's served status above needs-input, the held override, and below them whether the seat
-// waits on input (`seatWaitsOnInput` in ps-projection: the arbitrated answer first, the hook store's fresh needs_input when the
+// waits on input (`seatWaitsOnInput` in seat-status.ts: the arbitrated answer first, the hook store's fresh needs_input when the
 // arbitrated answer is null). This module adds only what is its own: a seat with no session name has no address and is not listed
 // (the count still counts it), and each row's reason, time and deciding fact. Pure: the caller supplies the seats and the readers.
-import { seatAttention, type SeatAttentionKind } from "./seat-status.js";
+import { arbitratedNeedsInputSignal, seatAttention, seatWaitsOnInput, type SeatAttentionKind } from "./seat-status.js";
 import type { NodeInventoryEntry } from "./types.js";
 import type { AgentActivity } from "./agent-activity.js";
 import type { ArbitratedSeatState } from "./activity-taxonomy.js";
-import { arbitratedNeedsInputSignal, seatWaitsOnInput } from "./ps-projection.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";

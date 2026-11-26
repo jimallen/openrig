@@ -11,7 +11,7 @@ import type { SeatIdentity } from "./seat/seat.js";
 import type { AssignedWorkCounts, BindingRow, InventoryRow, RestoreEventRow, SeatInventoryFacts, StartupContextRow } from "./seat/seat-inventory-facts.js";
 export type { AssignedWorkCounts, InventoryRow } from "./seat/seat-inventory-facts.js";
 import { identityVerdictConfirmsSessionMissing } from "./types.js";
-import { deriveSeatStatus } from "./seat-status.js";
+import { arbitratedNeedsInputSignal, deriveSeatStatus } from "./seat-status.js";
 import type { RuntimeAdapter } from "./runtime-adapter.js";
 import type { ContextUsageStore } from "./context-usage-store.js";
 import type { TranscriptStore } from "./transcript-store.js";
@@ -967,6 +967,7 @@ export function attachTerminalActivityAndWork(
             activity: shown.activity,
             display: shown.liftedBy ? "working" : deriveDisplayActivity(arb.activity, arb.needsInput),
             needsInput: shown.needsInput,
+            needsInputSignal: arbitratedNeedsInputSignal(arb),
             decidedBy: shown.decidedBy,
             seq: arb.seq,
             lastSwap: arb.lastSwap,
