@@ -737,9 +737,9 @@ export class SqliteSessionRecords implements SessionRecords {
   }
 
   private storedResume(sessionId: string): StoredResume | null {
-    const row = this.db.prepare("SELECT resume_token, resume_provenance, resume_last_verified, resume_last_probe_status FROM sessions WHERE id = ?").get(sessionId) as
-      { resume_token: string | null; resume_provenance: string | null; resume_last_verified: string | null; resume_last_probe_status: string | null } | undefined;
-    return row ? { token: row.resume_token, provenance: row.resume_provenance, lastVerified: row.resume_last_verified, probeStatus: row.resume_last_probe_status } : null;
+    const row = this.db.prepare("SELECT resume_type, resume_token, resume_provenance, resume_last_verified, resume_last_probe_status FROM sessions WHERE id = ?").get(sessionId) as
+      { resume_type: string | null; resume_token: string | null; resume_provenance: string | null; resume_last_verified: string | null; resume_last_probe_status: string | null } | undefined;
+    return row ? { type: row.resume_type, token: row.resume_token, provenance: row.resume_provenance, lastVerified: row.resume_last_verified, probeStatus: row.resume_last_probe_status } : null;
   }
 
   /** OF-162: keep this Claude session's resume id, but not as a usable one. Called when a fresh launch's first message
@@ -785,10 +785,11 @@ export class SqliteSessionRecords implements SessionRecords {
   }
 
   /** workspaces-ry8a: equal-value evidence re-stamps freshness unless the stored id is unproven; workspaces-gwp2: and only when the
-   *  stored id is still the one the evidence named (the domain's equalValueRestampPermitted). The read and the write are one transaction. */
-  restampResumeFreshness(sessionId: string, observedToken: string): boolean {
+   *  stored credential, type and id, is still the one the evidence named (the domain's equalValueRestampPermitted). The read and the
+   *  write are one transaction. */
+  restampResumeFreshness(sessionId: string, observedType: string, observedToken: string): boolean {
     return this.db.transaction((): boolean => {
-      if (!equalValueRestampPermitted(this.storedResume(sessionId), observedToken)) return false;
+      if (!equalValueRestampPermitted(this.storedResume(sessionId), { type: observedType, token: observedToken })) return false;
       return this.db
         .prepare("UPDATE sessions SET resume_last_verified = datetime('now'), resume_last_probe_status = 'resumable' WHERE id = ?")
         .run(sessionId).changes > 0;

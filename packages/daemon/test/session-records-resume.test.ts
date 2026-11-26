@@ -288,7 +288,7 @@ describe("writeResumeToken", () => {
     const w = world();
     const real = w.db.prepare.bind(w.db);
     const prepare = vi.spyOn(w.db, "prepare").mockImplementation((sql: string) => {
-      if (sql.startsWith("SELECT resume_token, resume_provenance, resume_last_verified")) throw new Error("stored");
+      if (sql.startsWith("SELECT resume_type, resume_token, resume_provenance, resume_last_verified")) throw new Error("stored");
       return real(sql);
     });
     expect(() => w.records.writeResumeToken("a1", "claude_id", "TOK", "hook")).toThrow("stored");
@@ -361,7 +361,7 @@ describe("a service built without the session port", () => {
       () => UNAVAILABLE_SESSION_RECORDS.resumeTokenOf("s"), () => UNAVAILABLE_SESSION_RECORDS.clearResumeToken("s"), () => UNAVAILABLE_SESSION_RECORDS.resumeTokenMatches("s", "t", "k"),
       () => UNAVAILABLE_SESSION_RECORDS.resumeTokenHoldersElsewhere("s", "t", "k"), () => UNAVAILABLE_SESSION_RECORDS.isForkClaimingHeldToken("s", "t", "k"),
       () => UNAVAILABLE_SESSION_RECORDS.findResumeContextByName("n"), () => UNAVAILABLE_SESSION_RECORDS.recordResumeAttempt("s", "t", "k"), () => UNAVAILABLE_SESSION_RECORDS.markResumeUnproven("s"),
-      () => UNAVAILABLE_SESSION_RECORDS.confirmResumeProven(mintedResumeProof("s")), () => UNAVAILABLE_SESSION_RECORDS.markResumeProbeResult("s", "resumable"), () => UNAVAILABLE_SESSION_RECORDS.restampResumeFreshness("s", "t"), () => UNAVAILABLE_SESSION_RECORDS.armedResumeLaunch("s"),
+      () => UNAVAILABLE_SESSION_RECORDS.confirmResumeProven(mintedResumeProof("s")), () => UNAVAILABLE_SESSION_RECORDS.markResumeProbeResult("s", "resumable"), () => UNAVAILABLE_SESSION_RECORDS.restampResumeFreshness("s", "claude_id", "t"), () => UNAVAILABLE_SESSION_RECORDS.armedResumeLaunch("s"),
       () => UNAVAILABLE_SESSION_RECORDS.recordResumeLaunch("s", null), () => UNAVAILABLE_SESSION_RECORDS.recordResumeLaunchProcess("s", "k", { pid: 1, startedAt: "x" }),
       () => UNAVAILABLE_SESSION_RECORDS.claudeResumeRotatedFrom("s", "k"), () => UNAVAILABLE_SESSION_RECORDS.writeResumeToken("s", "t", "k"),
     ]) expect(call).toThrow(/not wired/);

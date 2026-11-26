@@ -6,7 +6,7 @@ import {
   type ResumeAttemptFacts, type ResumeTokenWriteFacts, type StoredResume,
 } from "../src/domain/resume-token-policy.js";
 
-const stored = (over: Partial<StoredResume> = {}): StoredResume => ({ token: null, provenance: null, lastVerified: null, probeStatus: null, ...over });
+const stored = (over: Partial<StoredResume> = {}): StoredResume => ({ type: "claude_id", token: null, provenance: null, lastVerified: null, probeStatus: null, ...over });
 const facts = (over: Partial<ResumeTokenWriteFacts> = {}): ResumeTokenWriteFacts => ({ holdersElsewhere: [], stored: stored(), ...over });
 const input = (over: Partial<Parameters<typeof decideResumeTokenWrite>[1]> = {}): Parameters<typeof decideResumeTokenWrite>[1] => ({ type: "claude_id", token: "T", ...over });
 const WRITE = { action: "write", type: "claude_id", token: "T", provenance: null, certify: true, clearRotation: true } as const;
@@ -98,20 +98,28 @@ describe("resumeAttemptTarget and decideResumeAttempt", () => {
   });
 });
 
-// workspaces-gwp2 Q001: equal-value evidence re-stamps only the id it named, and never over an unproven one.
+// workspaces-gwp2 Q001: equal-value evidence re-stamps only the credential it named, and never over an unproven one. F001: the credential is
+// the pair (type, id), so the type the evidence came from is compared too.
+const seen = (token: string, type = "claude_id") => ({ type, token });
 describe("equalValueRestampPermitted", () => {
   it("permits the stored id named by the evidence, trimmed on both sides, over any status but unproven", () => {
     for (const probeStatus of [null, "resumable", "not_resumable", "inconclusive"]) {
-      expect(equalValueRestampPermitted(stored({ token: " T ", probeStatus }), "T")).toBe(true);
-      expect(equalValueRestampPermitted(stored({ token: "T", probeStatus }), " T ")).toBe(true);
+      expect(equalValueRestampPermitted(stored({ token: " T ", probeStatus }), seen("T"))).toBe(true);
+      expect(equalValueRestampPermitted(stored({ token: "T", probeStatus }), seen(" T "))).toBe(true);
     }
   });
   it("refuses another id, an empty one, a row with no id, an unproven id and no row", () => {
-    expect(equalValueRestampPermitted(stored({ token: "NEW" }), "T")).toBe(false);
-    expect(equalValueRestampPermitted(stored({ token: "T" }), "  ")).toBe(false);
-    expect(equalValueRestampPermitted(stored({ token: null }), "T")).toBe(false);
-    expect(equalValueRestampPermitted(stored({ token: " " }), " ")).toBe(false);
-    expect(equalValueRestampPermitted(stored({ token: "T", probeStatus: "unproven" }), "T")).toBe(false);
-    expect(equalValueRestampPermitted(null, "T")).toBe(false);
+    expect(equalValueRestampPermitted(stored({ token: "NEW" }), seen("T"))).toBe(false);
+    expect(equalValueRestampPermitted(stored({ token: "T" }), seen("  "))).toBe(false);
+    expect(equalValueRestampPermitted(stored({ token: null }), seen("T"))).toBe(false);
+    expect(equalValueRestampPermitted(stored({ token: " " }), seen(" "))).toBe(false);
+    expect(equalValueRestampPermitted(stored({ token: "T", probeStatus: "unproven" }), seen("T"))).toBe(false);
+    expect(equalValueRestampPermitted(null, seen("T"))).toBe(false);
+  });
+  it("F001: refuses the same id text under another resume type, or a row with no type; permits the same type", () => {
+    expect(equalValueRestampPermitted(stored({ type: "codex_id", token: "T" }), seen("T", "claude_id"))).toBe(false);
+    expect(equalValueRestampPermitted(stored({ type: "claude_id", token: "T" }), seen("T", "codex_id"))).toBe(false);
+    expect(equalValueRestampPermitted(stored({ type: null, token: "T" }), seen("T", "claude_id"))).toBe(false);
+    expect(equalValueRestampPermitted(stored({ type: "codex_id", token: "T" }), seen("T", "codex_id"))).toBe(true);
   });
 });

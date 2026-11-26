@@ -43,18 +43,28 @@ export function equalValueEvidenceCertifies(probeStatus: string | null): boolean
   return probeStatus !== UNPROVEN_RESUME_STATUS;
 }
 
-/** workspaces-gwp2: whether equal-value evidence naming `observedToken` may re-stamp the row as it is stored NOW. The evidence is
- *  read before an await and acted on after it, so the stored id may have moved: it re-stamps only the id it named (trimmed, as
- *  stored ids are compared everywhere), and never over an unproven one (equalValueEvidenceCertifies). */
-export function equalValueRestampPermitted(stored: StoredResume | null, observedToken: string): boolean {
-  const observed = observedToken.trim();
-  return stored !== null && observed.length > 0 && stored.token?.trim() === observed && equalValueEvidenceCertifies(stored.probeStatus);
+/** The resume credential a piece of equal-value evidence names: its resume type (the provider it came from) and its id. */
+export interface ObservedResume {
+  type: string;
+  token: string;
+}
+
+/** workspaces-gwp2: whether equal-value evidence naming `observed` may re-stamp the row as it is stored NOW. The evidence is read
+ *  before an await and acted on after it, so the stored credential may have moved: it re-stamps only the credential it named, the
+ *  pair (resume type, id) that is the durable resume identity (F001: the same id text under another type is another credential; the
+ *  id trimmed, as stored ids are compared everywhere), and never over an unproven one (equalValueEvidenceCertifies). */
+export function equalValueRestampPermitted(stored: StoredResume | null, observed: ObservedResume): boolean {
+  const token = observed.token.trim();
+  return stored !== null && token.length > 0 && stored.type === observed.type && stored.token?.trim() === token
+    && equalValueEvidenceCertifies(stored.probeStatus);
 }
 
 export type ResumeWriteProvenance = "hook" | "scrape" | "operator" | "adoption";
 
 /** What the row already holds, as stored (untrimmed); null when the session names no row. */
 export interface StoredResume {
+  /** The resume type the id is stored under (claude_id, codex_id, ...); with the id, the durable resume identity. */
+  type: string | null;
   token: string | null;
   provenance: string | null;
   lastVerified: string | null;

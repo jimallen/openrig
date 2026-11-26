@@ -166,9 +166,10 @@ export interface SessionRecords {
    *  resume probe's outcome comes here; equal-value evidence goes to restampResumeFreshness. */
   markResumeProbeResult(session: string, status: ResumeProbeStatus): void;
   /** Equal-value evidence (a live read naming the stored id): stamp freshness and re-verify a stale id, but certify nothing over an
-   *  OF-162 `unproven` one (equalValueEvidenceCertifies; workspaces-ry8a). `observedToken` is the id the evidence named; nothing is
-   *  stamped unless it is still the stored id, checked in the same transaction as the write (workspaces-gwp2). True when stamped. */
-  restampResumeFreshness(session: string, observedToken: string): boolean;
+   *  OF-162 `unproven` one (equalValueEvidenceCertifies; workspaces-ry8a). `observedType` and `observedToken` are the credential the
+   *  evidence named (the resume type of its provider, and the id); nothing is stamped unless that pair is still the stored one, checked
+   *  in the same transaction as the write (workspaces-gwp2; F001: the same id under another type is another credential). True when stamped. */
+  restampResumeFreshness(session: string, observedType: string, observedToken: string): boolean;
   /** The resume launch armed for the row and not yet consumed by a hook, if any. */
   armedResumeLaunch(session: string): string | null;
   /** Arm the launch about to resume `token` in the row's Claude process (null for a fresh launch). It certifies nothing. */

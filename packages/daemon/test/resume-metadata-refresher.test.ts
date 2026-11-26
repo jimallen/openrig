@@ -627,7 +627,7 @@ describe("ResumeMetadataRefresher", () => {
       await refresher.refresh([
         { sessionId: "sess-1", sessionName: mintSessionName("dev-qa@demo-rig"), runtime: "codex", resumeType: null, resumeToken: "codex-tok-A" },
       ], { fillNullOnly: true });
-      expect(records.restampResumeFreshness).toHaveBeenCalledWith("sess-1", "codex-tok-A");
+      expect(records.restampResumeFreshness).toHaveBeenCalledWith("sess-1", "codex_id", "codex-tok-A");
       expect(records.writeResumeToken).not.toHaveBeenCalled(); // freshness-only, never re-writes the token
     });
 
@@ -679,7 +679,7 @@ describe("ResumeMetadataRefresher", () => {
       await refresher.refresh([
         { sessionId: "sess-c", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: null, resumeToken: "claude-tok-A", cwd: "/repo" },
       ], { fillNullOnly: true });
-      expect(records.restampResumeFreshness).toHaveBeenCalledWith("sess-c", "claude-tok-A");
+      expect(records.restampResumeFreshness).toHaveBeenCalledWith("sess-c", "claude_id", "claude-tok-A");
       expect(probeClaudeResume).not.toHaveBeenCalled(); // NO heavyweight claude --resume on the periodic path
       expect(records.writeResumeToken).not.toHaveBeenCalled();
     });
@@ -705,7 +705,7 @@ describe("ResumeMetadataRefresher", () => {
       await refresher.refresh([
         { sessionId: "sess-c", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: null, resumeToken: "claude-tok-A", cwd: "/repo" },
       ], { fillNullOnly: true });
-      if (restamps) expect(records.restampResumeFreshness).toHaveBeenCalledWith("sess-c", "claude-tok-A");
+      if (restamps) expect(records.restampResumeFreshness).toHaveBeenCalledWith("sess-c", "claude_id", "claude-tok-A");
       else expect(records.restampResumeFreshness).not.toHaveBeenCalled();
       expect(claudeProcessStartedAt).toHaveBeenCalledWith("dev-design@demo-rig");
     });
