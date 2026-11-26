@@ -238,6 +238,10 @@ describe("GET /api/attention: seats waiting on input", () => {
     it("a held seat falling back to held carries the held reason, not the status's own reason", () => {
       expect(feedOf({ sessionStatus: "failed" })).toEqual([["held", REASON]]);
     });
+    it("a held seat falling back to held says which fact decided it", () => {
+      const [w] = seatsWaitingOnInput([{ ...entry, heldReason: REASON, sessionStatus: "failed" }], {}, new Date());
+      expect(w?.decidedBy).toBe("the seat's held reason (a node.held event)");
+    });
     it("a held seat stopped on purpose is still not listed; a detached seat with no hold is still not listed", () => {
       expect(feedOf({ intentionallyStopped: true, sessionStatus: "failed" })).toEqual([]);
       expect(feedOf({ heldReason: null, sessionStatus: "detached", identityVerdict: MISSING })).toEqual([]);
