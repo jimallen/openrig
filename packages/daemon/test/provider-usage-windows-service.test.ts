@@ -153,7 +153,7 @@ describe("usage windows with the Claude reader alongside Codex", () => {
     }
     const claude = new ClaudeUsageWindows({
       now: () => ASOF,
-      readIdentity: claudeAuthStatusReader(nodeRunClaudeAuthStatus, { launchPath: `${fakeClaude.binDir}${path.delimiter}${process.env.PATH}`, home, claudeConfigDir: fakeClaude.configDir, now: () => ASOF }),
+      readIdentity: claudeAuthStatusReader(nodeRunClaudeAuthStatus, fixedHostEnvironment({ environment: process.env }), { launchPath: `${fakeClaude.binDir}${path.delimiter}${process.env.PATH}`, home, claudeConfigDir: fakeClaude.configDir, now: () => ASOF }),
       listSamples: () => new SqliteUsageSamples(db).latestWindowSamples(),
     });
     const codex = new CodexUsageWindows({

@@ -61,6 +61,8 @@ describe("the named domain sites read no process environment", () => {
     "workflow-guidance.ts", "workflow-projector.ts", "queue-wake-ladder.ts", "view-projector.ts",
     // workspaces-ilu0, group C: the cwd resolution and the file write service ask the host (or are handed their values).
     "cwd-resolution.ts", "rigspec-preflight.ts", "profile-resolver.ts", "files/file-write-service.ts",
+    // workspaces-ilu0, slice 2: the three Claude files ask the host.
+    "provider/claude-auth-status-reader.ts", "claude-config-dir.ts", "native-claude-setting.ts",
   ];
   it.each(SITES)("%s", (name) => { expect(reads(path.join(DOMAIN, name))).toBe(0); });
 

@@ -16,6 +16,7 @@ import path from "node:path";
 import type { UsageReadOutcome } from "./usage-windows.js";
 import { programOfNative } from "../runtime.js";
 import type { RunClaudeAuthStatus } from "./claude-auth-status-run.js";
+import type { HostEnvironment, HostEnvVars } from "../host-environment.js";
 
 export type ClaudeAuthFailureReason = "binary_not_found" | "auth_status_failed" | "not_logged_in" | "not_subscription_login";
 
@@ -66,7 +67,7 @@ export function resolveClaudeExecutable(env: NodeJS.ProcessEnv): string | null {
 }
 
 /** The child environment: the seat's HOME/CLAUDE_CONFIG_DIR/PATH, never TMUX, TMUX_PANE or seat variables. */
-export function claudeAuthReaderEnv(options: ClaudeAuthReaderOptions, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+export function claudeAuthReaderEnv(options: ClaudeAuthReaderOptions, base: HostEnvVars): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(base)) {
     if (value === undefined) continue;
@@ -81,12 +82,12 @@ export function claudeAuthReaderEnv(options: ClaudeAuthReaderOptions, base: Node
   return env;
 }
 
-export function claudeAuthStatusReader(run: RunClaudeAuthStatus, options: ClaudeAuthReaderOptions = {}): ClaudeAuthReader {
+export function claudeAuthStatusReader(run: RunClaudeAuthStatus, host: Pick<HostEnvironment, "environment">, options: ClaudeAuthReaderOptions = {}): ClaudeAuthReader {
   const timeoutMs = options.timeoutMs ?? CLAUDE_AUTH_STATUS_TIMEOUT_MS;
   const graceMs = options.graceMs ?? GRACE_MS;
   const now = options.now ?? (() => new Date().toISOString());
   return async () => {
-    const env = claudeAuthReaderEnv(options);
+    const env = claudeAuthReaderEnv(options, host.environment());
     const fail = (reason: ClaudeAuthFailureReason, detail: string) => ({ ok: false as const, at: now(), reason, detail });
     const claude = resolveClaudeExecutable(env);
     if (claude === null) return fail("binary_not_found", "no claude executable on the daemon's PATH");

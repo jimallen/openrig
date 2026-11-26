@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { cachedFlag, nativeClaudeFlag, NATIVE_CLAUDE_ENV, settingsFileSignature } from "../src/domain/native-claude-setting.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // The real statSync by default; one test hands the signature a fabricated stat (see the inode row).
 const fabricated = vi.hoisted(() => ({ stat: undefined as object | undefined }));
@@ -98,7 +99,7 @@ describe("the wired flag: a real SettingsStore, a real file", () => {
     let reads = 0;
     const real = store.resolveOne.bind(store);
     store.resolveOne = ((...a: Parameters<typeof real>) => { reads++; return real(...a); }) as typeof store.resolveOne;
-    const flag = nativeClaudeFlag(store);
+    const flag = nativeClaudeFlag(store, fixedHostEnvironment({ environment: process.env }));
     return { flag, reads: () => reads };
   }
   it("many sends read the settings once; a changed file reaches the very next send", () => {

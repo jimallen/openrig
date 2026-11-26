@@ -1,5 +1,6 @@
 import path from "node:path";
 import { getSeatCwdFault } from "./cwd-resolution.js";
+import type { HostEnvVars } from "./host-environment.js";
 
 /**
  * A seat's own Claude Code config home (spec `claude_config_dir`, `rig seat set-claude-home`).
@@ -57,7 +58,7 @@ export function normalizeClaudeConfigDir(raw: unknown, home: string | undefined)
 }
 
 /** The daemon's HOME, as the launch environment gives it to seats. */
-export function daemonHomeForClaudeConfigDir(env: Readonly<Record<string, string | undefined>> = process.env): string | undefined {
+export function daemonHomeForClaudeConfigDir(env: HostEnvVars): string | undefined {
   return env.HOME;
 }
 

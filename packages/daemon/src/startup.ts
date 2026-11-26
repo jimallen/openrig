@@ -852,7 +852,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Native comms step 3: `transport.native_claude`, read at every launch and every send decision (a changed setting
   // reaches the next launch and the next send; seats need a relaunch to carry the inbox setting).
   // OF-180 N4: the answer is kept until the settings file or the env override changes (one stat per decision, no parse).
-  const nativeClaudeEnabled = nativeClaudeFlag(openSettingsStore());
+  const nativeClaudeEnabled = nativeClaudeFlag(openSettingsStore(), hostEnvironment);
   // workspaces-o9o.123: the launch adapter (built below) records Code Mode's one-time answer for a code_mode seat's restore too; this
   // runs only at restore time, after it exists.
   const claudeResume = new ClaudeResumeAdapter(tmuxAdapter, { listProcesses: nativeListProcesses, claudeManagedLaunch, seatLaunchEnvironment, nativeInboxEnabled: nativeClaudeEnabled,
@@ -1856,12 +1856,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         enabled: () => openSettingsStore().resolveOne("provider.usage_windows").value === true,
         windows: new CodexUsageWindows({ read: codexUsageReader(codexAppServer, { launchPath: process.env.PATH, home: daemonHome, codexHome }) }),
         claude: new ClaudeUsageWindows({
-          readIdentity: claudeAuthStatusReader(nodeRunClaudeAuthStatus, { launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: process.env.CLAUDE_CONFIG_DIR }),
+          readIdentity: claudeAuthStatusReader(nodeRunClaudeAuthStatus, hostEnvironment, { launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: process.env.CLAUDE_CONFIG_DIR }),
           listSamples: () => usageSamples.latestWindowSamples(),
         }),
       },
       // A seat on its own Claude config home has its own login: the same bounded read, with that home selected.
-      readClaudeHomeIdentity: (home: string) => claudeAuthStatusReader(nodeRunClaudeAuthStatus, { launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: home })(),
+      readClaudeHomeIdentity: (home: string) => claudeAuthStatusReader(nodeRunClaudeAuthStatus, hostEnvironment, { launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: home })(),
     }),
     restoreOrchestrator,
     resumeMetadataRefresher, // OPR.0.4.3.20 FR-4 — manual snapshot refresh-before-serialize

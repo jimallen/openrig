@@ -20,7 +20,7 @@ import type { EventBus } from "./event-bus.js";
 import type { NodeLauncher } from "./node-launcher.js";
 import type { PreflightSpecContext, RigSpecPreflight } from "./rigspec-preflight.js";
 import { deriveCanonicalSessionName, validateSessionComponents, type SessionName } from "./session-name.js";
-import type { HostEnvironment } from "./host-environment.js";
+import type { HostEnvironment, HostEnvVars } from "./host-environment.js";
 import { LegacyRigSpecSchema as RigSpecSchema } from "./rigspec-schema.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { LegacyRigSpecCodec as RigSpecCodec } from "./rigspec-codec.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import type { LegacyRigSpec as RigSpec, LegacyRigSpecEdge as RigSpecEdge } from "./types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
@@ -1355,7 +1355,7 @@ export class PodRigInstantiator {
       // And for code_mode (workspaces-o9o.123): a retry must not silently start or stop the seat's Code Mode.
       || (member.codeMode === true) !== (node.codeMode === true)
       // The seat's Claude home must agree too: a retry that changed it would move the seat to another login.
-      || !retainedClaudeConfigDirAgrees(member.claudeConfigDir, node.claudeConfigDir)
+      || !retainedClaudeConfigDirAgrees(member.claudeConfigDir, node.claudeConfigDir, this.deps.host.environment())
       || !retainedPdaBindingAgrees(member.pda, node)
       || JSON.stringify(member.envPassthrough ?? []) !== JSON.stringify(this.deps.rigRepo.getNodeEnvPassthrough(node.id))
       || JSON.stringify(member.modelOverrides ?? null) !== JSON.stringify(this.deps.rigRepo.getNodeModelOverrides(node.id) ?? null)
@@ -1674,7 +1674,7 @@ export class PodRigInstantiator {
         }
 
         // The seat's own Claude config home, in its one canonical spelling (claude-config-dir.ts).
-        const claudeHome = memberClaudeConfigDir(member.claudeConfigDir);
+        const claudeHome = memberClaudeConfigDir(member.claudeConfigDir, this.deps.host.environment());
         if (!claudeHome.ok) {
           nodeResults.push({ logicalId: qualifiedId, status: "failed", error: `${qualifiedId}: claude_config_dir ${claudeHome.reason}` });
           continue;
@@ -2083,7 +2083,7 @@ export class PodRigInstantiator {
     // one door, and a seat created earlier in the same transaction is already visible to the next member's check.
     const pdaConflict = this.pdaBindingConflict(input.member.pda);
     if (pdaConflict) throw { code: "materialize_conflict", message: `${input.qualifiedId}: ${pdaConflict}` };
-    const claudeHome = memberClaudeConfigDir(input.member.claudeConfigDir);
+    const claudeHome = memberClaudeConfigDir(input.member.claudeConfigDir, this.deps.host.environment());
     if (!claudeHome.ok) throw { code: "materialize_conflict", message: `${input.qualifiedId}: claude_config_dir ${claudeHome.reason}` };
     const node = this.deps.rigRepo.addNode(input.rigId, input.qualifiedId, {
       role: input.member.role,
@@ -3272,15 +3272,15 @@ export class PodRigInstantiator {
 }
 
 /** A member's `claude_config_dir` in canonical form (value undefined when the member declares none). */
-function memberClaudeConfigDir(raw: string | undefined): { ok: true; value: string | undefined } | { ok: false; reason: string } {
+function memberClaudeConfigDir(raw: string | undefined, env: HostEnvVars): { ok: true; value: string | undefined } | { ok: false; reason: string } {
   if (raw === undefined) return { ok: true, value: undefined };
-  const result = normalizeClaudeConfigDir(raw, daemonHomeForClaudeConfigDir());
+  const result = normalizeClaudeConfigDir(raw, daemonHomeForClaudeConfigDir(env));
   return result.ok ? { ok: true, value: result.value } : result;
 }
 
 /** A retried member's `claude_config_dir` against the retained seat's, both canonical. */
-function retainedClaudeConfigDirAgrees(raw: string | undefined, retained: string | undefined): boolean {
-  const declared = memberClaudeConfigDir(raw);
+function retainedClaudeConfigDirAgrees(raw: string | undefined, retained: string | undefined, env: HostEnvVars): boolean {
+  const declared = memberClaudeConfigDir(raw, env);
   return declared.ok && (declared.value ?? null) === (retained ?? null);
 }
 

@@ -103,7 +103,7 @@ export interface SeatLifecycleDeps {
   /** Test seams for the in-place restart's OS reads and stop timing; production uses the defaults. */
   inPlaceRestartIo?: Partial<InPlaceRestartIo>;
   /** The host, for the home the in-place restart's default thread-id read falls back to. */
-  host: Pick<import("./host-environment.js").HostEnvironment, "homeDir" | "accountHomeDir">;
+  host: Pick<import("./host-environment.js").HostEnvironment, "homeDir" | "accountHomeDir" | "environment">;
   inPlaceRestartTiming?: Partial<PaneCutoverTiming>;
   inPlaceRestartDaemonStartedAt?: Date;
   /** OF-32: re-reads a fresh seat's startup policy from its rig's recorded spec source (PodRigInstantiator). */
@@ -419,7 +419,7 @@ export class SeatLifecycleService {
   private readonly occupantInvalidator: OccupantInvalidator | null;
   private readonly activityOracle: SeatLifecycleDeps["activityOracle"] | null;
   private readonly inPlaceRestartIo?: Partial<InPlaceRestartIo>;
-  private readonly host: Pick<import("./host-environment.js").HostEnvironment, "homeDir" | "accountHomeDir">;
+  private readonly host: Pick<import("./host-environment.js").HostEnvironment, "homeDir" | "accountHomeDir" | "environment">;
   private readonly inPlaceRestartTiming?: Partial<PaneCutoverTiming>;
   private readonly inPlaceRestartDaemonStartedAt?: Date;
   private readonly transcripts: SeatLifecycleDeps["transcripts"] | null;
@@ -508,7 +508,7 @@ export class SeatLifecycleService {
     if (required) return required;
     let to: string | null = null;
     if (input.dir !== null) {
-      const normalized = normalizeClaudeConfigDir(input.dir, daemonHomeForClaudeConfigDir());
+      const normalized = normalizeClaudeConfigDir(input.dir, daemonHomeForClaudeConfigDir(this.host.environment()));
       if (!normalized.ok) return { ok: false, code: "invalid_claude_config_dir", message: `--dir ${JSON.stringify(input.dir)} ${normalized.reason}.` };
       to = normalized.value;
     }
