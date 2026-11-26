@@ -1,0 +1,59 @@
+// workspaces-pocg.9.7.4 (U12c-2 O1): latest-session-name-match.ts picks a binding with `ORDER BY id DESC`, so every writer of a `bindings` row must mint its id
+// from the one monotonic factory (domain/session-row-id.ts): two ids minted in the same millisecond by DIFFERENT factories are not ordered by write.
+// The predicate is positional: every src file whose text holds an INSERT INTO bindings must take its ids from mintSessionRowId and name no factory of its own.
+// The population is printed and pinned, so a wrong directory or pattern cannot read as a clean zero.
+
+import { describe, expect, it } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+
+const SRC = join(import.meta.dirname, "..", "src");
+
+function tsFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...tsFiles(full));
+    else if (entry.isFile() && entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts")) out.push(full);
+  }
+  return out;
+}
+
+const INSERTS_BINDING = /INSERT\s+INTO\s+bindings\b/i;
+const SHARED = /import\s*\{[^}]*\bmintSessionRowId\b[^}]*\}\s*from\s*["'][^"']*session-row-id\.js["']/;
+/** A factory of the file's own: an import of the `ulid` package, or a call that builds one. */
+const OWN_FACTORY = /from\s*["']ulid["']|\bmonotonicFactory\s*\(/;
+
+/** The violations among files: each binding writer without the shared factory, or with one of its own. */
+export function bindingIdViolations(files: ReadonlyArray<{ rel: string; text: string }>): string[] {
+  const out: string[] = [];
+  for (const f of files) {
+    if (!INSERTS_BINDING.test(f.text)) continue;
+    if (!SHARED.test(f.text)) out.push(`${f.rel}: writes bindings without importing mintSessionRowId`);
+    if (OWN_FACTORY.test(f.text)) out.push(`${f.rel}: writes bindings and holds an id factory of its own`);
+  }
+  return out;
+}
+
+describe("every binding-id write mints from the one factory (workspaces-pocg.9.7.4, U12c-2 O1)", () => {
+  const all = tsFiles(SRC).map((f) => ({ rel: relative(SRC, f), text: readFileSync(f, "utf8") }));
+  const writers = all.filter((f) => INSERTS_BINDING.test(f.text)).map((f) => f.rel).sort();
+
+  it("population: the census read the source tree and found the three known binding writers", () => {
+    expect(all.length, `src files scanned: ${all.length}`).toBeGreaterThan(500);
+    expect(writers).toEqual(["adapters/sqlite-seat-writer.ts", "adapters/sqlite-session-records.ts", "domain/seat-handover-service.ts"]);
+  });
+
+  it("no binding writer takes an id from a factory of its own", () => {
+    expect(bindingIdViolations(all)).toEqual([]);
+  });
+
+  it("positive controls: the predicate fires on a writer with its own factory and on one without the shared import", () => {
+    const ownFactory = { rel: "x.ts", text: 'import { monotonicFactory } from "ulid";\nimport { mintSessionRowId } from "../domain/session-row-id.js";\nconst n = monotonicFactory();\ndb.prepare("INSERT INTO bindings (id) VALUES (?)");' };
+    const plainUlid = { rel: "y.ts", text: 'import { ulid } from "ulid";\ndb.prepare("INSERT INTO bindings (id) VALUES (?)").run(ulid());' };
+    const clean = { rel: "z.ts", text: 'import { mintSessionRowId } from "./session-row-id.js";\ndb.prepare("INSERT INTO bindings (id) VALUES (?)").run(mintSessionRowId());' };
+    expect(bindingIdViolations([ownFactory])).toHaveLength(1);
+    expect(bindingIdViolations([plainUlid])).toHaveLength(2);
+    expect(bindingIdViolations([clean])).toEqual([]);
+  });
+});
