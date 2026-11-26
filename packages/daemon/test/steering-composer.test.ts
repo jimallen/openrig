@@ -17,6 +17,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import {
   SteeringComposer,
   matchRailItemCode,
@@ -61,6 +62,7 @@ describe("Operator Surface Reconciliation v0 — steeringOptsFromEnv", () => {
         workspaceRoot: "/Users/me/.openrig/workspace",
         workspaceSteeringPath: "/Users/me/.openrig/workspace/steering/STEERING.md",
       },
+      createNodeFileIo().reader,
       {},
     );
     expect(opts).toMatchObject({
@@ -73,6 +75,7 @@ describe("Operator Surface Reconciliation v0 — steeringOptsFromEnv", () => {
         workspaceRoot: "/Users/me/.openrig/workspace",
         workspaceSteeringPath: "/Users/me/.openrig/workspace/steering/STEERING.md",
       },
+      createNodeFileIo().reader,
       {
         OPENRIG_STEERING_WORKSPACE: "/env/workspace",
         OPENRIG_STEERING_PATH: "/env/STEERING.md",
@@ -98,19 +101,19 @@ describe("Operator Surface Reconciliation v0 — SteeringComposer", () => {
   afterEach(() => rmSync(cleanup, { recursive: true, force: true }));
 
   it("isReady() = false when no sources resolvable (empty workspace + no overrides)", () => {
-    const composer = new SteeringComposer({ workspaceRoot: null });
+    const composer = new SteeringComposer({ reader: createNodeFileIo().reader, workspaceRoot: null });
     expect(composer.isReady()).toBe(false);
   });
 
   it("isReady() = true when at least one source resolves (priority stack only)", () => {
     writeFileSync(join(workspaceRoot, "STEERING.md"), "# steering");
-    const composer = new SteeringComposer({ workspaceRoot });
+    const composer = new SteeringComposer({ reader: createNodeFileIo().reader, workspaceRoot });
     expect(composer.isReady()).toBe(true);
   });
 
   it("priority stack returns verbatim STEERING.md content + mtime + byteCount", () => {
     writeFileSync(join(workspaceRoot, "STEERING.md"), "# Priority\n- Do X\n- Avoid Y\n");
-    const composer = new SteeringComposer({ workspaceRoot });
+    const composer = new SteeringComposer({ reader: createNodeFileIo().reader, workspaceRoot });
     const out = composer.compose();
     expect(out.priorityStack).not.toBeNull();
     expect(out.priorityStack!.content).toBe("# Priority\n- Do X\n- Avoid Y\n");
@@ -119,7 +122,7 @@ describe("Operator Surface Reconciliation v0 — SteeringComposer", () => {
   });
 
   it("priority stack null + unavailable diagnostic when STEERING.md absent", () => {
-    const composer = new SteeringComposer({ workspaceRoot });
+    const composer = new SteeringComposer({ reader: createNodeFileIo().reader, workspaceRoot });
     const out = composer.compose();
     expect(out.priorityStack).toBeNull();
     expect(out.unavailableSources.find((s) => s.section === "priorityStack")).toBeDefined();
@@ -129,7 +132,7 @@ describe("Operator Surface Reconciliation v0 — SteeringComposer", () => {
     mkdirSync(join(workspaceRoot, "roadmap"), { recursive: true });
     writeFileSync(join(workspaceRoot, "roadmap", "PROGRESS.md"),
       "# Roadmap\n- [x] PL-005 Phase A\n- [x] PL-019 done\n- [ ] PL-022 next\n- [ ] PL-030 later\n");
-    const composer = new SteeringComposer({ workspaceRoot });
+    const composer = new SteeringComposer({ reader: createNodeFileIo().reader, workspaceRoot });
     const out = composer.compose();
     expect(out.roadmapRail).not.toBeNull();
     const items = out.roadmapRail!.items;
@@ -151,7 +154,7 @@ describe("Operator Surface Reconciliation v0 — SteeringComposer", () => {
       "# Mode 2\n- [x] alpha done\n- [~] beta blocked\n- [ ] gamma next\n- [ ] delta later\n");
     writeFileSync(join(workspaceRoot, "delivery-ready", "mode-3", "PROGRESS.md"),
       "# Mode 3\n- [x] one done\n- [x] two done\n");
-    const composer = new SteeringComposer({ workspaceRoot, topNPerLane: 3 });
+    const composer = new SteeringComposer({ reader: createNodeFileIo().reader, workspaceRoot, topNPerLane: 3 });
     const out = composer.compose();
     expect(out.laneRails).toHaveLength(2);
     const mode2 = out.laneRails.find((l) => l.laneId === "mode-2")!;
@@ -170,7 +173,7 @@ describe("Operator Surface Reconciliation v0 — SteeringComposer", () => {
     mkdirSync(overrideRoot, { recursive: true });
     writeFileSync(join(overrideRoot, "STEERING-CUSTOM.md"), "# overridden steering");
     writeFileSync(join(workspaceRoot, "STEERING.md"), "# default steering");
-    const composer = new SteeringComposer({
+    const composer = new SteeringComposer({ reader: createNodeFileIo().reader,
       workspaceRoot,
       steeringPath: join(overrideRoot, "STEERING-CUSTOM.md"),
     });
@@ -179,7 +182,7 @@ describe("Operator Surface Reconciliation v0 — SteeringComposer", () => {
   });
 
   it("composer with no sources returns empty payload + 3 unavailable diagnostics", () => {
-    const composer = new SteeringComposer({ workspaceRoot });
+    const composer = new SteeringComposer({ reader: createNodeFileIo().reader, workspaceRoot });
     const out = composer.compose();
     expect(out.priorityStack).toBeNull();
     expect(out.roadmapRail).toBeNull();

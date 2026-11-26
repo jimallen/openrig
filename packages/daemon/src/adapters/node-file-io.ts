@@ -4,7 +4,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type {
-  AppendResult, CreateResult, FileIdentity, FileIo, FileKind, FileReader, FileSnapshot, FileSnapshotResult, FileWriter, PathFacts, ReadBytesResult, ReplaceResult,
+  AppendResult, CreateResult, FileIdentity, FileIo, FileKind, FileReader, FileSnapshot, FileSnapshotResult, FileWriter, PathFacts, ReadBytesResult, ReadDirectoryResult, ReplaceResult,
 } from "../domain/files/files-ports.js";
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -87,6 +87,18 @@ export class NodeFileReader implements FileReader {
       if (fd !== null) {
         try { fs.closeSync(fd); } catch { /* already closed */ }
       }
+    }
+  }
+
+  readDirectory(target: string): ReadDirectoryResult {
+    try {
+      const entries = fs.readdirSync(target, { withFileTypes: true }).map((entry) => ({
+        name: entry.name,
+        kind: entry.isFile() ? ("file" as const) : entry.isDirectory() ? ("directory" as const) : ("other" as const),
+      }));
+      return { kind: "listed", entries };
+    } catch (err) {
+      return { kind: "unreadable", message: messageOf(err) };
     }
   }
 

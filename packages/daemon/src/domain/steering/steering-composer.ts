@@ -24,11 +24,13 @@
 // layouts. Empty/unset → composer.isReady() = false → route returns
 // 503 with structured setup hint.
 
-import * as fs from "node:fs";
+import { decodeUtf8, type FileReader } from "../files/files-ports.js";
 import * as path from "node:path";
 import { ProgressIndexer, type ProgressFileNode, type ProgressRow } from "../progress/progress-indexer.js";
 
 export interface SteeringComposerOpts {
+  /** What the composer reads the disk through (files-ports.ts). */
+  reader: FileReader;
   /** Workspace root (e.g., the openrig-work substrate dir). Optional
    *  per-piece overrides (steeringPath / roadmapPath / deliveryReadyDir)
    *  trump the workspace-root-derived defaults. */
@@ -106,7 +108,7 @@ const ENV_STEERING_PATH = "OPENRIG_STEERING_PATH";
 const ENV_ROADMAP_PATH = "OPENRIG_ROADMAP_PATH";
 const ENV_DELIVERY_READY_DIR = "OPENRIG_DELIVERY_READY_DIR";
 
-export function steeringOptsFromEnv(env: NodeJS.ProcessEnv): SteeringComposerOpts {
+export function steeringOptsFromEnv(env: NodeJS.ProcessEnv): Omit<SteeringComposerOpts, "reader"> {
   // Use || (not ??) so an empty-string env var falls through to the next
   // candidate. Same precedent as the UI Enhancement Pack v0 env helpers.
   const workspaceRoot = (env[ENV_WORKSPACE] || env[ENV_LEGACY_WORKSPACE] || "").trim() || null;
@@ -125,10 +127,12 @@ export interface SteeringSettingsDefaults {
 
 export function steeringOptsFromSettings(
   settings: SteeringSettingsDefaults,
+  reader: FileReader,
   env: NodeJS.ProcessEnv,
 ): SteeringComposerOpts {
   const envOpts = steeringOptsFromEnv(env);
   return {
+    reader,
     workspaceRoot: envOpts.workspaceRoot ?? settings.workspaceRoot,
     steeringPath: envOpts.steeringPath ?? settings.workspaceSteeringPath,
     roadmapPath: envOpts.roadmapPath ?? null,
@@ -137,9 +141,11 @@ export function steeringOptsFromSettings(
 }
 
 export class SteeringComposer {
-  private readonly opts: Required<Omit<SteeringComposerOpts, "workspaceRoot">> & { workspaceRoot: string | null };
+  private readonly reader: FileReader;
+  private readonly opts: Required<Omit<SteeringComposerOpts, "workspaceRoot" | "reader">> & { workspaceRoot: string | null };
 
   constructor(opts: SteeringComposerOpts) {
+    this.reader = opts.reader;
     this.opts = {
       workspaceRoot: opts.workspaceRoot,
       steeringPath: opts.steeringPath ?? null,
@@ -176,23 +182,23 @@ export class SteeringComposer {
       unavailableSources.push({ section: "priorityStack", reason: "STEERING.md path not configured", envVar: ENV_STEERING_PATH });
       return null;
     }
-    try {
-      const content = fs.readFileSync(p, "utf-8");
-      const stat = fs.statSync(p);
-      return {
-        content,
-        absolutePath: p,
-        mtime: stat.mtime.toISOString(),
-        byteCount: stat.size,
-      };
-    } catch (err) {
+    const read = this.reader.readBytes(p);
+    const facts = read.kind === "read" ? this.reader.facts(p) : undefined;
+    if (read.kind !== "read" || facts === undefined || facts.kind === "unreadable") {
+      const message = read.kind !== "read" ? read.message : facts?.kind === "unreadable" ? facts.message : "unknown";
       unavailableSources.push({
         section: "priorityStack",
-        reason: `failed to read STEERING.md: ${err instanceof Error ? err.message : String(err)}`,
+        reason: `failed to read STEERING.md: ${message}`,
         envVar: ENV_STEERING_PATH,
       });
       return null;
     }
+    return {
+      content: decodeUtf8(read.bytes),
+      absolutePath: p,
+      mtime: facts.mtime,
+      byteCount: facts.size,
+    };
   }
 
   private composeRoadmapRail(unavailableSources: SteeringPayload["unavailableSources"]): RoadmapRailPayload | null {
@@ -201,19 +207,19 @@ export class SteeringComposer {
       unavailableSources.push({ section: "roadmapRail", reason: "roadmap PROGRESS.md path not configured", envVar: ENV_ROADMAP_PATH });
       return null;
     }
-    let content: string;
-    let mtime: Date;
-    try {
-      content = fs.readFileSync(p, "utf-8");
-      mtime = fs.statSync(p).mtime;
-    } catch (err) {
+    const read = this.reader.readBytes(p);
+    const facts = read.kind === "read" ? this.reader.facts(p) : undefined;
+    if (read.kind !== "read" || facts === undefined || facts.kind === "unreadable") {
+      const message = read.kind !== "read" ? read.message : facts?.kind === "unreadable" ? facts.message : "unknown";
       unavailableSources.push({
         section: "roadmapRail",
-        reason: `failed to read roadmap PROGRESS.md: ${err instanceof Error ? err.message : String(err)}`,
+        reason: `failed to read roadmap PROGRESS.md: ${message}`,
         envVar: ENV_ROADMAP_PATH,
       });
       return null;
     }
+    const content = decodeUtf8(read.bytes);
+    const mtime = new Date(facts.mtime);
     const items: RoadmapRailItem[] = [];
     let nextUncheckedSet = false;
     let nextUncheckedLine: number | null = null;
@@ -264,6 +270,7 @@ export class SteeringComposer {
     // /progress view, so the steering view stays consistent with what
     // the operator sees in the Progress workspace.
     const indexer = new ProgressIndexer({
+      reader: this.reader,
       roots: [{ name: "delivery-ready", canonicalPath: dir }],
       maxDepth: 3,
     });
@@ -321,25 +328,21 @@ export class SteeringComposer {
     if (this.opts.steeringPath) return this.opts.steeringPath;
     if (!this.opts.workspaceRoot) return null;
     const candidate = path.join(this.opts.workspaceRoot, "STEERING.md");
-    return fs.existsSync(candidate) ? candidate : null;
+    return this.reader.exists(candidate) ? candidate : null;
   }
 
   private resolveRoadmapPath(): string | null {
     if (this.opts.roadmapPath) return this.opts.roadmapPath;
     if (!this.opts.workspaceRoot) return null;
     const candidate = path.join(this.opts.workspaceRoot, "roadmap", "PROGRESS.md");
-    return fs.existsSync(candidate) ? candidate : null;
+    return this.reader.exists(candidate) ? candidate : null;
   }
 
   private resolveDeliveryReadyDir(): string | null {
     if (this.opts.deliveryReadyDir) return this.opts.deliveryReadyDir;
     if (!this.opts.workspaceRoot) return null;
     const candidate = path.join(this.opts.workspaceRoot, "delivery-ready");
-    try {
-      const st = fs.statSync(candidate);
-      if (st.isDirectory()) return candidate;
-    } catch { /* fall through */ }
-    return null;
+    return this.reader.facts(candidate).kind === "directory" ? candidate : null;
   }
 }
 

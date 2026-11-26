@@ -1,7 +1,7 @@
 // workspaces-egy6.1 S2a: a strict in-memory FileIo for the files context's domain tests. It answers only what the ports promise
 // (files-ports.ts) and records every temp file it ever created, so a test can prove none survives a failure.
 import type {
-  AppendResult, CreateResult, FileIdentity, FileIo, FileKind, FileReader, FileSnapshot, FileWriter, PathFacts, ReadBytesResult, ReplaceResult,
+  AppendResult, CreateResult, FileIdentity, FileIo, FileKind, FileReader, FileSnapshot, FileWriter, PathFacts, ReadBytesResult, ReadDirectoryResult, ReplaceResult,
 } from "../../src/domain/files/files-ports.js";
 
 interface Entry { kind: FileKind; identity: FileIdentity; bytes: Uint8Array; mtime: string; mode: number }
@@ -18,6 +18,7 @@ export interface FailureScript {
 export class FakeFileIo implements FileIo {
   readonly entries = new Map<string, Entry>();
   readonly links = new Map<string, string>();
+  readonly directories = new Set<string>();
   readonly everCreatedTemps: string[] = [];
   fail: FailureScript = {};
   private clock = Date.UTC(2026, 10, 26, 0, 0, 0);
@@ -32,6 +33,24 @@ export class FakeFileIo implements FileIo {
       return { kind: entry.kind, mtime: entry.mtime, size: entry.bytes.byteLength, mode: entry.mode };
     },
     exists: (p) => this.entries.has(this.links.get(p) ?? p),
+    readDirectory: (p): ReadDirectoryResult => {
+      if (!this.directories.has(p)) return { kind: "unreadable", message: `ENOENT: no such file or directory, scandir '${p}'` };
+      const prefix = p.endsWith("/") ? p : `${p}/`;
+      const seen = new Map<string, "file" | "directory">();
+      for (const [path, entry] of this.entries) {
+        if (!path.startsWith(prefix)) continue;
+        const rest = path.slice(prefix.length);
+        if (rest === "") continue;
+        const slash = rest.indexOf("/");
+        if (slash === -1) seen.set(rest, entry.kind === "directory" ? "directory" : "file");
+        else seen.set(rest.slice(0, slash), "directory");
+      }
+      for (const dir of this.directories) {
+        if (!dir.startsWith(prefix) || dir === p) continue;
+        seen.set(dir.slice(prefix.length).split("/")[0]!, "directory");
+      }
+      return { kind: "listed", entries: [...seen].map(([name, kind]) => ({ name, kind })) };
+    },
     readBytes: (p): ReadBytesResult => {
       const entry = this.entries.get(this.links.get(p) ?? p);
       return entry ? { kind: "read", bytes: entry.bytes } : { kind: "unreadable", message: `ENOENT: no such file or directory, open '${p}'` };
@@ -94,6 +113,15 @@ export class FakeFileIo implements FileIo {
 
   seed(target: string, content: string, mode = 0o644): void {
     this.put(target, content, mode);
+    this.seedDirectory(target.slice(0, target.lastIndexOf("/")) || "/");
+  }
+
+  /** Make a directory (and its parents) exist, so it lists and reports `directory`. */
+  seedDirectory(path: string): void {
+    for (let dir = path; dir !== "" && !this.directories.has(dir); dir = dir.slice(0, dir.lastIndexOf("/"))) {
+      this.directories.add(dir);
+      this.entries.set(dir, { kind: "directory", bytes: new Uint8Array(), mtime: new Date(this.clock).toISOString(), mode: 0o755 });
+    }
   }
 
   /** The temp files still present: none may survive any write. */

@@ -18,15 +18,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
 import { progressRoutes } from "../src/routes/progress.js";
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { ProgressIndexer, decodeProgressScanRoots } from "../src/domain/progress/progress-indexer.js";
 
 describe("UI Enhancement Pack v0 — decodeProgressScanRoots", () => {
   it("returns empty for an empty string", () => {
-    expect(decodeProgressScanRoots("")).toEqual([]);
+    expect(decodeProgressScanRoots("", createNodeFileIo().reader)).toEqual([]);
   });
 
   it("parses comma-separated name:path pairs", () => {
-    const roots = decodeProgressScanRoots("shared:/abs/shared, hub:/abs/hub");
+    const roots = decodeProgressScanRoots("shared:/abs/shared, hub:/abs/hub", createNodeFileIo().reader);
     expect(roots.map((r) => r.name)).toEqual(["shared", "hub"]);
   });
 });
@@ -41,14 +42,14 @@ describe("UI Enhancement Pack v0 — ProgressIndexer", () => {
   afterEach(() => rmSync(tempDir, { recursive: true, force: true }));
 
   it("isReady() = false when no roots configured", () => {
-    const indexer = new ProgressIndexer({ roots: [] });
+    const indexer = new ProgressIndexer({ reader: createNodeFileIo().reader, roots: [] });
     expect(indexer.isReady()).toBe(false);
     expect(indexer.scan().files).toEqual([]);
   });
 
   it("isReady() = true when at least one root configured", () => {
     mkdirSync(join(tempDir, "ws"), { recursive: true });
-    const indexer = new ProgressIndexer({ roots: [{ name: "ws", canonicalPath: join(tempDir, "ws") }] });
+    const indexer = new ProgressIndexer({ reader: createNodeFileIo().reader, roots: [{ name: "ws", canonicalPath: join(tempDir, "ws") }] });
     expect(indexer.isReady()).toBe(true);
   });
 
@@ -56,7 +57,7 @@ describe("UI Enhancement Pack v0 — ProgressIndexer", () => {
     mkdirSync(join(tempDir, "ws", "missions", "alpha"), { recursive: true });
     writeFileSync(join(tempDir, "ws", "PROGRESS.md"), "# Top\n- [x] root-done\n- [ ] root-active\n");
     writeFileSync(join(tempDir, "ws", "missions", "alpha", "PROGRESS.md"), "# Alpha\n- [ ] mission-active\n");
-    const indexer = new ProgressIndexer({ roots: [{ name: "ws", canonicalPath: join(tempDir, "ws") }] });
+    const indexer = new ProgressIndexer({ reader: createNodeFileIo().reader, roots: [{ name: "ws", canonicalPath: join(tempDir, "ws") }] });
     const result = indexer.scan();
     expect(result.files).toHaveLength(2);
     expect(result.files.map((f) => f.relPath).sort()).toEqual(["PROGRESS.md", "missions/alpha/PROGRESS.md"]);
@@ -66,7 +67,7 @@ describe("UI Enhancement Pack v0 — ProgressIndexer", () => {
     mkdirSync(join(tempDir, "ws"), { recursive: true });
     writeFileSync(join(tempDir, "ws", "PROGRESS.md"),
       "# Test\n- [ ] active item\n- [x] done item\n- [~] blocked item\n");
-    const indexer = new ProgressIndexer({ roots: [{ name: "ws", canonicalPath: join(tempDir, "ws") }] });
+    const indexer = new ProgressIndexer({ reader: createNodeFileIo().reader, roots: [{ name: "ws", canonicalPath: join(tempDir, "ws") }] });
     const result = indexer.scan();
     const file = result.files[0]!;
     const checkboxes = file.rows.filter((r) => r.kind === "checkbox");
@@ -81,7 +82,7 @@ describe("UI Enhancement Pack v0 — ProgressIndexer", () => {
     mkdirSync(join(tempDir, "ws"), { recursive: true });
     writeFileSync(join(tempDir, "ws", "PROGRESS.md"),
       "# Title\n## Section A\n- [ ] item-a\n### Subsection\n- [ ] item-b\n");
-    const indexer = new ProgressIndexer({ roots: [{ name: "ws", canonicalPath: join(tempDir, "ws") }] });
+    const indexer = new ProgressIndexer({ reader: createNodeFileIo().reader, roots: [{ name: "ws", canonicalPath: join(tempDir, "ws") }] });
     const result = indexer.scan();
     const headings = result.files[0]!.rows.filter((r) => r.kind === "heading");
     expect(headings).toHaveLength(2);
@@ -95,7 +96,7 @@ describe("UI Enhancement Pack v0 — ProgressIndexer", () => {
     mkdirSync(join(tempDir, "ws"), { recursive: true });
     writeFileSync(join(tempDir, "ws", "PROGRESS.md"),
       "- [ ] level0\n  - [ ] level1\n    - [ ] level2\n");
-    const indexer = new ProgressIndexer({ roots: [{ name: "ws", canonicalPath: join(tempDir, "ws") }] });
+    const indexer = new ProgressIndexer({ reader: createNodeFileIo().reader, roots: [{ name: "ws", canonicalPath: join(tempDir, "ws") }] });
     const checkboxes = indexer.scan().files[0]!.rows.filter((r) => r.kind === "checkbox");
     expect(checkboxes.map((r) => r.depth)).toEqual([0, 1, 2]);
   });
@@ -104,7 +105,7 @@ describe("UI Enhancement Pack v0 — ProgressIndexer", () => {
     mkdirSync(join(tempDir, "ws"), { recursive: true });
     writeFileSync(join(tempDir, "ws", "PROGRESS.md"),
       "---\nslice: foo\nstatus: active\n---\n# Title\n- [x] real-row\n");
-    const indexer = new ProgressIndexer({ roots: [{ name: "ws", canonicalPath: join(tempDir, "ws") }] });
+    const indexer = new ProgressIndexer({ reader: createNodeFileIo().reader, roots: [{ name: "ws", canonicalPath: join(tempDir, "ws") }] });
     const file = indexer.scan().files[0]!;
     expect(file.title).toBe("Title");
     expect(file.counts.total).toBe(1);
@@ -120,7 +121,7 @@ describe("UI Enhancement Pack v0 — ProgressIndexer", () => {
     writeFileSync(join(tempDir, "ws", ".worktrees", "branch", "PROGRESS.md"), "- [ ] nope\n");
     writeFileSync(join(tempDir, "ws", "dist", "PROGRESS.md"), "- [ ] nope\n");
     writeFileSync(join(tempDir, "ws", "PROGRESS.md"), "- [ ] real\n");
-    const indexer = new ProgressIndexer({ roots: [{ name: "ws", canonicalPath: join(tempDir, "ws") }] });
+    const indexer = new ProgressIndexer({ reader: createNodeFileIo().reader, roots: [{ name: "ws", canonicalPath: join(tempDir, "ws") }] });
     const result = indexer.scan();
     expect(result.files).toHaveLength(1);
     expect(result.files[0]?.relPath).toBe("PROGRESS.md");
@@ -129,7 +130,7 @@ describe("UI Enhancement Pack v0 — ProgressIndexer", () => {
   it("respects maxDepth", () => {
     mkdirSync(join(tempDir, "ws", "a", "b", "c", "d"), { recursive: true });
     writeFileSync(join(tempDir, "ws", "a", "b", "c", "d", "PROGRESS.md"), "- [ ] deep\n");
-    const indexer = new ProgressIndexer({
+    const indexer = new ProgressIndexer({ reader: createNodeFileIo().reader,
       roots: [{ name: "ws", canonicalPath: join(tempDir, "ws") }],
       maxDepth: 2,
     });
@@ -140,7 +141,7 @@ describe("UI Enhancement Pack v0 — ProgressIndexer", () => {
     const closed = !fence.includes("unterminated");
     const content = `# Actual progress\n- [x] shipped\n${fence.split("\n")[0]}\n## Example heading\n- [x] example\n${fence.split("\n").slice(1).join("\n")}\n${closed ? "- [ ] actual remaining\n" : ""}`;
     writeFileSync(join(tempDir, "PROGRESS.md"), content);
-    const indexer = new ProgressIndexer({ roots: [{ name: "fixture", canonicalPath: tempDir }] });
+    const indexer = new ProgressIndexer({ reader: createNodeFileIo().reader, roots: [{ name: "fixture", canonicalPath: tempDir }] });
     const app = new Hono();
     app.use("*", async (c, next) => { c.set("progressIndexer" as never, indexer as never); await next(); });
     app.route("/api/progress", progressRoutes());
@@ -158,7 +159,7 @@ describe("UI Enhancement Pack v0 — ProgressIndexer", () => {
     mkdirSync(join(tempDir, "ws", "x"), { recursive: true });
     writeFileSync(join(tempDir, "ws", "PROGRESS.md"), "- [x] a\n- [ ] b\n");
     writeFileSync(join(tempDir, "ws", "x", "PROGRESS.md"), "- [~] c\n- [x] d\n");
-    const result = new ProgressIndexer({ roots: [{ name: "ws", canonicalPath: join(tempDir, "ws") }] }).scan();
+    const result = new ProgressIndexer({ reader: createNodeFileIo().reader, roots: [{ name: "ws", canonicalPath: join(tempDir, "ws") }] }).scan();
     expect(result.aggregate.totalFiles).toBe(2);
     expect(result.aggregate.totalRows).toBe(4);
     expect(result.aggregate.totalDone).toBe(2);

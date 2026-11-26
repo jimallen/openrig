@@ -2642,7 +2642,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       ),
       filesAllowlist,
     });
-    deps.progressIndexer = new ProgressIndexer({ roots: decodeProgressScanRoots(cfg.progressScanRootsRaw) });
+    deps.progressIndexer = new ProgressIndexer({ reader: fileIo.reader, roots: decodeProgressScanRoots(cfg.progressScanRootsRaw, fileIo.reader) });
 
     // Operator Surface Reconciliation v0 — steering composer (item 1).
     // Reads typed workspace settings by default while preserving the
@@ -2651,7 +2651,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     deps.steeringComposer = new SteeringComposer(steeringOptsFromSettings({
       workspaceRoot: cfg.workspaceRoot,
       workspaceSteeringPath: cfg.workspaceSteeringPath,
-    }, process.env));
+    }, fileIo.reader, process.env));
 
     // Workflows in Spec Library + Activation Lens v0 — active lens
     // persistence under OPENRIG_HOME/active-workflow-lens.json. Same

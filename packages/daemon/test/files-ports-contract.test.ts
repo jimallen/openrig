@@ -15,6 +15,7 @@ interface Harness {
   io: FileIo;
   dir: string;
   seed(name: string, content: string, mode?: number): string;
+  seedDir(name: string): string;
   read(path: string): string;
   survivingTemps(): string[];
   failNextTempWrite(): void;
@@ -30,6 +31,7 @@ function realHarness(): Harness {
     dispose: () => { try { chmodSync(root, 0o700); } catch { /* gone */ } rmSync(root, { recursive: true, force: true }); },
     name: "node adapter", io, dir,
     seed: (name, content, mode = 0o644) => { const p = join(dir, name); writeFileSync(p, content); chmodSync(p, mode); return p; },
+    seedDir: (name) => { const p = join(dir, name); mkdirSync(p); return p; },
     read: (p) => readFileSync(p, "utf8"),
     survivingTemps: () => readdirSync(dir).filter((n) => n.startsWith(".openrig-write-")),
     failNextTempWrite: () => { chmodSync(dir, 0o500); },
@@ -50,6 +52,7 @@ function fakeHarness(): Harness {
     dispose: () => undefined,
     name: "in-memory fake", io: fake, dir,
     seed: (name, content, mode = 0o644) => { fake.seed(`${dir}/${name}`, content, mode); return `${dir}/${name}`; },
+    seedDir: (name) => { fake.seedDirectory(`${dir}/${name}`); return `${dir}/${name}`; },
     read: (p) => new TextDecoder().decode((fake.reader.readBytes(p) as { bytes: Uint8Array }).bytes),
     survivingTemps: () => fake.survivingTemps(),
     failNextTempWrite: () => { fake.fail = { tempWrite: "EACCES: permission denied, open" }; },
@@ -68,6 +71,21 @@ describe.each([["node adapter", realHarness], ["in-memory fake", fakeHarness]] a
     expect(f).toMatchObject({ kind: "file", size: 5 });
     expect(f.kind !== "unreadable" && new Date(f.mtime).toISOString()).toBe(f.kind !== "unreadable" ? f.mtime : "");
     const gone = h.io.reader.facts(`${h.dir}/missing.md`);
+    expect(gone.kind).toBe("unreadable");
+    expect(gone.kind === "unreadable" && gone.message.length > 0).toBe(true);
+  });
+
+  it("readDirectory lists one level with each name's kind, and `unreadable` with a message for a missing directory", () => {
+    h.seed("a.md", "x");
+    const sub = h.seedDir("sub");
+    h.seed("sub/deep.md", "y");
+    const listing = h.io.reader.readDirectory(h.dir);
+    expect(listing.kind).toBe("listed");
+    const entries = listing.kind === "listed" ? listing.entries.filter((e) => !e.name.startsWith(".")).sort((a, b) => a.name.localeCompare(b.name)) : [];
+    expect(entries).toEqual([{ name: "a.md", kind: "file" }, { name: "sub", kind: "directory" }]);
+    const inner = h.io.reader.readDirectory(sub);
+    expect(inner.kind === "listed" && inner.entries).toEqual([{ name: "deep.md", kind: "file" }]);
+    const gone = h.io.reader.readDirectory(`${h.dir}/missing`);
     expect(gone.kind).toBe("unreadable");
     expect(gone.kind === "unreadable" && gone.message.length > 0).toBe(true);
   });
@@ -215,6 +233,15 @@ describe("node adapter specifics", () => {
   let tmp: string | undefined;
   beforeEach(() => { tmp = mkdtempSync(join(tmpdir(), "files-contract-sym-")); dir = realpathSync(tmp); });
   afterEach(() => { if (tmp) rmSync(tmp, { recursive: true, force: true }); tmp = undefined; });
+
+  it("readDirectory reports a symlink as `other`, whatever it points at", () => {
+    const target = join(dir, "real.md");
+    writeFileSync(target, "x");
+    symlinkSync(target, join(dir, "link.md"));
+    const listing = createNodeFileIo().reader.readDirectory(dir);
+    expect(listing.kind === "listed" && listing.entries.find((e) => e.name === "link.md")?.kind).toBe("other");
+    expect(listing.kind === "listed" && listing.entries.find((e) => e.name === "real.md")?.kind).toBe("file");
+  });
 
   it("facts follows a symlink (stat, not lstat) and realPath resolves it", () => {
     mkdirSync(join(dir, "real"));

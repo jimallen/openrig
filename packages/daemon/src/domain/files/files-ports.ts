@@ -5,6 +5,7 @@
 // Invariants a port promises, proven by one contract suite over the fake and the real adapter (files-ports-contract.test.ts):
 //   - facts() follows links (it is a stat, not an lstat), and answers `unreadable` with the platform's message for any failure.
 //   - snapshot() captures a regular file's bytes and identity from one opened file descriptor.
+//   - readDirectory() lists one level, reports a link as `other`, and answers `unreadable` with the platform's message.
 //   - realPath() answers undefined when the path cannot be resolved (missing, a loop, no permission).
 //   - replaceAtomically(): a reader sees the whole old content or the whole new, never part; the mode given is the mode written;
 //     it rechecks the supplied file snapshot immediately before rename, but this is not an atomic compare-and-swap against a later writer;
@@ -41,11 +42,22 @@ export type FileSnapshotResult = { kind: "read"; snapshot: FileSnapshot } | { ki
 
 export type ReadBytesResult = { kind: "read"; bytes: Uint8Array } | { kind: "unreadable"; message: string };
 
+/** One name in a directory and what it is. Like a directory listing with file types, it does not follow links: a link is `other`. */
+export interface DirectoryEntry { name: string; kind: FileKind }
+export type ReadDirectoryResult = { kind: "listed"; entries: DirectoryEntry[] } | { kind: "unreadable"; message: string };
+
 export interface FileReader extends PathResolution {
   exists(path: string): boolean;
   readBytes(path: string): ReadBytesResult;
   /** Read content and identity from one opened file, for conflict-checked replacement. */
   snapshot(path: string): FileSnapshotResult;
+  /** The names in a directory, in the platform's order, each with its kind (links not followed). */
+  readDirectory(path: string): ReadDirectoryResult;
+}
+
+/** Bytes to text, UTF-8, keeping a leading byte-order mark (a file read as text keeps it; TextDecoder's default drops it). */
+export function decodeUtf8(bytes: Uint8Array): string {
+  return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
 }
 
 /** A write that could not complete: which step failed, the platform's message, and the temp file the adapter used (named by the adapter). */

@@ -22,7 +22,7 @@
 // (file count is bounded by operator's allowlist scope; sub-second
 // for the typical workspace).
 
-import * as fs from "node:fs";
+import { decodeUtf8, type FileReader, type PathResolution } from "../files/files-ports.js";
 import * as path from "node:path";
 
 export type CheckboxStatus = "active" | "done" | "blocked" | "unknown";
@@ -86,7 +86,7 @@ const SKIP_DIRS = new Set(["node_modules", ".git", ".worktrees", "dist", "build"
  * keep them parallel. Used by both the env-only legacy path and the
  * settings-resolved (env > file > empty) path.
  */
-export function decodeProgressScanRoots(raw: string): ProgressScanRoot[] {
+export function decodeProgressScanRoots(raw: string, resolution: Pick<PathResolution, "realPath">): ProgressScanRoot[] {
   if (!raw.trim()) return [];
   const out = new Map<string, string>();
   for (const pair of raw.split(",")) {
@@ -97,8 +97,7 @@ export function decodeProgressScanRoots(raw: string): ProgressScanRoot[] {
     const name = trimmed.slice(0, colon).trim();
     const rawPath = trimmed.slice(colon + 1).trim();
     if (!name || !rawPath || !path.isAbsolute(rawPath)) continue;
-    let canonical: string;
-    try { canonical = fs.realpathSync(rawPath); } catch { canonical = path.resolve(rawPath); }
+    const canonical = resolution.realPath(rawPath) ?? path.resolve(rawPath);
     out.set(name, canonical);
   }
   return Array.from(out.entries()).map(([name, canonicalPath]) => ({ name, canonicalPath }));
@@ -106,16 +105,20 @@ export function decodeProgressScanRoots(raw: string): ProgressScanRoot[] {
 
 export interface ProgressIndexerOpts {
   roots: ProgressScanRoot[];
+  /** What the scan reads the disk through (files-ports.ts). */
+  reader: FileReader;
   /** Override max recursion depth for tests. */
   maxDepth?: number;
 }
 
 export class ProgressIndexer {
   private readonly roots: ProgressScanRoot[];
+  private readonly reader: FileReader;
   private readonly maxDepth: number;
 
   constructor(opts: ProgressIndexerOpts) {
     this.roots = opts.roots;
+    this.reader = opts.reader;
     this.maxDepth = opts.maxDepth ?? DEFAULT_MAX_DEPTH;
   }
 
@@ -148,15 +151,15 @@ export class ProgressIndexer {
 
   private walkDir(root: ProgressScanRoot, abs: string, rel: string, depth: number, out: ProgressFileNode[]): void {
     if (depth > this.maxDepth) return;
-    let entries: fs.Dirent[];
-    try { entries = fs.readdirSync(abs, { withFileTypes: true }); } catch { return; }
-    for (const entry of entries) {
+    const listing = this.reader.readDirectory(abs);
+    if (listing.kind !== "listed") return;
+    for (const entry of listing.entries) {
       if (entry.name.startsWith(".") || SKIP_DIRS.has(entry.name)) continue;
       const childAbs = path.join(abs, entry.name);
       const childRel = rel ? `${rel}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) {
+      if (entry.kind === "directory") {
         this.walkDir(root, childAbs, childRel, depth + 1, out);
-      } else if (entry.isFile() && TREE_FILENAMES.has(entry.name)) {
+      } else if (entry.kind === "file" && TREE_FILENAMES.has(entry.name)) {
         const node = this.parseProgressFile(root, childAbs, childRel);
         if (node) out.push(node);
       }
@@ -164,12 +167,12 @@ export class ProgressIndexer {
   }
 
   private parseProgressFile(root: ProgressScanRoot, absolutePath: string, relPath: string): ProgressFileNode | null {
-    let content: string;
-    let mtime: Date;
-    try {
-      content = fs.readFileSync(absolutePath, "utf-8");
-      mtime = fs.statSync(absolutePath).mtime;
-    } catch { return null; }
+    const read = this.reader.readBytes(absolutePath);
+    if (read.kind !== "read") return null;
+    const content = decodeUtf8(read.bytes);
+    const facts = this.reader.facts(absolutePath);
+    if (facts.kind === "unreadable") return null;
+    const mtime = new Date(facts.mtime);
 
     const rows: ProgressRow[] = [];
     const lines = content.split("\n");
