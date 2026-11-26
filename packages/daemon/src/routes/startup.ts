@@ -9,7 +9,6 @@ import { fileURLToPath } from "node:url";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "../domain/rig-repository.js";
 import type { SessionRecords } from "../domain/session-records.js";
-import type { SessionRegistry } from "../domain/session-registry.js";
 import type { SnapshotRepository } from "../domain/snapshot-repository.js";
 import type { SnapshotCapture } from "../domain/snapshot-capture.js";
 import type { RestoreOrchestrator } from "../domain/restore-orchestrator.js";
@@ -51,7 +50,6 @@ startupRoutes.use("*", async (c, next) => {
 const active = new WeakMap<Database.Database, Set<string>>();
 function dep<T>(c: Context, key: string): T { return c.get(key as never) as T; }
 function repo(c: Context) { return dep<RigRepository>(c, "rigRepo"); }
-function sessions(c: Context) { return dep<SessionRegistry>(c, "sessionRegistry"); }
 function records(c: Context) { return dep<SessionRecords>(c, "sessionRecords"); }
 function tmux(c: Context) { return dep<TmuxAdapter>(c, "tmuxAdapter"); }
 
@@ -177,7 +175,7 @@ function resumeOf(c: Context, rig: RigWithRelations, node: SeatNode): ResumePrep
   const selectedRig = { ...rig, nodes: [node] };
   let snapshot = currentSnapshot(c, selectedRig);
   if (!snapshot) {
-    const captured = captureCurrentStateForSeat(repo(c).db, dep<EventBus>(c, "eventBus").eventLog, sessions(c), dep<SnapshotCapture>(c, "snapshotCapture"), rig, node);
+    const captured = captureCurrentStateForSeat(repo(c).db, dep<EventBus>(c, "eventBus").eventLog, records(c), dep<SnapshotCapture>(c, "snapshotCapture"), rig, node);
     if (!captured.ok) return { ok: false, code: captured.code, message: captured.message };
     for (const warning of captured.warnings) console.warn(`[startup] ${warning}`);
     snapshot = captured.snapshot;

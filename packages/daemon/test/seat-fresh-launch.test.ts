@@ -147,7 +147,6 @@ describe("SeatLifecycleService.launchFresh", () => {
     service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(),
       db, inventory: inventoryOver(db),
       rigRepo,
-      sessionRegistry,
       eventBus,
       tmuxAdapter: tmux,
       listProcesses: () => listProcesses(),

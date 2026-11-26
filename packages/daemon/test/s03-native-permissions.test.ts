@@ -59,7 +59,7 @@ function fixture(runtime = "codex", file = ":memory:") {
   registry.updateResumeToken(session.id, "native-id", "retained-history", "hook");
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const tmux = new Proxy({}, { get: (_, key) => key === "deliveryGuard" ? undefined : () => { throw new Error("No lifecycle effect permitted"); } }) as TmuxAdapter;
-  const service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, registry), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(db, registry), eventBus,
+  const service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, registry), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db, registry), eventBus,
     tmuxAdapter: tmux,
     runtimeAdapters: { "claude-code": { claudeManagedLaunch: fakeManaged(["default", "acceptEdits", "auto", "bypassPermissions"]) } as RuntimeAdapter } });
   const store = new NativePermissionStore(db);

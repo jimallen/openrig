@@ -1,5 +1,4 @@
 import type Database from "better-sqlite3";
-import type { SessionRegistry } from "./session-registry.js";
 import type { SessionRecords } from "./session-records.js";
 import type { EventBus } from "./event-bus.js";
 import type { RigId } from "./rig-id.js";
@@ -19,7 +18,6 @@ export interface ReconcileResult {
 
 interface ReconcilerDeps {
   db: Database.Database;
-  sessionRegistry: SessionRegistry;
   sessionRecords: SessionRecords;
   eventBus: EventBus;
   tmuxAdapter: SeatTerminal;
@@ -31,21 +29,19 @@ interface ReconcilerDeps {
 
 export class Reconciler {
   private db: Database.Database;
-  private sessionRegistry: SessionRegistry;
   private sessionRecords: SessionRecords;
   private eventBus: EventBus;
   private tmuxAdapter: SeatTerminal;
 
   constructor(deps: ReconcilerDeps) {
-    if (deps.db !== deps.sessionRegistry.db) {
-      throw new Error("Reconciler: sessionRegistry must share the same db handle");
+    if (!deps.sessionRecords.sharesConnectionWith(deps.db)) {
+      throw new Error("Reconciler: sessionRecords must share the same db handle");
     }
     if (deps.db !== deps.eventBus.db) {
       throw new Error("Reconciler: eventBus must share the same db handle");
     }
 
     this.db = deps.db;
-    this.sessionRegistry = deps.sessionRegistry;
     this.sessionRecords = deps.sessionRecords;
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
@@ -83,7 +79,7 @@ export class Reconciler {
       if (!alive) {
         try {
           const txn = this.db.transaction(() => {
-            this.sessionRegistry.markDetached(session.id);
+            this.sessionRecords.markDetached(session.id);
             return this.eventBus.persistWithinTransaction({
               type: "session.detached",
               rigId,
@@ -142,7 +138,7 @@ export class Reconciler {
               WHERE s.id = ? AND r.archived_at IS NOT NULL AND s.status NOT IN (${sqlStatusList(INACTIVE_SESSION_STATUSES)})`,
           ).get(row.id);
           if (!still) return null;
-          this.sessionRegistry.markDetached(row.id);
+          this.sessionRecords.markDetached(row.id);
           return this.eventBus.persistWithinTransaction({
             type: "session.detached",
             rigId: row.rig_id,

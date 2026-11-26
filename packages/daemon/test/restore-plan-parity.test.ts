@@ -64,7 +64,7 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
   const REMOVE_SEAT = async (_snapshotId: string, seat: { rigId: string; nodeId: string }) => {
     const bus = new EventBus(h.db, new SqliteRigEventLog(h.db));
     const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(h.db, h.sessionRegistry), host: fixedHostEnvironment(),
-      db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.rigRepo), rigDirectory: new SqliteRigDirectory(h.db), sessionRegistry: h.sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(h.db), eventBus: bus,
+      db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.rigRepo), rigDirectory: new SqliteRigDirectory(h.db), discoveryRepo: new SqliteDiscoveryRepository(h.db), eventBus: bus,
       queueRepo: new QueueRepository(h.db, bus, sqliteQueuePorts(h.db), { validateRig: () => true }), tmuxAdapter: h.tmux,
     });
     const removed = await lifecycle.removeNode(mintRigId(seat.rigId), SEAT);

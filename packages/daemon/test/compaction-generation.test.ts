@@ -91,7 +91,7 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
     sleep: async ms => { clock += ms; await onSleep?.(); },
     resolveOccupantGeneration: s => primaryMiss ? null : registry.currentOccupantGenerationForSession(s),
   });
-  const claim = new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, registry), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db, registry),
+  const claim = new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, registry), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db, registry),
     eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux });
   const app = new Hono();
   app.use("*", async (c, next) => {

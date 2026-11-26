@@ -12,7 +12,6 @@ import { observeInventoryHandler, observeInventoryQuery } from "../domain/reques
 import type Database from "better-sqlite3";
 import { describePdaHolder, type RigRepository } from "../domain/rig-repository.js";
 import type { RigRecords } from "../domain/rig-records.js";
-import type { SessionRegistry } from "../domain/session-registry.js";
 import type { SessionRecords } from "../domain/session-records.js";
 import type { EventBus } from "../domain/event-bus.js";
 import { summarizeSnapshot, type SnapshotRepository } from "../domain/snapshot-repository.js";
@@ -270,10 +269,6 @@ function normalizeExpansionPodFragment(raw: Record<string, unknown>): ExpansionP
 
 function getRepo(c: { get: (key: string) => unknown }): RigRepository {
   return c.get("rigRepo" as never) as RigRepository;
-}
-
-function getSessionRegistry(c: { get: (key: string) => unknown }): SessionRegistry {
-  return c.get("sessionRegistry" as never) as SessionRegistry;
 }
 
 function getRigLifecycleService(c: { get: (key: string) => unknown }): RigLifecycleService | undefined {
@@ -547,7 +542,7 @@ function recordPorts(c: { get: (key: string) => unknown }) {
   const simulators = c.get("simulatorLifecycle") as import("../domain/simulator-lifecycle.js").SimulatorLifecycle | undefined;
   const tmuxAdapter = c.get("tmuxAdapter") as TmuxAdapter | undefined;
   const reconciler: ArchivedRigReconciler | undefined = tmuxAdapter
-    ? { reconcile: (id) => new Reconciler({ db: eventBus.db, sessionRegistry: getSessionRegistry(c), sessionRecords: c.get("sessionRecords") as SessionRecords, eventBus, tmuxAdapter }).reconcileArchivedRigs(id) }
+    ? { reconcile: (id) => new Reconciler({ db: eventBus.db, sessionRecords: c.get("sessionRecords") as SessionRecords, eventBus, tmuxAdapter }).reconcileArchivedRigs(id) }
     : undefined;
   return { rigs, states, transitions, broadcast, simulators, reconciler };
 }

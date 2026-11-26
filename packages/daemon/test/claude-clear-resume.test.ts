@@ -80,7 +80,7 @@ describe("Claude current conversation at shutdown", () => {
     fs.writeFileSync(file, JSON.stringify({ name, sessionId: newId }));
     // Deterministic current-process timestamp, independent of the test machine's date.
     fs.utimesSync(file, new Date("2020-01-01T02:00:00Z"), new Date("2020-01-01T02:00:00Z"));
-    const teardown = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, registry), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry: registry, eventBus, snapshotCapture: capture, tmuxAdapter: tmux, resumeMetadataRefresher: refresher });
+    const teardown = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, registry), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), eventBus, snapshotCapture: capture, tmuxAdapter: tmux, resumeMetadataRefresher: refresher });
     return { rig, session, name, rows, file, tmux, probe, listClaudeProcesses, refresher, teardown };
   }
 

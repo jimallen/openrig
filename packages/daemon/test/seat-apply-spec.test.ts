@@ -73,7 +73,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     rigRepo = new RigRepository(db);
     ({ dir: root, io: TRUST } = mcpTrustFixture("apply-spec"));
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    service = new SeatLifecycleService({ host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRegistry: new SessionRegistry(db), seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), sessionRecords: new SqliteSessionRecords(db, new SessionRegistry(db)), eventBus: bus, tmuxAdapter: strictTmux(),
+    service = new SeatLifecycleService({ host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), sessionRecords: new SqliteSessionRecords(db, new SessionRegistry(db)), eventBus: bus, tmuxAdapter: strictTmux(),
       mcpTrust: { io: TRUST, specRoots: () => [join(root, "spec")] } });
     mkdirSync(join(root, "spec"));
     chmodSync(join(root, "spec"), 0o755);

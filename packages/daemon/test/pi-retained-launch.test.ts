@@ -94,7 +94,7 @@ describe("a spec change reaches an existing Pi seat's launch only through apply-
     // The seat was created from a spec that did not yet carry the fields (the live case: before jims-team c84c5ba3).
     nodeId = rigRepo.addNode(rig.id, mintLogicalId("verify.ops"), { runtime: "pi", cwd, agentRef: "local:agents/ops", profile: "default" }).id;
     new SessionRegistry(db).registerSession(mintNodeId(nodeId), mintSessionName(SESSION));
-    service = new SeatLifecycleService({ host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRegistry: new SessionRegistry(db), seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), sessionRecords: new SqliteSessionRecords(db, new SessionRegistry(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)),
+    service = new SeatLifecycleService({ host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), sessionRecords: new SqliteSessionRecords(db, new SessionRegistry(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)),
       tmuxAdapter: new TmuxAdapter(async (cmd) => { applyTmuxCalls.push(cmd); throw new Error(`apply-spec touched tmux: ${cmd}`); }),
       mcpTrust: { io: trust.io, specRoots: () => [join(root, "spec")] } });
   });

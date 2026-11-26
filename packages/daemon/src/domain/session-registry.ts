@@ -259,15 +259,6 @@ export class SessionRegistry {
     return this.codeModeColumns;
   }
 
-  /** The Code Mode the seat's newest session of this name runs in (false: none recorded). A re-adoption of that same live process
-   *  (reconcile) carries it to the new row, as it carries the Claude home. */
-  launchedCodeModeOf(nodeId: NodeId, sessionName: string): boolean {
-    if (!this.hasCodeModeColumns()) return false;
-    const row = this.db.prepare("SELECT code_mode AS v FROM sessions WHERE node_id = ? AND session_name = ? ORDER BY rowid DESC LIMIT 1")
-      .get(nodeId, sessionName) as { v: number | null } | undefined;
-    return row?.v === 1;
-  }
-
   private hasClaudeHomeColumns(): boolean {
     if (this.claudeHomeColumns === undefined) {
       const has = (table: string) => (this.db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).some((c) => c.name === "claude_config_dir");
@@ -276,14 +267,6 @@ export class SessionRegistry {
     return this.claudeHomeColumns;
   }
 
-  /** The Claude home the seat's newest session of this name was launched with (null: none recorded, or the daemon's own). A
-   *  re-adoption of that same live process (reconcile, crash-cart, topology converge) carries it to the new row. */
-  launchedClaudeHomeOf(nodeId: NodeId, sessionName: string): string | null {
-    if (!this.hasClaudeHomeColumns()) return null;
-    const row = this.db.prepare("SELECT claude_config_dir AS dir FROM sessions WHERE node_id = ? AND session_name = ? ORDER BY rowid DESC LIMIT 1")
-      .get(nodeId, sessionName) as { dir: string | null } | undefined;
-    return row?.dir ?? null;
-  }
   /** Every migrated database carries `sessions.fresh_start`; reduced-schema fixtures stop short of it. */
   private sessionsHaveFreshStartColumn(): boolean {
     if (this.freshStartColumn === undefined) {
@@ -670,12 +653,6 @@ export class SessionRegistry {
     }
   }
 
-  /** Has this seat ever had a session row (any status)? workspaces-sue: a seat whose sessions have all ended still has a history
-   *  a relaunch restores from; only a seat that never ran has none. */
-  hasSessionHistory(nodeId: NodeId): boolean {
-    return !!this.db.prepare("SELECT 1 FROM sessions WHERE node_id = ? LIMIT 1").get(nodeId);
-  }
-
   /** The ONE write of a session row's startup_status (workspaces-pocg.11). The row's stored word is read and the move is judged by the
    *  StartupStatus table (startup-status.ts): a legal move is written, with `completedAt` into startup_completed_at when one is given; a
    *  write onto the status the row already has is an explicit no-op that writes nothing; anything else is REFUSED: nothing written, a
@@ -928,12 +905,6 @@ export class SessionRegistry {
     })();
   }
 
-  /** The resume launch armed for this row and not yet consumed by a hook, if any. */
-  armedResumeLaunch(sessionId: string): string | null {
-    return (this.db.prepare("SELECT resume_launch_token FROM sessions WHERE id = ?").get(sessionId) as
-      { resume_launch_token: string | null } | undefined)?.resume_launch_token?.trim() || null;
-  }
-
   /** Arm the launch about to resume `token` in this row's Claude process (null for a fresh launch).
    *  Recorded before the launch, since the SessionStart hook can land before the launch returns. It
    *  certifies nothing: it only lets the first hook after this launch name the token it replaced. */
@@ -970,15 +941,6 @@ export class SessionRegistry {
   isTokenHeldByAnotherRow(sessionId: string, type: string, token: string): boolean {
     return Boolean(this.db.prepare(
       "SELECT 1 FROM sessions WHERE id != ? AND resume_type = ? AND resume_token = ? LIMIT 1",
-    ).get(sessionId, type, token));
-  }
-
-  /** Test durable identity without returning the stored credential or changing
-   *  its provenance. An equal protected token needs no lower-ranked write. */
-  resumeTokenMatches(sessionId: string, type: string, token: string): boolean {
-    if (!type.trim() || !token.trim()) return false;
-    return Boolean(this.db.prepare(
-      "SELECT 1 FROM sessions WHERE id = ? AND resume_type = ? AND resume_token = ?",
     ).get(sessionId, type, token));
   }
 
@@ -1177,108 +1139,6 @@ export class SessionRegistry {
       .all(rigId) as SessionRow[];
 
     return rows.map((r) => this.rowToSession(r));
-  }
-
-  /** OPR.0.4.3.20 FR-4 — the latest session PER NODE, filtered to live statuses
-   *  (running / idle / unknown), with the fields the resume-metadata refresher
-   *  needs. Lifted from rig-teardown so both the teardown pre-down path and the
-   *  FR-4 periodic/manual snapshot refresh call ONE query (no duplication). */
-  getLatestLiveSessions(rigId: RigId): LatestLiveSession[] {
-    const rows = this.db.prepare(`
-      SELECT n.id as node_id, s.id as session_id, s.session_name, s.status, n.runtime, n.cwd, s.resume_type, s.resume_token, s.origin
-      FROM nodes n
-      JOIN sessions s ON s.node_id = n.id
-      WHERE n.rig_id = ?
-        AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.created_at DESC, s2.id DESC LIMIT 1)
-        AND s.status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})
-    `).all(rigId) as Array<{ node_id: NodeId; session_id: string; session_name: SessionName; status: string; runtime: string | null; cwd: string | null; resume_type: string | null; resume_token: string | null; origin: string | null }>;
-
-    return rows.map((r) => ({
-      nodeId: r.node_id,
-      sessionId: r.session_id,
-      sessionName: r.session_name,
-      status: r.status,
-      runtime: r.runtime,
-      resumeType: r.resume_type,
-      resumeToken: r.resume_token,
-      cwd: r.cwd,
-      // OF-155: teardown leaves an adopted latest session running, as it does an adopted older one.
-      origin: r.origin === "claimed" ? "claimed" : "launched",
-    }));
-  }
-
-  /** OF-54 — the live (running / idle / unknown) rows that are NOT their node's latest session: an older occupant
-   *  that outlived a newer row (the newer row exited, or is a dead running row). `getLatestLiveSessions` cannot
-   *  see them, so `rig down` left them running and restore kept refusing `rig_not_stopped`. "Latest" is the same
-   *  definition `getLatestLiveSessions` uses (created_at, then id). */
-  getOlderLiveSessions(rigId: RigId): LatestLiveSession[] {
-    const rows = this.db.prepare(`
-      SELECT n.id as node_id, s.id as session_id, s.session_name, s.status, n.runtime, n.cwd, s.resume_type, s.resume_token, s.origin
-      FROM nodes n
-      JOIN sessions s ON s.node_id = n.id
-      WHERE n.rig_id = ?
-        AND s.id <> (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.created_at DESC, s2.id DESC LIMIT 1)
-        AND s.status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})
-      ORDER BY s.created_at, s.id
-    `).all(rigId) as Array<{ node_id: NodeId; session_id: string; session_name: SessionName; status: string; runtime: string | null; cwd: string | null; resume_type: string | null; resume_token: string | null; origin: string | null }>;
-
-    return rows.map((r) => ({
-      nodeId: r.node_id,
-      sessionId: r.session_id,
-      sessionName: r.session_name,
-      status: r.status,
-      runtime: r.runtime,
-      resumeType: r.resume_type,
-      resumeToken: r.resume_token,
-      cwd: r.cwd,
-      origin: r.origin === "claimed" ? "claimed" : "launched",
-    }));
-  }
-
-  /** OF-116 F7 — the live (running / idle / unknown) rows that have a LATER live row on the same node: a seat's older
-   *  duplicate occupants. Unlike `getOlderLiveSessions`, a seat's only live row is never in this set, even when it is not
-   *  the node's newest row (a newer row exited), so ending these leaves exactly one live occupant per seat. "Later" is
-   *  the order `getLatestLiveSessions` uses (created_at, then id). */
-  getSupersededLiveSessions(rigId: RigId): LatestLiveSession[] {
-    const rows = this.db.prepare(`
-      SELECT n.id as node_id, s.id as session_id, s.session_name, s.status, n.runtime, n.cwd, s.resume_type, s.resume_token, s.origin
-      FROM nodes n
-      JOIN sessions s ON s.node_id = n.id
-      WHERE n.rig_id = ?
-        AND s.status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})
-        AND EXISTS (
-          SELECT 1 FROM sessions later
-          WHERE later.node_id = n.id AND later.status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})
-            AND (later.created_at > s.created_at OR (later.created_at = s.created_at AND later.id > s.id))
-        )
-      ORDER BY s.created_at, s.id
-    `).all(rigId) as Array<{ node_id: NodeId; session_id: string; session_name: SessionName; status: string; runtime: string | null; cwd: string | null; resume_type: string | null; resume_token: string | null; origin: string | null }>;
-    return rows.map((r) => ({
-      nodeId: r.node_id,
-      sessionId: r.session_id,
-      sessionName: r.session_name,
-      status: r.status,
-      runtime: r.runtime,
-      resumeType: r.resume_type,
-      resumeToken: r.resume_token,
-      cwd: r.cwd,
-      origin: r.origin === "claimed" ? "claimed" : "launched",
-    }));
-  }
-
-  /** OF-116 N3 — per node of the rig, the tmux names of its live adopted (`claimed`) rows, whichever row is newest. */
-  getClaimedLiveSessionNames(rigId: RigId): Map<string, Set<string>> {
-    const rows = this.db.prepare(`
-      SELECT s.node_id, s.session_name FROM sessions s JOIN nodes n ON n.id = s.node_id
-      WHERE n.rig_id = ? AND s.origin = 'claimed' AND s.status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})
-    `).all(rigId) as Array<{ node_id: NodeId; session_name: SessionName }>;
-    const byNode = new Map<string, Set<string>>();
-    for (const row of rows) {
-      let names = byNode.get(row.node_id);
-      if (!names) byNode.set(row.node_id, names = new Set());
-      names.add(row.session_name);
-    }
-    return byNode;
   }
 
   getBindingForNode(nodeId: NodeId): Binding | null {

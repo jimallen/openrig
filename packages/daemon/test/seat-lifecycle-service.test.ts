@@ -107,7 +107,6 @@ describe("SeatLifecycleService", () => {
     service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(),
       db, inventory: inventoryOver(db),
       rigRepo,
-      sessionRegistry,
       eventBus,
       tmuxAdapter: tmux.adapter,
     });
@@ -629,7 +628,7 @@ describe("SeatLifecycleService", () => {
       const realTmux = new TmuxAdapter(async () => {
         throw new Error("no server running on /private/tmp/tmux-501/default");
       });
-      const svc = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRegistry, eventBus, tmuxAdapter: realTmux });
+      const svc = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, eventBus, tmuxAdapter: realTmux });
       const seat = seatFixture("s5-rig", "dev.impl");
       return { realTmux, svc, seat };
     }
@@ -664,7 +663,7 @@ describe("SeatLifecycleService", () => {
       // non-terminal rows, so its safety probe must cover every row it will
       // touch — probing only the newest fabricates safety for the others.
       const tmuxLocal = fakeTmux();
-      const svcLocal = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmuxLocal.adapter });
+      const svcLocal = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, eventBus, tmuxAdapter: tmuxLocal.adapter });
       // The fixture session is the OLDER row and stays LIVE in tmux.
       // (seatFixture marks liveness on the OUTER fake; mirror it on this test's own.)
       const seat = seatFixture("s5-rig", "dev.impl");

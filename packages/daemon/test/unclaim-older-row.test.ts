@@ -32,7 +32,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
   function lifecycle(): RigLifecycleService {
     const eventBus = new EventBus(h.db, new SqliteRigEventLog(h.db));
     return new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(h.db, h.sessionRegistry), host: fixedHostEnvironment(),
-      db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.rigRepo), rigDirectory: new SqliteRigDirectory(h.db), sessionRegistry: h.sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(h.db),
+      db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.rigRepo), rigDirectory: new SqliteRigDirectory(h.db), discoveryRepo: new SqliteDiscoveryRepository(h.db),
       eventBus, queueRepo: new QueueRepository(h.db, eventBus, sqliteQueuePorts(h.db)), tmuxAdapter: h.tmux,
     });
   }
@@ -133,7 +133,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
 
   it("rig down's warning for the older adopted row names no command, and releasing it (rig release's engine) once the seat is relaunched leaves the new occupant bound", async () => {
     const { seat, olderId, adoptedRecord } = await seatWithOlderAdoptedRow();
-    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(h.db, h.sessionRegistry), db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.rigRepo), sessionRegistry: h.sessionRegistry, tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db, new SqliteRigEventLog(h.db)) }).teardown(mintRigId(seat.rigId));
+    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(h.db, h.sessionRegistry), db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.rigRepo), tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db, new SqliteRigEventLog(h.db)) }).teardown(mintRigId(seat.rigId));
     expect(down.warnings?.join(" ")).toContain("its tmux session was left running");
     expect(down.warnings?.join(" ")).not.toContain("rig unclaim");
     expect(h.db.prepare("SELECT status FROM sessions WHERE id = ?").get(olderId)).toEqual({ status: "detached" });

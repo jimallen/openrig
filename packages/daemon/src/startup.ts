@@ -984,7 +984,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Reconcile all managed rigs — marks stale sessions as detached.
   // Capture aggregate counts and log a compact summary so cold-start truth
   // repair is visible in daemon output instead of silently swallowed.
-  const reconciler = new Reconciler({ db, sessionRegistry, sessionRecords, eventBus, tmuxAdapter });
+  const reconciler = new Reconciler({ db, sessionRecords, eventBus, tmuxAdapter });
   const rigs = rigRepo.listRigs();
   let reconcileChecked = 0;
   let reconcileDetached = 0;
@@ -1568,7 +1568,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // workspaces-o9o.123: a code_mode seat's probe resume sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1.
     sessionCodeMode: (session) => sessionRecords.sessionCodeModeOf(session.sessionId) });
   const sessionReconciler = new SessionReconciler({ seatWriter,
-    db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, transcriptStore,
+    db, rigRepo, sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, transcriptStore,
     // OPR.0.4.3.20 FR-3 — adoption-boundary resume-token capture deps
     // (Claude sidecar reader + Codex thread-id capturer, both reuse).
     contextUsageStore,
@@ -1583,7 +1583,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { makeSimulatorErasedNotifier } = await import("./domain/simulator-erased-notice.js");
   const simulatorLifecycle = buildSimulatorLifecycle({ db, eventBus, settings: () => openSettingsStore(), notifyErased: makeSimulatorErasedNotifier({ db, queue: queueRepoInstance }) });
   const rigLifecycleService = new RigLifecycleService({
-    db, rigRepo, sessionRegistry, sessionRecords, discoveryRepo, eventBus, rigRecords, rigDirectory: new SqliteRigDirectory(db), queueRepo: queueRepoInstance, tmuxAdapter, host: hostEnvironment, simulatorLifecycle,
+    db, rigRepo, sessionRecords, discoveryRepo, eventBus, rigRecords, rigDirectory: new SqliteRigDirectory(db), queueRepo: queueRepoInstance, tmuxAdapter, host: hostEnvironment, simulatorLifecycle,
   });
   const rigExpansionService = new RigExpansionService({ db, rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry });
 
@@ -1907,7 +1907,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       },
     }),
     teardownOrchestrator: new RigTeardownOrchestrator({
-      db, rigRepo, sessionRegistry, sessionRecords, tmuxAdapter, snapshotCapture, eventBus, rigRecords, resumeMetadataRefresher, serviceOrchestrator, simulatorLifecycle,
+      db, rigRepo, sessionRecords, tmuxAdapter, snapshotCapture, eventBus, rigRecords, resumeMetadataRefresher, serviceOrchestrator, simulatorLifecycle,
     }),
     podInstantiator,
     podBundleSourceResolver,

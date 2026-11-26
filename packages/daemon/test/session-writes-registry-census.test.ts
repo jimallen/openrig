@@ -2,7 +2,8 @@
 // clearBinding, registerSession, registerClaimedSession) stay (option (a)) until U12c-6b moves every production caller onto the
 // SessionRecords port and deletes them, with this file. Until then the census only falls: no production file may call one of them on a SessionRegistry more often
 // than listed, and a file that calls it fewer times must lower its line. The registry's own internal calls (markDetached, markSuperseded and markIntentionallyStopped
-// delegating to transition) are listed as session-registry.ts rows.
+// delegating to transition) are listed as session-registry.ts rows. U12c-6b-4 moved the last production callers of markDetached and markSuperseded (reconciler,
+// rig-lifecycle-service, rig-teardown, seat-lifecycle-service, session-reconciler) onto the port and counts both here at zero.
 // Instrument: TYPE-BASED (receiver type SessionRegistry over the daemon's own tsconfig program), the style of session-tenures-registry-census.test.ts.
 import { describe, expect, it } from "vitest";
 import * as nodePath from "node:path";
@@ -12,7 +13,7 @@ import ts from "typescript";
 const DAEMON = fileURLToPath(new URL("..", import.meta.url));
 const SRC = nodePath.join(DAEMON, "src");
 const TSCONFIG = nodePath.join(DAEMON, "tsconfig.json");
-const NAMES = new Set(["transition", "markIntentionallyStopped", "restoreStatus", "transitionStartup", "supersedeLiveSessions", "clearBinding", "registerSession", "registerClaimedSession"]);
+const NAMES = new Set(["transition", "markIntentionallyStopped", "restoreStatus", "transitionStartup", "supersedeLiveSessions", "clearBinding", "registerSession", "registerClaimedSession", "markDetached", "markSuperseded"]);
 
 /** Production callers of the registry's status writes, `file#method: sites`. Only falls. */
 const BASELINE: Readonly<Record<string, number>> = {

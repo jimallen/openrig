@@ -2,7 +2,7 @@ import { findBindingNodeLiveFirst, findLatestSessionNameMatch } from "./latest-s
 import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRecords } from "./session-records.js";
-import { resumeTokenCaptureRefusal, type SessionRegistry } from "./session-registry.js";
+import { resumeTokenCaptureRefusal } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { PaneObservation, SeatDelivery, SessionControl, SessionLifecycle } from "./seat-terminal.js";
@@ -67,7 +67,6 @@ export type SessionReconcilerTerminal = SeatDelivery & PaneObservation & Pick<Se
 interface SessionReconcilerDeps {
   db: Database.Database;
   rigRepo: RigRepository;
-  sessionRegistry: SessionRegistry;
   sessionRecords: SessionRecords;
   eventBus: EventBus;
   /** Where a pane that cannot be resolved is recorded as the seat's identity observation (workspaces-pocg.10.5.2). It is called inside the
@@ -104,7 +103,6 @@ interface SessionReconcilerDeps {
 export class SessionReconciler {
   readonly db: Database.Database;
   private rigRepo: RigRepository;
-  private sessionRegistry: SessionRegistry;
   private sessionRecords: SessionRecords;
   private eventBus: EventBus;
   private readonly seatWriter: SeatWriter;
@@ -119,12 +117,11 @@ export class SessionReconciler {
 
   constructor(deps: SessionReconcilerDeps) {
     if (deps.db !== deps.rigRepo.db) throw new Error("SessionReconciler: rigRepo must share the same db handle");
-    if (deps.db !== deps.sessionRegistry.db) throw new Error("SessionReconciler: sessionRegistry must share the same db handle");
+    if (!deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("SessionReconciler: sessionRecords must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("SessionReconciler: eventBus must share the same db handle");
     if (!deps.seatWriter.sharesConnectionWith(deps.db)) throw new Error("SessionReconciler: seatWriter must share the same db handle");
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
-    this.sessionRegistry = deps.sessionRegistry;
     this.sessionRecords = deps.sessionRecords;
     this.eventBus = deps.eventBus;
     this.seatWriter = deps.seatWriter;
@@ -421,7 +418,7 @@ export class SessionReconciler {
           .prepare("SELECT id FROM sessions WHERE node_id = ? AND status = 'running'")
           .all(nodeRow!.id) as Array<{ id: string }>;
         for (const row of stale) {
-          this.sessionRegistry.markSuperseded(row.id);
+          this.sessionRecords.markSuperseded(row.id);
         }
         const session = this.sessionRecords.registerClaimedSession(nodeRow!.id, sessionName, { launchedClaudeHome: launchedHome, launchedCodeMode });
         this.persistPaneBinding(nodeRow!, sessionName, paneObservation, session.id);

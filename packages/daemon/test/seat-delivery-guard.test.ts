@@ -402,7 +402,7 @@ describe("supported route effects and lifecycle preflight",()=>{
   });
   it("remove refuses before fallback queue mutation and any terminal effect",async()=>{
     const f=queueFixture();const work=await f.repo.create({sourceSession:"sender@test",destinationSession:"worker@test",body:"owned",nudge:false});
-    const lifecycle=new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(f.db, f.sessionRegistry), host: fixedHostEnvironment(),db:f.db,rigRepo:f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.rigRepo), rigDirectory: new SqliteRigDirectory(f.db),sessionRegistry:f.sessionRegistry,discoveryRepo:new SqliteDiscoveryRepository(f.db),eventBus:f.bus,queueRepo:f.repo,tmuxAdapter:f.tmux});
+    const lifecycle=new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(f.db, f.sessionRegistry), host: fixedHostEnvironment(),db:f.db,rigRepo:f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.rigRepo), rigDirectory: new SqliteRigDirectory(f.db),discoveryRepo:new SqliteDiscoveryRepository(f.db),eventBus:f.bus,queueRepo:f.repo,tmuxAdapter:f.tmux});
     await f.guard.set(mintNodeId("a"),true,"person","draft");
     await expect(lifecycle.removeNode(mintRigId("rig"),"a",{fallbackDestination:"sibling@test"})).rejects.toMatchObject({code:"typing_guard_enabled"});
     expect(f.repo.getById(work.qitemId)!.destinationSession).toBe("worker@test");
@@ -442,7 +442,7 @@ it("automatic reminder records retained custody and no delivered fire or input",
   const f=httpFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");
   const snapshot={db:f.db,capture:vi.fn()} as never;
   const launcher=new NodeLauncher({ seatWriter: new SqliteSeatWriter(f.db, f.sessionRegistry), launchGenerations: testLaunchGenerations(f.db, f.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,db:f.db,rigRepo:f.rigRepo,sessionRegistry:f.sessionRegistry, sessionRecords: new SqliteSessionRecords(f.sessionRegistry.db, f.sessionRegistry),eventBus:f.bus,tmuxAdapter:f.tmux});
-  const teardown=new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(f.db, f.sessionRegistry), db:f.db,rigRepo:f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.rigRepo),sessionRegistry:f.sessionRegistry,eventBus:f.bus,tmuxAdapter:f.tmux,snapshotCapture:snapshot});
+  const teardown=new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(f.db, f.sessionRegistry), db:f.db,rigRepo:f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.rigRepo),eventBus:f.bus,tmuxAdapter:f.tmux,snapshotCapture:snapshot});
   await expect(launcher.launchNode(mintRigId("rig"),mintLogicalId("worker"))).rejects.toMatchObject({code:"typing_guard_enabled"});
   await expect(teardown.teardown(mintRigId("rig"),{delete:true,force:true})).rejects.toMatchObject({code:"typing_guard_enabled"});
   for(const verb of ["stop","clean","launch"]) {

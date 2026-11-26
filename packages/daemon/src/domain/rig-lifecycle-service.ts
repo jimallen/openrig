@@ -4,7 +4,6 @@ import { broadcastOver, deleteRigRecord, rigRecordTransitionsOver } from "./rig-
 import type { RigRecords } from "./rig-records.js";
 import type { RigDirectory } from "./rig-directory.js";
 import type { RigRepository } from "./rig-repository.js";
-import type { SessionRegistry } from "./session-registry.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
 import type { EventBus } from "./event-bus.js";
 import type { SeatDelivery, SessionControl, SessionLifecycle } from "./seat-terminal.js";
@@ -153,7 +152,6 @@ export type RigLifecycleTerminal = SeatDelivery & SessionControl & SessionLifecy
 interface RigLifecycleDeps {
   db: Database.Database;
   rigRepo: RigRepository;
-  sessionRegistry: SessionRegistry;
   /** The Session aggregate's port (U12c): who else owns a tmux session name. Absent means unavailable: the first ownership question throws. */
   sessionRecords?: SessionRecords;
   discoveryRepo: DiscoveryRepository;
@@ -173,7 +171,6 @@ interface RigLifecycleDeps {
 export class RigLifecycleService {
   readonly db: Database.Database;
   private readonly rigRepo: RigRepository;
-  private readonly sessionRegistry: SessionRegistry;
   private readonly sessionRecords: SessionRecords;
   private readonly discoveryRepo: DiscoveryRepository;
   private readonly eventBus: EventBus;
@@ -186,7 +183,6 @@ export class RigLifecycleService {
 
   constructor(deps: RigLifecycleDeps) {
     if (deps.db !== deps.rigRepo.db) throw new Error("RigLifecycleService: rigRepo must share the same db handle");
-    if (deps.db !== deps.sessionRegistry.db) throw new Error("RigLifecycleService: sessionRegistry must share the same db handle");
     if (deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: sessionRecords must share the same db handle");
     if (!deps.discoveryRepo.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: discoveryRepo must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("RigLifecycleService: eventBus must share the same db handle");
@@ -195,7 +191,6 @@ export class RigLifecycleService {
     this.rigRecords = deps.rigRecords;
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
-    this.sessionRegistry = deps.sessionRegistry;
     this.sessionRecords = deps.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS;
     this.discoveryRepo = deps.discoveryRepo;
     this.eventBus = deps.eventBus;
@@ -275,7 +270,7 @@ export class RigLifecycleService {
     let persistedSeq = 0;
     let persistedAt = "";
     const tx = this.db.transaction(() => {
-      this.sessionRegistry.markDetached(session.session_id);
+      this.sessionRecords.markDetached(session.session_id);
       if (bound) {
         this.sessionRecords.clearBinding(session.node_id);
         this.discoveryRepo.releaseClaimByNodeId(session.node_id);

@@ -156,7 +156,7 @@ describe("Demo fixture validation", () => {
       listPanes: async () => [],
     } as any;
 
-    const teardown = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus });
+    const teardown = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus });
     const result = await teardown.teardown(rig.id);
 
     expect(result.sessionsKilled).toBe(1);

@@ -79,10 +79,9 @@ describe("resumeTokenOf and resumeTokenMatches", () => {
     expect(w.records.resumeTokenMatches("a2", "claude_id", "  ")).toBe(false);
   });
 
-  it("parity: the registry answers alike", () => {
+  it("parity: resumeTokenOf answers as the registry's does", () => {
     const w = world();
     put(w, "a1", { resume_type: "claude_id", resume_token: " tok-1 " });
-    for (const [t, k] of [["claude_id", " tok-1 "], ["claude_id", "tok-1"], ["x", " tok-1 "], ["", "k"]] as const) expect(w.registry.resumeTokenMatches("a1", t, k)).toBe(w.records.resumeTokenMatches("a1", t, k));
     expect(w.registry.resumeTokenOf("a1")).toBe(w.records.resumeTokenOf("a1"));
   });
 });
@@ -263,7 +262,7 @@ describe("launch arming: armedResumeLaunch, recordResumeLaunch, recordResumeLaun
 
   it("parity: arming and recording the observed process leave the registry's rows", () => {
     const r = parity(() => undefined, (w) => { w.records.recordResumeLaunch("a1", " t "); w.records.recordResumeLaunchProcess("a1", " t ", { pid: 42, startedAt: "2020-01-01T00:00:00Z" }); return w.records.armedResumeLaunch("a1"); },
-      (w) => { w.registry.recordResumeLaunch("a1", " t "); w.registry.recordResumeLaunchProcess("a1", " t ", { pid: 42, startedAt: "2020-01-01T00:00:00Z" }); return w.registry.armedResumeLaunch("a1"); });
+      (w) => { w.registry.recordResumeLaunch("a1", " t "); w.registry.recordResumeLaunchProcess("a1", " t ", { pid: 42, startedAt: "2020-01-01T00:00:00Z" }); return (w.registry.db.prepare("SELECT resume_launch_token AS t FROM sessions WHERE id = ?").get("a1") as { t: string | null }).t; });
     expect(r.port).toBe("t");
     const w = world(); w.records.recordResumeLaunchProcess("a1", " t ", { pid: 42, startedAt: "2020-01-01T00:00:00Z" });
     expect(JSON.parse(row(w, "a1").resume_launch_process as string)).toEqual({ token: "t", pid: 42, startedAt: "2020-01-01T00:00:00Z" });

@@ -75,7 +75,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
 
   function buildService(): SessionReconciler {
     return new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: mockTmux,
+      db, rigRepo, sessionRecords, eventBus, tmuxAdapter: mockTmux,
       contextUsageStore: { readSidecar },
       resumeTokenCapturer: { captureCodexThreadId },
       ...(claudeProcessStartedAt ? { claudeProcessStartedAt } : {}),
@@ -145,7 +145,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     });
     const piRead = vi.fn(() => { throw new Error("Pi state must not be read for OMP"); });
     const service = new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: mockTmux,
+      db, rigRepo, sessionRecords, eventBus, tmuxAdapter: mockTmux,
       ompRunnerStateStore: { readSessionFile: ompRead },
       piRunnerStateStore: { readSessionFile: piRead },
     });

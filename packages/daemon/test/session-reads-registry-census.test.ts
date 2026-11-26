@@ -7,6 +7,8 @@
 // `runtimeOfSessionName`, `hasSessionHistory`, ...), so a call counts only when the receiver's TYPE is SessionRegistry; a call on a SessionRecords is never counted.
 // NOT COUNTED: a caller that reaches the registry through a structural interface it happens to satisfy (rehydrate-eligibility.ts:182 declares `hasSessionHistory` on
 // its own `history` parameter): the receiver's type is that interface, not SessionRegistry. Measured: that one site, listed here so U12c-6 does not miss it.
+// U12c-6b-4 DELETED seven of the eleven (getLatestLiveSessions, getOlderLiveSessions, getSupersededLiveSessions, getClaimedLiveSessionNames, hasSessionHistory, launchedCodeModeOf,
+// launchedClaudeHomeOf: no production caller and no test but the parity rows, which went with them) and pins that below; the four that remain are fixture calls of other tests, left for U12c-6c's codemod.
 // The program is the daemon's own tsconfig, so it sees every file under packages/daemon/src (cli and tui do not hold a registry).
 import { describe, expect, it } from "vitest";
 import * as nodePath from "node:path";
@@ -97,5 +99,33 @@ describe("the instrument counts calls by the receiver's type, and nothing else",
 
   it("does not count the same method names on a SessionRecords", () => {
     expect(probe("records.latestSessionOf(node); records.hasSessionHistory(node); records.runtimeOfSessionName('x');")).toEqual({});
+  });
+});
+
+// workspaces-pocg.9.7.3.4 (U12c-6b-4): these copies are DELETED, not merely uncalled. The class declares none of them, so a re-added copy fails here even before a caller exists.
+describe("the registry's deleted session read copies stay deleted (U12c-6b-4)", () => {
+  const DELETED = ["getLatestLiveSessions", "getOlderLiveSessions", "getSupersededLiveSessions", "getClaimedLiveSessionNames", "hasSessionHistory", "launchedCodeModeOf", "launchedClaudeHomeOf"];
+  const declared = (): string[] => {
+    const file = program.getSourceFile(nodePath.join(SRC, "domain", "session-registry.ts"));
+    if (!file) throw new Error("session-registry.ts is not in the program");
+    const out: string[] = [];
+    const visit = (node: ts.Node): void => {
+      if (ts.isClassDeclaration(node) && node.name?.text === "SessionRegistry") {
+        for (const m of node.members) if (m.name && ts.isIdentifier(m.name)) out.push(m.name.text);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+    return out;
+  };
+
+  it("positive control: the class was read (it still declares methods)", () => {
+    const names = declared();
+    expect(names.length, "members read").toBeGreaterThan(50);
+    expect(names).toContain("latestSessionOf");
+  });
+
+  it("the class declares none of the deleted copies", () => {
+    expect(declared().filter((n) => DELETED.includes(n))).toEqual([]);
   });
 });

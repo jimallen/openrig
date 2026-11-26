@@ -286,7 +286,7 @@ describe("cold-start preserved: boot reconciliation still detaches under a dead 
     const { rig } = seedRunningSession();
     const reconciler = new Reconciler({
       db,
-      sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
+      sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
       eventBus,
       tmuxAdapter: new TmuxAdapter(failingExec(NO_SERVER)),
     });
@@ -299,7 +299,7 @@ describe("cold-start preserved: boot reconciliation still detaches under a dead 
     const { rig } = seedRunningSession();
     const reconciler = new Reconciler({
       db,
-      sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
+      sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
       eventBus,
       tmuxAdapter: new TmuxAdapter(failingExec(SOCKET_GONE)),
     });
@@ -312,7 +312,7 @@ describe("cold-start preserved: boot reconciliation still detaches under a dead 
     const { rig } = seedRunningSession();
     const reconciler = new Reconciler({
       db,
-      sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
+      sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
       eventBus,
       tmuxAdapter: new TmuxAdapter(failingExec(PERMISSION)),
     });

@@ -97,9 +97,6 @@ describe("session reads: the port and the registry's copy answer alike, and both
   it("latestLiveSessionsOfRig: a seat's newest row (created_at, then id) when it is live: ties go to the larger id; an exited newest row (s1: a2, s2: b3) hides its seat, a detached newest row (s6: f2) hides it", () => {
     const viaPort = w.records.latestLiveSessionsOfRig(w.rigA);
     expect(ids(viaPort).sort()).toEqual(["c2", "e1"]);
-    expect(ids(w.registry.getLatestLiveSessions(w.rigA)).sort()).toEqual(["c2", "e1"]);
-    // the registry's copy field by field (cwd, runtime, resume, origin), not by id only: a registry-only mapping change dies here too
-    expect(w.registry.getLatestLiveSessions(w.rigA)).toEqual(viaPort);
     expect(viaPort.find((s) => s.sessionId === "c2")).toEqual({ nodeId: w.seat("s3"), sessionId: "c2", sessionName: "s3-second", status: "unknown", runtime: "pi", resumeType: null, resumeToken: null, cwd: "/w/s3", origin: "claimed" });
     expect(ids(w.records.latestLiveSessionsOfRig(w.rigB))).toEqual(["d1"]);
   });
@@ -108,22 +105,17 @@ describe("session reads: the port and the registry's copy answer alike, and both
     const viaPort = w.records.olderLiveSessionsOfRig(w.rigA);
     // a1 (newest a2 is exited), b1 and b2 (newest b3 is exited), c1, e9 and f1 (newest f2 is detached); ordered by created_at then id
     expect(ids(viaPort)).toEqual(["a1", "b1", "c1", "e9", "f1", "b2"]);
-    expect(ids(w.registry.getOlderLiveSessions(w.rigA))).toEqual(ids(viaPort));
-    expect(w.registry.getOlderLiveSessions(w.rigA)).toEqual(viaPort);
     expect(ids(w.records.olderLiveSessionsOfRig(w.rigB))).toEqual([]);
   });
 
   it("supersededLiveSessionsOfRig: a live row with a LATER live row on its seat; a seat's only live row is never in it", () => {
     const viaPort = w.records.supersededLiveSessionsOfRig(w.rigA);
     expect(ids(viaPort)).toEqual(["b1", "c1", "e9"]);
-    expect(ids(w.registry.getSupersededLiveSessions(w.rigA))).toEqual(ids(viaPort));
-    expect(w.registry.getSupersededLiveSessions(w.rigA)).toEqual(viaPort);
   });
 
   it("claimedLiveSessionNamesOfRig: per seat, the names of its live adopted rows only", () => {
     const viaPort = w.records.claimedLiveSessionNamesOfRig(w.rigA);
     expect([...viaPort.entries()].map(([k, v]) => [k, [...v]]).sort()).toEqual([[w.seat("s1"), ["s1-claimed"]], [w.seat("s3"), ["s3-second"]]].sort());
-    expect(w.registry.getClaimedLiveSessionNames(w.rigA)).toEqual(viaPort);
     expect(w.records.claimedLiveSessionNamesOfRig(w.rigB).size).toBe(0);
   });
 
@@ -131,7 +123,6 @@ describe("session reads: the port and the registry's copy answer alike, and both
     w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, origin, created_at) VALUES ('a3', ?, 's1-claimed-too', 'idle', 'claimed', '2020-01-01 00:00:03')").run(w.seat("s1"));
     const viaPort = w.records.claimedLiveSessionNamesOfRig(w.rigA);
     expect([...viaPort.get(w.seat("s1"))!].sort()).toEqual(["s1-claimed", "s1-claimed-too"]);
-    expect(w.registry.getClaimedLiveSessionNames(w.rigA)).toEqual(viaPort);
   });
 
   it("latestSessionOf: the newest row BY ID (not by created_at), whatever its status; null for a seat that never ran", () => {
@@ -172,23 +163,17 @@ describe("session reads: the port and the registry's copy answer alike, and both
     const onS6 = (xs: Array<{ sessionId: string; nodeId: string }>): string[] => xs.filter((x) => x.nodeId === w.seat("s6")).map((x) => x.sessionId);
     // older: live rows that are not the seat's newest row; the exited a0 and k7 are not live; f2 (detached) is not live
     expect(onS6(w.records.olderLiveSessionsOfRig(w.rigA))).toEqual(["f1", "k0", "k1", "k9"]);
-    expect(onS6(w.registry.getOlderLiveSessions(w.rigA))).toEqual(["f1", "k0", "k1", "k9"]);
-    expect(w.registry.getOlderLiveSessions(w.rigA)).toEqual(w.records.olderLiveSessionsOfRig(w.rigA));
     // superseded: live rows with a later live row; a0 and k7 are exited
     expect(onS6(w.records.supersededLiveSessionsOfRig(w.rigA))).toEqual(["f1", "k0", "k1", "k9"]);
-    expect(onS6(w.registry.getSupersededLiveSessions(w.rigA))).toEqual(["f1", "k0", "k1", "k9"]);
-    expect(w.registry.getSupersededLiveSessions(w.rigA)).toEqual(w.records.supersededLiveSessionsOfRig(w.rigA));
     expect(w.records.supersededLiveSessionsOfRig(w.rigA).find((x) => x.sessionId === "k0")?.origin).toBe("claimed");
     // claimed: the exited adopted row is not a live name
     expect([...(w.records.claimedLiveSessionNamesOfRig(w.rigA).get(w.seat("s6")) ?? [])]).toEqual(["k-adopted"]);
-    expect([...(w.registry.getClaimedLiveSessionNames(w.rigA).get(w.seat("s6")) ?? [])]).toEqual(["k-adopted"]);
   });
 
   it("hasSessionHistory: any row of any status counts; a seat that never ran has none", () => {
     expect(w.records.hasSessionHistory(w.seat("s1"))).toBe(true);
     expect(w.records.hasSessionHistory(w.seat("s4"))).toBe(false);
     expect(w.records.hasSessionHistory(w.seat("s6"))).toBe(true);
-    for (const s of ["s1", "s4", "s6"]) expect(w.registry.hasSessionHistory(w.seat(s))).toBe(w.records.hasSessionHistory(w.seat(s)));
   });
 
   it("latestSessionWasIntentionallyStopped: reads the newest row BY ID, so an older stopped row does not count and no row is false", () => {
@@ -212,27 +197,18 @@ describe("session reads: the port and the registry's copy answer alike, and both
     // seat s2 has b1 (code_mode 1, home /home/one) and b3 (same name, newer rowid, neither set)
     expect(w.records.launchedCodeModeOf(w.seat("s2"), "dup")).toBe(false);
     expect(w.records.launchedClaudeHomeOf(w.seat("s2"), "dup")).toBeNull();
-    expect(w.registry.launchedCodeModeOf(w.seat("s2"), "dup")).toBe(false);
-    expect(w.registry.launchedClaudeHomeOf(w.seat("s2"), "dup")).toBeNull();
     w.db.prepare("UPDATE sessions SET code_mode = 1, claude_config_dir = '/home/two' WHERE id = 'b3'").run();
     expect(w.records.launchedCodeModeOf(w.seat("s2"), "dup")).toBe(true);
     expect(w.records.launchedClaudeHomeOf(w.seat("s2"), "dup")).toBe("/home/two");
-    expect(w.registry.launchedCodeModeOf(w.seat("s2"), "dup")).toBe(true);
-    expect(w.registry.launchedClaudeHomeOf(w.seat("s2"), "dup")).toBe("/home/two");
     expect(w.records.launchedCodeModeOf(w.seat("s1"), "dup")).toBe(false);
     expect(w.records.launchedClaudeHomeOf(w.seat("s1"), "dup")).toBeNull();
     expect(w.records.launchedCodeModeOf(w.seat("s2"), "s2-new")).toBe(false);
-    for (const s of ["s1", "s2"]) for (const n of ["dup", "s2-new"]) {
-      expect(w.registry.launchedCodeModeOf(w.seat(s), n)).toBe(w.records.launchedCodeModeOf(w.seat(s), n));
-      expect(w.registry.launchedClaudeHomeOf(w.seat(s), n)).toBe(w.records.launchedClaudeHomeOf(w.seat(s), n));
-    }
   });
 
   it("launchedCodeModeOf: only code_mode = 1 counts (a stored 0 is not Code Mode)", () => {
     w.db.prepare("UPDATE sessions SET code_mode = 0 WHERE id = 'b1'").run();
     w.db.prepare("DELETE FROM sessions WHERE id = 'b3'").run();
     expect(w.records.launchedCodeModeOf(w.seat("s2"), "dup")).toBe(false);
-    expect(w.registry.launchedCodeModeOf(w.seat("s2"), "dup")).toBe(false);
   });
 
   it("a database before the code_mode and claude_config_dir migrations answers false and null, not a failure", () => {
@@ -243,8 +219,6 @@ describe("session reads: the port and the registry's copy answer alike, and both
     const records = new SqliteSessionRecords(db, registry);
     expect(records.launchedCodeModeOf("n" as NodeId, "x")).toBe(false);
     expect(records.launchedClaudeHomeOf("n" as NodeId, "x")).toBeNull();
-    expect(registry.launchedCodeModeOf("n" as NodeId, "x")).toBe(false);
-    expect(registry.launchedClaudeHomeOf("n" as NodeId, "x")).toBeNull();
   });
 });
 

@@ -3,7 +3,6 @@ import { broadcastOver, deleteRigRecord, rigRecordTransitionsOver } from "./rig-
 import type { RigRecords } from "./rig-records.js";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
-import type { SessionRegistry } from "./session-registry.js";
 import type { SnapshotCapture } from "./snapshot-capture.js";
 import type { EventBus } from "./event-bus.js";
 import { RigNotFoundError } from "./errors.js";
@@ -46,7 +45,6 @@ interface TeardownOptions {
 interface TeardownDeps {
   db: Database.Database;
   rigRepo: RigRepository;
-  sessionRegistry: SessionRegistry;
   /** The Session aggregate's port (U12c): who else owns a tmux session name. Absent means unavailable: the first ownership question throws. */
   sessionRecords?: SessionRecords;
   tmuxAdapter: SeatTerminal;
@@ -103,7 +101,6 @@ export class RigTeardownOrchestrator {
 
   constructor(deps: TeardownDeps) {
     if (deps.db !== deps.rigRepo.db) throw new Error("RigTeardownOrchestrator: rigRepo must share the same db handle");
-    if (deps.db !== deps.sessionRegistry.db) throw new Error("RigTeardownOrchestrator: sessionRegistry must share the same db handle");
     if (deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: sessionRecords must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("RigTeardownOrchestrator: eventBus must share the same db handle");
     if (deps.db !== deps.snapshotCapture.db) throw new Error("RigTeardownOrchestrator: snapshotCapture must share the same db handle");
@@ -290,7 +287,7 @@ export class RigTeardownOrchestrator {
       // (nothing of ours stopped it), and leave its tmux session running. `detached`, not
       // `exited`, so the row still holds the name against another seat's kill. OF-155 (Jim, 2026-10-28): the seat's
       // LATEST adopted session is left running too, as rig seat stop leaves it.
-      this.deps.sessionRegistry.markDetached(session.sessionId);
+      this.sessionRecords.markDetached(session.sessionId);
       (result.warnings ??= []).push(older
         ? `Session '${session.sessionName}' is an older row of this seat that was adopted (origin=claimed), not launched by OpenRig: its row was ended and its tmux session was left running.`
         : `Session '${session.sessionName}' was adopted (origin=claimed), not launched by OpenRig: rig down ended its row and left its tmux session running, as rig seat stop would. It is yours to stop: end it yourself if it is no longer wanted.${c.deleting ? " The rig is deleted, so nothing of OpenRig's holds it any more." : ""}`);
@@ -398,7 +395,7 @@ export class RigTeardownOrchestrator {
   }
 
   /** Get latest session per node, filtered to live statuses.
-   *  OPR.0.4.3.20 FR-4 — delegates to the shared SessionRegistry method so the
+   *  OPR.0.4.3.20 FR-4 — delegates to the shared session-records method so the
    *  teardown pre-down path and the periodic/manual snapshot refresh share ONE query. */
   private getLatestLiveSessions(rigId: RigId): LatestNodeSession[] {
     return this.sessionRecords.latestLiveSessionsOfRig(rigId);

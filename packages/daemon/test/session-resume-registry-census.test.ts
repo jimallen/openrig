@@ -107,3 +107,31 @@ describe("the instrument counts calls by the receiver's type, and nothing else",
     expect(probe("records.resumeTokenOf('s'); records.writeResumeToken('s', 't', 'k'); records.recordResumeLaunch('s', null);")).toEqual({});
   });
 });
+
+// workspaces-pocg.9.7.3.4 (U12c-6b-4): these copies are DELETED, not merely uncalled. The class declares none of them, so a re-added copy fails here even before a caller exists.
+describe("the registry's deleted resume copies stay deleted (U12c-6b-4)", () => {
+  const DELETED = ["armedResumeLaunch", "resumeTokenMatches"];
+  const declared = (): string[] => {
+    const file = program.getSourceFile(nodePath.join(SRC, "domain", "session-registry.ts"));
+    if (!file) throw new Error("session-registry.ts is not in the program");
+    const out: string[] = [];
+    const visit = (node: ts.Node): void => {
+      if (ts.isClassDeclaration(node) && node.name?.text === "SessionRegistry") {
+        for (const m of node.members) if (m.name && ts.isIdentifier(m.name)) out.push(m.name.text);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+    return out;
+  };
+
+  it("positive control: the class was read (it still declares methods)", () => {
+    const names = declared();
+    expect(names.length, "members read").toBeGreaterThan(50);
+    expect(names).toContain("latestSessionOf");
+  });
+
+  it("the class declares none of the deleted copies", () => {
+    expect(declared().filter((n) => DELETED.includes(n))).toEqual([]);
+  });
+});

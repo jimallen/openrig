@@ -303,7 +303,6 @@ export function seatLifecycleService(c: { get(key: never): unknown }): SeatLifec
     host: c.get("hostEnvironment" as never) as HostEnvironment,
     db: rigRepo.db,
     rigRepo,
-    sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry,
     sessionRecords: c.get("sessionRecords" as never) as SessionRecords | undefined,
     eventBus: c.get("eventBus" as never) as EventBus,
     tmuxAdapter: c.get("tmuxAdapter" as never) as TmuxAdapter,

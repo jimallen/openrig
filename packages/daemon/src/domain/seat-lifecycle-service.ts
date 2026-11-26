@@ -10,7 +10,6 @@ import { blockingChecks, checkWarnings, describeHeld, handoverFileBeyondReach, j
 import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import { rigAdviceHandle, seatRefRigs } from "./rig-ref.js";
-import type { SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
 import { shellQuote } from "./shell-quote.js";
 import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "./session-records.js";
@@ -85,7 +84,6 @@ export interface SeatLifecycleDeps {
   };
   db: Database.Database;
   rigRepo: RigRepository;
-  sessionRegistry: SessionRegistry;
   /** Where the pane identity check after a fresh launch, and the in-place restart it builds, record what they observed (workspaces-pocg.10.5.6). */
   seatWriter: SeatWriter;
   /** The Session aggregate's port (U12c): who else owns a tmux session name. Absent means unavailable: the first ownership question throws. */
@@ -406,7 +404,6 @@ export class SeatLifecycleService {
   private readonly db: Database.Database;
   private readonly inventory: SeatInventory;
   private readonly rigRepo: RigRepository;
-  private readonly sessionRegistry: SessionRegistry;
   private readonly seatWriter: SeatWriter;
   private readonly sessionRecords: SessionRecords;
   private readonly eventBus: EventBus;
@@ -431,7 +428,6 @@ export class SeatLifecycleService {
   private readonly claudeHomeRead: ClaudeHomeRead | undefined;
   constructor(deps: SeatLifecycleDeps) {
     if (deps.db !== deps.rigRepo.db) throw new Error("SeatLifecycleService: rigRepo must share the same db handle");
-    if (deps.db !== deps.sessionRegistry.db) throw new Error("SeatLifecycleService: sessionRegistry must share the same db handle");
     if (deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("SeatLifecycleService: sessionRecords must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("SeatLifecycleService: eventBus must share the same db handle");
     this.db = deps.db;
@@ -439,7 +435,6 @@ export class SeatLifecycleService {
     this.mcpTrust = deps.mcpTrust;
     this.claudeHomeRead = deps.claudeHomeRead;
     this.rigRepo = deps.rigRepo;
-    this.sessionRegistry = deps.sessionRegistry;
     this.seatWriter = deps.seatWriter;
     this.sessionRecords = deps.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS;
     this.eventBus = deps.eventBus;
@@ -1758,7 +1753,7 @@ export class SeatLifecycleService {
     }
 
     // Historical rows remain append-only but no longer look current.
-    for (const sessionId of supersededSessionIds) this.sessionRegistry.markSuperseded(sessionId);
+    for (const sessionId of supersededSessionIds) this.sessionRecords.markSuperseded(sessionId);
     this.occupantInvalidator?.invalidateRetiringOccupant({
       retiringSessionName: canonicalSessionName,
       successorSessionName: canonicalSessionName,

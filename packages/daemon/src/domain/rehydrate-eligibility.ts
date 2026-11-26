@@ -177,7 +177,7 @@ export function assessCurrentStateRehydrateEligibility(
  * snapshot row and its event; it sends nothing to any seat and changes no session. Refused, with the eligibility blockers, when the
  * seat's current state cannot be captured faithfully.
  */
-/** The outbound port captureCurrentStateForSeat reads a seat's session history through (SessionRegistry implements it). */
+/** The outbound port captureCurrentStateForSeat reads a seat's session history through (SessionRecords implements it). */
 export interface SeatSessionHistory {
   hasSessionHistory(nodeId: NodeId): boolean;
 }
