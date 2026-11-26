@@ -1,8 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { BUILD_INFO } from "../build-info.js";
-import type { IncomingMessage, ServerResponse } from "node:http";
 import { performance } from "node:perf_hooks";
-import type { Context, MiddlewareHandler } from "hono";
 import type { SlowOperationInstrumentation } from "./slow-op-recorder.js";
 
 export const DIAGNOSTIC_ATTEMPT_HEADER = "x-openrig-diagnostic-attempt";
@@ -10,8 +8,29 @@ export const DIAGNOSTIC_LIMITS = { requestsPerMinute: 128, active: 128, phases: 
 const UUID4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 type Route = "rigs_list" | "rig_nodes";
 type Phase = "node_arrival" | "hono_enter" | "hono_exit" | "handler_enter" | "handler_exit" | "sql_begin" | "sql_end" | "response_finish" | "response_close" | "request_aborted" | "trace_expired";
-type Fields = { status?: number; headersSent?: boolean; writableFinished?: boolean; failed?: boolean };
+export type Fields = { status?: number; headersSent?: boolean; writableFinished?: boolean; failed?: boolean };
 export type QueryObservation = (phase: "begin" | "end", failed?: boolean) => void;
+
+/** What the observer reads of the HTTP server's request and response; Node's IncomingMessage and ServerResponse satisfy it. */
+export interface ObservedRequest {
+  method?: string; url?: string; rawHeaders?: readonly string[];
+  once(event: "aborted", listener: () => void): unknown;
+  removeListener(event: "aborted", listener: () => void): unknown;
+}
+export interface ObservedResponse {
+  statusCode: number; headersSent: boolean; writableFinished: boolean;
+  once(event: "finish" | "close", listener: () => void): unknown;
+  removeListener(event: "finish" | "close", listener: () => void): unknown;
+}
+
+/** One admitted inventory request, as the HTTP edge drives it: the framework's enter and exit, the handler's, and the query's. */
+export interface InventoryRequestObservation {
+  enter(): void;
+  exit(fields: Fields): void;
+  handlerEnter(): void;
+  handlerExit(fields: Fields): void;
+  query: QueryObservation;
+}
 interface Trace {
   attemptId: string; serverRequestId: string; route: Route; started: number;
   phases: Set<Phase>; entered: boolean; exited: boolean; closed: boolean; retired: boolean;
@@ -82,7 +101,7 @@ export class RequestPhaseObserver {
   /** Called by the existing prepended Node listener, before the adapter callback. */
   observeRequest = (input: unknown, output: unknown): void => {
     try {
-      const request = input as IncomingMessage, response = output as ServerResponse;
+      const request = input as ObservedRequest, response = output as ObservedResponse;
       const route = inventoryDiagnosticRoute(request.method, request.url);
       if (this.stopped || !route || !Array.isArray(request.rawHeaders)) return;
       const attemptId = inventoryAttemptId(request.rawHeaders);
@@ -114,28 +133,20 @@ export class RequestPhaseObserver {
     trace.retired = true; this.active.delete(trace); trace.detach();
   }
 
-  middleware(): MiddlewareHandler {
-    return async (c, next) => {
-      const raw = (c.env as { incoming?: object } | undefined)?.incoming;
-      const trace = raw ? this.traces.get(raw) : undefined;
-      if (!trace) { await next(); return; }
-      c.set("inventoryRequestObservation", { observer: this, trace });
-      this.safe(() => { trace.entered = true; this.emit(trace, "hono_enter"); });
-      try { await next(); }
-      finally {
-        this.safe(() => {
-          this.emit(trace, "hono_exit", { status: c.res.status, failed: Boolean(c.error) }); trace.exited = true;
-          if (trace.closed) this.retire(trace);
-        });
-      }
+  /** The observation of a request the Node listener admitted (keyed by its raw request), or undefined when it was not admitted. */
+  begin(raw: object): InventoryRequestObservation | undefined {
+    const trace = this.traces.get(raw);
+    if (!trace) return undefined;
+    return {
+      enter: () => this.safe(() => { trace.entered = true; this.emit(trace, "hono_enter"); }),
+      exit: (fields) => this.safe(() => {
+        this.emit(trace, "hono_exit", fields); trace.exited = true;
+        if (trace.closed) this.retire(trace);
+      }),
+      handlerEnter: () => this.safe(() => this.emit(trace, "handler_enter")),
+      handlerExit: (fields) => this.safe(() => this.emit(trace, "handler_exit", fields)),
+      query: (phase, failed) => this.safe(() => this.emit(trace, phase === "begin" ? "sql_begin" : "sql_end", { failed: Boolean(failed) })),
     };
-  }
-
-  handler(trace: Trace, phase: "handler_enter" | "handler_exit", fields?: Fields): void {
-    this.safe(() => this.emit(trace, phase, fields));
-  }
-  query(trace: Trace): QueryObservation {
-    return (phase, failed) => this.safe(() => this.emit(trace, phase === "begin" ? "sql_begin" : "sql_end", { failed: Boolean(failed) }));
   }
 
   /** Reuses EventLoopMonitor's tick; an unfinished stall has no invented end. */
@@ -160,20 +171,4 @@ export class RequestPhaseObserver {
       for (const trace of this.active) this.retire(trace);
     });
   }
-}
-
-function observation(c: Context): { observer: RequestPhaseObserver; trace: Trace } | undefined {
-  return c.get("inventoryRequestObservation");
-}
-
-export const observeInventoryHandler: MiddlewareHandler = async (c, next) => {
-  const bound = observation(c);
-  bound?.observer.handler(bound.trace, "handler_enter");
-  try { await next(); }
-  finally { bound?.observer.handler(bound.trace, "handler_exit", { status: c.res.status, failed: Boolean(c.error) }); }
-};
-
-export function observeInventoryQuery(c: Context): QueryObservation | undefined {
-  const bound = observation(c);
-  return bound?.observer.query(bound.trace);
 }

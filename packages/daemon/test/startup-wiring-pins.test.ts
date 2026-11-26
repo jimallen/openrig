@@ -156,6 +156,13 @@ describe("P16 — UNINJECTED-SERVICE findings ledger (graduated pins)", () => {
       /app\.use\(\s*["']\*["']\s*,\s*createSlowOpRequestMiddleware\(/,
     );
   });
+
+  it("REQUEST-PHASE MIDDLEWARE WIRED (workspaces-egy6.2): server.ts app.use's requestPhaseMiddleware over the daemon's observer", () => {
+    const src = fs.readFileSync(new URL("../src/server.ts", import.meta.url), "utf8");
+    expect(src, "server.ts must app.use the request-phase edge, not just import it").toMatch(
+      /app\.use\(\s*["']\*["']\s*,\s*requestPhaseMiddleware\(\s*deps\.requestPhaseObserver\s*\)/,
+    );
+  });
 });
 
 // OF-2 — the two startup closures that resolve a session NAME must resolve it live-first. The helper

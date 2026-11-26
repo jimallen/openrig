@@ -139,7 +139,8 @@ import { attentionRoutes } from "./routes/attention.js";
 import { healthRoutes } from "./routes/health.js";
 import { gatewayRoutes } from "./routes/gateway.js";
 import type { StreamStore } from "./domain/stream-store.js";
-import { createSlowOpRequestMiddleware, type SlowOperationInstrumentation } from "./domain/slow-op-recorder.js";
+import type { SlowOperationInstrumentation } from "./domain/slow-op-recorder.js";
+import { createSlowOpRequestMiddleware } from "./middleware/slow-op-request.js";
 import type { QueueRepository } from "./domain/queue-repository.js";
 import type { InboxHandler } from "./domain/inbox-handler.js";
 import type { OutboxCustody } from "./domain/outbox-handler.js";
@@ -159,7 +160,8 @@ import type { WorkflowRuntime } from "./domain/workflow-runtime.js";
 import { envRoutes } from "./routes/env.js";
 import type { RigLifecycleService } from "./domain/rig-lifecycle-service.js";
 import { seatRoutes } from "./routes/seat.js";
-import { createRouteTimingMiddleware } from "./domain/route-timing-recorder.js";
+import { createRouteTimingMiddleware } from "./middleware/route-timing.js";
+import { requestPhaseMiddleware } from "./middleware/request-phase.js";
 import { installNativeNonceRedaction } from "./middleware/native-nonce-redaction.js";
 import { browserBoundary, type BrowserBoundaryOptions } from "./middleware/browser-boundary.js";
 import type { SessionName } from "./domain/session-name.js";
@@ -623,7 +625,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   const app = new Hono();
   // First, so it is outside every other middleware and route: no answer carries a message's native nonce (middleware/native-nonce-redaction.ts).
   installNativeNonceRedaction(app);
-  if (deps.requestPhaseObserver) app.use("*", deps.requestPhaseObserver.middleware());
+  if (deps.requestPhaseObserver) app.use("*", requestPhaseMiddleware(deps.requestPhaseObserver));
   // A malformed request body is a 400, not the default 500.
   app.use("*", trackJsonBodyParseErrors);
   app.onError(jsonBodyErrorHandler);

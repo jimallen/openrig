@@ -3,8 +3,8 @@ import { Hono } from "hono";
 import {
   RouteTimingRecorder,
   expensiveRouteLabel,
-  createRouteTimingMiddleware,
 } from "../src/domain/route-timing-recorder.js";
+import { createRouteTimingMiddleware } from "../src/middleware/route-timing.js";
 
 describe("expensiveRouteLabel", () => {
   it("labels the four expensive topology routes", () => {

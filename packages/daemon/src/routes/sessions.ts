@@ -3,7 +3,7 @@ import { seatInventoryOf } from "./seat-inventory-of.js";
 import type { SnapshotCapture } from "../domain/snapshot-capture.js";
 import { captureCurrentStateForSeat } from "../domain/rehydrate-eligibility.js";
 import { Hono } from "hono";
-import { observeInventoryHandler } from "../domain/request-phase-observer.js";
+import { observeInventoryHandler } from "../middleware/request-phase.js";
 import { getSelfHostId } from "../domain/hosts/fanout-contract.js";
 import type { RigRepository } from "../domain/rig-repository.js";
 import type { SessionRecords } from "../domain/session-records.js";

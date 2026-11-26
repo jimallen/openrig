@@ -1,6 +1,3 @@
-import { performance } from "node:perf_hooks";
-import type { MiddlewareHandler } from "hono";
-
 /**
  * OPR.0.4.3.21 — request-duration accounting for the EXPENSIVE topology
  * routes only (rigs summary/graph, per-rig nodes, ps). These are the densest
@@ -63,24 +60,4 @@ export class RouteTimingRecorder {
       [...this.timings.entries()].map(([label, t]) => [label, { ...t }]),
     );
   }
-}
-
-/**
- * The single timing middleware. Measures wall-clock around `next()` and
- * records ONLY when the request maps to an expensive route label.
- */
-export function createRouteTimingMiddleware(recorder: RouteTimingRecorder): MiddlewareHandler {
-  return async (c, next) => {
-    const label = expensiveRouteLabel(c.req.method, c.req.path);
-    if (!label) {
-      await next();
-      return;
-    }
-    const startedAt = performance.now();
-    try {
-      await next();
-    } finally {
-      recorder.record(label, performance.now() - startedAt);
-    }
-  };
 }

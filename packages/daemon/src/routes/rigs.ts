@@ -8,7 +8,7 @@ import { DeliveryGuardError } from "../domain/seat-delivery-guard.js";
 import { setOff } from "../domain/active-occupant.js";
 import { existsSync } from "node:fs";
 import { Hono } from "hono";
-import { observeInventoryHandler, observeInventoryQuery } from "../domain/request-phase-observer.js";
+import { observeInventoryHandler, observeInventoryQuery } from "../middleware/request-phase.js";
 import type Database from "better-sqlite3";
 import { describePdaHolder, type RigRepository } from "../domain/rig-repository.js";
 import type { RigRecords } from "../domain/rig-records.js";

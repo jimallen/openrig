@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { createDaemon } from "../src/startup.js";
-import { createSlowOpRequestMiddleware } from "../src/domain/slow-op-recorder.js";
+import { createSlowOpRequestMiddleware } from "../src/middleware/slow-op-request.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 

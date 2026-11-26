@@ -9,7 +9,8 @@ import path from "node:path";
 import { Hono } from "hono";
 import { getRequestListener } from "@hono/node-server";
 import Database from "better-sqlite3";
-import { RequestPhaseObserver, inventoryAttemptId, inventoryDiagnosticRoute, observeInventoryHandler } from "../src/domain/request-phase-observer.js";
+import { RequestPhaseObserver, inventoryAttemptId, inventoryDiagnosticRoute } from "../src/domain/request-phase-observer.js";
+import { observeInventoryHandler, requestPhaseMiddleware } from "../src/middleware/request-phase.js";
 import { trackHttpServerResponses } from "../src/daemon-shutdown.js";
 import { EventLoopMonitor } from "../src/domain/event-loop-monitor.js";
 import { rigsRoutes } from "../src/routes/rigs.js";
@@ -51,7 +52,7 @@ it("accepts one bounded token only on the inventory routes; malformed diagnostic
 
 it("observes actual root handler and SQLite boundaries, response finish, and normal close separately", async () => {
   const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink);
-  const app = new Hono(); app.use("*", observer.middleware());
+  const app = new Hono(); app.use("*", requestPhaseMiddleware(observer));
   const repo = new RigRepository(database());
   app.use("*", async (c, next) => { c.set("rigRepo", repo); await next(); }); app.route("/api/rigs", rigsRoutes);
   const url = await listen(app, observer);
@@ -72,7 +73,7 @@ it("distinguishes a pre-handler barrier from a handler barrier without changing 
   const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink);
   const pre = deferred(), entered = deferred(), handler = deferred(), inHandler = deferred();
   cleanups.push(() => { pre.resolve(); handler.resolve(); });
-  const app = new Hono(); app.use("*", observer.middleware());
+  const app = new Hono(); app.use("*", requestPhaseMiddleware(observer));
   app.use("*", async (_c, next) => { entered.resolve(); await pre.promise; await next(); });
   app.get("/api/rigs", observeInventoryHandler, async c => { inHandler.resolve(); await handler.promise; return c.json(["unchanged"]); });
   const url = await listen(app, observer);
@@ -100,7 +101,7 @@ it("places a real private SQLite lock wait inside the root query span", async ()
 it("records premature response close then late handler completion without calling it a finished response", async () => {
   const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink);
   const entered = deferred(), release = deferred(); cleanups.push(() => release.resolve());
-  const app = new Hono(); app.use("*", observer.middleware());
+  const app = new Hono(); app.use("*", requestPhaseMiddleware(observer));
   app.get("/api/rigs", observeInventoryHandler, async c => { entered.resolve(); await release.promise; return c.json([]); });
   const url = await listen(app, observer);
   const request = get(url + "/api/rigs", { headers: { [header]: token } }); request.on("error", () => {});
@@ -112,7 +113,7 @@ it("records premature response close then late handler completion without callin
 
 it("observes an abort during the body separately from headers and keeps the original status", async () => {
   const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink);
-  const app = new Hono(); app.use("*", observer.middleware());
+  const app = new Hono(); app.use("*", requestPhaseMiddleware(observer));
   app.get("/api/rigs", observeInventoryHandler, () => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode("[")); } }), { status: 202 }));
   const url = await listen(app, observer); const abort = new AbortController();
   const response = await fetch(url + "/api/rigs", { signal: abort.signal, headers: { [header]: token } });
@@ -123,7 +124,7 @@ it("observes an abort during the body separately from headers and keeps the orig
 
 it("isolates observer exceptions from gate, handler and query outcomes", async () => {
   const observer = new RequestPhaseObserver({ recordDiagnostic: () => { throw Error("diagnostic unavailable"); } });
-  const app = new Hono(); app.use("*", observer.middleware());
+  const app = new Hono(); app.use("*", requestPhaseMiddleware(observer));
   app.use("*", async (c, next) => { if (c.req.query("deny")) return c.json({ denied: true }, 403); await next(); });
   app.get("/api/rigs", observeInventoryHandler, () => { throw Error("handler failure"); });
   app.onError((_e, c) => c.json({ failed: true }, 503));
@@ -159,4 +160,33 @@ it("uses the existing event-loop tick without changing health snapshot semantics
   const monitor = new EventLoopMonitor({ autoStart: false, now: () => wall, monotonicNow: () => mono, onTick: tick });
   mono = 700; wall = 800; monitor.recordTick();
   expect(tick).toHaveBeenCalledWith(700, 0); expect(monitor.snapshot().lastTickAgeMs).toBe(0); monitor.stop();
+});
+
+// workspaces-egy6.2: the observer is driven through its own InventoryRequestObservation, no HTTP framework involved.
+it("begin answers undefined for a request the listener did not admit, and the admitted one records the phases it is driven through", () => {
+  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink);
+  const { req, res } = stubPair();
+  expect(observer.begin(req)).toBeUndefined();
+  observer.observeRequest(req, res);
+  const observation = observer.begin(req);
+  expect(observation).toBeDefined();
+  observation!.enter(); observation!.handlerEnter(); observation!.query("begin"); observation!.query("end", true);
+  observation!.handlerExit({ status: 200, failed: false }); observation!.exit({ status: 200, failed: false });
+  res.emit("finish"); res.emit("close");
+  expect(records.filter(r => r.attemptId === token).map(r => String(r.phase))).toEqual(["node_arrival", "hono_enter", "handler_enter", "sql_begin", "sql_end", "handler_exit", "hono_exit", "response_finish", "response_close"]);
+  expect(records.find(r => r.phase === "sql_end")).toMatchObject({ failed: true });
+  observer.close();
+});
+
+it("a response that closed before the framework exited retires the trace at exit: nothing is recorded after it", () => {
+  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink);
+  const { req, res } = stubPair();
+  observer.observeRequest(req, res);
+  const observation = observer.begin(req)!;
+  observation.enter(); res.emit("close"); observation.exit({ status: 200, failed: false });
+  const before = records.length;
+  observation.handlerExit({ status: 200, failed: false });
+  expect(records.length, "a retired trace records nothing more").toBe(before);
+  expect(records.some(r => r.phase === "hono_exit")).toBe(true);
+  observer.close();
 });
