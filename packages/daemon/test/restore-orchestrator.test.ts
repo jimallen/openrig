@@ -1716,6 +1716,38 @@ describe("RestoreOrchestrator", () => {
     if (stored) expect(latest.resume_type).toBe("codex_id");
   });
 
+  // The join's fill is a request the records can refuse (another seat holds the token); a refusal is a result object, not a falsy value, so the join
+  // must read its `written` and keep the restore in attention_required (workspaces-pocg.9.7.3.3 review F1).
+  it("keeps a joined codex restore in attention_required when the records refuse to write its resume token", async () => {
+    const resumeToken = "01a05645-37a2-7dd0-970c-031d2f2510cb";
+    const snap = seedRigAndSnapshot({
+      nodes: [{ logicalId: "worker", role: "worker", runtime: "codex" }],
+      edges: [],
+      resumeType: "codex_id",
+      resumeToken,
+    });
+    const refuse = vi.spyOn(sessionRecords, "writeResumeToken").mockReturnValue({ written: false, reason: "held_by_other_seat", heldBy: ["other-seat"] });
+    const tmux = mockTmux({ getPaneCommand: vi.fn(async () => "node") });
+    const codexCommand = `/opt/openrig/vendor/bin/codex --model gpt-5.6 resume --add-dir /tmp/openrig-state ${resumeToken}`;
+    const result = await createOrchestrator({
+      tmux,
+      codex: mockCodexResume({ ok: true }),
+      listProcesses: async () => [
+        { pid: 1234, ppid: 1, command: "-zsh", pgid: 1234, tpgid: 54776, executableName: "zsh", startedAt: "Sat Jan  1 12:00:00 2000" },
+        { pid: 54776, ppid: 1234, command: codexCommand, pgid: 54776, tpgid: 54776, executableName: "codex", startedAt: "Sat Jan  1 12:00:00 2000" },
+      ],
+    }).restore(snap.id);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(refuse).toHaveBeenCalled();
+    expect(result.result.nodes[0]!.status).toBe("attention_required");
+    expect(result.result.nodes[0]!.error).toContain("could not be retained");
+    const latest = db.prepare("SELECT resume_token FROM sessions WHERE node_id = ? AND status = 'running' ORDER BY id DESC LIMIT 1")
+      .get(result.result.nodes[0]!.nodeId) as { resume_token: string | null };
+    expect(latest.resume_token).toBeNull();
+  });
+
   it("reports a Codex resume when a preceding profile is also named resume", async () => {
     const resumeToken = "saved-thread-label";
     const snap = seedRigAndSnapshot({
