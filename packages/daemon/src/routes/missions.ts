@@ -229,7 +229,7 @@ function computeMissionTopology(
 ): { specGraph: ReturnType<typeof projectSpecGraph> | null } | null {
   if (!workflowSpec) return null;
   if (!specCache) return { specGraph: null };
-  const row = specCache.getByNameVersion(workflowSpec.name, workflowSpec.version);
+  const row = specCache.getByNameVersionIfStored(workflowSpec.name, workflowSpec.version);
   if (!row) return { specGraph: null };
   // WorkflowSpecRow.spec is the WorkflowSpec object the projector expects.
   return { specGraph: projectSpecGraph(row.spec, null) };

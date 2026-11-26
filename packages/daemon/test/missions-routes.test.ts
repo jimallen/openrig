@@ -247,5 +247,16 @@ describe("GET /api/missions/:missionId", () => {
       expect(body.workflow_spec?.name).toBe("ghost-spec");
       expect(body.topology?.specGraph).toBeNull();
     });
+
+    // workspaces-b5qy (unit B): the topology only displays the spec, so a store that never had the spec library is an empty, not a 500.
+    it("returns topology: { specGraph: null } when the store has no spec library at all", async () => {
+      writeMissionReadme(missionsRoot, "bare-store-mission", { status: "active", workflow_spec: "openrig-velocity@1.0" });
+      writeSliceInMission(missionsRoot, "bare-store-mission", "child-slice", { status: "active" });
+      const bare = new WorkflowSpecCache(new SqliteWorkflowSpecs(createDb()));
+      const res = await buildApp(indexer, bare).request("/api/missions/bare-store-mission");
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { topology: { specGraph: unknown } | null };
+      expect(body.topology?.specGraph).toBeNull();
+    });
   });
 });

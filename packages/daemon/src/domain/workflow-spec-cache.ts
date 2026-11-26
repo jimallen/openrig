@@ -606,10 +606,10 @@ export class WorkflowSpecCache {
     return rowToWorkflowSpec(stored(specId, write), spec);
   }
 
-  /** The full spec text stored for this name and version (migration 050), or null when no row is cached or the row is a legacy one without it. A reader that
+  /** The full spec text stored for this name and version (migration 050), or null when no row is cached, the store has no spec library, or the row is a legacy one without it. A reader that
    *  only displays the spec (the execution view) takes the text and reads it itself: a damaged one reads as empty there, where getByNameVersion refuses it. */
   storedSpecJson(name: string, version: string): string | null {
-    return this.specs.findByNameVersion(name, version)?.specJson ?? null;
+    return this.specs.findByNameVersionIfStored(name, version)?.specJson ?? null;
   }
 
   getByNameVersion(name: string, version: string): WorkflowSpecRow | null {
