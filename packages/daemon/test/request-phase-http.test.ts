@@ -136,3 +136,15 @@ it("the Node edge reads Node's request and response into the observer's own word
   stop(); expect(res.listenerCount("close") + res.listenerCount("finish") + req.listenerCount("aborted")).toBe(0);
   expect(arrivalOfNodeRequest({ method: "GET" }, res)).toBeUndefined();
 });
+
+it("the Node edge's unsubscribe removes every listener it added, before any event has consumed them", () => {
+  const req = Object.assign(new EventEmitter(), { method: "GET", url: "/api/rigs", rawHeaders: [header, token] });
+  const res = Object.assign(new EventEmitter(), { statusCode: 200, headersSent: false, writableFinished: false });
+  const seen: string[] = [];
+  const stop = arrivalOfNodeRequest(req, res)!.watch({ abandoned: () => seen.push("a"), responseCompleted: () => seen.push("c"), responseEnded: () => seen.push("e") });
+  expect([res.listenerCount("finish"), res.listenerCount("close"), req.listenerCount("aborted")]).toEqual([1, 1, 1]);
+  stop();
+  expect([res.listenerCount("finish"), res.listenerCount("close"), req.listenerCount("aborted")]).toEqual([0, 0, 0]);
+  req.emit("aborted"); res.emit("finish"); res.emit("close");
+  expect(seen).toEqual([]);
+});
