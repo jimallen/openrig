@@ -38,8 +38,7 @@ or empty environment variable, or an empty settings-file value, does **not**
 imply an empty allowlist in normal daemon startup. A non-empty value is not
 validated: the decoders silently skip malformed entries (no `name:` prefix, or
 a relative path), so a malformed value can leave no configured roots. Some source comments and route hints still say
-otherwise or point only at the environment variable. The standalone `readAllowlistFromEnv` helper has different inputs
-and retains its legacy environment fallback.
+otherwise or point only at the environment variable.
 
 Roots use comma-separated `name:/absolute/path` pairs. The decoders skip
 invalid pairs, canonicalize existing paths, and let the last duplicate name

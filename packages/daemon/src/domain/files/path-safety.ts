@@ -47,9 +47,6 @@ export class FilePathSafetyError extends Error {
   }
 }
 
-const ENV_VAR = "OPENRIG_FILES_ALLOWLIST";
-const LEGACY_ENV_VAR = "RIGGED_FILES_ALLOWLIST";
-
 /**
  * Decodes a raw `name:/abs/path,name:/abs/path` allowlist string into
  * canonical AllowlistRoot[]. Whitespace around delimiters trimmed.
@@ -78,18 +75,6 @@ export function decodeAllowlist(raw: string): AllowlistRoot[] {
     out.set(name, canonical);
   }
   return Array.from(out.entries()).map(([name, canonicalPath]) => ({ name, canonicalPath }));
-}
-
-/**
- * Reads the allowlist env var directly and returns the parsed root list.
- * Preserved for backward-compat callers; v0 callers prefer the resolved
- * settings-store path which honors env > settings-file > empty.
- */
-export function readAllowlistFromEnv(env: NodeJS.ProcessEnv): AllowlistRoot[] {
-  // Use || (not ??) so an empty-string OPENRIG_FILES_ALLOWLIST falls
-  // back to the legacy var. ?? only handles null/undefined.
-  const raw = (env[ENV_VAR] || env[LEGACY_ENV_VAR] || "").toString();
-  return decodeAllowlist(raw);
 }
 
 /**

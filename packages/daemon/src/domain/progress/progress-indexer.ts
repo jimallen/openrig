@@ -80,9 +80,6 @@ const STEERING_FILENAME = "STEERING.md";
 const TREE_FILENAMES = new Set([PROGRESS_FILENAME, STEERING_FILENAME]);
 const SKIP_DIRS = new Set(["node_modules", ".git", ".worktrees", "dist", "build", ".turbo", ".next"]);
 
-const ENV_VAR = "OPENRIG_PROGRESS_SCAN_ROOTS";
-const LEGACY_ENV_VAR = "RIGGED_PROGRESS_SCAN_ROOTS";
-
 /**
  * Decodes a raw `name:/abs/path,...` progress-roots string into a
  * ProgressScanRoot[]. Same semantics as decodeAllowlist in path-safety;
@@ -105,11 +102,6 @@ export function decodeProgressScanRoots(raw: string): ProgressScanRoot[] {
     out.set(name, canonical);
   }
   return Array.from(out.entries()).map(([name, canonicalPath]) => ({ name, canonicalPath }));
-}
-
-export function readProgressRootsFromEnv(env: NodeJS.ProcessEnv): ProgressScanRoot[] {
-  const raw = env[ENV_VAR] ?? env[LEGACY_ENV_VAR] ?? "";
-  return decodeProgressScanRoots(raw);
 }
 
 export interface ProgressIndexerOpts {

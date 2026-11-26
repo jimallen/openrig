@@ -10,7 +10,7 @@
 //   - hierarchy depth derived from indent
 //   - aggregate counts add up across files
 //   - empty roots → isReady() false; scan returns no files
-//   - readProgressRootsFromEnv parses delimited pairs
+//   - decodeProgressScanRoots parses delimited pairs
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -18,17 +18,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
 import { progressRoutes } from "../src/routes/progress.js";
-import { ProgressIndexer, readProgressRootsFromEnv } from "../src/domain/progress/progress-indexer.js";
+import { ProgressIndexer, decodeProgressScanRoots } from "../src/domain/progress/progress-indexer.js";
 
-describe("UI Enhancement Pack v0 — readProgressRootsFromEnv", () => {
-  it("returns empty when env unset", () => {
-    expect(readProgressRootsFromEnv({})).toEqual([]);
+describe("UI Enhancement Pack v0 — decodeProgressScanRoots", () => {
+  it("returns empty for an empty string", () => {
+    expect(decodeProgressScanRoots("")).toEqual([]);
   });
 
   it("parses comma-separated name:path pairs", () => {
-    const roots = readProgressRootsFromEnv({
-      OPENRIG_PROGRESS_SCAN_ROOTS: "shared:/abs/shared, hub:/abs/hub",
-    });
+    const roots = decodeProgressScanRoots("shared:/abs/shared, hub:/abs/hub");
     expect(roots.map((r) => r.name)).toEqual(["shared", "hub"]);
   });
 });

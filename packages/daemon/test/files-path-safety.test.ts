@@ -17,47 +17,33 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   FilePathSafetyError,
-  readAllowlistFromEnv,
+  decodeAllowlist,
   resolveAllowedDirectory,
   resolveAllowedFile,
   resolveAllowedPath,
 } from "../src/domain/files/path-safety.js";
 
-describe("UI Enhancement Pack v0 — readAllowlistFromEnv", () => {
-  it("returns empty list when env unset", () => {
-    expect(readAllowlistFromEnv({})).toEqual([]);
+describe("UI Enhancement Pack v0 — decodeAllowlist", () => {
+  it("returns empty list for an empty string", () => {
+    expect(decodeAllowlist("")).toEqual([]);
   });
 
   it("parses comma-separated name:path pairs", () => {
-    const list = readAllowlistFromEnv({
-      OPENRIG_FILES_ALLOWLIST: "workspace:/abs/path1, openrig-hub: /abs/path2",
-    });
+    const list = decodeAllowlist("workspace:/abs/path1, openrig-hub: /abs/path2");
     expect(list).toHaveLength(2);
     expect(list[0]?.name).toBe("workspace");
     expect(list[1]?.name).toBe("openrig-hub");
   });
 
   it("ignores pairs with no colon, empty name, or non-absolute path", () => {
-    const list = readAllowlistFromEnv({
-      OPENRIG_FILES_ALLOWLIST: "no-colon-here, :missing-name, name:relative-path, ok:/abs/ok",
-    });
+    const list = decodeAllowlist("no-colon-here, :missing-name, name:relative-path, ok:/abs/ok");
     expect(list.map((r) => r.name)).toEqual(["ok"]);
   });
 
   it("dedupes by name (last wins)", () => {
-    const list = readAllowlistFromEnv({
-      OPENRIG_FILES_ALLOWLIST: "x:/path/a, x:/path/b",
-    });
+    const list = decodeAllowlist("x:/path/a, x:/path/b");
     expect(list).toHaveLength(1);
     expect(list[0]?.canonicalPath).toContain("/path/b");
-  });
-
-  it("falls back to RIGGED_FILES_ALLOWLIST when OPENRIG_FILES_ALLOWLIST is empty", () => {
-    const list = readAllowlistFromEnv({
-      OPENRIG_FILES_ALLOWLIST: "",
-      RIGGED_FILES_ALLOWLIST: "legacy:/abs/legacy",
-    });
-    expect(list.map((r) => r.name)).toEqual(["legacy"]);
   });
 });
 
@@ -74,7 +60,7 @@ describe("UI Enhancement Pack v0 — resolveAllowedPath", () => {
     mkdirSync(join(tempDir, "outside-root"), { recursive: true });
     writeFileSync(join(tempDir, "outside-root", "secret.txt"), "secret");
     // Canonicalize via realpath to match macOS /var → /private/var
-    // resolution; production code does the same in readAllowlistFromEnv.
+    // resolution; production code does the same in decodeAllowlist.
     allowlist = [{ name: "workspace", canonicalPath: realpathSync(join(tempDir, "workspace")) }];
   });
 
