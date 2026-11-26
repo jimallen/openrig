@@ -93,15 +93,18 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     expect(entry!.pendingWorkCount).toBe(0);
   });
 
-  // workspaces-0yz3: the entry is served with its table status, decided from the same enrichment (the pane signal here, no oracle wired).
-  it("0yz3: the enriched entry carries seatStatus, decided from the activity it was just given", () => {
+  // workspaces-0yz3: the entry is served with its table status, decided from the same enrichment. With no activity source wired the seat has no evidence
+  // either way (unknown); a session that is not running is not_running, whatever else is wired.
+  it("0yz3: the enriched entry carries seatStatus", () => {
     const rig = seedRig(db, "status-served");
     const n = seedNode(db, rig, "dev");
     seedSession(db, n, "dev@rig", "running");
-    const run = (active: boolean) => attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)),
-      { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: makeSeatActivityFor({ "dev@rig": active }) as never })[0]!;
-    expect(run(true).seatStatus?.status).toBe("active");
-    expect(run(false).seatStatus?.status).toBe("idle");
+    const m = seedNode(db, rig, "gone");
+    seedSession(db, m, "gone@rig", "exited");
+    const entries = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession() });
+    const statusOf = (logicalId: string) => entries.find((e) => String(e.logicalId) === logicalId)?.seatStatus?.status;
+    expect(statusOf("dev")).toBe("unknown");
+    expect(statusOf("gone")).toBe("not_running");
   });
 
   it("HG-3 DIRECTION B — node SILENT with queued work: terminalActive=false, hasAssignedWork=true", () => {
