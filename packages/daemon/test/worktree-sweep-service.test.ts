@@ -240,6 +240,9 @@ describe("worktree sweep service: failures are named lines, never a thrown sweep
     expect(body).toContain("| UNREADABLE |");
     expect(body).not.toContain("| OWNER_STOPPED |");
     expect(body).toContain("- the live seats could not be read: database is locked");
+    // The row itself names why (o2ic U2 fix review N3), not only the error list.
+    const row = body.split("\n").find((l) => l.includes("| UNREADABLE |"));
+    expect(row).toContain("the live seats could not be read (database is locked), so no owner is called stopped");
   });
 
   it("the rigs failing to list at daemon start is logged, and start() still subscribes", () => {
