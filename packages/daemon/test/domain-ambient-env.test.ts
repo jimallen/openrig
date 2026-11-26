@@ -80,10 +80,27 @@ describe("the named domain sites read no process environment", () => {
     expect(code(file)).not.toMatch(/process\.env\[?["'.]*(OPENRIG_HOME|RIGGED_HOME)/);
   });
 
-  it("control: the population is the whole domain tree, and the census can see a read (other domain files do read the environment)", () => {
+  // The positional census: every domain file with a process.env read, with its count. An added or removed read fails by name; the other
+  // sites are follow-ups of their own (workspaces-ilu0), so this list shrinks as they land and never grows without a decision.
+  const READ_SITES: Record<string, number> = {
+    "codex-daemon-support.ts": 1, "codex-network-default.ts": 1, "codex-profile-preflight.ts": 1, "codex-seat-home.ts": 1,
+    "gateway/slack/secrets.ts": 1, "native-resume-probe.ts": 1, "provider/codex-auth-reader.ts": 1, "provider/codex-usage-reader.ts": 1,
+    "resume-metadata-refresher.ts": 1,
+  };
+  it("census: the exact set of domain files that read process.env, with the population printed", () => {
     const files = domainFiles(DOMAIN);
+    const found: Record<string, number> = {};
+    for (const f of files) {
+      const n = reads(f);
+      if (n > 0) found[path.relative(DOMAIN, f).split(path.sep).join("/")] = n;
+    }
+    const occurrences = Object.values(found).reduce((a: number, n: number) => a + n, 0);
+    console.log(`domain-ambient-env census: ${files.length} domain .ts files, ${Object.keys(found).length} with a process.env read, ${occurrences} occurrences`);
+    const sorted = (r: Record<string, number>) => Object.fromEntries(Object.entries(r).sort(([a], [b]) => a.localeCompare(b)));
+    expect(sorted(found)).toEqual(sorted(READ_SITES));
+    // positive control: the filter sees reads at all, and the tree is the whole domain (a wrong root would give a clean zero)
     expect(files.length).toBeGreaterThan(200);
-    expect(files.filter((f) => reads(f) > 0).length).toBeGreaterThan(5);
+    expect(Object.keys(found).length).toBe(Object.keys(READ_SITES).length);
   });
 
   it("no named site imports the frozen-at-load OPENRIG_HOME constant", () => {
