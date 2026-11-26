@@ -159,10 +159,11 @@ describe("SessionRecords", () => {
       try { expect(records.sharesConnectionWith(other)).toBe(false); } finally { other.close(); }
     });
 
-    it("the adapter refuses a session registry on another connection", () => {
+    it("the registry refuses session records on another connection", () => {
       const other = createFullTestDb();
       try {
-        expect(() => new SqliteSessionRecords(db)).toThrow("SqliteSessionRecords: the session registry must share the adapter's db handle");
+        expect(() => new SessionRegistry(db, new SqliteSessionRecords(other))).toThrow("SessionRegistry: the session records must share the registry's db handle");
+        expect(() => new SessionRegistry(db, new SqliteSessionRecords(db))).not.toThrow();
       } finally { other.close(); }
     });
   });

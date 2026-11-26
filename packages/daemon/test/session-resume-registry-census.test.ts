@@ -26,7 +26,6 @@ const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/domain/session-registry.ts#recordHookResumeIdentity": 1,
   "daemon/src/domain/session-registry.ts#recordHookSessionIdentity": 1,
   "daemon/src/domain/session-registry.ts#isForkClaimingHeldToken": 1,
-  "daemon/src/domain/session-registry.ts#resumeTokenHeldElsewhere": 1,
   "daemon/src/domain/session-registry.ts#resumeTokenHoldersElsewhere": 2,
   "daemon/src/domain/session-registry.ts#updateResumeToken": 2,
   "daemon/src/domain/session-registry.ts#writeResumeToken": 1,

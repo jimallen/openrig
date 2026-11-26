@@ -10,6 +10,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { createFullTestDb } from "./helpers/test-app.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 describe("SessionRegistry.transitionStartup", () => {
   let db: Database.Database;
@@ -41,7 +42,7 @@ describe("SessionRegistry.transitionStartup", () => {
 
   it("writes startup_completed_at with the move when one is given, and not otherwise", () => {
     const a = row("pending");
-    expect(registry.transitionStartup(a, "ready", { completedAt: "2026-11-23T01:00:00.000Z" })).toEqual({ ok: true });
+    expect(registry.transitionStartup(a, "ready", { completedAt: parseInstant("2026-11-23T01:00:00.000Z") })).toEqual({ ok: true });
     expect(read(a)).toEqual({ s: "ready", at: "2026-11-23T01:00:00.000Z" });
     const b = row("pending");
     registry.transitionStartup(b, "attention_required");
@@ -51,7 +52,7 @@ describe("SessionRegistry.transitionStartup", () => {
   it.each([["ready", "failed"], ["attention_required", "failed"]])("an edge no writer produces is refused and writes nothing: %s -> %s", (from, to) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const id = row(from);
-    const out = registry.transitionStartup(id, to, { completedAt: "2026-11-23T01:00:00.000Z" });
+    const out = registry.transitionStartup(id, to, { completedAt: parseInstant("2026-11-23T01:00:00.000Z") });
     expect(out.ok).toBe(false);
     expect(!out.ok && out.reason).toContain(`${from} -> ${to}`);
     expect(read(id)).toEqual({ s: from, at: null });
@@ -78,7 +79,7 @@ describe("SessionRegistry.transitionStartup", () => {
   it("a write onto the same status is a no-op: nothing written, startup_completed_at kept", () => {
     const id = row("attention_required");
     db.prepare("UPDATE sessions SET startup_completed_at = '2001-01-01T00:00:00.000Z' WHERE id = ?").run(id);
-    expect(registry.transitionStartup(id, "attention_required", { completedAt: "2026-11-23T01:00:00.000Z" })).toEqual({ ok: true, noop: true });
+    expect(registry.transitionStartup(id, "attention_required", { completedAt: parseInstant("2026-11-23T01:00:00.000Z") })).toEqual({ ok: true, noop: true });
     expect(read(id)).toEqual({ s: "attention_required", at: "2001-01-01T00:00:00.000Z" });
   });
 
@@ -94,13 +95,13 @@ describe("SessionRegistry.transitionStartup", () => {
     const ONLY = ["failed", "attention_required"] as const;
     it.each(ONLY.map((s): [string] => [s]))("a row in %s is promoted to ready", (from) => {
       const id = row(from);
-      expect(registry.transitionStartup(id, "ready", { completedAt: "2026-11-23T01:00:00.000Z", onlyFrom: ONLY })).toEqual({ ok: true });
+      expect(registry.transitionStartup(id, "ready", { completedAt: parseInstant("2026-11-23T01:00:00.000Z"), onlyFrom: ONLY })).toEqual({ ok: true });
       expect(read(id)).toEqual({ s: "ready", at: "2026-11-23T01:00:00.000Z" });
     });
     it.each([["pending"], ["ready"]])("a row in %s is refused with nothing written, though pending -> ready is a legal edge, and quietly: the precondition is expected to miss", (from) => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
       const id = row(from);
-      const out = registry.transitionStartup(id, "ready", { completedAt: "2026-11-23T01:00:00.000Z", onlyFrom: ONLY });
+      const out = registry.transitionStartup(id, "ready", { completedAt: parseInstant("2026-11-23T01:00:00.000Z"), onlyFrom: ONLY });
       expect(out.ok).toBe(false);
       expect(!out.ok && out.reason).toContain(from);
       expect(read(id)).toEqual({ s: from, at: null });

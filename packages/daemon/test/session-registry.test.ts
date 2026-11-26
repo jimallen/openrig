@@ -545,10 +545,7 @@ describe("SessionRegistry — W2c live-seat watchdog mint seam", () => {
   };
 
   function withObserver(observer: Observer): SessionRegistry {
-    return new (SessionRegistry as unknown as new (
-      db: Database.Database,
-      observer: Observer,
-    ) => SessionRegistry)(db, observer);
+    return new SessionRegistry(db, new SqliteSessionRecords(db, () => observer), observer);
   }
 
   function statusAtHook(nodeId: string, sessionName: string): string | undefined {

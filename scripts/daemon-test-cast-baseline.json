@@ -441,7 +441,6 @@
   "test/services-up.test.ts": 8,
   "test/session-admin-auth-guard.test.ts": 5,
   "test/session-liveness.test.ts": 1,
-  "test/session-registry.test.ts": 1,
   "test/session-source-fork.test.ts": 16,
   "test/session-source-rebuild.test.ts": 1,
   "test/session-transport-stage-timing.test.ts": 3,

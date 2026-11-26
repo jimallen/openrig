@@ -148,6 +148,11 @@ function liveSessionOf(r: LiveSessionRow): LatestLiveSession {
   };
 }
 
+/** The first frame of the caller that asked for a refused write, so the warning names the code that made the bad call. The registry's delegators sit between that caller and the adapter, so they are skipped. */
+function callerFrame(stack: string | undefined): string {
+  return (stack ?? "").split("\n").slice(3).find((line) => !/[\\/]session-registry\.[jt]s/.test(line))?.trim() ?? "";
+}
+
 export class SqliteSessionRecords implements SessionRecords {
   /** `watchdogObserver` is read at each registration, not once: the composition root builds the observer after these records (it needs them for its
    *  jobs repository), so it hands a thunk that answers undefined until the observer exists. */
@@ -232,7 +237,7 @@ export class SqliteSessionRecords implements SessionRecords {
   }
 
   private refuseStatusWrite(sessionId: string, reason: string): { ok: false; reason: string } {
-    const frame = (new Error().stack ?? "").split("\n").slice(3, 4).join("").trim();
+    const frame = callerFrame(new Error().stack);
     console.warn(`session-registry: refused a session status write for ${sessionId}: ${reason}${frame ? ` (caller ${frame})` : ""}`);
     return { ok: false, reason };
   }
@@ -254,7 +259,7 @@ export class SqliteSessionRecords implements SessionRecords {
   }
 
   private refuseStartupWrite(sessionId: string, reason: string): { ok: false; reason: string } {
-    const frame = (new Error().stack ?? "").split("\n").slice(3, 4).join("").trim();
+    const frame = callerFrame(new Error().stack);
     console.warn(`session-registry: refused a startup status write for ${sessionId}: ${reason}${frame ? ` (caller ${frame})` : ""}`);
     return { ok: false, reason };
   }

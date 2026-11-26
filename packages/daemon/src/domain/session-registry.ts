@@ -10,15 +10,16 @@ import type { Session, Binding, BindingFields } from "./types.js";
 import { validateSessionName, validateClaimedSessionName, MAX_CLAIMED_SESSION_NAME_LENGTH, type SessionName } from "./session-name.js";
 import { observeWatchdogRegistration } from "./watchdog-registration-observation.js";
 import type { SessionRecords } from "./session-records.js";
-import { canTransitionStartup, isStartupStatus, type StartupStatus } from "./startup-status.js";
-import { canTransition, isSessionStatus, sqlStatusList, type SessionStatus, LIVE_SESSION_STATUSES } from "./session-status.js";
+import type { Instant } from "./time-values.js";
+import type { StartupStatus } from "./startup-status.js";
+import type { SessionStatus } from "./session-status.js";
 
 /** What a status transition did: written, an explicit no-op (the row is already at, or past, the target), or refused with a reason. */
 export type StatusTransitionResult = { ok: true; noop?: true } | { ok: false; reason: string };
 import type { ClaudeLaunchedProcess, ClaudeResumeRotation } from "./native-process-lineage.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
-import { provenSessionOf, type ResumeProof } from "./resume-proof.js";
+import type { ResumeProof } from "./resume-proof.js";
 import { RESUME_PROVENANCE_RANK, UNPROVEN_RESUME_STATUS, type ResumeTokenRefusal, type ResumeTokenWrite } from "./resume-token-policy.js";
 
 // GHOST-STAGE atom-B (P12 3548d8eb) — the occupant-generation tenure.
@@ -185,6 +186,8 @@ export class SessionRegistry {
   private watchdogRegistrationObserver?: WatchdogRegistrationObserver;
   /** `sessionRecords` is the session persistence port (workspaces-pocg.9.7.4): required, so a registry can never be built without it. Its SQL copies move to it method by method. */
   constructor(db: Database.Database, readonly sessionRecords: SessionRecords, watchdogRegistrationObserver?: WatchdogRegistrationObserver) {
+    // TRANSITIONAL, until U12d-5 removes the registry's own handle: the records and the registry's remaining reads must be one connection.
+    if (!sessionRecords.sharesConnectionWith(db)) throw new Error("SessionRegistry: the session records must share the registry's db handle");
     this.db = db;
     this.watchdogRegistrationObserver = watchdogRegistrationObserver;
   }
@@ -543,18 +546,7 @@ export class SessionRegistry {
    *  anything else is REFUSED: nothing is written, a warning names the move and the caller, and the reason is returned. A caller that
    *  can react (a launch, a stop) may; a best-effort one is safe, because the refused write never lands. */
   transition(sessionId: string, to: SessionStatus, opts?: { stopIntent?: boolean }): StatusTransitionResult {
-    const row = this.db.prepare("SELECT status, intentionally_stopped AS stopped FROM sessions WHERE id = ?").get(sessionId) as { status: string; stopped: number } | undefined;
-    if (!row) return this.refuseStatusWrite(sessionId, `no session row ${sessionId}`);
-    const stopIntent = to === "exited" && opts?.stopIntent === true;
-    // A stop already recorded on this exited row is the same stop again: a no-op, not a second write of the mark.
-    const verdict = stopIntent && row.status === "exited" && row.stopped === 1 ? { kind: "noop" as const } : canTransition(row.status, to, { stopIntent });
-    if (verdict.kind === "refused") return this.refuseStatusWrite(sessionId, verdict.reason);
-    if (verdict.kind === "noop") {
-      this.db.prepare("UPDATE sessions SET last_seen_at = datetime('now') WHERE id = ?").run(sessionId);
-      return { ok: true, noop: true };
-    }
-    this.db.prepare("UPDATE sessions SET status = ?, intentionally_stopped = ?, last_seen_at = datetime('now') WHERE id = ?").run(to, stopIntent ? 1 : 0, sessionId);
-    return { ok: true };
+    return this.sessionRecords.transition(sessionId, to, opts);
   }
 
   /** The one BACKWARD write: a compensation that puts a status it captured before a step back, after the step moved the row (restore's
@@ -564,9 +556,7 @@ export class SessionRegistry {
    *  and restore's captureNodeState keeps only rows that are neither exited nor superseded. If a terminal row is ever allowed into a
    *  captured state, revisit this: it would then need to carry the intent. */
   restoreStatus(sessionId: string, status: string): StatusTransitionResult {
-    if (!isSessionStatus(status)) return this.refuseStatusWrite(sessionId, `"${status}" is not a session status`);
-    const written = this.db.prepare("UPDATE sessions SET status = ?, intentionally_stopped = 0, last_seen_at = datetime('now') WHERE id = ?").run(status, sessionId);
-    return written.changes === 0 ? this.refuseStatusWrite(sessionId, `no session row ${sessionId}`) : { ok: true };
+    return this.sessionRecords.restoreStatus(sessionId, status);
   }
 
   /** A refused status write: nothing written, a warning with the reason and the calling frame, the reason returned. */
@@ -588,14 +578,7 @@ export class SessionRegistry {
    *  survives a clock rollback or equal timestamps that `created_at` would misorder.
    *  An unreadable answer is `false`: the caller then keeps warning. */
   latestSessionWasIntentionallyStopped(nodeId: NodeId): boolean {
-    try {
-      const row = this.db.prepare(
-        "SELECT intentionally_stopped AS stopped FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1",
-      ).get(nodeId) as { stopped: number } | undefined;
-      return row?.stopped === 1;
-    } catch {
-      return false;
-    }
+    return this.sessionRecords.latestSessionWasIntentionallyStopped(nodeId);
   }
 
   /** The ONE write of a session row's startup_status (workspaces-pocg.11). The row's stored word is read and the move is judged by the
@@ -605,19 +588,8 @@ export class SessionRegistry {
    *  never a predicate): when the row is anywhere else nothing is written and {ok:false} comes back QUIETLY, because a caller such as the
    *  context monitor evaluates it on every poll and a miss there is routine, not an illegal move. A precondition about anything but this
    *  row's own status (the node's newer startup, say) stays in the caller. */
-  transitionStartup(sessionId: string, to: string, opts?: { completedAt?: string; onlyFrom?: readonly StartupStatus[] }): StatusTransitionResult {
-    const row = this.db.prepare("SELECT startup_status AS startup FROM sessions WHERE id = ?").get(sessionId) as { startup: string } | undefined;
-    if (!row) return this.refuseStartupWrite(sessionId, `no session row ${sessionId}`);
-    if (!isStartupStatus(to)) return this.refuseStartupWrite(sessionId, `"${to}" is not a startup status`);
-    if (opts?.onlyFrom && !(opts.onlyFrom as readonly string[]).includes(row.startup)) {
-      return { ok: false, reason: `the row is ${row.startup}, not one of ${opts.onlyFrom.join(", ")}` };
-    }
-    const verdict = canTransitionStartup(row.startup, to);
-    if (verdict.kind === "refused") return this.refuseStartupWrite(sessionId, verdict.reason);
-    if (verdict.kind === "noop") return { ok: true, noop: true };
-    if (opts?.completedAt) this.db.prepare("UPDATE sessions SET startup_status = ?, startup_completed_at = ? WHERE id = ?").run(to, opts.completedAt, sessionId);
-    else this.db.prepare("UPDATE sessions SET startup_status = ? WHERE id = ?").run(to, sessionId);
-    return { ok: true };
+  transitionStartup(sessionId: string, to: string, opts?: { completedAt?: Instant; onlyFrom?: readonly StartupStatus[] }): StatusTransitionResult {
+    return this.sessionRecords.transitionStartup(sessionId, to, opts);
   }
 
   /** A refused startup status write: nothing written, a warning with the reason and the calling frame, the reason returned. */
@@ -854,32 +826,25 @@ export class SessionRegistry {
    *  Recorded before the launch, since the SessionStart hook can land before the launch returns. It
    *  certifies nothing: it only lets the first hook after this launch name the token it replaced. */
   recordResumeLaunch(sessionId: string, token: string | null): void {
-    this.db.prepare("UPDATE sessions SET resume_launch_token = ?, resume_launch_process = NULL WHERE id = ?").run(token?.trim() || null, sessionId);
+    this.sessionRecords.recordResumeLaunch(sessionId, token);
   }
 
   /** The process the launch path observed starting on `token`, right after that launch succeeded
    *  (`observeClaudeResumeLaunch`). Only a rotation whose hook came from this process counts. */
   recordResumeLaunchProcess(sessionId: string, token: string, process: ClaudeLaunchedProcess): void {
-    this.db.prepare("UPDATE sessions SET resume_launch_process = ? WHERE id = ?")
-      .run(JSON.stringify({ token: token.trim(), pid: process.pid, startedAt: process.startedAt }), sessionId);
+    this.sessionRecords.recordResumeLaunchProcess(sessionId, token, process);
   }
 
   /** True when this row's hook-recorded resume rotation started from `token`. */
   claudeResumeRotatedFrom(sessionId: string, token: string): boolean {
-    const row = this.db.prepare(
-      `SELECT ${CLAUDE_RESUME_ROTATION_COLUMNS} FROM sessions WHERE id = ? AND resume_type = 'claude_id'`,
-    ).get(sessionId) as Parameters<typeof claudeResumeRotation>[0];
-    return claudeResumeRotation(row)?.token === token.trim();
+    return this.sessionRecords.claudeResumeRotatedFrom(sessionId, token);
   }
 
   /** A forked occupant (nodes.continuity_outcome = 'forked') whose own id is still pending must never
    *  record an id another session row already holds: in a fork's process that is its parent's
    *  (or a predecessor's) conversation, not its own. */
   isForkClaimingHeldToken(sessionId: string, type: string, token: string): boolean {
-    return Boolean(this.db.prepare(
-      "SELECT 1 FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE s.id = ? AND n.continuity_outcome = 'forked' " +
-        "AND EXISTS (SELECT 1 FROM sessions o WHERE o.id != s.id AND o.resume_type = ? AND o.resume_token = ?)",
-    ).get(sessionId, type, token));
+    return this.sessionRecords.isForkClaimingHeldToken(sessionId, type, token);
   }
 
   /** workspaces-sl1: does a session row other than `sessionId` hold this id? Needs no fork state (nodes.continuity_outcome). */
@@ -894,13 +859,7 @@ export class SessionRegistry {
    *  token. Not counted: the row's own node (a continuation onto a new row) and an archived rig (an old generation's history).
    *  Names only: the token is never returned. Throws when it cannot be read (the write primitives fail closed). */
   resumeTokenHoldersElsewhere(sessionId: string, type: string, token: string): string[] {
-    const rows = this.db.prepare(
-      "SELECT DISTINCT o.session_name AS session_name FROM sessions o /* dnec: held by another node */ " +
-        "JOIN nodes n ON n.id = o.node_id JOIN rigs r ON r.id = n.rig_id " +
-        "WHERE o.resume_type = ? AND trim(o.resume_token) = ? AND r.archived_at IS NULL " +
-        "AND o.node_id != (SELECT s.node_id FROM sessions s WHERE s.id = ?) ORDER BY o.session_name",
-    ).all(type, token.trim(), sessionId) as Array<{ session_name: SessionName }>;
-    return rows.map((row) => row.session_name);
+    return this.sessionRecords.resumeTokenHoldersElsewhere(sessionId, type, token);
   }
 
   /** The write primitives' check: held elsewhere, or unreadable (refused: fail closed, as sl1's forkClaimsHeldToken). */
@@ -919,19 +878,7 @@ export class SessionRegistry {
    * Only fill an empty session row: a concurrent hook/operator write is
    * stronger evidence and must win. */
   recordResumeAttempt(sessionId: string, type: string, token: string): boolean {
-    const normalizedType = type.trim();
-    const normalizedToken = token.trim();
-    if (!normalizedType || !normalizedToken) return false;
-    if (this.resumeTokenHeldElsewhere(sessionId, normalizedType, normalizedToken)) return false; // workspaces-dnec
-    const result = this.db
-      .prepare(
-        "UPDATE sessions SET resume_type = ?, resume_token = ?, resume_provenance = NULL, " +
-          "resume_last_verified = NULL, resume_last_probe_status = NULL, resume_rotated_from = NULL, resume_rotated_process = NULL " +
-          "WHERE id = ? AND (resume_token IS NULL OR trim(resume_token) = '') " +
-          "AND resume_provenance IS NULL AND resume_last_verified IS NULL AND resume_last_probe_status IS NULL",
-      )
-      .run(normalizedType, normalizedToken, sessionId);
-    return result.changes > 0;
+    return this.sessionRecords.recordResumeAttempt(sessionId, type, token);
   }
 
   /** OF-162: keep this Claude session's resume id, but not as a usable one. Called when a fresh launch's first message
@@ -939,22 +886,14 @@ export class SessionRegistry {
    *  Restore previews show it as unverified, crash-cart discovery skips it, and a late hook re-writing the same id does
    *  not certify it. Returns whether a stored Claude id was marked. */
   markResumeUnproven(sessionId: string): boolean {
-    return this.db.prepare(
-      `UPDATE sessions SET resume_last_probe_status = '${UNPROVEN_RESUME_STATUS}', resume_last_verified = NULL ` +
-      "WHERE id = ? AND resume_type = 'claude_id' AND resume_token IS NOT NULL AND trim(resume_token) != ''",
-    ).run(sessionId).changes > 0;
+    return this.sessionRecords.markResumeUnproven(sessionId);
   }
 
   /** OF-162: native evidence that the conversation exists (a prompt was submitted in the current generation, so Claude
    *  has persisted its transcript). Lifts only the `unproven` mark; any other status is left as it was. Only a proof the
    *  resume-proof rule minted lifts it (workspaces-a01a): anything else is refused and nothing is written. */
   confirmResumeProven(proof: ResumeProof): boolean {
-    const sessionId = provenSessionOf(proof);
-    if (sessionId === null) return false;
-    return this.db.prepare(
-      "UPDATE sessions SET resume_last_verified = datetime('now'), resume_last_probe_status = 'resumable' " +
-      `WHERE id = ? AND resume_last_probe_status = '${UNPROVEN_RESUME_STATUS}'`,
-    ).run(sessionId).changes > 0;
+    return this.sessionRecords.confirmResumeProven(proof);
   }
 
   /** OPR.0.4.3.20 FR-6 — record a live resume-probe outcome WITHOUT clearing the
@@ -965,15 +904,7 @@ export class SessionRegistry {
    *  token stays put; FR-7's blank/fresh rollback catches an actually-unresumable
    *  token at restore time. */
   markResumeProbeResult(sessionId: string, status: "resumable" | "not_resumable" | "inconclusive"): void {
-    if (status === "resumable") {
-      this.db
-        .prepare("UPDATE sessions SET resume_last_verified = datetime('now'), resume_last_probe_status = 'resumable' WHERE id = ?")
-        .run(sessionId);
-      return;
-    }
-    this.db
-      .prepare("UPDATE sessions SET resume_last_probe_status = ? WHERE id = ?")
-      .run(status, sessionId);
+    this.sessionRecords.markResumeProbeResult(sessionId, status);
   }
 
   /** OPR.0.4.0.22 — resolve a canonical session name to the context needed to
@@ -981,44 +912,12 @@ export class SessionRegistry {
    *  current resume provenance. Match inventory's ID ordering: the monotonic
    *  factory preserves registration order through clock rollback in this daemon.
    *  Returns null when no session matches. */
-  findResumeContextByName(sessionName: string): {
-    sessionId: string;
-    nodeId: NodeId;
-    rigId: RigId;
-    runtime: string | null;
-    currentProvenance: string | null;
-  } | null {
-    const latest = findLatestSessionNameMatch(this.db, sessionName);
-    const row = latest ? this.db.prepare(
-      `SELECT s.id as session_id, s.node_id, n.rig_id, n.runtime, s.resume_provenance
-       FROM sessions s
-       JOIN nodes n ON n.id = s.node_id
-       WHERE s.id = ?`
-    ).get(latest.id) as {
-      session_id: string;
-      node_id: NodeId;
-      rig_id: RigId;
-      runtime: string | null;
-      resume_provenance: string | null;
-    } | undefined : undefined;
-    if (!row) return null;
-    return {
-      sessionId: row.session_id,
-      nodeId: row.node_id,
-      rigId: row.rig_id,
-      runtime: row.runtime,
-      currentProvenance: row.resume_provenance ?? null,
-    };
+  findResumeContextByName(sessionName: string): ReturnType<SessionRecords["findResumeContextByName"]> {
+    return this.sessionRecords.findResumeContextByName(sessionName);
   }
 
   clearResumeToken(sessionId: string): void {
-    // OPR.0.4.3.20 FR-6 — also null the verification-freshness columns so a
-    // cleared slot carries no orphan freshness. NOTE: after §2.1b the refresher
-    // validate path marks-stale instead of clearing, so this has no in-tree
-    // caller on the live path; kept for explicit-clear callers/tests.
-    this.db
-      .prepare("UPDATE sessions SET resume_type = NULL, resume_token = NULL, resume_provenance = NULL, resume_last_verified = NULL, resume_last_probe_status = NULL, resume_rotated_from = NULL, resume_rotated_process = NULL WHERE id = ?")
-      .run(sessionId);
+    this.sessionRecords.clearResumeToken(sessionId);
   }
 
   markDetached(sessionId: string): StatusTransitionResult {
@@ -1031,46 +930,30 @@ export class SessionRegistry {
 
   /** workspaces-fcw: the resume id a session row holds, as stored (untrimmed); null for a row without one, and for no row. */
   resumeTokenOf(sessionId: string): string | null {
-    const row = this.db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(sessionId) as { resume_token: string | null } | undefined;
-    return row?.resume_token ?? null;
+    return this.sessionRecords.resumeTokenOf(sessionId);
   }
 
   /** workspaces-fcw: a node's newest session row by id, whatever its status (seat handover's departing occupant); null for none.
    *  "Newest" is by `id` alone, as latestSessionWasIntentionallyStopped and node-inventory pick it. */
   latestSessionOf(nodeId: NodeId): LatestNodeSession | null {
-    return this.db.prepare(
-      "SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1"
-    ).get(nodeId) as LatestNodeSession | undefined ?? null;
+    return this.sessionRecords.latestSessionOf(nodeId);
   }
 
   /** workspaces-fcw: a handover's commit. Every live row of the node (not superseded, detached or exited) becomes superseded and
    *  has last_seen_at stamped; the ids are returned in id order. Unlike markSuperseded it leaves intentionally_stopped as it is.
    *  No transaction of its own: seat handover calls it inside its commit transaction. */
   supersedeLiveSessions(nodeId: NodeId): string[] {
-    const ids = (this.db.prepare(
-      `SELECT id FROM sessions WHERE node_id = ? AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)}) ORDER BY id`
-    ).all(nodeId) as Array<{ id: string }>).map((row) => row.id);
-    if (ids.length > 0) {
-      // Positive membership (verify-qa2 F1): a row whose stored word is outside the vocabulary is not live, so it is left as it is, as
-      // transition() leaves it. Every live word -> superseded is a legal edge of the table, so this set-based write is the same move.
-      this.db.prepare(
-        `UPDATE sessions SET status = 'superseded', last_seen_at = datetime('now') WHERE status IN (${sqlStatusList(LIVE_SESSION_STATUSES)}) AND id IN (${ids.map(() => "?").join(",")})`
-      ).run(...ids);
-    }
-    return ids;
+    return this.sessionRecords.supersedeLiveSessions(nodeId);
   }
 
   clearBinding(nodeId: NodeId): void {
-    this.db.prepare("DELETE FROM bindings WHERE node_id = ?").run(nodeId);
+    this.sessionRecords.clearBinding(nodeId);
   }
 
   /** OF-259: the runtime of the seat a session name belongs to: the node of the running session row of that name, else of the newest one (names are
    *  reused across a rig's generations). Null when no row names it. */
   runtimeOfSessionName(sessionName: string): string | null {
-    const row = this.db.prepare(
-      "SELECT n.runtime AS runtime FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE s.session_name = ? ORDER BY (s.status = 'running') DESC, s.created_at DESC, s.id DESC LIMIT 1",
-    ).get(sessionName) as { runtime: string | null } | undefined;
-    return row?.runtime ?? null;
+    return this.sessionRecords.runtimeOfSessionName(sessionName);
   }
 
   getSessionsForRig(rigId: RigId): Session[] {

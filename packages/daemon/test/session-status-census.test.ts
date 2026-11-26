@@ -79,11 +79,11 @@ describe("the SessionStatus rule has one owner", () => {
     expect(hits, `files scanned: ${files.length}`).toEqual([]);
   });
 
-  it("only SessionRegistry and, until U12c-6b, its port's adapter write sessions.status, each only in transition, restoreStatus and supersedeLiveSessions", () => {
+  it("only the SessionRecords adapter writes sessions.status, only in transition, restoreStatus and supersedeLiveSessions (the registry delegates, workspaces-pocg.9.7.4)", () => {
     const writers = files.filter((f) => /UPDATE\s+sessions\s+SET\s+status\b/i.test(f.text)).map((f) => f.rel).sort();
-    expect(writers, `files scanned: ${files.length}`).toEqual([ADAPTER, REGISTRY]);
-    // two forward-or-backward writes (transition's allowed branch, restoreStatus) and supersedeLiveSessions' set-based supersede, in each copy
-    for (const rel of [REGISTRY, ADAPTER]) {
+    expect(writers, `files scanned: ${files.length}`).toEqual([ADAPTER]);
+    // two forward-or-backward writes (transition's allowed branch, restoreStatus) and supersedeLiveSessions' set-based supersede
+    for (const rel of [ADAPTER]) {
       const writes = files.find((f) => f.rel === rel)!.text.match(/UPDATE\s+sessions\s+SET\s+status\b/gi) ?? [];
       expect(writes.length, `${rel}'s writes of status: transition, restoreStatus, supersedeLiveSessions`).toBe(3);
     }

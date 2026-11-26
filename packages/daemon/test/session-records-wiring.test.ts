@@ -336,9 +336,11 @@ describe("every production construction of an ownership reader hands it the sess
   });
 
   it("startup.ts builds the adapter once, over the one db and the one registry, and the app deps carry it", () => {
+    // seed.ts is the demo-database script: its own connection, one registry built for one binding write, nothing held at module level.
     const builds = constructionsOf("SqliteSessionRecords");
-    expect(builds.map((s) => `${s.rel}`)).toEqual(["startup.ts"]);
-    expect(builds[0]!.node.arguments?.map((a) => a.getText(builds[0]!.source))).toEqual(["db", "sessionRegistry"]);
+    expect(builds.map((s) => `${s.rel}`).sort()).toEqual(["seed.ts", "startup.ts"]);
+    const built = builds.find((s) => s.rel === "startup.ts")!;
+    expect(built.node.arguments?.map((a) => a.getText(built.source))).toEqual(["db", "() => watchdogSlot.observer"]);
     const startup = files.find((f) => f.rel === "startup.ts")!;
     let appDeps: ts.ObjectLiteralExpression | null = null;
     const visit = (n: ts.Node): void => {
