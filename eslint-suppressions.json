@@ -14303,22 +14303,22 @@
       "count": 15
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 19
+      "count": 18
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 28
+      "count": 25
     },
     "@typescript-eslint/no-unsafe-call": {
-      "count": 101
+      "count": 98
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 93
+      "count": 91
     },
     "@typescript-eslint/no-unsafe-return": {
       "count": 1
     },
     "@typescript-eslint/require-await": {
-      "count": 5
+      "count": 2
     }
   },
   "packages/daemon/test/snapshot-capture.test.ts": {

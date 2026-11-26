@@ -464,7 +464,7 @@
   "test/slice13-host-attribution-resume-type.test.ts": 1,
   "test/slices-bound-to-workflow.test.ts": 4,
   "test/slices-routes.test.ts": 2,
-  "test/slow-op-recorder.test.ts": 16,
+  "test/slow-op-recorder.test.ts": 14,
   "test/snapshot-repository.test.ts": 1,
   "test/snapshot-skip-unreadable.test.ts": 3,
   "test/spec-library-routes.test.ts": 4,

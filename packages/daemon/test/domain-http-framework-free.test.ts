@@ -51,14 +51,18 @@ describe("the domain is free of the HTTP framework", () => {
   // The recorders' behaviour is proved without the HTTP framework: their test files import neither hono nor node:http. The middleware's own
   // tests are the files that do, and they are the positive control.
   const RECORDER_TESTS = ["test/request-phase-observer.test.ts", "test/route-timing-recorder.test.ts", "test/slow-op-recorder.test.ts"];
-  const MIDDLEWARE_TESTS = ["test/request-phase-http.test.ts", "test/route-timing-middleware.test.ts", "test/slow-op-request-middleware.test.ts"];
-  const importsOf = (file: string) => scanImports(file, readFileSync(path.join(DAEMON_ROOT, file), "utf8")).edges.filter((edge) => HTTP_FRAMEWORKS(edge.specifier));
+  const MIDDLEWARE_TESTS = ["test/request-phase-http.test.ts", "test/route-timing-middleware.test.ts", "test/slow-op-request-middleware.test.ts", "test/slow-op-daemon-site.test.ts"];
+  // A test that builds the whole daemon (startup.js) or the app (server.js) is an HTTP test, not a recorder test (exec-cos, 2026-11-26).
+  const BOOTS_THE_APP = (specifier: string): boolean => /(^|\/)(startup|server)(\.js)?$/.test(specifier);
+  const importsOf = (file: string) => scanImports(file, readFileSync(path.join(DAEMON_ROOT, file), "utf8")).edges.filter((edge) => HTTP_FRAMEWORKS(edge.specifier) || BOOTS_THE_APP(edge.specifier));
 
-  it("positive control: each middleware test file imports hono (the scan sees a framework import)", () => {
+  it("positive control: each HTTP test file imports hono or boots the app (the scan sees it); the specifier matcher accepts startup and server only", () => {
     for (const file of MIDDLEWARE_TESTS) expect(importsOf(file).length, file).toBeGreaterThan(0);
+    expect(["../src/startup.js", "../src/server.js", "../src/startup"].map(BOOTS_THE_APP)).toEqual([true, true, true]);
+    expect(["../src/domain/slow-op-recorder.js", "./helpers/wait-timeout.js", "../src/domain/startup-orchestrator.js"].map(BOOTS_THE_APP)).toEqual([false, false, false]);
   });
 
-  it("no recorder behaviour test file imports hono or node:http", () => {
+  it("no recorder behaviour test file imports hono, node:http, or boots the daemon or the app", () => {
     const hits = RECORDER_TESTS.flatMap((file) => importsOf(file).map((edge) => `${file}:${edge.line} ${edge.specifier}`));
     expect(hits).toEqual([]);
   });

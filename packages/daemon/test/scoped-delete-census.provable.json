@@ -679,6 +679,7 @@
     "daemon/test/slice13-host-attribution-resume-type.test.ts": 1,
     "daemon/test/slices-bound-to-workflow.test.ts": 2,
     "daemon/test/slices-routes.test.ts": 2,
+    "daemon/test/slow-op-daemon-site.test.ts": 1,
     "daemon/test/slow-op-recorder-shutdown.test.ts": 1,
     "daemon/test/slow-op-recorder-stage-threshold.test.ts": 1,
     "daemon/test/slow-op-recorder.test.ts": 1,

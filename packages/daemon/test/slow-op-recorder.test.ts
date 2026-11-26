@@ -5,9 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { createDaemon } from "../src/startup.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
-import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const expectedSites = new Map<string, string[]>([
   ["adapters/codex-resume.ts", ["codex.resume.profile_preflight"]],
@@ -24,27 +22,6 @@ const expectedSites = new Map<string, string[]>([
   // The `command -v` probe moved from tmux-option-defaults into the CliProbe adapter.
   ["adapters/node-cli-probe.ts", ["tmux_options.command_v"]],
 ]);
-
-// workspaces-xuy: test runs turn the plugin auto-fetch off (OPENRIG_NO_PLUGIN_FETCH=1), so startup asks for nothing; any
-// request it makes is unexpected, and is recorded and refused here.
-async function createTestDaemon(
-  options: Parameters<typeof createDaemon>[0],
-): Promise<Awaited<ReturnType<typeof createDaemon>>> {
-  const originalFetch = globalThis.fetch;
-  const fetchedUrls: string[] = [];
-  globalThis.fetch = async (input) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    fetchedUrls.push(url);
-    throw new Error(`unexpected startup fetch: ${url}`);
-  };
-  try {
-    const daemon = await createDaemon(options);
-    expect(fetchedUrls).toEqual([]);
-    return daemon;
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
-}
 
 // The begin barrier is bounded in production (250 ms) so a wedged worker cannot stall the daemon. These rows are about
 // what is DURABLE once a begin has been acknowledged, not about how fast a cold worker thread (or, in the crash row, a
@@ -116,7 +93,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     }
   });
 
-  it("leaves a durable open span after the begin barrier and exposes fail-visible degradation", async () => {
+  it("leaves a durable open span after the begin barrier and reports a timed-out barrier as degraded", async () => {
     const mod = await loadRecorderModule();
     expect(mod, "slow-op-recorder production module is missing").not.toBeNull();
     if (!mod) return;
@@ -136,38 +113,14 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
       logPath: path.join(dir, "degraded.jsonl"),
       barrierTimeoutMs: 0,
     });
-    const oldNoKernel = process.env.OPENRIG_NO_KERNEL;
-    process.env.OPENRIG_NO_KERNEL = "1";
-    const daemon = await createTestDaemon({
-      dbPath: ":memory:",
-      tmuxExec: async () => "",
-      slowOpRecorder: degraded,
-    } as never);
     try {
       expect(degraded.runSync("test.sync.degraded", () => "continued")).toBe("continued");
       expect(degraded.snapshot()).toMatchObject({
         healthy: false,
         reason: "begin_barrier_timeout",
       });
-
-      const healthResponse = await daemon.app.request("/healthz");
-      expect(await healthResponse.json()).toMatchObject({
-        status: "ok",
-        slowOperations: {
-          healthy: false,
-          reason: "begin_barrier_timeout",
-        },
-      });
-      const observations = daemon.deps.streamStore!.list();
-      expect(observations).toHaveLength(1);
-      expect(observations[0]!.body).toContain("begin_barrier_timeout");
-      expect(observations[0]!.body).toContain("test.sync.degraded");
     } finally {
-      daemon.eventLoopMonitor.stop();
-      daemon.db.close();
       await degraded.close();
-      if (oldNoKernel === undefined) delete process.env.OPENRIG_NO_KERNEL;
-      else process.env.OPENRIG_NO_KERNEL = oldNoKernel;
     }
   });
 
@@ -505,35 +458,5 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     // close() preserves the drain failure (rejects) but still tears down finitely.
     await expect(recorder.close()).rejects.toBeInstanceOf(mod.SlowOpRecorderWriteError);
     expect(emissions).toBe(1);
-  });
-
-  it("drives the real tmux command-v spawnSync site through a hermetic daemon", async () => {
-    const mod = await loadRecorderModule();
-    expect(mod, "slow-op-recorder production module is missing").not.toBeNull();
-    if (!mod) return;
-
-    const dir = tempDir();
-    const logPath = path.join(dir, "slow-operations.jsonl");
-    const recorder = new mod.SlowOpRecorder({ logPath, barrierTimeoutMs: COLD_START_BOUND_MS });
-    const oldNoKernel = process.env.OPENRIG_NO_KERNEL;
-    process.env.OPENRIG_NO_KERNEL = "1";
-    const daemon = await createTestDaemon({
-      dbPath: ":memory:",
-      tmuxExec: async () => "",
-      slowOpRecorder: recorder,
-      tmuxOptionPlatform: "linux",
-    } as never);
-    try {
-      await daemon.deps.tmuxOptionDefaults!.applyToFreshSession(mintSessionName("instrumentation-control"));
-      await recorder.flush();
-      const records = await readRecords(logPath);
-      expect(records.some((r) => r.site === "tmux_options.command_v" && r.phase === "end")).toBe(true);
-    } finally {
-      daemon.eventLoopMonitor.stop();
-      daemon.db.close();
-      await recorder.close();
-      if (oldNoKernel === undefined) delete process.env.OPENRIG_NO_KERNEL;
-      else process.env.OPENRIG_NO_KERNEL = oldNoKernel;
-    }
   });
 });
