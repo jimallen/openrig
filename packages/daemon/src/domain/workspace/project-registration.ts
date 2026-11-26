@@ -1,6 +1,6 @@
-import fs from "node:fs";
 import nodePath from "node:path";
 import { Document, isMap, isScalar, isSeq, parse as parseYaml, parseDocument, type YAMLMap, type YAMLSeq } from "yaml";
+import { decodeUtf8, type FileIo, type FileReader } from "../files/files-ports.js";
 import { projectManifestId } from "../bundle/bundle-carried-project.js";
 
 /**
@@ -39,6 +39,8 @@ export interface ProjectRegistrationInput {
   workspaceRoot: string;
   /** workspace.catalog_path. */
   catalogPath: string;
+  /** The files context's file system: the catalog, the workspace manifest and the project folder go through it. */
+  fileIo: FileIo;
 }
 
 export interface ProjectRegistrationResult {
@@ -56,47 +58,56 @@ export interface ProjectRegistrationResult {
 const CATALOG_HEADER = "schema: openrig.workspace/v0alpha1\n";
 
 /** Replace the catalog in one step: a reader sees the old file or the new one, never a partial write. */
-function writeCatalog(catalogPath: string, text: string): void {
+function writeCatalog(fileIo: FileIo, catalogPath: string, text: string): void {
   // Replace the file a symlinked catalog points at, so the link survives.
-  const target = fs.existsSync(catalogPath) ? fs.realpathSync(catalogPath) : catalogPath;
-  const temp = `${target}.${process.pid}.${Date.now()}.tmp`;
-  try {
-    fs.writeFileSync(temp, text);
-    // Keep an existing catalog's permission bits (ownership is the writing user's, as with any edit).
-    if (fs.existsSync(target)) fs.chmodSync(temp, fs.statSync(target).mode & 0o7777);
-    fs.renameSync(temp, target);
-  } catch (err) {
-    try { fs.rmSync(temp, { force: true }); } catch { /* best effort */ }
-    throw err;
-  }
+  const target = fileIo.reader.exists(catalogPath) ? fileIo.reader.realPath(catalogPath) ?? catalogPath : catalogPath;
+  // Keep an existing catalog's permission bits (ownership is the writing user's, as with any edit); a new one is 0644.
+  const existing = fileIo.reader.facts(target);
+  const mode = existing.kind === "unreadable" ? 0o644 : existing.mode & 0o7777;
+  const written = fileIo.writer.replaceAtomically(target, text, { mode });
+  if (written.kind === "failed") throw new Error(written.message);
 }
 
 /** The real path, or, for a folder not created yet, its real parent plus its name. */
-function canonical(p: string): string {
-  try { return fs.realpathSync(p); } catch { /* not created yet */ }
-  try { return nodePath.join(fs.realpathSync(nodePath.dirname(p)), nodePath.basename(p)); } catch { return nodePath.resolve(p); }
+function canonical(reader: FileReader, p: string): string {
+  const real = reader.realPath(p);
+  if (real !== undefined) return real;
+  const parent = reader.realPath(nodePath.dirname(p));
+  return parent !== undefined ? nodePath.join(parent, nodePath.basename(p)) : nodePath.resolve(p);
 }
 
-function listFiles(dir: string, prefix = ""): string[] {
+function listFiles(reader: FileReader, dir: string, prefix = ""): string[] {
   const out: string[] = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+  const listing = reader.readDirectory(dir);
+  if (listing.kind !== "listed") throw new Error(listing.message);
+  for (const entry of listing.entries) {
     const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) out.push(...listFiles(nodePath.join(dir, entry.name), rel));
-    else if (entry.isFile()) out.push(rel);
+    if (entry.kind === "directory") out.push(...listFiles(reader, nodePath.join(dir, entry.name), rel));
+    else if (entry.kind === "file") out.push(rel);
   }
   return out;
 }
 
+/** The bytes of a file, or null when they cannot be read. */
+function bytesOf(reader: FileReader, path: string): Uint8Array | null {
+  const read = reader.readBytes(path);
+  return read.kind === "read" ? read.bytes : null;
+}
+
 /** Copy the bundle's project folder into place unless something is already there. Returns true when an existing, different folder was kept. */
-function materializeProjectFolder(source: string, target: string): boolean {
-  if (!fs.existsSync(target)) {
-    fs.mkdirSync(nodePath.dirname(target), { recursive: true });
-    fs.cpSync(source, target, { recursive: true });
+function materializeProjectFolder(fileIo: FileIo, source: string, target: string): boolean {
+  const { reader, writer } = fileIo;
+  if (!reader.exists(target)) {
+    const made = writer.makeDirectory(nodePath.dirname(target));
+    if (made.kind === "failed") throw new Error(made.message);
+    const copied = writer.copyTree(source, target);
+    if (copied.kind === "failed") throw new Error(copied.message);
     return false;
   }
-  const identical = listFiles(source).every((rel) => {
-    const installed = nodePath.join(target, rel);
-    return fs.existsSync(installed) && fs.readFileSync(installed).equals(fs.readFileSync(nodePath.join(source, rel)));
+  const identical = listFiles(reader, source).every((rel) => {
+    const installed = bytesOf(reader, nodePath.join(target, rel));
+    const bundled = bytesOf(reader, nodePath.join(source, rel));
+    return installed !== null && bundled !== null && Buffer.from(installed).equals(Buffer.from(bundled));
   });
   return !identical;
 }
@@ -178,6 +189,13 @@ function entryRigs(entry: YAMLMap): string[] {
   return isSeq(rigs) ? rigs.items.map((item) => String(isScalar(item) ? item.value : item)) : [];
 }
 
+/** A manifest's text; an unreadable one throws, as the base's read did, so the caller's catch keeps its fallback. */
+function manifestText(reader: FileReader, path: string): string {
+  const read = reader.readBytes(path);
+  if (read.kind !== "read") throw new Error(read.message);
+  return decodeUtf8(read.bytes);
+}
+
 export function registerBundleProject(input: ProjectRegistrationInput): ProjectRegistrationResult {
   const projectRoot = nodePath.join(input.projectsRoot, input.projectId);
   const catalogDir = nodePath.dirname(input.catalogPath);
@@ -185,12 +203,14 @@ export function registerBundleProject(input: ProjectRegistrationInput): ProjectR
   const base = { projectId: input.projectId, projectRoot, catalogPath: input.catalogPath, rigName: input.rigName };
   // The project folder is placed only once every check has passed, so a conflict changes nothing.
   const placeFolder = (): { projectFolderKept?: true } =>
-    (materializeProjectFolder(input.bundleProjectDir, projectRoot) ? { projectFolderKept: true } : {});
+    (materializeProjectFolder(input.fileIo, input.bundleProjectDir, projectRoot) ? { projectFolderKept: true } : {});
 
   let doc: Document;
   let existingText: string | undefined;
-  if (fs.existsSync(input.catalogPath)) {
-    existingText = fs.readFileSync(input.catalogPath, "utf-8");
+  if (input.fileIo.reader.exists(input.catalogPath)) {
+    const catalogRead = input.fileIo.reader.readBytes(input.catalogPath);
+    if (catalogRead.kind !== "read") throw new Error(catalogRead.message);
+    existingText = decodeUtf8(catalogRead.bytes);
     doc = parseDocument(existingText);
     if (doc.errors.length > 0) {
       return { ...base, status: "conflict", detail: `${input.catalogPath} does not parse (${doc.errors[0]!.message}); nothing was changed. Fix the file, then install the bundle again` };
@@ -204,8 +224,8 @@ export function registerBundleProject(input: ProjectRegistrationInput): ProjectR
     const defaultRoot = nodePath.relative(catalogDir, input.workspaceRoot).split(nodePath.sep).join("/") || ".";
     let defaultId = "default";
     const workspaceManifest = nodePath.join(input.workspaceRoot, "project.yaml");
-    if (fs.existsSync(workspaceManifest)) {
-      try { defaultId = projectManifestId(parseYaml(fs.readFileSync(workspaceManifest, "utf-8"))) ?? "default"; } catch { /* work-install ignores an unreadable project.yaml too */ }
+    if (input.fileIo.reader.exists(workspaceManifest)) {
+      try { defaultId = projectManifestId(parseYaml(manifestText(input.fileIo.reader, workspaceManifest))) ?? "default"; } catch { /* work-install ignores an unreadable project.yaml too */ }
     }
     if (defaultId === input.projectId) {
       return {
@@ -223,10 +243,10 @@ export function registerBundleProject(input: ProjectRegistrationInput): ProjectR
   }
   const entries = (projects as YAMLSeq).items.filter((item): item is YAMLMap => isMap(item));
 
-  const projectCanonical = canonical(projectRoot);
+  const projectCanonical = canonical(input.fileIo.reader, projectRoot);
   const sameRoot = entries.find((entry) => {
     const root = entryString(entry, "root");
-    return root !== undefined && canonical(nodePath.resolve(catalogDir, root)) === projectCanonical;
+    return root !== undefined && canonical(input.fileIo.reader, nodePath.resolve(catalogDir, root)) === projectCanonical;
   });
   const sameId = entries.find((entry) => entryString(entry, "id") === input.projectId);
   const target = sameRoot ?? sameId;
@@ -262,7 +282,7 @@ export function registerBundleProject(input: ProjectRegistrationInput): ProjectR
       };
     }
     const placed = placeFolder();
-    writeCatalog(input.catalogPath, edited);
+    writeCatalog(input.fileIo, input.catalogPath, edited);
     return { ...base, ...placed, projectId: targetId!, status: "associated" };
   }
 
@@ -276,12 +296,13 @@ export function registerBundleProject(input: ProjectRegistrationInput): ProjectR
       };
     }
     const placed = placeFolder();
-    writeCatalog(input.catalogPath, appended);
+    writeCatalog(input.fileIo, input.catalogPath, appended);
     return { ...base, ...placed, status: "registered" };
   }
   (projects as YAMLSeq).add(doc.createNode(entry));
   const placed = placeFolder();
-  fs.mkdirSync(catalogDir, { recursive: true });
-  writeCatalog(input.catalogPath, doc.toString());
+  const catalogDirMade = input.fileIo.writer.makeDirectory(catalogDir);
+  if (catalogDirMade.kind === "failed") throw new Error(catalogDirMade.message);
+  writeCatalog(input.fileIo, input.catalogPath, doc.toString());
   return { ...base, ...placed, status: "registered" };
 }

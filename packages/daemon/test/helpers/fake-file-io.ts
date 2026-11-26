@@ -1,7 +1,7 @@
 // workspaces-egy6.1 S2a: a strict in-memory FileIo for the files context's domain tests. It answers only what the ports promise
 // (files-ports.ts) and records every temp file it ever created, so a test can prove none survives a failure.
 import type {
-  AppendResult, CreateResult, FileIdentity, FileIo, FileKind, FileReader, FileSnapshot, FileWriter, PathFacts, ReadBytesResult, OverwriteResult, ReadDirectoryResult, ReplaceResult,
+  AppendResult, CreateResult, FileIdentity, FileIo, FileKind, FileReader, FileSnapshot, FileWriter, PathFacts, ReadBytesResult, CopyTreeResult, MakeDirectoryResult, OverwriteResult, ReadDirectoryResult, ReplaceResult,
 } from "../../src/domain/files/files-ports.js";
 
 interface Entry { kind: FileKind; identity: FileIdentity; bytes: Uint8Array; mtime: string; mode: number }
@@ -107,6 +107,21 @@ export class FakeFileIo implements FileIo {
       }
       this.put(target, content, 0o644);
       return { kind: "created" };
+    },
+    makeDirectory: (target): MakeDirectoryResult => {
+      this.seedDirectory(target);
+      return { kind: "made" };
+    },
+    copyTree: (source, target): CopyTreeResult => {
+      if (!this.directories.has(source)) return { kind: "failed", message: `ENOENT: no such file or directory, cp '${source}'` };
+      this.seedDirectory(target);
+      for (const [path, entry] of [...this.entries]) {
+        if (!path.startsWith(`${source}/`)) continue;
+        const copied = `${target}${path.slice(source.length)}`;
+        if (entry.kind === "directory") this.seedDirectory(copied);
+        else this.put(copied, new TextDecoder().decode(entry.bytes), entry.mode);
+      }
+      return { kind: "copied" };
     },
     overwriteInPlace: (target, content): OverwriteResult => {
       if (this.fail.overwrite !== undefined) { const message = this.fail.overwrite; this.fail = {}; return { kind: "failed", message }; }

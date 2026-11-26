@@ -44,7 +44,7 @@ describe("registerBundleProject", () => {
   });
 
   function register(rigName = "openrig-dev") {
-    return registerBundleProject({ bundleProjectDir: bundleProject, projectId: "openrig", rigName, projectsRoot, catalogPath, workspaceRoot: workspace });
+    return registerBundleProject({ fileIo: createNodeFileIo(), bundleProjectDir: bundleProject, projectId: "openrig", rigName, projectsRoot, catalogPath, workspaceRoot: workspace });
   }
 
   function entries() {
@@ -126,7 +126,7 @@ describe("registerBundleProject", () => {
     const oddWorkspace = path.join(work, "false");
     const outside = path.join(work, "workspace.yaml");
     fs.mkdirSync(oddWorkspace);
-    const result = registerBundleProject({ bundleProjectDir: bundleProject, projectId: "null", rigName: "123", projectsRoot: path.join(work, "true"), catalogPath: outside, workspaceRoot: oddWorkspace });
+    const result = registerBundleProject({ fileIo: createNodeFileIo(), bundleProjectDir: bundleProject, projectId: "null", rigName: "123", projectsRoot: path.join(work, "true"), catalogPath: outside, workspaceRoot: oddWorkspace });
     expect(result.status).toBe("registered");
     expect(readProjectCatalog(reader, outside)).toEqual([
       { id: "default", root: "false" },
@@ -134,7 +134,7 @@ describe("registerBundleProject", () => {
     ]);
     const appendedTo = path.join(work, "second.yaml");
     fs.writeFileSync(appendedTo, USER_CATALOG);
-    registerBundleProject({ bundleProjectDir: bundleProject, projectId: "true", rigName: "1e3", projectsRoot: path.join(work, "p"), catalogPath: appendedTo, workspaceRoot: oddWorkspace });
+    registerBundleProject({ fileIo: createNodeFileIo(), bundleProjectDir: bundleProject, projectId: "true", rigName: "1e3", projectsRoot: path.join(work, "p"), catalogPath: appendedTo, workspaceRoot: oddWorkspace });
     expect((parseYaml(fs.readFileSync(appendedTo, "utf-8")) as { projects: unknown[] }).projects[1]).toEqual({ id: "true", root: "p/true", rigs: ["1e3"] });
   });
 
@@ -204,7 +204,7 @@ describe("registerBundleProject", () => {
   it("the entry it asks you to add by hand reads back as strings", () => {
     fs.mkdirSync(workspace, { recursive: true });
     fs.writeFileSync(catalogPath, "schema: openrig.workspace/v0alpha1\nprojects: [{id: myapp, root: ../code/myapp}]\n");
-    const result = registerBundleProject({ bundleProjectDir: bundleProject, projectId: "true", rigName: "123", projectsRoot, catalogPath, workspaceRoot: workspace });
+    const result = registerBundleProject({ fileIo: createNodeFileIo(), bundleProjectDir: bundleProject, projectId: "true", rigName: "123", projectsRoot, catalogPath, workspaceRoot: workspace });
     const shown = /by hand: (\{.*\})$/.exec(result.detail ?? "")?.[1];
     expect(parseYaml(shown!)).toEqual({ id: "true", root: "projects/true", rigs: ["123"] });
   });
@@ -223,7 +223,7 @@ describe("registerBundleProject", () => {
 
   it("with no catalog outside the workspace root, the default entry still points at the workspace root", () => {
     const outside = path.join(work, "config", "workspace.yaml");
-    const result = registerBundleProject({ bundleProjectDir: bundleProject, projectId: "openrig", rigName: "openrig-dev", projectsRoot, catalogPath: outside, workspaceRoot: workspace });
+    const result = registerBundleProject({ fileIo: createNodeFileIo(), bundleProjectDir: bundleProject, projectId: "openrig", rigName: "openrig-dev", projectsRoot, catalogPath: outside, workspaceRoot: workspace });
 
     expect(result.status).toBe("registered");
     const catalog = parseYaml(fs.readFileSync(outside, "utf-8")) as { projects: Array<{ id: string; root: string }> };

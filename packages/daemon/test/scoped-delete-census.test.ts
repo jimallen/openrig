@@ -567,7 +567,7 @@ const SINGLE_SRC: Record<string, number> = {
   "daemon/src/adapters/activity-endpoint-file.ts": 1, "daemon/src/adapters/boot-instant-file-store.ts": 1, "daemon/src/adapters/hook-seen-store.ts": 3,
   "daemon/src/adapters/node-shim-files.ts": 1, "daemon/src/adapters/seat-lease-store.ts": 1, "daemon/src/adapters/stub-runner.ts": 1,
   "daemon/src/domain/builtin-policy-reference.ts": 1, "daemon/src/domain/credential-file.ts": 1, // skill-catalog.ts left this list at workspaces-je62: its two forced deletes are the projection file port's removeQuiet (was 3 until workspaces-727 removed one)
-  "daemon/src/domain/workspace/project-registration.ts": 1, "daemon/src/routes/hosts.ts": 1,
+  "daemon/src/routes/hosts.ts": 1,
 };
 
 /**

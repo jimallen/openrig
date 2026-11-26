@@ -160,6 +160,21 @@ describe.each([["node adapter", realHarness], ["in-memory fake", fakeHarness]] a
     expect(h.survivingTemps()).toEqual([]);
   });
 
+  it("makeDirectory makes missing parents and accepts an existing directory; copyTree copies the whole tree and fails on a missing source", () => {
+    const made = `${h.dir}/a/b/c`;
+    expect(h.io.writer.makeDirectory(made)).toEqual({ kind: "made" });
+    expect(h.io.writer.makeDirectory(made)).toEqual({ kind: "made" });
+    expect(h.io.reader.facts(made)).toMatchObject({ kind: "directory" });
+    const src = h.seedDir("src");
+    h.seed("src/one.txt", "1");
+    h.seedDir("src/sub");
+    h.seed("src/sub/two.txt", "2");
+    expect(h.io.writer.copyTree(src, `${h.dir}/dst`)).toEqual({ kind: "copied" });
+    expect(h.read(`${h.dir}/dst/one.txt`)).toBe("1");
+    expect(h.read(`${h.dir}/dst/sub/two.txt`)).toBe("2");
+    expect(h.io.writer.copyTree(`${h.dir}/no-such-source`, `${h.dir}/dst2`).kind).toBe("failed");
+  });
+
   it("overwriteInPlace replaces an existing file's text and keeps its mode; on a missing directory it fails with a message", () => {
     const p = h.seed("stamp.md", "before", 0o640);
     expect(h.io.writer.overwriteInPlace(p, "after")).toEqual({ kind: "overwritten" });

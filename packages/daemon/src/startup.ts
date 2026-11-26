@@ -1389,6 +1389,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       settings: openSettingsStore(),
       host: hostEnvironment,
       ...bundleIo,
+      fileIo,
     }),
   });
 

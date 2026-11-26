@@ -69,6 +69,8 @@ export type WriteFailure = { kind: "failed"; step: "temp_write" | "replace" | "c
 export type ReplaceResult = { kind: "written" } | { kind: "changed"; current: FileSnapshot | null } | WriteFailure;
 export type CreateResult = { kind: "created" } | { kind: "exists"; message: string; tempPath: string } | WriteFailure;
 export type OverwriteResult = { kind: "overwritten" } | { kind: "failed"; message: string };
+export type MakeDirectoryResult = { kind: "made" } | { kind: "failed"; message: string };
+export type CopyTreeResult = { kind: "copied" } | { kind: "failed"; message: string };
 export type AppendResult = { kind: "appended" } | { kind: "failed"; message: string };
 
 export interface FileWriter {
@@ -78,6 +80,10 @@ export interface FileWriter {
   createExclusively(target: string, content: string): CreateResult;
   /** Write `content` over an existing file in place (no temp file, no rename), keeping its mode and identity. For a caller that restores a prior text on failure. */
   overwriteInPlace(target: string, content: string): OverwriteResult;
+  /** Make a directory and any missing parents; an existing directory is not an error. */
+  makeDirectory(path: string): MakeDirectoryResult;
+  /** Copy a directory and everything under it to a target that does not exist yet (parents of the target must exist). */
+  copyTree(source: string, target: string): CopyTreeResult;
   /** Append one line to a file, making its directory first. */
   appendLine(path: string, line: string): AppendResult;
 }

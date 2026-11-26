@@ -4,7 +4,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type {
-  AppendResult, CreateResult, FileIdentity, FileIo, FileKind, FileReader, FileSnapshot, FileSnapshotResult, FileWriter, PathFacts, ReadBytesResult, OverwriteResult, ReadDirectoryResult, ReplaceResult,
+  AppendResult, CreateResult, FileIdentity, FileIo, FileKind, FileReader, FileSnapshot, FileSnapshotResult, FileWriter, PathFacts, ReadBytesResult, CopyTreeResult, MakeDirectoryResult, OverwriteResult, ReadDirectoryResult, ReplaceResult,
 } from "../domain/files/files-ports.js";
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -182,6 +182,24 @@ export class NodeFileWriter implements FileWriter {
       return { kind: "failed", step: "create", message: messageOf(err), tempPath };
     }
     return { kind: "created" };
+  }
+
+  makeDirectory(target: string): MakeDirectoryResult {
+    try {
+      fs.mkdirSync(target, { recursive: true });
+      return { kind: "made" };
+    } catch (err) {
+      return { kind: "failed", message: messageOf(err) };
+    }
+  }
+
+  copyTree(source: string, target: string): CopyTreeResult {
+    try {
+      fs.cpSync(source, target, { recursive: true });
+      return { kind: "copied" };
+    } catch (err) {
+      return { kind: "failed", message: messageOf(err) };
+    }
   }
 
   overwriteInPlace(target: string, content: string): OverwriteResult {
