@@ -1,7 +1,7 @@
 // workspaces-0yz3: the one rule for a seat's table status, pinned rung by rung and in order. The order is the rig table's as the TUI kept it
 // (hydrate.ts toAgentRow), plus model_error above needs_input where the Feed already ranked it.
 import { describe, expect, it } from "vitest";
-import { deriveSeatStatus, type SeatStatusFields, type SeatStatusName } from "../src/domain/seat-status.js";
+import { deriveSeatStatus, seatAttention, type SeatStatusFields, type SeatStatusName } from "../src/domain/seat-status.js";
 
 type Seat = SeatStatusFields;
 
@@ -114,5 +114,30 @@ describe("deriveSeatStatus: the order (workspaces-0yz3)", () => {
   it("an identity down-rank on a running seat is attention_required, not a blocked launch (the stored startup status decides)", () => {
     const seat = base({ identityVerdict: MISMATCH, startupStatus: "attention_required", storedStartupStatus: "ready" });
     expect(deriveSeatStatus(seat).status).toBe("attention_required");
+  });
+});
+
+// workspaces-4yvf: an identity verdict down-ranks only a RUNNING seat, the rule deriveNodeLifecycleState and the entry's startupStatus already
+// use (identityVerdictDownranksRunning). A verdict left on a seat whose session no longer runs (applicableVerdict keeps one while the session
+// name and the pane are unchanged) is not a reason to call it: the seat reads its session, and the rig count drops it (-1 per such seat).
+describe("deriveSeatStatus: the identity down-rank reads a running seat only (workspaces-4yvf)", () => {
+  const PANE_PID_GONE: Seat["identityVerdict"] = { verdict: "pane_missing", reason: "pane_pid_gone" };
+  const NOT_RUNNING: Array<Seat["sessionStatus"]> = ["exited", "detached", "superseded", "idle", "unknown", null];
+  it("a mismatch or pane-missing verdict on a seat that is not running reads not_running, not attention_required", () => {
+    for (const sessionStatus of NOT_RUNNING) for (const identityVerdict of [MISMATCH, PANE_PID_GONE]) {
+      const seat = base({ sessionStatus, identityVerdict, lifecycleState: "detached" });
+      expect(deriveSeatStatus(seat).status, `${String(sessionStatus)} ${identityVerdict?.verdict}`).toBe("not_running");
+    }
+  });
+  it("the same verdicts on a running seat still read attention_required, with the verdict's words", () => {
+    for (const identityVerdict of [MISMATCH, PANE_PID_GONE]) {
+      const status = deriveSeatStatus(base({ identityVerdict, lifecycleState: "attention_required" }));
+      expect(status).toMatchObject({ status: "attention_required", decidedBy: "the seat's identity verdict" });
+    }
+  });
+  it("a seat that is not running with such a verdict needs no one (the rig count and the Feed drop it)", () => {
+    const facts = { modelErrorLoop: null, waitsOnInput: () => false };
+    expect(seatAttention(base({ sessionStatus: "exited", identityVerdict: MISMATCH, lifecycleState: "detached" }), facts)).toBeNull();
+    expect(seatAttention(base({ identityVerdict: MISMATCH, lifecycleState: "attention_required" }), facts)).toMatchObject({ kind: "attention-required" });
   });
 });

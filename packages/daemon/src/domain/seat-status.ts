@@ -53,7 +53,12 @@ export function deriveSeatStatus(seat: SeatStatusFields, input: SeatStatusInput 
   }
   if (seat.startupStatus === "failed") return of("failed", "the launch failed", "the seat's startup status (failed)");
   if (launchBlocked) return of("launch_blocked", "the launch did not complete", "the seat's startup status (needs you)");
-  const downranked = verdict?.verdict === "mismatch" || (verdict?.verdict === "pane_missing" && verdict.reason !== "session_missing");
+  // workspaces-4yvf: the identity verdict down-ranks only a RUNNING seat, as deriveNodeLifecycleState and the entry's startupStatus do
+  // (identityVerdictDownranksRunning, node-inventory.ts). A verdict left applicable after the session stopped running is no reason to call the
+  // seat: it reads its session. (A running seat confirmed missing is served "detached" by the inventory, so the reason test only keeps a
+  // structural caller's session_missing out.)
+  const downranked = seat.sessionStatus === "running"
+    && (verdict?.verdict === "mismatch" || (verdict?.verdict === "pane_missing" && verdict.reason !== "session_missing"));
   if (seat.lifecycleState === "attention_required" || downranked) {
     return downranked && verdict
       ? of("attention_required", `its identity check reads ${plainWords(verdict.verdict)} (${verdict.reason ? plainWords(verdict.reason) : "no reason recorded"})`, "the seat's identity verdict")
