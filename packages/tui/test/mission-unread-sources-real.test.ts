@@ -56,6 +56,19 @@ describe.skipIf(!canRunTuiHarness())("the mission overview in the real TUI names
     expect(screen).not.toContain("armed wakes");
   }, ROW_MS);
 
+  // verify-screen F1: at 80 columns the warning wraps in the content pane and keeps its reason and the clause after it (it was clipped to one row).
+  it("at 80 columns a broken transition history is named in full, wrapped", async () => {
+    h = await startTuiHarness({ cols: 80, rows: 60, projectFixture: "harness-project", sliceQitem: true, claimSliceQitem: true, breakReads: { queue_transitions: "broken" } });
+    const rows = (await openMissionOverview(h)).split("\n").map((row) => row.slice(row.lastIndexOf("┃") + 1).trim());
+    const at = rows.findIndex((row) => row.startsWith("⚠ UNAVAILABLE"));
+    expect(at, "the warning is on the screen").toBeGreaterThanOrEqual(0);
+    const warning: string[] = [];
+    for (let i = at; i < rows.length && rows[i] !== ""; i++) warning.push(rows[i]!);
+    expect(warning.length, "the warning wraps onto more than one row at 80 columns").toBeGreaterThan(1);
+    expect(warning.join(" ")).toContain("UNAVAILABLE transition history · the transition history could not be read · motion shown for this mission may be incomplete");
+    expect(warning.join(" ")).not.toContain("…");
+  }, ROW_MS);
+
   it("a broken armed-wake table is named with the daemon's reason, never the store's text", async () => {
     const screen = await open({ breakReads: { queue_transition_wakes: "broken" } });
     expect(screen).toContain("UNAVAILABLE armed wakes · wake table unreadable");

@@ -362,10 +362,17 @@ export function stageProjectFixture(name: string, dest: string, scaffoldRoot: st
 export const BREAKABLE_READS = {
   mission_control_actions: { absent: ["DROP TABLE IF EXISTS mission_control_actions"], broken: ["DROP TABLE IF EXISTS mission_control_actions", "CREATE TABLE mission_control_actions (action_id TEXT)"] },
   queue_transitions: { absent: ["DROP TABLE IF EXISTS queue_transitions"], broken: ["DROP TABLE IF EXISTS queue_transitions", "CREATE TABLE queue_transitions (qitem_id TEXT)"] },
-  queue_transition_wakes: { absent: ["DROP TABLE IF EXISTS queue_transition_wakes"], broken: ["DROP TABLE IF EXISTS queue_transition_wakes", "CREATE TABLE queue_transition_wakes (qitem_id TEXT)"] },
+  queue_transition_wakes: { broken: ["DROP TABLE IF EXISTS queue_transition_wakes", "CREATE TABLE queue_transition_wakes (qitem_id TEXT)"] },
   workflow_step_trails: { absent: ["DROP TABLE IF EXISTS workflow_step_trails"], broken: ["DROP TABLE IF EXISTS workflow_step_trails", "CREATE TABLE workflow_step_trails (instance_id TEXT, step_id TEXT)"] },
 } as const;
 export type BreakableRead = keyof typeof BREAKABLE_READS;
+type ReadBreak = { readonly absent?: readonly string[]; readonly broken: readonly string[] };
+/** The constant statements for one table and mode, or undefined when the table has no such mode. queue_transition_wakes has no "absent": its reader
+ *  learns whether the table exists once, when it is built (SqliteQueueWakes), so dropping the table under a running daemon reads as unreadable, not absent. */
+function breakStatements(table: BreakableRead, mode: "absent" | "broken"): readonly string[] | undefined {
+  const entry: ReadBreak = BREAKABLE_READS[table];
+  return entry[mode];
+}
 
 /** The summary of the one queue item sliceQitem creates (and the only one the bound workflow's frontier names). */
 export const HARNESS_QITEM_SUMMARY = "A queue item on the harness slice.";
@@ -416,6 +423,7 @@ export function checkBreakReads(breaks: Readonly<Record<string, string>>): Array
   for (const [table, mode] of Object.entries(breaks)) {
     if (!Object.hasOwn(BREAKABLE_READS, table)) throw new TuiHarnessRefused(`tui harness: refused: breakReads: ${JSON.stringify(table)} is not one of ${Object.keys(BREAKABLE_READS).join(", ")}`);
     if (mode !== "absent" && mode !== "broken") throw new TuiHarnessRefused(`tui harness: refused: breakReads: ${table}: mode ${JSON.stringify(mode)} is not "absent" or "broken"`);
+    if (!breakStatements(table as BreakableRead, mode)) throw new TuiHarnessRefused(`tui harness: refused: breakReads: ${table} has no "${mode}" mode`);
     out.push([table as BreakableRead, mode]);
   }
   return out;
@@ -440,7 +448,7 @@ export function applyReadBreaks(dbPath: string, scaffoldRoot: string, breaks: Re
   const db = new Database(insideScaffold(scaffoldRoot, dbPath, "the database"), { fileMustExist: true });
   try {
     db.pragma("busy_timeout = 5000");
-    db.transaction(() => { for (const [table, mode] of breaks) for (const statement of BREAKABLE_READS[table][mode]) db.exec(statement); })();
+    db.transaction(() => { for (const [table, mode] of breaks) for (const statement of breakStatements(table, mode) ?? []) db.exec(statement); })();
   } finally { db.close(); }
 }
 

@@ -118,6 +118,9 @@ describe("breakReads: a closed list of tables and modes, constant statements, th
     }
     expect(() => checkBreakReads({ queue_transitions: "gone" })).toThrow(/mode/);
     expect(() => checkBreakReads({ queue_transitions: "absent; DROP TABLE other" })).toThrow(/mode/);
+    // workspaces-b5qy.1 N1: the wake table has no "absent" mode (its reader checks the table once, at construction); "broken" is the one mode.
+    expect(() => checkBreakReads({ queue_transition_wakes: "absent" })).toThrow(/no "absent" mode/);
+    expect(checkBreakReads({ queue_transition_wakes: "broken" })).toEqual([["queue_transition_wakes", "broken"]]);
     expect(checkBreakReads({ queue_transitions: "broken", mission_control_actions: "absent" })).toEqual([["queue_transitions", "broken"], ["mission_control_actions", "absent"]]);
   });
 

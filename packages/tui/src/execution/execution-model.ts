@@ -379,16 +379,25 @@ function planningLines(execution: ExecutionViewSnap, width: number, wave?: strin
  *  The daemon's fixed short reason is shown as served (it never carries the store's own text); an absent field says nothing, since the daemon omits it when the read answered. */
 const UNREAD_SOURCE_FIELDS: ReadonlyArray<readonly [string, string]> = [["transitions_unreadable", "transition history"], ["wakes_unreadable", "armed wakes"]];
 
+/** verify-screen F1: the warning wraps as its neighbours do (wrapDetailLines), never clipped, so no width loses the reason or the clause after it.
+ *  The mark keeps its warn token on the first row; a continuation row is plain bright text. */
+function warningLines(mark: string, body: string, width: number): ContentLine[] {
+  const rows = wrapDetailLines([{ text: mark + body }], width);
+  return rows.map((row, i) => {
+    if (i === 0 && row.text.startsWith(mark)) {
+      return { ...row, segs: [{ text: mark, token: "warn", bold: true }, { text: row.text.slice(mark.length), token: "bright" }] };
+    }
+    return { ...row, segs: [{ text: row.text, token: "bright" }] };
+  });
+}
+
 function unreadSourceLines(execution: ExecutionViewSnap, width: number): ContentLine[] {
   const queueDb = record(execution.sources?.["queue_db"]);
   const lines: ContentLine[] = [];
   for (const [field, label] of UNREAD_SOURCE_FIELDS) {
     const reason = queueDb[field];
     if (typeof reason !== "string" || reason.trim() === "") continue;
-    lines.push(semantic([
-      { text: "  ⚠ UNAVAILABLE ", token: "warn", bold: true },
-      { text: `${label} · ${reason} · motion shown for this mission may be incomplete`, token: "bright" },
-    ], width));
+    lines.push(...warningLines("  ⚠ UNAVAILABLE ", `${label} · ${reason} · motion shown for this mission may be incomplete`, width));
   }
   return lines;
 }

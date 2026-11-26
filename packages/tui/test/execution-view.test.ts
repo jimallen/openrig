@@ -714,5 +714,33 @@ describe("slice source provenance", () => {
     it("an empty or non-text field says nothing", () => {
       expect(withQueueDb({ transitions_unreadable: "", wakes_unreadable: 1 })).not.toContain("UNAVAILABLE");
     });
+    // verify-screen F1 (b4e1a7d52): the line was clipped to one row, so a narrow screen lost the reason and a wide one lost the clause after it.
+    describe("the whole line is shown at every width, wrapped (never clipped)", () => {
+      const FULL = "UNAVAILABLE transition history · the transition history could not be read · motion shown for this mission may be incomplete";
+      const wrappedAt = (width: number) => {
+        const fixture = executionFixture(2);
+        fixture.sources = { ...fixture.sources, queue_db: { ...(fixture.sources["queue_db"] as Record<string, unknown>), transitions_unreadable: "the transition history could not be read" } };
+        const lines = executionContentLines(fixture, executionScopes(2), [], null, width);
+        const at = lines.findIndex((line) => line.text.includes("UNAVAILABLE"));
+        // the warning's physical rows: from its first row until a row that starts a new section line (two-space indent or a rule)
+        const rows = [lines[at]!];
+        for (let i = at + 1; i < lines.length && lines[i]!.text.startsWith("    "); i++) rows.push(lines[i]!);
+        return rows;
+      };
+      for (const width of [80, 120, 160]) {
+        it(`at ${width} columns the full sentence is there and no row is wider than the screen`, () => {
+          const rows = wrappedAt(width);
+          expect(rows.map((row) => row.text.trim()).join(" ")).toContain(FULL);
+          for (const row of rows) expect(row.text.length).toBeLessThanOrEqual(width);
+          expect(rows.some((row) => row.text.includes("…"))).toBe(false);
+        });
+      }
+      it("the warn mark stays on the first segment of the first row, and every row is painted", () => {
+        const rows = wrappedAt(80);
+        expect(rows.length).toBeGreaterThan(1);
+        expect(rows[0]!.segs?.[0]).toMatchObject({ token: "warn", bold: true });
+        for (const row of rows) expect((row.segs ?? []).map((seg) => seg.text).join("")).toBe(row.text);
+      });
+    });
   });
 });
