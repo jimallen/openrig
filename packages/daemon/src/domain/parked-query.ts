@@ -19,6 +19,8 @@ import type { ArbitratedSeatState, NeedsInput } from "./activity-taxonomy.js";
 import type { QitemId } from "./qitem-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
+import type { StructuralObservation } from "./seat-structural-activity-service.js";
+import { operatorFacingActivity } from "./background-job-lift.js";
 
 /** One open obligation row from the queue's obligation face. HELD rows (state=blocked —
  *  the deliberate queue-level hold with an owner and a resolution path) are the
@@ -56,6 +58,9 @@ export interface ObligationRead {
 
 export interface ParkedQueryDeps {
   getSeatState: (seatNodeId: NodeId) => ArbitratedSeatState | null;
+  /** workspaces-cit5: the seat's cached structural observation, so a seat idle at the prompt and waiting on its own background
+   *  job reads working here, exactly as the inventory shows it (OF-34, operatorFacingActivity). Null when none is current. */
+  getStructuralActivity: (sessionName: SessionName) => StructuralObservation | null;
   /** The obligation face, scoped destination + open-state; the query never widens or
    *  narrows this silently — the scope string in the result names exactly what ran. */
   listOpenObligations: (destinationSession: string, limit: number) => ObligationRead;
@@ -121,7 +126,8 @@ export function diagnoseSeatParked(
   deps: ParkedQueryDeps,
   seat: { seatNodeId: NodeId; sessionName: SessionName },
 ): SeatParkedDiagnosis {
-  const state = deps.getSeatState(seat.seatNodeId);
+  const arbitrated = deps.getSeatState(seat.seatNodeId);
+  const state = arbitrated ? operatorFacingActivity(arbitrated, deps.getStructuralActivity(seat.sessionName)) : null;
   const scope = `destination=${seat.sessionName} state=pending,in-progress,blocked limit=${PARKED_OBLIGATION_LIMIT}`;
   const read = deps.listOpenObligations(seat.sessionName, PARKED_OBLIGATION_LIMIT);
   const held: HeldObligation[] = read.rows.filter((r) => r.state === "blocked").map((row) => {

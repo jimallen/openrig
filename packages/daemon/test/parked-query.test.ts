@@ -42,6 +42,7 @@ function deps(
   return {
     scopes,
     getSeatState: () => state,
+    getStructuralActivity: () => null,
     getParkWake: (qitemId) => wakes[qitemId] ?? null,
     listOpenObligations: (destination, lim) => {
       scopes.push(`${destination}:${lim}`);
@@ -187,6 +188,7 @@ describe("S19 A7 — rig-level: 'are we parked?'", () => {
     };
     const d = diagnoseRigParked({
       getSeatState: (id) => states[id] ?? null,
+      getStructuralActivity: () => null,
       listOpenObligations: (dest) => ({ rows: dest === "b@rig" ? [pendingRow] : [], limit: PARKED_OBLIGATION_LIMIT }),
     }, seats);
     expect(d.parked).toBe(true);
@@ -205,6 +207,7 @@ describe("S19 A7 — rig-level: 'are we parked?'", () => {
     };
     const d = diagnoseRigParked({
       getSeatState: (id) => states[id] ?? null,
+      getStructuralActivity: () => null,
       listOpenObligations: () => ({ rows: [pendingRow], limit: PARKED_OBLIGATION_LIMIT }),
     }, seats);
     expect(d.parked).toBe("indeterminate");

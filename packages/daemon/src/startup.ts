@@ -2785,6 +2785,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
               .all(rigName) as Array<{ node_id: NodeId; session_name: SessionName }>;
             const parkedDeps = {
               getSeatState: (seatNodeId: NodeId) => seatActivityService.getSeatState(seatNodeId),
+              getStructuralActivity: (session: SessionName) => seatStructuralActivityService.getStructuralActivity(session),
               listOpenObligations: (destinationSession: string, limit: number) => ({
                 rows: queueRepoInstance
                   .list({ destinationSession, state: ["pending", "in-progress", "blocked"], limit })

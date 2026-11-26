@@ -74,6 +74,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
   const wakeLive = (qitemId: string) => (queue.getParkWakeStatus(mintQitemId(qitemId)) as { live: boolean }).live;
   const parkedWhenIdle = (session = SEAT) => diagnoseSeatParked({
     getSeatState: () => ({ activity: "idle-at-prompt", needsInput: { count: 0, reason: null }, decidedBy: "test" }) as never,
+    getStructuralActivity: () => null,
     listOpenObligations: (destinationSession, limit) => ({
       rows: queue.list({ destinationSession, state: ["pending", "in-progress", "blocked"], limit })
         .map((r) => ({ qitemId: r.qitemId, state: r.state as "pending" | "in-progress" | "blocked", summary: r.summary ?? null })),

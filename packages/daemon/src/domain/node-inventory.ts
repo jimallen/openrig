@@ -18,11 +18,11 @@ import type { AgentActivityStore } from "./agent-activity-store.js";
 import { deriveSeatPosture, refineSeatPosture, type SeatTerminalStatusReader } from "./seat-posture.js";
 import type { SeatActivityService } from "./seat-activity-service.js";
 import { deriveDisplayActivity } from "./activity-taxonomy.js";
+import { backgroundJobsLiftingIdle, operatorFacingActivity } from "./background-job-lift.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { SessionTransportTerminal } from "./session-transport.js";
 import { probeSessionActivity, mapPaneState } from "./session-transport.js";
 import type { StructuralObservation } from "./seat-structural-activity-service.js";
-import type { BackgroundJobs } from "./session-transport.js";
 import { readSavedPackageRefs, readSavedSessionSource } from "./rig-repository.js";
 import { resolveNodeWorkspace } from "./workspace/workspace-resolver.js";
 import { deriveCanonicalSessionName, type SessionName } from "./session-name.js";
@@ -909,22 +909,6 @@ function detailOfWithContext(
 }
 
 /**
- * OF-34 — THE one rule for "an idle verdict yields to background work", called by BOTH enrichers
- * (attachAgentActivity's agentActivity and attachTerminalActivityAndWork's activityState) so the two
- * operator-facing projections can never disagree. Only an IDLE verdict lifts; a pane that is asking a
- * person something (structural `attention`) keeps its verdict; the job exists only while the cached
- * observation is current (getStructuralActivity ages it out), so the lift expires with the chip.
- * Returns the jobs that lift the verdict, or null when it must stay as it is.
- */
-export function backgroundJobsLiftingIdle(
-  verdictIsIdle: boolean,
-  observation: StructuralObservation | null | undefined,
-): BackgroundJobs | null {
-  if (!verdictIsIdle || !observation?.backgroundJobs || observation.state === "attention") return null;
-  return observation.backgroundJobs;
-}
-
-/**
  * Slice 15 — populate `terminalActive` + `hasAssignedWork` per node.
  *
  * Two orthogonal enrichments computed independently (non-inference
@@ -972,19 +956,17 @@ export function attachTerminalActivityAndWork(
     // pre-taxonomy shape (undefined) rather than faking a null oracle answer.
     if (!sessionMissing && seatActivity && entry.canonicalSessionName && typeof seatActivity.getSeatStateBySession === "function") {
       const arb = seatActivity.getSeatStateBySession(entry.canonicalSessionName);
-      // OF-34: an arbitrated idle with nothing waiting on a person yields to a background job.
-      const lifting = arb
-        ? backgroundJobsLiftingIdle(
-            arb.activity === "idle-at-prompt" && arb.needsInput.count === 0,
-            deps.structuralActivity?.getStructuralActivity(entry.canonicalSessionName),
-          )
+      // OF-34: an arbitrated idle with nothing waiting on a person yields to a background job, through the one
+      // shared read the parked diagnosis also uses (workspaces-cit5).
+      const shown = arb
+        ? operatorFacingActivity(arb, deps.structuralActivity?.getStructuralActivity(entry.canonicalSessionName))
         : null;
-      activityState = arb
+      activityState = arb && shown
         ? {
-            activity: lifting ? "working" : arb.activity,
-            display: lifting ? "working" : deriveDisplayActivity(arb.activity, arb.needsInput),
-            needsInput: arb.needsInput,
-            decidedBy: lifting ? "background-job" : arb.decidedBy,
+            activity: shown.activity,
+            display: shown.liftedBy ? "working" : deriveDisplayActivity(arb.activity, arb.needsInput),
+            needsInput: shown.needsInput,
+            decidedBy: shown.decidedBy,
             seq: arb.seq,
             lastSwap: arb.lastSwap,
           }
