@@ -609,7 +609,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     settingsStore: openSettingsStore(),
     warn: (message) => console.warn(message),
   });
-  sessionRegistry.setWatchdogRegistrationObserver(watchdogAutoRegistration);
   watchdogSlot.observer = watchdogAutoRegistration;
   // Existing sessions predate the structural mint hook. Audit them at every
   // boot without creating jobs: additive coverage stays loud, core boot stays live.

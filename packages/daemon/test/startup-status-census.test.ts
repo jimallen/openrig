@@ -53,9 +53,9 @@ describe("the StartupStatus rule has one owner and one enforcer", () => {
     expect(UPDATE_WRITE.test("UPDATE sessions SET status = 'x' WHERE id = 'a' AND startup_status = 'ready'")).toBe(false); // a read in the WHERE is not a write
   });
 
-  it("only SessionRegistry and, until U12c-6b, its port's adapter write sessions.startup_status", () => {
+  it("only the SessionRecords adapter writes sessions.startup_status (U12c-6c: the registry's copy is gone)", () => {
     const writers = live.filter((f) => UPDATE_WRITE.test(f.text) || INSERT_WRITE.test(f.text)).map((f) => f.rel).sort();
-    expect(writers, `files scanned: ${live.length} of ${files.length} (migrations excluded)`).toEqual([ADAPTER, REGISTRY]);
+    expect(writers, `files scanned: ${live.length} of ${files.length} (migrations excluded)`).toEqual([ADAPTER]);
     expect(files.some((f) => f.rel === "daemon/src/db/migrations/014_agentspec_reboot.ts" && UPDATE_WRITE.test(f.text)), "the excluded migration really does write it (positive control for the exclusion)").toBe(true);
   });
 

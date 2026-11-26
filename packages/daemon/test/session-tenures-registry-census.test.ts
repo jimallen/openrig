@@ -17,9 +17,6 @@ const NAMES = new Set(["currentOccupantTenure", "isOccupantGenerationRegistered"
 
 /** Production callers of the registry's tenure methods, `file#method: sites`. Only falls. */
 const BASELINE: Readonly<Record<string, number>> = {
-  "daemon/src/domain/session-registry.ts#currentOccupantTenure": 3,
-  "daemon/src/domain/session-registry.ts#isOccupantGenerationRegistered": 2,
-  "daemon/src/domain/session-registry.ts#mintOccupantTenure": 1,
 };
 
 function receiverIs(checker: ts.TypeChecker, expr: ts.Expression, typeName: string): boolean {
@@ -57,7 +54,7 @@ const found = calls(program, SRC, NAMES, "SessionRegistry");
 describe("the registry's tenure methods have no new production caller (transitional, until U12c-6)", () => {
   it("positive control: the census read the source tree, and found the baseline's population", () => {
     expect(found.files, "files scanned").toBeGreaterThan(500);
-    expect(Object.keys(found.sites).length, "files#method rows found").toBeGreaterThan(0);
+    // U12c-6c: the registry has no tenure call left in production, so the baseline is empty and the total below is the zero (over the population of files above).
     expect(Object.values(found.sites).reduce((a, b) => a + b, 0), "total sites").toBe(Object.values(BASELINE).reduce((a, b) => a + b, 0));
   });
 

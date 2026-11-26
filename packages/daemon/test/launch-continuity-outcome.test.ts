@@ -27,6 +27,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
+import { recordHookResumeIdentity } from "./helpers/hook-identity.js";
 const T0 = "Wed Oct 28 08:00:00 2026";
 const PANE: NativeProcessRow[] = [
   { pid: 100, ppid: 1, pgid: 100, tpgid: 102, executableName: "zsh", command: "-zsh", startedAt: T0 },
@@ -98,7 +99,7 @@ describe("workspaces-mo3k: a launch that is not a fork rewrites the node's conti
     expect(f.continuity()).toBe("resumed");
     // The restored occupant's SessionStart hook (no generation named: an adopted-style post) records the id it resumed.
     f.registry.clearResumeToken(f.nextId);
-    expect(f.registry.recordHookResumeIdentity({ sessionId: f.nextId, nodeId: f.node.id, runtime: "claude-code", type: "claude_id", token: OWN, generation: null })).toBe(true);
+    expect(recordHookResumeIdentity(f.registry.sessionRecords, { sessionId: f.nextId, nodeId: f.node.id, runtime: "claude-code", type: "claude_id", token: OWN, generation: null })).toBe(true);
   });
 
   // workspaces-b1js (verify-qa2's mo3k nit): the occupant's first hook can land before launchHarness returns, so the previous
@@ -109,7 +110,7 @@ describe("workspaces-mo3k: a launch that is not a fork rewrites the node's conti
     let hookWritten: boolean | undefined;
     const restores = adapter((opts) => {
       during = f.continuity();
-      hookWritten = f.registry.recordHookResumeIdentity({ sessionId: f.nextId, nodeId: f.node.id, runtime: "claude-code", type: "claude_id", token: OWN,
+      hookWritten = recordHookResumeIdentity(f.registry.sessionRecords, { sessionId: f.nextId, nodeId: f.node.id, runtime: "claude-code", type: "claude_id", token: OWN,
         generation: f.registry.currentOccupantTenure(f.node.id)?.generationUuid ?? null });
       return { ok: true, ...(opts.resumeToken ? { resumeToken: opts.resumeToken, resumeType: "claude_id" } : {}) };
     });
@@ -196,7 +197,7 @@ describe("workspaces-mo3k (verify-qa2 F1): a fork launch records 'forked' before
       let hookWritten: boolean | undefined;
       const forks = adapter(() => {
         during = f.continuity();
-        hookWritten = f.registry.recordHookResumeIdentity({ sessionId: f.row, nodeId: f.target.id, runtime: "claude-code", type: "claude_id", token: PARENT,
+        hookWritten = recordHookResumeIdentity(f.registry.sessionRecords, { sessionId: f.row, nodeId: f.target.id, runtime: "claude-code", type: "claude_id", token: PARENT,
           generation: f.registry.currentOccupantTenure(f.target.id)?.generationUuid ?? null });
         return { ok: true };
       });

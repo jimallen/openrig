@@ -23,6 +23,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
+import { reserveGeneration } from "./helpers/reserve-generation.js";
 const SEAT = "dev-worker@runner-attr";
 const RETIREE_GEN = "11111111-1111-4111-8111-111111111111";
 const SUCCESSOR_GEN = "22222222-2222-4222-8222-222222222222";
@@ -174,7 +175,7 @@ for (const runtime of ["pi", "omp"] as const) {
       it("a generation in flight but not registered yet is not held for a runner: generation_unresolvable", async () => {
         const files = sessionFiles();
         const f = handedOver(runtime, files.parent, false);
-        const inFlight = f.reg.reserveOccupantGeneration(f.nodeId);
+        const inFlight = reserveGeneration(f.reg.sessionRecords);
         expect(inFlight, "premise: the launch reserved a generation").toEqual(expect.any(String));
         const res = await f.post(files.own, inFlight ?? undefined);
         expect(res).toEqual({ status: 409, body: { ok: false, code: "generation_unresolvable", tokenPersisted: false, error: occupant } });

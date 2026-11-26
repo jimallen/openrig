@@ -74,7 +74,7 @@ describe("SeatHandoverService", () => {
     watchdogObserver = undefined;
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db, () => watchdogObserver));
     discoveryRepo = new SqliteDiscoveryRepository(db);
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     hasSession = vi.fn(async () => true);
@@ -446,7 +446,6 @@ describe("SeatHandoverService", () => {
           },
         } as never,
       });
-      sessionRegistry.setWatchdogRegistrationObserver(autoRegistration);
       watchdogObserver = autoRegistration;
 
       const { node } = seedSeat();
@@ -531,7 +530,6 @@ describe("SeatHandoverService", () => {
         },
       } as never,
     });
-    sessionRegistry.setWatchdogRegistrationObserver(watchdogObserver);
 
     seedSeat();
     const retiredSession = "dev-impl@seat-rig";

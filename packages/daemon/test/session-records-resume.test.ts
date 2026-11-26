@@ -47,6 +47,14 @@ const COLUMNS = "id, resume_type, resume_token, resume_provenance, resume_last_p
 const snapshot = (w: World): unknown[] => (w.db.prepare(`SELECT ${COLUMNS}, resume_last_verified IS NOT NULL AS verified FROM sessions ORDER BY id`).all());
 const row = (w: World, id: string): Record<string, unknown> => w.db.prepare(`SELECT ${COLUMNS}, resume_last_verified IS NOT NULL AS verified FROM sessions WHERE id = ?`).get(id) as Record<string, unknown>;
 
+/** Run one operation through the port only (the registry no longer has a copy of it): the return and the rows after. */
+function alone<T>(seed: (w: World) => void, viaPort: (w: World) => T): { port: T; rows: unknown[] } {
+  const p = world();
+  seed(p);
+  const port = viaPort(p);
+  return { port, rows: snapshot(p) };
+}
+
 /** Run one operation through the port on a world and through the registry on an identical one: same return, same rows. */
 function parity<T>(seed: (w: World) => void, viaPort: (w: World) => T, viaRegistry: (w: World) => T): { port: T; rows: unknown[] } {
   const p = world(); const r = world();
@@ -401,11 +409,6 @@ describe("isTokenHeldByAnotherRow and seatHasOtherSession", () => {
     w.db.exec("DROP TABLE sessions");
     expect(w.records.seatHasOtherSession(w.a, "a1")).toBe(true);
   });
-  it("parity: the registry's copies answer the same", () => {
-    const w = world();
-    put(w, "b1", { resume_type: "claude_id", resume_token: "T" });
-    expect(w.registry.isTokenHeldByAnotherRow("a1", "claude_id", "T")).toBe(w.records.isTokenHeldByAnotherRow("a1", "claude_id", "T"));
-  });
 });
 
 describe("resumeIdentityFacts and applyResumeIdentityWrite (the Claude hook write, as the decision plans it)", () => {
@@ -417,7 +420,7 @@ describe("resumeIdentityFacts and applyResumeIdentityWrite (the Claude hook writ
   const EV = (over: Record<string, unknown> = {}) => ({ source: "resume", currentGeneration: true, resumeLaunch: "T1", launchedProcess: { pid: 7, startedAt: "x" }, ...over });
   const seedArmed = (w: World): void => { put(w, "a1", { resume_type: "claude_id", resume_token: "T1", resume_provenance: "scrape", resume_launch_token: "T1" }); };
   it("a hook after a resume launch rotates: the new id is written, the launch is consumed, the old token and process are kept", () => {
-    const { port, rows } = parity(seedArmed, (w) => claudeViaPort(w, "T2", EV()), (w) => w.registry.recordHookSessionIdentity("a1", "claude_id", "T2", EV()));
+    const { port, rows } = alone(seedArmed, (w) => claudeViaPort(w, "T2", EV()));
     expect(port).toBe(true);
     const a1 = (rows as Array<Record<string, unknown>>).find((r) => r.id === "a1")!;
     expect(a1.resume_token).toBe("T2");
@@ -426,33 +429,33 @@ describe("resumeIdentityFacts and applyResumeIdentityWrite (the Claude hook writ
     expect(a1.resume_rotated_process).toBe(JSON.stringify({ pid: 7, startedAt: "x" }));
   });
   it("not the current generation: the launch stays armed and nothing rotates", () => {
-    const { rows } = parity(seedArmed, (w) => claudeViaPort(w, "T2", EV({ currentGeneration: false })), (w) => w.registry.recordHookSessionIdentity("a1", "claude_id", "T2", EV({ currentGeneration: false })));
+    const { rows } = alone(seedArmed, (w) => claudeViaPort(w, "T2", EV({ currentGeneration: false })));
     const a1 = (rows as Array<Record<string, unknown>>).find((r) => r.id === "a1")!;
     expect(a1.resume_launch_token).toBe("T1");
     expect(a1.resume_rotated_from).toBeNull();
   });
   it("the process table unreadable and no launched process: the launch stays armed (o9o.72)", () => {
     const ev = EV({ launchedProcess: null, launchedProcessUnknown: true });
-    const { rows } = parity(seedArmed, (w) => claudeViaPort(w, "T2", ev), (w) => w.registry.recordHookSessionIdentity("a1", "claude_id", "T2", ev));
+    const { rows } = alone(seedArmed, (w) => claudeViaPort(w, "T2", ev));
     expect((rows as Array<Record<string, unknown>>).find((r) => r.id === "a1")!.resume_launch_token).toBe("T1");
   });
   it("source is not resume: the launch is consumed but no rotation is recorded", () => {
-    const { rows } = parity(seedArmed, (w) => claudeViaPort(w, "T2", EV({ source: "startup" })), (w) => w.registry.recordHookSessionIdentity("a1", "claude_id", "T2", EV({ source: "startup" })));
+    const { rows } = alone(seedArmed, (w) => claudeViaPort(w, "T2", EV({ source: "startup" })));
     const a1 = (rows as Array<Record<string, unknown>>).find((r) => r.id === "a1")!;
     expect(a1.resume_launch_token).toBeNull();
     expect(a1.resume_rotated_from).toBeNull();
   });
   it("the same id as the launched one: consumed, no rotation", () => {
-    const { rows } = parity(seedArmed, (w) => claudeViaPort(w, "T1", EV()), (w) => w.registry.recordHookSessionIdentity("a1", "claude_id", "T1", EV()));
+    const { rows } = alone(seedArmed, (w) => claudeViaPort(w, "T1", EV()));
     expect((rows as Array<Record<string, unknown>>).find((r) => r.id === "a1")!.resume_rotated_from).toBeNull();
   });
   it("the launch marker the hook names differs from the armed one: consumed, no rotation", () => {
-    const { rows } = parity(seedArmed, (w) => claudeViaPort(w, "T2", EV({ resumeLaunch: "OTHER" })), (w) => w.registry.recordHookSessionIdentity("a1", "claude_id", "T2", EV({ resumeLaunch: "OTHER" })));
+    const { rows } = alone(seedArmed, (w) => claudeViaPort(w, "T2", EV({ resumeLaunch: "OTHER" })));
     expect((rows as Array<Record<string, unknown>>).find((r) => r.id === "a1")!.resume_rotated_from).toBeNull();
   });
   it("a write the rank refuses leaves the armed launch consumed but no rotation (written=false)", () => {
     const seed = (w: World): void => { put(w, "a1", { resume_type: "claude_id", resume_token: "T1", resume_provenance: "operator", resume_launch_token: "T1" }); };
-    const { port, rows } = parity(seed, (w) => claudeViaPort(w, "T2", EV()), (w) => w.registry.recordHookSessionIdentity("a1", "claude_id", "T2", EV()));
+    const { port, rows } = alone(seed, (w) => claudeViaPort(w, "T2", EV()));
     expect(port).toBe(false);
     expect((rows as Array<Record<string, unknown>>).find((r) => r.id === "a1")!.resume_token).toBe("T1");
     expect((rows as Array<Record<string, unknown>>).find((r) => r.id === "a1")!.resume_rotated_from, "a refused write rotates nothing").toBeNull();
@@ -515,19 +518,5 @@ describe("resumeIdentityFacts and applyResumeIdentityWrite (the Claude hook writ
   it("the unavailable port throws for each new method", () => {
     expect(() => UNAVAILABLE_SESSION_RECORDS.resumeIdentityFacts({ seat: world().a, session: "a1", generation: null, type: "claude_id", token: "T" })).toThrow();
     expect(() => UNAVAILABLE_SESSION_RECORDS.applyResumeIdentityWrite("a1", "claude_id", "T", null)).toThrow();
-  });
-});
-
-describe("the registry's launch hold (the LaunchStanding view until U12c-4c)", () => {
-  it("holds only for the seat's in-flight generation: another generation, and a seat with no launch, hold nothing", () => {
-    const w = world();
-    const gen = w.registry.reserveOccupantGeneration(w.a)!;
-    expect(gen).toBeTruthy();
-    const id = { runtime: "codex", type: "codex_id", token: "T" };
-    expect(w.registry.holdLaunchIdentity(w.a, "gen-other", id)).toBe(false);
-    expect(w.registry.holdLaunchIdentity(w.b, gen, id)).toBe(false);
-    expect(w.registry.holdLaunchIdentity(w.a, gen, id)).toBe(true);
-    expect(w.registry.applyHeldLaunchIdentity(w.a, "a1", gen), "the held entry is consumed once").toBe(true);
-    expect(w.registry.applyHeldLaunchIdentity(w.a, "a1", gen)).toBe(false);
   });
 });

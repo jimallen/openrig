@@ -492,7 +492,7 @@ describe("W2c watchdog auto-registration — mint altitude", () => {
           seen.push({ stage: "coverage", status: row?.status });
         },
       };
-      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db, () => observer), observer);
+      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db, () => observer));
       const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
         db,
         rigRepo,

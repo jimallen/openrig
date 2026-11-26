@@ -8,6 +8,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
+import { reserveGeneration } from "./helpers/reserve-generation.js";
 describe("SessionRegistry — W2a producer generation reservation", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
@@ -27,26 +28,26 @@ describe("SessionRegistry — W2a producer generation reservation", () => {
   afterEach(() => db.close());
 
   it("reserves side-effect-free and both registration verbs persist the exact supplied UUID", () => {
-    const initialGeneration = registry.reserveOccupantGeneration(mintNodeId(nodeId));
+    const initialGeneration = reserveGeneration(registry.sessionRecords);
     expect(initialGeneration).toMatch(/^[0-9a-f-]{36}$/i);
     expect(db.prepare("SELECT COUNT(*) AS n FROM occupant_tenures").get()).toEqual({ n: 0 });
 
     registry.registerSession(mintNodeId(nodeId), mintSessionName("dev-impl@producer-rig"), "initial", initialGeneration);
     expect(registry.currentOccupantTenure(mintNodeId(nodeId))?.generationUuid).toBe(initialGeneration);
 
-    const claimedGeneration = registry.reserveOccupantGeneration(mintNodeId(secondNodeId));
+    const claimedGeneration = reserveGeneration(registry.sessionRecords);
     registry.registerClaimedSession(mintNodeId(secondNodeId), "dev-qa@producer-rig", "handover", claimedGeneration);
     expect(registry.currentOccupantTenure(mintNodeId(secondNodeId))?.generationUuid).toBe(claimedGeneration);
   });
 
   it("returns null without mutating when the tenure ledger is unavailable", () => {
     db.exec("DROP TABLE occupant_tenures");
-    expect(registry.reserveOccupantGeneration(mintNodeId(nodeId))).toBeNull();
+    expect(reserveGeneration(registry.sessionRecords)).toBeNull();
   });
 
   it("native-session continuation wins and discards an unused reservation", () => {
     const first = registry.mintOccupantTenure(mintNodeId(nodeId), "initial", "native-A");
-    const reserved = registry.reserveOccupantGeneration(mintNodeId(nodeId));
+    const reserved = reserveGeneration(registry.sessionRecords);
     expect(reserved).not.toBeNull();
 
     const continued = registry.mintOccupantTenure(mintNodeId(nodeId), "initial", "native-A", reserved);
@@ -57,7 +58,7 @@ describe("SessionRegistry — W2a producer generation reservation", () => {
   });
 
   it("registered-generation membership is node-scoped", () => {
-    const generation = registry.reserveOccupantGeneration(mintNodeId(nodeId));
+    const generation = reserveGeneration(registry.sessionRecords);
     registry.registerSession(mintNodeId(nodeId), mintSessionName("dev-impl@producer-rig"), "initial", generation);
 
     expect(registry.isOccupantGenerationRegistered(mintNodeId(nodeId), generation!)).toBe(true);

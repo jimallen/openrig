@@ -696,6 +696,7 @@
     "daemon/test/starter-spec-loader.test.ts": 1,
     "daemon/test/startup-path-as-typed.test.ts": 1,
     "daemon/test/startup-tmux-exec.test.ts": 1,
+    "daemon/test/startup-watchdog-observer-wiring.test.ts": 1,
     "daemon/test/startup-wiring-pins.test.ts": 1,
     "daemon/test/startup.test.ts": 15,
     "daemon/test/steering-composer.test.ts": 1,

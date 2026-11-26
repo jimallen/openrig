@@ -21,6 +21,7 @@ import { installProcessStartClock } from "../src/domain/process-start-clock.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
+import { recordClaudeHookIdentity } from "./helpers/hook-identity.js";
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
   buildSessionIdentityPayload(payload: Record<string, unknown>, env: Record<string, string>): Record<string, unknown> | null;
@@ -57,7 +58,7 @@ function seat(opts: { armed?: boolean; launchWrite?: boolean; launchObserved?: t
   ).get(session.id) as { resume_token: string; resume_provenance: string; resume_launch_token: string | null; resume_rotated_from: string | null };
   // By default the hook comes from the process OpenRig launched, whose command carried the marker.
   const hook = (token: string, source: string | null, currentGeneration = true, resumeLaunch: string | null = T1, launchedProcess = true) =>
-    registry.recordHookSessionIdentity(session.id, "claude_id", token,
+    recordClaudeHookIdentity(registry.sessionRecords, node.id, session.id, "claude_id", token,
       { source, currentGeneration, resumeLaunch, launchedProcess: launchedProcess ? launchedClaude : null });
   const rotation = () => claudeResumeRotation(db.prepare(
     `SELECT ${CLAUDE_RESUME_ROTATION_COLUMNS} FROM sessions WHERE id = ?`,

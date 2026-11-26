@@ -12,6 +12,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import type { NodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
+import { recordHookResumeIdentity } from "./helpers/hook-identity.js";
 const SEAT = "dev-worker@norow";
 const GEN = "33333333-3333-4333-8333-333333333333";
 const NO_ROW = "01NOSUCHSESSIONROW";
@@ -39,7 +40,7 @@ describe("workspaces-dgrz: a resume-id write that changes no row reports false",
       it("a session id that names no row, with no generation: false, and no row appears", () => {
         const f = fixture();
         try {
-          expect(f.reg.recordHookResumeIdentity(input(NO_ROW, f.node.id, null))).toBe(false);
+          expect(recordHookResumeIdentity(f.reg.sessionRecords, input(NO_ROW, f.node.id, null))).toBe(false);
           expect(f.count()).toBe(0);
         } finally { f.db.close(); }
       });
@@ -48,7 +49,7 @@ describe("workspaces-dgrz: a resume-id write that changes no row reports false",
         const f = fixture();
         try {
           f.db.exec("DROP TABLE occupant_tenures");
-          expect(f.reg.recordHookResumeIdentity(input(NO_ROW, f.node.id, GEN))).toBe(false);
+          expect(recordHookResumeIdentity(f.reg.sessionRecords, input(NO_ROW, f.node.id, GEN))).toBe(false);
           expect(f.count()).toBe(0);
         } finally { f.db.close(); }
       });
@@ -57,7 +58,7 @@ describe("workspaces-dgrz: a resume-id write that changes no row reports false",
         const f = fixture();
         try {
           const row = f.reg.registerSession(f.node.id, mintSessionName(SEAT), "initial", GEN);
-          expect(f.reg.recordHookResumeIdentity(input(row.id, f.node.id, GEN))).toBe(true);
+          expect(recordHookResumeIdentity(f.reg.sessionRecords, input(row.id, f.node.id, GEN))).toBe(true);
           expect((f.db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(row.id) as { resume_token: string | null })
             .resume_token).toBe(token);
         } finally { f.db.close(); }

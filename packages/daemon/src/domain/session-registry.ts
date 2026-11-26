@@ -1,14 +1,7 @@
 import type Database from "better-sqlite3";
-import { findLatestSessionNameMatch } from "./latest-session-name-match.js";
-import { hasTerminalAddress } from "./binding-pane.js";
 import { sameProcessIdentity } from "./process-start-clock.js";
-import { mintSessionRowId } from "./session-row-id.js";
-import { randomUUID } from "node:crypto";
-
-const ulid = mintSessionRowId;
 import type { Session, Binding, BindingFields } from "./types.js";
-import { validateSessionName, validateClaimedSessionName, MAX_CLAIMED_SESSION_NAME_LENGTH, type SessionName } from "./session-name.js";
-import { observeWatchdogRegistration } from "./watchdog-registration-observation.js";
+import type { SessionName } from "./session-name.js";
 import type { SessionRecords } from "./session-records.js";
 import type { Instant } from "./time-values.js";
 import type { StartupStatus } from "./startup-status.js";
@@ -20,7 +13,7 @@ import type { ClaudeLaunchedProcess, ClaudeResumeRotation } from "./native-proce
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { ResumeProof } from "./resume-proof.js";
-import { RESUME_PROVENANCE_RANK, UNPROVEN_RESUME_STATUS, type ResumeTokenRefusal, type ResumeTokenWrite } from "./resume-token-policy.js";
+import type { ResumeTokenRefusal, ResumeTokenWrite } from "./resume-token-policy.js";
 
 // GHOST-STAGE atom-B (P12 3548d8eb) — the occupant-generation tenure.
 /** How a Claude session began, as its SessionStart hook reports it (recordHookSessionIdentity). */
@@ -42,11 +35,6 @@ export interface HookResumeIdentity {
   claude?: ClaudeHookEvidence;
 }
 
-/** workspaces-kpp: the runtimes whose session identity comes from OpenRig's own runner (RPC get_state), which always carries the
- *  occupant generation it was launched with. Their identity is written only for the node's registered current occupant: none is
- *  held for a launch in flight and none is written for a seat with no tenure, unlike a Claude or Codex hook. */
-const RUNNER_REPORTED_RUNTIMES: ReadonlySet<string> = new Set(["pi", "omp"]);
-
 /** Why a runner's session identity was refused before any write (the route answers each with its own status and words). */
 export type RunnerIdentityRefusal = "generation_unverifiable" | "generation_unresolvable" | "generation_mismatch" | "generation_resolver_error";
 
@@ -65,16 +53,6 @@ export interface OccupantTenure {
   bootAt: string;
   /** The conversation this tenure belongs to: its own generation unless the launch resumed its predecessor's (see `mintOccupantTenure`). */
   conversationUuid: string;
-}
-interface OccupantTenureRow {
-  id: string;
-  node_id: NodeId;
-  generation_ordinal: number;
-  generation_uuid: string;
-  kind: string;
-  native_session_id_at_boot: string | null;
-  boot_at: string;
-  conversation_uuid?: string | null;
 }
 
 /** A token write that changes the value invalidates what was known about how the old one began. */
@@ -180,83 +158,13 @@ export interface WatchdogRegistrationObserver {
 export class SessionRegistry {
   /** workspaces-sl1: each node's in-flight launch (reserveOccupantGeneration), and the id its hook reported while launching. In
    *  memory only: a daemon restart forgets it, and the launch's hooks are then refused as foreign (fail closed). */
-  private readonly launches = new Map<string, { generation: string; held: HookResumeIdentity | null }>();
 
   readonly db: Database.Database;
-  private watchdogRegistrationObserver?: WatchdogRegistrationObserver;
   /** `sessionRecords` is the session persistence port (workspaces-pocg.9.7.4): required, so a registry can never be built without it. Its SQL copies move to it method by method. */
-  constructor(db: Database.Database, readonly sessionRecords: SessionRecords, watchdogRegistrationObserver?: WatchdogRegistrationObserver) {
+  constructor(db: Database.Database, readonly sessionRecords: SessionRecords) {
     // TRANSITIONAL, until U12d-5 removes the registry's own handle: the records and the registry's remaining reads must be one connection.
     if (!sessionRecords.sharesConnectionWith(db)) throw new Error("SessionRegistry: the session records must share the registry's db handle");
     this.db = db;
-    this.watchdogRegistrationObserver = watchdogRegistrationObserver;
-  }
-
-  private restorePolicyInheritable?: boolean;
-  /** Both tables carry `restore_policy` in every migrated database; reduced-schema fixtures stop short of it. */
-  private restorePolicyIsInheritable(): boolean {
-    if (this.restorePolicyInheritable === undefined) {
-      const has = (table: string) => (this.db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).some((c) => c.name === "restore_policy");
-      this.restorePolicyInheritable = has("sessions") && has("nodes");
-    }
-    return this.restorePolicyInheritable;
-  }
-
-  private conversationColumn?: boolean;
-  /** Every migrated database carries `occupant_tenures.conversation_uuid` (125); a database from before it keeps every tenure its own conversation. */
-  private tenuresHaveConversationColumn(): boolean {
-    if (this.conversationColumn === undefined) {
-      this.conversationColumn = (this.db.prepare("PRAGMA table_info(occupant_tenures)").all() as Array<{ name: string }>).some((c) => c.name === "conversation_uuid");
-    }
-    return this.conversationColumn;
-  }
-
-  private freshStartColumn?: boolean;
-  private claudeHomeColumns?: boolean;
-
-  /** Record on the new session row the Claude config home its seat launches with now (nodes.claude_config_dir; NULL = the daemon's
-   *  own). Readers of a running conversation's files key on this, not on the seat's later choice (set-claude-home restarts nothing). */
-  private recordLaunchedClaudeHome(sessionId: string, nodeId: NodeId): void {
-    if (!this.hasClaudeHomeColumns()) return;
-    this.db.prepare("UPDATE sessions SET claude_config_dir = (SELECT claude_config_dir FROM nodes WHERE id = ?) WHERE id = ?").run(nodeId, sessionId);
-  }
-
-  private codeModeColumns?: boolean;
-
-  /** workspaces-o9o.123: record on the new session row the seat's Code Mode declaration (nodes.code_mode), the mode a FRESH launch
-   *  of it runs in. A launch that continues a conversation (resume, restore, fork) overwrites it with that conversation's recorded
-   *  mode once it knows the conversation (StartupOrchestrator, through SessionRecords.conversationCodeModeOf), and a re-adoption carries the old row's. */
-  private recordLaunchedCodeMode(sessionId: string, nodeId: NodeId): void {
-    if (!this.hasCodeModeColumns()) return;
-    this.db.prepare("UPDATE sessions SET code_mode = (SELECT code_mode FROM nodes WHERE id = ?) WHERE id = ?").run(nodeId, sessionId);
-  }
-
-  private hasCodeModeColumns(): boolean {
-    if (this.codeModeColumns === undefined) {
-      const has = (table: string) => (this.db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).some((c) => c.name === "code_mode");
-      this.codeModeColumns = has("sessions") && has("nodes");
-    }
-    return this.codeModeColumns;
-  }
-
-  private hasClaudeHomeColumns(): boolean {
-    if (this.claudeHomeColumns === undefined) {
-      const has = (table: string) => (this.db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).some((c) => c.name === "claude_config_dir");
-      this.claudeHomeColumns = has("sessions") && has("nodes");
-    }
-    return this.claudeHomeColumns;
-  }
-
-  /** Every migrated database carries `sessions.fresh_start`; reduced-schema fixtures stop short of it. */
-  private sessionsHaveFreshStartColumn(): boolean {
-    if (this.freshStartColumn === undefined) {
-      this.freshStartColumn = (this.db.prepare("PRAGMA table_info(sessions)").all() as Array<{ name: string }>).some((c) => c.name === "fresh_start");
-    }
-    return this.freshStartColumn;
-  }
-
-  setWatchdogRegistrationObserver(observer: WatchdogRegistrationObserver): void {
-    this.watchdogRegistrationObserver = observer;
   }
 
   registerSession(
@@ -269,41 +177,7 @@ export class SessionRegistry {
      *  conversation is the predecessor's. False for every launch that starts one: a first boot, `--fresh`, a rebuild, a handover. */
     continuesConversation = false,
   ): Session {
-    if (!validateSessionName(sessionName)) {
-      throw new Error(
-        `Invalid session name "${sessionName}": must match legacy r{NN}-{suffix} or canonical {pod}-{member}@{rig} format with allowed characters (a-z, A-Z, 0-9, -, _, ., @)`
-      );
-    }
-
-    const id = ulid();
-    // A new occupant inherits its seat's restore policy. Without this every session after the first fell back to the
-    // column default (`resume_if_possible`), so a terminal seat (`checkpoint_only`, never has a resume token) came back
-    // from each restart as a seat that "had a session but no token" and stopped for a decision forever.
-    if (this.restorePolicyIsInheritable()) {
-      this.db
-        .prepare(
-          "INSERT INTO sessions (id, node_id, session_name, restore_policy) VALUES (?, ?, ?, COALESCE((SELECT restore_policy FROM nodes WHERE id = ?), 'resume_if_possible'))"
-        )
-        .run(id, nodeId, sessionName, nodeId);
-    } else {
-      this.db
-        .prepare(
-          "INSERT INTO sessions (id, node_id, session_name) VALUES (?, ?, ?)"
-        )
-        .run(id, nodeId, sessionName);
-    }
-    // A fresh launch, by any route, is the operator's choice not to continue an earlier conversation. Record that on
-    // the row so a failed one cannot later be read as an ordinary failed launch (active-occupant.ts).
-    if ((kind === "fresh" || freshStart) && this.sessionsHaveFreshStartColumn()) {
-      this.db.prepare("UPDATE sessions SET fresh_start = 1 WHERE id = ?").run(id);
-    }
-    this.recordLaunchedClaudeHome(id, nodeId);
-    this.recordLaunchedCodeMode(id, nodeId);
-    this.mintOccupantTenureBestEffort(nodeId, kind, reservedGeneration, continuesConversation); // atom-B: mint this occupant generation
-    this.observeWatchdogRegistration(nodeId, sessionName, kind);
-    return this.rowToSession(
-      this.db.prepare("SELECT * FROM sessions WHERE id = ?").get(id) as SessionRow
-    );
+    return this.sessionRecords.registerSession(nodeId, sessionName, { kind, reservedGeneration, freshStart, continuesConversation });
   }
 
   /** Register a claimed session — skips naming validation, sets origin='claimed', startup_status='ready'.
@@ -321,145 +195,13 @@ export class SessionRegistry {
     /** workspaces-o9o.123: the Code Mode that re-adopted process runs in, when the caller knows it. */
     launchedCodeMode?: boolean,
   ): Session {
-    if (!validateClaimedSessionName(sessionName)) {
-      throw new Error(
-        `Invalid claimed session name "${sessionName.slice(0, 40).replace(/[^\x20-\x7e]/g, "?")}${sessionName.length > 40 ? "..." : ""}": allowed characters are a-z, A-Z, 0-9, -, _, ., @, at most ${MAX_CLAIMED_SESSION_NAME_LENGTH} of them`,
-      );
-    }
-    const id = ulid();
-    // A claimed session (claim, self-attach, handover) is a new occupant of the same seat, so it inherits the seat's
-    // restore policy exactly as `registerSession` does.
-    if (this.restorePolicyIsInheritable()) {
-      this.db
-        .prepare(
-          "INSERT INTO sessions (id, node_id, session_name, status, origin, startup_status, restore_policy) VALUES (?, ?, ?, 'running', ?, 'ready', COALESCE((SELECT restore_policy FROM nodes WHERE id = ?), 'resume_if_possible'))"
-        )
-        .run(id, nodeId, sessionName, origin, nodeId);
-    } else {
-      this.db
-        .prepare(
-          "INSERT INTO sessions (id, node_id, session_name, status, origin, startup_status) VALUES (?, ?, ?, 'running', ?, 'ready')"
-        )
-        .run(id, nodeId, sessionName, origin);
-    }
-    // A successor OpenRig launched (a handover) ran with the seat's home; a session the person started and OpenRig claimed did not
-    // necessarily, so it records none (the daemon's own selection is what its readers assume).
-    if (origin === "launched") this.recordLaunchedClaudeHome(id, nodeId);
-    else if (launchedClaudeHome && this.hasClaudeHomeColumns()) {
-      this.db.prepare("UPDATE sessions SET claude_config_dir = ? WHERE id = ?").run(launchedClaudeHome, id);
-    }
-    // workspaces-o9o.123: a successor OpenRig launched starts from the seat's declaration (the handover overwrites it with a forked
-    // conversation's mode); a claimed session's mode is unknown (NULL), unless the caller re-adopts a process it knows (reconcile).
-    if (origin === "launched") this.recordLaunchedCodeMode(id, nodeId);
-    else if (launchedCodeMode && this.hasCodeModeColumns()) {
-      this.db.prepare("UPDATE sessions SET code_mode = 1 WHERE id = ?").run(id);
-    }
-    this.mintOccupantTenureBestEffort(nodeId, kind, reservedGeneration); // atom-B: mint this occupant generation
-    this.observeWatchdogRegistration(nodeId, sessionName, kind);
-
-    return this.rowToSession(
-      this.db.prepare("SELECT * FROM sessions WHERE id = ?").get(id) as SessionRow
-    );
-  }
-
-  /**
-   * atom-B — mint (or CONTINUE) the occupant-generation tenure for a node. RELAUNCH is a CONTINUATION:
-   * if the same native session id is already recorded for this node, return the existing tenure WITHOUT
-   * minting a new generation. A new occupant (initial/handover/adopt, or a new/unknown native session)
-   * mints the next generation_ordinal with a fresh generation_uuid. Append-only — the ledger is never
-   * mutated. (Relaunch also naturally continues by NOT re-calling the register verbs; the native-session
-   * dedup here is the safety net for a re-register.)
-   */
-  /** atom-B — mint the occupant tenure at a register verb, but FAIL-ISOLATED: a session registration
-   *  (a core operation) must NOT die because the additive occupant-generation ledger write failed
-   *  (e.g. a db that has not run migration 060). On failure we LOG loudly (once per process — a
-   *  missing ledger table in production is a visible defect) and let the register succeed;
-   *  generation-scoped consumers degrade to loud-pending, never a silent-wrong. Direct callers that
-   *  REQUIRE the tenure use `mintOccupantTenure` (which throws). */
-  private mintOccupantTenureBestEffort(
-    nodeId: NodeId,
-    kind: OccupantKind,
-    reservedGeneration?: string | null,
-    continuesConversation = false,
-  ): void {
-    try {
-      this.mintOccupantTenure(nodeId, kind, null, reservedGeneration, continuesConversation);
-    } catch (e) {
-      if (!SessionRegistry.tenureMintWarned) {
-        SessionRegistry.tenureMintWarned = true;
-        // Attributable (node_id + kind/verb) so a failed mint is traceable from logs (orch note 1);
-        // once-per-process to avoid spamming a stale-migration db, but the FIRST failure pins the node.
-        console.warn(
-          `[session-registry] occupant-tenure mint FAILED for node_id="${nodeId}" (kind=${kind}): ${(e as Error).message} — ` +
-            `registration proceeds, but generation-scoped ghost-stage protection is UNAVAILABLE for this node. ` +
-            `Ensure migration 060_occupant_tenures ran. (Further mint failures suppressed this process.)`,
-        );
-      }
-    }
-  }
-  private static tenureMintWarned = false;
-
-  /** The registry's own registration copies tell the observer set on this registry (the adapter's are told the one it was handed). */
-  private observeWatchdogRegistration(nodeId: NodeId, sessionName: string, kind: OccupantKind): void {
-    observeWatchdogRegistration(this.watchdogRegistrationObserver, nodeId, sessionName, kind);
-  }
-
-  /** Reserve the generation that a managed process will carry before it starts. The capability probe
-   * is read-only: a failed/missing ledger yields null and launch continues without fabricating state.
-   * workspaces-sl1: the reservation is also the node's IN-FLIGHT LAUNCH (in memory only, so a daemon restart forgets it): until
-   * the registration that consumes it, a hook naming this generation writes no row and its id is held for that registration
-   * (applyHeldLaunchIdentity). A failed launch drops it (abandonLaunch). */
-  reserveOccupantGeneration(nodeId: NodeId): string | null {
-    try {
-      this.db.prepare("SELECT 1 FROM occupant_tenures LIMIT 1").get();
-    } catch {
-      return null;
-    }
-    const generation = randomUUID();
-    this.launches.set(nodeId, { generation, held: null });
-    return generation;
-  }
-
-  /** workspaces-sl1: the generation of the node's launch in flight (reserved, not yet registered or dropped); null for none. */
-  inFlightLaunch(nodeId: NodeId): string | null {
-    return this.launches.get(nodeId)?.generation ?? null;
-  }
-
-  /** U12c-4b: the hook identity a launch in flight holds for the registration that consumes it (the LaunchStanding view of the ledger this class still keeps until U12c-4c). Only the node's in-flight generation holds; any other holds nothing (false). */
-  holdLaunchIdentity(nodeId: NodeId, generation: string, identity: HookResumeIdentity): boolean {
-    const launch = this.launches.get(nodeId);
-    if (!launch || launch.generation !== generation) return false;
-    launch.held = identity;
-    return true;
-  }
-
-  /** workspaces-sl1: a launch that will not register drops its reservation and anything its hook reported. Its generation is then
-   *  refused like any other a node with a current tenure did not register. */
-  abandonLaunch(nodeId: NodeId, generation: string | null): void {
-    if (generation && this.launches.get(nodeId)?.generation === generation) this.launches.delete(nodeId);
-  }
-
-  /** workspaces-sl1: the registration that consumed `generation` (now the node's current tenure) applies the id its launch's hook
-   *  reported while launching, onto `sessionId`, through the same decision as a live hook (the fork-claim rule included). Call it
-   *  once the row exists and the node's continuity is recorded. True when an id was written. Never throws. */
-  applyHeldLaunchIdentity(nodeId: NodeId, sessionId: string, generation: string | null): boolean {
-    const launch = generation ? this.launches.get(nodeId) : undefined;
-    if (!launch || launch.generation !== generation) return false;
-    this.launches.delete(nodeId);
-    if (!launch.held) return false;
-    try {
-      return this.recordHookResumeIdentity({ ...launch.held, sessionId, nodeId, generation });
-    } catch {
-      return false;
-    }
+    return this.sessionRecords.registerClaimedSession(nodeId, sessionName, { kind, reservedGeneration, origin, launchedClaudeHome, launchedCodeMode });
   }
 
   /** True only when this exact generation is registered for this exact node. Throws on ledger faults so
    * callers can preserve the distinct generation_resolver_error verdict. */
   isOccupantGenerationRegistered(nodeId: NodeId, generationUuid: string): boolean {
-    return Boolean(this.db.prepare(
-      "SELECT 1 FROM occupant_tenures WHERE node_id = ? AND generation_uuid = ? LIMIT 1",
-    ).get(nodeId, generationUuid));
+    return this.sessionRecords.generationRegisteredOn(nodeId, generationUuid);
   }
 
   mintOccupantTenure(
@@ -469,47 +211,13 @@ export class SessionRegistry {
     reservedGeneration?: string | null,
     continuesConversation = false,
   ): OccupantTenure {
-    if (nativeSessionIdAtBoot != null && nativeSessionIdAtBoot !== "") {
-      const existing = this.db
-        .prepare(
-          "SELECT * FROM occupant_tenures WHERE node_id = ? AND native_session_id_at_boot = ? ORDER BY generation_ordinal DESC LIMIT 1"
-        )
-        .get(nodeId, nativeSessionIdAtBoot) as OccupantTenureRow | undefined;
-      if (existing) return this.rowToTenure(existing); // continuation — no new generation
-    }
-    const nextOrdinal =
-      (((this.db
-        .prepare("SELECT MAX(generation_ordinal) AS m FROM occupant_tenures WHERE node_id = ?")
-        .get(nodeId) as { m: number | null }).m) ?? 0) + 1;
-    const id = ulid();
-    const generationUuid = reservedGeneration || randomUUID();
-    this.db
-      .prepare(
-        "INSERT INTO occupant_tenures (id, node_id, generation_ordinal, generation_uuid, kind, native_session_id_at_boot) VALUES (?, ?, ?, ?, ?, ?)"
-      )
-      .run(id, nodeId, nextOrdinal, generationUuid, kind, nativeSessionIdAtBoot ?? null);
-    // A resume continues its predecessor's conversation (a first launch has none, so the column stays NULL); any other launch leaves it NULL, which reads
-    // as the tenure's own generation.
-    // The generation is new either way: lifecycle text bound to the one before still ends.
-    if (continuesConversation && this.tenuresHaveConversationColumn()) {
-      this.db.prepare(
-        `UPDATE occupant_tenures SET conversation_uuid = (
-           SELECT coalesce(p.conversation_uuid, p.generation_uuid) FROM occupant_tenures p WHERE p.node_id = ? AND p.generation_ordinal = ?
-         ) WHERE id = ?`
-      ).run(nodeId, nextOrdinal - 1, id);
-    }
-    return this.rowToTenure(
-      this.db.prepare("SELECT * FROM occupant_tenures WHERE id = ?").get(id) as OccupantTenureRow
-    );
+    return this.sessionRecords.mintTenure(nodeId, kind, { nativeSessionIdAtBoot, reservedGeneration, continuesConversation });
   }
 
   /** The LIVE (latest) occupant generation for a node, or null. Consumers compare an entry's minting
    *  generation_uuid to this to gate stale-generation state (the ghost-stage defect). */
   currentOccupantTenure(nodeId: NodeId): OccupantTenure | null {
-    const row = this.db
-      .prepare("SELECT * FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal DESC LIMIT 1")
-      .get(nodeId) as OccupantTenureRow | undefined;
-    return row ? this.rowToTenure(row) : null;
+    return this.sessionRecords.currentTenureOf(nodeId);
   }
 
   /** ghost-stage (b): the LIVE occupant generation_uuid for the node currently backing a session
@@ -517,26 +225,7 @@ export class SessionRegistry {
    *  UNKNOWN, never as a match against a stale generation). This is the resolver the compaction
    *  enforcer's gen-scoped stage gate consumes. Never throws (a bad lookup returns null). */
   currentOccupantGenerationForSession(sessionName: string): string | null {
-    try {
-      const row = findLatestSessionNameMatch(this.db, sessionName);
-      if (!row) return null;
-      return this.currentOccupantTenure(row.node_id)?.generationUuid ?? null;
-    } catch {
-      return null; // UNKNOWN on any lookup failure (e.g. a db without the tenure ledger)
-    }
-  }
-
-  private rowToTenure(row: OccupantTenureRow): OccupantTenure {
-    return {
-      id: row.id,
-      nodeId: row.node_id,
-      generationOrdinal: row.generation_ordinal,
-      generationUuid: row.generation_uuid,
-      kind: row.kind as OccupantKind,
-      nativeSessionIdAtBoot: row.native_session_id_at_boot,
-      bootAt: row.boot_at,
-      conversationUuid: row.conversation_uuid ?? row.generation_uuid,
-    };
+    return this.sessionRecords.currentGenerationOfSessionName(sessionName);
   }
 
   /** The ONE forward write of a session row's status (workspaces-pocg.6). The row's CURRENT status is read and the move is judged by
@@ -627,199 +316,7 @@ export class SessionRegistry {
    *  outcome reads this, so a refused write is never reported as persisted. `held_by_other_seat` names the seats (never the token). */
   writeResumeToken(sessionId: string, type: string, token: string, provenance?: "hook" | "scrape" | "operator" | "adoption",
     opts?: { allowHeldByOtherSeat?: boolean }): ResumeTokenWrite {
-    if (typeof token !== "string" || token.trim().length === 0) return { written: false, reason: "empty_token" };
-    if (opts?.allowHeldByOtherSeat !== true) {
-      let heldBy: string[];
-      try {
-        heldBy = this.resumeTokenHoldersElsewhere(sessionId, type, token);
-      } catch {
-        return { written: false, reason: "holders_unreadable" }; // fail closed, as resumeTokenHeldElsewhere
-      }
-      if (heldBy.length > 0) return { written: false, reason: "held_by_other_seat", heldBy };
-    }
-    if (provenance) {
-      const existing = this.db.prepare(
-        "SELECT resume_provenance FROM sessions WHERE id = ?"
-      ).get(sessionId) as { resume_provenance: string | null } | undefined;
-      const existingProv = existing?.resume_provenance ?? null;
-      if (existingProv) {
-        const existingRank = RESUME_PROVENANCE_RANK[existingProv] ?? -1;
-        const newRank = RESUME_PROVENANCE_RANK[provenance] ?? -1;
-        if (newRank < existingRank) return { written: false, reason: "lower_rank" }; // lower-rank cannot overwrite higher-rank
-      }
-    }
-    const prov = provenance ?? null;
-    // workspaces-dgrz: true only when the UPDATE changed a row; a session id that names no row is no write. An unchanged token
-    // re-written on a real row still changes it (the stamps below), so it stays a write.
-    // OPR.0.4.3.20 FR-6 — stamp-on-verify (+ equal-value-refresh): a token
-    // (re-)derived from live state IS a verification, so refresh the freshness
-    // marker + mark the last probe `resumable` on EVERY successful write, even
-    // when the token value is unchanged (a re-verified-but-unchanged token must
-    // not look untouched). The plan reads these to compute present/stale.
-    const changed = this.db
-      .prepare(
-        "UPDATE sessions SET resume_type = ?, resume_token = ?, resume_provenance = COALESCE(?, resume_provenance), " +
-          // OF-162: re-writing the SAME token (a late SessionStart hook) must not certify a conversation that was never
-          // persisted; only a token change, or `confirmResumeProven`, lifts the `unproven` mark.
-          `resume_last_verified = CASE WHEN resume_token IS ? AND resume_last_probe_status = '${UNPROVEN_RESUME_STATUS}' THEN resume_last_verified ELSE datetime('now') END, ` +
-          `resume_last_probe_status = CASE WHEN resume_token IS ? AND resume_last_probe_status = '${UNPROVEN_RESUME_STATUS}' THEN '${UNPROVEN_RESUME_STATUS}' ELSE 'resumable' END, ` +
-          `${CLEAR_ROTATION_ON_TOKEN_CHANGE} WHERE id = ?`,
-      )
-      .run(type, token, prov, token, token, token, token, sessionId).changes > 0;
-    return changed ? { written: true } : { written: false, reason: "no_row" };
-  }
-
-  /**
-   * workspaces-sl1: RESUME-IDENTITY ATTRIBUTION, the invariant this aggregate owns. A session row's resume token is only ever a
-   * conversation id its own occupant reported, and a forked occupant never records an id another row holds. This is the one place a
-   * Claude or Codex hook's id is decided (the hook route is a thin adapter over it), by where the hook's generation stands
-   * (generationStanding):
-   * - current, or none named (a seat OpenRig did not launch): written by its runtime's rules (Claude: recordHookSessionIdentity;
-   *   others: updateResumeToken at hook rank);
-   * - superseded (a retiree's late hook): written nowhere;
-   * - launching (the node's in-flight launch, not registered yet): held for the registration that consumes it
-   *   (applyHeldLaunchIdentity), written nowhere now;
-   * - foreign (not registered, not in flight, while the node has a current tenure: a launch the daemon forgot or abandoned):
-   *   written nowhere, so a restart mid-launch fails closed; a ledger read that errors is foreign too on any node with other session
-   *   history (verify-qa2, second review, F3);
-   * - unknown (no tenure row: a first-ever launch, or a node whose history predates the ledger; or a ledger read that errors on a
-   *   node whose only row is the hook's own): written as today.
-   * And whatever the standing, a forked seat never takes an id another row holds. A fork state that cannot be read fails closed:
-   * an id another row holds is refused all the same (forkClaimsHeldToken).
-   * workspaces-kpp: Pi and OMP (RUNNER_REPORTED_RUNTIMES) go through the same decision under the runner policy
-   * (decideResumeIdentity). True when an id was written. */
-  recordHookResumeIdentity(input: HookResumeIdentity & { sessionId: string; nodeId: NodeId; generation: string | null }): boolean {
-    const decision = this.decideResumeIdentity(input);
-    return decision.refused === null && decision.written;
-  }
-
-  /** workspaces-kpp: the resume-identity decision for every runtime, by policy:
-   * - hook policy (Claude, Codex and the rest): by generationStanding, as recordHookResumeIdentity describes; never refused;
-   * - runner policy (Pi, OMP): only the node's registered CURRENT occupant is accepted, and anything else is refused before any
-   *   write: no generation (generation_unverifiable); no current tenure, or a generation the node never registered, a launch in
-   *   flight included (generation_unresolvable); a registered generation that is not current (generation_mismatch); a ledger that
-   *   cannot be read (generation_resolver_error).
-   * Accepted under either policy, the fork-only rule then applies (a forked seat never takes an id another row holds; measured for
-   * Pi on pi 1.4.0: `--fork` writes a new session file, so a fork reporting its parent's file reports a conversation not its own).
-   * `token: null` is an accepted identity with nothing to record (an OMP file not materialized yet): judged, written nowhere. */
-  decideResumeIdentity(input: Omit<HookResumeIdentity, "token"> & { token: string | null; sessionId: string; nodeId: NodeId; generation: string | null }): ResumeIdentityDecision {
-    if (input.runtime !== null && RUNNER_REPORTED_RUNTIMES.has(input.runtime)) {
-      const refused = this.runnerGenerationRefusal(input.nodeId, input.generation);
-      if (refused) return { refused };
-    } else {
-      const standing = input.generation ? this.generationStanding(input.nodeId, input.generation, input.sessionId) : "unknown";
-      if (standing === "launching") {
-        // Not a row yet: held for the registration that consumes the launch (applyHeldLaunchIdentity). Not persisted.
-        if (input.token !== null) {
-          this.launches.get(input.nodeId)!.held = { runtime: input.runtime, type: input.type, token: input.token, ...(input.claude ? { claude: input.claude } : {}) };
-        }
-        return { refused: null, written: false };
-      }
-      if (standing === "superseded" || standing === "foreign") return { refused: null, written: false };
-    }
-    if (input.token === null || this.forkClaimsHeldToken(input.sessionId, input.type, input.token)) return { refused: null, written: false };
-    const written = input.runtime === "claude-code" && input.claude
-      ? this.recordHookSessionIdentity(input.sessionId, input.type, input.token, input.claude)
-      : this.updateResumeToken(input.sessionId, input.type, input.token, "hook");
-    return { refused: null, written };
-  }
-
-  /** The runner policy's generation check (the Pi and OMP routes' gate before workspaces-kpp, kept in its order: the ledger is read
-   *  first, so an unreadable one answers generation_resolver_error even for a post that names no generation). */
-  private runnerGenerationRefusal(nodeId: NodeId, generation: string | null): RunnerIdentityRefusal | null {
-    try {
-      const current = this.currentOccupantTenure(nodeId);
-      if (!generation) return "generation_unverifiable";
-      if (!current || !this.isOccupantGenerationRegistered(nodeId, generation)) return "generation_unresolvable";
-      if (current.generationUuid !== generation) return "generation_mismatch";
-      return null;
-    } catch {
-      return "generation_resolver_error";
-    }
-  }
-
-  /** isForkClaimingHeldToken for the write decision. A fork state that cannot be read (an older schema without
-   *  nodes.continuity_outcome, or a failed query) fails closed (verify-qa2, second review, F1): the id is refused when another row
-   *  holds it, which needs no fork state; and when even that cannot be read, it is refused. */
-  private forkClaimsHeldToken(sessionId: string, type: string, token: string): boolean {
-    try {
-      return this.isForkClaimingHeldToken(sessionId, type, token);
-    } catch {
-      try {
-        return this.isTokenHeldByAnotherRow(sessionId, type, token);
-      } catch {
-        return true;
-      }
-    }
-  }
-
-  /** Where a hook's generation stands on its node:
-   *  current: the node's current tenure;
-   *  superseded: registered on the node, no longer current (a retiree's late hook);
-   *  launching: the node's in-flight launch, not registered yet;
-   *  foreign: not registered, not in flight, while the node has a current tenure (a launch the daemon forgot, or abandoned);
-   *  unknown: the node has no tenure row: a first-ever launch, or a node whose history predates the ledger or whose mint failed
-   *    (nothing backfills tenures: migration 060 creates the table and only registration mints, best effort). Written as today.
-   *  verify-qa2 (second review, F3, CoS's narrower rule): a ledger READ that errors fails closed: foreign whenever the node has any
-   *  other session row (or that cannot be read either); unknown only when the hook's own row is the node's only one. */
-  private generationStanding(nodeId: NodeId, generation: string, sessionId: string): "current" | "superseded" | "launching" | "foreign" | "unknown" {
-    try {
-      const current = this.currentOccupantTenure(nodeId);
-      if (current?.generationUuid === generation) return "current";
-      if (this.isOccupantGenerationRegistered(nodeId, generation)) return "superseded";
-      if (this.launches.get(nodeId)?.generation === generation) return "launching";
-      return current ? "foreign" : "unknown";
-    } catch {
-      if (this.launches.get(nodeId)?.generation === generation) return "launching";
-      return this.hasOtherSession(nodeId, sessionId) ? "foreign" : "unknown";
-    }
-  }
-
-  /** Does the node have a session row other than `sessionId`? Unreadable counts as yes (fail closed). */
-  private hasOtherSession(nodeId: NodeId, sessionId: string): boolean {
-    try {
-      return Boolean(this.db.prepare("SELECT 1 FROM sessions WHERE node_id = ? AND id != ? LIMIT 1").get(nodeId, sessionId));
-    } catch {
-      return true;
-    }
-  }
-
-  /** Record a Claude SessionStart hook's session id, with the evidence of how it began (#1077).
-   *
-   * The write itself follows `updateResumeToken`'s hook rank. The first hook carrying the node's
-   * current occupant generation after OpenRig launched this row with `--resume <T1>` consumes that
-   * launch, whatever its source: only that hook can name T1 as the token it replaced, and only when
-   * it reports `source: "resume"`, a different id, and the launch marker OpenRig put on that
-   * process's command (`OPENRIG_RESUME_LAUNCH=T1`), which a Claude started by hand in the pane does
-   * not carry, and when the caller observed that the hook came from the launched process itself
-   * (`claudeHookFromLaunchedProcess`): a child `claude -p --resume` inherits the marker but is a
-   * different process. The rotation keeps that process (pid and start time), and only it may later
-   * name T1. Any later hook (an in-process `/resume`, a child `claude -p --resume` sharing the
-   * seat's environment, a replacement process) has no launch to name, which leaves today's refusal
-   * in place. */
-  recordHookSessionIdentity(
-    sessionId: string,
-    type: string,
-    token: string,
-    evidence: ClaudeHookEvidence,
-  ): boolean {
-    return this.db.transaction(() => {
-      const launched = (this.db.prepare("SELECT resume_launch_token FROM sessions WHERE id = ?").get(sessionId) as
-        { resume_launch_token: string | null } | undefined)?.resume_launch_token?.trim() || null;
-      const written = this.updateResumeToken(sessionId, type, token, "hook");
-      // An unknown launching process leaves the launch armed: consuming it here would lose the rotation for good on one
-      // unreadable process table (workspaces-o9o.72). It only matters to a later first hook that names this launch, and
-      // the next launch re-arms it.
-      if (launched && evidence.currentGeneration && !(evidence.launchedProcessUnknown && !evidence.launchedProcess)) {
-        this.db.prepare("UPDATE sessions SET resume_launch_token = NULL WHERE id = ?").run(sessionId);
-        if (written && evidence.source === "resume" && evidence.resumeLaunch?.trim() === launched
-          && evidence.launchedProcess && launched !== token.trim()) {
-          this.db.prepare("UPDATE sessions SET resume_rotated_from = ?, resume_rotated_process = ? WHERE id = ?").run(launched,
-            JSON.stringify({ pid: evidence.launchedProcess.pid, startedAt: evidence.launchedProcess.startedAt }), sessionId);
-        }
-      }
-      return written;
-    })();
+    return this.sessionRecords.writeResumeToken(sessionId, type, token, provenance, opts);
   }
 
   /** Arm the launch about to resume `token` in this row's Claude process (null for a fresh launch).
@@ -845,13 +342,6 @@ export class SessionRegistry {
    *  (or a predecessor's) conversation, not its own. */
   isForkClaimingHeldToken(sessionId: string, type: string, token: string): boolean {
     return this.sessionRecords.isForkClaimingHeldToken(sessionId, type, token);
-  }
-
-  /** workspaces-sl1: does a session row other than `sessionId` hold this id? Needs no fork state (nodes.continuity_outcome). */
-  isTokenHeldByAnotherRow(sessionId: string, type: string, token: string): boolean {
-    return Boolean(this.db.prepare(
-      "SELECT 1 FROM sessions WHERE id != ? AND resume_type = ? AND resume_token = ? LIMIT 1",
-    ).get(sessionId, type, token));
   }
 
   /** workspaces-dnec: the seats (session names, sorted, each once) of the rows of OTHER nodes, in rigs that are not archived, that
@@ -957,83 +447,15 @@ export class SessionRegistry {
   }
 
   getSessionsForRig(rigId: RigId): Session[] {
-    const rows = this.db
-      .prepare(
-        `SELECT s.* FROM sessions s
-         JOIN nodes n ON s.node_id = n.id
-         WHERE n.rig_id = ?
-         ORDER BY s.created_at`
-      )
-      .all(rigId) as SessionRow[];
-
-    return rows.map((r) => this.rowToSession(r));
+    return this.sessionRecords.sessionsOfRig(rigId);
   }
 
   getBindingForNode(nodeId: NodeId): Binding | null {
-    const row = this.db
-      .prepare("SELECT * FROM bindings WHERE node_id = ?")
-      .get(nodeId) as BindingRow | undefined;
-
-    return row ? this.rowToBinding(row) : null;
+    return this.sessionRecords.bindingOf(nodeId);
   }
 
   updateBinding(nodeId: NodeId, fields: BindingFields): Binding {
-    // Fixtures that stop before migration 121 have no terminal_address column; production always has it.
-    const withAddress = hasTerminalAddress(this.db);
-    // Atomic upsert: entire read-modify-write is inside a transaction
-    const upsert = this.db.transaction(() => {
-      const existing = this.db
-        .prepare("SELECT * FROM bindings WHERE node_id = ?")
-        .get(nodeId) as BindingRow | undefined;
-
-      if (existing) {
-        // Partial update: only overwrite fields that are provided
-        this.db
-          .prepare(
-            `UPDATE bindings SET
-              attachment_type = ?,
-              tmux_session = ?,
-              tmux_window = ?,
-              tmux_pane = ?,
-              ${withAddress ? "terminal_address = ?," : ""}
-              external_session_name = ?,
-              updated_at = datetime('now')
-            WHERE node_id = ?`
-          )
-          .run(
-            fields.attachmentType ?? existing.attachment_type ?? "tmux",
-            fields.tmuxSession ?? existing.tmux_session,
-            fields.tmuxWindow ?? existing.tmux_window,
-            fields.tmuxPane ?? existing.tmux_pane,
-            ...(withAddress ? [fields.terminalAddress ?? existing.terminal_address ?? null] : []),
-            fields.externalSessionName ?? existing.external_session_name,
-            nodeId
-          );
-      } else {
-        const id = ulid();
-        this.db
-          .prepare(
-            `INSERT INTO bindings (id, node_id, attachment_type, tmux_session, tmux_window, tmux_pane, ${withAddress ? "terminal_address, " : ""}external_session_name)
-             VALUES (?, ?, ?, ?, ?, ?, ${withAddress ? "?, " : ""}?)`
-          )
-          .run(
-            id,
-            nodeId,
-            fields.attachmentType ?? "tmux",
-            fields.tmuxSession ?? null,
-            fields.tmuxWindow ?? null,
-            fields.tmuxPane ?? null,
-            ...(withAddress ? [fields.terminalAddress ?? null] : []),
-            fields.externalSessionName ?? null
-          );
-      }
-    });
-
-    upsert();
-
-    return this.rowToBinding(
-      this.db.prepare("SELECT * FROM bindings WHERE node_id = ?").get(nodeId) as BindingRow
-    );
+    return this.sessionRecords.bind(nodeId, fields);
   }
 
   // -- Row-to-domain mappers --

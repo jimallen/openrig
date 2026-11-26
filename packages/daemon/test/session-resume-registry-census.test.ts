@@ -20,14 +20,7 @@ const NAMES = new Set([
 
 /** Production callers of the registry's tenure methods, `file#method: sites`. Only falls. */
 const BASELINE: Readonly<Record<string, number>> = {
-  "daemon/src/domain/session-registry.ts#decideResumeIdentity": 1,
-  "daemon/src/domain/session-registry.ts#hasOtherSession": 1,
-  "daemon/src/domain/session-registry.ts#isTokenHeldByAnotherRow": 1,
-  "daemon/src/domain/session-registry.ts#recordHookResumeIdentity": 1,
-  "daemon/src/domain/session-registry.ts#recordHookSessionIdentity": 1,
-  "daemon/src/domain/session-registry.ts#isForkClaimingHeldToken": 1,
-  "daemon/src/domain/session-registry.ts#resumeTokenHoldersElsewhere": 2,
-  "daemon/src/domain/session-registry.ts#updateResumeToken": 2,
+  "daemon/src/domain/session-registry.ts#resumeTokenHoldersElsewhere": 1,
   "daemon/src/domain/session-registry.ts#writeResumeToken": 1,
 };
 
@@ -126,7 +119,7 @@ describe("the registry's deleted resume copies stay deleted (U12c-6b-4)", () => 
 
   it("positive control: the class was read (it still declares methods)", () => {
     const names = declared();
-    expect(names.length, "members read").toBeGreaterThan(50);
+    expect(names.length, "members read").toBeGreaterThan(30);
     expect(names).toContain("latestSessionOf");
   });
 

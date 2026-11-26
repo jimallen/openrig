@@ -26,6 +26,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { mintedResumeProof } from "./helpers/minted-resume-proof.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
+import { reserveGeneration } from "./helpers/reserve-generation.js";
 const CLAUDE_ID = "fe08b428-e2c5-49da-ad48-ea8d604e99c3";
 const probeOf = (db: Database.Database, sessionId: string) =>
   db.prepare("SELECT resume_type, resume_token, resume_last_probe_status AS probe, resume_last_verified IS NULL AS never_verified FROM sessions WHERE id = ?").get(sessionId);
@@ -150,7 +151,7 @@ describe("OF-162: a submitted prompt proves the conversation over the hook route
     const repo = new RigRepository(db);
     const rig = repo.createRig("r");
     nodeId = repo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" }).id;
-    generation = reg.reserveOccupantGeneration(mintNodeId(nodeId))!;
+    generation = reserveGeneration(reg.sessionRecords)!;
     sessionId = reg.registerSession(mintNodeId(nodeId), mintSessionName("dev-impl@r"), "initial", generation).id; forceSessionStatus(reg, sessionId, "running");
     reg.updateResumeToken(sessionId, "claude_id", CLAUDE_ID, "hook");
     reg.markResumeUnproven(sessionId);

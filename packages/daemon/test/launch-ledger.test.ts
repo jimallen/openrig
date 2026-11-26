@@ -5,13 +5,10 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "../src/domain/session-records.js";
 import { InMemoryLaunchLedger, LaunchGenerations, applyHeldLaunchIdentity, reserveLaunchGeneration, type LaunchIdSource } from "../src/domain/launch-ledger.js";
 import type { HookResumeIdentity, OccupantTenure } from "../src/domain/session-registry.js";
 import type { NodeId } from "../src/domain/node-id.js";
-import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
-import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const A = "seat-a" as NodeId;
 const B = "seat-b" as NodeId;
@@ -127,61 +124,6 @@ describe("applyHeldLaunchIdentity", () => {
     l.hold(A, "g1", ID);
     const throwing: SessionRecords = { ...records([]), applyResumeIdentityWrite: () => { throw new Error("db"); } };
     expect(applyHeldLaunchIdentity(throwing, l, A, "s9", "g1")).toBe(false);
-  });
-});
-
-describe("parity with the registry's own ledger (transitional copy until U12c-6)", () => {
-  it("the same sequence of reserve, hold, abandon and consume answers the same on both", () => {
-    const db = createFullTestDb();
-    const { sessionRegistry: registry, rigRepo } = createTestApp(db);
-    const l = new InMemoryLaunchLedger();
-    const seat = rigRepo.addNode(rigRepo.createRig("parity-rig").id, mintLogicalId("dev.impl"), { runtime: "codex" }).id;
-    const g1 = registry.reserveOccupantGeneration(seat)!;
-    l.reserve(seat, g1);
-    expect(registry.inFlightLaunch(seat)).toBe(l.inFlight(seat));
-    expect(registry.holdLaunchIdentity(seat, "nope", ID)).toBe(l.hold(seat, "nope", ID));
-    expect(registry.holdLaunchIdentity(seat, g1, ID)).toBe(l.hold(seat, g1, ID));
-    registry.abandonLaunch(seat, "nope");
-    l.abandon(seat, "nope");
-    expect(registry.inFlightLaunch(seat)).toBe(l.inFlight(seat));
-    registry.abandonLaunch(seat, g1);
-    l.abandon(seat, g1);
-    expect(registry.inFlightLaunch(seat)).toBe(l.inFlight(seat));
-    db.close();
-  });
-  it("applyHeldLaunchIdentity and consume answer the same on both: the held id is written once, the entry is consumed, a repeat and a stale generation write nothing", () => {
-    const db = createFullTestDb();
-    const { sessionRegistry: registry, rigRepo } = createTestApp(db);
-    const records = new SqliteSessionRecords(db);
-    const rig = rigRepo.createRig("parity-apply-rig").id;
-    const regSeat = rigRepo.addNode(rig, mintLogicalId("dev.reg"), { runtime: "codex" }).id;
-    const newSeat = rigRepo.addNode(rig, mintLogicalId("dev.new"), { runtime: "codex" }).id;
-    for (const [id, seat] of [["s-reg", regSeat], ["s-new", newSeat]] as const) {
-      db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES (?, ?, ?, 'running', '2020-01-01 00:00:01')").run(id, seat, id);
-    }
-    const l = new InMemoryLaunchLedger();
-    const gr = registry.reserveOccupantGeneration(regSeat)!;
-    const gn = registry.reserveOccupantGeneration(newSeat)!;
-    l.reserve(newSeat, gn);
-    // each side holds its own token: the same token on two rows would make the second write a duplicate-holder refusal, which is not what this row compares
-    expect(registry.holdLaunchIdentity(regSeat, gr, { ...ID, token: "tok-reg" })).toBe(l.hold(newSeat, gn, { ...ID, token: "tok-new" }));
-    // a stale generation consumes nothing on either side
-    expect(registry.applyHeldLaunchIdentity(regSeat, "s-reg", "nope")).toBe(applyHeldLaunchIdentity(records, l, newSeat, "s-new", "nope"));
-    expect(registry.inFlightLaunch(regSeat)).toBe(gr);
-    expect(l.inFlight(newSeat)).toBe(gn);
-    const viaRegistry = registry.applyHeldLaunchIdentity(regSeat, "s-reg", gr);
-    const viaLedger = applyHeldLaunchIdentity(records, l, newSeat, "s-new", gn);
-    expect(viaRegistry, "the registry wrote the held id").toBe(true);
-    expect(viaLedger).toBe(viaRegistry);
-    const cols = (id: string) => db.prepare("SELECT resume_type, resume_token, resume_provenance FROM sessions WHERE id = ?").get(id) as Record<string, unknown>;
-    expect({ ...cols("s-new"), resume_token: "x" }).toEqual({ ...cols("s-reg"), resume_token: "x" });
-    expect([cols("s-reg").resume_token, cols("s-new").resume_token]).toEqual(["tok-reg", "tok-new"]);
-    expect(registry.inFlightLaunch(regSeat)).toBe(l.inFlight(newSeat));
-    expect(l.inFlight(newSeat)).toBeNull();
-    // consumed once: a repeat writes nothing and the ledger has nothing to consume
-    expect(applyHeldLaunchIdentity(records, l, newSeat, "s-new", gn)).toBe(registry.applyHeldLaunchIdentity(regSeat, "s-reg", gr));
-    expect(l.consume(newSeat, gn)).toBeNull();
-    db.close();
   });
 });
 

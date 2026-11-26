@@ -170,7 +170,7 @@ describe("writeResumeToken says why a write did not happen (workspaces-dnec, ver
     expect(w.reg.writeResumeToken(w.a.sessionId, "codex_id", T, "operator")).toEqual({ written: true });
     expect(w.reg.writeResumeToken(w.c.sessionId, "codex_id", T, "hook")).toEqual({ written: false, reason: "held_by_other_seat", heldBy: [w.a.name] });
     expect(w.reg.writeResumeToken(w.a.sessionId, "codex_id", "0199c0de-0000-7000-8000-00000000d1e2", "scrape")).toEqual({ written: false, reason: "lower_rank" });
-    vi.spyOn(w.reg, "resumeTokenHoldersElsewhere").mockImplementation(() => { throw new Error("unreadable (fixture)"); });
+    vi.spyOn(w.reg.sessionRecords, "resumeTokenHoldersElsewhere").mockImplementation(() => { throw new Error("unreadable (fixture)"); });
     expect(w.reg.writeResumeToken(w.b.sessionId, "codex_id", "0199c0de-0000-7000-8000-00000000d1e3", "hook")).toEqual({ written: false, reason: "holders_unreadable" });
   });
 });
@@ -191,7 +191,7 @@ describe("the writers: each reaches the rule through the primitive", () => {
     expect(w.tokenOf(w.b.sessionId)).toBeNull();
   });
 
-  it("census: no source file but the registry writes the resume_token column", () => {
+  it("census: no source file but the SessionRecords adapter writes the resume_token column", () => {
     const src = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src");
     const files: string[] = [];
     const walk = (dir: string): void => {
@@ -208,9 +208,8 @@ describe("the writers: each reaches the rule through the primitive", () => {
       const text = readFileSync(f, "utf8");
       return /UPDATE\s+sessions\s+SET[^"`;]*\bresume_token\s*=/.test(text) || /INSERT\s+INTO\s+sessions\s*\([^)]*\bresume_token\b/.test(text);
     }).map((f) => path.relative(src, f));
-    // U12c-4a (TRANSITIONAL until U12c-6): the SessionRecords adapter carries a verbatim copy of the registry's two writers (writeResumeToken, recordResumeAttempt), each through the same holder rule
-    // (parity rows in session-records-resume.test.ts). U12c-6 deletes the registry's copies and this list returns to the adapter alone.
-    expect(writes).toEqual(["adapters/sqlite-session-records.ts", "domain/session-registry.ts"]);
+    // U12c-6c: the registry's copies are gone; the SessionRecords adapter is the one writer, through the same holder rule (parity rows in session-records-resume.test.ts).
+    expect(writes).toEqual(["adapters/sqlite-session-records.ts"]);
   });
 });
 

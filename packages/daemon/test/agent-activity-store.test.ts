@@ -11,6 +11,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
+import { reserveGeneration } from "./helpers/reserve-generation.js";
 const NOW = new Date("2026-04-24T12:00:00.000Z");
 
 describe("AgentActivityStore", () => {
@@ -557,7 +558,7 @@ describe("AgentActivityStore — generation identity (W2a-1)", () => {
 
   it("a carried generation absent from this node's ledger is unresolvable, never mismatch", () => {
     const { node, sessionName } = seedGenSession();
-    const unregistered = sessionRegistry.reserveOccupantGeneration(node.id);
+    const unregistered = reserveGeneration(sessionRegistry.sessionRecords);
     expect(unregistered).not.toBeNull();
     const store = new AgentActivityStore({
       db,

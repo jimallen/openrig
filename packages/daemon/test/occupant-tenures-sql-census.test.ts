@@ -28,7 +28,6 @@ const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/domain/rigspec-instantiator.ts": 2,
   "daemon/src/domain/seat-delivery-guard.ts": 1,
   "daemon/src/domain/seat-messaging/seat-occupant.ts": 2,
-  "daemon/src/domain/session-registry.ts": 9,
   "daemon/src/domain/session-transport.ts": 1,
   "daemon/src/domain/shadow-capture.ts": 1,
   "daemon/src/domain/watchdog-jobs-repository.ts": 1,
