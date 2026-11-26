@@ -109,7 +109,9 @@ describe("Requirements CLI", () => {
     return prog;
   }
 
-  // workspaces-ej8u: the plan the daemon builds judges a bundle's min_cli_version only when the request carries the CLI's version.
+  // workspaces-ej8u: the body `rig requirements` posts to the plan carries the CLI's version and skipVersionCheck=false, as every up-family request does
+  // (buildUpBody). This row proves the body only: requirements sends no sourceKind, so whether its plan judges a bundle's min_cli_version is
+  // workspaces-c6oi, not shown here.
   it("requirements sends the CLI version and skipVersionCheck=false to the plan", async () => {
     planBodies.length = 0;
     await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "requirements", "./team.rigbundle"]); });
