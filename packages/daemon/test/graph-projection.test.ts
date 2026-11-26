@@ -373,4 +373,19 @@ describe("projectRigToGraph", () => {
     // Falls back to latest session by ULID (highest id string)
     expect(result.nodes[0]!.data.canonicalSessionName).toBe("r01-impl-latest");
   });
+
+  // workspaces-wu6q: the graph serves each seat's status as the node route decided it (the one rule, seat-status.ts), so a reader draws that
+  // status instead of re-deriving it from the raw fields.
+  it("node data carries the served seatStatus from the overlay, and null when the overlay has none", () => {
+    const input = makeRig([{ id: "n1", logicalId: "impl" }, { id: "n2", logicalId: "qa" }], [], []);
+    const seatStatus = { status: "held" as const, reason: "waiting on a pick", decidedBy: "the seat's held reason (a node.held event)" };
+    const overlay = [
+      { logicalId: "impl", startupStatus: "ready" as const, canonicalSessionName: null, restoreOutcome: "n-a", seatStatus },
+      { logicalId: "qa", startupStatus: "ready" as const, canonicalSessionName: null, restoreOutcome: "n-a" },
+    ];
+    const result = projectRigToGraph(input, overlay);
+    const byName = new Map(result.nodes.map((n) => [n.data.logicalId, n.data.seatStatus]));
+    expect(byName.get("impl")).toEqual(seatStatus);
+    expect(byName.get("qa")).toBeNull();
+  });
 });

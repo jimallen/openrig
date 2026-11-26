@@ -320,6 +320,24 @@ describe("Rig CRUD routes", () => {
     expect(graphRoute).toEqual(nodeRoute);
   });
 
+  // workspaces-wu6q: the graph serves the status the node route decided, so the TUI's graph draws it and keeps no copy of the rule.
+  it("GET /api/rigs/:id/graph -> a held seat's node carries seatStatus held, the one the node route serves", async () => {
+    const rig = repo.createRig("held-status-rig");
+    const node = repo.addNode(rig.id, mintLogicalId("dev.heldst"), { runtime: "codex", role: "worker" });
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-heldst@held-status-rig"));
+    forceSessionStatus(sessionRegistry, session.id, "exited");
+    db.prepare("UPDATE sessions SET startup_status = 'ready' WHERE id = ?").run(session.id);
+    db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, ?, ?)")
+      .run(rig.id, node.id, "node.held", JSON.stringify({ type: "node.held", rigId: rig.id, nodeId: node.id, logicalId: "dev.heldst", reason: "waiting for operator" }));
+
+    const seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<{ logicalId: string; seatStatus?: { status: string } }>)
+      .find((n) => n.logicalId === "dev.heldst");
+    const data = ((await (await app.request(`/api/rigs/${rig.id}/graph`)).json()) as { nodes: Array<{ data: { logicalId: string; seatStatus?: { status: string } | null } }> })
+      .nodes.find((n) => n.data.logicalId === "dev.heldst")?.data;
+    expect(seat?.seatStatus?.status, "positive control: the node route serves the seat held").toBe("held");
+    expect(data?.seatStatus).toEqual(seat?.seatStatus);
+  });
+
   // workspaces-k3qe: a running seat whose pane does not match its identity is served startupStatus attention_required (the
   // identity down-rank) beside its stored startup status. The TUI reads a blocked launch from the stored one, so the graph must
   // carry it too, or its seat reads ✕ blocked while the table reads ◐ needs you.

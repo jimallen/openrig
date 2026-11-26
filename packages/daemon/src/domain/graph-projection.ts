@@ -1,4 +1,5 @@
 import type { RigWithRelations, Session, Binding, Pod, SeatIdentityVerdict } from "./types.js";
+import type { SeatStatus } from "./seat-status.js";
 import type { AgentActivity } from "./agent-activity.js";
 import type { QitemId } from "./qitem-id.js";
 import type { RigId } from "./rig-id.js";
@@ -57,6 +58,8 @@ interface RFNodeData {
    *  surfaces the same non-green mismatch/missing evidence as node inventory. */
   identityVerdict?: SeatIdentityVerdict | null;
   heldReason?: string | null;
+  /** workspaces-wu6q: served as decided by seat-status.ts; null when the overlay carried none. */
+  seatStatus?: SeatStatus | null;
 }
 
 interface RFNode {
@@ -107,6 +110,8 @@ export interface InventoryOverlay {
   blockedWorkCount?: number;
   identityVerdict?: SeatIdentityVerdict | null;
   heldReason?: string | null;
+  /** workspaces-wu6q: the seat's status as the node route decided it (seat-status.ts, the one rule). Absent = the route did not serve one. */
+  seatStatus?: SeatStatus | null;
 }
 
 export function projectRigToGraph(input: RigGraphInput, inventoryOverlay?: InventoryOverlay[]): ReactFlowGraph {
@@ -187,6 +192,7 @@ export function projectRigToGraph(input: RigGraphInput, inventoryOverlay?: Inven
         blockedWorkCount: overlay?.blockedWorkCount ?? 0,
         identityVerdict: overlay?.identityVerdict ?? null,
         heldReason: overlay?.heldReason ?? null,
+        seatStatus: overlay?.seatStatus ?? null,
       },
     };
   });
