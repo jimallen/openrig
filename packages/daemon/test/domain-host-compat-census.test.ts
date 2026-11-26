@@ -80,17 +80,21 @@ describe("no domain file imports openrig-compat (workspaces-egy6.1.1)", () => {
 });
 
 // The domain's registry loader is an OPTIONAL dependency (absent: nobody is registered, noHumanRegistry), so a production site that forgets to pass the
-// real one reads as "no humans" and refuses every external address. These are the production sites that build the services; each passes a loader. The
+// real one reads as "no humans" and refuses every external address. These are the production sites that build the services; each passes the instance's own loader, checked by its value (a key bound to noHumanRegistry or another home fails). The
 // census counts the sites it found so a wrong pattern cannot read as a clean zero.
 describe("production sites hand the domain the instance's human registry (workspaces-egy6.1.1)", () => {
-  const SITES: Array<{ file: string; call: RegExp; key: string }> = [
-    { file: "startup.ts", call: /new QueueRepository\(/g, key: "loadHumanRegistry" },
-    { file: "startup.ts", call: /new MissionControlReadLayer\(/g, key: "loadHumanRegistry" },
-    { file: "startup.ts", call: /new WorkflowRuntime\(/g, key: "humanFallbackSeat" },
-    { file: "index.ts", call: /runWakeLadderTick\(\{/g, key: "loadHumanRegistry" },
-    { file: "routes/gateway.ts", call: /makeQueuePorts\(/g, key: "loadHumanRegistry" },
-    { file: "domain/policies/delivery-digest-flush.ts", call: /makeQueuePorts\(/g, key: "loadHumanRegistry" },
-    { file: "domain/gateway/slack/slack-subsystem.ts", call: /makeQueuePorts\(/g, key: "loadHumanRegistry" },
+  // `value` is the expression the key must be bound to at that site: the loader of the instance's own home, never noHumanRegistry or another home.
+  const OWN_HOME_LOADER = /loadHumanRegistry:\s*\(\)\s*=>\s*loadHumanRegistry\(getOpenRigHome\(\)\)/;
+  const SITES: Array<{ file: string; call: RegExp; key: string; value: RegExp }> = [
+    { file: "startup.ts", call: /new QueueRepository\(/g, key: "loadHumanRegistry", value: OWN_HOME_LOADER },
+    { file: "startup.ts", call: /new MissionControlReadLayer\(/g, key: "loadHumanRegistry", value: OWN_HOME_LOADER },
+    { file: "startup.ts", call: /new WorkflowRuntime\(/g, key: "humanFallbackSeat",
+      value: /humanFallbackSeat:\s*\(\)\s*=>\s*resolveWorkflowHumanDestination\(openSettingsStore\(\),\s*\(\)\s*=>\s*loadHumanRegistry\(getOpenRigHome\(\)\)\)/ },
+    { file: "index.ts", call: /runWakeLadderTick\(\{/g, key: "loadHumanRegistry", value: OWN_HOME_LOADER },
+    { file: "routes/gateway.ts", call: /makeQueuePorts\(/g, key: "loadHumanRegistry", value: /loadHumanRegistry:\s*\(\)\s*=>\s*registry\b/ },
+    { file: "domain/policies/delivery-digest-flush.ts", call: /makeQueuePorts\(/g, key: "loadHumanRegistry", value: /loadHumanRegistry:\s*\(\)\s*=>\s*reg\b/ },
+    { file: "domain/gateway/slack/slack-subsystem.ts", call: /makeQueuePorts\(/g, key: "loadHumanRegistry",
+      value: /loadHumanRegistry:\s*\(\)\s*=>\s*registrySurface\.loadHumanRegistry\(opts\.home\)/ },
   ];
 
   /** The text of the call that starts at `start` (the char after its open paren), to the matching close paren; comments and strings are not blanked, a key in one would not be a wiring. */
@@ -109,7 +113,10 @@ describe("production sites hand the domain the instance's human registry (worksp
       expect(matches.length, `${site.file}: ${site.call} found no site`).toBeGreaterThan(0);
       for (const m of matches) {
         found++;
-        if (!callText(text, (m.index ?? 0) + m[0].length).includes(site.key)) missing.push(`${site.file}: ${m[0]} lacks ${site.key}`);
+        const body = callText(text, (m.index ?? 0) + m[0].length);
+        if (!body.includes(site.key)) missing.push(`${site.file}: ${m[0]} lacks ${site.key}`);
+        else if (/\bnoHumanRegistry\b/.test(body)) missing.push(`${site.file}: ${m[0]} hands noHumanRegistry`);
+        else if (!site.value.test(body)) missing.push(`${site.file}: ${m[0]} binds ${site.key} to something other than ${site.value}`);
       }
     }
     expect(found, "sites inspected").toBeGreaterThanOrEqual(SITES.length);
