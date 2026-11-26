@@ -104,7 +104,7 @@ describe("the domain is free of the HTTP framework", () => {
     expect(reachesHttp("test/a.test.ts", tree({ "test/a.test.ts": 'import "./gone.js";' }))).toEqual(["test/a.test.ts -> test/a.test.ts:1 ./gone.js resolves to no file"]);
     expect(reachesHttp("test/a.test.ts", tree({ "test/a.test.ts": "await import(name);" })).length).toBe(1);
     // the whole Hono family is the framework: its Node server adapter and its other scoped packages (verify-qa r3), by value or by type
-    for (const spec of ["@hono/node-server", "@hono/node-server/conninfo", "@hono/node-ws"]) {
+    for (const spec of ["@hono/node-server", "@hono/node-server/conninfo", "@hono/node-ws", "@hono/zod-validator", "hono/types"]) {
       expect(reachesHttp("test/a.test.ts", tree({ "test/a.test.ts": 'import "./helpers/h.js";', "test/helpers/h.ts": `import { x } from "${spec}"; export const y = x;` })).length, spec).toBe(1);
     }
     expect(HTTP_FRAMEWORKS("@honojs/other")).toBe(false);
