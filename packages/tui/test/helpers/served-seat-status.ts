@@ -1,6 +1,6 @@
 // workspaces-0yz3: the daemon serves each node's table status as `seatStatus` (the one rule, domain/seat-status.ts) and the TUI renders it. A fixture
 // node written from raw fields is served the way the daemon would serve it: the real rule, run over the node, never a copy of it in a test.
-import { deriveSeatStatus, type SeatStatusFields } from "../../../daemon/src/domain/seat-status.js";
+import { deriveSeatStatus, type SeatStatus, type SeatStatusFields } from "../../../daemon/src/domain/seat-status.js";
 
 const STARTUP = ["pending", "ready", "attention_required", "failed"] as const;
 const LIFECYCLE = ["running", "detached", "recoverable", "attention_required"] as const;
@@ -71,4 +71,15 @@ export function served<T extends object>(node: T): T & { seatStatus?: unknown } 
 /** A /nodes response body served as the daemon serves it; any other body passes through. */
 export function servedNodes(body: unknown): unknown {
   return Array.isArray(body) && body.every((item) => item !== null && typeof item === "object" && "logicalId" in item) ? body.map(served) : body;
+}
+
+/** workspaces-wu6q: a graph node's data served the way the graph route serves it: the node route's status (its `status` is the node route's
+ *  sessionStatus), decided by the real rule over the node's own fields. */
+export function servedGraphData<T extends { status?: unknown }>(data: T): T & { seatStatus: SeatStatus } {
+  return { ...data, seatStatus: deriveSeatStatus(fieldsOf({ ...data, sessionStatus: data.status })) };
+}
+
+/** A whole graph with each node's data served (see servedGraphData). */
+export function servedGraph<N extends { data: { status?: unknown } }, G extends { nodes: N[] }>(graph: G): G {
+  return { ...graph, nodes: graph.nodes.map((node) => ({ ...node, data: servedGraphData(node.data) })) };
 }

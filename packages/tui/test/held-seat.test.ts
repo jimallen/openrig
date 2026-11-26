@@ -12,7 +12,7 @@ import { stripAnsi } from "../src/theme.js";
 import { statusGlyph } from "../src/topology/glyphs.js";
 import type { GraphNodeData } from "../src/topology/graph-types.js";
 import type { ViewState } from "../src/types.js";
-import { servedNodes } from "./helpers/served-seat-status.js";
+import { served, servedNodes } from "./helpers/served-seat-status.js";
 
 const RIG = "hold-rig";
 const REASON = "waiting for operator";
@@ -96,7 +96,7 @@ describe("a held seat reads held, with the graph's ◐ (workspaces-0xml)", () =>
       const data: GraphNodeData = { logicalId: node.logicalId, runtime: node.runtime, model: null, status: node.sessionStatus, nodeKind: "agent",
         startupStatus: node.startupStatus as GraphNodeData["startupStatus"], contextUsedPercentage: null, heldReason: node.heldReason,
         ...("storedStartupStatus" in node ? { storedStartupStatus: node.storedStartupStatus as GraphNodeData["storedStartupStatus"] } : {}) };
-      const graph = statusGlyph(data).glyph;
+      const graph = statusGlyph({ ...data, seatStatus: served(node).seatStatus as GraphNodeData["seatStatus"] }).glyph;
       const table = SEATS.find(([id]) => id === node.logicalId)![2];
       // the graph has no "?" (its honest-unknown is ○)
       expect(graph, node.logicalId).toBe(table === "?" ? "○" : table);

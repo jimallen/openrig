@@ -24,6 +24,7 @@ import { parse as parseYaml } from "yaml";
 import type { AgentRow, FleetSnapshot, HealthCoverage, HealthRecord, HostNode, NeedsItem, ParkedSeatRead, PodNode, QueueRead, RecentTransitionSnap, SeatActivitySummary, SliceDetailSnap, SpecEntry, TerminalSeat, ViewState } from "./types.js";
 import { isHumanSeatSession } from "./pulse/pulse-model.js";
 import { postureLineParts } from "./time.js";
+import { STATUS_UNREAD } from "./seat-status-name.js";
 
 // Narrow read-shapes: just the served fields this module consumes (names match
 // the daemon's serialized output — see the Phase-2 endpoint-shape survey).
@@ -240,7 +241,7 @@ function fmtTokens(input: number | null, output: number | null): string | null {
 
 /** workspaces-0yz3: a seat's table status as the daemon serves it. Absent (an older daemon, or an entry that skipped the enrichment) is the
  *  named state "status_unread"; nothing is derived from the raw fields in its place. */
-export const STATUS_UNREAD = "status_unread";
+export { STATUS_UNREAD };
 function servedStatus(node: NodeInventoryRead): string {
   const served = node.seatStatus?.status;
   if (typeof served !== "string" || served === "") return STATUS_UNREAD;

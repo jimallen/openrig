@@ -24,6 +24,8 @@ export function spikeFixtureGraph(): RigGraph {
           logicalId: "orch.lead", podNamespace: "orch", runtime: "claude-code", model: "claude",
           status: "running", nodeKind: "agent", startupStatus: "ready", contextUsedPercentage: 18,
           agentActivity: { state: "running" }, terminalActive: true, canonicalSessionName: "orch-lead@openrig-build",
+          // workspaces-wu6q: the status the daemon serves for these fields (seat-status.ts); the glyph draws it and derives nothing
+          seatStatus: { status: "active", reason: "working", decidedBy: "the seat's activity (running)" },
         },
       },
       {
@@ -34,6 +36,8 @@ export function spikeFixtureGraph(): RigGraph {
           logicalId: "dev.driver", podNamespace: "dev", runtime: "claude-code", model: "claude",
           status: "running", nodeKind: "agent", startupStatus: "ready", contextUsedPercentage: 24,
           agentActivity: { state: "running" }, terminalActive: true, canonicalSessionName: "dev-driver@openrig-build",
+          // workspaces-wu6q: the status the daemon serves for these fields (seat-status.ts); the glyph draws it and derives nothing
+          seatStatus: { status: "active", reason: "working", decidedBy: "the seat's activity (running)" },
         },
       },
       {
@@ -46,6 +50,8 @@ export function spikeFixtureGraph(): RigGraph {
           logicalId: "dev.qa", podNamespace: "dev", runtime: "codex", model: "gpt",
           status: "running", nodeKind: "agent", startupStatus: "ready", contextUsedPercentage: 63,
           agentActivity: { state: "needs_input" }, terminalActive: false, canonicalSessionName: "dev-qa@openrig-build",
+          // workspaces-wu6q: the status the daemon serves for these fields (seat-status.ts); the glyph draws it and derives nothing
+          seatStatus: { status: "needs_input", reason: "waiting on input", decidedBy: "the seat's activity (needs input)" },
         },
       },
       {
@@ -58,6 +64,8 @@ export function spikeFixtureGraph(): RigGraph {
           logicalId: "review.r1", podNamespace: "review", runtime: "codex", model: null,
           status: null, nodeKind: "agent", startupStatus: null, contextUsedPercentage: null,
           agentActivity: null, terminalActive: null, canonicalSessionName: null,
+          // workspaces-wu6q: the status the daemon serves for these fields (seat-status.ts); the glyph draws it and derives nothing
+          seatStatus: { status: "unknown", reason: "no session and no activity", decidedBy: "no evidence" },
         },
       },
       {
@@ -69,6 +77,8 @@ export function spikeFixtureGraph(): RigGraph {
           logicalId: "review.validator", podNamespace: "review", runtime: "codex", model: "gpt",
           status: "running", nodeKind: "agent", startupStatus: "failed", contextUsedPercentage: null,
           agentActivity: null, terminalActive: false, canonicalSessionName: "review-validator@openrig-build",
+          // workspaces-wu6q: the status the daemon serves for these fields (seat-status.ts); the glyph draws it and derives nothing
+          seatStatus: { status: "failed", reason: "the launch failed", decidedBy: "the seat's startup status (failed)" },
         },
       },
     ],

@@ -13,7 +13,7 @@ import { createViewState } from "../src/state.js";
 import { renderScreen } from "../src/render.js";
 import { stripAnsi } from "../src/theme.js";
 import type { ViewState } from "../src/types.js";
-import { servedNodes } from "./helpers/served-seat-status.js";
+import { served as served_, servedNodes } from "./helpers/served-seat-status.js";
 
 const RIG = "rig-beta";
 const VERDICT = { nodeId: "01M7XZFYRV5GMY83X06C33HNZS", verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
@@ -23,13 +23,16 @@ const node = (served: { lifecycleState: string; startupStatus: string; storedSta
   sessionStatus: "detached", intentionallyStopped: false, identityVerdict: VERDICT, terminalActive: false, resolvedSpecName: null, ...served,
 });
 // the graph route serves the node route's sessionStatus as status and its startupStatus as given
+const nodeStatus = (served: Omit<Parameters<typeof node>[0], "lifecycleState">) => served_(node({ lifecycleState: "running", ...served })).seatStatus;
 const graphOf = (served: { sessionStatus: string; startupStatus: string; storedStartupStatus?: string | null; heldReason?: string | null; identityVerdict?: unknown; terminalActive?: boolean | null }) => ({
   nodes: [
     { id: "pod-work", type: "podGroup", data: { logicalId: "work", podNamespace: "work", runtime: null, model: null, status: null, nodeKind: "agent", startupStatus: null, contextUsedPercentage: null } },
     { id: "n-worker", type: "rigNode", parentId: "pod-work", data: { logicalId: "work.worker", podNamespace: "work", runtime: "stub", model: null, status: served.sessionStatus,
       nodeKind: "agent", startupStatus: served.startupStatus, ...(served.storedStartupStatus !== undefined ? { storedStartupStatus: served.storedStartupStatus } : {}),
       contextUsedPercentage: null, agentActivity: null, terminalActive: served.terminalActive ?? false,
-      identityVerdict: served.identityVerdict === undefined ? VERDICT : served.identityVerdict, heldReason: served.heldReason ?? null, canonicalSessionName: "work-worker@rig-beta" } },
+      identityVerdict: served.identityVerdict === undefined ? VERDICT : served.identityVerdict, heldReason: served.heldReason ?? null, canonicalSessionName: "work-worker@rig-beta",
+      // workspaces-wu6q: the graph route serves the status the node route decided for this seat
+      seatStatus: nodeStatus(served) } },
   ],
   edges: [],
 });

@@ -5,7 +5,7 @@ import { DaemonClient } from "../src/daemon-client.js";
 import { hydrateSnapshot, readStreamTail } from "../src/hydrate.js";
 import { renderScreen } from "../src/render.js";
 import { createViewState } from "../src/state.js";
-import { servedNodes } from "./helpers/served-seat-status.js";
+import { served, servedGraphData, servedNodes } from "./helpers/served-seat-status.js";
 
 // Fixtures mirror the SERVED shapes traced firsthand at 5f3b5bd4 (Phase-2
 // endpoint-shape survey): real field names, real enum values, real evidence
@@ -801,7 +801,7 @@ describe("a seat whose launch did not complete reads as blocked, with the daemon
   it("the graph and the Explorer mark it ✕ in the error role, not the ◐ attention role", async () => {
     const { statusGlyph, rowStatusGlyph } = await import("../src/topology/glyphs.js");
     const base = { logicalId: "x", podNamespace: "p", runtime: "codex", model: null, nodeKind: "agent" as const, contextUsedPercentage: null };
-    expect(statusGlyph({ ...base, status: "running", startupStatus: "attention_required", agentActivity: null })).toMatchObject({ glyph: "✕", token: "error" });
+    expect(statusGlyph(servedGraphData({ ...base, status: "running", startupStatus: "attention_required", agentActivity: null }))).toMatchObject({ glyph: "✕", token: "error" });
     const snap = await launchSnap();
     const launch = snap.hosts[0]!.rigs[0]!.pods[0]!.agents.find((agent) => agent.name === "dev.launch")!;
     expect(rowStatusGlyph(launch)).toEqual({ glyph: "✕", token: "error" });
@@ -851,10 +851,10 @@ describe("a running seat whose activity is unknown reads unknown, never idle (wo
   it("the graph marks it ○ (not known), and keeps · idle for a seat known to be idle (workspaces-5ny: idle is ·)", async () => {
     const { statusGlyph } = await import("../src/topology/glyphs.js");
     const base = { logicalId: "x", podNamespace: "p", runtime: "claude-code", model: null, nodeKind: "agent" as const, contextUsedPercentage: null, status: "running", startupStatus: "ready" as const };
-    expect(statusGlyph({ ...base, agentActivity: { state: "unknown" }, terminalActive: null })).toMatchObject({ glyph: "○", token: "actDetached" });
-    expect(statusGlyph({ ...base, agentActivity: null })).toMatchObject({ glyph: "○", token: "actDetached" });
-    expect(statusGlyph({ ...base, agentActivity: { state: "idle" }, terminalActive: null })).toMatchObject({ glyph: "·", token: "actIdle" });
-    expect(statusGlyph({ ...base, agentActivity: { state: "unknown" }, terminalActive: false })).toMatchObject({ glyph: "·", token: "actIdle" });
+    expect(statusGlyph(servedGraphData({ ...base, agentActivity: { state: "unknown" }, terminalActive: null }))).toMatchObject({ glyph: "○", token: "actDetached" });
+    expect(statusGlyph(servedGraphData({ ...base, agentActivity: null }))).toMatchObject({ glyph: "○", token: "actDetached" });
+    expect(statusGlyph(servedGraphData({ ...base, agentActivity: { state: "idle" }, terminalActive: null }))).toMatchObject({ glyph: "·", token: "actIdle" });
+    expect(statusGlyph(servedGraphData({ ...base, agentActivity: { state: "unknown" }, terminalActive: false }))).toMatchObject({ glyph: "·", token: "actIdle" });
   });
 });
 

@@ -22,6 +22,8 @@ export interface GraphNodeData {
   agentActivity?: { state?: string } | null;
   terminalActive?: boolean | null;
   heldReason?: string | null;
+  /** workspaces-wu6q: the seat's status as the daemon decided it (seat-status.ts); absent from an older daemon, which reads as status_unread */
+  seatStatus?: { status?: string; reason?: string | null; decidedBy?: string | null } | null;
   canonicalSessionName?: string | null;
 }
 

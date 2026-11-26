@@ -13,6 +13,7 @@ import { spikeFixtureGraph, FIXTURE_RIG_NAME } from "../src/topology/fixture.js"
 import { hydrateSnapshot } from "../src/hydrate.js";
 import { DaemonClient } from "../src/daemon-client.js";
 import type { FleetSnapshot } from "../src/types.js";
+import { servedGraph, servedGraphData } from "./helpers/served-seat-status.js";
 
 /** demo shell snapshot with the full-vocabulary graph attached to the rig —
  * the graph rides RigNode.graph, hydrated from the EXISTING /graph read */
@@ -251,7 +252,7 @@ describe("box opacity is a CLASS invariant, not a draw-order artifact (pm kickba
   it("an edge corridor crossing an intermediate box never paints inside it — hatchet AND braille", async () => {
     const { renderGraphStyle } = await import("../src/topology/render-graph.js");
     for (const style of ["hatchet", "braille", "braille-fallback"] as const) {
-      const plain = renderGraphStyle(style, crossingGraph(), { host: "h", rig: "r", selected: null }, 140).plainLines();
+      const plain = renderGraphStyle(style, servedGraph(crossingGraph()), { host: "h", rig: "r", selected: null }, 140).plainLines();
       const nameIdx = plain.findIndex((l) => l.includes("bb.mid"));
       expect(nameIdx, `${style}: bb.mid renders`).toBeGreaterThanOrEqual(0);
       const nameRow = plain[nameIdx]!;
@@ -271,19 +272,19 @@ describe("box opacity is a CLASS invariant, not a draw-order artifact (pm kickba
 describe("Phase-3 live-glyph honesty (the states the fleet GENUINELY serves)", () => {
   it("a detached seat (status 'detached', no startupStatus) renders ○ — the live-observed shape, never a fabricated ●", async () => {
     const { statusGlyph } = await import("../src/topology/glyphs.js");
-    const detached = statusGlyph({
+    const detached = statusGlyph(servedGraphData({
       logicalId: "dev.impl", podNamespace: "dev", runtime: "claude-code", model: null,
-      status: "detached", nodeKind: "agent", startupStatus: null, contextUsedPercentage: null,
+      status: "detached", nodeKind: "agent" as const, startupStatus: null, contextUsedPercentage: null,
       agentActivity: null, terminalActive: null,
-    });
+    }));
     expect(detached.glyph).toBe("○");
     expect(detached.token).toBe("actDetached"); // S19 MR3 role (glyph honesty unchanged)
     // and the ● bucket is EXCLUSIVE to ready+running — nothing else qualifies
     for (const status of [null, "detached", "stopped", "pending"]) {
-      const g = statusGlyph({
+      const g = statusGlyph(servedGraphData({
         logicalId: "x", podNamespace: "p", runtime: "codex", model: null,
-        status, nodeKind: "agent", startupStatus: status === "stopped" ? null : null, contextUsedPercentage: null,
-      });
+        status, nodeKind: "agent" as const, startupStatus: status === "stopped" ? null : null, contextUsedPercentage: null,
+      }));
       expect(g.glyph, `status=${status}`).not.toBe("●");
     }
   });
@@ -475,12 +476,12 @@ describe("S19 MR3 — activity design language (role-level, palette-value-agnost
   it("active / idle / detached / attention map to FOUR DISTINCT color roles; working and idle have distinct glyphs", async () => {
     const { statusGlyph } = await import("../src/topology/glyphs.js");
     const base = { logicalId: "x", podNamespace: "p", runtime: "codex", model: null, nodeKind: "agent" as const, contextUsedPercentage: null };
-    const active = statusGlyph({ ...base, status: "running", startupStatus: "ready", agentActivity: { state: "running" } });
-    const idle = statusGlyph({ ...base, status: "running", startupStatus: "ready", agentActivity: { state: "idle" } });
-    const detached = statusGlyph({ ...base, status: "detached", startupStatus: null, agentActivity: null });
+    const active = statusGlyph(servedGraphData({ ...base, status: "running", startupStatus: "ready", agentActivity: { state: "running" } }));
+    const idle = statusGlyph(servedGraphData({ ...base, status: "running", startupStatus: "ready", agentActivity: { state: "idle" } }));
+    const detached = statusGlyph(servedGraphData({ ...base, status: "detached", startupStatus: null, agentActivity: null }));
     // workspaces-f4v: the attention example is a seat waiting on input; a blocked launch (startupStatus attention_required) is ✕.
-    const attention = statusGlyph({ ...base, status: "running", startupStatus: "ready", agentActivity: { state: "needs_input" } });
-    expect(statusGlyph({ ...base, status: "running", startupStatus: "attention_required", agentActivity: null })).toMatchObject({ glyph: "✕", token: "error" });
+    const attention = statusGlyph(servedGraphData({ ...base, status: "running", startupStatus: "ready", agentActivity: { state: "needs_input" } }));
+    expect(statusGlyph(servedGraphData({ ...base, status: "running", startupStatus: "attention_required", agentActivity: null }))).toMatchObject({ glyph: "✕", token: "error" });
     // workspaces-5ny (Jim, 2026-11-20, option A): working and idle have distinct glyphs, the rig table's marks without
     // motion (working ●, idle ·), so they differ without colour. Before, both were ● and only the colour role differed.
     expect(active.glyph).toBe("●");
@@ -492,7 +493,7 @@ describe("S19 MR3 — activity design language (role-level, palette-value-agnost
     const roles = [active.token, idle.token, detached.token, attention.token];
     expect(new Set(roles).size).toBe(4);
     // honest-unknown unchanged: no session/no activity → ○, never ●
-    const unknown = statusGlyph({ ...base, status: null, startupStatus: null });
+    const unknown = statusGlyph(servedGraphData({ ...base, status: null, startupStatus: null }));
     expect(unknown.glyph).toBe("○");
   });
 });

@@ -10,6 +10,7 @@ import { demoSnapshot } from "../src/demo-data.js";
 import { renderGraphStyle } from "../src/topology/render-graph.js";
 import { rowStatusGlyph, statusGlyph } from "../src/topology/glyphs.js";
 import type { RigGraph } from "../src/topology/graph-types.js";
+import { servedGraph, servedGraphData } from "./helpers/served-seat-status.js";
 
 function seat(id: string, logicalId: string, activity: string, terminalActive: boolean) {
   return {
@@ -24,7 +25,7 @@ function seat(id: string, logicalId: string, activity: string, terminalActive: b
   };
 }
 
-const graph: RigGraph = {
+const unserved: RigGraph = {
   nodes: [
     { id: "pod-build", type: "podGroup", data: { logicalId: "build", podNamespace: "build", runtime: null, model: null, status: null, nodeKind: "agent", startupStatus: null, contextUsedPercentage: null } },
     seat("n-arch", "build.arch", "running", true),
@@ -32,6 +33,7 @@ const graph: RigGraph = {
   ],
   edges: [],
 };
+const graph: RigGraph = servedGraph(unserved);
 
 describe("workspaces-5ny: working and idle seats are told apart without colour", () => {
   it("graph cards: a working seat reads ● and an idle seat reads ·, in plain text (no colour)", () => {
@@ -42,8 +44,8 @@ describe("workspaces-5ny: working and idle seats are told apart without colour",
   });
 
   it("the colour roles are unchanged: working actActive, idle actIdle", () => {
-    expect(statusGlyph(seat("a", "x", "running", true).data)).toMatchObject({ glyph: "●", token: "actActive" });
-    expect(statusGlyph(seat("b", "y", "idle", false).data)).toMatchObject({ glyph: "·", token: "actIdle" });
+    expect(statusGlyph(servedGraphData(seat("a", "x", "running", true).data))).toMatchObject({ glyph: "●", token: "actActive" });
+    expect(statusGlyph(servedGraphData(seat("b", "y", "idle", false).data))).toMatchObject({ glyph: "·", token: "actIdle" });
     expect(rowStatusGlyph({ status: "active" })).toEqual({ glyph: "●", token: "actActive" });
     expect(rowStatusGlyph({ status: "idle" })).toEqual({ glyph: "·", token: "actIdle" });
   });
