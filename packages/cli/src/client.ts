@@ -4,6 +4,7 @@ import { getOpenRigHome, readOpenRigEnv } from "./openrig-compat.js";
 import { fetchWithTimeout, FetchTimeoutError } from "./fetch-with-timeout.js";
 import { readLocalOrigin } from "./local-origin.js";
 import { DAEMON_STATE_POLICY, readCredentialFile, readOwnFile, TERMINAL_TOKEN_POLICY } from "@openrig/daemon/credential-file";
+import { READ_ONLY_POST_ROUTES } from "@openrig/daemon/read-only-post-routes";
 import { homeWithoutDaemonAddress, NO_HOME_DAEMON_ACTION, NO_HOME_DAEMON_URL, resolveHomeDaemon } from "./home-daemon-address.js";
 
 export function terminalAuthHeaders(): Record<string, string> {
@@ -109,26 +110,13 @@ export function requestProvablyNotSent(err: unknown): boolean {
   return connectionProvablyNotSent(connectionErrorCode(err)) || fetchRefusedBadPort(err);
 }
 
-/**
- * Daemon POST routes that only read (workspaces-o9o.169, CoS ruling 2026-11-18): a POST is a read ONLY if its handler, followed
- * to the end, writes no durable state of any kind (rows, events, files, logs that matter); when in doubt it is a write. Each
- * route below was followed through its whole call closure (type-checker resolved; the per-route chain is on the bead):
- * agents/validate, rigs/import/validate and specs/review/agent and /rig run pure validators; workspace/validate and
- * workspace/doctor only read files and settings; wake-resolve runs SELECTs. Every other POST is a write, including ones that
- * look like reads but record something: capture (a pane-missing verdict), bundle inspect (a temp extraction), package
- * validate/plan, workflow validate/compile and ask (events, a spec-cache row), bootstrap plan (a run row), preflight and the
- * seat previews (process and terminal probes the trace could not bound). Matched exactly on the path, the query string aside.
- */
-const READ_ONLY_POST_ROUTES: readonly RegExp[] = [
-  /^\/api\/agents\/validate$/, /^\/api\/rigs\/import\/validate$/, /^\/api\/specs\/review\/rig$/,
-  /^\/api\/specs\/review\/agent$/, /^\/api\/workspace\/validate$/, /^\/api\/workspace\/doctor$/, /^\/api\/wake-resolve$/,
-];
-
-/** True when this request writes: any method but GET and HEAD, unless its route is a listed read. */
+/** True when this request writes: any method but GET and HEAD, unless its route is one of the daemon's read-only POST routes
+ *  (workspaces-o9o.169; the list is the daemon's own, domain/read-only-post-routes.ts, imported so it cannot drift: workspaces-annq
+ *  review F2). Matched exactly on the path, the query string aside. */
 function requestWrites(method: string, path: string): boolean {
   if (method === "GET" || method === "HEAD") return false;
   const route = path.split("?")[0] ?? path;
-  return !READ_ONLY_POST_ROUTES.some((pattern) => pattern.test(route));
+  return !READ_ONLY_POST_ROUTES.includes(route);
 }
 
 export class DaemonConnectionError extends Error {

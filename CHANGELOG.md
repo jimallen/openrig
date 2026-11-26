@@ -21,6 +21,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
   from beyond loopback, instead of passing it; from loopback they pass as before. The terminal token still never authorises them.
 - Reads stay open on the tailnet; requests from the daemon's own host over loopback are unchanged. `POST /api/hosts/pair-request` stays
   reachable without a token (it is the pairing bootstrap and refuses on its own when the daemon has no operator token).
+- The POST routes that only read stay open on the tailnet with no token, as GET does (workspaces-annq review F2): `agents/validate`,
+  `rigs/import/validate`, `specs/review/rig`, `specs/review/agent`, `workspace/validate` and `workspace/doctor`, so the web UI's
+  validate and review screens keep working from the tailnet address. `POST /api/wake-resolve` also writes nothing but can return a
+  resume token, so beyond loopback it needs the token, as a write does. The list is the daemon's own
+  (`domain/read-only-post-routes.ts`); the CLI imports it rather than keeping a copy.
 - The rig CLI sends the home's terminal token on every write to its own daemon (not to a `hosts.yaml` remote, which carries that host's
   bearer), so a CLI that reaches its daemon over the tailnet keeps working. A `hosts.yaml` entry with no `bearer_env`/`bearer_file`
   can no longer write to another host's daemon: point it at a copy of that daemon's terminal token.

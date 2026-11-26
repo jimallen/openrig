@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { DaemonClient, DaemonConnectionError } from "../src/client.js";
+import { READ_ONLY_POST_ROUTES } from "@openrig/daemon/read-only-post-routes";
 import { runProgram } from "../src/cli-error.js";
 import { captureCommand } from "../src/commands/capture.js";
 import { broadcastCommand } from "../src/commands/broadcast.js";
@@ -126,6 +127,9 @@ describe("o9o.169 (1): a POST is a read only if its handler writes no durable st
     "/api/agents/validate", "/api/rigs/import/validate", "/api/specs/review/rig", "/api/specs/review/agent",
     "/api/workspace/validate", "/api/workspace/doctor", "/api/wake-resolve", "/api/workspace/doctor?root=x",
   ];
+  it("these are the daemon's own read-only POST routes, which the client imports (workspaces-annq review F2: one list, no copy)", () => {
+    expect(readRoutes.filter((route) => !route.includes("?")).sort()).toEqual([...READ_ONLY_POST_ROUTES].sort());
+  });
   it.each(readRoutes)("POST %s whose reply is lost: no write outcome", async (route) => {
     const daemon = await droppingDaemon();
     const error = await caught(() => new DaemonClient(daemon.url).post(route, {}));

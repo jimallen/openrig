@@ -15,6 +15,15 @@ describe("writeVerdict (the pure rule)", () => {
     expect(writeVerdict({ ...base, peer: "loopback", bearer: "absent", heldTokens: 0 })).toEqual({ allow: true });
     expect(writeVerdict({ ...base, peer: "in-process", bearer: "absent", heldTokens: 0 })).toEqual({ allow: true });
   });
+  it("a credential read is gated like a write beyond loopback; loopback and in-process pass (workspaces-annq review F2)", () => {
+    const read = { ...base, action: "credential-read" as const };
+    expect(writeVerdict(read)).toEqual({ allow: true });
+    expect(writeVerdict({ ...read, bearer: "absent" })).toEqual({ allow: false, reason: "missing_bearer" });
+    expect(writeVerdict({ ...read, bearer: "mismatch" })).toEqual({ allow: false, reason: "bearer_mismatch" });
+    expect(writeVerdict({ ...read, heldTokens: 0 })).toEqual({ allow: false, reason: "no_token_held" });
+    expect(writeVerdict({ ...read, peer: "loopback", bearer: "absent", heldTokens: 0 })).toEqual({ allow: true });
+    expect(writeVerdict({ ...read, peer: "in-process", bearer: "absent", heldTokens: 0 })).toEqual({ allow: true });
+  });
   it("the pairing request passes with no token, even on a daemon holding none", () => {
     expect(writeVerdict({ ...base, action: "pairing-request", bearer: "absent", heldTokens: 0 })).toEqual({ allow: true });
   });
@@ -32,5 +41,14 @@ describe("requestAction (the adapter's translation)", () => {
     expect(requestAction("POST", "/api/hosts/pair")).toBe("write");
     expect(requestAction("POST", "/api/hosts/pair-request/x")).toBe("write");
     expect(requestAction("GET", "/api/hosts/pair-request/x")).toBe("read");
+  });
+  it("a POST to a read-only route is a read, or a credential read; another method on it writes (workspaces-annq review F2)", () => {
+    expect(requestAction("POST", "/api/agents/validate")).toBe("read");
+    expect(requestAction("post", "/api/workspace/doctor/")).toBe("read");
+    expect(requestAction("POST", "/api/wake-resolve")).toBe("credential-read");
+    expect(requestAction("POST", "/api/wake-resolve/")).toBe("credential-read");
+    for (const method of ["PUT", "PATCH", "DELETE"]) expect(requestAction(method, "/api/agents/validate")).toBe("write");
+    expect(requestAction("POST", "/api/agents/validate/x")).toBe("write");
+    expect(requestAction("POST", "/api/agents")).toBe("write");
   });
 });

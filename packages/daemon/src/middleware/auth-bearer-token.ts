@@ -24,6 +24,7 @@
 import { isLoopbackAddress } from "../domain/terminal-token-policy.js";
 import { writeVerdict, type PresentedBearer, type RequestAction, type RequestPeer } from "../domain/remote-write-policy.js";
 import { HOSTS_MOUNT, PAIR_REQUEST_ROUTE } from "../routes/hosts-paths.js";
+import { readOnlyPostRoute } from "../domain/read-only-post-routes.js";
 import { Buffer } from "node:buffer";
 import { timingSafeEqual } from "node:crypto";
 import { promises as dns } from "node:dns";
@@ -172,12 +173,17 @@ export function requestPeer(c: Context): RequestPeer {
 const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /** The anti-corruption step for the write rule: an HTTP method and path become a domain action. A trailing slash is folded first, so the
- *  gate never decides by it (the router then decides whether that path exists); only POST to the pairing request route is it. */
+ *  gate never decides by it (the router then decides whether that path exists). Only POST to the pairing request route is it; a POST to a
+ *  route of the daemon's read-only list (domain/read-only-post-routes.ts) is an open read or a credential read (workspaces-annq review
+ *  F2); any other method on those paths writes (fail closed). */
 export function requestAction(method: string, path: string): RequestAction {
   const verb = method.toUpperCase();
   if (READ_METHODS.has(verb)) return "read";
   const route = path.length > 1 ? path.replace(/\/+$/, "") : path;
-  return verb === "POST" && route === `${HOSTS_MOUNT}${PAIR_REQUEST_ROUTE}` ? "pairing-request" : "write";
+  if (verb !== "POST") return "write";
+  if (route === `${HOSTS_MOUNT}${PAIR_REQUEST_ROUTE}`) return "pairing-request";
+  const read = readOnlyPostRoute(route);
+  return read === "open-read" ? "read" : read === "credential-read" ? "credential-read" : "write";
 }
 
 /** The bearer a request presented, against every token held: each is compared (no early return), so timing says nothing of which. */

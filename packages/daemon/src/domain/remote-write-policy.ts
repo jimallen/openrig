@@ -6,6 +6,8 @@
 // workspaces-annq review F1 (Jim, 2026-11-26: "stay on tailnet, reads open by design, tokens gate writes"; "Always hold the token"):
 // on any listener that is not loopback, every write requires a token this daemon holds; with no token held, writes are refused (fail
 // closed). Reads stay open. A loopback peer is unchanged: the same host's processes already share the daemon's user and its files.
+// workspaces-annq review F2: a POST that only reads is a read here (domain/read-only-post-routes.ts), except one that can return a
+// credential, which is gated like a write.
 
 /** Where the request came from, as the transport reports it. */
 export type RequestPeer =
@@ -23,6 +25,9 @@ export type PresentedBearer = "absent" | "matches" | "mismatch";
 export type RequestAction =
   /** It reads only (reads are open by design). */
   | "read"
+  /** It reads only, but what it returns is a credential (domain/read-only-post-routes.ts CREDENTIAL_READ_POST_ROUTES): beyond loopback it
+   *  needs a token, as a write does (workspaces-annq review F2). */
+  | "credential-read"
   /** It changes state. */
   | "write"
   /** Another host asks to pair: the one write it can make before it holds any token of this daemon. It creates a human-approved
@@ -41,10 +46,10 @@ export type WriteVerdict =
   | { allow: true }
   | { allow: false; reason: "no_token_held" | "missing_bearer" | "bearer_mismatch" };
 
-/** The decision for one request: a read, a loopback or in-process write, or the pairing bootstrap passes; any other write needs a
- *  token this daemon holds, and none held refuses it. */
+/** The decision for one request: a read, a loopback or in-process request, or the pairing bootstrap passes; any other write, and any
+ *  credential read, needs a token this daemon holds, and none held refuses it (fail closed). */
 export function writeVerdict(request: WriteRequest): WriteVerdict {
-  if (request.action !== "write") return { allow: true };
+  if (request.action === "read" || request.action === "pairing-request") return { allow: true };
   if (request.peer !== "remote") return { allow: true };
   if (request.heldTokens === 0) return { allow: false, reason: "no_token_held" };
   if (request.bearer === "absent") return { allow: false, reason: "missing_bearer" };

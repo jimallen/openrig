@@ -110,6 +110,10 @@
       "types": "./dist/queue-states-surface.d.ts",
       "import": "./dist/queue-states-surface.js"
     },
+    "./read-only-post-routes": {
+      "types": "./dist/read-only-post-routes-surface.d.ts",
+      "import": "./dist/read-only-post-routes-surface.js"
+    },
     "./worktree-removal": {
       "types": "./dist/worktree-removal-surface.d.ts",
       "import": "./dist/worktree-removal-surface.js"
