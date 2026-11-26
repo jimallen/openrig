@@ -98,7 +98,7 @@ describe("absence observation with no registered pane", () => {
       }
       const registry = new SessionRegistry(db);
       const transport = new SessionTransport({ seatWriter: new RecordingWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-        db, rigRepo: new RigRepository(db), sessionRegistry: registry,
+        db, rigRepo: new RigRepository(db), sessionRecords: new SqliteSessionRecords(registry.db, registry),
         tmuxAdapter: new TmuxAdapter(() => Promise.reject(new Error("can't find session: " + name))),
       });
       expect(await transport.send(name, "hello")).toMatchObject({ ok: false, reason: "session_missing" });

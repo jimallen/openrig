@@ -12,6 +12,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fileURLToPath } from "node:url";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { nodeAuthStatusCommand } from "../src/adapters/node-auth-status-command.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(async () => ({ codex: "ok", claudeCode: "ok" })) }));
 
 describe("startup consent and effect boundary", () => {
@@ -141,7 +142,7 @@ describe("kernel provisioning: POST /api/startup/kernel and the daemon's auto-bo
       for (let i = 0; i < archived; i++) setup.rigRepo.archiveRig(setup.rigRepo.createRig("kernel").id);
       const bootstrap = vi.spyOn(setup.bootstrapOrchestrator, "bootstrap").mockResolvedValue({ runId: "r", status: "completed", stages: [], errors: [], warnings: [] });
       await bootKernelIfNeeded({ host: fixedHostEnvironment(), authStatus: nodeAuthStatusCommand, rigRepo: setup.rigRepo,
-        sessionRegistry: setup.sessionRegistry, eventBus: setup.eventBus, bootstrapOrchestrator: setup.bootstrapOrchestrator,
+        sessionRecords: new SqliteSessionRecords(setup.sessionRegistry.db, setup.sessionRegistry), eventBus: setup.eventBus, bootstrapOrchestrator: setup.bootstrapOrchestrator,
         specsDir, cwdOverride: specsDir, probeRuntimes: () => Promise.resolve({ claudeCode: "ok", codex: "ok" }), log: () => {}, degradedTimeoutMs: 0 });
       const response = await setup.app.request("/api/startup/kernel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runtime: "codex" }) });
       const body = await response.json() as Record<string, unknown>;
