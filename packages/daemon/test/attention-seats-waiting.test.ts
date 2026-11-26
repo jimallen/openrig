@@ -187,9 +187,8 @@ describe("GET /api/attention: seats waiting on input", () => {
   });
 
   it("workspaces-4qqc: a seat its identity check downranks gives the verdict and its reason in words", () => {
-    // Through the route such a seat is served launch-blocked today (the inventory's startup status reads attention_required, as
-    // the mismatch row above shows), so this drives the ranking directly: the daemon's own inventory entry for the seat, with a
-    // startup status that does not outrank the identity check.
+    // Through the route the inventory serves such a seat's startup status as attention_required (the down-rank), and the Feed reads the recorded
+    // one (workspaces-0yz3), so the mismatch row above is attention-required too; this drives the ranking directly with a pane_missing verdict.
     const odd = seat("acme-team", "verify.qa");
     verdict(odd, "pane_missing", "process_identity_mismatch");
     const entry = inventoryOver(db).ofRig(mintRigId(odd.rigId)).find((n) => n.nodeId === odd.nodeId);
@@ -197,6 +196,14 @@ describe("GET /api/attention: seats waiting on input", () => {
     const [waiting] = seatsWaitingOnInput([{ ...entry!, startupStatus: "ready" }], {}, new Date());
     expect([waiting?.kind, waiting?.reason]).toEqual(["attention-required", "its identity check reads pane missing (process identity mismatch)"]);
     expect(waiting?.decidedBy).toBe("the seat's identity verdict");
+  });
+
+  // workspaces-0yz3: a model-error row names the loop's line and carries no launch error, whatever latestError the entry holds.
+  it("0yz3: a model-error row carries no latestError even when the seat has one", () => {
+    const looping = seat("acme-team", "verify.qa");
+    const entry = inventoryOver(db).ofRig(mintRigId(looping.rigId)).find((n) => n.nodeId === looping.nodeId);
+    const [waiting] = seatsWaitingOnInput([{ ...entry!, latestError: "an old launch error" }], { modelErrorLoop: () => ({ line: "looping on model errors" }) }, new Date());
+    expect([waiting?.kind, waiting?.latestError, waiting?.reason]).toEqual(["model-error", null, "looping on model errors"]);
   });
 
   it("verify-screen (2nd review): a seat stopped on purpose (rig down) is not listed, however fresh its last needs_input hook", async () => {
