@@ -37,7 +37,7 @@ describe("workspaces-xjvh: a key during Startup's first read", () => {
     expect(entered()).toBe(1);
   });
 
-  it.each(["?", "L"])("%j, which Startup acts on, still owns navigation: it is not taken away when the read answers", async (key) => {
+  it.each(["?", "L", "l"])("%j, which Startup acts on, still owns navigation: it is not taken away when the read answers", async (key) => {
     const { startup, answer, entered } = probing();
     await startup.key(key);
     await answer();
@@ -51,6 +51,29 @@ describe("workspaces-xjvh: a key during Startup's first read", () => {
     await startup.key("x");
     expect(entered()).toBe(1);
   });
+  // verify-screen N2 (J5): only the FIRST read (page "probe") is the one an unrelated key may not cancel. After it answered "daemon down", the
+  // page is "down": a key typed while a LATER read is in flight is the person acting, so that read does not hand over. (The start key itself
+  // is counted before its read begins, so it cannot tell the two forms apart; the key has to land while the later read is busy.)
+  it("a key typed during a later read, after the first answered daemon down, cancels the automatic hand-over", async () => {
+    let reads = 0; let works = 0; let release: (response: Response) => void = () => undefined;
+    const later = new Promise<Response>((resolve) => { release = resolve; });
+    const startup = new StartupController({
+      client: new DaemonClient({ fetchImpl: () => { reads += 1; return reads === 1 ? Promise.reject(new Error("daemon down")) : later; } }),
+      home: "/fixture", probe: () => Promise.resolve(JSON.stringify({ state: "down", discovery: { header: { lastActivityAt: null }, foundOnHost: [], whereWorkStopped: [] } })),
+      startDaemon: () => Promise.resolve(), onChange: () => undefined, onWork: () => { works += 1; }, readLocal: () => Promise.resolve({ error: "fixture" }),
+    });
+    await startup.refresh();
+    expect(startup.state.page, "positive control: the first read answered daemon down").toBe("down");
+    const again = startup.refresh();
+    expect(startup.state.busy, "positive control: the later read is in flight").toBe(true);
+    await startup.key("x");
+    release(new Response("[]", { status: 200, headers: { "content-type": "application/json" } }));
+    await again;
+    expect(reads).toBe(2);
+    expect(startup.state.open, "Startup stays open: the person acted during the later read").toBe(true);
+    expect(works).toBe(0);
+  });
+
   it("stdin input is not counted as interaction before Startup has seen it: the one decision is Startup.key's", () => {
     const main = readFileSync(new URL("../src/main.ts", import.meta.url), "utf8");
     const start = main.indexOf("function handleInput(");
