@@ -173,7 +173,7 @@ describe("kernel provisioning: POST /api/startup/kernel and the daemon's auto-bo
         const setup = createTestApp(db);
         const rig = setup.rigRepo.createRig("kernel");
         const node = setup.rigRepo.addNode(rig.id, mintLogicalId("operator.agent"), { runtime, agentRef: ref });
-        setup.tmuxAdapter.probeSession = vi.fn(async () => ({ state: "absent" as const }));
+        setup.tmuxAdapter.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
         const { PodRigInstantiator } = await import("../src/domain/rigspec-instantiator.js");
         const launch = vi.spyOn(PodRigInstantiator.prototype, "launchBinding").mockResolvedValue({ status: "failed", error: "fixture" });
         const response = await setup.app.request(`/api/startup/${rig.id}/operator.agent`, { method: "POST", headers: { "Content-Type": "application/json" },
@@ -183,7 +183,7 @@ describe("kernel provisioning: POST /api/startup/kernel and the daemon's auto-bo
     }
     it.each(["codex", "claude-code"])("launches a %s seat that matches the definition its own runtime selects", async (runtime) => {
       const { launch, body } = await start(runtime, agentRef);
-      expect(String(body["message"] ?? ""), JSON.stringify(body)).not.toContain("differs from the installed definition");
+      expect(JSON.stringify(body)).not.toContain("differs from the installed definition");
       expect(launch).toHaveBeenCalledTimes(1);
     });
     it("refuses a seat whose agent differs from the installed definition, and launches nothing", async () => {
