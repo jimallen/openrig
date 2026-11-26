@@ -294,6 +294,29 @@ describe("PULSE view increment 2 — Exceptions strip LIVE", () => {
     expect(render(1, 0)).not.toContain("held");
   });
 
+  // verify-screen N2 (mutant Q8): a parked seat whose ONLY in-progress qitem is already under NEEDS YOU shows nothing under PARKED, and gets no seat row either.
+  it("egy6.7 N2: a parked seat whose only in-progress qitem is under NEEDS YOU is not repeated under PARKED", () => {
+    const owned = inprog({ qitemId: "q-needs", destinationSession: "dev50-guard@openrig-build", summary: "gate packet" });
+    const snap = liveSnap({
+      attention: [owned],
+      inProgress: [owned],
+      seatActivity: [seat("dev50-guard@openrig-build", false, ago(30 * MIN))],
+      parkedSeats: [verdict("dev50-guard@openrig-build", true, 1)],
+    });
+    const model = buildPulseModel(snap, NOW);
+    expect(model.exceptions.find((s) => s.label === "NEEDS YOU")).toBeDefined();
+    expect(model.exceptions.find((s) => s.label === "PARKED WITH BATON")).toBeUndefined();
+  });
+
+  // verify-screen N3 (mutant Q3): NOW reads the served `display` word; a seat served as needs-input (not "working") is kept out of NOW even with an in-progress qitem.
+  it("egy6.7 N3: a seat served as needs-input is not in NOW", () => {
+    const snap = liveSnap({
+      inProgress: [inprog({ qitemId: "q-blocked-on-prompt", destinationSession: "dev50-guard@openrig-build", summary: "waiting on a permission prompt" })],
+      seatActivity: [{ session: "dev50-guard@openrig-build", logicalId: "dev50.guard", activity: "needs-input", lastActivityAt: ago(2 * MIN) }],
+    });
+    expect(buildPulseModel(snap, NOW).lanes[0].rows.map((r) => r.label).join("\n")).not.toContain("dev50.guard");
+  });
+
   it("egy6.7: an INDETERMINATE or false verdict never renders as parked, even with an in-progress qitem and a quiet pane", () => {
     const snap = liveSnap({
       inProgress: [inprog({ qitemId: "qitem-i-indeterm", destinationSession: "dev50-guard@openrig-build", summary: "unknowable" })],
