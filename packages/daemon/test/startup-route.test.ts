@@ -1,13 +1,17 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { startupRevision } from "../src/adapters/sqlite-seat-consent-reader.js";
-import { defaultProbeRuntimes } from "../src/domain/kernel-boot.js";
+import { bootKernelIfNeeded, defaultProbeRuntimes } from "../src/domain/kernel-boot.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { existsSync, readFileSync } from "node:fs";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fileURLToPath } from "node:url";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { nodeAuthStatusCommand } from "../src/adapters/node-auth-status-command.js";
 vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(async () => ({ codex: "ok", claudeCode: "ok" })) }));
 
 describe("startup consent and effect boundary", () => {
@@ -120,5 +124,44 @@ describe("startup consent and effect boundary", () => {
     finish({ ok: false, code: "startup_context_missing", message: "fixture refuses launch" } as never);
     await first;
     expect(launch).toHaveBeenCalledTimes(1);
+  });
+});
+
+// workspaces-egy6.9 (F011, HEX-003): one rule set for provisioning the kernel, entered by two doors.
+describe("kernel provisioning: POST /api/startup/kernel and the daemon's auto-boot decide alike", () => {
+  const specsDir = fileURLToPath(new URL("../specs", import.meta.url));
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
+  async function decide(live: number, archived: number) {
+    const db = createFullTestDb();
+    try {
+      vi.stubEnv("OPENRIG_WORKSPACE_ROOT", existingRigRoot("kernel-workspace"));
+      vi.mocked(defaultProbeRuntimes).mockResolvedValue({ codex: "ok", claudeCode: "ok" });
+      const setup = createTestApp(db, { podInstantiatorFsOps: { exists: existsSync, readFile: (path) => readFileSync(path, "utf8") } });
+      const liveIds = Array.from({ length: live }, () => setup.rigRepo.createRig("kernel").id);
+      for (let i = 0; i < archived; i++) setup.rigRepo.archiveRig(setup.rigRepo.createRig("kernel").id);
+      const bootstrap = vi.spyOn(setup.bootstrapOrchestrator, "bootstrap").mockResolvedValue({ runId: "r", status: "completed", stages: [], errors: [], warnings: [] });
+      await bootKernelIfNeeded({ host: fixedHostEnvironment(), authStatus: nodeAuthStatusCommand, rigRepo: setup.rigRepo,
+        sessionRegistry: setup.sessionRegistry, eventBus: setup.eventBus, bootstrapOrchestrator: setup.bootstrapOrchestrator,
+        specsDir, cwdOverride: specsDir, probeRuntimes: () => Promise.resolve({ claudeCode: "ok", codex: "ok" }), log: () => {}, degradedTimeoutMs: 0 });
+      const response = await setup.app.request("/api/startup/kernel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runtime: "codex" }) });
+      const body = await response.json() as Record<string, unknown>;
+      const newRigId = body["reused"] === undefined ? body["rigId"] : undefined;
+      const created = response.status === 200 && typeof newRigId === "string" ? setup.rigRepo.getRig(mintRigId(newRigId)) : null;
+      return { liveIds, autoBootFired: bootstrap.mock.calls.length > 0, status: response.status, body,
+        createdRuntimes: created ? Object.fromEntries(created.nodes.map((node) => [node.logicalId, node.runtime])) : null };
+    } finally { db.close(); }
+  }
+  it.each([
+    { live: 0, archived: 0, creates: true }, { live: 0, archived: 1, creates: true },
+    { live: 1, archived: 0, creates: false }, { live: 1, archived: 1, creates: false },
+    { live: 2, archived: 0, creates: false }, { live: 2, archived: 1, creates: false },
+  ])("$live live and $archived archived kernel rigs: auto-boot fires = route creates = $creates", async ({ live, archived, creates }) => {
+    const result = await decide(live, archived);
+    expect(result.autoBootFired, JSON.stringify(result.body)).toBe(creates);
+    if (live === 0) { expect(result.body["ok"]).toBe(true); expect(typeof result.body["rigId"]).toBe("string"); }
+    if (live === 0) expect(result.body["reused"]).toBeUndefined();
+    if (live === 0) expect(result.createdRuntimes).toEqual({ "advisor.lead": "codex", "operator.agent": "codex", "operator.human": "terminal", "queue.worker": "codex" });
+    if (live === 1) expect(result.body).toMatchObject({ ok: true, reused: true, rigId: result.liveIds[0] });
+    if (live >= 2) { expect(result.status).toBe(409); expect(result.body["ok"]).toBe(false); expect(String(result.body["message"])).toContain("More than one kernel"); }
   });
 });

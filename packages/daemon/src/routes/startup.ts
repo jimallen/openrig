@@ -18,7 +18,7 @@ import type { ResumeMetadataRefresher } from "../domain/resume-metadata-refreshe
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { RigWithRelations } from "../domain/types.js";
 type SeatNode = RigWithRelations["nodes"][number];
-import { defaultProbeRuntimes } from "../domain/kernel-boot.js";
+import { defaultProbeRuntimes, kernelStandingOf, kernelVariantOfRuntime, matchKernelSeat } from "../domain/kernel-boot.js";
 import type { HostEnvironment } from "../domain/host-environment.js";
 import type { AuthStatusCommand } from "../domain/auth-status-command.js";
 import { openSettingsStore } from "../adapters/node-settings-file.js";
@@ -116,13 +116,13 @@ startupRoutes.post("/terminal", (c) => exclusive(c, "terminal", async () => {
 startupRoutes.post("/kernel", (c) => exclusive(c, "kernel", async () => {
   const body = await c.req.json().catch(() => ({}));
   if (body.runtime !== "codex" && body.runtime !== "claude-code") return c.json({ ok: false, message: "Choose an authenticated runtime for the new kernel." }, 400);
-  const existing = repo(c).findRigsByName("kernel");
-  if (existing.length > 1) return c.json({ ok: false, message: "More than one kernel exists; select an exact rig before continuing." }, 409);
-  if (existing.length === 1) return c.json({ ok: true, rigId: existing[0]!.id, reused: true });
+  const standing = kernelStandingOf(repo(c));
+  if (standing.kind === "ambiguous") return c.json({ ok: false, message: "More than one kernel exists; select an exact rig before continuing." }, 409);
+  if (standing.kind === "one") return c.json({ ok: true, rigId: standing.rigId, reused: true });
   const auth = await defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), dep<AuthStatusCommand>(c, "authStatusCommand"));
   if ((body.runtime === "codex" ? auth.codex : auth.claudeCode) !== "ok") return c.json({ ok: false, code: "provider_prerequisite", message: "The selected runtime is unavailable or unauthenticated. Repair that prerequisite and retry; fresh history will not fix it." }, 409);
   const root = kernelRoot();
-  const source = readFileSync(root + (body.runtime === "codex" ? "rig-codex-only.yaml" : "rig-claude-only.yaml"), "utf8");
+  const source = readFileSync(root + kernelVariantOfRuntime(body.runtime === "codex" ? "codex" : "claude-code"), "utf8");
   const result = await dep<PodRigInstantiator>(c, "podInstantiator").materialize(source, root, {
     cwdOverride: openSettingsStore().resolveConfig().workspaceRoot,
   });
@@ -155,15 +155,15 @@ startupRoutes.get("/:rigId", async (c) => {
   return c.json({ rigId: rig.rig.id, rigName: rig.rig.name, seats });
 });
 
-// The kernel seat's installed definition, and the launch that reuses materialization's effect (workspaces-pocg.8 F1: the rule that a seat
-// must match the definition is the domain's; reading the spec and launching are this adapter's).
+// The kernel seat's installed definition, and the launch that reuses materialization's effect. The rule that a seat must match its
+// definition is the domain's (kernel-boot.ts matchKernelSeat, workspaces-egy6.9); reading the spec and launching are this adapter's.
 function kernelSeatOf(c: Context, rig: RigWithRelations, node: SeatNode): KernelSeatLaunch {
   const root = kernelRoot();
-  const raw = RigSpecCodec.parse(readFileSync(root + (node.runtime === "codex" ? "rig-codex-only.yaml" : "rig-claude-only.yaml"), "utf8"));
+  const raw = RigSpecCodec.parse(readFileSync(root + kernelVariantOfRuntime(node.runtime ?? ""), "utf8"));
   const spec = RigSpecSchema.normalize(raw as Record<string, unknown>);
-  const pod = spec.pods.find((entry) => entry.id === node.logicalId.split(".")[0]);
-  const member = pod?.members.find((entry) => `${pod.id}.${entry.id}` === node.logicalId);
-  if (!pod || !member || member.agentRef !== node.agentRef || member.runtime !== node.runtime) return { matches: false };
+  const found = matchKernelSeat(node, spec.pods);
+  if (!found) return { matches: false };
+  const { pod, member } = found;
   return { matches: true, launch: async () => ({ ...await dep<PodRigInstantiator>(c, "podInstantiator").launchBinding({ rigId: rig.rig.id, rigSpec: spec, rigRoot: root, pod,
     member: { ...member, ...(node.model ? { model: node.model } : {}) }, qualifiedId: node.logicalId, nodeId: node.id, cwdOverride: node.cwd ?? undefined }) }) };
 }

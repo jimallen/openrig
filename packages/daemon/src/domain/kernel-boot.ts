@@ -29,6 +29,7 @@ import type { SessionRegistry } from "./session-registry.js";
 import { KernelBootTracker } from "./kernel-boot-tracker.js";
 import { RigSpecCodec } from "./rigspec-codec.js";
 import { qualifyLogicalId } from "./logical-id.js";
+import type { RigId } from "./rig-id.js";
 
 export type RuntimeAuthStatus = "ok" | "unavailable";
 
@@ -171,10 +172,54 @@ export function expectedKernelSeats(specPath: string): string[] | null {
   }
 }
 
-/** True when a rig named `kernel` already exists in the DB. */
-export function kernelAlreadyManaged(rigRepo: RigRepository): boolean {
-  const rigs = rigRepo.listRigs();
-  return rigs.some((r) => r.name === "kernel");
+/** How many live kernel rigs stand: the one rule both entries to kernel provisioning use, the daemon's auto-boot and the
+ *  first-setup route. A kernel is a rig named exactly `kernel` that is not archived; an archived one is history, not a kernel
+ *  (kernel-boot-tracker reads it the same way). */
+export type KernelStanding =
+  | { kind: "absent" }
+  | { kind: "one"; rigId: RigId }
+  | { kind: "ambiguous"; count: number };
+
+/** What the standing needs from the world: the live (unarchived) rigs with a given name. */
+export interface KernelRigs {
+  findUnarchivedRigsByName(name: string): ReadonlyArray<{ id: RigId }>;
+}
+
+export function kernelStandingOf(rigRepo: KernelRigs): KernelStanding {
+  const kernels = rigRepo.findUnarchivedRigsByName("kernel");
+  if (kernels.length === 0) return { kind: "absent" };
+  if (kernels.length === 1) return { kind: "one", rigId: kernels[0]!.id };
+  return { kind: "ambiguous", count: kernels.length };
+}
+
+/** True when a live rig named `kernel` already exists (one, or several: the builtin path stays out of the way either way). */
+export function kernelAlreadyManaged(rigRepo: KernelRigs): boolean {
+  return kernelStandingOf(rigRepo).kind !== "absent";
+}
+
+/** The installed kernel spec a rig for one runtime is built from. Codex has its own; every other runtime reads the Claude one
+ *  (the terminal seat is in both). */
+export function kernelVariantOfRuntime(runtime: string): string {
+  return runtime === "codex" ? "rig-codex-only.yaml" : "rig-claude-only.yaml";
+}
+
+/** What a node must be to be launched as a kernel seat: its place in the topology and the agent and runtime it was built with. */
+export interface KernelSeatIdentity {
+  logicalId: string;
+  agentRef: string | null | undefined;
+  runtime: string | null | undefined;
+}
+
+/** seat-start-consent invariant 5: a never-occupied kernel seat is launched only if it matches its installed definition. The
+ *  definition member the seat's logical id names, when that member carries the same agent and runtime; null otherwise. Reading
+ *  the installed spec and launching are the caller's (an adapter's) concern. */
+export function matchKernelSeat<P extends { id: string; members: Array<{ id: string; agentRef: string; runtime?: string | undefined }> }>(
+  seat: KernelSeatIdentity, pods: P[],
+): { pod: P; member: P["members"][number] } | null {
+  const pod = pods.find((entry) => entry.id === seat.logicalId.split(".")[0]);
+  const member = pod?.members.find((entry) => qualifyLogicalId(pod.id, entry.id) === seat.logicalId);
+  if (!pod || !member || member.agentRef !== seat.agentRef || member.runtime !== seat.runtime) return null;
+  return { pod, member };
 }
 
 /** Choose a rig variant from the auth probe. */
