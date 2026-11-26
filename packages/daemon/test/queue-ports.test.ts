@@ -367,6 +367,18 @@ describe("SqliteQueueTransitions read-model reads (workspaces-b5qy)", () => {
     expect(log.lastMeaningfulOf(Q)).toEqual({ id: moved.transitionId, at: moved.tsText });
   });
 
+  // workspaces-yill: a fired wake receipt is known by its reserved actor, not by a join through queue_transition_wakes, so the read holds with that table broken.
+  it("a blocker wake attempt (queue@system, same state) is not a meaningful change, and a broken wake table does not fail the read", () => {
+    const db = database();
+    db.exec("DROP TABLE IF EXISTS queue_transition_wakes");
+    db.exec("CREATE TABLE queue_transition_wakes (transition_id INTEGER)");
+    const log = new SqliteQueueTransitions(db);
+    log.append({ qitemId: Q, state: "pending", actorSession: "a@rig-a" });
+    const moved = log.append({ qitemId: Q, state: "blocked", actorSession: "owner@rig-a" });
+    log.append({ qitemId: Q, state: "blocked", actorSession: "queue@system", transitionNote: "blocker qi-x wake attempted; delivery=delivered" });
+    expect(log.lastMeaningfulOf(Q)).toEqual({ id: moved.transitionId, at: moved.tsText });
+  });
+
   it("motionAfterClaim counts the transitions after the claim, never the claim note itself", () => {
     const db = database();
     const log = new SqliteQueueTransitions(db);

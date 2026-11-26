@@ -1058,6 +1058,15 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     expect(String(queueDbSource(doc).wakes_unreadable)).not.toMatch(/no such|\//);
   });
 
+  // workspaces-yill: the transition history does not read through the wake table, so a broken wake table names the wakes alone.
+  it("a wake table that cannot be read leaves the transition history readable: only the wakes are named unreadable", async () => {
+    db.exec("DROP TABLE queue_transition_wakes");
+    db.exec("CREATE TABLE queue_transition_wakes (transition_id INTEGER)");
+    const doc = await showWithFreshWakePort();
+    expect(queueDbSource(doc).wakes_unreadable).toBe("wake table unreadable");
+    expect(queueDbSource(doc)).not.toHaveProperty("transitions_unreadable");
+  });
+
   it("KNOWN: a wake table that vanishes after the port was built is named unreadable, not read as empty (the adapter decides availability once, at construction)", async () => {
     db.exec("DROP TABLE queue_transition_wakes");
     const doc = await show();
