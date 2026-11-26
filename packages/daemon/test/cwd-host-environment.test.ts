@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { afterEach, beforeAll, afterAll, describe, expect, it, vi } from "vitest";
@@ -15,7 +15,8 @@ import { resolveLaunchCwd } from "../src/domain/cwd-resolution.js";
 import { resolveNodeConfig, type ResolutionContext } from "../src/domain/profile-resolver.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import type { SessionLifecycle } from "../src/domain/seat-terminal.js";
-import { RigSpecPreflight } from "../src/domain/rigspec-preflight.js";
+import { RigSpecPreflight, rigPreflight } from "../src/domain/rigspec-preflight.js";
+import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import type { RigSpecPodMember } from "../src/domain/types.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
@@ -114,5 +115,20 @@ describe("a $VAR in an authored cwd names the host's environment, whatever the p
     vi.stubEnv(VAR, hostTarget);
     const bare = fixedHostEnvironment({ homeDir: "/h", environment: {} });
     expect(await preflightErrors(bare, `$${VAR}/app`)).toEqual([`cwd '$${VAR}/app' does not exist for node 'worker'`]);
+  });
+
+  it("preflight's profile resolution judges the cwd the host's environment names, for a seat that runs an agent", async () => {
+    const demo = nodePath.resolve(import.meta.dirname, "../../../demo");
+    const yaml = readFileSync(nodePath.join(demo, "rig.yaml"), "utf-8").replace(/cwd: \.$/gm, `cwd: $${VAR}/app`);
+    const fsOps = lexicalAgentFs({ readFile: (p: string) => readFileSync(p, "utf-8"), exists: (p: string) => existsSync(p) });
+    const run = (environment: Record<string, string>) => rigPreflight({
+      catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment({ environment }), catalogGitReads: NODE_CATALOG_GIT_READS,
+      catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml, rigRoot: demo, fsOps,
+    });
+    vi.stubEnv(VAR, "/process/only/nowhere");
+    const named = (await run({ [VAR]: hostTarget })).errors.filter((e: string) => e.includes("cwd"));
+    const unnamed = (await run({})).errors.filter((e: string) => e.includes("cwd"));
+    expect(named).toEqual([]);
+    expect(unnamed.length).toBeGreaterThan(0);
   });
 });
