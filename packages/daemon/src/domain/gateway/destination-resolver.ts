@@ -39,6 +39,7 @@
 //   5. Anything else is unroutable, with teaching that names BOTH checks.
 import { parseSessionName } from "../session-name.js";
 import { resolveRegisteredHumanAddress, type HumanFragment } from "./human-registry.js";
+import type { SeatAttachmentQuery } from "../seat/seat-reader.js";
 
 /** The one address that names the operator's own inbox on this machine (Jim, 2026-10-28). */
 export const LOCAL_HUMAN_INBOX_ADDRESS = "human@kernel";
@@ -55,6 +56,24 @@ export interface ClassifyDeps {
   entities: readonly HumanFragment[] | null;
   /** Does this daemon have an explicit terminal transport for the destination? */
   hasTerminalTransport: (destination: string) => boolean;
+}
+
+/** Whether a destination has an explicit terminal transport, by the seat context's answer (workspaces-egy6.14). A name with no rig part
+ *  (`<name>` or `@<name>`) keeps the legacy pane path without asking. Where the store carries no classification evidence (no seats, or a
+ *  partial schema it cannot read) it fails OPEN to pane-bound: it never discriminates without evidence. Otherwise the seat that answers
+ *  the name decides, and a canonical name no seat answers has no terminal transport. */
+export function terminalTransportFor(destination: string, seats: SeatAttachmentQuery): boolean {
+  if (destination.lastIndexOf("@") <= 0) return true;
+  const answer = seats.attachmentAnswering(destination);
+  switch (answer.kind) {
+    case "no-seats":
+    case "unreadable":
+      return true;
+    case "unanswered":
+      return false;
+    case "answered":
+      return answer.paneBound;
+  }
 }
 
 export function classifyDestination(destination: string, deps: ClassifyDeps): DestinationClass {

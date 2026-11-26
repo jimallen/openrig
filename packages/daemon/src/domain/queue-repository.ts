@@ -1,6 +1,5 @@
 import { setOff } from "./active-occupant.js";
 import { readWakeLadderBackstop } from "./queue-wake-ladder.js";
-import { findComposedSeatNodes, findLatestSessionNameMatch, isNodeInArchivedRig } from "./latest-session-name-match.js";
 import type Database from "better-sqlite3";
 import { createHash } from "node:crypto";
 import type { EventBus } from "./event-bus.js";
@@ -28,7 +27,8 @@ import { inertStartupText } from "./packet-text.js";
 import { getSelfHostId } from "./hosts/fanout-contract.js";
 import { parseSessionName, isHumanSeatSessionRef } from "./session-name.js";
 import { parseReplyToChoice, formatReplyToChoice, describeReplyToFallback, REPLY_TO_CHOICE_ACTOR, type ReplyToChoice } from "./reply-to-choice.js";
-import { classifyDestination, type DestinationClass } from "./gateway/destination-resolver.js";
+import { classifyDestination, terminalTransportFor, type DestinationClass } from "./gateway/destination-resolver.js";
+import type { SeatAttachmentQuery } from "./seat/seat-reader.js";
 import {
   computeClosureRequiredAt,
   validateClosure,
@@ -46,7 +46,6 @@ import { findDamagedTagRows } from "./damaged-tag-rows.js";
 import { namedRows, nameRowsThrottled } from "./named-rows.js";
 import { armQueueWait, backOffQueueWait, refreshQueueWaits, evaluateQueueWait, retargetQueueWait, isQueueWait } from "./queue-wait-backoff.js";
 import { parseHumanQuestions, unansweredQuestions, describeTypedReplyPlacement, type HumanQuestion, type HumanAnswers, type TypedHumanReply, type RecordHumanAnswerResult } from "./human-questions.js";
-import type { NodeId } from "./node-id.js";
 import type { UnmatchedDestinationSeat } from "./seat-destination.js";
 
 /**
@@ -768,6 +767,8 @@ export class QueueRepository {
   private pumpRowReader: Pick<OutboxCustody, "pumpedNudgesFor"> | undefined;
   private resolveOccupantGeneration?: (sessionName: string) => string | null;
   private readonly wakeRepo: QueueWakes;
+  /** The seat context's attachment answer (workspaces-egy6.14). */
+  private readonly seats: SeatAttachmentQuery;
   private readonly items: QueueItems;
   private watchdogJobsRepo: WatchdogJobsRepository | undefined;
   /** PL-007 Workspace Primitive — true when migration 038 has applied the
@@ -843,6 +844,7 @@ export class QueueRepository {
     this.transitionTelemetry = queuePorts.telemetry;
     this.wakeRepo = queuePorts.wakes;
     this.items = queuePorts.items;
+    this.seats = queuePorts.seats;
     this.validateRig = opts?.validateRig ?? (() => true);
     this.destinationAdvisory = opts?.destinationAdvisory ?? (() => null);
     this.transport = opts?.transport;
@@ -3893,44 +3895,10 @@ export class QueueRepository {
     });
   }
 
-  /** OPR.0.5.6.14 — terminal transport is a CAPABILITY, not topology presence.
-   *  An exact session or composed canonical seat is pane-bound only when its
-   *  node carries an explicit tmux or hc binding. external_cli is paneless and must
-   *  continue to the human-registry/gateway leg. FAIL-OPEN only where the DB
-   *  cannot carry classification evidence (empty/partial bootstrap schemas). */
+  /** OPR.0.5.6.14 — terminal transport is a CAPABILITY, not topology presence. The seat context answers which seat holds the name and
+   *  whether it is pane-bound (workspaces-egy6.14: its port, not its tables); the queue's rule is terminalTransportFor. */
   private hasTerminalTransport(dest: string): boolean {
-    try {
-      const anyTopology = this.db.prepare("SELECT 1 FROM sessions LIMIT 1").get()
-        ?? this.db.prepare("SELECT 1 FROM nodes LIMIT 1").get();
-      if (!anyTopology) return true;
-      // The seat that answers the name decides, live rig before archived: an archived rig keeps its
-      // session rows and bindings, so a live external seat must not read as pane-bound because a
-      // same-named archived predecessor was tmux. An archived node counts only when no live node
-      // answers the name through either leg (session row, or composed rig name + logical id).
-      const candidates: Array<{ nodeId: NodeId; archived: boolean }> = [];
-      const answering = findLatestSessionNameMatch(this.db, dest);
-      if (answering) candidates.push({ nodeId: answering.node_id, archived: isNodeInArchivedRig(this.db, answering.node_id) });
-      const at = dest.lastIndexOf("@");
-      if (at <= 0 && !answering) return true; // non-canonical shapes stay on the legacy path
-      if (at > 0) {
-        for (const composed of findComposedSeatNodes(this.db, dest.slice(at + 1), dest.slice(0, at))) {
-          candidates.push({ nodeId: composed.node_id, archived: composed.archived });
-        }
-      }
-      const live = candidates.filter((c) => !c.archived);
-      const deciding = live.length > 0 ? live : candidates;
-      const hasTmux = this.db.prepare(
-        `SELECT 1 FROM bindings b
-          WHERE b.node_id = ?
-            AND COALESCE(b.attachment_type, 'tmux') IN ('tmux', 'hc')
-            AND b.tmux_session IS NOT NULL LIMIT 1`,
-      );
-      if (deciding.some((c) => hasTmux.get(c.nodeId))) return true;
-      if (at <= 0) return true; // non-canonical shapes stay on the legacy path
-      return false;
-    } catch {
-      return true; // schema-partial fixture DB: never discriminate without evidence
-    }
+    return terminalTransportFor(dest, this.seats);
   }
 
   /** Null means legacy/no OWNER history; inactive means OWNER history exists

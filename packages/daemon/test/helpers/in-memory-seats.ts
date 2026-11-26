@@ -12,6 +12,7 @@ import {
 } from "../../src/domain/seat/seat.js";
 import type { LogicalId } from "../../src/domain/logical-id.js";
 import type { SeatReader } from "../../src/domain/seat/seat-reader.js";
+import { answeringAttachment, type NameAttachment } from "../../src/domain/seat/name-attachment.js";
 import type { SeatLaunchOutcome, SeatWriteOutcome, SeatWriter } from "../../src/domain/seat/seat-writer.js";
 
 type MutableSession = { -readonly [K in keyof SeatSession]: SeatSession[K] };
@@ -66,6 +67,16 @@ export class InMemorySeats implements SeatReader, SeatWriter {
       .filter((h) => h.seat.id.rig === rig)
       .map((h) => this.snapshot(h.seat.id)!)
       .sort((a, b) => (a.id.logicalId < b.id.logicalId ? -1 : a.id.logicalId > b.id.logicalId ? 1 : 0));
+  }
+
+  /** The fake models one seat per session name, every rig live and no composed-name lookup (it holds no rig names): the seats carrying a
+   *  session of that name answer, and a binding naming a tmux session is a pane. Composed names and archive state are the SQLite adapter's
+   *  rows (seat-name-attachment.test.ts). */
+  attachmentAnswering(name: string): NameAttachment {
+    if (this.seats.size === 0) return { kind: "no-seats" };
+    return answeringAttachment([...this.seats.values()]
+      .filter((h) => h.sessions.some((s) => s.sessionName === name))
+      .map((h) => ({ archived: false, paneBound: h.binding?.tmuxSession != null })));
   }
 
   currentOccupant(id: SeatId): SeatSession | null {

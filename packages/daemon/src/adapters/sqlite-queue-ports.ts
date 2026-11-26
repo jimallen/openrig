@@ -4,8 +4,9 @@ import { SqliteQueueItems } from "./sqlite-queue-items.js";
 import { SqliteQueueTransitionTelemetry } from "./sqlite-queue-telemetry.js";
 import { SqliteQueueTransitions } from "./sqlite-queue-transitions.js";
 import { SqliteQueueWakes } from "./sqlite-queue-wakes.js";
+import { SqliteSeatReader } from "./sqlite-seat-reader.js";
 
 /** The Queue aggregate's persistence ports over one connection (pocg.9.10 Q1): what startup hands to QueueRepository, and what a test fixture builds from its own db. */
 export function sqliteQueuePorts(db: Database.Database): QueuePorts {
-  return { items: new SqliteQueueItems(db), transitions: new SqliteQueueTransitions(db), wakes: new SqliteQueueWakes(db), telemetry: new SqliteQueueTransitionTelemetry(db) };
+  return { items: new SqliteQueueItems(db), transitions: new SqliteQueueTransitions(db), wakes: new SqliteQueueWakes(db), telemetry: new SqliteQueueTransitionTelemetry(db), seats: new SqliteSeatReader(db) };
 }

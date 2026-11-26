@@ -102,6 +102,15 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
       expect(h.reader.seatsOfRig(OTHER_RIG).map((s) => s.id.logicalId)).toEqual(["zz.other"]);
     });
 
+    it("attachmentAnswering: an empty store has no seats; an unknown name is unanswered; the seat holding the name answers, pane-bound by its binding", () => {
+      expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "no-seats" });
+      h.seed(seatOf(DEV, [session(1, "running")], { tmuxSession: "dev-impl@r1", tmuxWindow: "0", tmuxPane: "%3" }));
+      h.seed(seatOf(QA, [session(11, "running", { sessionName: sessionName("dev-qa@r1") })]));
+      expect(h.reader.attachmentAnswering("nobody@r1")).toEqual({ kind: "unanswered" });
+      expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "answered", paneBound: true });
+      expect(h.reader.attachmentAnswering("dev-qa@r1")).toEqual({ kind: "answered", paneBound: false });
+    });
+
     it("SEAT-INV-1: the current occupant is the one live row; with none live, the most recent; a seat that never ran has none", () => {
       h.seed(seatOf(DEV, [session(1, "running"), session(2, "superseded")]));
       h.seed(seatOf(QA, [session(11, "exited"), session(12, "superseded")]));

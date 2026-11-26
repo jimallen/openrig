@@ -5,8 +5,16 @@
 import type { RigId } from "../rig-id.js";
 import type { LogicalId } from "../logical-id.js";
 import type { Seat, SeatId, SeatIdentity, SeatSession } from "./seat.js";
+import type { NameAttachment } from "./name-attachment.js";
 
-export interface SeatReader {
+/** The one question the queue context asks the seat context (workspaces-egy6.14): which seat answers a destination name, and whether it is
+ *  pane-bound. Its own interface so a consumer depends on this question alone, not on the whole reader. */
+export interface SeatAttachmentQuery {
+  /** The attachment of the seat that answers `name` (a session name, or a canonical `<member>@<rig>`), live rig before archived. */
+  attachmentAnswering(name: string): NameAttachment;
+}
+
+export interface SeatReader extends SeatAttachmentQuery {
   /** The seat at this position, or null when the rig has none. */
   seat(id: SeatId): Seat | null;
   /** Every seat of the rig, ordered by logical id. */

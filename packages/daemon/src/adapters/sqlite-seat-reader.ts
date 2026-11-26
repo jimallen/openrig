@@ -17,6 +17,8 @@ import type { Seat, SeatBinding, SeatId, SeatIdentity, SeatSession } from "../do
 import { currentOccupant, seatId } from "../domain/seat/seat.js";
 import type { LogicalId } from "../domain/logical-id.js";
 import type { SeatReader } from "../domain/seat/seat-reader.js";
+import { answeringAttachment, type AttachmentCandidate, type NameAttachment } from "../domain/seat/name-attachment.js";
+import { findComposedSeatNodes, findLatestSessionNameMatch, isNodeInArchivedRig } from "../domain/latest-session-name-match.js";
 
 interface NodeRow { id: NodeId; logical_id: string; runtime: string | null }
 interface SessionRow { id: string; session_name: string; status: string; startup_status: string; intentionally_stopped: number }
@@ -128,5 +130,37 @@ export class SqliteSeatReader implements SeatReader {
       seats.set(logicalId(row.logical_id), identityOf(row));
     }
     return out;
+  }
+
+  /** The seats that answer the name, by a session of that name and, for a canonical `<member>@<rig>`, by rig name and dash-form logical id;
+   *  each with its archive state and whether its binding names a pane (an explicit tmux or hc attachment with a session; external_cli is
+   *  paneless). The live-before-archived rule is the domain's (answeringAttachment). One read transaction: the rows are read at one moment.
+   *  A store without seats is `no-seats`; one that cannot be read (a partial schema) is `unreadable`. */
+  attachmentAnswering(name: string): NameAttachment {
+    try {
+      return this.db.transaction((): NameAttachment => {
+        const anySeat = this.db.prepare("SELECT 1 FROM sessions LIMIT 1").get() ?? this.db.prepare("SELECT 1 FROM nodes LIMIT 1").get();
+        if (!anySeat) return { kind: "no-seats" };
+        const nodes: Array<{ nodeId: NodeId; archived: boolean }> = [];
+        const bySession = findLatestSessionNameMatch(this.db, name);
+        if (bySession) nodes.push({ nodeId: bySession.node_id, archived: isNodeInArchivedRig(this.db, bySession.node_id) });
+        const at = name.lastIndexOf("@");
+        if (at > 0) {
+          for (const composed of findComposedSeatNodes(this.db, name.slice(at + 1), name.slice(0, at))) {
+            nodes.push({ nodeId: composed.node_id, archived: composed.archived });
+          }
+        }
+        const paneBinding = this.db.prepare(
+          `SELECT 1 FROM bindings b
+            WHERE b.node_id = ?
+              AND COALESCE(b.attachment_type, 'tmux') IN ('tmux', 'hc')
+              AND b.tmux_session IS NOT NULL LIMIT 1`,
+        );
+        const candidates: AttachmentCandidate[] = nodes.map((n) => ({ archived: n.archived, paneBound: paneBinding.get(n.nodeId) !== undefined }));
+        return answeringAttachment(candidates);
+      })();
+    } catch {
+      return { kind: "unreadable" };
+    }
   }
 }
