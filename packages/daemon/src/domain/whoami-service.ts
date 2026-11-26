@@ -13,6 +13,7 @@ import { hasTerminalAddress } from "./binding-pane.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { HostEnvVars } from "./host-environment.js";
 import type { SessionName } from "./session-name.js";
 
 export interface WhoamiResult {
@@ -164,7 +165,7 @@ interface WhoamiDeps {
   seatReader: SeatReader;
   contextUsageStore?: import("./context-usage-store.js").ContextUsageStore;
   /** The environment OPENRIG_TARGET_REPO is read from; the composition root hands it in. */
-  env: Readonly<Record<string, string | undefined>>;
+  env: HostEnvVars;
 }
 
 export class WhoamiService {
@@ -174,7 +175,7 @@ export class WhoamiService {
   private transcriptStore: TranscriptStore;
   private seatReader: SeatReader;
   private contextUsageStore: import("./context-usage-store.js").ContextUsageStore | null;
-  private env: Readonly<Record<string, string | undefined>>;
+  private env: HostEnvVars;
 
   constructor(deps: WhoamiDeps) {
     this.env = deps.env;

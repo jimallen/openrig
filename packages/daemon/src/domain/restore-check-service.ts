@@ -20,6 +20,7 @@ import type { Snapshot, NodeStartupSnapshot } from "./snapshot-repository.js";
 import { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { HostEnvVars } from "./host-environment.js";
 import type { SessionName } from "./session-name.js";
 
 // --- Types ---
@@ -252,7 +253,7 @@ export type SeatLiveness = SessionLiveness;
 
 export interface RestoreCheckDeps {
   /** The environment the shared-docs root is read from (OPENRIG_SHARED_DOCS_ROOT); the composition root hands it in. */
-  env: Readonly<Record<string, string | undefined>>;
+  env: HostEnvVars;
   /** Probe whether a seat's tmux session is live (the tmux adapter's classified
    *  session probe). Optional: without it checkWithLiveness() behaves like check(). */
   probeSeatLiveness?: (sessionName: string) => Promise<SeatLiveness>;

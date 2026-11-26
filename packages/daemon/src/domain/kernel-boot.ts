@@ -17,7 +17,7 @@
 // rather than "daemon failed to start".
 
 import nodePath from "node:path";
-import type { HostEnvironment } from "./host-environment.js";
+import type { HostEnvironment, HostEnvVars } from "./host-environment.js";
 import type { AuthProbeOutput, AuthStatusCommand } from "./auth-status-command.js";
 import { closeSync, constants, existsSync, fchmodSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from "node:fs";
 import { CODEX_CONFIG_POLICY, credentialFileOpsFrom, readCredentialFileWith } from "./credential-file.js";
@@ -45,7 +45,7 @@ export interface KernelBootDeps {
   /** The host, for the Codex home the readiness probe reads when CODEX_HOME is unset. */
   host: Pick<HostEnvironment, "homeDir">;
   /** The environment the boot reads (OPENRIG_NO_KERNEL, VITEST, CODEX_HOME and the Codex readiness variables); the composition root hands it in. */
-  env: NodeJS.ProcessEnv;
+  env: HostEnvVars;
   rigRepo: RigRepository;
   sessionRecords: SessionRecords;
   eventBus: EventBus;
@@ -240,7 +240,7 @@ export function defaultCodexHome(host: Pick<HostEnvironment, "homeDir">, env: No
   return env["CODEX_HOME"] || nodePath.join(host.homeDir(), ".codex");
 }
 
-export async function defaultProbeRuntimes(host: Pick<HostEnvironment, "homeDir">, env: NodeJS.ProcessEnv, runProbe: AuthStatusCommand): Promise<RuntimeProbeResult> {
+export async function defaultProbeRuntimes(host: Pick<HostEnvironment, "homeDir">, env: HostEnvVars, runProbe: AuthStatusCommand): Promise<RuntimeProbeResult> {
   async function tryProbe(cmd: string): Promise<RuntimeAuthStatus> {
     const result = await runProbe(cmd);
     return classifyTextAuthStatus(result);

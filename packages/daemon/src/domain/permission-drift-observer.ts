@@ -10,12 +10,13 @@ import {
   type PermissionDriftFs,
 } from "./permission-drift.js";
 import type { NodeId } from "./node-id.js";
+import type { HostEnvVars } from "./host-environment.js";
 
 export interface PermissionDriftReader {
   diagnose(nodeId: NodeId): PermissionDriftDiagnostic | null;
 }
 
-function commandAvailable(env: Readonly<Record<string, string | undefined>>, command: string): boolean {
+function commandAvailable(env: HostEnvVars, command: string): boolean {
   const pathValue = env["PATH"];
   if (!pathValue) return false;
   for (const entry of pathValue.split(nodePath.delimiter)) {
@@ -70,7 +71,7 @@ export class ClaudePermissionModeCache {
 
 type AccessSync = (path: string, mode?: number) => void;
 
-function productionFs(env: Readonly<Record<string, string | undefined>>, permissionModes: ClaudePermissionModeCache, accessSync: AccessSync): PermissionDriftFs {
+function productionFs(env: HostEnvVars, permissionModes: ClaudePermissionModeCache, accessSync: AccessSync): PermissionDriftFs {
   return {
     readFile: (path) => fs.readFileSync(path, "utf8"),
     cwdReadable: (path) => {
@@ -98,7 +99,7 @@ export class PermissionDriftObserver implements PermissionDriftReader {
     private readonly input: {
       db: Database.Database;
       /** The environment the PATH lookup reads; the composition root hands it in. */
-      env: Readonly<Record<string, string | undefined>>;
+      env: HostEnvVars;
       fs?: PermissionDriftFs;
       now?: () => Date;
       permissionModes?: ClaudePermissionModeCache;
