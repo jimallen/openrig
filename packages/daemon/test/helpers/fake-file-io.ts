@@ -19,6 +19,8 @@ export class FakeFileIo implements FileIo {
   readonly entries = new Map<string, Entry>();
   readonly links = new Map<string, string>();
   readonly directories = new Set<string>();
+  /** Paths that exist but may not be read (a permission-denied file). */
+  readonly unreadable = new Set<string>();
   readonly everCreatedTemps: string[] = [];
   fail: FailureScript = {};
   private clock = Date.UTC(2026, 10, 26, 0, 0, 0);
@@ -33,6 +35,7 @@ export class FakeFileIo implements FileIo {
       return { kind: entry.kind, mtime: entry.mtime, size: entry.bytes.byteLength, mode: entry.mode };
     },
     exists: (p) => this.entries.has(this.links.get(p) ?? p),
+    isReadable: (p) => this.entries.has(this.links.get(p) ?? p) && !this.unreadable.has(p),
     readDirectory: (p): ReadDirectoryResult => {
       if (!this.directories.has(p)) return { kind: "unreadable", message: `ENOENT: no such file or directory, scandir '${p}'` };
       const prefix = p.endsWith("/") ? p : `${p}/`;

@@ -25,19 +25,12 @@ import {
   type ValidateOpts,
 } from "../domain/workspace/frontmatter-validator.js";
 import { WORKSPACE_KINDS, type WorkspaceKind } from "../domain/types.js";
-import { isFileIo, type FileIo } from "../domain/files/files-ports.js";
+import { fileIoOf } from "./file-io-of.js";
 import {
   runWorkspaceDoctor,
   type WorkspaceRootSource,
 } from "../domain/workspace/workspace-doctor.js";
 import type { SettingsStore } from "../domain/user-settings/settings-store.js";
-
-/** The files context's file system, built in startup.ts (workspaces-egy6.1). */
-function fileIoOf(c: { get: (key: string) => unknown }): FileIo {
-  const io = c.get("fileIo");
-  if (!isFileIo(io)) throw new Error("the file system is not wired into this app (createApp needs fileIo)");
-  return io;
-}
 
 export function workspaceRoutes(): Hono {
   const app = new Hono();

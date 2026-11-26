@@ -502,7 +502,7 @@ export class SliceDetailProjector {
     // Scan the SELECTED node file once. Scanning both SPEC.md and README.md on a both-present node
     // parses the shadowed file too, so every checkbox it shares with the live one becomes a second
     // acceptance row — a duplicated or stale contract presented as the slice's own.
-    const selectedNode = resolveNodeFile(sliceDir);
+    const selectedNode = resolveNodeFile({ exists: fs.existsSync }, sliceDir);
     const candidateFiles = [
       ...(selectedNode ? [path.basename(selectedNode)] : []),
       "IMPLEMENTATION-PRD.md",

@@ -90,6 +90,15 @@ export class NodeFileReader implements FileReader {
     }
   }
 
+  isReadable(target: string): boolean {
+    try {
+      fs.accessSync(target, fs.constants.R_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   readDirectory(target: string): ReadDirectoryResult {
     try {
       const entries = fs.readdirSync(target, { withFileTypes: true }).map((entry) => ({

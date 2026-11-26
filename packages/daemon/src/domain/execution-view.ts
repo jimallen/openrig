@@ -184,7 +184,7 @@ function missionReferences(missionsRoot: string | null, mission: string): string
   const references = new Set([mission]);
   if (!missionsRoot) return [...references];
   try {
-    const nodeFile = resolveNodeFile(path.join(missionsRoot, mission));
+    const nodeFile = resolveNodeFile({ exists: fs.existsSync }, path.join(missionsRoot, mission));
     if (!nodeFile) return [...references];
     const fm = parseFrontmatter(fs.readFileSync(nodeFile, "utf8"));
     if (typeof fm["id"] === "string") references.add(fm["id"] as string);
@@ -212,7 +212,7 @@ function readMissionSlices(missionsRoot: string, mission: string): SliceFacts[] 
   }
   const out: SliceFacts[] = [];
   for (const dir of entries.sort()) {
-    const specPath = resolveNodeFile(path.join(slicesDir, dir));
+    const specPath = resolveNodeFile({ exists: fs.existsSync }, path.join(slicesDir, dir));
     if (!specPath) continue;
     let raw: string;
     try {

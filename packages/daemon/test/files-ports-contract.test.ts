@@ -16,6 +16,7 @@ interface Harness {
   dir: string;
   seed(name: string, content: string, mode?: number): string;
   seedDir(name: string): string;
+  denyRead(path: string): void;
   read(path: string): string;
   survivingTemps(): string[];
   failNextTempWrite(): void;
@@ -32,6 +33,7 @@ function realHarness(): Harness {
     name: "node adapter", io, dir,
     seed: (name, content, mode = 0o644) => { const p = join(dir, name); writeFileSync(p, content); chmodSync(p, mode); return p; },
     seedDir: (name) => { const p = join(dir, name); mkdirSync(p); return p; },
+    denyRead: (p) => { chmodSync(p, 0o000); },
     read: (p) => readFileSync(p, "utf8"),
     survivingTemps: () => readdirSync(dir).filter((n) => n.startsWith(".openrig-write-")),
     failNextTempWrite: () => { chmodSync(dir, 0o500); },
@@ -53,6 +55,7 @@ function fakeHarness(): Harness {
     name: "in-memory fake", io: fake, dir,
     seed: (name, content, mode = 0o644) => { fake.seed(`${dir}/${name}`, content, mode); return `${dir}/${name}`; },
     seedDir: (name) => { fake.seedDirectory(`${dir}/${name}`); return `${dir}/${name}`; },
+    denyRead: (p) => { fake.unreadable.add(p); },
     read: (p) => new TextDecoder().decode((fake.reader.readBytes(p) as { bytes: Uint8Array }).bytes),
     survivingTemps: () => fake.survivingTemps(),
     failNextTempWrite: () => { fake.fail = { tempWrite: "EACCES: permission denied, open" }; },
@@ -88,6 +91,15 @@ describe.each([["node adapter", realHarness], ["in-memory fake", fakeHarness]] a
     const gone = h.io.reader.readDirectory(`${h.dir}/missing`);
     expect(gone.kind).toBe("unreadable");
     expect(gone.kind === "unreadable" && gone.message.length > 0).toBe(true);
+  });
+
+  it("isReadable is true for a readable file, false for a missing path and for a file this process may not read", () => {
+    const ok = h.seed("ok.md", "x");
+    const denied = h.seed("denied.md", "y");
+    h.denyRead(denied);
+    expect(h.io.reader.isReadable(ok)).toBe(true);
+    expect(h.io.reader.isReadable(`${h.dir}/missing.md`)).toBe(false);
+    expect(h.io.reader.isReadable(denied)).toBe(false);
   });
 
   it("realPath answers undefined for a path that does not exist and the path itself for one that does", () => {

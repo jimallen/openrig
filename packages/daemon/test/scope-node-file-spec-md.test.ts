@@ -10,6 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { resolveNodeFile, withSpecFirst, isNodeFile, resolveNodeFileVia } from "../src/domain/scope/node-file.js";
 import { projectSliceScope, type ScopeFsDeps } from "../src/domain/scope/scope-view-projection.js";
 
@@ -44,13 +45,13 @@ function nodeDir(name: string, fileName: string, body = SLICE_BODY): string {
 
 describe("daemon node-file resolution", () => {
   it("resolves SPEC.md, falls back to README.md, and reports null for neither", () => {
-    expect(resolveNodeFile(nodeDir("a", "SPEC.md"))).toBe(path.join(root, "a", "SPEC.md"));
-    expect(resolveNodeFile(nodeDir("b", "README.md"))).toBe(path.join(root, "b", "README.md"));
+    expect(resolveNodeFile(createNodeFileIo().reader, nodeDir("a", "SPEC.md"))).toBe(path.join(root, "a", "SPEC.md"));
+    expect(resolveNodeFile(createNodeFileIo().reader, nodeDir("b", "README.md"))).toBe(path.join(root, "b", "README.md"));
     const both = nodeDir("c", "SPEC.md");
     fs.writeFileSync(path.join(both, "README.md"), "legacy", "utf8");
-    expect(resolveNodeFile(both)).toBe(path.join(both, "SPEC.md"));
+    expect(resolveNodeFile(createNodeFileIo().reader, both)).toBe(path.join(both, "SPEC.md"));
     fs.mkdirSync(path.join(root, "d"), { recursive: true });
-    expect(resolveNodeFile(path.join(root, "d"))).toBeNull();
+    expect(resolveNodeFile(createNodeFileIo().reader, path.join(root, "d"))).toBeNull();
   });
 
   // Several readers already searched multiple authored filenames in an order chosen for that

@@ -38,6 +38,10 @@ import { parseWorkflowSpecRef } from "../domain/slices/slice-indexer.js";
 import type { WorkflowSpecCache } from "../domain/workflow-spec-cache.js";
 import { projectSpecGraph } from "../domain/workflow/slice-workflow-projection.js";
 import { resolveNodeFile } from "../domain/scope/node-file.js";
+import { createNodeFileIo } from "../adapters/node-file-io.js";
+
+// This route file is an adapter: it reads the work tree through the node file system directly (workspaces-egy6.1 S2b).
+const NODE_READER = createNodeFileIo().reader;
 
 export function missionsRoutes(): Hono {
   const app = new Hono();
@@ -142,7 +146,7 @@ function writeMissionStatusComplete(missionPath: string): void {
   }
   // Mutate the node file the mission actually has; only a mission with neither gets a new one, and
   // a new one is authored under the current name.
-  const resolved = resolveNodeFile(missionPath);
+  const resolved = resolveNodeFile(NODE_READER, missionPath);
   const readmePath = resolved ?? path.join(missionPath, "SPEC.md");
   let body = resolved ? fs.readFileSync(resolved, "utf-8") : "";
   const fmMatch = body.match(/^---\r?\n([\s\S]*?)\r?\n---/);
@@ -177,7 +181,7 @@ function computeMissionPath(slice: SliceListEntry): string {
  *  the field is absent. Powers the durable storytelling-filter for
  *  Getting Started complete-and-hide. */
 export function readMissionStatus(missionPath: string): string | null {
-  const readmePath = resolveNodeFile(missionPath);
+  const readmePath = resolveNodeFile(NODE_READER, missionPath);
   if (!readmePath) return null;
   const raw = fs.readFileSync(readmePath, "utf-8");
   const fm = parseSimpleFrontmatter(raw);
@@ -190,7 +194,7 @@ export function readMissionStatus(missionPath: string): string | null {
  *  field is absent / malformed. Uses the same parseWorkflowSpecRef
  *  helper the slice-indexer uses so both surfaces stay in lockstep. */
 function readMissionWorkflowSpec(missionPath: string): WorkflowSpecRef | null {
-  const readmePath = resolveNodeFile(missionPath);
+  const readmePath = resolveNodeFile(NODE_READER, missionPath);
   if (!readmePath) return null;
   const raw = fs.readFileSync(readmePath, "utf-8");
   const fm = parseSimpleFrontmatter(raw);

@@ -7,6 +7,7 @@ import {
   classifyScopeItem as daemonClassifier,
   type ScopeAuditInput,
 } from "../src/domain/scope/scope-audit.js";
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import {
   NODE_FILE_PRECEDENCE,
   NOTES_FILE_PRECEDENCE,
@@ -190,7 +191,7 @@ describe("mission notes resolver parity", () => {
         fs.mkdirSync(dir, { recursive: true });
         for (const file of fixture.files) fs.writeFileSync(path.join(dir, file), file, "utf8");
         const cliResolution = cli.resolveNotesFile(dir);
-        const daemonResolution = resolveDaemonNotesFile(dir);
+        const daemonResolution = resolveDaemonNotesFile(createNodeFileIo().reader, dir);
         expect(cliResolution, fixture.name).toEqual(daemonResolution);
         expect(cliResolution?.name ?? null, fixture.name).toBe(fixture.bound);
       }

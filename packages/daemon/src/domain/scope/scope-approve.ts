@@ -208,7 +208,7 @@ export class ScopeApproveService {
         { scopePath: input.scopePath },
       );
     }
-    const readmePath = resolveNodeFile(resolved);
+    const readmePath = resolveNodeFile({ exists: fs.existsSync }, resolved);
     if (!readmePath) {
       throw new ScopeApproveError(
         "scope_not_found",

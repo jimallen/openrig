@@ -22,6 +22,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { decodeAllowlist } from "../files/path-safety.js";
 import { resolveNodeFile, resolveNotesFile, withSpecFirst } from "../scope/node-file.js";
+import type { PathFacts } from "../files/files-ports.js";
 
 export type CheckStatus = "ok" | "warn" | "fail";
 
@@ -511,7 +512,7 @@ export function checkSdlcConventionSections(opts: CheckSliceDocsInput): DoctorCh
     }
     for (const slice of slices) {
       const slicePath = path.join(slicesDir, slice);
-      const readmePath = resolveNodeFile(slicePath);
+      const readmePath = resolveNodeFile({ exists: fs.existsSync }, slicePath);
       let readme: string;
       try {
         readme = fs.readFileSync(readmePath ?? path.join(slicePath, "SPEC.md"), "utf-8");
@@ -583,7 +584,7 @@ export function checkMissionNotesPresence(opts: CheckMissionNotesInput): DoctorC
   const missing: MissionWithoutNotes[] = [];
   for (const mission of missions) {
     const missionDir = path.join(missionsRoot, mission);
-    if (resolveNotesFile(missionDir) === null) {
+    if (resolveNotesFile({ facts: (p) => fsFacts(p), isReadable: (p) => fsReadable(p) }, missionDir) === null) {
       missing.push({ mission, path: missionDir });
     }
   }
@@ -687,4 +688,15 @@ export function runWorkspaceDoctor(input: RunDoctorInput): DoctorReport {
     summary,
     daemonResolvedAt: new Date().toISOString(),
   };
+}
+
+// Interim, until the doctor itself moves onto the files ports (workspaces-egy6.1 S2b, doctor last): the two reads resolveNotesFile asks for.
+function fsFacts(p: string): PathFacts {
+  try {
+    const stat = fs.statSync(p);
+    return { kind: stat.isFile() ? "file" : stat.isDirectory() ? "directory" : "other", mtime: stat.mtime.toISOString(), size: stat.size, mode: stat.mode };
+  } catch (err) { return { kind: "unreadable", message: err instanceof Error ? err.message : String(err) }; }
+}
+function fsReadable(p: string): boolean {
+  try { fs.accessSync(p, fs.constants.R_OK); return true; } catch { return false; }
 }

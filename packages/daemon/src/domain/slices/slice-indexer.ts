@@ -397,7 +397,7 @@ export class SliceIndexer {
   /** Lockstep twin of routes/missions.ts readMissionStatus (see the sidecar
    *  doc above; the lockstep test pins both reads agree on the same bytes). */
   private readMissionAuthoredStatus(missionPath: string): string | null {
-    const readmePath = resolveNodeFile(missionPath);
+    const readmePath = resolveNodeFile({ exists: fs.existsSync }, missionPath);
     if (!readmePath) return null;
     let raw: string;
     try {
@@ -619,7 +619,7 @@ export class SliceIndexer {
     // IMPLEMENTATION-PRD.md overwrite the live SPEC.md field by field, silently, on exactly the
     // both-present nodes this compatibility work exists to serve. Resolve ONE node file and keep
     // the original order around it; PROGRESS.md stays last as the lifecycle cursor.
-    const selectedNode = resolveNodeFile(slicePath);
+    const selectedNode = resolveNodeFile({ exists: fs.existsSync }, slicePath);
     const candidates = [
       "IMPLEMENTATION-PRD.md",
       ...(selectedNode ? [path.basename(selectedNode)] : []),

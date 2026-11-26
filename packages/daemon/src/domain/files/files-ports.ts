@@ -5,6 +5,7 @@
 // Invariants a port promises, proven by one contract suite over the fake and the real adapter (files-ports-contract.test.ts):
 //   - facts() follows links (it is a stat, not an lstat), and answers `unreadable` with the platform's message for any failure.
 //   - snapshot() captures a regular file's bytes and identity from one opened file descriptor.
+//   - isReadable() is false for a path that is missing or that this process may not read, and never throws.
 //   - readDirectory() lists one level, reports a link as `other`, and answers `unreadable` with the platform's message.
 //   - realPath() answers undefined when the path cannot be resolved (missing, a loop, no permission).
 //   - replaceAtomically(): a reader sees the whole old content or the whole new, never part; the mode given is the mode written;
@@ -51,6 +52,8 @@ export interface FileReader extends PathResolution {
   readBytes(path: string): ReadBytesResult;
   /** Read content and identity from one opened file, for conflict-checked replacement. */
   snapshot(path: string): FileSnapshotResult;
+  /** Whether this process may read the path (an access check, not a stat): false for a missing or a permission-denied path. */
+  isReadable(path: string): boolean;
   /** The names in a directory, in the platform's order, each with its kind (links not followed). */
   readDirectory(path: string): ReadDirectoryResult;
 }

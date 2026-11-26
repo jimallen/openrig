@@ -1,5 +1,5 @@
-import fs from "node:fs";
 import path from "node:path";
+import type { FileReader } from "../files/files-ports.js";
 
 /**
  * The authored contract file at a work node, most-preferred first.
@@ -25,16 +25,13 @@ export interface NotesFileResolution {
 }
 
 /** Resolve the first readable mission notes file, preferring the current name. */
-export function resolveNotesFile(absPath: string): NotesFileResolution | null {
+export function resolveNotesFile(reader: Pick<FileReader, "facts" | "isReadable">, absPath: string): NotesFileResolution | null {
   for (const name of NOTES_FILE_PRECEDENCE) {
     const candidate = path.join(absPath, name);
-    try {
-      if (!fs.statSync(candidate).isFile()) continue;
-      fs.accessSync(candidate, fs.constants.R_OK);
-      return { path: candidate, name };
-    } catch {
-      // Missing, unreadable, and non-file candidates all fall through to the next name.
-    }
+    // Missing, unreadable, and non-file candidates all fall through to the next name.
+    if (reader.facts(candidate).kind !== "file") continue;
+    if (!reader.isReadable(candidate)) continue;
+    return { path: candidate, name };
   }
   return null;
 }
@@ -52,10 +49,10 @@ export function withSpecFirst(candidates: readonly string[]): string[] {
 }
 
 /** Resolve a work node's authored contract file, or null when the directory declares no node. */
-export function resolveNodeFile(absPath: string): string | null {
+export function resolveNodeFile(reader: Pick<FileReader, "exists">, absPath: string): string | null {
   for (const name of NODE_FILE_PRECEDENCE) {
     const candidate = path.join(absPath, name);
-    if (fs.existsSync(candidate)) return candidate;
+    if (reader.exists(candidate)) return candidate;
   }
   return null;
 }

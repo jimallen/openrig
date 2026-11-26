@@ -13,7 +13,11 @@ import {
 } from "../domain/scope/scope-audit.js";
 import type { SliceIndexer } from "../domain/slices/slice-indexer.js";
 import { NOTES_FILE_PRECEDENCE, resolveNodeFile, resolveNotesFile } from "../domain/scope/node-file.js";
+import { createNodeFileIo } from "../adapters/node-file-io.js";
 import { isPathInsideRoot } from "../domain/cwd-resolution.js";
+
+// This route file is an adapter: it reads the work tree through the node file system directly (workspaces-egy6.1 S2b).
+const NODE_READER = createNodeFileIo().reader;
 
 function extractFrontmatterRaw(content: string): string | null {
   if (!content.startsWith("---")) return null;
@@ -30,7 +34,7 @@ function directoryHasEntries(dir: string): boolean {
 }
 
 function readNodeFrontmatter(dir: string): Record<string, unknown> {
-  const nodeFile = resolveNodeFile(dir);
+  const nodeFile = resolveNodeFile(NODE_READER, dir);
   if (!nodeFile) return {};
   try {
     const raw = extractFrontmatterRaw(fs.readFileSync(nodeFile, "utf-8"));
@@ -165,9 +169,9 @@ export function scopeAuditRoutes(): Hono {
     // (pre-scope: each uncached get built its own 2-scan batch — 2N total
     // queue scans, 80 at 40 slices). Handler body is fully synchronous.
     return indexer.withMembershipBatch(() => {
-      const missionReadme = resolveNodeFile(missionDir) ?? path.join(missionDir, "SPEC.md");
+      const missionReadme = resolveNodeFile(NODE_READER, missionDir) ?? path.join(missionDir, "SPEC.md");
       const missionProgress = path.join(missionDir, "PROGRESS.md");
-      const missionNotesResolution = resolveNotesFile(missionDir);
+      const missionNotesResolution = resolveNotesFile(NODE_READER, missionDir);
       const missionNotesPath = missionNotesResolution?.path
         ?? path.join(missionDir, NOTES_FILE_PRECEDENCE[0]);
       const missionReadmeExists = fs.existsSync(missionReadme);
@@ -214,7 +218,7 @@ export function scopeAuditRoutes(): Hono {
         for (const entry of fs.readdirSync(slicesDir)) {
           const sliceDir = path.join(slicesDir, entry);
           if (!fs.statSync(sliceDir).isDirectory()) continue;
-          const sliceReadme = resolveNodeFile(sliceDir) ?? path.join(sliceDir, "SPEC.md");
+          const sliceReadme = resolveNodeFile(NODE_READER, sliceDir) ?? path.join(sliceDir, "SPEC.md");
           const sliceProgress = path.join(sliceDir, "PROGRESS.md");
           const proofFile = path.join(sliceDir, "PROOF.md");
           const proofDir = path.join(sliceDir, "proof");
