@@ -57,13 +57,13 @@ describe("daemon node-file resolution", () => {
   it("resolveNotesFile passes over a notes file this process cannot read and takes the next name", () => {
     const dir = path.join(root, "notes");
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, NOTES_FILE_PRECEDENCE[0]!), "first", "utf8");
-    fs.writeFileSync(path.join(dir, NOTES_FILE_PRECEDENCE[1]!), "second", "utf8");
-    fs.chmodSync(path.join(dir, NOTES_FILE_PRECEDENCE[0]!), 0o000);
+    fs.writeFileSync(path.join(dir, NOTES_FILE_PRECEDENCE[0]), "first", "utf8");
+    fs.writeFileSync(path.join(dir, NOTES_FILE_PRECEDENCE[1]), "second", "utf8");
+    fs.chmodSync(path.join(dir, NOTES_FILE_PRECEDENCE[0]), 0o000);
     try {
       expect(resolveNotesFile(createNodeFileIo().reader, dir)?.name).toBe(NOTES_FILE_PRECEDENCE[1]);
     } finally {
-      fs.chmodSync(path.join(dir, NOTES_FILE_PRECEDENCE[0]!), 0o600);
+      fs.chmodSync(path.join(dir, NOTES_FILE_PRECEDENCE[0]), 0o600);
     }
   });
 
