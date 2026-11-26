@@ -60,6 +60,13 @@ export function seatsWaitingOnInput(seats: readonly NodeInventoryEntry[], reader
     const loop = seat.sessionStatus === "running" ? readers.modelErrorLoop?.(session, seat.runtime, now) ?? null : null;
     const ranked = deriveSeatStatus(seat, { modelErrorLoop: loop });
     const kind = FEED_KIND[ranked.status];
+    // A seat the daemon holds is never dropped (the human must act on it: workspaces-5pis), whatever its session or launch reads: where the status has its
+    // own Feed kind that kind is used, otherwise the seat is listed as held with its held reason. The one exception is a seat stopped on purpose (the
+    // table's order, as at the base). The held guard of the table's status (seat-status.ts) is unchanged: it decides the table, not the Feed's list.
+    if (seat.heldReason != null && ranked.status !== "stopped" && (kind === undefined || kind === "not-listed")) {
+      waiting.push({ ...base, kind: "held", latestError: seat.latestError, question: false, reason: seat.heldReason, since: null, decidedBy: "the seat's held reason (a node.held event)" });
+      continue;
+    }
     if (kind === "not-listed") continue;
     if (kind) {
       waiting.push({ ...base, kind, latestError: kind === "model-error" ? null : seat.latestError, question: false, reason: ranked.reason, since: null, decidedBy: ranked.decidedBy });

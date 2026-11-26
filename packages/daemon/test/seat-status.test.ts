@@ -82,6 +82,20 @@ describe("deriveSeatStatus: the order (workspaces-0yz3)", () => {
     it(`${high} outranks ${low}`, () => { expect(deriveSeatStatus(base(over)).status).toBe(high); });
   }
 
+  // verify-screen N1 (0yz3a review): the held guard and the detached rung's exclusions, each pinned by the row that fails without it.
+  it("a held seat whose lifecycle says attention_required reads held (held outranks the lifecycle: an accepted change)", () => {
+    expect(deriveSeatStatus(base({ heldReason: "x", sessionStatus: "exited", lifecycleState: "attention_required" })).status).toBe("held");
+  });
+  it("a held seat whose launch did not complete reads launch_blocked, not held (the guard's !launchBlocked)", () => {
+    expect(deriveSeatStatus(base({ heldReason: "x", sessionStatus: "exited", startupStatus: "attention_required", storedStartupStatus: "attention_required" })).status).toBe("launch_blocked");
+  });
+  it("a held seat whose session failed or stopped is not held: not_running (the guard's session exclusions)", () => {
+    for (const sessionStatus of ["failed", "stopped"]) expect(deriveSeatStatus(base({ heldReason: "x", sessionStatus })).status, sessionStatus).toBe("not_running");
+  });
+  it("a confirmed-missing detached seat whose lifecycle says attention_required reads attention_required, not detached", () => {
+    expect(deriveSeatStatus(base({ sessionStatus: "detached", identityVerdict: MISSING, lifecycleState: "attention_required" })).status).toBe("attention_required");
+  });
+
   it("a held seat whose launch failed reads failed, not held (a failure has no supervening hold)", () => {
     expect(deriveSeatStatus(base({ heldReason: "x", startupStatus: "failed", storedStartupStatus: "failed", sessionStatus: "exited" })).status).toBe("failed");
   });

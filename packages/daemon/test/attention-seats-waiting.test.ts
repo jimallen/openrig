@@ -23,6 +23,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import type { NodeInventoryEntry } from "../src/domain/types.js";
 
 type SeatStateDouble = {
   getSeatActivity: () => null;
@@ -204,6 +205,43 @@ describe("GET /api/attention: seats waiting on input", () => {
     const entry = inventoryOver(db).ofRig(mintRigId(looping.rigId)).find((n) => n.nodeId === looping.nodeId);
     const [waiting] = seatsWaitingOnInput([{ ...entry!, latestError: "an old launch error" }], { modelErrorLoop: () => ({ line: "looping on model errors" }) }, new Date());
     expect([waiting?.kind, waiting?.latestError, waiting?.reason]).toEqual(["model-error", null, "looping on model errors"]);
+  });
+
+  // workspaces-0yz3 F1 (verify-screen, CoS ruling): a seat the daemon holds is never dropped from the Feed. The status's own Feed kind is used where it has one;
+  // otherwise the seat is listed as held with its held reason. A seat stopped on purpose is still not listed (the table's order, as at the base).
+  describe("0yz3 F1: a held seat is never dropped from the Feed", () => {
+    const REASON = "waiting for operator";
+    const MISSING = { verdict: "pane_missing", reason: "session_missing" } as const;
+    let entry: NodeInventoryEntry;
+    beforeEach(() => {
+      const s0 = seat("acme-team", "lab.research", "exited");
+      entry = inventoryOver(db).ofRig(mintRigId(s0.rigId)).find((n) => n.nodeId === s0.nodeId)!;
+    });
+    const feedOf = (over: Partial<NodeInventoryEntry>) => seatsWaitingOnInput([{ ...entry, heldReason: REASON, ...over }], {}, new Date()).map((w) => [w.kind, w.reason]);
+    const rows: Array<[string, Partial<NodeInventoryEntry>, string]> = [
+      ["session failed", { sessionStatus: "failed" }, "held"],
+      ["session stopped", { sessionStatus: "stopped" }, "held"],
+      ["failed launch, session detached and confirmed missing", { startupStatus: "failed", storedStartupStatus: "failed", sessionStatus: "detached", identityVerdict: MISSING }, "held"],
+      ["blocked launch, session detached and confirmed missing", { startupStatus: "attention_required", storedStartupStatus: "attention_required", sessionStatus: "detached", identityVerdict: MISSING }, "held"],
+      ["session detached and confirmed missing", { sessionStatus: "detached", identityVerdict: MISSING }, "held"],
+      // controls: where the status has its own Feed kind, that kind is used
+      ["failed launch, session exited", { startupStatus: "failed", storedStartupStatus: "failed" }, "failed"],
+      ["blocked launch, session exited", { startupStatus: "attention_required", storedStartupStatus: "attention_required" }, "launch-blocked"],
+      ["lifecycle attention_required, session exited", { lifecycleState: "attention_required" }, "held"],
+    ];
+    for (const [name, over, kind] of rows) {
+      it(`${name} is listed as ${kind}`, () => {
+        const listed = feedOf(over);
+        expect(listed.map(([k]) => k), name).toEqual([kind]);
+      });
+    }
+    it("a held seat falling back to held carries the held reason, not the status's own reason", () => {
+      expect(feedOf({ sessionStatus: "failed" })).toEqual([["held", REASON]]);
+    });
+    it("a held seat stopped on purpose is still not listed; a detached seat with no hold is still not listed", () => {
+      expect(feedOf({ intentionallyStopped: true, sessionStatus: "failed" })).toEqual([]);
+      expect(feedOf({ heldReason: null, sessionStatus: "detached", identityVerdict: MISSING })).toEqual([]);
+    });
   });
 
   it("verify-screen (2nd review): a seat stopped on purpose (rig down) is not listed, however fresh its last needs_input hook", async () => {

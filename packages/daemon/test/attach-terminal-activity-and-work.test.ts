@@ -107,6 +107,21 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     expect(statusOf("gone")).toBe("not_running");
   });
 
+  // verify-screen N1 (0yz3a review, C9): the served status reads the entry's LIFTED activity (OF-34), never the raw oracle: an arbitrated idle with a background
+  // job running is working, so the seat is active; without the job it is idle.
+  it("0yz3: seatStatus reads the lifted activity: an idle verdict with a background job is active, without one idle", () => {
+    const rig = seedRig(db, "status-lift");
+    const n = seedNode(db, rig, "dev");
+    seedSession(db, n, "dev@rig", "running");
+    const arbitrated = { activity: "idle-at-prompt", needsInput: { count: 0, reason: null }, decidedBy: "hook", seq: 1, lastSwap: null, changedAt: "2026-05-16T00:00:00.000Z" };
+    const seatActivity = { ...makeSeatActivityFor({ "dev@rig": false }), getSeatStateBySession: () => arbitrated };
+    const observed = (jobs: { count: number; evidence: string } | null) => ({ getStructuralActivity: () => ({ state: "agent_idle", reason: "idle_prompt", evidence: null, observedAt: "2026-05-16T00:00:00.000Z", backgroundJobs: jobs }) });
+    const statusWith = (jobs: { count: number; evidence: string } | null) => attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)),
+      { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: seatActivity as never, structuralActivity: observed(jobs) as never })[0]!.seatStatus?.status;
+    expect(statusWith({ count: 1, evidence: "1 shell" })).toBe("active");
+    expect(statusWith(null)).toBe("idle");
+  });
+
   it("HG-3 DIRECTION B — node SILENT with queued work: terminalActive=false, hasAssignedWork=true", () => {
     const rig = seedRig(db, "work-only");
     const n = seedNode(db, rig, "dev");
