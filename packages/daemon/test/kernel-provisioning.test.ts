@@ -74,4 +74,11 @@ describe("matchKernelSeat: a seat launches only when it matches its installed de
     expect(matchKernelSeat({ ...agent, logicalId: "ghost.agent" }, codex)).toBeNull();
     expect(matchKernelSeat({ ...agent, logicalId: "agent" }, codex)).toBeNull();
   });
+  it("a member id that is a dotted suffix of another's names its own seat only (a seat is matched by its qualified id, not by how it ends)", () => {
+    // Member `b` comes first, so a test that accepted any member whose id ends the seat's logical id would pick it for the seat of `a.b`.
+    const pods = [{ id: "p", members: [{ id: "b", agentRef: "local:agents/one", runtime: "codex" }, { id: "a.b", agentRef: "local:agents/two", runtime: "codex" }] }];
+    const seat = { logicalId: "p.a.b", agentRef: "local:agents/two", runtime: "codex" };
+    expect(matchKernelSeat(seat, pods)?.member.id).toBe("a.b");
+    expect(matchKernelSeat({ ...seat, logicalId: "p.b", agentRef: "local:agents/one" }, pods)?.member.id).toBe("b");
+  });
 });
