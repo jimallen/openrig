@@ -17,6 +17,7 @@ import { RestoreOrchestrator } from "../../daemon/src/domain/restore-orchestrato
 import { SeatAttentionReconciler } from "../../daemon/src/domain/seat-attention-reconciler.js";
 import { SeatIdentityReconciler } from "../../daemon/src/domain/seat-identity-reconciler.js";
 import { SqliteSeatWriter } from "../../daemon/src/adapters/sqlite-seat-writer.js";
+import { SqliteSessionRecords } from "../../daemon/src/adapters/sqlite-session-records.js";
 import { SeatIdentityStore } from "../../daemon/src/domain/seat-identity-store.js";
 import { AgentActivityStore } from "../../daemon/src/domain/agent-activity-store.js";
 
@@ -41,7 +42,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
   try {
     const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db), checkpointStore = new SqliteCheckpointStore(db);
-    const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
+    const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db, sessionRegistry), eventBus, snapshotRepo, checkpointStore });
     const rig = rigRepo.createRig("versioned"), name = "worker@versioned";
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(name));
@@ -74,13 +75,13 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
       capturePaneContent: async () => mode === "login required" ? "Not logged in · Run /login" : "Restored conversation\n❯\n⏵⏵ accept edits on",
       sendText, sendKeys,
     } as unknown as TmuxAdapter;
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, launchGenerations: testLaunchGenerations(db, sessionRegistry), eventBus, tmuxAdapter: tmux });
-    const restore = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
+    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), eventBus, tmuxAdapter: tmux });
+    const restore = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db, sessionRegistry), eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
       // These launch adapters must never be reached by read-only reconciliation.
       claudeResume: { resume: () => { throw new Error("no launch"); } } as never,
       codexResume: { resume: () => { throw new Error("no launch"); } } as never, listProcesses,
     });
-    const clear = new SeatAttentionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, sessionRegistry, eventBus, agentActivityStore: new AgentActivityStore({ db, eventBus }), tmux, listProcesses,
+    const clear = new SeatAttentionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, sessionRegistry, sessionRecords: new SqliteSessionRecords(db, sessionRegistry), eventBus, agentActivityStore: new AgentActivityStore({ db, eventBus }), tmux, listProcesses,
       reconcileRestoreOutcome: (rigId, nodeId) => restore.reconcileNodeRuntimeTruth(rigId, nodeId),
     });
     await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), db, tmux, host: { hostKind: () => "tmux" }, listProcesses }).reconcileAll();
