@@ -13,6 +13,7 @@ import type { NodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 import { recordHookResumeIdentity } from "./helpers/hook-identity.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 const SEAT = "dev-worker@norow";
 const GEN = "33333333-3333-4333-8333-333333333333";
 const NO_ROW = "01NOSUCHSESSIONROW";
@@ -69,10 +70,10 @@ describe("workspaces-dgrz: a resume-id write that changes no row reports false",
   it("updateResumeToken: no row is false; the same token written again on a real row is still a write (stamp-on-verify)", () => {
     const f = fixture();
     try {
-      expect(f.reg.updateResumeToken(NO_ROW, "claude_id", "tok-1", "hook")).toBe(false);
+      expect(updateResumeToken(f.reg, NO_ROW, "claude_id", "tok-1", "hook")).toBe(false);
       const row = f.reg.registerSession(f.node.id, mintSessionName(SEAT), "initial", GEN);
-      expect(f.reg.updateResumeToken(row.id, "claude_id", "tok-1", "hook")).toBe(true);
-      expect(f.reg.updateResumeToken(row.id, "claude_id", "tok-1", "hook"), "an unchanged token re-verified").toBe(true);
+      expect(updateResumeToken(f.reg, row.id, "claude_id", "tok-1", "hook")).toBe(true);
+      expect(updateResumeToken(f.reg, row.id, "claude_id", "tok-1", "hook"), "an unchanged token re-verified").toBe(true);
     } finally { f.db.close(); }
   });
 });

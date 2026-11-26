@@ -47,6 +47,7 @@ import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const TOKEN = "tok-lead";
 
@@ -138,7 +139,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     const sess = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     forceSessionStatus(sessionRegistry, sess.id, "running");
     if (opts.podAware) {
-      sessionRegistry.updateResumeToken(sess.id, runtime === "codex" ? "codex_id" : "claude_id", TOKEN);
+      updateResumeToken(sessionRegistry, sess.id, runtime === "codex" ? "codex_id" : "claude_id", TOKEN);
     } else {
       db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
         .run("claude_name", TOKEN, "resume_if_possible", sess.id);

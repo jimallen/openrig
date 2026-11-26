@@ -27,6 +27,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 // OPR.0.5.5.5 — end-to-end money proof for the two NEW executable handover
 // sources against a PRIVATE hc core (helpers/hc-scratch.ts: own HOME, HC_SESSION and
@@ -100,7 +101,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       forceStartupStatus(sessionRegistry, session.id, "ready", new Date("2026-08-07T09:00:00Z").toISOString());
       sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: address });
       // The incumbent's native conversation id — what fork must resolve + carry.
-      sessionRegistry.updateResumeToken(session.id, "codex_id", "native-e2e-abc123", "scrape");
+      updateResumeToken(sessionRegistry, session.id, "codex_id", "native-e2e-abc123", "scrape");
 
       const marker = {
         runtime: "codex",
@@ -221,13 +222,13 @@ describe("seat-handover source execution e2e (private hc core)", () => {
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "ready", new Date("2026-08-07T09:00:00Z").toISOString());
     sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: address });
-    sessionRegistry.updateResumeToken(session.id, "codex_id", "parent-thread-0001", "scrape");
+    updateResumeToken(sessionRegistry, session.id, "codex_id", "parent-thread-0001", "scrape");
     if (opts.forkFrom) {
       // A fork source on another seat: the parent (that seat's conversation) differs from this seat's retiree.
       const other = rigRepo.addNode(rig.id, mintLogicalId("dev.other"), { runtime: "codex", cwd: "/tmp" });
       const otherSession = sessionRegistry.registerSession(other.id, mintSessionName(opts.forkFrom.seat));
       forceSessionStatus(sessionRegistry, otherSession.id, "running");
-      sessionRegistry.updateResumeToken(otherSession.id, "codex_id", opts.forkFrom.token, "scrape");
+      updateResumeToken(sessionRegistry, otherSession.id, "codex_id", opts.forkFrom.token, "scrape");
     }
     const generationBefore = sessionRegistry.currentOccupantTenure(node.id)?.generationUuid ?? null;
     const forkSources: unknown[] = [];

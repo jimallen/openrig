@@ -12,6 +12,7 @@ import { PodRepository } from "../src/domain/pod-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", () => {
   let db: Database.Database;
@@ -92,7 +93,7 @@ describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", ()
   it("a seat the restore resumes is not judged: its conversation continues, nothing is replaced", async () => {
     const { rig, impl } = seed("resume-rig");
     const session = setup.sessionRegistry.getSessionsForRig(rig.id).find((row) => row.nodeId === impl.id)!;
-    setup.sessionRegistry.updateResumeToken(session.id, "claude_id", "00000000-0000-4000-8000-0000000000aa", "hook");
+    updateResumeToken(setup.sessionRegistry, session.id, "claude_id", "00000000-0000-4000-8000-0000000000aa", "hook");
     leases.acquire("dev-impl@resume-rig", { holder: "ui-test-host", pid: process.pid });
 
     // The plan does not judge it either: plan and apply agree on a resumed seat.

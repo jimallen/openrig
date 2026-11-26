@@ -9,6 +9,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { isCodex013xOrLater } from "../src/adapters/codex-runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const require = createRequire(import.meta.url);
 
@@ -43,45 +44,45 @@ describe("resume provenance + precedence", () => {
   }
 
   it("hook write sets provenance=hook", () => {
-    sessionRegistry.updateResumeToken(getSessionId(), "codex_id", "thread-123", "hook");
+    updateResumeToken(sessionRegistry, getSessionId(), "codex_id", "thread-123", "hook");
     expect(getProvenance()).toBe("hook");
     expect(getToken()).toBe("thread-123");
   });
 
   it("scrape write sets provenance=scrape when no existing token", () => {
-    sessionRegistry.updateResumeToken(getSessionId(), "codex_id", "thread-456", "scrape");
+    updateResumeToken(sessionRegistry, getSessionId(), "codex_id", "thread-456", "scrape");
     expect(getProvenance()).toBe("scrape");
     expect(getToken()).toBe("thread-456");
   });
 
   it("scrape write does NOT overwrite hook-provenance token", () => {
     const id = getSessionId();
-    sessionRegistry.updateResumeToken(id, "codex_id", "hook-thread", "hook");
-    sessionRegistry.updateResumeToken(id, "codex_id", "scrape-thread", "scrape");
+    updateResumeToken(sessionRegistry, id, "codex_id", "hook-thread", "hook");
+    updateResumeToken(sessionRegistry, id, "codex_id", "scrape-thread", "scrape");
     expect(getToken()).toBe("hook-thread");
     expect(getProvenance()).toBe("hook");
   });
 
   it("hook write CAN overwrite scrape-provenance token", () => {
     const id = getSessionId();
-    sessionRegistry.updateResumeToken(id, "codex_id", "scrape-thread", "scrape");
-    sessionRegistry.updateResumeToken(id, "codex_id", "hook-thread", "hook");
+    updateResumeToken(sessionRegistry, id, "codex_id", "scrape-thread", "scrape");
+    updateResumeToken(sessionRegistry, id, "codex_id", "hook-thread", "hook");
     expect(getToken()).toBe("hook-thread");
     expect(getProvenance()).toBe("hook");
   });
 
   it("same hook token re-applied is idempotent", () => {
     const id = getSessionId();
-    sessionRegistry.updateResumeToken(id, "codex_id", "thread-123", "hook");
-    sessionRegistry.updateResumeToken(id, "codex_id", "thread-123", "hook");
+    updateResumeToken(sessionRegistry, id, "codex_id", "thread-123", "hook");
+    updateResumeToken(sessionRegistry, id, "codex_id", "thread-123", "hook");
     expect(getToken()).toBe("thread-123");
     expect(getProvenance()).toBe("hook");
   });
 
   it("startup-orchestrator scrape does NOT overwrite hook", () => {
     const id = getSessionId();
-    sessionRegistry.updateResumeToken(id, "codex_id", "hook-thread", "hook");
-    sessionRegistry.updateResumeToken(id, "codex_id", "launch-scrape-thread", "scrape");
+    updateResumeToken(sessionRegistry, id, "codex_id", "hook-thread", "hook");
+    updateResumeToken(sessionRegistry, id, "codex_id", "launch-scrape-thread", "scrape");
     expect(getToken()).toBe("hook-thread");
     expect(getProvenance()).toBe("hook");
   });
@@ -156,13 +157,13 @@ describe("clearResumeToken clears provenance", () => {
 
   it("clearResumeToken clears provenance so scrape can write after", () => {
     const id = getSessionId();
-    sessionRegistry.updateResumeToken(id, "codex_id", "hook-thread", "hook");
+    updateResumeToken(sessionRegistry, id, "codex_id", "hook-thread", "hook");
     sessionRegistry.clearResumeToken(id);
 
     const row = db.prepare("SELECT resume_provenance FROM sessions WHERE id = ?").get(id) as { resume_provenance: string | null };
     expect(row.resume_provenance).toBeNull();
 
-    sessionRegistry.updateResumeToken(id, "codex_id", "scrape-thread", "scrape");
+    updateResumeToken(sessionRegistry, id, "codex_id", "scrape-thread", "scrape");
     const after = db.prepare("SELECT resume_token, resume_provenance FROM sessions WHERE id = ?").get(id) as { resume_token: string; resume_provenance: string };
     expect(after.resume_token).toBe("scrape-thread");
     expect(after.resume_provenance).toBe("scrape");

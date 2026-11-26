@@ -18,6 +18,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import type { SessionRecords } from "../src/domain/session-records.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 function mockTmux(overrides?: Partial<TmuxAdapter>): TmuxAdapter {
   return stubOf<TmuxAdapter>({
@@ -425,7 +426,7 @@ describe("ResumeMetadataRefresher", () => {
       const mine = registry.registerSession(rigs.addNode(rigs.createRig("one").id, mintLogicalId("dev.a"), { runtime: "claude-code" }).id, mintSessionName("dev-a@one"));
       const holder = registry.registerSession(rigs.addNode(rigs.createRig("two").id, mintLogicalId("dev.c"), { runtime: "claude-code" }).id, mintSessionName("dev-c@two"));
       forceSessionStatus(registry, holder.id, "running");
-      expect(registry.updateResumeToken(holder.id, "claude_id", held, "hook")).toBe(true);
+      expect(updateResumeToken(registry, holder.id, "claude_id", held, "hook")).toBe(true);
       const warn = vi.fn();
       const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
         sessionRecords: new SqliteSessionRecords(registry.db),

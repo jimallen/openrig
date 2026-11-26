@@ -40,6 +40,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { sessionRecordsContext } from "./helpers/activity-route-context.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const PORT = "http://127.0.0.1:8150";
 const X = { agent: "research", baseUrl: PORT };
@@ -268,7 +269,7 @@ describe("OF-92: the re-check is against the agent the seat will actually drive"
   it("a holder is counted once: a seat whose column AND token both name the agent is one conflict, not two", () => {
     const { b } = scenario();
     const c = seat("rig-c", "dev.c", "dev-c@rig-c", X);
-    sessions.updateResumeToken(c.sessionId, "pda_agent", X_TOKEN, "operator");
+    updateResumeToken(sessions, c.sessionId, "pda_agent", X_TOKEN, "operator");
     const conflicts = repo.findPdaLaunchConflicts(X, b.nodeId);
     expect(conflicts).toHaveLength(1);
     expect(conflicts[0]).toContain('seat "dev.c"');
@@ -285,19 +286,19 @@ describe("OF-92: what does not count as driving the agent", () => {
 
   it("a seat's token is its latest token-bearing session's: an older session's token that was replaced holds nothing", () => {
     const { a, b } = scenario();
-    sessions.updateResumeToken(a.sessionId, "pda_agent", X_TOKEN, "operator");
+    updateResumeToken(sessions, a.sessionId, "pda_agent", X_TOKEN, "operator");
     // A restarted: a newer session, now carrying zeta. The older row still says X.
     db.prepare("UPDATE sessions SET created_at = '2026-01-01 00:00:00' WHERE id = ?").run(a.sessionId);
     const newer = sessions.registerSession(a.nodeId, mintSessionName(SESSION_A));
     db.prepare("UPDATE sessions SET created_at = '2026-06-01 00:00:00' WHERE id = ?").run(newer.id);
-    sessions.updateResumeToken(newer.id, "pda_agent", Z_TOKEN, "scrape");
+    updateResumeToken(sessions, newer.id, "pda_agent", Z_TOKEN, "scrape");
     expect(repo.findPdaLaunchConflicts(X, b.nodeId)).toEqual([]);
     expect(repo.findPdaLaunchConflicts({ agent: "zeta", baseUrl: PORT }, b.nodeId)).toHaveLength(1);
   });
 
   it("a newer session with no token does not hide the older session's token (the restore resumes from that token)", () => {
     const { a, b } = scenario();
-    sessions.updateResumeToken(a.sessionId, "pda_agent", X_TOKEN, "operator");
+    updateResumeToken(sessions, a.sessionId, "pda_agent", X_TOKEN, "operator");
     db.prepare("UPDATE sessions SET created_at = '2026-01-01 00:00:00' WHERE id = ?").run(a.sessionId);
     const newer = sessions.registerSession(a.nodeId, mintSessionName(SESSION_A));
     db.prepare("UPDATE sessions SET created_at = '2026-06-01 00:00:00' WHERE id = ?").run(newer.id);
@@ -307,14 +308,14 @@ describe("OF-92: what does not count as driving the agent", () => {
   it("only a pda_agent token names an agent: the same URL typed as another resume type, or a damaged pda_agent token, holds nothing and does not throw", () => {
     const { a, b } = scenario();
     const c = seat("rig-c", "dev.c", "dev-c@rig-c", Y);
-    sessions.updateResumeToken(a.sessionId, "pi_session_file", X_TOKEN, "operator");
-    sessions.updateResumeToken(c.sessionId, "pda_agent", "http://127.0.0.1:8150/agents/", "operator");
+    updateResumeToken(sessions, a.sessionId, "pi_session_file", X_TOKEN, "operator");
+    updateResumeToken(sessions, c.sessionId, "pda_agent", "http://127.0.0.1:8150/agents/", "operator");
     expect(repo.findPdaLaunchConflicts(X, b.nodeId)).toEqual([]);
   });
 
   it("the agent is the pair: the same name at another port is not held by the token", () => {
     const { a, b } = scenario();
-    sessions.updateResumeToken(a.sessionId, "pda_agent", "http://127.0.0.1:8151/agents/research", "operator");
+    updateResumeToken(sessions, a.sessionId, "pda_agent", "http://127.0.0.1:8151/agents/research", "operator");
     expect(repo.findPdaLaunchConflicts(X, b.nodeId)).toEqual([]);
   });
 });

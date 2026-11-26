@@ -12,6 +12,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import type { HostEnvironment } from "../src/domain/host-environment.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const root = existingRigRoot("first-start");
 const skillIds = ["development-team", "systematic-debugging", "test-driven-development", "verification-before-completion"];
@@ -384,7 +385,7 @@ describe("explicit first-start retry after projection failure", () => {
 
   it.each(["resume", "native", "late-failure", "changed-spec", "changed-member", "changed-effort", "overrides"])("refuses %s without projection or launch", async control => {
     const f = await failedAdd();
-    if (control === "resume") f.sessionRegistry.updateResumeToken(f.firstSession.id, "pi", "native-id");
+    if (control === "resume") updateResumeToken(f.sessionRegistry, f.firstSession.id, "pi", "native-id");
     if (control === "native") f.db.prepare("UPDATE occupant_tenures SET native_session_id_at_boot = 'native-id' WHERE node_id = ?").run(f.node.id);
     if (control === "late-failure") f.db.prepare("UPDATE events SET payload = ? WHERE node_id = ? AND type = 'node.startup_failed'").run(JSON.stringify({ type: "node.startup_failed", nodeId: f.node.id, sessionId: f.firstSession.id, error: "Harness launch failed" }), f.node.id);
     if (control === "changed-spec") f.files[`${root}/agent/agent.yaml`] += "\n# changed\n";

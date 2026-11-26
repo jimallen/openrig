@@ -30,6 +30,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { sessionRecordsContext } from "./helpers/activity-route-context.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const T1 = "00000000-0000-4000-8000-000000001080";
 const T2 = "00000000-0000-4000-8000-000000001081";
@@ -47,7 +48,7 @@ describe("resume launch marker binds the reporting process", () => {
       forceStartupStatus(registry, session.id, "attention_required");
       registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
       registry.recordResumeLaunch(session.id, T1);
-      registry.updateResumeToken(session.id, "claude_id", T1, "scrape");
+      updateResumeToken(registry, session.id, "claude_id", T1, "scrape");
       const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
       const activity = new AgentActivityStore({ db, eventBus });
       const app = new Hono();

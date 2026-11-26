@@ -510,10 +510,16 @@ export class SqliteSessionRecords implements SessionRecords {
     }
   }
 
-  /** Whether sessions and nodes both carry `column` (a fixture before the migration has neither); asked once per call, as the registry's copy caches it. */
+  private readonly columnPairs = new Map<string, boolean>();
+
+  /** Whether sessions and nodes both carry `column` (a fixture before the migration has neither); answered once per instance, as the registry's copy cached it (a migration never runs under a live adapter). */
   private bothTablesHave(column: string): boolean {
+    const known = this.columnPairs.get(column);
+    if (known !== undefined) return known;
     const has = (table: string) => (this.db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).some((c) => c.name === column);
-    return has("sessions") && has("nodes");
+    const both = has("sessions") && has("nodes");
+    this.columnPairs.set(column, both);
+    return both;
   }
 
   launchedCodeModeOf(seat: NodeId, sessionName: string): boolean {

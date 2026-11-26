@@ -15,6 +15,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const VALID_SPEC = `
 schema_version: 1
@@ -336,7 +337,7 @@ describe("Up API route", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@fresh-down-up"), "fresh");
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateResumeToken(session.id, "claude_name", "fresh-native-session", "hook");
+    updateResumeToken(sessionRegistry, session.id, "claude_name", "fresh-native-session", "hook");
     db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rig.id, JSON.stringify({
       nodeId: node.id, sessionId: session.id, newGeneration: sessionRegistry.currentOccupantTenure(node.id)!.generationUuid,
     }));

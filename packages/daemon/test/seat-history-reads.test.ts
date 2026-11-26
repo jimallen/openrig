@@ -10,6 +10,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 describe("a seat's history: the registry's read and the consent state's read are one set (workspaces-7mwx)", () => {
   let db: ReturnType<typeof createFullTestDb>;
@@ -25,7 +26,7 @@ describe("a seat's history: the registry's read and the consent state's read are
       statuses.forEach((status, i) => {
         const session = setup.sessionRegistry.registerSession(node.id, mintSessionName(`${logicalId.replace(".", "-")}-${i}@rig`));
         forceSessionStatus(setup.sessionRegistry, session.id, status);
-        if (i % 2 === 0) setup.sessionRegistry.updateResumeToken(session.id, "codex_id", `tok-${logicalId}-${i}`, "adoption");
+        if (i % 2 === 0) updateResumeToken(setup.sessionRegistry, session.id, "codex_id", `tok-${logicalId}-${i}`, "adoption");
       });
       nodes.push({ rigId, nodeId: node.id, logicalId, sessions: statuses.length });
     };

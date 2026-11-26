@@ -24,6 +24,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 /** What SessionReconciler takes: the slots the mocks below fill. */
 type ReconcilerDeps = ConstructorParameters<typeof SessionReconciler>[0];
 
@@ -273,7 +274,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     const other = rigRepo.createRig("other-rig");
     const otherNode = rigRepo.addNode(other.id, mintLogicalId("orch.lead"), { runtime: "claude-code", cwd: "/elsewhere" });
     const holder = sessionRegistry.registerSession(otherNode.id, mintSessionName("orch-lead@other-rig"));
-    expect(sessionRegistry.updateResumeToken(holder.id, "claude_id", "claude-uuid-held", "hook")).toBe(true);
+    expect(updateResumeToken(sessionRegistry, holder.id, "claude_id", "claude-uuid-held", "hook")).toBe(true);
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { runtime: "claude-code", cwd: "/projects/app" });
     sessionRegistry.updateBinding(node.id, { tmuxSession: "orch-lead@test-rig" });
@@ -346,7 +347,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     const stale = "9e1ac0df-505a-4050-857b-a494b46dabc6";
     const current = "f16594c5-179a-4be7-bf5e-fd759b2b87a3";
     const { node, session } = seedDetachedManagedSeat("claude-code", "dev-driver@test-rig");
-    sessionRegistry.updateResumeToken(session.id, "claude_id", stale, "scrape");
+    updateResumeToken(sessionRegistry, session.id, "claude_id", stale, "scrape");
     readSidecar.mockReturnValue({ ok: true, data: { session_id: current } });
 
     const result = await buildService().reconcileSession({ sessionName: "dev-driver@test-rig" });

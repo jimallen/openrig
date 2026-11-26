@@ -140,7 +140,7 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
     db: rigRepo.db,
     rigRepo,
     sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry,
-    sessionRecords: c.get("sessionRecords" as never) as SessionRecords | undefined,
+    sessionRecords: c.get("sessionRecords" as never) as SessionRecords,
     launchGenerations: c.get("launchGenerations" as never) as LaunchGenerations,
     discoveryRepo: c.get("discoveryRepo" as never) as DiscoveryRepository,
     eventBus: c.get("eventBus" as never) as EventBus,

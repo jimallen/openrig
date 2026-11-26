@@ -17,6 +17,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 function fakeTmux() {
   const alive = new Map<string, boolean>();
@@ -66,7 +67,7 @@ describe("SeatLifecycleService.setEffort", () => {
     });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateResumeToken(session.id, "claude_session_id", "resume-uuid-1", "hook");
+    updateResumeToken(sessionRegistry, session.id, "claude_session_id", "resume-uuid-1", "hook");
     tmux.setAlive(sessionName, opts?.alive ?? true);
     return { rig, node, sessionName };
   }

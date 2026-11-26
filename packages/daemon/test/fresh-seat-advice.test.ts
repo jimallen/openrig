@@ -7,6 +7,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -43,7 +44,7 @@ function fixture(opts: { token?: string | null; policy?: string; nodePolicy?: st
   // `occupied`: the seat's session was running when the snapshot was taken, so restore resolves it as the occupant.
   forceSessionStatus(sessionRegistry, row.id, opts.occupied ? "running" : "exited");
   forceStartupStatus(sessionRegistry, row.id, "ready");
-  if (opts.token !== null) sessionRegistry.updateResumeToken(row.id, "claude_id", opts.token ?? "00000000-0000-4000-8000-000000000005", "hook");
+  if (opts.token !== null) updateResumeToken(sessionRegistry, row.id, "claude_id", opts.token ?? "00000000-0000-4000-8000-000000000005", "hook");
   if (opts.policy) db.prepare("UPDATE sessions SET restore_policy = ? WHERE id = ?").run(opts.policy, row.id);
   let peer: { id: string } | null = null;
   if (opts.withSibling !== false) {

@@ -285,30 +285,6 @@ export class SessionRegistry {
     return { ok: false, reason };
   }
 
-  // OPR.0.4.0.22 — resume-token provenance precedence. A deliberate
-  // operator/attested set is authoritative and OUTRANKS the runtime hook, the
-  // adoption-boundary capture, and the pane scrape (hook > adoption > scrape).
-  // A lower-rank write must never clobber a higher-rank persisted token.
-  //
-  // OPR.0.4.3.20 FR-3 — validity-before-rank guard: an empty/whitespace token
-  // is a SKIP, never a write. "Flakiness = missing = no-write, not a bad
-  // write." This runs BEFORE the rank comparison so NO caller (a flaky hook,
-  // adoption capture, or scrape) can ever replace a valid stored token with an
-  // empty one, even from a higher-provenance source.
-  //
-  // Returns whether a write actually happened: `true` when the UPDATE changed a
-  // row, `false` on an empty-token skip, a lower-rank no-op, or a session id that
-  // names no row (workspaces-dgrz). Callers that only set-and-forget can
-  // ignore it; the adoption-capture path uses it so its audit event never
-  // falsely claims a captured write when the provenance guard refused it.
-  //
-  // workspaces-dnec: and never a token another node's row holds in a rig that is not archived (resumeTokenHeldElsewhere). Only the
-  // operator route may pass `allowHeldByOtherSeat`, after its own refusal names the holders and the operator overrides it.
-  updateResumeToken(sessionId: string, type: string, token: string, provenance?: "hook" | "scrape" | "operator" | "adoption",
-    opts?: { allowHeldByOtherSeat?: boolean }): boolean {
-    return this.writeResumeToken(sessionId, type, token, provenance, opts).written;
-  }
-
   /** updateResumeToken, saying why a write did not happen (workspaces-dnec, verify-qa2 F1-F5): a caller that reports or records the
    *  outcome reads this, so a refused write is never reported as persisted. `held_by_other_seat` names the seats (never the token). */
   writeResumeToken(sessionId: string, type: string, token: string, provenance?: "hook" | "scrape" | "operator" | "adoption",

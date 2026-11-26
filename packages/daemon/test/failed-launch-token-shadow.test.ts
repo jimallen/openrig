@@ -19,6 +19,7 @@ import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-reposi
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 // OF-30. A harness launch that FAILED (Codex profile preflight) wrote a new sessions row with startup_status
 // 'failed' and no resume token. The earlier rows (exited, startup ready) still held a valid codex_id token, but
@@ -57,7 +58,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
   function ranOccupant(nodeId: string, token: string | null) {
     const s = registry.registerSession(mintNodeId(nodeId), mintSessionName("impl@r01"));
     forceStartupStatus(registry, s.id, "ready", READY_AT);
-    if (token) registry.updateResumeToken(s.id, "codex_id", token, "hook");
+    if (token) updateResumeToken(registry, s.id, "codex_id", token, "hook");
     forceSessionStatus(registry, s.id, "exited");
     return s;
   }
@@ -174,7 +175,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
     // What POST /api/sessions/:name/resume-token does: write the row findResumeContextByName names.
     const ctx = registry.findResumeContextByName("impl@r01")!;
     expect(ctx.sessionId).toBe(failed.id);
-    registry.updateResumeToken(ctx.sessionId, "codex_id", "operator-attested-token", "operator");
+    updateResumeToken(registry, ctx.sessionId, "codex_id", "operator-attested-token", "operator");
 
     const snapshot = capture.captureSnapshot(rig.id, "auto-rehydrate");
     expect(resolveActiveSnapshotSession(snapshot.data, node.id)).toMatchObject({ kind: "resolved", session: { id: failed.id, resumeToken: "operator-attested-token" } });
@@ -218,7 +219,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
   it("an operator-attested token on an older failed row is itself a usable donor", () => {
     const { rig, node } = seat();
     const older = failedLaunch(node.id, "superseded");
-    registry.updateResumeToken(older.id, "codex_id", "attested-on-failed-row", "operator");
+    updateResumeToken(registry, older.id, "codex_id", "attested-on-failed-row", "operator");
     failedLaunch(node.id);
     const snapshot = capture.captureSnapshot(rig.id, "auto-rehydrate");
     expect(resolveActiveSnapshotSession(snapshot.data, node.id)).toMatchObject({ kind: "resolved", session: { resumeToken: "attested-on-failed-row" } });
@@ -292,7 +293,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
       ranOccupant(node.id, "token-before-the-fresh-choice");
       const fresh = registry.registerSession(node.id, mintSessionName("impl@r01"), "fresh");
       forceStartupStatus(registry, fresh.id, "ready", READY_AT);
-      registry.updateResumeToken(fresh.id, "codex_id", CODEX_ID, "hook");
+      updateResumeToken(registry, fresh.id, "codex_id", CODEX_ID, "hook");
       forceSessionStatus(registry, fresh.id, "exited");
       failedLaunch(node.id);
       const snapshot = capture.captureSnapshot(rig.id, "auto-rehydrate");

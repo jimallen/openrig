@@ -14,6 +14,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const SRC = new URL("../src/domain/", import.meta.url).pathname;
 /** SQL that names the sessions table as a source or a target: bare, schema-qualified (main., temp.), or quoted as SQLite takes an
@@ -87,7 +88,7 @@ describe("workspaces-fcw: the handover's sessions questions are SessionRegistry'
     const f = seat();
     try {
       const withId = f.reg.registerSession(f.node.id, mintSessionName("dev-worker@port"));
-      f.reg.updateResumeToken(withId.id, "claude_id", "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e001", "hook");
+      updateResumeToken(f.reg, withId.id, "claude_id", "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e001", "hook");
       const without = f.reg.registerSession(f.other.id, mintSessionName("dev-other@port"));
       expect(f.reg.resumeTokenOf(withId.id)).toBe("0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e001");
       expect(f.reg.resumeTokenOf(without.id)).toBeNull();

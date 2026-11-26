@@ -49,7 +49,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "attention_required");
     sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
-    if (mode !== "no token") sessionRegistry.updateResumeToken(session.id, "claude_id", "token", "scrape");
+    if (mode !== "no token") sessionRegistry.sessionRecords.writeResumeToken(session.id, "claude_id", "token", "scrape");
     const attempt = eventBus.emit({ type: "restore.started", rigId: rig.id, snapshotId: "snap" });
     eventBus.emit({ type: "restore.completed", rigId: rig.id, snapshotId: "snap", result: {
       snapshotId: "snap", preRestoreSnapshotId: null, rigResult: "failed", nodes: [{ nodeId: node.id, logicalId: mintLogicalId("worker"), status: "failed" }], warnings: [],

@@ -34,6 +34,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 function tmuxWithPane(getPaneCommand: () => Promise<string | null>) {
   const sendText = vi.fn(async () => ({ ok: true as const }));
@@ -120,7 +121,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
   function wrappedSeat(listProcesses = vi.fn(async () => wrapperProcesses())) {
     const { node, session } = seat("codex", "dev-check@my-rig");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-check@my-rig", tmuxPane: "%1" });
-    sessionRegistry.updateResumeToken(session.id, "codex", nativeToken);
+    updateResumeToken(sessionRegistry, session.id, "codex", nativeToken);
     const ports = tmuxWithPane(async () => "bash");
     ports.tmux.getPanePid = vi.fn(async () => 1135);
     const deps = { seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: ports.tmux, host: fixedHostEnvironment(), listProcesses, sleep: async () => {} };
@@ -223,7 +224,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
   function wrappedClaude(listProcesses = vi.fn(async () => claudeProcesses())) {
     const { node, session } = seat("claude-code", "dev-check@my-rig");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-check@my-rig", tmuxPane: "%1" });
-    sessionRegistry.updateResumeToken(session.id, "claude_id", nativeToken);
+    updateResumeToken(sessionRegistry, session.id, "claude_id", nativeToken);
     const ports = tmuxWithPane(async () => "sh");
     ports.tmux.getPanePid = vi.fn(async () => 1135);
     return { ...ports, node, session, listProcesses,

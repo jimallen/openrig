@@ -38,6 +38,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const SEAT_DIR = existingRigRoot("project");
 
@@ -1042,7 +1043,7 @@ describe("SeatLifecycleService.launchFresh", () => {
   it("OF-30: a failed fresh launch is marked, so a later failed launch cannot read past it into the conversation it superseded", async () => {
     const seat = seedSeat();
     forceStartupStatus(sessionRegistry, seat.session!.id, "ready", "2020-01-02T03:04:05.000Z");
-    sessionRegistry.updateResumeToken(seat.session!.id, "claude_id", "conversation-before-the-fresh-choice", "hook");
+    updateResumeToken(sessionRegistry, seat.session!.id, "claude_id", "conversation-before-the-fresh-choice", "hook");
     harnessResult = { ok: false, error: "binary missing" };
     const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "fresh that fails" });
     expect(result).toMatchObject({ ok: false, code: "startup_failed" });

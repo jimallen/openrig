@@ -25,6 +25,7 @@ import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 vi.mock("../src/domain/rigspec-preflight.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/domain/rigspec-preflight.js")>()),
@@ -81,7 +82,7 @@ describe("OF-95: a pda agent held only by another seat's resume token is refused
     const rigId = (made as { ok: true; result: { rigId: string } }).result.rigId;
     const nodeId = (db.prepare("SELECT id FROM nodes WHERE rig_id = ?").get(rigId) as { id: string }).id;
     const session = setup.sessionRegistry.registerSession(mintNodeId(nodeId), mintSessionName(`holder@${rigName}`));
-    setup.sessionRegistry.updateResumeToken(session.id, "pda_agent", `${PORT}/agents/${tokenAgent}`, "operator");
+    updateResumeToken(setup.sessionRegistry, session.id, "pda_agent", `${PORT}/agents/${tokenAgent}`, "operator");
     return { rigId, nodeId };
   }
   const HOLDER_TEXT = (rig: string) => `pda agent \\"research\\" at ${PORT} is already driven by seat \\"dev.holder\\" in rig \\"${rig}\\" (that seat's resume token names it)`;
@@ -139,7 +140,7 @@ describe("OF-95: a pda agent held only by another seat's resume token is refused
     expect((await setup.podInstantiator.instantiate(yaml, RIG_ROOT)).ok).toBe(true);
     const nodeId = (db.prepare("SELECT id FROM nodes").get() as { id: string }).id;
     const session = setup.sessionRegistry.registerSession(mintNodeId(nodeId), mintSessionName("dev-research@pda-rig"));
-    setup.sessionRegistry.updateResumeToken(session.id, "pda_agent", `${PORT}/agents/research`, "scrape");
+    updateResumeToken(setup.sessionRegistry, session.id, "pda_agent", `${PORT}/agents/research`, "scrape");
     db.prepare("UPDATE sessions SET status = 'exited'").run();
     const again = await setup.podInstantiator.instantiate(yaml, RIG_ROOT);
     expect(again.ok, JSON.stringify(again)).toBe(true);
@@ -166,7 +167,7 @@ describe("OF-95: a pda agent held only by another seat's resume token is refused
     const aId = (first as { ok: true; result: { rigId: string } }).result.rigId;
     const nodeId = (db.prepare("SELECT id FROM nodes WHERE rig_id = ?").get(aId) as { id: string }).id;
     const session = setup.sessionRegistry.registerSession(mintNodeId(nodeId), mintSessionName("dev-research@rig-a"));
-    setup.sessionRegistry.updateResumeToken(session.id, "pda_agent", `${PORT}/agents/research`, "scrape");
+    updateResumeToken(setup.sessionRegistry, session.id, "pda_agent", `${PORT}/agents/research`, "scrape");
     setup.rigRepo.archiveRig(mintRigId(aId));
     expect((await setup.app.request(`/api/rigs/${aId}/unarchive`, { method: "POST" })).status).toBe(200);
   });
@@ -190,7 +191,7 @@ describe("OF-95: a pda agent held only by another seat's resume token is refused
     await tokenOnlyHolder("rig-one", "other-name");
     const nodeId = (db.prepare("SELECT id FROM nodes").get() as { id: string }).id;
     const s = setup.sessionRegistry.registerSession(mintNodeId(nodeId), mintSessionName("holder2@rig-one"));
-    setup.sessionRegistry.updateResumeToken(s.id, "pda_agent", "http://127.0.0.1:8151/agents/research", "operator");
+    updateResumeToken(setup.sessionRegistry, s.id, "pda_agent", "http://127.0.0.1:8151/agents/research", "operator");
     const out = await setup.podInstantiator.materializeStructured(rawSpec([rawMember("copy")], "rig-two"), RIG_ROOT);
     expect(out.ok, JSON.stringify(out)).toBe(true);
   });
@@ -203,7 +204,7 @@ describe("OF-95: a pda agent held only by another seat's resume token is refused
     const target = { agent: "research", baseUrl: PORT };
     expect(setup.rigRepo.findPdaLaunchConflicts(target, mintNodeId(ids["dev.asker"]!))).toEqual([]); // damaged sibling of the own rig: not a hostage-taker
     const session = setup.sessionRegistry.registerSession(mintNodeId(ids["dev.sibling"]!), mintSessionName("sibling@rig-mine"));
-    setup.sessionRegistry.updateResumeToken(session.id, "pda_agent", `${PORT}/agents/research`, "operator");
+    updateResumeToken(setup.sessionRegistry, session.id, "pda_agent", `${PORT}/agents/research`, "operator");
     const conflicts = setup.rigRepo.findPdaLaunchConflicts(target, mintNodeId(ids["dev.asker"]!));
     expect(conflicts).toHaveLength(1);
     expect(conflicts[0]).toContain("that seat's resume token names it"); // the sibling counts via its token, not as "unreadable"

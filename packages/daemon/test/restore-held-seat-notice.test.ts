@@ -13,6 +13,7 @@ import type { QueueCreateInput } from "../src/domain/queue-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 function node(logicalId: string, status: RestoreNodeResult["status"], extra: Partial<RestoreNodeResult> = {}): RestoreNodeResult {
   return { nodeId: mintNodeId(`n-${logicalId}`), logicalId: mintLogicalId(logicalId), status, ...extra };
@@ -128,7 +129,7 @@ describe("RestoreOrchestrator hands a finished restore to notifyHeldSeats", () =
       const n = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "claude-code", podId: "pod", cwd: "/tmp" });
       db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(n.id);
       const row = setup.sessionRegistry.registerSession(n.id, mintSessionName("dev-worker@held-rig"));
-      setup.sessionRegistry.updateResumeToken(row.id, "claude_id", "00000000-0000-4000-8000-000000000005", "hook");
+      updateResumeToken(setup.sessionRegistry, row.id, "claude_id", "00000000-0000-4000-8000-000000000005", "hook");
       const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "manual");
       const out = await setup.restoreOrchestrator.restore(snapshot.id, { adapters: {} });
       expect(out.ok).toBe(true);

@@ -30,6 +30,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -605,7 +606,7 @@ describe("WhoamiService", () => {
 
   it("#122: codex seat surfaces its captured thread id from the stored resume token", () => {
     const { nodeB, sessB } = seedRig();
-    sessionRegistry.updateResumeToken(sessB.id, "codex_id", "019a-codex-thread");
+    updateResumeToken(sessionRegistry, sessB.id, "codex_id", "019a-codex-thread");
     const result = svc.resolve({ nodeId: nodeB.id });
     expect(result!.runtimeContext?.runtime).toBe("codex");
     if (result!.runtimeContext?.runtime === "codex") {

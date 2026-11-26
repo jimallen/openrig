@@ -29,6 +29,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const LSTART = "Mon Oct 12 21:00:00 2026";
 const LATER = "Mon Oct 12 21:05:00 2026";
@@ -121,7 +122,7 @@ function world(options: WorldOptions = {}) {
   } else {
     sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
   }
-  sessionRegistry.updateResumeToken(session.id, "codex_id", TOKEN, "scrape");
+  updateResumeToken(sessionRegistry, session.id, "codex_id", TOKEN, "scrape");
   const paneAsked: string[] = [];
 
   const runningArgs = options.runningArgs ?? `-m gpt-5.5 -s workspace-write resume ${TOKEN}`;

@@ -25,6 +25,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const LSTART = "Tue Oct 13 05:49:17 2026";
 // ps prints lstart in local time; the reader parses it the same way.
@@ -225,7 +226,7 @@ describe("SeatLifecycleService.effortReport: four values, each from its own sour
     const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-codex@eff"));
     forceSessionStatus(sessionRegistry, session.id, opts.running === false ? "exited" : "running");
     sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: "dev-codex@eff", tmuxPane: "%1" });
-    sessionRegistry.updateResumeToken(session.id, "codex_id", "019a-thread", "scrape");
+    updateResumeToken(sessionRegistry, session.id, "codex_id", "019a-thread", "scrape");
     return node;
   }
   function running(args: string) {

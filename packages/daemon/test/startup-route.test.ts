@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { nodeAuthStatusCommand } from "../src/adapters/node-auth-status-command.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(async () => ({ codex: "ok", claudeCode: "ok" })) }));
 
 describe("startup consent and effect boundary", () => {
@@ -92,7 +93,7 @@ describe("startup consent and effect boundary", () => {
       db.prepare("INSERT INTO pods (id, rig_id, namespace, label) VALUES ('pod-1', ?, 'operator', 'Operator')").run(rig.id);
       db.prepare("UPDATE nodes SET pod_id = 'pod-1' WHERE id = ?").run(node.id);
       forceSessionStatus(setup.sessionRegistry, session.id, "running");
-      setup.sessionRegistry.updateResumeToken(session.id, "codex_id", "tok-1", "adoption");
+      updateResumeToken(setup.sessionRegistry, session.id, "codex_id", "tok-1", "adoption");
       setup.snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
       if (continuity) db.prepare("INSERT INTO continuity_state (pod_id, node_id, status) VALUES ('pod-1', ?, ?)").run(node.id, continuity);
       return { rig, node: setup.rigRepo.getRig(rig.id)!.nodes[0]! };

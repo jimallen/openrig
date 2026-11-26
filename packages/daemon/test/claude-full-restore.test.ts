@@ -30,6 +30,7 @@ import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 // Shape of Fleet's Claude 2.1.220 auto-mode screen after full down/up:
 // the header has scrolled out; the empty prompt and mode footer remain.
@@ -56,7 +57,7 @@ describe("managed Claude full down/up", () => {
       const name = "test-c@restore-test";
       const old = sessionRegistry.registerSession(node.id, mintSessionName(name));
       forceSessionStatus(sessionRegistry, old.id, "running");
-      sessionRegistry.updateResumeToken(old.id, "claude_id", token, "scrape");
+      updateResumeToken(sessionRegistry, old.id, "claude_id", token, "scrape");
       sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%old" });
       db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");
       let live = true;
@@ -165,7 +166,7 @@ describe("pod-aware Claude resume failure outcomes", () => {
     const name = "test-c@restore-test";
     const old = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, old.id, "running");
-    sessionRegistry.updateResumeToken(old.id, "claude_id", token, "scrape");
+    updateResumeToken(sessionRegistry, old.id, "claude_id", token, "scrape");
     sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%old" });
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");
     const atShell = mode === "generic-exit" || mode === "missing";

@@ -21,6 +21,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { equalValueEvidenceCertifies } from "../src/domain/resume-token-policy.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const CLAUDE_ID = "fe08b428-e2c5-49da-ad48-ea8d604e99c3";
 const NAME = "dev-impl@ry8a";
@@ -39,7 +40,7 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
     const node = rigs.addNode(rigs.createRig("ry8a").id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     sessionId = registry.registerSession(node.id, mintSessionName(NAME)).id;
     forceSessionStatus(registry, sessionId, "running");
-    registry.updateResumeToken(sessionId, "claude_id", CLAUDE_ID, "hook");
+    updateResumeToken(registry, sessionId, "claude_id", CLAUDE_ID, "hook");
     root = mkTemp(nodePath.join(os.tmpdir(), "ry8a-unproven-"));
   });
   afterEach(() => { db.close(); });
@@ -146,7 +147,7 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
     const records = new SqliteSessionRecords(registry.db);
     // The sidecar still names the old id; the row moves to a new id, probed not resumable, before the tick acts on what it read.
     const racing = { readSidecar: () => {
-      registry.updateResumeToken(sessionId, "claude_id", ROTATED, "hook");
+      updateResumeToken(registry, sessionId, "claude_id", ROTATED, "hook");
       records.markResumeProbeResult(sessionId, "not_resumable");
       return { ok: true as const, data: { session_id: CLAUDE_ID } };
     } };

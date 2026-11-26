@@ -13,6 +13,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 function insertStartupContextRow(db: Database.Database, nodeId: string) {
   db.prepare(
@@ -252,7 +253,7 @@ describe("Rig CRUD routes", () => {
     const node = repo.addNode(rig.id, mintLogicalId("dev1-impl"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName("r01-dev1-impl"));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    expect(sessionRegistry.updateResumeToken(session.id, "claude_id", "11111111-2222-3333-4444-555555555555")).toBe(true);
+    expect(updateResumeToken(sessionRegistry, session.id, "claude_id", "11111111-2222-3333-4444-555555555555")).toBe(true);
 
     const body = (await (await app.request(`/api/rigs/${rig.id}/graph`)).json()) as { nodes: Array<{ data: { logicalId: string; resumeToken: string | null } }> };
     expect(body.nodes.find((n) => n.data.logicalId === "dev1-impl")?.data.resumeToken).toBe("11111111-2222-3333-4444-555555555555");

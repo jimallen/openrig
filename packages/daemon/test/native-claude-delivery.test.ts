@@ -17,6 +17,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const token = "00000000-0000-4000-8000-000000000197";
 const startedAt = "Thu Oct  1 11:00:00 2026";
@@ -53,7 +54,7 @@ it.each(modes)("selector and ordinary transport: %s", async (mode) => {
     const rig = rigRepo.createRig("native-test"), node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code" });
     const name = "test-c@native-test", session = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    if (mode !== "missing-metadata") sessionRegistry.updateResumeToken(session.id, "claude_id", token, "scrape");
+    if (mode !== "missing-metadata") updateResumeToken(sessionRegistry, session.id, "claude_id", token, "scrape");
     sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
     const executable = ["versioned", "versioned-argv-only", "versioned-direct-pane"].includes(mode)
       ? "/fixture/.local/share/claude/versions/2.1.285"

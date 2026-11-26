@@ -10,6 +10,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const cases = [
   { runtime: "claude-code", resumeType: "claude_id", otherType: "codex_id", incoming: "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e002" },
@@ -27,7 +28,7 @@ async function postIdentity(runtime: string, incoming: string, seed: Seed) {
     const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
     const sess = reg.registerSession(node.id, mintSessionName("dev-worker@protected"));
     forceSessionStatus(reg, sess.id, "running");
-    if (seed) reg.updateResumeToken(sess.id, seed.type, seed.token, "operator");
+    if (seed) updateResumeToken(reg, sess.id, seed.type, seed.token, "operator");
     const { app } = createTestApp(db, { activityHookToken: "tok" });
 
     const res = await app.request("/api/activity/hooks", {

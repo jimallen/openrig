@@ -24,6 +24,7 @@ import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-re
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 type Launched = Awaited<ReturnType<RuntimeAdapter["launchHarness"]>>;
 const LAUNCHED: Launched = { ok: true, resumeType: "codex_id" };
@@ -74,7 +75,7 @@ describe("workspaces-sl1: a launch's own conversation id, reported while it laun
     forceSessionStatus(reg, session.id, "running");
     forceStartupStatus(reg, session.id, "ready", "2026-04-20T12:00:00Z");
     reg.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
-    reg.updateResumeToken(session.id, "codex_id", RETIREE_ID, "scrape");
+    updateResumeToken(reg, session.id, "codex_id", RETIREE_ID, "scrape");
     const retireeGeneration = reg.currentOccupantTenure(node.id)!.generationUuid;
     return { node, retiree: session.id, retireeGeneration };
   }
@@ -215,7 +216,7 @@ describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launc
     forceSessionStatus(reg, session.id, "running");
     forceStartupStatus(reg, session.id, "ready", "2026-04-20T12:00:00Z");
     reg.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
-    reg.updateResumeToken(session.id, "codex_id", RETIREE_ID, "scrape");
+    updateResumeToken(reg, session.id, "codex_id", RETIREE_ID, "scrape");
     return { node, retiree: session.id };
   }
 
@@ -309,7 +310,7 @@ describe("workspaces-sl1: node-launcher holds its launch's id the same way", () 
     const rig = built.rigRepo.createRig("nl-rig");
     const node = built.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: tmpdir() }); // node-launcher checks the folder exists
     const old = built.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@nl-rig"));
-    built.sessionRegistry.updateResumeToken(old.id, "codex_id", "old-occupant-id", "scrape");
+    updateResumeToken(built.sessionRegistry, old.id, "codex_id", "old-occupant-id", "scrape");
     forceSessionStatus(built.sessionRegistry, old.id, "exited");
     const launched = await built.nodeLauncher.launchNode(rig.id, mintLogicalId("dev.impl"));
     expect(launched.ok, JSON.stringify(launched)).toBe(true);

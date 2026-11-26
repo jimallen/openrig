@@ -26,6 +26,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 // OPR.0.5.5.5 (05-handover-sources-real) — fork/rebuild handover sources EXECUTE
 // the plan they print. The v0 B3 refusal (`source_not_supported`) is replaced by
@@ -139,7 +140,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
     forceStartupStatus(sessionRegistry, session.id, "ready", "2026-04-20T12:00:00Z");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@seat-rig", tmuxPane: "%0" });
     if (opts?.resumeToken) {
-      sessionRegistry.updateResumeToken(session.id, "codex_id", opts.resumeToken, "scrape");
+      updateResumeToken(sessionRegistry, session.id, "codex_id", opts.resumeToken, "scrape");
     }
     return { rig, node, sessionId: session.id };
   }
@@ -465,7 +466,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
     const otherNode = rigRepo.addNode(otherRig.id, mintLogicalId("dev.other"), { runtime: "codex", cwd: "/elsewhere" });
     const holder = sessionRegistry.registerSession(otherNode.id, mintSessionName("dev-other@other-rig"));
     forceSessionStatus(sessionRegistry, holder.id, "running");
-    expect(sessionRegistry.updateResumeToken(holder.id, "codex_id", LAUNCH_TOK, "hook")).toBe(true);
+    expect(updateResumeToken(sessionRegistry, holder.id, "codex_id", LAUNCH_TOK, "hook")).toBe(true);
     launchHarness.mockResolvedValueOnce({ ok: true, resumeToken: LAUNCH_TOK, resumeType: "codex_id" });
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh" });
     expect(result).toMatchObject({ ok: true, result: { mutated: true } });

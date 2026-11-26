@@ -28,6 +28,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/seat-posture-startup-daemon.ts");
@@ -80,7 +81,7 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
       for (const [i, token] of tokens.entries()) {
         if (current) forceSessionStatus(sessions, current.id, "exited");
         current = sessions.registerSession(node.id, mintSessionName(seat), i === 0 ? "initial" : "fresh");
-        if (token) expect(sessions.updateResumeToken(current.id, "codex", token, "operator")).toBe(true);
+        if (token) expect(updateResumeToken(sessions, current.id, "codex", token, "operator")).toBe(true);
       }
       forceSessionStatus(sessions, current!.id, "running");
       const terminal = await core.client.call<{ id: string }>("terminal.run", {

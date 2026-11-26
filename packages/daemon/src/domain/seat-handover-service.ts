@@ -5,7 +5,7 @@ import type Database from "better-sqlite3";
 import { claudeConfigDirLaunchRefusal } from "./claude-config-dir.js";
 import { readSeatEffort } from "./seat-effort.js";
 import { NativePermissionStore } from "./native-permission-store.js";
-import { ulid } from "ulid";
+import { mintSessionRowId } from "./session-row-id.js";
 import type { RigRepository } from "./rig-repository.js";
 import { describeResumeTokenRefusal, resumeTokenCaptureRefusal, resumeTokenNotRecorded, type SessionRegistry } from "./session-registry.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
@@ -28,7 +28,7 @@ import type { JsonlExchange } from "./session-jsonl.js";
 import type { PersistedEvent } from "./types.js";
 import type { AppliedLaunchObservation } from "./permission-drift.js";
 import { AppliedLaunchObservationStore } from "./applied-launch-observation-store.js";
-import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "./session-records.js";
+import type { SessionRecords } from "./session-records.js";
 import { probePresence } from "./session-liveness.js";
 import { getSeatCwdFault, handoverCwdRefusalMessage, HANDOVER_CWD_REFUSAL_GUIDANCE, type SeatCwdFault } from "./cwd-resolution.js";
 import { inertPacketText } from "./packet-text.js";
@@ -184,8 +184,8 @@ interface SeatHandoverServiceDeps {
   sessionRegistry: SessionRegistry;
   /** U12c-4c: the in-flight launch ledger's service, shared with NodeLauncher and the hook route (one instance, built in the composition root). */
   launchGenerations: LaunchGenerations;
-  /** The Session aggregate's port (U12c): who else owns a tmux session name. Absent means unavailable: the first ownership question throws. */
-  sessionRecords?: SessionRecords;
+  /** The Session aggregate's port (U12c): who else owns a tmux session name, the fork-mode read and the successor record. Required (pocg.9.7.4): a service cannot be built without it. */
+  sessionRecords: SessionRecords;
   discoveryRepo: DiscoveryRepository;
   eventBus: EventBus;
   tmuxAdapter: SeatHandoverTerminal;
@@ -313,14 +313,14 @@ export class SeatHandoverService {
   constructor(deps: SeatHandoverServiceDeps) {
     if (deps.db !== deps.rigRepo.db) throw new Error("SeatHandoverService: rigRepo must share the same db handle");
     if (deps.db !== deps.sessionRegistry.db) throw new Error("SeatHandoverService: sessionRegistry must share the same db handle");
-    if (deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("SeatHandoverService: sessionRecords must share the same db handle");
+    if (!deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("SeatHandoverService: sessionRecords must share the same db handle");
     if (!deps.discoveryRepo.sharesConnectionWith(deps.db)) throw new Error("SeatHandoverService: discoveryRepo must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("SeatHandoverService: eventBus must share the same db handle");
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
     this.launchGenerations = deps.launchGenerations;
-    this.sessionRecords = deps.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS;
+    this.sessionRecords = deps.sessionRecords;
     this.discoveryRepo = deps.discoveryRepo;
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
@@ -1556,5 +1556,5 @@ export function writeSeatBinding(db: Database.Database, nodeId: NodeId, fields: 
   db.prepare(`
     INSERT INTO bindings (id, node_id, attachment_type, tmux_session, tmux_window, tmux_pane, terminal_address)
     VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(ulid(), nodeId, fields.attachmentType, fields.tmuxSession, window, pane, address);
+  `).run(mintSessionRowId(), nodeId, fields.attachmentType, fields.tmuxSession, window, pane, address);
 }

@@ -19,6 +19,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 type Seat = "cos" | "arch" | "screen";
 
@@ -46,7 +47,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
   function seedSeat(rigId: string, name: Seat, fresh: boolean) {
     const node = rigRepo.addNode(mintRigId(rigId), mintLogicalId(name), { runtime: "claude-code" });
     const earlier = sessionRegistry.registerSession(node.id, mintSessionName(`${name}@eztrack`));
-    sessionRegistry.updateResumeToken(earlier.id, "claude_name", `${name}-earlier-native`, "hook");
+    updateResumeToken(sessionRegistry, earlier.id, "claude_name", `${name}-earlier-native`, "hook");
     forceSessionStatus(sessionRegistry, earlier.id, "running");
     if (fresh) {
       // As a real `rig seat launch --fresh` leaves it: the replaced row is superseded, not exited.
@@ -55,7 +56,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
     const live = fresh ? sessionRegistry.registerSession(node.id, mintSessionName(`${name}@eztrack`), "fresh") : earlier;
     if (fresh) {
       forceSessionStatus(sessionRegistry, live.id, "running");
-      sessionRegistry.updateResumeToken(live.id, "claude_name", `${name}-fresh-native`, "hook");
+      updateResumeToken(sessionRegistry, live.id, "claude_name", `${name}-fresh-native`, "hook");
       db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rigId, JSON.stringify({
         nodeId: node.id, sessionId: live.id, newGeneration: sessionRegistry.currentOccupantTenure(node.id)!.generationUuid,
       }));
@@ -186,7 +187,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
       const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "claude-code" });
       const rows = statuses.map((status) => {
         const row = sessionRegistry.registerSession(node.id, mintSessionName("seat@" + rigName));
-        sessionRegistry.updateResumeToken(row.id, "claude_name", `native-${row.id}`, "hook");
+        updateResumeToken(sessionRegistry, row.id, "claude_name", `native-${row.id}`, "hook");
         forceSessionStatus(sessionRegistry, row.id, status);
         return row;
       });
@@ -332,10 +333,10 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
       const rig = rigRepo.createRig(name);
       const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "claude-code" });
       const older = sessionRegistry.registerSession(node.id, mintSessionName(`seat@${name}`));
-      sessionRegistry.updateResumeToken(older.id, "claude_name", "older-native", "hook");
+      updateResumeToken(sessionRegistry, older.id, "claude_name", "older-native", "hook");
       sessionRegistry.markSuperseded(older.id);
       const successor = sessionRegistry.registerSession(node.id, mintSessionName(`seat@${name}`), "fresh");
-      sessionRegistry.updateResumeToken(successor.id, "claude_name", "fresh-native", "hook");
+      updateResumeToken(sessionRegistry, successor.id, "claude_name", "fresh-native", "hook");
       db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rig.id, JSON.stringify({
         nodeId: node.id, sessionId: successor.id, newGeneration: sessionRegistry.currentOccupantTenure(node.id)!.generationUuid,
       }));
@@ -378,12 +379,12 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
       const seat = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "claude-code" });
       const other = rigRepo.addNode(rig.id, mintLogicalId("other"), { runtime: "claude-code" });
       const w = sessionRegistry.registerSession(seat.id, mintSessionName(`seat@${name}`));
-      sessionRegistry.updateResumeToken(w.id, "claude_name", "w-native", "hook");
+      updateResumeToken(sessionRegistry, w.id, "claude_name", "w-native", "hook");
       forceSessionStatus(sessionRegistry, w.id, "running");
       const snapshot = snapshotCapture.captureSnapshot(rig.id, "manual"); // names W, the older conversation
       forceSessionStatus(sessionRegistry, w.id, "exited");
       const x = sessionRegistry.registerSession(seat.id, mintSessionName(`seat@${name}`));
-      sessionRegistry.updateResumeToken(x.id, "claude_name", "x-native", "hook");
+      updateResumeToken(sessionRegistry, x.id, "claude_name", "x-native", "hook");
       sessionRegistry.markDetached(x.id);
       return { rig, seat, other, w, x, snapshot };
     }

@@ -28,6 +28,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const PORT = "http://127.0.0.1:8150";
 const X = { agent: "research", baseUrl: PORT };
@@ -156,7 +157,7 @@ describe("OF-96: two seats given tokens for one free agent cannot both launch", 
     const gap = await launchWithToken(p, b, X_TOKEN);
     expect(gap).toMatchObject({ ok: false, error: expect.stringContaining("it was just launched and its resume token is not recorded yet") }); // OF-96 review F2: a returned launch is not "under way"
     expect((gap as { error: string }).error).not.toContain("under way");
-    sessions.updateResumeToken(a.sessionId, "pda_agent", X_TOKEN, "scrape"); // the caller records it
+    updateResumeToken(sessions, a.sessionId, "pda_agent", X_TOKEN, "scrape"); // the caller records it
     const after = await launchWithToken(p, b, X_TOKEN);
     expect(after).toMatchObject({ ok: false, error: expect.stringContaining("that seat's resume token names it") });
     expect(p.typed).toHaveLength(1);
@@ -280,9 +281,9 @@ describe("OF-96: two seats given tokens for one free agent cannot both launch", 
     const b = seat("rig-b", "dev.b", "dev-b@rig-b", { agent: "own-b", baseUrl: PORT });
     const p = pda();
     expect(await launchWithToken(p, a, X_TOKEN)).toMatchObject({ ok: true });
-    sessions.updateResumeToken(a.sessionId, "pda_agent", X_TOKEN, "scrape");
+    updateResumeToken(sessions, a.sessionId, "pda_agent", X_TOKEN, "scrape");
     expect(repo.findPdaLaunchConflicts(X, b.nodeId)).toHaveLength(1); // the token holds it (and settles the claim)
-    sessions.updateResumeToken(a.sessionId, "pda_agent", Y_TOKEN, "operator"); // the operator points A elsewhere
+    updateResumeToken(sessions, a.sessionId, "pda_agent", Y_TOKEN, "operator"); // the operator points A elsewhere
     expect(repo.findPdaLaunchConflicts(X, b.nodeId)).toEqual([]);
   });
 

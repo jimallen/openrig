@@ -17,6 +17,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const PARENT = "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e001";
 const OWN = "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e002";
@@ -43,7 +44,7 @@ function handedOver(forked: boolean, observed: string, site: "session-file" | "s
   const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code", cwd: root });
   const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const retiree = registry.registerSession(node.id, mintSessionName(SEAT));
-  registry.updateResumeToken(retiree.id, "claude_id", PARENT, "hook");
+  updateResumeToken(registry, retiree.id, "claude_id", PARENT, "hook");
   forceSessionStatus(registry, retiree.id, "superseded");
   const successor = registry.registerSession(node.id, SEAT);
   forceSessionStatus(registry, successor.id, "running");

@@ -369,7 +369,8 @@ describe("the same-connection guards over the port (transitional, until U12d; cr
     const guards = ctor.body!.statements.filter((st): st is ts.IfStatement => ts.isIfStatement(st) && /sessionRecords/.test(st.expression.getText(source)));
     expect(guards, `${cls}: one guard over the session port`).toHaveLength(1);
     const g = guards[0]!;
-    expect(g.expression.getText(source)).toBe("deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)");
+    // SeatHandoverService requires the port (pocg.9.7.4), so its guard is unconditional; the others still take it optionally.
+    expect(g.expression.getText(source)).toBe(cls === "SeatHandoverService" ? "!deps.sessionRecords.sharesConnectionWith(deps.db)" : "deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)");
     expect(g.thenStatement.getText(source)).toContain(`${cls}: sessionRecords must share the same db handle`);
     expect(g.thenStatement.getText(source)).toContain("throw new Error");
   });

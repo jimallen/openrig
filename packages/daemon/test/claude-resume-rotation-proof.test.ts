@@ -22,6 +22,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 import { recordClaudeHookIdentity } from "./helpers/hook-identity.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
   buildSessionIdentityPayload(payload: Record<string, unknown>, env: Record<string, string>): Record<string, unknown> | null;
@@ -51,7 +52,7 @@ function seat(opts: { armed?: boolean; launchWrite?: boolean; launchObserved?: t
   const launchObserved = opts.launchObserved === undefined ? launchedClaude : opts.launchObserved;
   if (opts.armed !== false && launchObserved) registry.recordResumeLaunchProcess(session.id, T1, launchObserved);
   // The launch path may write T1 afterwards (provenance scrape); the hook can also land first.
-  if (opts.launchWrite !== false) registry.updateResumeToken(session.id, "claude_id", T1, "scrape");
+  if (opts.launchWrite !== false) updateResumeToken(registry, session.id, "claude_id", T1, "scrape");
   const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
   const row = () => db.prepare(
     "SELECT resume_token, resume_provenance, resume_launch_token, resume_rotated_from FROM sessions WHERE id = ?",
@@ -99,7 +100,7 @@ describe("the first hook after OpenRig's --resume launch", () => {
     // The rotation keeps the process that qualified it; a later token change drops both.
     expect(s.rotation()?.process).toEqual(launchedClaude);
     expect(s.registry.claudeResumeRotatedFrom(s.session.id, T1)).toBe(true);
-    s.registry.updateResumeToken(s.session.id, "claude_id", T3, "operator");
+    updateResumeToken(s.registry, s.session.id, "claude_id", T3, "operator");
     expect(s.db.prepare("SELECT resume_rotated_from, resume_rotated_process FROM sessions WHERE id = ?").get(s.session.id))
       .toEqual({ resume_rotated_from: null, resume_rotated_process: null });
   });
@@ -148,7 +149,7 @@ describe("the first hook after OpenRig's --resume launch", () => {
 
   it("a hook the provenance rank refuses still consumes the launch and records nothing", () => {
     const s = seat();
-    s.registry.updateResumeToken(s.session.id, "claude_id", T1, "operator");
+    updateResumeToken(s.registry, s.session.id, "claude_id", T1, "operator");
     expect(s.hook(T2, "resume")).toBe(false);
     expect(s.row()).toMatchObject({ resume_token: T1, resume_launch_token: null, resume_rotated_from: null });
   });
@@ -190,15 +191,15 @@ describe("after a recorded rotation", () => {
 
   it("an operator token, or any other write that changes the token, drops it", () => {
     const s = rotated();
-    s.registry.updateResumeToken(s.session.id, "claude_id", T3, "operator");
+    updateResumeToken(s.registry, s.session.id, "claude_id", T3, "operator");
     expect(s.row()).toMatchObject({ resume_token: T3, resume_provenance: "operator", resume_rotated_from: null });
     expect(s.rotatedFrom()).toBeNull();
   });
 
   it("an equal-value refresh or a later launch-path write of T1 keeps it", () => {
     const s = rotated();
-    s.registry.updateResumeToken(s.session.id, "claude_id", T2, "hook");
-    s.registry.updateResumeToken(s.session.id, "claude_id", T1, "scrape");
+    updateResumeToken(s.registry, s.session.id, "claude_id", T2, "hook");
+    updateResumeToken(s.registry, s.session.id, "claude_id", T1, "scrape");
     s.registry.recordResumeAttempt(s.session.id, "claude_id", T1);
     expect(s.rotatedFrom()).toBe(T1);
   });

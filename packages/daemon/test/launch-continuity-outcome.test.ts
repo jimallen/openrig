@@ -28,6 +28,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 import { recordHookResumeIdentity } from "./helpers/hook-identity.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 const T0 = "Wed Oct 28 08:00:00 2026";
 const PANE: NativeProcessRow[] = [
   { pid: 100, ppid: 1, pgid: 100, tpgid: 102, executableName: "zsh", command: "-zsh", startedAt: T0 },
@@ -60,10 +61,10 @@ function forkedThenEnded() {
   const rig = rigRepo.createRig("mo3k");
   const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
   const parent = registry.registerSession(node.id, mintSessionName("impl@mo3k"));
-  registry.updateResumeToken(parent.id, "claude_id", PARENT, "hook");
+  updateResumeToken(registry, parent.id, "claude_id", PARENT, "hook");
   forceSessionStatus(registry, parent.id, "superseded");
   const fork = registry.registerSession(node.id, mintSessionName("impl@mo3k"));
-  registry.updateResumeToken(fork.id, "claude_id", OWN, "hook");
+  updateResumeToken(registry, fork.id, "claude_id", OWN, "hook");
   forceSessionStatus(registry, fork.id, "exited");
   db.prepare("UPDATE nodes SET continuity_outcome = 'forked' WHERE id = ?").run(node.id);
   const next = registry.registerSession(node.id, mintSessionName("impl@mo3k"));

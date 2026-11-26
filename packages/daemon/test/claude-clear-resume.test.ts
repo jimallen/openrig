@@ -22,6 +22,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const oldId = "11111111-1111-4111-8111-111111111111";
 const newId = "22222222-2222-4222-8222-222222222222";
@@ -59,7 +60,7 @@ describe("Claude current conversation at shutdown", () => {
     const session = registry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(registry, session.id, "running");
     registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
-    registry.updateResumeToken(session.id, "claude_id", oldId, provenance);
+    updateResumeToken(registry, session.id, "claude_id", oldId, provenance);
     const rows = [
       { pid: 900, ppid: 1, pgid: 900, tpgid: 901, executableName: "bash", command: "bash", startedAt },
       { pid: 901, ppid: 900, pgid: 901, tpgid: 901, executableName: "claude", command: `claude --session-id ${oldId} --name ${name}`, startedAt },
@@ -140,7 +141,7 @@ describe("Claude current conversation at shutdown", () => {
     const liveSession = registry.registerSession(liveNode.id, mintSessionName(f.name));
     forceSessionStatus(registry, liveSession.id, "running");
     registry.updateBinding(liveNode.id, { tmuxSession: f.name, tmuxPane: "%2" });
-    registry.updateResumeToken(liveSession.id, "claude_id", newId, "scrape");
+    updateResumeToken(registry, liveSession.id, "claude_id", newId, "scrape");
     // The name and PID file now belong to the live rig, not the archived row.
     f.rows[1]!.command = `claude --session-id ${newId} --name ${f.name}`;
     const result = await f.teardown.teardown(f.rig.id);

@@ -38,6 +38,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 // Legacy unit seams below isolate argument/store behavior. Production context
 // resolution and race controls live in s03-bound-launch.test.ts.
@@ -56,7 +57,7 @@ function fixture(runtime = "codex", file = ":memory:") {
   const sibling = rigRepo.addNode(rig.id, mintLogicalId("dev.sibling"), { runtime, cwd: "/inert/project" });
   const registry = new SessionRegistry(db, new SqliteSessionRecords(db)); const session = registry.registerSession(node.id, mintSessionName("dev-owner@permissions"));
   forceSessionStatus(registry, session.id, "running");
-  registry.updateResumeToken(session.id, "native-id", "retained-history", "hook");
+  updateResumeToken(registry, session.id, "native-id", "retained-history", "hook");
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const tmux = new Proxy({}, { get: (_, key) => key === "deliveryGuard" ? undefined : () => { throw new Error("No lifecycle effect permitted"); } }) as TmuxAdapter;
   const service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, registry), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus,

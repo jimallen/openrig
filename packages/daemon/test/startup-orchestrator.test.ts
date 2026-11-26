@@ -32,6 +32,7 @@ import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-re
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 // The pane is pid 100. A launcher shell (101) runs Claude (102) WITHOUT exec, so the pane's foreground name is a shell.
 const T0 = "Wed Oct 28 08:00:00 2026";
@@ -260,7 +261,7 @@ describe("StartupOrchestrator", () => {
     const otherNode = rigRepo.addNode(otherRig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const holder = sessionRegistry.registerSession(otherNode.id, mintSessionName("r02-impl"));
     forceSessionStatus(sessionRegistry, holder.id, "running");
-    expect(sessionRegistry.updateResumeToken(holder.id, "claude_id", held, "hook")).toBe(true);
+    expect(updateResumeToken(sessionRegistry, holder.id, "claude_id", held, "hook")).toBe(true);
     const launchHarness = vi.fn((): Promise<HarnessLaunchResult> => Promise.resolve({ ok: true, resumeToken: held, resumeType: "claude_id" }));
     const result = await createOrchestrator().startNode(makeInput(seed, { adapter: mockAdapter({ launchHarness }), sessionName: mintSessionName("r01-impl") }));
     expect(result.ok, JSON.stringify(result)).toBe(true);
@@ -275,7 +276,7 @@ describe("StartupOrchestrator", () => {
   it("a launch token below a stored hook token's rank keeps the hook's token and warns nothing", async () => {
     const seed = seedSession();
     const hookTok = "6f1c2b9e-1a2b-4c3d-8e9f-0a1b2c3d4e60", launchTok = "6f1c2b9e-1a2b-4c3d-8e9f-0a1b2c3d4e61";
-    expect(sessionRegistry.updateResumeToken(seed.sessionId, "claude_id", hookTok, "hook")).toBe(true);
+    expect(updateResumeToken(sessionRegistry, seed.sessionId, "claude_id", hookTok, "hook")).toBe(true);
     const launchHarness = vi.fn((): Promise<HarnessLaunchResult> => Promise.resolve({ ok: true, resumeToken: launchTok, resumeType: "claude_id" }));
     const result = await createOrchestrator().startNode(makeInput(seed, { adapter: mockAdapter({ launchHarness }), sessionName: mintSessionName("r01-impl") }));
     expect(result.ok, JSON.stringify(result)).toBe(true);
@@ -389,7 +390,7 @@ describe("StartupOrchestrator", () => {
     const adapter = mockAdapter(mode === "missing"
       ? { launchHarness: vi.fn(async (): Promise<HarnessLaunchResult> => ({ ok: true })) } : {});
     const t = mockTmux({ sendText: vi.fn(async () => {
-      sessionRegistry.updateResumeToken(seed.sessionId, "claude_id", "other-native", "hook");
+      updateResumeToken(sessionRegistry, seed.sessionId, "claude_id", "other-native", "hook");
       return { ok: true as const };
     }) });
     const orch = createOrchestrator({ tmux: t });

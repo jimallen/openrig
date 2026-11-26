@@ -25,6 +25,7 @@ import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-reposi
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const T = "0199c0de-0000-7000-8000-00000000d1e1";
 const OTHER = "0199c0de-0000-7000-8000-00000000d1e2";
@@ -55,9 +56,9 @@ function world(runtime = "codex") {
 describe("the registry: a token another live node's row holds is never written", () => {
   it("another node's row in a live rig holds it: refused, the row is left as it was", () => {
     const w = world();
-    expect(w.reg.updateResumeToken(w.a.sessionId, "codex_id", T, "hook")).toBe(true);
-    expect(w.reg.updateResumeToken(w.b.sessionId, "codex_id", T, "hook"), "same rig, other node").toBe(false);
-    expect(w.reg.updateResumeToken(w.c.sessionId, "codex_id", T, "scrape"), "other rig, other node").toBe(false);
+    expect(updateResumeToken(w.reg, w.a.sessionId, "codex_id", T, "hook")).toBe(true);
+    expect(updateResumeToken(w.reg, w.b.sessionId, "codex_id", T, "hook"), "same rig, other node").toBe(false);
+    expect(updateResumeToken(w.reg, w.c.sessionId, "codex_id", T, "scrape"), "other rig, other node").toBe(false);
     expect(w.tokenOf(w.b.sessionId)).toBeNull();
     expect(w.tokenOf(w.c.sessionId)).toBeNull();
     expect(w.tokenOf(w.a.sessionId), "the holder keeps it").toBe(T);
@@ -65,71 +66,71 @@ describe("the registry: a token another live node's row holds is never written",
 
   it("every provenance is refused alike (hook, scrape, adoption, operator without the override)", () => {
     const w = world();
-    w.reg.updateResumeToken(w.a.sessionId, "codex_id", T, "hook");
+    updateResumeToken(w.reg, w.a.sessionId, "codex_id", T, "hook");
     for (const provenance of ["hook", "scrape", "adoption", "operator"] as const) {
-      expect(w.reg.updateResumeToken(w.b.sessionId, "codex_id", T, provenance), provenance).toBe(false);
+      expect(updateResumeToken(w.reg, w.b.sessionId, "codex_id", T, provenance), provenance).toBe(false);
     }
-    expect(w.reg.updateResumeToken(w.b.sessionId, "codex_id", T), "no provenance").toBe(false);
+    expect(updateResumeToken(w.reg, w.b.sessionId, "codex_id", T), "no provenance").toBe(false);
   });
 
   it("the same node's other row holds it: written (a continuation onto a new row)", () => {
     const w = world();
-    w.reg.updateResumeToken(w.a.sessionId, "codex_id", T, "hook");
+    updateResumeToken(w.reg, w.a.sessionId, "codex_id", T, "hook");
     forceSessionStatus(w.reg, w.a.sessionId, "exited");
     const next = w.reg.registerSession(w.a.nodeId, mintSessionName(w.a.name));
-    expect(w.reg.updateResumeToken(next.id, "codex_id", T, "hook")).toBe(true);
+    expect(updateResumeToken(w.reg, next.id, "codex_id", T, "hook")).toBe(true);
     expect(w.tokenOf(next.id)).toBe(T);
   });
 
   it("only an archived rig's row holds it: written (an old generation's conversation taken into a new seat)", () => {
     const w = world();
-    w.reg.updateResumeToken(w.c.sessionId, "codex_id", T, "hook");
+    updateResumeToken(w.reg, w.c.sessionId, "codex_id", T, "hook");
     expect(w.rigs.archiveRig(w.two.id)).toBe(true);
-    expect(w.reg.updateResumeToken(w.a.sessionId, "codex_id", T, "hook")).toBe(true);
+    expect(updateResumeToken(w.reg, w.a.sessionId, "codex_id", T, "hook")).toBe(true);
     expect(w.tokenOf(w.a.sessionId)).toBe(T);
   });
 
   it("the holder's rig unarchived again: refused again", () => {
     const w = world();
-    w.reg.updateResumeToken(w.c.sessionId, "codex_id", T, "hook");
+    updateResumeToken(w.reg, w.c.sessionId, "codex_id", T, "hook");
     w.rigs.archiveRig(w.two.id);
     w.rigs.unarchiveRig(w.two.id);
-    expect(w.reg.updateResumeToken(w.a.sessionId, "codex_id", T, "hook")).toBe(false);
+    expect(updateResumeToken(w.reg, w.a.sessionId, "codex_id", T, "hook")).toBe(false);
   });
 
   it("the same string under another resume type: written (another runtime's id space)", () => {
     const w = world();
-    w.reg.updateResumeToken(w.a.sessionId, "codex_id", T, "hook");
+    updateResumeToken(w.reg, w.a.sessionId, "codex_id", T, "hook");
     w.db.prepare("UPDATE nodes SET runtime = 'claude-code' WHERE id = ?").run(w.b.nodeId);
-    expect(w.reg.updateResumeToken(w.b.sessionId, "claude_id", T, "hook")).toBe(true);
+    expect(updateResumeToken(w.reg, w.b.sessionId, "claude_id", T, "hook")).toBe(true);
   });
 
   it("a holder whose stored token carries surrounding space still holds it (tokens compare trimmed; battery D15)", () => {
     const w = world();
-    expect(w.reg.updateResumeToken(w.a.sessionId, "codex_id", `${T} `, "hook")).toBe(true);
-    expect(w.reg.updateResumeToken(w.b.sessionId, "codex_id", T, "hook")).toBe(false);
-    expect(w.reg.updateResumeToken(w.c.sessionId, "codex_id", ` ${T}`, "hook")).toBe(false);
+    expect(updateResumeToken(w.reg, w.a.sessionId, "codex_id", `${T} `, "hook")).toBe(true);
+    expect(updateResumeToken(w.reg, w.b.sessionId, "codex_id", T, "hook")).toBe(false);
+    expect(updateResumeToken(w.reg, w.c.sessionId, "codex_id", ` ${T}`, "hook")).toBe(false);
   });
 
   it("a different token: written (the positive control)", () => {
     const w = world();
-    w.reg.updateResumeToken(w.a.sessionId, "codex_id", T, "hook");
-    expect(w.reg.updateResumeToken(w.b.sessionId, "codex_id", OTHER, "hook")).toBe(true);
+    updateResumeToken(w.reg, w.a.sessionId, "codex_id", T, "hook");
+    expect(updateResumeToken(w.reg, w.b.sessionId, "codex_id", OTHER, "hook")).toBe(true);
   });
 
   it("the CoS caution: a seat removed and grown back takes its old token onto the new node (the old node's rows are gone)", () => {
     const w = world();
-    w.reg.updateResumeToken(w.a.sessionId, "codex_id", T, "hook");
+    updateResumeToken(w.reg, w.a.sessionId, "codex_id", T, "hook");
     w.rigs.deleteNode(w.a.nodeId);
     const grown = w.rigs.addNode(w.one.id, mintLogicalId("dev.a"), { runtime: "codex" });
     const row = w.reg.registerSession(grown.id, mintSessionName(w.a.name));
-    expect(w.reg.updateResumeToken(row.id, "codex_id", T, "scrape")).toBe(true);
+    expect(updateResumeToken(w.reg, row.id, "codex_id", T, "scrape")).toBe(true);
     expect(w.tokenOf(row.id)).toBe(T);
   });
 
   it("recordResumeAttempt is refused the same way, and fills an empty row when nobody else holds the token", () => {
     const w = world();
-    w.reg.updateResumeToken(w.a.sessionId, "codex_id", T, "hook");
+    updateResumeToken(w.reg, w.a.sessionId, "codex_id", T, "hook");
     expect(w.reg.recordResumeAttempt(w.b.sessionId, "codex_id", T)).toBe(false);
     expect(w.tokenOf(w.b.sessionId)).toBeNull();
     expect(w.reg.recordResumeAttempt(w.b.sessionId, "codex_id", OTHER)).toBe(true);
@@ -137,7 +138,7 @@ describe("the registry: a token another live node's row holds is never written",
 
   it("the holders are named by seat, never by token, and an archived rig's seat is not among them", () => {
     const w = world();
-    w.reg.updateResumeToken(w.a.sessionId, "codex_id", T, "hook");
+    updateResumeToken(w.reg, w.a.sessionId, "codex_id", T, "hook");
     w.db.prepare("UPDATE sessions SET resume_type = 'codex_id', resume_token = ? WHERE id = ?").run(T, w.c.sessionId);
     expect(w.reg.resumeTokenHoldersElsewhere(w.b.sessionId, "codex_id", T)).toEqual([w.a.name, w.c.name].sort());
     w.rigs.archiveRig(w.two.id);
@@ -152,7 +153,7 @@ describe("the registry: a token another live node's row holds is never written",
       if (sql.includes("dnec: held by another node")) throw new Error("disk I/O error");
       return prepare(sql);
     });
-    expect(w.reg.updateResumeToken(w.b.sessionId, "codex_id", T, "hook")).toBe(false);
+    expect(updateResumeToken(w.reg, w.b.sessionId, "codex_id", T, "hook")).toBe(false);
     expect(w.reg.recordResumeAttempt(w.b.sessionId, "codex_id", T)).toBe(false);
   });
 });
@@ -161,7 +162,7 @@ describe("writeResumeToken says why a write did not happen (workspaces-dnec, ver
   it("a session id that names no row: not written, reason no_row (and updateResumeToken is false)", () => {
     const w = world();
     expect(w.reg.writeResumeToken("no-such-session", "codex_id", T, "hook")).toEqual({ written: false, reason: "no_row" });
-    expect(w.reg.updateResumeToken("no-such-session", "codex_id", T, "hook")).toBe(false);
+    expect(updateResumeToken(w.reg, "no-such-session", "codex_id", T, "hook")).toBe(false);
   });
 
   it("each other refusal by its reason, and a write that lands is written", () => {
@@ -179,7 +180,7 @@ describe("the writers: each reaches the rule through the primitive", () => {
   it.each(["codex", "claude-code"] as const)("a %s seat's session-identity hook naming another seat's conversation persists nothing", async (runtime) => {
     const w = world(runtime);
     const type = runtime === "codex" ? "codex_id" : "claude_id";
-    w.reg.updateResumeToken(w.a.sessionId, type, T, "hook");
+    updateResumeToken(w.reg, w.a.sessionId, type, T, "hook");
     const { app } = createTestApp(w.db, { activityHookToken: "tok" });
     const res = await app.request("/api/activity/hooks", {
       method: "POST",
@@ -222,7 +223,7 @@ describe("the operator route: refused unless overridden, and the override is rec
 
   it("another live seat holds the token: 409 in these words, naming the seat and the flag, never the token; nothing written", async () => {
     const w = world();
-    w.reg.updateResumeToken(w.a.sessionId, "codex_id", T, "hook");
+    updateResumeToken(w.reg, w.a.sessionId, "codex_id", T, "hook");
     const { app } = createTestApp(w.db);
     const res = await post(app, w.b.name, { token: T, reason: "moving the conversation" });
     expect(res.status).toBe(409);
@@ -241,7 +242,7 @@ describe("the operator route: refused unless overridden, and the override is rec
 
   it("with allowHeldByOtherSeat: written, and the audit event records the override and the seats that held it", async () => {
     const w = world();
-    w.reg.updateResumeToken(w.a.sessionId, "codex_id", T, "hook");
+    updateResumeToken(w.reg, w.a.sessionId, "codex_id", T, "hook");
     const { app } = createTestApp(w.db);
     const res = await post(app, w.b.name, { token: T, reason: "moving the conversation", allowHeldByOtherSeat: true });
     expect(res.status).toBe(200);
@@ -265,7 +266,7 @@ describe("the operator route: refused unless overridden, and the override is rec
   // arrived between the two, or the check could not be read). The route used to answer 200 and audit a write that never happened.
   it("a holder that appears between the preflight and the write: 409 naming it, no audit event, nothing written", async () => {
     const w = world();
-    w.reg.updateResumeToken(w.a.sessionId, "codex_id", T, "hook");
+    updateResumeToken(w.reg, w.a.sessionId, "codex_id", T, "hook");
     vi.spyOn(SqliteSessionRecords.prototype, "resumeTokenHoldersElsewhere").mockImplementationOnce(() => []);
     const { app } = createTestApp(w.db);
     const res = await post(app, w.b.name, { token: T, reason: "moving the conversation" });
@@ -290,7 +291,7 @@ describe("the operator route: refused unless overridden, and the override is rec
 
   it("allowHeldByOtherSeat that is not exactly true overrides nothing", async () => {
     const w = world();
-    w.reg.updateResumeToken(w.a.sessionId, "codex_id", T, "hook");
+    updateResumeToken(w.reg, w.a.sessionId, "codex_id", T, "hook");
     const { app } = createTestApp(w.db);
     for (const allow of ["true", 1, "yes"]) {
       expect((await post(app, w.b.name, { token: T, reason: "r", allowHeldByOtherSeat: allow })).status, String(allow)).toBe(409);

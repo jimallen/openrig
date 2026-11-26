@@ -27,6 +27,7 @@ import { mintedResumeProof } from "./helpers/minted-resume-proof.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 import { reserveGeneration } from "./helpers/reserve-generation.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 const CLAUDE_ID = "fe08b428-e2c5-49da-ad48-ea8d604e99c3";
 const probeOf = (db: Database.Database, sessionId: string) =>
   db.prepare("SELECT resume_type, resume_token, resume_last_probe_status AS probe, resume_last_verified IS NULL AS never_verified FROM sessions WHERE id = ?").get(sessionId);
@@ -43,30 +44,30 @@ describe("OF-162: SessionRegistry resume proof", () => {
   afterEach(() => db.close());
 
   it("marks a stored Claude id unproven, and a late hook re-writing the SAME id does not certify it", () => {
-    reg.updateResumeToken(sessionId, "claude_id", CLAUDE_ID, "scrape");
+    updateResumeToken(reg, sessionId, "claude_id", CLAUDE_ID, "scrape");
     expect(probeOf(db, sessionId)).toMatchObject({ probe: "resumable", never_verified: 0 });
     expect(reg.markResumeUnproven(sessionId)).toBe(true);
     expect(probeOf(db, sessionId)).toEqual({ resume_type: "claude_id", resume_token: CLAUDE_ID, probe: "unproven", never_verified: 1 });
-    reg.updateResumeToken(sessionId, "claude_id", CLAUDE_ID, "hook");
+    updateResumeToken(reg, sessionId, "claude_id", CLAUDE_ID, "hook");
     expect(probeOf(db, sessionId)).toMatchObject({ resume_token: CLAUDE_ID, probe: "unproven", never_verified: 1 });
   });
 
   it("a different id written later is a new conversation and is not held back by the old mark", () => {
-    reg.updateResumeToken(sessionId, "claude_id", CLAUDE_ID, "scrape");
+    updateResumeToken(reg, sessionId, "claude_id", CLAUDE_ID, "scrape");
     reg.markResumeUnproven(sessionId);
-    reg.updateResumeToken(sessionId, "claude_id", "11111111-2222-4333-8444-555555555555", "hook");
+    updateResumeToken(reg, sessionId, "claude_id", "11111111-2222-4333-8444-555555555555", "hook");
     expect(probeOf(db, sessionId)).toMatchObject({ resume_token: "11111111-2222-4333-8444-555555555555", probe: "resumable", never_verified: 0 });
   });
 
   it("marks nothing when no Claude id is stored", () => {
     expect(reg.markResumeUnproven(sessionId)).toBe(false);
-    reg.updateResumeToken(sessionId, "codex_id", "thread-1", "hook");
+    updateResumeToken(reg, sessionId, "codex_id", "thread-1", "hook");
     expect(reg.markResumeUnproven(sessionId)).toBe(false);
     expect(probeOf(db, sessionId)).toMatchObject({ probe: "resumable" });
   });
 
   it("confirmResumeProven lifts only the unproven mark", () => {
-    reg.updateResumeToken(sessionId, "claude_id", CLAUDE_ID, "scrape");
+    updateResumeToken(reg, sessionId, "claude_id", CLAUDE_ID, "scrape");
     reg.markResumeProbeResult(sessionId, "not_resumable");
     expect(reg.confirmResumeProven(mintedResumeProof(sessionId))).toBe(false);
     expect(probeOf(db, sessionId)).toMatchObject({ probe: "not_resumable" });
@@ -132,7 +133,7 @@ describe("OF-162: a fresh launch with an unverified first message", () => {
   });
 
   it("control: a RESUMED seat's id was persisted by its earlier conversation, so an unverified submission leaves it resumable", async () => {
-    reg.updateResumeToken(seed.sessionId, "claude_id", CLAUDE_ID, "hook");
+    updateResumeToken(reg, seed.sessionId, "claude_id", CLAUDE_ID, "hook");
     const result = await run({ resume: true, submissionUnverified: true });
     expect(result).toMatchObject({ ok: true, continuityOutcome: "resumed", submission: { status: "unverified" } });
     expect(probeOf(db, seed.sessionId)).toMatchObject({ resume_token: CLAUDE_ID, probe: "resumable", never_verified: 0 });
@@ -153,7 +154,7 @@ describe("OF-162: a submitted prompt proves the conversation over the hook route
     nodeId = repo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" }).id;
     generation = reserveGeneration(reg.sessionRecords)!;
     sessionId = reg.registerSession(mintNodeId(nodeId), mintSessionName("dev-impl@r"), "initial", generation).id; forceSessionStatus(reg, sessionId, "running");
-    reg.updateResumeToken(sessionId, "claude_id", CLAUDE_ID, "hook");
+    updateResumeToken(reg, sessionId, "claude_id", CLAUDE_ID, "hook");
     reg.markResumeUnproven(sessionId);
     const { app } = createTestApp(db, { activityHookToken: "tok" });
     post = (event, gen) => Promise.resolve(app.request("/api/activity/hooks", { method: "POST",

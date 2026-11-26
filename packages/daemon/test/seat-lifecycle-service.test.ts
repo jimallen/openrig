@@ -25,6 +25,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 interface FakeTmux {
   adapter: TmuxAdapter;
@@ -129,7 +130,7 @@ describe("SeatLifecycleService", () => {
       ? sessionRegistry.registerClaimedSession(node.id, sessionName)
       : sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateResumeToken(session.id, "claude_session_id", "resume-uuid-1234", "hook");
+    updateResumeToken(sessionRegistry, session.id, "claude_session_id", "resume-uuid-1234", "hook");
     sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: sessionName, tmuxPane: "%1" });
     tmux.setAlive(sessionName, true);
     return { rig: existing, node, session, sessionName };

@@ -14,6 +14,7 @@ import { setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 afterEach(() => setSelfHostId(null));
 
@@ -229,17 +230,17 @@ describe("fix 3 — resume_type derives from the runtime on the identity hook", 
       expect(await crossSeat.json()).toMatchObject({ tokenPersisted: false });
       expect(db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(sess.id)).toMatchObject({ resume_token: sessionFile });
       // A different operator token must remain protected and unacknowledged.
-      reg.updateResumeToken(sess.id, "omp_session_file", otherFile, "operator");
+      updateResumeToken(reg, sess.id, "omp_session_file", otherFile, "operator");
       const protectedToken = await postIdentity(app, body);
       expect(await protectedToken.json()).toMatchObject({ tokenPersisted: false });
       expect(db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(sess.id)).toMatchObject({ resume_token: otherFile });
       // An already matching operator token needs no write or further retry.
-      reg.updateResumeToken(sess.id, "omp_session_file", sessionFile, "operator");
+      updateResumeToken(reg, sess.id, "omp_session_file", sessionFile, "operator");
       const matchingToken = await postIdentity(app, body);
       expect(await matchingToken.json()).toMatchObject({ tokenPersisted: true });
       expect(db.prepare("SELECT resume_type, resume_token, resume_provenance FROM sessions WHERE id = ?").get(sess.id)).toEqual({ resume_type: "omp_session_file", resume_token: sessionFile, resume_provenance: "operator" });
       // Matching the path alone is insufficient if its stored type differs.
-      reg.updateResumeToken(sess.id, "pi_session_file", sessionFile, "operator");
+      updateResumeToken(reg, sess.id, "pi_session_file", sessionFile, "operator");
       const wrongType = await postIdentity(app, body);
       expect(await wrongType.json()).toMatchObject({ tokenPersisted: false });
     } finally {

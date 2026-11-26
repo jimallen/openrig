@@ -32,6 +32,7 @@ import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-reposi
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -79,7 +80,7 @@ describe("SnapshotCapture", () => {
     const successor = sessionRegistry.registerSession(n1.id, mintSessionName("r99-demo1-lead"), "fresh");
     sessionRegistry.markDetached(old.id);
     sessionRegistry.markDetached(successor.id);
-    sessionRegistry.updateResumeToken(successor.id, "claude_id", "native-successor", "hook");
+    updateResumeToken(sessionRegistry, successor.id, "claude_id", "native-successor", "hook");
     const generation = sessionRegistry.currentOccupantTenure(n1.id)!.generationUuid;
     const event = { nodeId: n1.id, sessionId: successor.id, newGeneration: generation };
     db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rig.id, JSON.stringify(event));
@@ -103,13 +104,13 @@ describe("SnapshotCapture", () => {
     forceSessionStatus(sessionRegistry, old.id, "exited");
     const successor = sessionRegistry.registerSession(n1.id, mintSessionName("r99-demo1-lead"), "fresh");
     forceSessionStatus(sessionRegistry, successor.id, "running");
-    sessionRegistry.updateResumeToken(successor.id, "claude_id", "native-successor", "hook");
+    updateResumeToken(sessionRegistry, successor.id, "claude_id", "native-successor", "hook");
     const event = { nodeId: n1.id, sessionId: successor.id, newGeneration: sessionRegistry.currentOccupantTenure(n1.id)!.generationUuid };
     db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rig.id, JSON.stringify(event));
     const snapshot = capture.captureSnapshot(rig.id, "auto-pre-down");
     forceSessionStatus(sessionRegistry, successor.id, state === "superseded" ? "superseded" : "exited");
 
-    if (state === "changed token") sessionRegistry.updateResumeToken(successor.id, "claude_id", "different-native", "hook");
+    if (state === "changed token") updateResumeToken(sessionRegistry, successor.id, "claude_id", "different-native", "hook");
     if (state === "changed type") db.prepare("UPDATE sessions SET resume_type = 'claude_name' WHERE id = ?").run(successor.id);
     if (state === "dangling") db.prepare("UPDATE events SET payload = ? WHERE type = 'seat.fresh_launched'").run(JSON.stringify({ ...event, sessionId: "missing" }));
     if (state === "conflicting") db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rig.id, JSON.stringify({ ...event, sessionId: old.id }));

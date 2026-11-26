@@ -35,6 +35,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 // Real snapshot/restore/startup/projection and settings files; only terminal and
 // native launch/readiness are simulated. No Claude, provider or daemon is started.
@@ -118,7 +119,7 @@ describe("contained Claude restore activity resources", () => {
     const node = rigs.addNode(rig.id, mintLogicalId(pod ? "p.seat" : "seat"), { runtime, cwd, ...(pod ? { podId: "pod" } : {}) });
     const session = registry.registerSession(node.id, mintSessionName("seat@restore"));
     forceSessionStatus(registry, session.id, "running");
-    registry.updateResumeToken(session.id, runtime === "codex" ? "codex_id" : runtime === "pi" ? "pi_session_file" : "claude_id", token);
+    updateResumeToken(registry, session.id, runtime === "codex" ? "codex_id" : runtime === "pi" ? "pi_session_file" : "claude_id", token);
     const entries = [
       ...(selected ? [activity()] : []),
       { category: "guidance", effectiveId: "do-not-replay", absolutePath: path.join(root, "missing-guidance.md"), mergeStrategy: "managed_block" },

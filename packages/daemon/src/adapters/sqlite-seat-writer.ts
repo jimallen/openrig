@@ -9,10 +9,10 @@
 // No operation here composes an event: a launch or a stop records its event when its first writing consumer adopts the port, where it can be
 // pinned against that consumer's base event (seat-writer.ts header). The identity writes append none, as the store they replace appended none.
 import type Database from "better-sqlite3";
-import { monotonicFactory } from "ulid";
 import type { Seat, SeatBinding, SeatId, SeatIdentity, SeatMovePlan, StopIntent } from "../domain/seat/seat.js";
 import { planBinding, planFreshLaunch, planStartup, planStop, planSupersedeCurrent } from "../domain/seat/seat.js";
 import type { SeatLaunchOutcome, SeatWriteOutcome, SeatWriter } from "../domain/seat/seat-writer.js";
+import { mintSessionRowId } from "../domain/session-row-id.js";
 import type { SessionName } from "../domain/session-name.js";
 import { validateSessionName } from "../domain/session-name.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
@@ -20,7 +20,7 @@ import { nodeId as asNodeId } from "../domain/node-id.js";
 import type { StartupStatus } from "../domain/startup-status.js";
 import { nodeOfSeat, SqliteSeatReader } from "./sqlite-seat-reader.js";
 
-const newId = monotonicFactory();
+const newId = mintSessionRowId;
 
 const UPSERT_IDENTITY = `
   INSERT INTO seat_identity_verdicts

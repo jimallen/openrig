@@ -38,6 +38,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 describe("SeatHandoverService", () => {
   let db: Database.Database;
@@ -308,7 +309,7 @@ describe("SeatHandoverService", () => {
     // seat's session has a native id) is refused while the lease is held, and the same fork goes ahead with --despite lease.
     it("a fork handover is judged the same way", async () => {
       const { sessionId } = seedSeat({ runtime: "codex" });
-      sessionRegistry.updateResumeToken(sessionId!, "codex_id", "native-abc", "scrape");
+      updateResumeToken(sessionRegistry, sessionId!, "codex_id", "native-abc", "scrape");
       heldLease();
       const refused = await handover(newService(tmux(), { invalidateRetiringOccupant }, () => null, { replacementChecks: port() }), { source: "fork:dev-impl@seat-rig" });
       expect(refused).toMatchObject({ ok: false, code: "relaunch_check_held" });
@@ -611,7 +612,7 @@ describe("SeatHandoverService", () => {
   ])("keeps dry-run mutation-free across %s (AC-1)", async (_label, source) => {
     const { sessionId } = seedSeat();
     // OF-142: a fork plan is foreseen only when the fork has a native id to carry, as the real handover requires.
-    sessionRegistry.updateResumeToken(sessionId!, "codex_id", "native-abc", "scrape");
+    updateResumeToken(sessionRegistry, sessionId!, "codex_id", "native-abc", "scrape");
     const before = durableRows();
 
     const result = await service.handover({
@@ -1105,7 +1106,7 @@ describe("SeatHandoverService", () => {
 
   it("B3: still returns a dry-run PLAN for fork/rebuild (planning is not blocked)", async () => {
     const { sessionId } = seedSeat({ runtime: "codex" });
-    sessionRegistry.updateResumeToken(sessionId!, "codex_id", "native-abc", "scrape"); // OF-142: a fork the real handover would run
+    updateResumeToken(sessionRegistry, sessionId!, "codex_id", "native-abc", "scrape"); // OF-142: a fork the real handover would run
     const before = durableRows();
 
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fork:dev-impl@seat-rig", dryRun: true });
@@ -1187,7 +1188,7 @@ describe("SeatHandoverService", () => {
     const otherRig = rigRepo.createRig("other-rig");
     const otherNode = rigRepo.addNode(otherRig.id, mintLogicalId("dev.other"), { runtime: "codex", cwd: "/elsewhere" });
     const holder = sessionRegistry.registerSession(otherNode.id, mintSessionName("dev-other@other-rig"));
-    expect(sessionRegistry.updateResumeToken(holder.id, "codex_id", "codex-discovered-tok", "hook")).toBe(true);
+    expect(updateResumeToken(sessionRegistry, holder.id, "codex_id", "codex-discovered-tok", "hook")).toBe(true);
     const discovered = seedDiscovery();
 
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "mvp-proof", source: `discovered:${discovered.id}` });
@@ -1319,7 +1320,7 @@ describe("SeatHandoverService", () => {
       const other = rigRepo.createRig("other-rig");
       const node = rigRepo.addNode(other.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/project" });
       const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@other-rig"));
-      sessionRegistry.updateResumeToken(session.id, "claude_session_id", "claude-native", "scrape");
+      updateResumeToken(sessionRegistry, session.id, "claude_session_id", "claude-native", "scrape");
       return "fork:dev-impl@other-rig";
     };
     it.each([
@@ -1370,7 +1371,7 @@ describe("SeatHandoverService", () => {
 
     it.each([undefined, "fresh", "rebuild", "fork:dev-impl@seat-rig"])("source %s: refused with the real handover's code, wording and guidance, and nothing is touched", async (source) => {
       const { sessionId } = seedSeat();
-      sessionRegistry.updateResumeToken(sessionId!, "codex_id", "native-abc", "scrape"); // a fork the real handover gets as far as the folder with
+      updateResumeToken(sessionRegistry, sessionId!, "codex_id", "native-abc", "scrape"); // a fork the real handover gets as far as the folder with
       const gone = newService(tmux(), { invalidateRetiringOccupant }, () => ({ kind: "missing" }));
       const before = durableRows();
 
@@ -1866,7 +1867,7 @@ describe("SeatHandoverService", () => {
 
   it.each([[true], [false]])("finding 4: a FORK successor runs in the forked conversation's mode (launched %s), not the seat's flipped declaration", async (launchedInCodeMode) => {
     const { node, sessionId } = seedSeat({ runtime: "codex", codeMode: launchedInCodeMode });
-    sessionRegistry.updateResumeToken(sessionId!, "codex_id", "native-abc", "scrape");
+    updateResumeToken(sessionRegistry, sessionId!, "codex_id", "native-abc", "scrape");
     rigRepo.setNodeCodeMode(node.id, !launchedInCodeMode); // what rig seat apply-spec does when the spec flips code_mode
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fork:dev-impl@seat-rig", operator: "orch-lead@seat-rig" });
     expect(result.ok, JSON.stringify(result)).toBe(true);
@@ -1879,7 +1880,7 @@ describe("SeatHandoverService", () => {
 
   it.each([[true], [false]])("finding 4: a FRESH successor takes the seat's current declaration (%s), whatever the old conversation ran in", async (declaredNow) => {
     const { node, sessionId } = seedSeat({ runtime: "codex", codeMode: !declaredNow });
-    sessionRegistry.updateResumeToken(sessionId!, "codex_id", "native-abc", "scrape");
+    updateResumeToken(sessionRegistry, sessionId!, "codex_id", "native-abc", "scrape");
     rigRepo.setNodeCodeMode(node.id, declaredNow);
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh", operator: "orch-lead@seat-rig" });
     expect(result.ok, JSON.stringify(result)).toBe(true);

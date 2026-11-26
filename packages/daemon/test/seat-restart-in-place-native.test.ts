@@ -47,6 +47,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -150,7 +151,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     const node = setupApp.rigRepo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime: "codex", cwd: work });
     const session = setupApp.sessionRegistry.registerSession(node.id, mintSessionName(seat));
     forceSessionStatus(setupApp.sessionRegistry, session.id, "running");
-    setupApp.sessionRegistry.updateResumeToken(session.id, "codex_id", TOKEN, "scrape");
+    updateResumeToken(setupApp.sessionRegistry, session.id, "codex_id", TOKEN, "scrape");
 
     // The running Codex starts with exactly the flags the seat's managed relaunch composes.
     const override = new NativePermissionStore(db).launchOverride(node.id, "codex");

@@ -24,6 +24,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 
 function mockTmux(killResult?: { ok: boolean; code?: string; message?: string }): TmuxAdapter {
@@ -358,7 +359,7 @@ describe("RigTeardownOrchestrator", () => {
 
   it("captures durable recovery state before stopping when live metadata discovery fails", async () => {
     const { rigId, nodeId, sessionId } = seedRigWithNode({ runtime: "codex", cwd: tmpDir });
-    sessionRegistry.updateResumeToken(sessionId, "codex_id", "saved-thread", "operator");
+    updateResumeToken(sessionRegistry, sessionId, "codex_id", "saved-thread", "operator");
     const missingTokenNode = rigRepo.addNode(mintRigId(rigId), mintLogicalId("new-seat"), { runtime: "codex", cwd: tmpDir });
     const missingTokenSession = sessionRegistry.registerSession(missingTokenNode.id, mintSessionName("new-seat@test-rig"));
     forceSessionStatus(sessionRegistry, missingTokenSession.id, "running");

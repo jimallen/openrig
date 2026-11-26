@@ -15,6 +15,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { sessionRecordsContext } from "./helpers/activity-route-context.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 function seedRigNodes(db: Database.Database) {
   db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run("rig-1", "test-rig");
@@ -80,7 +81,7 @@ describe("POST /api/sessions/:sessionName/resume-token", () => {
   it("operator set OUTRANKS an existing hook token", async () => {
     const { app, sessionRegistry } = createTestApp(db);
     const s = sessionRegistry.registerSession(mintNodeId("node-1"), mintSessionName("dev1-impl@test-rig"));
-    sessionRegistry.updateResumeToken(s.id, "claude_id", "hook-token", "hook");
+    updateResumeToken(sessionRegistry, s.id, "claude_id", "hook-token", "hook");
 
     const res = await post(app, "dev1-impl@test-rig", { token: "operator-token", reason: "manual set" });
     expect(res.status).toBe(200);
@@ -111,13 +112,13 @@ describe("POST /api/sessions/:sessionName/resume-token", () => {
         const { app, sessionRegistry } = createTestApp(db);
         const name = "dev1-impl@test-rig";
         const old = sessionRegistry.registerSession(mintNodeId("node-1"), mintSessionName(name));
-        sessionRegistry.updateResumeToken(old.id, "claude_id", "historical-token", "adoption");
+        updateResumeToken(sessionRegistry, old.id, "claude_id", "historical-token", "adoption");
         sessionRegistry.markSuperseded(old.id);
         const historical = db.prepare("SELECT * FROM sessions WHERE id = ?").get(old.id);
         vi.setSystemTime(clock + delta);
         const current = sessionRegistry.registerSession(mintNodeId("node-1"), mintSessionName(name));
         forceSessionStatus(sessionRegistry, current.id, status);
-        sessionRegistry.updateResumeToken(current.id, "claude_id", "current-hook-token", "hook");
+        updateResumeToken(sessionRegistry, current.id, "claude_id", "current-hook-token", "hook");
         expect(current.id > old.id).toBe(true);
         if (delta < 0) expect(current.createdAt < old.createdAt).toBe(true);
 

@@ -15,6 +15,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 type Row = "running" | "detached" | "exited" | "superseded";
 type Shape = "none" | "dangling" | "damaged" | "contradict";
@@ -35,13 +36,13 @@ describe("one ambiguous seat does not refuse the rig (OF-263)", () => {
     for (const sibling of ["cos", "arch"]) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(sibling), { runtime: "claude-code" });
       const row = sessionRegistry.registerSession(node.id, mintSessionName(`${sibling}@${name}`));
-      sessionRegistry.updateResumeToken(row.id, "claude_name", `${sibling}-native`, "hook");
+      updateResumeToken(sessionRegistry, row.id, "claude_name", `${sibling}-native`, "hook");
       forceSessionStatus(sessionRegistry, row.id, "running");
     }
     const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "claude-code" });
     const made = rows.map((state, i) => {
       const row = sessionRegistry.registerSession(node.id, mintSessionName(`seat@${name}`));
-      sessionRegistry.updateResumeToken(row.id, "claude_name", `seat-native-${i}`, "hook");
+      updateResumeToken(sessionRegistry, row.id, "claude_name", `seat-native-${i}`, "hook");
       if (state === "superseded") sessionRegistry.markSuperseded(row.id); else forceSessionStatus(sessionRegistry, row.id, state);
       return row;
     });

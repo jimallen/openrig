@@ -19,6 +19,7 @@ import { mkTemp } from "./helpers/temp-roots.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const dir = mkTemp(join(tmpdir(), "of91-"));
 const ompFile = join(dir, "claim-omp.jsonl");
@@ -57,7 +58,7 @@ async function post(seatRuntime: string, claim: Runtime | "terminal" | null, spe
     const sess = reg.registerSession(node.id, mintSessionName("dev-worker@of91"));
     forceSessionStatus(reg, sess.id, "running");
     const seed = SEEDED[seatRuntime];
-    if (seed) reg.updateResumeToken(sess.id, seed.type, seed.token, "hook");
+    if (seed) updateResumeToken(reg, sess.id, seed.type, seed.token, "hook");
     const generation = reg.currentOccupantTenure(node.id)?.generationUuid ?? null;
     const adapters = { omp: { readSessionFile: () => ({ ok: true, sessionFile: ompFile }) } } as never;
     const { app } = createTestApp(db, { activityHookToken: "tok", adapters });

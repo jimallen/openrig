@@ -24,6 +24,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 import { reserveGeneration } from "./helpers/reserve-generation.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 const SEAT = "dev-worker@runner-attr";
 const RETIREE_GEN = "11111111-1111-4111-8111-111111111111";
 const SUCCESSOR_GEN = "22222222-2222-4222-8222-222222222222";
@@ -71,7 +72,7 @@ function handedOver(runtime: "pi" | "omp", retireeFile: string, forked: boolean)
   const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.worker"), { runtime });
   const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
   const retiree = reg.registerSession(node.id, mintSessionName(SEAT), "initial", RETIREE_GEN);
-  reg.updateResumeToken(retiree.id, resumeType, retireeFile, "hook");
+  updateResumeToken(reg, retiree.id, resumeType, retireeFile, "hook");
   forceSessionStatus(reg, retiree.id, "superseded");
   const successor = reg.registerSession(node.id, mintSessionName(SEAT), "handover", SUCCESSOR_GEN);
   forceSessionStatus(reg, successor.id, "running");
@@ -123,7 +124,7 @@ for (const runtime of ["pi", "omp"] as const) {
       const files = sessionFiles();
       const f = handedOver(runtime, files.parent, true);
       // The fork's occupant recorded its own file; then the seat was restored: that row ended and a new occupant resumes the file.
-      f.reg.updateResumeToken(f.successorId, f.resumeType, files.own, "hook");
+      updateResumeToken(f.reg, f.successorId, f.resumeType, files.own, "hook");
       forceSessionStatus(f.reg, f.successorId, "exited");
       const restored = f.reg.registerSession(f.nodeId, mintSessionName(SEAT), "initial", RESTORED_GEN);
       forceSessionStatus(f.reg, restored.id, "running");
@@ -137,7 +138,7 @@ for (const runtime of ["pi", "omp"] as const) {
     it("tokenPersisted reports the stored state: a file the write refused (an operator token holds the row) is not persisted", async () => {
       const files = sessionFiles();
       const f = handedOver(runtime, files.parent, false);
-      f.reg.updateResumeToken(f.successorId, f.resumeType, files.own, "operator");
+      updateResumeToken(f.reg, f.successorId, f.resumeType, files.own, "operator");
       expect((await f.post(files.parent, SUCCESSOR_GEN)).body).toMatchObject({ ok: true, tokenPersisted: false });
       expect(f.successorRow()).toMatchObject({ resume_token: files.own, resume_provenance: "operator" });
       expect((await f.post(files.own, SUCCESSOR_GEN)).body, "the file the row already holds is persisted").toMatchObject({ tokenPersisted: true });

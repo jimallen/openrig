@@ -14,6 +14,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -91,7 +92,7 @@ describe("SessionRegistry", () => {
   // NS-T04: updateResumeToken
   it("updateResumeToken persists type and token", () => {
     const session = registry.registerSession(mintNodeId("node-1"), mintSessionName("r01-dev1-impl"));
-    registry.updateResumeToken(session.id, "claude_id", "abc-123-def");
+    updateResumeToken(registry, session.id, "claude_id", "abc-123-def");
 
     const sessions = registry.getSessionsForRig(mintRigId("rig-1"));
     const updated = sessions.find((s) => s.id === session.id);
@@ -114,7 +115,7 @@ describe("SessionRegistry", () => {
 
   it("recordResumeAttempt does not overwrite stronger live evidence", () => {
     const session = registry.registerSession(mintNodeId("node-1"), mintSessionName("r01-dev1-impl"));
-    registry.updateResumeToken(session.id, "codex_id", "hook-token", "hook");
+    updateResumeToken(registry, session.id, "codex_id", "hook-token", "hook");
 
     expect(registry.recordResumeAttempt(session.id, "codex_id", "attempted-token")).toBe(false);
 
@@ -137,40 +138,40 @@ describe("SessionRegistry", () => {
 
   it("operator provenance overwrites an existing hook token", () => {
     const s = registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@test-rig"));
-    registry.updateResumeToken(s.id, "claude_id", "hook-tok", "hook");
-    registry.updateResumeToken(s.id, "claude_id", "operator-tok", "operator");
+    updateResumeToken(registry, s.id, "claude_id", "hook-tok", "hook");
+    updateResumeToken(registry, s.id, "claude_id", "operator-tok", "operator");
     expect(tokenOf(s.id)).toBe("operator-tok");
     expect(provenanceOf(s.id)).toBe("operator");
   });
 
   it("operator provenance overwrites an existing scrape token", () => {
     const s = registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@test-rig"));
-    registry.updateResumeToken(s.id, "claude_id", "scrape-tok", "scrape");
-    registry.updateResumeToken(s.id, "claude_id", "operator-tok", "operator");
+    updateResumeToken(registry, s.id, "claude_id", "scrape-tok", "scrape");
+    updateResumeToken(registry, s.id, "claude_id", "operator-tok", "operator");
     expect(tokenOf(s.id)).toBe("operator-tok");
     expect(provenanceOf(s.id)).toBe("operator");
   });
 
   it("a hook write does NOT clobber an existing operator token (operator outranks hook)", () => {
     const s = registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@test-rig"));
-    registry.updateResumeToken(s.id, "claude_id", "operator-tok", "operator");
-    registry.updateResumeToken(s.id, "claude_id", "hook-tok", "hook");
+    updateResumeToken(registry, s.id, "claude_id", "operator-tok", "operator");
+    updateResumeToken(registry, s.id, "claude_id", "hook-tok", "hook");
     expect(tokenOf(s.id)).toBe("operator-tok");
     expect(provenanceOf(s.id)).toBe("operator");
   });
 
   it("a scrape write does NOT clobber an existing operator token", () => {
     const s = registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@test-rig"));
-    registry.updateResumeToken(s.id, "claude_id", "operator-tok", "operator");
-    registry.updateResumeToken(s.id, "claude_id", "scrape-tok", "scrape");
+    updateResumeToken(registry, s.id, "claude_id", "operator-tok", "operator");
+    updateResumeToken(registry, s.id, "claude_id", "scrape-tok", "scrape");
     expect(tokenOf(s.id)).toBe("operator-tok");
     expect(provenanceOf(s.id)).toBe("operator");
   });
 
   it("preserves the existing rule: scrape does NOT clobber hook", () => {
     const s = registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@test-rig"));
-    registry.updateResumeToken(s.id, "claude_id", "hook-tok", "hook");
-    registry.updateResumeToken(s.id, "claude_id", "scrape-tok", "scrape");
+    updateResumeToken(registry, s.id, "claude_id", "hook-tok", "hook");
+    updateResumeToken(registry, s.id, "claude_id", "scrape-tok", "scrape");
     expect(tokenOf(s.id)).toBe("hook-tok");
     expect(provenanceOf(s.id)).toBe("hook");
   });
@@ -188,25 +189,25 @@ describe("SessionRegistry", () => {
   it("FR-6: updateResumeToken stamps last_verified + probe_status=resumable on write", () => {
     const s = registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@test-rig"));
     expect(verifiedOf(s.id)).toBeNull();
-    registry.updateResumeToken(s.id, "claude_id", "tok-1", "adoption");
+    updateResumeToken(registry, s.id, "claude_id", "tok-1", "adoption");
     expect(verifiedOf(s.id)).not.toBeNull();
     expect(probeStatusOf(s.id)).toBe("resumable");
   });
 
   it("FR-6: equal-value refresh re-verifies a token previously marked stale", () => {
     const s = registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@test-rig"));
-    registry.updateResumeToken(s.id, "claude_id", "tok-1", "hook");
+    updateResumeToken(registry, s.id, "claude_id", "tok-1", "hook");
     registry.markResumeProbeResult(s.id, "not_resumable");
     expect(probeStatusOf(s.id)).toBe("not_resumable");
     // Same token value, same rank — the write still runs and re-verifies freshness.
-    registry.updateResumeToken(s.id, "claude_id", "tok-1", "hook");
+    updateResumeToken(registry, s.id, "claude_id", "tok-1", "hook");
     expect(tokenOf(s.id)).toBe("tok-1");
     expect(probeStatusOf(s.id)).toBe("resumable");
   });
 
   it("FR-6: markResumeProbeResult(not_resumable) marks stale WITHOUT clearing the token", () => {
     const s = registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@test-rig"));
-    registry.updateResumeToken(s.id, "claude_id", "tok-1", "adoption");
+    updateResumeToken(registry, s.id, "claude_id", "tok-1", "adoption");
     registry.markResumeProbeResult(s.id, "not_resumable");
     expect(tokenOf(s.id)).toBe("tok-1");          // survival-critical: token SURVIVES (§2.1b)
     expect(probeStatusOf(s.id)).toBe("not_resumable");
@@ -215,7 +216,7 @@ describe("SessionRegistry", () => {
 
   it("FR-6: markResumeProbeResult(inconclusive) marks stale; a later resumable stamps verified", () => {
     const s = registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@test-rig"));
-    registry.updateResumeToken(s.id, "claude_id", "tok-1", "hook");
+    updateResumeToken(registry, s.id, "claude_id", "tok-1", "hook");
     registry.markResumeProbeResult(s.id, "inconclusive");
     expect(probeStatusOf(s.id)).toBe("inconclusive");
     registry.markResumeProbeResult(s.id, "resumable");
@@ -226,7 +227,7 @@ describe("SessionRegistry", () => {
 
   it("FR-6: clearResumeToken nulls the freshness columns too", () => {
     const s = registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@test-rig"));
-    registry.updateResumeToken(s.id, "claude_id", "tok-1", "adoption");
+    updateResumeToken(registry, s.id, "claude_id", "tok-1", "adoption");
     registry.clearResumeToken(s.id);
     expect(tokenOf(s.id)).toBeNull();
     expect(verifiedOf(s.id)).toBeNull();
@@ -236,40 +237,40 @@ describe("SessionRegistry", () => {
   // OPR.0.4.3.20 FR-3 — the `adoption` rung: scrape < adoption < hook < operator.
   it("adoption overwrites an existing scrape token (adoption outranks scrape)", () => {
     const s = registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@test-rig"));
-    registry.updateResumeToken(s.id, "codex_id", "scrape-tok", "scrape");
-    registry.updateResumeToken(s.id, "codex_id", "adoption-tok", "adoption");
+    updateResumeToken(registry, s.id, "codex_id", "scrape-tok", "scrape");
+    updateResumeToken(registry, s.id, "codex_id", "adoption-tok", "adoption");
     expect(tokenOf(s.id)).toBe("adoption-tok");
     expect(provenanceOf(s.id)).toBe("adoption");
   });
 
   it("a hook self-report REFRESHES an adoption token (hook outranks adoption — freshest live token wins)", () => {
     const s = registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@test-rig"));
-    registry.updateResumeToken(s.id, "codex_id", "adoption-tok", "adoption");
-    registry.updateResumeToken(s.id, "codex_id", "hook-tok", "hook");
+    updateResumeToken(registry, s.id, "codex_id", "adoption-tok", "adoption");
+    updateResumeToken(registry, s.id, "codex_id", "hook-tok", "hook");
     expect(tokenOf(s.id)).toBe("hook-tok");
     expect(provenanceOf(s.id)).toBe("hook");
   });
 
   it("an adoption write does NOT clobber an existing hook token", () => {
     const s = registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@test-rig"));
-    registry.updateResumeToken(s.id, "codex_id", "hook-tok", "hook");
-    registry.updateResumeToken(s.id, "codex_id", "adoption-tok", "adoption");
+    updateResumeToken(registry, s.id, "codex_id", "hook-tok", "hook");
+    updateResumeToken(registry, s.id, "codex_id", "adoption-tok", "adoption");
     expect(tokenOf(s.id)).toBe("hook-tok");
     expect(provenanceOf(s.id)).toBe("hook");
   });
 
   it("an adoption write does NOT clobber an existing operator token", () => {
     const s = registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@test-rig"));
-    registry.updateResumeToken(s.id, "claude_id", "operator-tok", "operator");
-    registry.updateResumeToken(s.id, "claude_id", "adoption-tok", "adoption");
+    updateResumeToken(registry, s.id, "claude_id", "operator-tok", "operator");
+    updateResumeToken(registry, s.id, "claude_id", "adoption-tok", "adoption");
     expect(tokenOf(s.id)).toBe("operator-tok");
     expect(provenanceOf(s.id)).toBe("operator");
   });
 
   it("adoption refreshes an equal-rank adoption token (equal rank overwrites — idempotent re-capture)", () => {
     const s = registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@test-rig"));
-    registry.updateResumeToken(s.id, "codex_id", "adoption-tok-1", "adoption");
-    registry.updateResumeToken(s.id, "codex_id", "adoption-tok-2", "adoption");
+    updateResumeToken(registry, s.id, "codex_id", "adoption-tok-1", "adoption");
+    updateResumeToken(registry, s.id, "codex_id", "adoption-tok-2", "adoption");
     expect(tokenOf(s.id)).toBe("adoption-tok-2");
     expect(provenanceOf(s.id)).toBe("adoption");
   });
@@ -279,22 +280,22 @@ describe("SessionRegistry", () => {
   // from a higher-provenance source ("flakiness = missing = no-write").
   it("an empty token is a no-op write (leaves an existing valid token untouched, even from a higher provenance)", () => {
     const s = registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@test-rig"));
-    registry.updateResumeToken(s.id, "codex_id", "adoption-tok", "adoption");
-    registry.updateResumeToken(s.id, "codex_id", "", "operator"); // higher provenance, but empty
+    updateResumeToken(registry, s.id, "codex_id", "adoption-tok", "adoption");
+    updateResumeToken(registry, s.id, "codex_id", "", "operator"); // higher provenance, but empty
     expect(tokenOf(s.id)).toBe("adoption-tok");
     expect(provenanceOf(s.id)).toBe("adoption");
   });
 
   it("a whitespace-only token is a no-op write", () => {
     const s = registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@test-rig"));
-    registry.updateResumeToken(s.id, "codex_id", "hook-tok", "hook");
-    registry.updateResumeToken(s.id, "codex_id", "   ", "hook");
+    updateResumeToken(registry, s.id, "codex_id", "hook-tok", "hook");
+    updateResumeToken(registry, s.id, "codex_id", "   ", "hook");
     expect(tokenOf(s.id)).toBe("hook-tok");
   });
 
   it("an empty token never populates a fresh (null) session", () => {
     const s = registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@test-rig"));
-    registry.updateResumeToken(s.id, "codex_id", "", "adoption");
+    updateResumeToken(registry, s.id, "codex_id", "", "adoption");
     expect(tokenOf(s.id)).toBeNull();
     expect(provenanceOf(s.id)).toBeNull();
   });
@@ -304,22 +305,22 @@ describe("SessionRegistry", () => {
   // the provenance guard refused it.
   it("updateResumeToken returns true on a real write, false on a rank-blocked no-op", () => {
     const s = registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@test-rig"));
-    expect(registry.updateResumeToken(s.id, "codex_id", "adoption-tok", "adoption")).toBe(true);
-    expect(registry.updateResumeToken(s.id, "codex_id", "hook-tok", "hook")).toBe(true); // hook > adoption
-    expect(registry.updateResumeToken(s.id, "codex_id", "adoption-tok-2", "adoption")).toBe(false); // refused
+    expect(updateResumeToken(registry, s.id, "codex_id", "adoption-tok", "adoption")).toBe(true);
+    expect(updateResumeToken(registry, s.id, "codex_id", "hook-tok", "hook")).toBe(true); // hook > adoption
+    expect(updateResumeToken(registry, s.id, "codex_id", "adoption-tok-2", "adoption")).toBe(false); // refused
     expect(tokenOf(s.id)).toBe("hook-tok");
   });
 
   it("updateResumeToken returns false on an empty/whitespace-token no-op", () => {
     const s = registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@test-rig"));
-    expect(registry.updateResumeToken(s.id, "codex_id", "", "adoption")).toBe(false);
-    registry.updateResumeToken(s.id, "codex_id", "hook-tok", "hook");
-    expect(registry.updateResumeToken(s.id, "codex_id", "   ", "hook")).toBe(false);
+    expect(updateResumeToken(registry, s.id, "codex_id", "", "adoption")).toBe(false);
+    updateResumeToken(registry, s.id, "codex_id", "hook-tok", "hook");
+    expect(updateResumeToken(registry, s.id, "codex_id", "   ", "hook")).toBe(false);
   });
 
   it("clearResumeToken clears stored resume metadata", () => {
     const session = registry.registerSession(mintNodeId("node-1"), mintSessionName("r01-dev1-impl"));
-    registry.updateResumeToken(session.id, "claude_id", "abc-123-def");
+    updateResumeToken(registry, session.id, "claude_id", "abc-123-def");
 
     registry.clearResumeToken(session.id);
 

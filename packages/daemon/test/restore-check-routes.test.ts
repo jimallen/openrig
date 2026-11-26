@@ -21,6 +21,7 @@ import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 
 const VALID_HOST_INFRA_DECLARATION = JSON.stringify({
@@ -403,7 +404,7 @@ describe("Restore check routes", () => {
     forceStartupStatus(sessionRegistry, session.id, "failed");
     // The seat's session captured its resume token: a resumable seat WITHOUT one is stopped by restore for a decision
     // (OF-40), and the check says so; this row is about a seat restore can resume.
-    sessionRegistry.updateResumeToken(session.id, "claude_session_id", "native-uuid");
+    updateResumeToken(sessionRegistry, session.id, "claude_session_id", "native-uuid");
     insertStartupContextRow(db, node.id);
     seedCurrentSnapshot(rig.id);
 

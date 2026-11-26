@@ -15,6 +15,7 @@ import { readClaudeEffectiveModel } from "../src/domain/model-divergence/effecti
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 describe("S13 effective-model identity — repository-shaped causal specimen", () => {
   let db: Database.Database | null = null;
@@ -41,7 +42,7 @@ describe("S13 effective-model identity — repository-shaped causal specimen", (
     const node = rigs.addNode(rig.id, mintLogicalId("orch.advisor"), { runtime: "claude-code", cwd: "/project" });
     const session = sessions.registerSession(node.id, mintSessionName(canonicalSession));
     forceSessionStatus(sessions, session.id, "running");
-    sessions.updateResumeToken(session.id, "claude_id", reserveId, "scrape");
+    updateResumeToken(sessions, session.id, "claude_id", reserveId, "scrape");
     sessions.updateBinding(node.id, { tmuxSession: canonicalSession, tmuxPane: "%156" });
     const generation = sessions.currentOccupantTenure(node.id)!;
     const observedAt = new Date(parseSqliteUtcMs(generation.bootAt) + 60_000).toISOString();

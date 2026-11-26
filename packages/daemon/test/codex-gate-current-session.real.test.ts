@@ -30,6 +30,7 @@ import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/codex-gate-startup-daemon.ts");
@@ -98,7 +99,7 @@ describe.skipIf(!HC)("a Codex seat's message gate reads its current session's ro
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: terminal.id });
     const node2 = repo.addNode(rig.id, mintLogicalId("cx2"), { role: "worker", runtime: "codex", cwd: dir });
     const session2 = sessions.registerSession(node2.id, mintSessionName(TOKEN_SEAT));
-    expect(sessions.updateResumeToken(session2.id, "codex", CURRENT_THREAD, "operator")).toBe(true);
+    expect(updateResumeToken(sessions, session2.id, "codex", CURRENT_THREAD, "operator")).toBe(true);
     forceSessionStatus(sessions, session2.id, "running");
     const terminal2 = await core.client.call<{ id: string }>("terminal.run", {
       argv: ["/bin/sh", "-c", "sleep 600"], name: hcTerminalName(TOKEN_SEAT), labels: { "openrig.seat": TOKEN_SEAT }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir,
@@ -115,11 +116,11 @@ describe.skipIf(!HC)("a Codex seat's message gate reads its current session's ro
     const oldRig = repo.createRig("o87-old");
     const oldNode = repo.addNode(oldRig.id, mintLogicalId("cx3"), { role: "worker", runtime: "codex", cwd: dir });
     const archivedRow = sessions.registerSession(oldNode.id, mintSessionName(LIVE_FIRST_SEAT));
-    expect(sessions.updateResumeToken(archivedRow.id, "codex", OLD_THREAD, "operator")).toBe(true);
+    expect(updateResumeToken(sessions, archivedRow.id, "codex", OLD_THREAD, "operator")).toBe(true);
     expect(repo.archiveRig(oldRig.id)).toBe(true);
     // workspaces-dnec: a live seat takes a token another node holds only once that node's rig is archived, so cx1's previous
     // session records the old thread here, after the old rig's archive (written earlier, the archived row's write was refused).
-    expect(sessions.updateResumeToken(previous.id, "codex", OLD_THREAD, "operator")).toBe(true);
+    expect(updateResumeToken(sessions, previous.id, "codex", OLD_THREAD, "operator")).toBe(true);
     expect(archivedRow.id > live3.id).toBe(true);  // fixture control: by name alone, the archived row is the newest
     // Each message, already ended (so the daemon's pump leaves it alone), with the nonce its marker carries.
     const store = new MessageStore(handle);

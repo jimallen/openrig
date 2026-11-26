@@ -17,6 +17,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const RUNTIMES = [
   { runtime: "claude-code", resumeType: "claude_id", parent: "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e001", own: "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e002" },
@@ -36,7 +37,7 @@ function handedOver(runtime: string, resumeType: string, retireeId: string, fork
   const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.worker"), { runtime });
   const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
   const retiree = reg.registerSession(node.id, mintSessionName(SEAT), "initial", RETIREE_GEN);
-  reg.updateResumeToken(retiree.id, resumeType, retireeId, "hook");
+  updateResumeToken(reg, retiree.id, resumeType, retireeId, "hook");
   forceSessionStatus(reg, retiree.id, "superseded");
   const successor = reg.registerSession(node.id, mintSessionName(SEAT), "handover", SUCCESSOR_GEN);
   forceSessionStatus(reg, successor.id, "running");
@@ -192,7 +193,7 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
       it("fork state unreadable: the id the seat's own row already holds is not \"held by another row\"", async () => {
         const f = handedOver(runtime, resumeType, parent, true);
         try {
-          f.reg.updateResumeToken(f.successorId, resumeType, own, "hook");
+          updateResumeToken(f.reg, f.successorId, resumeType, own, "hook");
           f.db.exec("ALTER TABLE nodes DROP COLUMN continuity_outcome");
           const spy = vi.spyOn(SqliteSessionRecords.prototype, "isTokenHeldByAnotherRow");
           await f.post(runtime, own, SUCCESSOR_GEN);

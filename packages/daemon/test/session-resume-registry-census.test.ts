@@ -21,7 +21,6 @@ const NAMES = new Set([
 /** Production callers of the registry's tenure methods, `file#method: sites`. Only falls. */
 const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/domain/session-registry.ts#resumeTokenHoldersElsewhere": 1,
-  "daemon/src/domain/session-registry.ts#writeResumeToken": 1,
 };
 
 function receiverIs(checker: ts.TypeChecker, expr: ts.Expression, typeName: string): boolean {

@@ -12,6 +12,7 @@ import type { TmuxPane } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 /** A stand-in result that names only the fields the route reads, typed as the real method's result so a misspelt field is a compile error. */
 function standIn<T>(fields: Partial<T>): T { return fields as T; }
@@ -206,7 +207,7 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
       db.prepare("UPDATE nodes SET pod_id = 'pod-1' WHERE id = ?").run(node.id);
       if (session) {
         forceSessionStatus(setup.sessionRegistry, session.id, "running");
-        if (token) setup.sessionRegistry.updateResumeToken(session.id, "codex_id", "tok-1", "adoption");
+        if (token) updateResumeToken(setup.sessionRegistry, session.id, "codex_id", "tok-1", "adoption");
       }
       setup.snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
       if (continuity) db.prepare("INSERT INTO continuity_state (pod_id, node_id, status) VALUES ('pod-1', ?, ?)").run(node.id, continuity);
@@ -236,7 +237,7 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
     db.prepare("UPDATE nodes SET pod_id = 'pod-1' WHERE id = ?").run(node.id);
     const session = setup.sessionRegistry.getSessionsForRig(rig.id)[0]!;
     forceSessionStatus(setup.sessionRegistry, session.id, "running");
-    setup.sessionRegistry.updateResumeToken(session.id, "codex_id", "tok-1", "adoption");
+    updateResumeToken(setup.sessionRegistry, session.id, "codex_id", "tok-1", "adoption");
     setup.snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
     const fresh = setup.rigRepo.getRig(rig.id)!.nodes[0]!;
     const launch = vi.spyOn(RestoreOrchestrator.prototype, "launchSingleNode");

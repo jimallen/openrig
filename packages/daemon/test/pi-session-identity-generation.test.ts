@@ -9,6 +9,7 @@ import type { RigEvent } from "../src/domain/types.js";
 import { activityRoutes } from "../src/routes/activity.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { sessionRecordsContext } from "./helpers/activity-route-context.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 // F1: real runner -> route -> registry with only in-memory persistence and
 // injected runner effects. The independent review first reproduced these four
@@ -129,7 +130,7 @@ describe("Pi SessionStart occupant binding", () => {
 
   it("retains Pi path validation and higher-provenance resume tokens", async () => {
     const f = fixture();
-    f.registry.updateResumeToken("1", "pi_session_file", "/fixture/operator.jsonl", "operator");
+    updateResumeToken(f.registry, "1", "pi_session_file", "/fixture/operator.jsonl", "operator");
     const before = f.token();
     const invalid = await f.post({ sessionFile: "relative.jsonl" });
     expect(await invalid.json()).toMatchObject({ tokenPersisted: false });

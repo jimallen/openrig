@@ -46,6 +46,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -631,7 +632,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         });
         const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-qa@r96"));
         forceSessionStatus(sessionRegistry, session.id, "running");
-        sessionRegistry.updateResumeToken(session.id, "codex_id", "stale-codex-token");
+        updateResumeToken(sessionRegistry, session.id, "codex_id", "stale-codex-token");
         db.prepare(
           "INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)"
         ).run(node.id, "[]", "[]", "[]", "codex");

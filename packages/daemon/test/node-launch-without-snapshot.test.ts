@@ -12,6 +12,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -54,7 +55,7 @@ function fixture(opts: { workerToken?: boolean } = {}) {
     const row = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, row.id, status);
     forceStartupStatus(sessionRegistry, row.id, "ready");
-    if (logicalId !== "dev.worker" || opts.workerToken !== false) sessionRegistry.updateResumeToken(row.id, "claude_id", logicalId === "dev.worker" ? "00000000-0000-4000-8000-000000000005" : "00000000-0000-4000-8000-000000000006", "hook");
+    if (logicalId !== "dev.worker" || opts.workerToken !== false) updateResumeToken(sessionRegistry, row.id, "claude_id", logicalId === "dev.worker" ? "00000000-0000-4000-8000-000000000005" : "00000000-0000-4000-8000-000000000006", "hook");
     if (status === "running") live.add(name);
     return { node, row, name };
   };
