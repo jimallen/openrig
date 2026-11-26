@@ -1,6 +1,6 @@
 import { findQueueRecovery, recoveryId, recoveryTag } from "./queue-recovery.js";
 import { queueWaitNotice } from "./queue-wait-backoff.js";
-import { lastMeaningfulTransition, pendingSince } from "./queue-waiting.js";
+import { BOOKKEEPING_ACTORS_SQL, lastMeaningfulTransition, pendingSince } from "./queue-waiting.js";
 import { resolvePickupThresholdMinutes } from "./queue-pickup.js";
 // S02 (OPR.0.5.5.2) — STANDING STUCK SWEEP. `queue overdue` and `queue undelivered` are the
 // two halves of "is anything silently stuck" — and they were verbs someone had to remember to
@@ -291,7 +291,7 @@ function lastTransitionLine(db: Database.Database, qitemId: QitemId): string {
   const row = db
     .prepare(
       `SELECT ts, transition_note FROM queue_transitions
-        WHERE qitem_id = ? AND actor_session NOT IN ('watchdog@system', 'wake-ladder@system', 'daemon@kernel', 'daemon@system')
+        WHERE qitem_id = ? AND actor_session NOT IN (${BOOKKEEPING_ACTORS_SQL})
         ORDER BY transition_id DESC LIMIT 1`,
     )
     .get(qitemId) as { ts: string; transition_note: string | null } | undefined;

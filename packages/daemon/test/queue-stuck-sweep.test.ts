@@ -200,6 +200,22 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     expect(findings[0]!.body).not.toContain("last transition: closure-overdue");
   });
 
+  // workspaces-yill: the sweep's line reads the one bookkeeping list, so a blocker wake attempt (queue@system) is skipped too.
+  it("OVERDUE FINDING LAST TRANSITION: skips a blocker wake attempt (queue@system) as bookkeeping, like the other reserved actors", async () => {
+    const row = await mkRow();
+    repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
+    await repo.update({ qitemId: row.qitemId, actorSession: "worker@r", transitionNote: "investigating edge case" });
+    db.prepare("INSERT INTO queue_transitions (qitem_id, ts, state, transition_note, actor_session) VALUES (?, ?, 'in-progress', ?, 'queue@system')")
+      .run(row.qitemId, new Date().toISOString(), "blocker qi-x wake attempted; delivery=delivered");
+    makeOverdue(row.qitemId);
+
+    await runSweep();
+    const findings = await findingsFor(row.qitemId);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]!.body).toContain("last transition: investigating edge case at");
+    expect(findings[0]!.body).not.toContain("wake attempted");
+  });
+
   it("OVERDUE SWEEP ERROR RESILIENCE: recordClosureOverdue write failure does not crash sweep or drop findings", async () => {
     const row = await mkRow();
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
