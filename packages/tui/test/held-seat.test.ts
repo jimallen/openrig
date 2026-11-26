@@ -34,9 +34,11 @@ const SEATS: [string, Record<string, unknown>, string, string][] = [
   // served attention_required by the daemon's identity down-rank, recorded ready: not a blocked launch, so the hold shows (the
   // graph reads the same predicate)
   ["dev.holddown", { heldReason: REASON, startupStatus: "attention_required", storedStartupStatus: "ready", lifecycleState: "attention_required" }, "◐", "held"],
-  // verify-screen3 F4: a failed session is the graph's ✕ too, and a stopped session its ○ (workspaces-m1gh): the hold does not show
-  ["dev.holdsfail", { heldReason: REASON, sessionStatus: "failed" }, "✕", "failed"],
-  ["dev.holdsstop", { heldReason: REASON, sessionStatus: "stopped" }, "○", "stopped"],
+  // workspaces-6lsc (CoS ruling 2026-11-26): "failed" and "stopped" are not session values (daemon session-status.ts), so the exclusions
+  // workspaces-m1gh pinned here never fired on a real seat; a held seat is held whatever its session word. A real failed launch and a real
+  // stop on purpose keep theirs: dev.holdfail and dev.holdstop.
+  ["dev.holdsfail", { heldReason: REASON, sessionStatus: "failed" }, "◐", "held"],
+  ["dev.holdsstop", { heldReason: REASON, sessionStatus: "stopped" }, "◐", "held"],
   // a seat stopped on purpose stays stopped
   ["dev.holdstop", { heldReason: REASON, intentionallyStopped: true }, "○", "stopped"],
   // no reason: a missing session reads detached, as before

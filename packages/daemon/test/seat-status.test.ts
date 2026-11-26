@@ -44,7 +44,14 @@ describe("deriveSeatStatus: each rung (workspaces-0yz3)", () => {
     ["a quiet pane with no served word", { activityState: undefined, terminalActive: false }, "idle"],
     ["an active pane with no served word", { activityState: undefined, terminalActive: true }, "active"],
     ["a seat with no evidence at all", { activityState: undefined, terminalActive: null }, "unknown"],
-    ["a session that is neither running nor ready", { sessionStatus: "exited" }, "not_running"],
+    ["a session that is not running", { sessionStatus: "exited" }, "not_running"],
+    // workspaces-6lsc (CoS ruling 2026-11-26): a seat is live only while its session is "running", the inventory's one rule (deriveNodeLifecycleState,
+    // the startup down-rank, the held reason). "idle" has no writer and "unknown" is committed only inside a launch's own transaction, so either is a
+    // legacy row; "ready" is not a session value at all.
+    ["an idle session (no writer: a legacy row)", { sessionStatus: "idle" }, "not_running"],
+    ["an unknown session (registered, not launched)", { sessionStatus: "unknown" }, "not_running"],
+    ["a seat with no session", { sessionStatus: null }, "not_running"],
+    ["a word outside the session set (\"ready\")", { sessionStatus: "ready" }, "not_running"],
   ];
   for (const [name, over, want] of rows) {
     it(`${name} is ${want}`, () => { expect(deriveSeatStatus(base(over)).status).toBe(want); });
@@ -89,8 +96,12 @@ describe("deriveSeatStatus: the order (workspaces-0yz3)", () => {
   it("a held seat whose launch did not complete reads launch_blocked, not held (the guard's !launchBlocked)", () => {
     expect(deriveSeatStatus(base({ heldReason: "x", sessionStatus: "exited", startupStatus: "attention_required", storedStartupStatus: "attention_required" })).status).toBe("launch_blocked");
   });
-  it("a held seat whose session failed or stopped is not held: not_running (the guard's session exclusions)", () => {
-    for (const sessionStatus of ["failed", "stopped"]) expect(deriveSeatStatus(base({ heldReason: "x", sessionStatus })).status, sessionStatus).toBe("not_running");
+  // workspaces-6lsc: the held guard compares no session word. "failed" and "stopped" are not session values (domain/session-status.ts), so the
+  // exclusions it had for them never fired; a held seat is held whatever its session says, unless a rung above decides.
+  it("a held seat is held whatever its session word, the words outside the session set included", () => {
+    for (const sessionStatus of ["exited", "detached", "unknown", null, "failed", "stopped"]) {
+      expect(deriveSeatStatus(base({ heldReason: "x", sessionStatus })).status, String(sessionStatus)).toBe("held");
+    }
   });
   it("a confirmed-missing detached seat whose lifecycle says attention_required reads attention_required, not detached", () => {
     expect(deriveSeatStatus(base({ sessionStatus: "detached", identityVerdict: MISSING, lifecycleState: "attention_required" })).status).toBe("attention_required");

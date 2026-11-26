@@ -54,7 +54,7 @@ function markOf(status: string): Pick<StatusGlyph, "glyph" | "token"> {
 export function statusGlyph(data: GraphNodeData): StatusGlyph {
   const served = data.seatStatus?.status;
   const named = typeof served === "string" && served !== "" ? served : STATUS_UNREAD;
-  // not_running is a session that is neither running nor ready: the word is the session status served beside it (the node's `status`), as the
+  // not_running is a seat whose session is not running: the word is the session status served beside it (the node's `status`), as the
   // rig table reads it (hydrate.ts servedStatus), so a failed session keeps ✕ and a stopped one ○ in both places.
   const status = named === "not_running" ? (typeof data.status === "string" && data.status !== "" ? data.status : "unknown") : named;
   const mark = markOf(status);

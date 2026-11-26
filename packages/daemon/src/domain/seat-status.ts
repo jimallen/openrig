@@ -10,7 +10,7 @@ import { identityVerdictConfirmsSessionMissing, type NodeInventoryEntry, type Se
 import { plainWords } from "./plain-words.js";
 import type { AgentActivity } from "./agent-activity.js";
 
-/** The seat's status, closed. `not_running` is a session that is neither running nor ready (the entry's own `sessionStatus` says which). */
+/** The seat's status, closed. `not_running` is a seat whose session is not running (the entry's own `sessionStatus` says what it is). */
 export type SeatStatusName =
   | "stopped" | "held" | "detached" | "failed" | "launch_blocked" | "attention_required"
   | "model_error" | "needs_input" | "active" | "idle" | "unknown" | "not_running";
@@ -44,8 +44,9 @@ export function deriveSeatStatus(seat: SeatStatusFields, input: SeatStatusInput 
   const recorded = seat.storedStartupStatus !== undefined ? seat.storedStartupStatus : seat.startupStatus;
   const launchBlocked = recorded === "attention_required";
   if (seat.intentionallyStopped === true) return of("stopped", "stopped on purpose", "the seat's intentional-stop mark");
-  const held = seat.heldReason != null && seat.startupStatus !== "failed" && !launchBlocked
-    && seat.sessionStatus !== "failed" && seat.sessionStatus !== "stopped";
+  // workspaces-6lsc: no session word is compared here. The exclusions this guard had for a "failed" or "stopped" session never fired: neither is
+  // a session value (SESSION_STATUSES, session-status.ts).
+  const held = seat.heldReason != null && seat.startupStatus !== "failed" && !launchBlocked;
   if (held) return of("held", seat.heldReason as string, "the seat's held reason (a node.held event)");
   if (verdict && identityVerdictConfirmsSessionMissing(verdict) && seat.sessionStatus === "detached" && seat.lifecycleState !== "attention_required") {
     return of("detached", "its session is confirmed missing", "the seat's identity verdict");
@@ -64,7 +65,10 @@ export function deriveSeatStatus(seat: SeatStatusFields, input: SeatStatusInput 
     return of("needs_input", seat.activityState?.needsInput?.reason ?? seat.agentActivity?.reason ?? "input required; no reason recorded",
       seat.activityState?.display === "needs-input" ? "the arbitrated seat state" : "the seat's runtime hook");
   }
-  if (seat.sessionStatus === "running" || seat.sessionStatus === "ready") {
+  // workspaces-6lsc: a seat is live only while its session is "running", the inventory's one rule (deriveNodeLifecycleState, the startup
+  // down-rank, deriveHeldReason). "ready" is not a session value; "idle" has no writer and a launch commits "unknown" only inside its own
+  // transaction, so either is a legacy row, and the table shows its word (not_running renders the session status).
+  if (seat.sessionStatus === "running") {
     const display = seat.activityState?.display;
     if (display === "working") return of("active", "working", "the arbitrated seat state");
     if (display === "idle") return of("idle", "idle", "the arbitrated seat state");
