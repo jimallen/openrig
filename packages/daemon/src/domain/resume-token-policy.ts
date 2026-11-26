@@ -11,6 +11,14 @@
 import { RESUME_PROVENANCE_RANK, UNPROVEN_RESUME_STATUS } from "./session-registry.js";
 import type { ResumeTokenRefusal } from "./session-registry.js";
 
+/** OF-162 (workspaces-ry8a): equal-value evidence is the same id re-written, or a live read (the status-line sidecar, the pane's
+ *  session file) naming the id already stored. It is not proof the conversation was persisted, so it certifies nothing over an
+ *  `unproven` id; over any other stored status (a stale `not_resumable`/`inconclusive` included, FR-6) it certifies. Only the real
+ *  resume probe or the resume-proof rule (confirmResumeProven) lifts the unproven mark. */
+export function equalValueEvidenceCertifies(probeStatus: string | null): boolean {
+  return probeStatus !== UNPROVEN_RESUME_STATUS;
+}
+
 export type ResumeWriteProvenance = "hook" | "scrape" | "operator" | "adoption";
 
 /** What the row already holds, as stored (untrimmed); null when the session names no row. */
@@ -73,7 +81,7 @@ export function decideResumeTokenWrite(facts: ResumeTokenWriteFacts, input: Resu
     type: input.type,
     token: input.token,
     provenance: input.provenance ?? null,
-    certify: !(sameToken && stored.probeStatus === UNPROVEN_RESUME_STATUS),
+    certify: !sameToken || equalValueEvidenceCertifies(stored.probeStatus),
     clearRotation: !sameToken,
   };
 }

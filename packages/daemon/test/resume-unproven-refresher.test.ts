@@ -1,0 +1,127 @@
+// workspaces-ry8a: OF-162 keeps a fresh Claude launch's id "unproven" until a prompt is seen submitted, because Claude writes the
+// transcript only after the first message. The resume refresher re-stamps freshness on EQUAL-VALUE evidence (the status-line
+// sidecar, or the pane's live session file, naming the id already stored). That is not proof the conversation was persisted, so it
+// must leave the unproven mark alone. Only a real `claude --resume` probe (or the resume-proof rule) lifts it. A stale mark
+// (not_resumable / inconclusive) is still re-verified by equal-value evidence (FR-6), and Codex re-stamps are unchanged.
+import fs from "node:fs";
+import os from "node:os";
+import nodePath from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type Database from "better-sqlite3";
+import { createFullTestDb } from "./helpers/test-app.js";
+import { mkTemp } from "./helpers/temp-roots.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
+import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { equalValueEvidenceCertifies } from "../src/domain/resume-token-policy.js";
+
+const CLAUDE_ID = "fe08b428-e2c5-49da-ad48-ea8d604e99c3";
+const NAME = "dev-impl@ry8a";
+const startedAt = "2020-01-01T01:00:00Z";
+
+describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven mark", () => {
+  let db: Database.Database;
+  let registry: SessionRegistry;
+  let sessionId: string;
+  let root: string;
+
+  beforeEach(() => {
+    db = createFullTestDb();
+    registry = new SessionRegistry(db);
+    const rigs = new RigRepository(db);
+    const node = rigs.addNode(rigs.createRig("ry8a").id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
+    sessionId = registry.registerSession(node.id, mintSessionName(NAME)).id;
+    forceSessionStatus(registry, sessionId, "running");
+    registry.updateResumeToken(sessionId, "claude_id", CLAUDE_ID, "hook");
+    root = mkTemp(nodePath.join(os.tmpdir(), "ry8a-unproven-"));
+  });
+  afterEach(() => { db.close(); });
+
+  const probeOf = () => db.prepare("SELECT resume_token AS token, resume_last_probe_status AS probe, resume_last_verified IS NULL AS neverVerified FROM sessions WHERE id = ?")
+    .get(sessionId) as { token: string; probe: string | null; neverVerified: number };
+  const session = () => ({ sessionId, sessionName: mintSessionName(NAME), runtime: "claude-code", resumeType: "claude_id", resumeToken: CLAUDE_ID, cwd: root });
+  const sidecarNaming = (id: string) => ({ readSidecar: () => ({ ok: true as const, data: { session_id: id } }) });
+
+  /** The teardown path's capture: the pane's live Claude process and its PID-keyed session file naming `id`. */
+  function teardownRefresher(id: string, probe = vi.fn(() => Promise.resolve("resumable" as const))) {
+    const configDir = nodePath.join(root, ".claude");
+    const file = nodePath.join(configDir, "sessions", "901.json");
+    fs.mkdirSync(nodePath.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ name: NAME, sessionId: id }));
+    fs.utimesSync(file, new Date("2020-01-01T02:00:00Z"), new Date("2020-01-01T02:00:00Z"));
+    const rows = [
+      { pid: 900, ppid: 1, pgid: 900, tpgid: 901, executableName: "bash", command: "bash", startedAt },
+      { pid: 901, ppid: 900, pgid: 901, tpgid: 901, executableName: "claude", command: `claude --session-id ${CLAUDE_ID} --name ${NAME}`, startedAt },
+    ];
+    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
+      sessionRecords: new SqliteSessionRecords(registry.db, registry),
+      tmuxAdapter: stubOf<TmuxAdapter>({ getPanePid: vi.fn(() => Promise.resolve(900)) }),
+      homeDir: root, claudeConfigDir: configDir, listClaudeProcesses: vi.fn(() => Promise.resolve(rows)), probeClaudeResume: probe,
+    });
+    return { refresher, probe };
+  }
+
+  it("the periodic tick: a sidecar naming the stored id leaves an unproven id unproven", async () => {
+    expect(registry.markResumeUnproven(sessionId)).toBe(true);
+    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
+      sessionRecords: new SqliteSessionRecords(registry.db, registry), tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: sidecarNaming(CLAUDE_ID) });
+    await refresher.refresh([session()], { fillNullOnly: true });
+    expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "unproven", neverVerified: 1 });
+  });
+
+  it("the teardown path: the pane's live session file naming the stored id leaves an unproven id unproven", async () => {
+    expect(registry.markResumeUnproven(sessionId)).toBe(true);
+    const { refresher } = teardownRefresher(CLAUDE_ID);
+    await refresher.refresh([session()]);
+    expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "unproven", neverVerified: 1 });
+  });
+
+  it("control: a real resume probe answering resumable lifts the mark", async () => {
+    expect(registry.markResumeUnproven(sessionId)).toBe(true);
+    const { refresher, probe } = teardownRefresher("33333333-3333-4333-8333-333333333333");
+    fs.rmSync(nodePath.join(root, ".claude", "sessions", "901.json"));
+    await refresher.refresh([session()]);
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "resumable", neverVerified: 0 });
+  });
+
+  it("control: equal-value evidence still re-verifies a stale (not_resumable) id", async () => {
+    new SqliteSessionRecords(registry.db, registry).markResumeProbeResult(sessionId, "not_resumable");
+    db.prepare("UPDATE sessions SET resume_last_verified = NULL WHERE id = ?").run(sessionId);
+    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
+      sessionRecords: new SqliteSessionRecords(registry.db, registry), tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: sidecarNaming(CLAUDE_ID) });
+    await refresher.refresh([session()], { fillNullOnly: true });
+    expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "resumable", neverVerified: 0 });
+  });
+
+  it("control: a sidecar naming a different id writes nothing", async () => {
+    expect(registry.markResumeUnproven(sessionId)).toBe(true);
+    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
+      sessionRecords: new SqliteSessionRecords(registry.db, registry), tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: sidecarNaming("44444444-4444-4444-8444-444444444444") });
+    await refresher.refresh([session()], { fillNullOnly: true });
+    expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "unproven", neverVerified: 1 });
+  });
+
+  it("restampResumeFreshness: refuses over unproven, re-verifies a stale id, and is false for a missing row", () => {
+    const records = new SqliteSessionRecords(registry.db, registry);
+    expect(registry.markResumeUnproven(sessionId)).toBe(true);
+    expect(records.restampResumeFreshness(sessionId)).toBe(false);
+    expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "unproven", neverVerified: 1 });
+    records.markResumeProbeResult(sessionId, "inconclusive");
+    db.prepare("UPDATE sessions SET resume_last_verified = NULL WHERE id = ?").run(sessionId);
+    expect(records.restampResumeFreshness(sessionId)).toBe(true);
+    expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "resumable", neverVerified: 0 });
+    expect(records.restampResumeFreshness("no-such-session")).toBe(false);
+  });
+
+  it("equalValueEvidenceCertifies: false only over unproven", () => {
+    expect([null, "resumable", "not_resumable", "inconclusive", "unproven"].map(equalValueEvidenceCertifies)).toEqual([true, true, true, true, false]);
+  });
+});

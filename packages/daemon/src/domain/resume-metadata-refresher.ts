@@ -170,9 +170,9 @@ export class ResumeMetadataRefresher {
           if (fillNullOnly) {
             const derived = await this.captureCodexThreadId(session.sessionName, captureOpts);
             if (derived && derived === session.resumeToken) {
-              // Present + matching = genuine positive evidence; stamp freshness via the
-              // FR-6 marker (never updateResumeToken → no token/provenance clobber).
-              this.sessionRecords.markResumeProbeResult(session.sessionId, "resumable");
+              // Present + matching = equal-value evidence; stamp freshness (never a token/provenance clobber).
+              // workspaces-ry8a: equal-value evidence never lifts an OF-162 unproven mark (restampResumeFreshness).
+              this.sessionRecords.restampResumeFreshness(session.sessionId);
             }
             // DIFFERENT / ABSENT (rolled or underivable) → no-op: no re-stamp, no clobber.
             // Left honest for FR-6 (stale — re-verify) + FR-7 restore-time rollback.
@@ -197,7 +197,9 @@ export class ResumeMetadataRefresher {
         if (!fillNullOnly) {
           const current = await this.captureClaudeSessionId(session);
           if (current && this.sessionRecords.resumeTokenMatches(session.sessionId, "claude_id", current)) {
-            this.sessionRecords.markResumeProbeResult(session.sessionId, "resumable");
+            // workspaces-ry8a: the live session file naming the stored id is equal-value evidence, not proof the conversation
+            // was persisted; it re-stamps freshness and leaves an OF-162 unproven mark alone.
+            this.sessionRecords.restampResumeFreshness(session.sessionId);
             continue;
           }
           // workspaces-kpp: the fork-only rule, as at the Codex write above: a fork never fills its id with one another row holds.
@@ -242,7 +244,8 @@ export class ResumeMetadataRefresher {
             const derived = sidecar.data.session_id;
             if (typeof derived === "string" && derived.trim().length > 0 && derived.trim() === session.resumeToken
               && (await claudeSidecarAge(sidecar.data.sampled_at, session.sessionName, this.claudeProcessStartedAt)) === "current_or_unknown") {
-              this.sessionRecords.markResumeProbeResult(session.sessionId, "resumable");
+              // workspaces-ry8a: equal-value evidence; an OF-162 unproven mark stays (restampResumeFreshness).
+              this.sessionRecords.restampResumeFreshness(session.sessionId);
             }
           }
           continue;

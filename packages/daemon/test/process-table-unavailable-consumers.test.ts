@@ -140,13 +140,13 @@ describe("o9o.72 E: a Claude sidecar is not captured as current while the proces
   it.each([["unreadable", unreadableStart, false], ["unknown", unknownStart, true]] as const)(
     "the snapshot refresher's freshness re-stamp on an %s start time (stamps only when merely unknown)", async (_label, claudeProcessStartedAt, stamps) => {
       vi.spyOn(console, "warn").mockImplementation(() => {});
-      const markResumeProbeResult = vi.fn();
+      const restampResumeFreshness = vi.fn(() => true);
       const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
-        sessionRecords: { isForkClaimingHeldToken: () => false, writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn(), markResumeProbeResult },
+        sessionRecords: { isForkClaimingHeldToken: () => false, writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn(), restampResumeFreshness },
         tmuxAdapter: {}, contextUsageStore: store, claudeProcessStartedAt,
       } as never);
       await refresher.refresh([{ sessionId: "s", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: "claude_id", resumeToken: token }], { fillNullOnly: true });
-      expect(markResumeProbeResult.mock.calls.length > 0).toBe(stamps);
+      expect(restampResumeFreshness.mock.calls.length > 0).toBe(stamps);
       vi.restoreAllMocks();
     });
 });

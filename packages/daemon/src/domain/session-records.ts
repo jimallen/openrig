@@ -161,8 +161,12 @@ export interface SessionRecords {
   /** Lift only the unproven mark, for a proof the resume-proof rule minted (a prompt was submitted in the current generation).
    *  Anything else is refused and nothing is written. True when a mark was lifted. */
   confirmResumeProven(proof: ResumeProof): boolean;
-  /** Record a live probe outcome WITHOUT clearing the id: resumable stamps freshness, the others mark the present id stale. */
+  /** Record a live probe outcome WITHOUT clearing the id: resumable stamps freshness, the others mark the present id stale. Only a real
+   *  resume probe's outcome comes here; equal-value evidence goes to restampResumeFreshness. */
   markResumeProbeResult(session: string, status: ResumeProbeStatus): void;
+  /** Equal-value evidence (a live read naming the stored id): stamp freshness and re-verify a stale id, but certify nothing over an
+   *  OF-162 `unproven` one (equalValueEvidenceCertifies; workspaces-ry8a). True when stamped. */
+  restampResumeFreshness(session: string): boolean;
   /** The resume launch armed for the row and not yet consumed by a hook, if any. */
   armedResumeLaunch(session: string): string | null;
   /** Arm the launch about to resume `token` in the row's Claude process (null for a fresh launch). It certifies nothing. */
@@ -241,6 +245,7 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   markResumeUnproven: () => { throw new SessionRecordsUnavailableError("markResumeUnproven"); },
   confirmResumeProven: () => { throw new SessionRecordsUnavailableError("confirmResumeProven"); },
   markResumeProbeResult: () => { throw new SessionRecordsUnavailableError("markResumeProbeResult"); },
+  restampResumeFreshness: () => { throw new SessionRecordsUnavailableError("restampResumeFreshness"); },
   armedResumeLaunch: () => { throw new SessionRecordsUnavailableError("armedResumeLaunch"); },
   recordResumeLaunch: () => { throw new SessionRecordsUnavailableError("recordResumeLaunch"); },
   recordResumeLaunchProcess: () => { throw new SessionRecordsUnavailableError("recordResumeLaunchProcess"); },

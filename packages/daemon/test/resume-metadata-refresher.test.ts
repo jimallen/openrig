@@ -610,12 +610,12 @@ describe("ResumeMetadataRefresher", () => {
   });
 
   // OPR.0.4.3.20 FR-6.1 — periodic freshness re-stamp for present-and-valid tokens.
-  // Equal-value pure-read derive → markResumeProbeResult("resumable"); different/absent →
+  // Equal-value pure-read derive → restampResumeFreshness (workspaces-ry8a); different/absent →
   // no-op (no re-stamp, no clobber); no probe/spawn on the fillNullOnly path.
   describe("FR-6.1 periodic freshness re-stamp", () => {
-    it("Codex present + equal derive → re-stamps freshness via markResumeProbeResult('resumable'), no clobber", async () => {
+    it("Codex present + equal derive → re-stamps freshness via restampResumeFreshness, no clobber", async () => {
       const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn() });
+      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn(), restampResumeFreshness: vi.fn(() => true) });
       const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
         sessionRecords: records,
         tmuxAdapter: mockTmux({ getPanePid: vi.fn(async () => 900) }),
@@ -626,13 +626,13 @@ describe("ResumeMetadataRefresher", () => {
       await refresher.refresh([
         { sessionId: "sess-1", sessionName: mintSessionName("dev-qa@demo-rig"), runtime: "codex", resumeType: null, resumeToken: "codex-tok-A" },
       ], { fillNullOnly: true });
-      expect(records.markResumeProbeResult).toHaveBeenCalledWith("sess-1", "resumable");
+      expect(records.restampResumeFreshness).toHaveBeenCalledWith("sess-1");
       expect(records.writeResumeToken).not.toHaveBeenCalled(); // freshness-only, never re-writes the token
     });
 
     it("Codex present + DIFFERENT derive → no re-stamp, no clobber (left honest)", async () => {
       const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn() });
+      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn(), restampResumeFreshness: vi.fn(() => true) });
       const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
         sessionRecords: records,
         tmuxAdapter: mockTmux({ getPanePid: vi.fn(async () => 900) }),
@@ -643,13 +643,13 @@ describe("ResumeMetadataRefresher", () => {
       await refresher.refresh([
         { sessionId: "sess-1", sessionName: mintSessionName("dev-qa@demo-rig"), runtime: "codex", resumeType: null, resumeToken: "codex-tok-A" },
       ], { fillNullOnly: true });
-      expect(records.markResumeProbeResult).not.toHaveBeenCalled();
+      expect(records.restampResumeFreshness).not.toHaveBeenCalled();
       expect(records.writeResumeToken).not.toHaveBeenCalled();
     });
 
     it("Codex present + ABSENT derive (no pane pid) → no-op", async () => {
       const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn() });
+      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn(), restampResumeFreshness: vi.fn(() => true) });
       const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
         sessionRecords: records,
         tmuxAdapter: mockTmux({ getPanePid: vi.fn(async () => null) }),
@@ -660,13 +660,13 @@ describe("ResumeMetadataRefresher", () => {
       await refresher.refresh([
         { sessionId: "sess-1", sessionName: mintSessionName("dev-qa@demo-rig"), runtime: "codex", resumeType: null, resumeToken: "codex-tok-A" },
       ], { fillNullOnly: true });
-      expect(records.markResumeProbeResult).not.toHaveBeenCalled();
+      expect(records.restampResumeFreshness).not.toHaveBeenCalled();
       expect(records.writeResumeToken).not.toHaveBeenCalled();
     });
 
     it("Claude present + equal sidecar derive → re-stamps freshness, NO probe, no clobber", async () => {
       const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn() });
+      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn(), restampResumeFreshness: vi.fn(() => true) });
       const probeClaudeResume = vi.fn(async () => "resumable" as const);
       const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
         sessionRecords: records,
@@ -678,7 +678,7 @@ describe("ResumeMetadataRefresher", () => {
       await refresher.refresh([
         { sessionId: "sess-c", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: null, resumeToken: "claude-tok-A", cwd: "/repo" },
       ], { fillNullOnly: true });
-      expect(records.markResumeProbeResult).toHaveBeenCalledWith("sess-c", "resumable");
+      expect(records.restampResumeFreshness).toHaveBeenCalledWith("sess-c");
       expect(probeClaudeResume).not.toHaveBeenCalled(); // NO heavyweight claude --resume on the periodic path
       expect(records.writeResumeToken).not.toHaveBeenCalled();
     });
@@ -691,7 +691,7 @@ describe("ResumeMetadataRefresher", () => {
     ])("Claude present + equal sidecar derive: %s", async (_label, offsetMs, restamps) => {
       const processStart = "Fri Oct  2 11:00:00 2026";
       const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn() });
+      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn(), restampResumeFreshness: vi.fn(() => true) });
       const claudeProcessStartedAt = vi.fn(async () => processStart);
       const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
         sessionRecords: records,
@@ -704,14 +704,14 @@ describe("ResumeMetadataRefresher", () => {
       await refresher.refresh([
         { sessionId: "sess-c", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: null, resumeToken: "claude-tok-A", cwd: "/repo" },
       ], { fillNullOnly: true });
-      if (restamps) expect(records.markResumeProbeResult).toHaveBeenCalledWith("sess-c", "resumable");
-      else expect(records.markResumeProbeResult).not.toHaveBeenCalled();
+      if (restamps) expect(records.restampResumeFreshness).toHaveBeenCalledWith("sess-c");
+      else expect(records.restampResumeFreshness).not.toHaveBeenCalled();
       expect(claudeProcessStartedAt).toHaveBeenCalledWith("dev-design@demo-rig");
     });
 
     it("Claude present + DIFFERENT sidecar derive → no re-stamp, no probe, no clobber", async () => {
       const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn() });
+      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn(), restampResumeFreshness: vi.fn(() => true) });
       const probeClaudeResume = vi.fn(async () => "resumable" as const);
       const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
         sessionRecords: records,
@@ -723,14 +723,14 @@ describe("ResumeMetadataRefresher", () => {
       await refresher.refresh([
         { sessionId: "sess-c", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: null, resumeToken: "claude-tok-A", cwd: "/repo" },
       ], { fillNullOnly: true });
-      expect(records.markResumeProbeResult).not.toHaveBeenCalled();
+      expect(records.restampResumeFreshness).not.toHaveBeenCalled();
       expect(probeClaudeResume).not.toHaveBeenCalled();
       expect(records.writeResumeToken).not.toHaveBeenCalled();
     });
 
     it("Claude present + sidecar unreadable (parse-error/not ok) → no-op, no probe", async () => {
       const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn() });
+      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn(), restampResumeFreshness: vi.fn(() => true) });
       const probeClaudeResume = vi.fn(async () => "resumable" as const);
       const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
         sessionRecords: records,
@@ -742,7 +742,7 @@ describe("ResumeMetadataRefresher", () => {
       await refresher.refresh([
         { sessionId: "sess-c", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: null, resumeToken: "claude-tok-A", cwd: "/repo" },
       ], { fillNullOnly: true });
-      expect(records.markResumeProbeResult).not.toHaveBeenCalled();
+      expect(records.restampResumeFreshness).not.toHaveBeenCalled();
       expect(probeClaudeResume).not.toHaveBeenCalled();
       expect(records.writeResumeToken).not.toHaveBeenCalled();
     });
