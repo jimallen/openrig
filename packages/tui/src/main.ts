@@ -140,6 +140,8 @@ async function run(): Promise<void> {
   let drawnScope = pageReadKey(view.get());
   let drawnSnapshot = snapshot;
   let drawnSettled = false;
+  // workspaces-hljs: the cursor the page was opened with; a cursor the person moved off it while the page was still reading is theirs.
+  let openedSelection = view.get().selection;
   let previousPage: { state: ReturnType<typeof view.get>; snapshot: FleetSnapshot } | undefined;
   let changeEvents: ReturnType<typeof subscribeEventStream> | null = null;
   function enableLive(): boolean {
@@ -163,13 +165,14 @@ async function run(): Promise<void> {
       const next = live.snapshot();
       const scope = pageReadKey(view.get());
       if (next !== drawnSnapshot && live.load().settled) {
-        const oldKey = scope === drawnScope && drawnSettled
+        const oldKey = (scope === drawnScope && drawnSettled) || view.get().selection !== openedSelection
           ? computeExplorerRows(view.get(), snapshot)[view.get().selection]?.key
           : locationKey(view.get());
         const rows = computeExplorerRows(view.get(), next);
         const selection = refreshedSelection(rows, oldKey, view.get().selection);
         if (selection !== view.get().selection) view.dispatch({ type: "select", index: selection, rowCount: rows.length, origin: "refresh" });
       }
+      if (scope !== drawnScope) openedSelection = view.get().selection;
       drawnScope = scope; drawnSnapshot = next; drawnSettled = live.load().settled;
     }
     if (live) snapshot = { ...live.snapshot(),
