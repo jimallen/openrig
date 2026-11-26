@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
-import { resolveNodeFile, withSpecFirst, isNodeFile, resolveNodeFileVia } from "../src/domain/scope/node-file.js";
+import { resolveNodeFile, resolveNotesFile, NOTES_FILE_PRECEDENCE, withSpecFirst, isNodeFile, resolveNodeFileVia } from "../src/domain/scope/node-file.js";
 import { projectSliceScope, type ScopeFsDeps } from "../src/domain/scope/scope-view-projection.js";
 
 const SLICE_BODY = `---
@@ -52,6 +52,19 @@ describe("daemon node-file resolution", () => {
     expect(resolveNodeFile(createNodeFileIo().reader, both)).toBe(path.join(both, "SPEC.md"));
     fs.mkdirSync(path.join(root, "d"), { recursive: true });
     expect(resolveNodeFile(createNodeFileIo().reader, path.join(root, "d"))).toBeNull();
+  });
+
+  it("resolveNotesFile passes over a notes file this process cannot read and takes the next name", () => {
+    const dir = path.join(root, "notes");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, NOTES_FILE_PRECEDENCE[0]!), "first", "utf8");
+    fs.writeFileSync(path.join(dir, NOTES_FILE_PRECEDENCE[1]!), "second", "utf8");
+    fs.chmodSync(path.join(dir, NOTES_FILE_PRECEDENCE[0]!), 0o000);
+    try {
+      expect(resolveNotesFile(createNodeFileIo().reader, dir)?.name).toBe(NOTES_FILE_PRECEDENCE[1]);
+    } finally {
+      fs.chmodSync(path.join(dir, NOTES_FILE_PRECEDENCE[0]!), 0o600);
+    }
   });
 
   // Several readers already searched multiple authored filenames in an order chosen for that

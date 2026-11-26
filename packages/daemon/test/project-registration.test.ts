@@ -122,6 +122,14 @@ describe("registerBundleProject", () => {
     expect(fs.statSync(catalogPath).mode & 0o777).toBe(0o600);
   });
 
+  it("keeps a catalog's other permission bits, and writes a new catalog 0644 whatever the umask", () => {
+    fs.mkdirSync(workspace, { recursive: true });
+    fs.writeFileSync(catalogPath, USER_CATALOG);
+    fs.chmodSync(catalogPath, 0o640);
+    register();
+    expect(fs.statSync(catalogPath).mode & 0o777).toBe(0o640);
+  });
+
   it("quotes values YAML would read as something other than a string", () => {
     const oddWorkspace = path.join(work, "false");
     const outside = path.join(work, "workspace.yaml");
