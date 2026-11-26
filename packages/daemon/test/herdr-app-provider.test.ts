@@ -258,6 +258,12 @@ describe("createHerdrAppCli (the process boundary, exec injected)", () => {
       await expect(read(w)).rejects.toBeInstanceOf(HerdrAppCommandError);
       await expect(read(w)).rejects.toThrow(/herdr-app ls answered something unreadable/);
     });
+
+    it.each(["[]", "null", "\"a string\"", "7"])("an answer that is not an object (%s) fails the read with the adapter's own error", async (stdout) => {
+      const layout = createHerdrAppCli("h", exec({ code: 0, stdout, stderr: "" })).layout();
+      await expect(layout).rejects.toBeInstanceOf(HerdrAppCommandError);
+      await expect(createHerdrAppCli("h", exec({ code: 0, stdout, stderr: "" })).layout()).rejects.toThrow(/herdr-app ls answered something unreadable/);
+    });
   });
 
   it("the port's operations are `herdr-app do <verb> <json>` with the tool's own verb and argument names; an {error} answer or a non-zero exit is a command error", async () => {
