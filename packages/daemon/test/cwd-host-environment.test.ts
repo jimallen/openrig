@@ -101,7 +101,7 @@ describe("a $VAR in an authored cwd names the host's environment, whatever the p
         killSession: ok, respawnPane: ok, finishLaunchBinding: () => undefined, startServer: ok, listSessions: () => Promise.resolve([]),
         setRemainOnExit: ok, signalPaneProcess: ok, signalPid: ok,
       };
-      const pf = new RigSpecPreflight({ host: h, rigRepo: new RigRepository(db), tmuxAdapter, exec: async () => "" });
+      const pf = new RigSpecPreflight({ host: h, rigRepo: new RigRepository(db), tmuxAdapter, exec: () => Promise.resolve("") });
       const result = await pf.check({ schemaVersion: 1, name: "r98", version: "1.0.0", nodes: [{ id: "worker", runtime: "claude-code", cwd }], edges: [] });
       return result.errors.filter((e) => e.includes("cwd"));
     } finally { db.close(); }
