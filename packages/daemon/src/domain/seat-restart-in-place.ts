@@ -88,7 +88,7 @@ export interface InPlaceRestartIo {
 
 export interface InPlaceRestartDeps {
   /** The host, for the home the thread-id read falls back to. */
-  host: Pick<HostEnvironment, "homeDir" | "accountHomeDir">;
+  host: Pick<HostEnvironment, "homeDir" | "accountHomeDir" | "environment">;
   db: BetterSqlite3.Database;
   sessionRecords: SessionRecords;
   /** Where the replacement's identity check records what it observed (workspaces-pocg.10.5.6). */
@@ -1047,7 +1047,7 @@ export function accountLineNames(line: string, expected: string): boolean {
 
 const codexConfigOps = credentialFileOpsFrom(fs, () => (typeof process.getuid === "function" ? process.getuid() : -1));
 
-export function defaultInPlaceRestartIo(host: Pick<HostEnvironment, "homeDir" | "accountHomeDir">, resolveHomeDirByPid: ResolveHomeDirByPid): InPlaceRestartIo {
+export function defaultInPlaceRestartIo(host: Pick<HostEnvironment, "homeDir" | "accountHomeDir" | "environment">, resolveHomeDirByPid: ResolveHomeDirByPid): InPlaceRestartIo {
   return {
     async readProcess(pid) {
       try {
@@ -1073,7 +1073,7 @@ export function defaultInPlaceRestartIo(host: Pick<HostEnvironment, "homeDir" | 
     readCredentialStore(codexHome) {
       // workspaces-o9o.160: under the credential rule. A seat's config.toml may be OpenRig's link to the shared CODEX_HOME config
       // (SEAT_CREDENTIAL_LINKS codex-config, OF-183); any other link, another user's file, or one others can change is unreadable.
-      const sharedHome = process.env.CODEX_HOME || nodePath.join(host.homeDir(), ".codex");
+      const sharedHome = host.environment()["CODEX_HOME"] || nodePath.join(host.homeDir(), ".codex");
       const read = readCredentialFileWith(codexConfigOps, nodePath.join(codexHome, "config.toml"),
         seatCredentialLinkPolicy("codex-config", nodePath.join(sharedHome, "config.toml")));
       if (!read.ok) return read.problem === "missing" ? null : undefined;

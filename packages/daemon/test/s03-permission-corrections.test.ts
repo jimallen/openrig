@@ -95,7 +95,7 @@ describe("S03 F2 argument/config evidence is not native enforcement", () => {
     const stored = { generation_uuid: "current", runtime: applied.runtime, axis: applied.axis, observation_state: applied.state,
       value: applied.value, reason: applied.reason, approval_policy: null, observed_at: "retained" };
     const db = { prepare: (sql: string) => ({ get: () => sql.includes("SELECT runtime, cwd") ? { runtime: "claude-code", cwd: binding.cwd } : stored }) };
-    const observer = new PermissionDriftObserver({ db: db as any, fs: diagnosticFs });
+    const observer = new PermissionDriftObserver({ env: {}, db: db as any, fs: diagnosticFs });
     const app = new Hono(); app.use("*", async (c, next) => {
       c.set("whoamiService" as never, { resolve: () => ({ identity: { nodeId: "node" } }) } as never);
       c.set("permissionDriftObserver" as never, observer as never); await next();

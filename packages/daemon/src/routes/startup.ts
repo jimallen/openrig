@@ -107,7 +107,7 @@ async function refreshNativeMetadata(c: Context, rigId: RigId) {
   if (refresher) await refresher.refresh(records(c).latestLiveSessionsOfRig(rigId), { fillNullOnly: true });
 }
 
-startupRoutes.get("/prerequisites", async (c) => c.json(await defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), dep<AuthStatusCommand>(c, "authStatusCommand"))));
+startupRoutes.get("/prerequisites", async (c) => c.json(await defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), process.env, dep<AuthStatusCommand>(c, "authStatusCommand"))));
 startupRoutes.post("/terminal", (c) => exclusive(c, "terminal", async () => {
   const result = await tmux(c).startServer();
   return c.json(result, result.ok ? 200 : 409);
@@ -121,7 +121,7 @@ startupRoutes.post("/kernel", (c) => exclusive(c, "kernel", async () => {
   const standing = kernelStandingOf(repo(c));
   if (standing.kind === "ambiguous") return c.json({ ok: false, message: "More than one kernel exists; select an exact rig before continuing." }, 409);
   if (standing.kind === "one") return c.json({ ok: true, rigId: standing.rigId, reused: true });
-  const auth = await defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), dep<AuthStatusCommand>(c, "authStatusCommand"));
+  const auth = await defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), process.env, dep<AuthStatusCommand>(c, "authStatusCommand"));
   if ((body.runtime === "codex" ? auth.codex : auth.claudeCode) !== "ok") return c.json({ ok: false, code: "provider_prerequisite", message: "The selected runtime is unavailable or unauthenticated. Repair that prerequisite and retry; fresh history will not fix it." }, 409);
   const root = kernelRoot();
   const source = readFileSync(root + kernelVariantOfRuntime(runtime), "utf8");
@@ -140,7 +140,7 @@ startupRoutes.get("/:rigId", async (c) => {
   const observedByNode = new Map<string, Awaited<ReturnType<typeof observeSeat>>>();
   for (const node of rig.nodes) observedByNode.set(node.id, await observeSeat(c, rig, node));
   const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(repo(c).db, rig, snapshot), undefined, Date.now(), readFreshOccupantRelations(repo(c).db, dep<EventBus>(c, "eventBus").eventLog, rig.rig.id), new Map(), readPreviewContinuity(repo(c).db, rig), rigAdviceHandleIn(repo(c).db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name));
-  const auth = await defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), dep<AuthStatusCommand>(c, "authStatusCommand"));
+  const auth = await defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), process.env, dep<AuthStatusCommand>(c, "authStatusCommand"));
   const history = records(c).sessionsOfRig(rig.rig.id);
   const seats = [];
   for (const node of rig.nodes) {
@@ -200,7 +200,7 @@ function startPortsOf(c: Context, rig: RigWithRelations, node: SeatNode): SeatSt
   return {
     consent: sqliteConsentStateReader(repo(c).db),
     terminal: terminalOf(c),
-    prerequisites: { probe: () => defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), dep<AuthStatusCommand>(c, "authStatusCommand")) },
+    prerequisites: { probe: () => defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), process.env, dep<AuthStatusCommand>(c, "authStatusCommand")) },
     effects,
   };
 }

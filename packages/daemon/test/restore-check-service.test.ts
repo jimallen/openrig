@@ -100,6 +100,7 @@ function mockDeps(overrides?: Partial<RestoreCheckDeps & {
   getStartupContext: (nodeId: string) => unknown;
 }>): RestoreCheckDeps {
   return {
+    env: {},
     stateDir: "/custom-instance",
     listRigs: () => [{ rigId: mintRigId("rig-1"), name: "test-rig" }],
     seatsOfRig: () => [

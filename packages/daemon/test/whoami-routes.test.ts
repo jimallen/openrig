@@ -43,7 +43,7 @@ describe("whoami routes", () => {
 
   function createApp(permissionDriftObserver?: { diagnose(nodeId: string): unknown }) {
     const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
-    const svc = new WhoamiService({ db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
+    const svc = new WhoamiService({ env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
     const app = new Hono();
     app.use("*", async (c, next) => {
       c.set("whoamiService" as never, svc);

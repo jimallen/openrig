@@ -1406,6 +1406,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       : undefined;
     kernelBootTracker = await bootKernelIfNeeded({
       host: hostEnvironment,
+      env: process.env,
       authStatus: authStatusCommand,
       rigRepo,
       sessionRecords,
@@ -1590,7 +1591,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const specReviewService = new SpecReviewService();
 
   // (ContextUsageStore is constructed above, ahead of SessionReconciler, for FR-3.)
-  const whoamiService = new WhoamiService({ db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
+  const whoamiService = new WhoamiService({ env: process.env, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
   // W2a-1 — producer wiring: the live occupant generation resolves synchronously from the shipped
   // occupant-tenure ledger. generation_uuid CHANGES for a new occupant and persists only within one
   // tenure (a same-session relaunch is a continuation with no new generation); node_id is the stable-
@@ -3255,7 +3256,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { PermissionDriftObserver, ClaudePermissionModeCache, loadClaudePermissionModes } = await import("./domain/permission-drift-observer.js");
   const permissionModes = new ClaudePermissionModeCache(() => loadClaudePermissionModes(cliProbe));
   permissionModes.warm();
-  deps.permissionDriftObserver = new PermissionDriftObserver({ db, permissionModes });
+  deps.permissionDriftObserver = new PermissionDriftObserver({ db, env: process.env, permissionModes });
 
   // S10 (OPR.0.5.5.10) — activate the gateway as an IN-DAEMON SUBSYSTEM at boot (M1 §3 as
   // amended: no child process, no connector wire — the shipped dispatcher + durable buffer

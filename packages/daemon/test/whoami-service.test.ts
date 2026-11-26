@@ -45,7 +45,7 @@ describe("WhoamiService", () => {
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
     transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
-    svc = new WhoamiService({ db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
+    svc = new WhoamiService({ env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
   });
 
   afterEach(() => { db.close(); });
@@ -655,7 +655,7 @@ describe("WhoamiService", () => {
 
   it("AC-4: compact resolve does NOT call the contextUsageStore lookup and omits contextUsage/runtimeContext", () => {
     const getForNode = vi.fn(() => sampleContextUsage as never);
-    const svcWithCtx = new WhoamiService({ db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore: { getForNode } as never });
+    const svcWithCtx = new WhoamiService({ env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore: { getForNode } as never });
     const { nodeA } = seedRig();
 
     const result = svcWithCtx.resolve({ nodeId: nodeA.id, compact: true });
@@ -669,7 +669,7 @@ describe("WhoamiService", () => {
 
   it("AC-4 back-compat: full (no compact) performs the contextUsage lookup and builds runtimeContext", () => {
     const getForNode = vi.fn(() => sampleContextUsage as never);
-    const svcWithCtx = new WhoamiService({ db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore: { getForNode } as never });
+    const svcWithCtx = new WhoamiService({ env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore: { getForNode } as never });
     const { nodeA } = seedRig();
 
     const result = svcWithCtx.resolve({ nodeId: nodeA.id });

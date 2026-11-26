@@ -67,6 +67,8 @@ describe("the named domain sites read no process environment", () => {
     "steering/steering-composer.ts", "progress/progress-indexer.ts", "files/path-safety.ts",
     // workspaces-ilu0, slice 4: the bearer env is handed in (the adapter and the route hand process.env).
     "hosts/remote-daemon-client.ts",
+    // workspaces-ilu0, group B: handed the environment they read (the codex-home and native-resume reads are a later group).
+    "kernel-boot.ts", "permission-drift-observer.ts", "restore-check-service.ts", "seat-restart-in-place.ts", "whoami-service.ts",
   ];
   it.each(SITES)("%s", (name) => { expect(reads(path.join(DOMAIN, name))).toBe(0); });
 
@@ -83,7 +85,8 @@ describe("the named domain sites read no process environment", () => {
   });
 
   it("no named site imports the frozen-at-load OPENRIG_HOME constant", () => {
-    for (const name of SITES) expect(code(path.join(DOMAIN, name)), name).not.toMatch(/\bOPENRIG_HOME\b\s*[,}]/);
+    // restore-check-service.ts names `${OPENRIG_HOME}/` in an authored-path rule and its messages (string text, not the constant).
+    for (const name of SITES.filter((site) => site !== "restore-check-service.ts")) expect(code(path.join(DOMAIN, name)), name).not.toMatch(/\bOPENRIG_HOME\b\s*[,}]/);
   });
 });
 
@@ -119,6 +122,25 @@ describe("the composition roots read each ambient switch once and hand it in", (
     expect(calls).toHaveLength(1);
     expect(calls[0]).toContain("ambient: { openrigHome: process.env.OPENRIG_HOME");
     expect(calls[0]).toContain("txnHoldMs: Number(process.env.OPENRIG_TEST_WF_TXN_HOLD_MS ?? 0)");
+  });
+  it("startup.ts hands the process environment to the kernel boot, the permission-drift observer and the whoami service", () => {
+    for (const name of ["bootKernelIfNeeded", "PermissionDriftObserver", "WhoamiService"]) {
+      const calls = argumentTexts("startup.ts", name);
+      expect(calls, name).toHaveLength(1);
+      expect(calls[0], name).toContain("env: process.env");
+    }
+  });
+  it("server.ts hands the process environment to its fallback permission-drift observer", () => {
+    const calls = argumentTexts("server.ts", "PermissionDriftObserver");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain("env: process.env");
+  });
+  it("the restore-check route hands the process environment to the service, and the startup routes to the runtime probe", () => {
+    const text = (f: string) => readFileSync(path.resolve(import.meta.dirname, "../src", f), "utf8");
+    expect(text("routes/restore-check.ts")).toMatch(/const serviceDeps: RestoreCheckDeps = \{\s*env: process\.env,/);
+    const probes = argumentTexts("routes/startup.ts", "defaultProbeRuntimes");
+    expect(probes).toHaveLength(4);
+    for (const call of probes) expect(call).toContain("process.env");
   });
   it("the wake tick in index.ts hands the override to the ladder on every tick", () => {
     const text = readFileSync(path.resolve(import.meta.dirname, "../src/index.ts"), "utf8");

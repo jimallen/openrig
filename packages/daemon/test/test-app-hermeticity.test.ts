@@ -62,7 +62,7 @@ describe("test-app hermeticity — no real runtime binaries from the harness its
     // execFile("claude", ["--help"]) in the mode-cache loader, so a zero here
     // is the mechanism, not a neighbour.
     const { PermissionDriftObserver } = await import("../src/domain/permission-drift-observer.js");
-    const observer = new PermissionDriftObserver({ db });
+    const observer = new PermissionDriftObserver({ env: {}, db });
     expect(observer).toBeDefined();
     expect(execFileCalls).toEqual([]);
   });

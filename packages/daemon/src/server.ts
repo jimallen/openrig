@@ -624,7 +624,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   // Outside every route and every route-level catch-all: a write that waited out SQLite's busy_timeout answers one named, retryable 503.
   app.use("*", upgradeBusyToRetryable);
   const permissionDriftObserver = deps.permissionDriftObserver
-    ?? new PermissionDriftObserver({ db: deps.rigRepo.db });
+    ?? new PermissionDriftObserver({ db: deps.rigRepo.db, env: process.env });
 
   // Inject dependencies into context for all routes
   app.use("*", async (c, next) => {

@@ -20,6 +20,7 @@ describe("PermissionDriftObserver", () => {
       new AppliedLaunchObservationStore(db).recordGeneration(generation, observeClaudePermission("--permission-mode acceptEdits"));
       const readFile = vi.fn(() => JSON.stringify({ permissions: { defaultMode: "manual", allow: [], ask: [], deny: [] } }));
       const observer = new PermissionDriftObserver({
+        env: {},
         db,
         fs: {
           readFile,
@@ -84,6 +85,7 @@ describe("PermissionDriftObserver", () => {
       new AppliedLaunchObservationStore(db).recordGeneration(generation, observeCodexSandbox("-s workspace-write"));
       const denied = Object.assign(new Error("permission denied"), { code: "EACCES" });
       const observer = new PermissionDriftObserver({
+        env: {},
         db,
         accessSync: (path: string) => {
           if (path === "/work/denied") throw denied;
@@ -111,6 +113,7 @@ describe("PermissionDriftObserver", () => {
       const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
       new AppliedLaunchObservationStore(db).recordGeneration(generation, observeCodexSandbox("-s workspace-write"));
       const observer = new PermissionDriftObserver({
+        env: {},
         db,
         accessSync: () => { throw Object.assign(new Error("I/O failure"), { code: "EIO" }); },
       });

@@ -457,7 +457,7 @@ export function createTestApp(
     sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
     contextUsageStore,
   }));
-  const whoamiService = new WhoamiService({ db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
+  const whoamiService = new WhoamiService({ env: process.env, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
   const agentActivityStore = new AgentActivityStore({
     db,
     eventBus,

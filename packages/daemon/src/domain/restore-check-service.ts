@@ -251,6 +251,8 @@ export interface NodeInventoryEntry {
 export type SeatLiveness = SessionLiveness;
 
 export interface RestoreCheckDeps {
+  /** The environment the shared-docs root is read from (OPENRIG_SHARED_DOCS_ROOT); the composition root hands it in. */
+  env: Readonly<Record<string, string | undefined>>;
   /** Probe whether a seat's tmux session is live (the tmux adapter's classified
    *  session probe). Optional: without it checkWithLiveness() behaves like check(). */
   probeSeatLiveness?: (sessionName: string) => Promise<SeatLiveness>;
@@ -1560,7 +1562,7 @@ export class RestoreCheckService {
   private checkSpecPresent(rig: { rigId: RigId; name: string }): CheckEntry {
     // OPR.0.3.2.14 — subpath scrubbed (internal-team layout → generic placeholder).
     // workspaces-o9o.46: this daemon's own tree (OPENRIG_SHARED_DOCS_ROOT, else <its home>/shared-docs), not the account's.
-    const substrateRoot = this.deps.substrateRoot ?? sharedDocsRoot({ env: process.env, openrigHome: this.deps.stateDir ?? getOpenRigHome() });
+    const substrateRoot = this.deps.substrateRoot ?? sharedDocsRoot({ env: this.deps.env, openrigHome: this.deps.stateDir ?? getOpenRigHome() });
     const rigRoot = join(substrateRoot, "rigs", rig.name);
     const rigYaml = join(rigRoot, "rig.yaml");
 

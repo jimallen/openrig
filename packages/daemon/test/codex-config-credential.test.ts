@@ -23,7 +23,6 @@ beforeEach(() => {
   seat = path.join(dir, "seat-home");
   fs.mkdirSync(shared, { mode: 0o700 });
   fs.mkdirSync(seat, { mode: 0o700 });
-  vi.stubEnv("CODEX_HOME", shared);
 });
 afterEach(() => { vi.unstubAllEnvs(); fs.rmSync(dir, { recursive: true, force: true }); });
 
@@ -31,7 +30,7 @@ const STORE = 'cli_auth_credentials_store = "file"\n';
 const put = (p: string, text: string, mode: number) => { fs.writeFileSync(p, text); fs.chmodSync(p, mode); };
 
 describe("the in-place restart reads a seat's config.toml under the rule (o9o.160)", () => {
-  const io = () => defaultInPlaceRestartIo(fixedHostEnvironment(), UNAVAILABLE_HOME_RESOLVER);
+  const io = () => defaultInPlaceRestartIo(fixedHostEnvironment({ environment: { CODEX_HOME: shared } }), UNAVAILABLE_HOME_RESOLVER);
 
   it("CONTROL: a plain config.toml of ours is read", () => {
     put(path.join(seat, "config.toml"), STORE, 0o644);

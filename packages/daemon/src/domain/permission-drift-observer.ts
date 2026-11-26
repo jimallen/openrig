@@ -15,8 +15,8 @@ export interface PermissionDriftReader {
   diagnose(nodeId: NodeId): PermissionDriftDiagnostic | null;
 }
 
-function commandAvailable(command: string): boolean {
-  const pathValue = process.env.PATH;
+function commandAvailable(env: Readonly<Record<string, string | undefined>>, command: string): boolean {
+  const pathValue = env["PATH"];
   if (!pathValue) return false;
   for (const entry of pathValue.split(nodePath.delimiter)) {
     if (!entry) continue;
@@ -70,7 +70,7 @@ export class ClaudePermissionModeCache {
 
 type AccessSync = (path: string, mode?: number) => void;
 
-function productionFs(permissionModes: ClaudePermissionModeCache, accessSync: AccessSync): PermissionDriftFs {
+function productionFs(env: Readonly<Record<string, string | undefined>>, permissionModes: ClaudePermissionModeCache, accessSync: AccessSync): PermissionDriftFs {
   return {
     readFile: (path) => fs.readFileSync(path, "utf8"),
     cwdReadable: (path) => {
@@ -83,7 +83,7 @@ function productionFs(permissionModes: ClaudePermissionModeCache, accessSync: Ac
         throw error;
       }
     },
-    commandAvailable,
+    commandAvailable: (command) => commandAvailable(env, command),
     claudePermissionModes: () => permissionModes.read(),
   };
 }
@@ -97,6 +97,8 @@ export class PermissionDriftObserver implements PermissionDriftReader {
   constructor(
     private readonly input: {
       db: Database.Database;
+      /** The environment the PATH lookup reads; the composition root hands it in. */
+      env: Readonly<Record<string, string | undefined>>;
       fs?: PermissionDriftFs;
       now?: () => Date;
       permissionModes?: ClaudePermissionModeCache;
@@ -112,7 +114,7 @@ export class PermissionDriftObserver implements PermissionDriftReader {
     // startup.ts constructs the observer with an explicitly warmed cache.
     // Never warmed here, so its loader is never asked: a cache that cannot be read is UNKNOWN.
     const permissionModes = input.permissionModes ?? new ClaudePermissionModeCache(() => Promise.resolve(null));
-    this.fs = input.fs ?? productionFs(permissionModes, input.accessSync ?? ((path, mode) => fs.accessSync(path, mode)));
+    this.fs = input.fs ?? productionFs(input.env, permissionModes, input.accessSync ?? ((path, mode) => fs.accessSync(path, mode)));
     this.now = input.now;
   }
 

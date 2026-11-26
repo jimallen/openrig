@@ -34,6 +34,7 @@ function node(rigId = "rig-1", running = false): NodeInventoryEntry {
 
 function deps(overrides: Partial<RestoreCheckDeps> = {}): RestoreCheckDeps {
   return {
+    env: {},
     listRigs: () => [{ rigId: mintRigId("rig-1"), name: "test-rig" }],
     seatsOfRig: () => [node()],
     getStartupContext: () => ({ status: "ok", runtime: "terminal", resolvedStartupFiles: [], projectionEntries: [] }),

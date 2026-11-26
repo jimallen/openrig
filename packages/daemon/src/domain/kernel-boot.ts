@@ -44,6 +44,8 @@ export interface RuntimeProbeResult {
 export interface KernelBootDeps {
   /** The host, for the Codex home the readiness probe reads when CODEX_HOME is unset. */
   host: Pick<HostEnvironment, "homeDir">;
+  /** The environment the boot reads (OPENRIG_NO_KERNEL, VITEST, CODEX_HOME and the Codex readiness variables); the composition root hands it in. */
+  env: NodeJS.ProcessEnv;
   rigRepo: RigRepository;
   sessionRecords: SessionRecords;
   eventBus: EventBus;
@@ -96,8 +98,8 @@ export async function bootKernelIfNeeded(deps: KernelBootDeps): Promise<KernelBo
   // kernel-boot's own unit tests inject a fast deterministic probe
   // and explicitly want to exercise the full logic.
   const probeInjected = typeof deps.probeRuntimes === "function";
-  if (process.env["OPENRIG_NO_KERNEL"] === "1" || (process.env["VITEST"] === "true" && !probeInjected)) {
-    const reason = process.env["OPENRIG_NO_KERNEL"] === "1" ? "OPENRIG_NO_KERNEL=1" : "VITEST=true";
+  if (deps.env["OPENRIG_NO_KERNEL"] === "1" || (deps.env["VITEST"] === "true" && !probeInjected)) {
+    const reason = deps.env["OPENRIG_NO_KERNEL"] === "1" ? "OPENRIG_NO_KERNEL=1" : "VITEST=true";
     log("info", `kernel-boot: ${reason} — skipping kernel auto-boot`);
     tracker.setSkipped(reason);
     return tracker;
@@ -113,7 +115,7 @@ export async function bootKernelIfNeeded(deps: KernelBootDeps): Promise<KernelBo
   }
 
   // 3. Probe runtime auth state to pick a variant.
-  const probe = await (deps.probeRuntimes ?? (() => defaultProbeRuntimes(deps.host, deps.authStatus)))();
+  const probe = await (deps.probeRuntimes ?? (() => defaultProbeRuntimes(deps.host, deps.env, deps.authStatus)))();
 
   if (probe.claudeCode === "unavailable" && probe.codex === "unavailable") {
     const msg = authBlockMessage();
@@ -238,7 +240,7 @@ export function defaultCodexHome(host: Pick<HostEnvironment, "homeDir">, env: No
   return env["CODEX_HOME"] || nodePath.join(host.homeDir(), ".codex");
 }
 
-export async function defaultProbeRuntimes(host: Pick<HostEnvironment, "homeDir">, runProbe: AuthStatusCommand): Promise<RuntimeProbeResult> {
+export async function defaultProbeRuntimes(host: Pick<HostEnvironment, "homeDir">, env: NodeJS.ProcessEnv, runProbe: AuthStatusCommand): Promise<RuntimeProbeResult> {
   async function tryProbe(cmd: string): Promise<RuntimeAuthStatus> {
     const result = await runProbe(cmd);
     return classifyTextAuthStatus(result);
@@ -248,7 +250,7 @@ export async function defaultProbeRuntimes(host: Pick<HostEnvironment, "homeDir"
     return classifyClaudeAuthStatus(await runProbe("claude auth status"));
   }
 
-  const codexHome = defaultCodexHome(host, process.env);
+  const codexHome = defaultCodexHome(host, env);
   const [claude, codex] = await Promise.all([
     probeClaude(),
     probeCodexReadiness({
@@ -261,7 +263,7 @@ export async function defaultProbeRuntimes(host: Pick<HostEnvironment, "homeDir"
         console.warn(`[kernel-boot] Codex readiness not checked: ${read.message}`);
         return { refused: read.message };
       },
-      env: process.env,
+      env,
     }),
   ]);
 

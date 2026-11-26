@@ -163,6 +163,8 @@ interface WhoamiDeps {
   /** The seat context's read port: peers' identity observations come through it, never from the verdict table. */
   seatReader: SeatReader;
   contextUsageStore?: import("./context-usage-store.js").ContextUsageStore;
+  /** The environment OPENRIG_TARGET_REPO is read from; the composition root hands it in. */
+  env: Readonly<Record<string, string | undefined>>;
 }
 
 export class WhoamiService {
@@ -172,8 +174,10 @@ export class WhoamiService {
   private transcriptStore: TranscriptStore;
   private seatReader: SeatReader;
   private contextUsageStore: import("./context-usage-store.js").ContextUsageStore | null;
+  private env: Readonly<Record<string, string | undefined>>;
 
   constructor(deps: WhoamiDeps) {
+    this.env = deps.env;
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
@@ -361,7 +365,7 @@ export class WhoamiService {
     const workspace = resolveWorkspaceContext({
       spec: workspaceSpec,
       cwd: nodeRow.cwd,
-      envOverride: query.targetRepoOverride ?? process.env["OPENRIG_TARGET_REPO"] ?? null,
+      envOverride: query.targetRepoOverride ?? this.env["OPENRIG_TARGET_REPO"] ?? null,
     });
 
     return {

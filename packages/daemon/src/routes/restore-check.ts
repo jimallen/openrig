@@ -210,6 +210,7 @@ export function createRestoreCheckService(
 ): RestoreCheckService {
   const probeTimeoutMs = opts?.probeTimeoutMs ?? RESTORE_CHECK_PROBE_TIMEOUT_MS;
   const serviceDeps: RestoreCheckDeps = {
+    env: process.env,
     // The SAME classification the restore orchestrator's liveness gate uses
     // (classifySessionLiveness over hasSession): a missing tmux server counts
     // as dead, exactly as `rig up --existing` reads it. A probe that throws or

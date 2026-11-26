@@ -86,6 +86,7 @@ function makeBaseDeps(
 ): KernelBootDeps {
   return {
     host: fixedHostEnvironment(),
+    env: {},
     authStatus: nodeAuthStatusCommand,
     rigRepo: makeRigRepo([]),
     sessionRecords: makeSessionRecords(),
@@ -112,7 +113,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  delete process.env.OPENRIG_NO_KERNEL;
   if (tmpSpecsDir) rmSync(tmpSpecsDir, { recursive: true, force: true });
 });
 
@@ -153,12 +153,29 @@ describe("authBlockMessage — 3-part error contract", () => {
 
 describe("bootKernelIfNeeded — short-circuit branches", () => {
   it("returns skipped tracker when OPENRIG_NO_KERNEL=1", async () => {
-    process.env.OPENRIG_NO_KERNEL = "1";
     const bootstrap = makeBootstrapMock();
-    const tracker = await bootKernelIfNeeded(makeBaseDeps({ bootstrapOrchestrator: bootstrap }, tmpSpecsDir));
+    const tracker = await bootKernelIfNeeded(makeBaseDeps({ env: { OPENRIG_NO_KERNEL: "1" }, bootstrapOrchestrator: bootstrap }, tmpSpecsDir));
     expect(tracker.getStatus().kernelState).toBe("skipped");
     expect(tracker.getStatus().detail).toBe("OPENRIG_NO_KERNEL=1");
     expect((bootstrap as unknown as { bootstrap: ReturnType<typeof vi.fn> }).bootstrap).not.toHaveBeenCalled();
+  });
+
+  // workspaces-ilu0, group B: the boot reads the environment it is handed, never the process. The suite itself runs with
+  // VITEST=true and OPENRIG_NO_KERNEL unset in process.env, so these two rows fail if the read goes back to the process.
+  it("skips on VITEST=true in the handed environment when no probe is injected", async () => {
+    const bootstrap = makeBootstrapMock();
+    const noProbe = makeBaseDeps({ env: { VITEST: "true" }, bootstrapOrchestrator: bootstrap }, tmpSpecsDir);
+    delete noProbe.probeRuntimes;
+    const tracker = await bootKernelIfNeeded(noProbe);
+    expect(tracker.getStatus().detail).toBe("VITEST=true");
+  });
+
+  it("does not skip on the process's VITEST=true when the handed environment lacks it", async () => {
+    const noProbe = makeBaseDeps({ env: {}, authStatus: () => Promise.resolve({ stdout: "", stderr: "", exitCode: 1 }) }, tmpSpecsDir);
+    delete noProbe.probeRuntimes;
+    const tracker = await bootKernelIfNeeded(noProbe);
+    expect(tracker.getStatus().detail).not.toBe("VITEST=true");
+    tracker.stop();
   });
 
   it("returns skipped tracker when a kernel rig is already managed", async () => {
@@ -455,21 +472,21 @@ describe("defaultProbeRuntimes — claude auth status through a real process (OF
 
   it("logged-out JSON printed with exit 0 reads as unavailable", async () => {
     stub("claude", `echo '{"loggedIn": false, "authMethod": "none"}'`);
-    const probe = await defaultProbeRuntimes(fixedHostEnvironment(), nodeAuthStatusCommand);
+    const probe = await defaultProbeRuntimes(fixedHostEnvironment(), {}, nodeAuthStatusCommand);
     expect(probe.claudeCode).toBe("unavailable");
     expect(probe.codex).toBe("unavailable");
   });
 
   it("logged-in JSON reads as ok and carries the auth method", async () => {
     stub("claude", `echo '{"loggedIn": true, "authMethod": "api_key"}'`);
-    const probe = await defaultProbeRuntimes(fixedHostEnvironment(), nodeAuthStatusCommand);
+    const probe = await defaultProbeRuntimes(fixedHostEnvironment(), {}, nodeAuthStatusCommand);
     expect(probe.claudeCode).toBe("ok");
     expect(probe.claudeAuthMethod).toBe("api_key");
   });
 
   it("logged-out JSON with exit 1 stays unavailable", async () => {
     stub("claude", `echo '{"loggedIn": false, "authMethod": "none"}'; exit 1`);
-    const probe = await defaultProbeRuntimes(fixedHostEnvironment(), nodeAuthStatusCommand);
+    const probe = await defaultProbeRuntimes(fixedHostEnvironment(), {}, nodeAuthStatusCommand);
     expect(probe.claudeCode).toBe("unavailable");
     // exec rejects on a non-zero exit; the output it carried must still reach the classifier.
     expect(probe.claudeAuthMethod).toBe("none");
@@ -477,7 +494,7 @@ describe("defaultProbeRuntimes — claude auth status through a real process (OF
 
   it("a status command that outlives the 5s probe timeout is unavailable, even though it printed logged-in JSON first", async () => {
     stub("claude", `echo '{"loggedIn": true, "authMethod": "claude.ai"}'; exec sleep 30`);
-    expect((await defaultProbeRuntimes(fixedHostEnvironment(), nodeAuthStatusCommand)).claudeCode).toBe("unavailable");
+    expect((await defaultProbeRuntimes(fixedHostEnvironment(), {}, nodeAuthStatusCommand)).claudeCode).toBe("unavailable");
   }, 20000);
 });
 

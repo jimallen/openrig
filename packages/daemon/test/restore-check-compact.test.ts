@@ -27,6 +27,7 @@ function makeNotReadyNode(logicalId: string): NodeInventoryEntry {
 
 function makeDeps(nodes: NodeInventoryEntry[]): RestoreCheckDeps {
   return {
+    env: {},
     listRigs: () => [{ rigId: mintRigId("rig-1"), name: "test-rig" }],
     seatsOfRig: () => nodes,
     getStartupContext: () => ({ status: "missing" as const, evidence: "no context" }),
