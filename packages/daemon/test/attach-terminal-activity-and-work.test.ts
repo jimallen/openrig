@@ -124,7 +124,7 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
           changedAt: "2026-05-16T00:00:00.000Z", rungs: [], lastSwap: null };
       }
     }
-    const seatActivity = new IdleVerdict({ tmux: { readPaneLastActivity: async () => null }, defaultWindowSeconds: 3, now: () => new Date("2026-05-16T00:00:00Z") });
+    const seatActivity = new IdleVerdict({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date("2026-05-16T00:00:00Z") });
     const observed = (jobs: BackgroundJobs | null) => ({ getStructuralActivity: (): StructuralObservation => ({ state: "agent_idle", reason: "idle_prompt", evidence: null, observedAt: "2026-05-16T00:00:00.000Z", backgroundJobs: jobs }) });
     const statusWith = (jobs: BackgroundJobs | null) => attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)),
       { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity, structuralActivity: observed(jobs) })[0]!.seatStatus?.status;
