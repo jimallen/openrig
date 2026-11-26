@@ -4,6 +4,8 @@ import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { filesRoutes } from "../../daemon/src/routes/files.js";
+import { createNodeFileIo } from "../../daemon/src/adapters/node-file-io.js";
+import type { FileIo } from "../../daemon/src/domain/files/files-ports.js";
 import { DaemonClient } from "../src/daemon-client.js";
 import { hydrateSnapshot } from "../src/hydrate.js";
 import { createViewState, emptySnapshot, computeExplorerRows } from "../src/state.js";
@@ -23,8 +25,8 @@ beforeEach(() => {
   writeFileSync(join(home, "outside.md"), "not readable through project root\n");
   symlinkSync(join(home, "outside.md"), join(root, "escape.md"));
   symlinkSync(join(root, "docs/chapter.md"), join(root, "alias.md"));
-  const app = new Hono();
-  app.use("*", async (c, next) => { c.set("filesAllowlist" as never, [{ name: "project", canonicalPath: root }]); await next(); });
+  const app = new Hono<{ Variables: { filesAllowlist: { name: string; canonicalPath: string }[]; fileIo: FileIo } }>();
+  app.use("*", async (c, next) => { c.set("filesAllowlist", [{ name: "project", canonicalPath: root }]); c.set("fileIo", createNodeFileIo()); await next(); });
   app.route("/api/files", filesRoutes());
   app.get("/api/specs/library", (c) => c.json([{ id: "story", name: "story", kind: "rig", sourceType: "user_file", sourcePath: join(root, "story.yaml"), version: "1" }]));
   app.get("/api/specs/library/story/review", (c) => c.json({ kind: "rig", format: "pod_aware", sourceState: "library_item", raw: readFileSync(join(root, "story.yaml"), "utf8"), pods: [], edges: [] }));

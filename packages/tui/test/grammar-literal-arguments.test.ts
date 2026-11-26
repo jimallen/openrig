@@ -2,7 +2,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { readAllowedFile } from "@openrig/daemon/local-reading";
+import { PathSafety, createNodeFileIo, readAllowedFile } from "@openrig/daemon/local-reading";
 import { parseCommand } from "../src/grammar.js";
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -14,7 +14,7 @@ describe("literal TUI command arguments", () => {
     const action = parseCommand("read workspace/run  book.md");
     expect(action.type).toBe("file-open");
     if (action.type !== "file-open") throw new Error("file action required");
-    expect(readAllowedFile([{ name: "workspace", canonicalPath: realpathSync(root) }], action.target.root, action.target.path).content).toBe("requested document");
+    expect(readAllowedFile(new PathSafety([{ name: "workspace", canonicalPath: realpathSync(root) }], createNodeFileIo().reader), createNodeFileIo().reader, action.target.root, action.target.path).content).toBe("requested document");
   });
   it.each(["two  spaces", "a\tb", "Unicode α  β"])("keeps find/prefix filter parity for %s", (text) => {
     expect(parseCommand(`find ${text}`)).toEqual(parseCommand(`/${text}`));
