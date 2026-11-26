@@ -8,7 +8,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { DAEMON_ROOT, listDomainFiles, scanImports } from "./helpers/fork-hexagonal-boundary.js";
 
-const HTTP_FRAMEWORKS = (specifier: string): boolean => specifier === "hono" || specifier.startsWith("hono/") || specifier === "node:http" || specifier === "http";
+const HTTP_FRAMEWORKS = (specifier: string): boolean =>
+  specifier === "hono" || specifier.startsWith("hono/") || specifier.startsWith("@hono/") || specifier === "node:http" || specifier === "http";
 const files = listDomainFiles();
 
 describe("the domain is free of the HTTP framework", () => {
@@ -102,6 +103,12 @@ describe("the domain is free of the HTTP framework", () => {
     }
     expect(reachesHttp("test/a.test.ts", tree({ "test/a.test.ts": 'import "./gone.js";' }))).toEqual(["test/a.test.ts -> test/a.test.ts:1 ./gone.js resolves to no file"]);
     expect(reachesHttp("test/a.test.ts", tree({ "test/a.test.ts": "await import(name);" })).length).toBe(1);
+    // the whole Hono family is the framework: its Node server adapter and its other scoped packages (verify-qa r3), by value or by type
+    for (const spec of ["@hono/node-server", "@hono/node-server/conninfo", "@hono/node-ws"]) {
+      expect(reachesHttp("test/a.test.ts", tree({ "test/a.test.ts": 'import "./helpers/h.js";', "test/helpers/h.ts": `import { x } from "${spec}"; export const y = x;` })).length, spec).toBe(1);
+    }
+    expect(HTTP_FRAMEWORKS("@honojs/other")).toBe(false);
+    expect(HTTP_FRAMEWORKS("honorable")).toBe(false);
     expect(reachesHttp("test/gone.test.ts", tree({}))).toEqual(["test/gone.test.ts: test/gone.test.ts cannot be read"]);
   });
 
