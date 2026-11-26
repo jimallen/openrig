@@ -1,7 +1,9 @@
 // remote-write-policy.ts — whether a request that arrived over a listener may reach the routes. Pure: the caller (the HTTP adapter,
 // middleware/auth-bearer-token.ts remoteWriteGateMiddleware) translates the request into domain terms first: which action it is
 // (a read, a write, the pairing request), where the connection came from, how many tokens this daemon holds, and whether the
-// bearer it presented matches one of them. HTTP verbs and route paths stay in the adapter.
+// bearer it presented matches one of them. HTTP verbs stay in the adapter, and so do route paths, with one accepted exception: the
+// list of POST routes that only read (domain/read-only-post-routes.ts) names paths, because the CoS ruled it one daemon-owned list in
+// the domain that the gate and the CLI both import (workspaces-annq review F2, 2026-11-26). It holds data only; the rule stays here.
 //
 // workspaces-annq review F1 (Jim, 2026-11-26: "stay on tailnet, reads open by design, tokens gate writes"; "Always hold the token"):
 // on any listener that is not loopback, every write requires a token this daemon holds; with no token held, writes are refused (fail
