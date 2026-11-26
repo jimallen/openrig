@@ -89,7 +89,6 @@ const TAMPERING_TESTS: Record<string, { sites: string[]; why: string }> = {
   "daemon/test/helpers/delivery-relay-pause.cjs": { sites: ["a fs module value handed on (link.call(fs, from, to)): fs.*"], why: "a --require preload for the relay child: it replaces only fs.linkSync (not a provenance function) and calls the saved original with fs as `this`" },
   "daemon/test/helpers/relay-crash-preload.cjs": { sites: ["a fs module value handed on (link.call(fs, from, to)): fs.*"], why: "a --require preload for the relay child: it replaces only fs.linkSync (not a provenance function) and calls the saved original with fs as `this`" },
   "daemon/test/hermetic-env-setup-failure.test.ts": { sites: ["mock(\"node:fs\") replaces mkdtempSync: fs.mkdtempSync"], why: "the mock's mkdtempSync calls the real one and returns its result unchanged (it records the directory to check its removal)" },
-  "daemon/test/project-catalog-root-depth.test.ts": { sites: ["mock(\"node:fs\") replaces realpathSync: fs.realpathSync"], why: "the mock's realpathSync returns its argument only for the fixture's fake paths (/, /ws, /a and under them) and calls the real one for every other path, so the realpath of a mkdtemp root is the real one" },
   "daemon/test/replace-file.test.ts": { sites: ["spyOn(<fs>, \"mkdtempSync\"): fs.mkdtempSync"], why: "the spies only throw (the staging failure under test): a replaced mkdtempSync never yields a path; this file's own afterEach delete is listed above" },
 };
 

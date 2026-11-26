@@ -20,6 +20,7 @@ import type { AgentActivityStore } from "../domain/agent-activity-store.js";
 import { plainWords } from "../domain/plain-words.js";
 import { healthScopeWords, type HealthScopeNames, type SeatName } from "../domain/health/health-scope-words.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
+import { fileIoOf } from "./file-io-of.js";
 
 export function attentionRoutes(): Hono {
   const app = new Hono();
@@ -117,12 +118,12 @@ export function attentionRoutes(): Hono {
       const source = `proof: project ${p.id}`;
       try {
         if (p.error) throw new Error(p.error);
-        insideProject(p.root, p.missionsRoot);
+        insideProject(fileIoOf(c).reader, p.root, p.missionsRoot);
         const missions = fs.readdirSync(p.missionsRoot, { withFileTypes: true }).filter(d => d.isDirectory() || d.isSymbolicLink());
         result.sources.push({ source, state: missions.length > 200 ? "partial" : "available", detail: "Native outcome judgments by mission/slice; no completion inferred from queue state. At most 200 missions." });
         for (const entry of missions.slice(0, 200)) {
           try {
-            const dir = projectMission(p, entry.name), mission = readMissionReadiness(dir);
+            const dir = projectMission(fileIoOf(c).reader, p, entry.name), mission = readMissionReadiness(dir);
             if (mission.issues.length) result.sources.push({ source: `${source}/${entry.name}`, state: "partial", detail: mission.issues.join("; ") });
             for (const slice of mission.slices) {
               const ready = slice.readiness;
@@ -151,7 +152,7 @@ export function attentionRoutes(): Hono {
         const p = projects.find(p => p.id === identity?.project && !p.error);
         if (!p || !identity?.mission) continue;
         const sources = binding.sources as Array<{ kind: string; path: string }> | undefined;
-        const mission = projectMission(p, identity.mission);
+        const mission = projectMission(fileIoOf(c).reader, p, identity.mission);
         if (!sources?.some(s => s.kind === "project" && s.path === path.join(p.root, "project.yaml")) || !sources.some(s => s.kind === "mission" && s.path === path.join(mission, "mission.yaml"))) continue;
         const history = trails.listForInstance(id, 201), receipt = history.find(t => t.closureReason === "done" || t.closureReason === "failed");
         if (!receipt) continue;

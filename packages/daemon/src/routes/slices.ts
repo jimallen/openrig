@@ -23,6 +23,7 @@ import { SliceIndexer, SliceListEntry, SliceStatus } from "../domain/slices/slic
 import { SliceDetailProjector } from "../domain/slices/slice-detail-projector.js";
 import { findSliceWorkflowBinding } from "../domain/workflow/slice-workflow-binding.js";
 import type { WorkflowInstances } from "../domain/workflow-instances.js";
+import { fileIoOf } from "./file-io-of.js";
 
 export interface SlicesRoutesDeps {
   indexer: SliceIndexer;
@@ -184,8 +185,8 @@ export function slicesRoutes(): Hono {
       if (project) {
         const mission = c.req.query("mission");
         if (!mission || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(name)) return c.json({ error: "exact_mission_and_slice_required" }, 400);
-        const dir = projectMission(project, mission);
-        workSource(project.root, path.join(dir, "slices", name));
+        const dir = projectMission(fileIoOf(c).reader, project, mission);
+        workSource(fileIoOf(c).reader, project.root, path.join(dir, "slices", name));
         const indexer = new SliceIndexer({ db: deps.indexer.db, slicesRoot: project.missionsRoot, dogfoodEvidenceRoot: null, projectId: project.id, missionId: mission });
         deps = { indexer, projector: deps.projector.withIndexer(indexer) };
       }

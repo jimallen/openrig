@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { parse } from "yaml";
-import { workSource, insideProject, type ProjectRead } from "./workspace/project-read.js";
+import { workSource, insideProject, type ProjectRead, type ProjectReader } from "./workspace/project-read.js";
 import { isMissionDotId, isSliceDotId } from "./scope/dot-id.js";
 import type { StreamStore } from "./stream-store.js";
 import type { RigId } from "./rig-id.js";
@@ -18,14 +18,14 @@ export function classifierOccupant(occupants: ClassifierOccupants, session: stri
   return rows.length === 1 && rows[0]!.generation ? rows[0]! : null;
 }
 
-export function classificationSources(occupants: ClassifierOccupants, project: ProjectRead, occupant: ClassifierOccupant, stream: StreamStore) {
+export function classificationSources(reader: ProjectReader, occupants: ClassifierOccupants, project: ProjectRead, occupant: ClassifierOccupant, stream: StreamStore) {
   const unavailable: string[] = [];
   const scopes: { id: string; source: string; hash: string }[] = [];
   const observedAt = new Date().toISOString();
   let sourceBytes = 0;
   const readScope = (dir: string, missionId?: string): string => {
     if (scopes.length >= 1000) throw Error("scope count exceeds 1000");
-    const source = insideProject(project.root, workSource(project.root, dir, false));
+    const source = insideProject(reader, project.root, workSource(reader, project.root, dir, false));
     const size = fs.statSync(source).size;
     if (size > 128 * 1024 || (sourceBytes += size) > 4 * 1024 * 1024) throw Error("scope source byte limit");
     const text = readBounded(source, Math.min(128 * 1024, 4 * 1024 * 1024 - sourceBytes + size));
@@ -42,11 +42,11 @@ export function classificationSources(occupants: ClassifierOccupants, project: P
   try {
     for (const source of [project.sourcePath, path.join(project.root, "project.yaml")]) {
       if (!source || !fs.existsSync(source) || projectSources.some(x => x.source === source)) continue;
-      const actual = insideProject(project.root, source);
+      const actual = insideProject(reader, project.root, source);
       projectSources.push({source: actual, hash: sourceHash(readBounded(actual, 128 * 1024))});
     }
     if (!projectSources.length) throw Error("project source unavailable");
-    insideProject(project.root, project.missionsRoot);
+    insideProject(reader, project.root, project.missionsRoot);
     const missions = fs.readdirSync(project.missionsRoot, { withFileTypes: true }).filter(x => x.isDirectory() || x.isSymbolicLink()).sort((a,b) => a.name.localeCompare(b.name));
     if (missions.length > 1000) throw Error("mission count exceeds 1000");
     for (const mission of missions) {
@@ -54,7 +54,7 @@ export function classificationSources(occupants: ClassifierOccupants, project: P
       const id = readScope(dir);
       const slices = path.join(dir, "slices");
       if (!fs.existsSync(slices)) continue;
-      insideProject(project.root, slices);
+      insideProject(reader, project.root, slices);
       const children = fs.readdirSync(slices, { withFileTypes: true }).filter(x => x.isDirectory() || x.isSymbolicLink()).sort((a,b) => a.name.localeCompare(b.name));
       if (children.length + scopes.length > 1000) throw Error("scope count exceeds 1000");
       for (const child of children) readScope(path.join(slices, child.name), id);

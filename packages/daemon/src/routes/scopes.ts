@@ -11,6 +11,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { SliceIndexer } from "../domain/slices/slice-indexer.js";
 import { projectSliceScope, type ScopeFsDeps, type SliceScopeDetail } from "../domain/scope/scope-view-projection.js";
+import { fileIoOf } from "./file-io-of.js";
 
 const realFs: ScopeFsDeps = {
   readBytes: p => { try { return fs.readFileSync(p); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return null; throw e; } },
@@ -39,7 +40,7 @@ export function scopesRoutes(): Hono {
     if ("error" in r) return r.error;
     const selected = selectedProject(c);
     const mission = c.req.query("mission");
-    if (selected && mission) projectMission(selected, mission);
+    if (selected && mission) projectMission(fileIoOf(c).reader, selected, mission);
     const wantDetail = c.req.query("detail") === "1";
     const readPolicy = createProofPolicyRead();
     // A selected catalog project's own root bounds readiness, as in `rig proof` (never an ancestor's project.yaml).
@@ -47,14 +48,14 @@ export function scopesRoutes(): Hono {
     const detailFor = (missionName: string, dirName: string): (SliceScopeDetail & { narrative: string | null; error?: string }) | null => {
       let sourcePath: string | undefined;
       try {
-        if (selected) sourcePath = workSource(selected.root, path.join(r.root, missionName, "slices", dirName), false);
-        if (selected) workSource(selected.root, path.join(r.root, missionName, "slices", dirName));
+        if (selected) sourcePath = workSource(fileIoOf(c).reader, selected.root, path.join(r.root, missionName, "slices", dirName), false);
+        if (selected) workSource(fileIoOf(c).reader, selected.root, path.join(r.root, missionName, "slices", dirName));
         const d = projectSliceScope(realFs, path.join(r.root, missionName, "slices", dirName), readPolicy, bound);
         if (!d) return null;
         // The TUI one-read hydrate: narrative CONTENT rides inline for the `n` DISPLAY —
         // still never a data source (the projection never reads it for counts).
         const narrative = d.progressPath ? realFs.readFile(d.progressPath) : null;
-        return { ...d, narrative, ...(selected ? { sourcePath: workSource(selected.root, path.join(r.root, missionName, "slices", dirName)) } : {}) };
+        return { ...d, narrative, ...(selected ? { sourcePath: workSource(fileIoOf(c).reader, selected.root, path.join(r.root, missionName, "slices", dirName)) } : {}) };
       } catch (err) {
         return { dirName, id: null, displayName: dirName, error: (err as Error).message, ...(sourcePath ? { sourcePath } : {}),
           status: null, stage: null, locks: { spec: null, delivery: null }, proof: { paired: 0, total: 0 },
@@ -62,7 +63,7 @@ export function scopesRoutes(): Hono {
       }
     };
     const missionFor = (name: string) => {
-      if (selected) projectMission(selected, name);
+      if (selected) projectMission(fileIoOf(c).reader, selected, name);
       const dir = path.join(r.root, name);
       const slices = realFs.listDir(path.join(dir, "slices"))
         .filter(s => realFs.isDirectory(path.join(dir, "slices", s)))
@@ -79,7 +80,7 @@ export function scopesRoutes(): Hono {
     const sources: Record<string, string> = {};
     const missions = missionNames.map(name => {
       try {
-        if (selected) sources[name] = workSource(selected.root, path.join(r.root, name), false);
+        if (selected) sources[name] = workSource(fileIoOf(c).reader, selected.root, path.join(r.root, name), false);
         return missionFor(name);
       } catch (err) { return { mission: name, slices: [], error: (err as Error).message }; }
     });
@@ -91,11 +92,11 @@ export function scopesRoutes(): Hono {
     if ("error" in r) return r.error;
     const selected = selectedProject(c);
     const mission = c.req.query("mission");
-    if (selected && mission) projectMission(selected, mission);
+    if (selected && mission) projectMission(fileIoOf(c).reader, selected, mission);
     const slice = c.req.query("slice");
     if (selected && slice && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(slice)) return c.json({ error: "invalid_slice" }, 400);
     if (!mission || !slice) return c.json({ error: "missing_params", hint: "?mission=&slice=" }, 400);
-    if (selected && slice) workSource(selected.root, path.join(r.root, mission!, "slices", slice));
+    if (selected && slice) workSource(fileIoOf(c).reader, selected.root, path.join(r.root, mission!, "slices", slice));
     const detail = projectSliceScope(realFs, path.join(r.root, mission, "slices", slice), undefined, selected?.root);
     return detail ? c.json(detail) : c.json({ error: "slice_not_found", mission, slice }, 404);
   });
@@ -105,12 +106,12 @@ export function scopesRoutes(): Hono {
     if ("error" in r) return r.error;
     const selected = selectedProject(c);
     const mission = c.req.query("mission");
-    if (selected && mission) projectMission(selected, mission);
+    if (selected && mission) projectMission(fileIoOf(c).reader, selected, mission);
     const slice = c.req.query("slice");
     if (selected && slice && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(slice)) return c.json({ error: "invalid_slice" }, 400);
     if (!mission || !slice) return c.json({ error: "missing_params", hint: "?mission=&slice=" }, 400);
     const p = path.join(r.root, mission, "slices", slice, "PROGRESS.md");
-    if (selected) insideProject(selected.root, p);
+    if (selected) insideProject(fileIoOf(c).reader, selected.root, p);
     const content = realFs.readFile(p);
     // The narrative DISPLAY (plan atom 3): raw artifact bytes; explicitly not a data source.
     return content !== null ? c.json({ path: p, content }) : c.json({ error: "narrative_not_found" }, 404);

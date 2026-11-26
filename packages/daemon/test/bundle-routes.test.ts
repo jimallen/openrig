@@ -20,6 +20,8 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { resolverIo, bundleIo } from "./helpers/bundle-io.js";
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+const reader = createNodeFileIo().reader;
 
 
 const VALID_SPEC = `
@@ -3626,7 +3628,7 @@ describe("bundle create --project-dir: install registers the project and associa
     expect(routing.routingFailures).toBeUndefined();
     expect(routing.projectRegistration).toMatchObject({ status: "registered", projectId: "openrig", rigName: "openrig-dev" });
     const { readProjectCatalog } = await import("../src/domain/workspace/project-catalog.js");
-    expect(readProjectCatalog(path.join(work, "workspace", "workspace.yaml"))).toEqual([
+    expect(readProjectCatalog(reader, path.join(work, "workspace", "workspace.yaml"))).toEqual([
       { id: "default", root: "." },
       { id: "openrig", root: "projects/openrig" },
     ]);

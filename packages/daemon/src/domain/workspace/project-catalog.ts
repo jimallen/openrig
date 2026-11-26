@@ -1,21 +1,26 @@
-import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse } from "yaml";
+import { decodeUtf8, type FileReader } from "../files/files-ports.js";
+
+/** What the catalog reads need from the file system: whether a file is there, its bytes, and where a path really is. */
+export type CatalogReader = Pick<FileReader, "exists" | "readBytes" | "realPath">;
 
 export class ProjectReadError extends Error {
   constructor(readonly code: string, message: string, readonly candidates?: string[]) { super(message); }
 }
-export function yamlObject(file: string): Record<string, any> {
+export function yamlObject(reader: CatalogReader, file: string): Record<string, any> {
   try {
-    const value = parse(fs.readFileSync(file, "utf8"));
+    const read = reader.readBytes(file);
+    if (read.kind !== "read") throw new Error(read.message);
+    const value = parse(decodeUtf8(read.bytes));
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("expected a YAML object");
     return value;
   } catch (err) { throw new ProjectReadError("workspace_catalog_invalid", `${file}: ${(err as Error).message}`); }
 }
 /** The existing workspace.yaml catalog, shared by work-install and project reads. */
-export function readProjectCatalog(catalogPath: string): Array<{ id: string; root: string }> | null {
-  if (!fs.existsSync(catalogPath)) return null;
-  const entries = yamlObject(catalogPath).projects;
+export function readProjectCatalog(reader: CatalogReader, catalogPath: string): Array<{ id: string; root: string }> | null {
+  if (!reader.exists(catalogPath)) return null;
+  const entries = yamlObject(reader, catalogPath).projects;
   if (!Array.isArray(entries) || entries.some(e => !e || typeof e.id !== "string" || typeof e.root !== "string"))
     throw new ProjectReadError("workspace_catalog_invalid", `${catalogPath} projects must each declare string id and root values`);
   const ids = entries.map(e => e.id);
@@ -23,8 +28,8 @@ export function readProjectCatalog(catalogPath: string): Array<{ id: string; roo
   if (duplicate) throw new ProjectReadError("project_identity_ambiguous", `project id '${duplicate}' names multiple roots in ${catalogPath}`);
   return entries.map(e => ({ id: e.id, root: e.root }));
 }
-export function selectCatalogProject(catalogPath: string, selectedId?: string): { id: string; root: string } | null {
-  const projects = readProjectCatalog(catalogPath);
+export function selectCatalogProject(reader: CatalogReader, catalogPath: string, selectedId?: string): { id: string; root: string } | null {
+  const projects = readProjectCatalog(reader, catalogPath);
   if (!projects) return null;
   const candidates = projects.map(p => p.id);
   const id = selectedId ?? (projects.length === 1 ? projects[0]!.id : undefined);
@@ -32,8 +37,9 @@ export function selectCatalogProject(catalogPath: string, selectedId?: string): 
   const selected = projects.find(p => p.id === id);
   if (!selected) throw new ProjectReadError("project_not_found", `project '${id}' is not declared in ${catalogPath}`, candidates);
   const nominal = path.resolve(path.dirname(catalogPath), selected.root);
-  try { return { id, root: fs.realpathSync(nominal) }; }
-  catch { throw new ProjectReadError("project_root_missing", `project '${id}' root does not exist: ${nominal}`); }
+  const root = reader.realPath(nominal);
+  if (root === undefined) throw new ProjectReadError("project_root_missing", `project '${id}' root does not exist: ${nominal}`);
+  return { id, root };
 }
 /** The rig of a canonical seat session (`member@rig`). Pod and member ids can't
  *  contain `@`, so the rig is everything after the first one. */
@@ -44,21 +50,21 @@ export function rigFromSession(sessionName: string | null | undefined): string |
 
 export type CatalogInferenceBasis = "rig" | "cwd" | "unclaimed";
 
-function catalogEntries(catalogPath: string): unknown[] {
+function catalogEntries(reader: CatalogReader, catalogPath: string): unknown[] {
   try {
-    const value = yamlObject(catalogPath).projects;
+    const value = yamlObject(reader, catalogPath).projects;
     return Array.isArray(value) ? value : [];
   } catch { return []; }
 }
-function canonicalExisting(file: string): string | null {
-  try { return fs.realpathSync(file); } catch { return null; }
+function canonicalExisting(reader: CatalogReader, file: string): string | null {
+  return reader.realPath(file) ?? null;
 }
 function inside(root: string, file: string): boolean {
   const rel = path.relative(root, file);
   return rel === "" || (!path.isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${path.sep}`));
 }
-function selectInferred(catalogPath: string, id: string, selectedBy: CatalogInferenceBasis): { id: string; root: string; selectedBy: CatalogInferenceBasis } {
-  const selected = selectCatalogProject(catalogPath, id);
+function selectInferred(reader: CatalogReader, catalogPath: string, id: string, selectedBy: CatalogInferenceBasis): { id: string; root: string; selectedBy: CatalogInferenceBasis } {
+  const selected = selectCatalogProject(reader, catalogPath, id);
   if (!selected) throw new ProjectReadError("project_not_found", `project '${id}' is not declared in ${catalogPath}`);
   return { ...selected, selectedBy };
 }
@@ -72,6 +78,7 @@ function selectInferred(catalogPath: string, id: string, selectedBy: CatalogInfe
  *  warning, and no unique answer throws the original project_required.
  *  Shared by work-install and operating posture, so both pick the same project. */
 export function inferCatalogProject(
+  reader: CatalogReader,
   catalogPath: string,
   required: ProjectReadError,
   signals: { rigName?: string | null; cwd?: string | null },
@@ -79,7 +86,7 @@ export function inferCatalogProject(
 ): { id: string; root: string; selectedBy: CatalogInferenceBasis } {
   const claims = new Map<string, string[]>();
   const malformed = new Set<string>();
-  for (const entry of catalogEntries(catalogPath)) {
+  for (const entry of catalogEntries(reader, catalogPath)) {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
     const { id, rigs } = entry as { id?: unknown; rigs?: unknown };
     if (typeof id !== "string" || rigs === undefined) continue;
@@ -97,14 +104,14 @@ export function inferCatalogProject(
     if (claimants.length > 1) {
       throw new ProjectReadError("project_required", `rig '${rig}' is listed under several projects in ${catalogPath}; select one with --project`, claimants);
     }
-    if (claimants.length === 1) return selectInferred(catalogPath, claimants[0]!, "rig");
+    if (claimants.length === 1) return selectInferred(reader, catalogPath, claimants[0]!, "rig");
   }
 
-  const cwd = signals.cwd ? canonicalExisting(signals.cwd) : null;
+  const cwd = signals.cwd ? canonicalExisting(reader, signals.cwd) : null;
   if (cwd) {
     const containing: Array<{ id: string; root: string; depth: number }> = [];
-    for (const entry of readProjectCatalog(catalogPath) ?? []) {
-      const root = canonicalExisting(path.resolve(path.dirname(catalogPath), entry.root));
+    for (const entry of readProjectCatalog(reader, catalogPath) ?? []) {
+      const root = canonicalExisting(reader, path.resolve(path.dirname(catalogPath), entry.root));
       if (!root) {
         warnings.push(`project '${entry.id}' root does not exist; skipped it for working-directory selection`);
         continue;
@@ -123,9 +130,9 @@ export function inferCatalogProject(
     }
   }
 
-  const unclaimed = (readProjectCatalog(catalogPath) ?? [])
+  const unclaimed = (readProjectCatalog(reader, catalogPath) ?? [])
     .filter((entry) => !malformed.has(entry.id) && (claims.get(entry.id) ?? []).length === 0);
-  if (unclaimed.length === 1) return selectInferred(catalogPath, unclaimed[0]!.id, "unclaimed");
+  if (unclaimed.length === 1) return selectInferred(reader, catalogPath, unclaimed[0]!.id, "unclaimed");
   throw required;
 }
 

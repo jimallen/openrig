@@ -1,3 +1,4 @@
+import { createNodeFileIo } from "@openrig/daemon/local-reading";
 import { selectCatalogProject, inferCatalogProject, rigFromSession, ProjectReadError } from "@openrig/daemon/project-catalog";
 import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -259,7 +260,7 @@ export function resolveWorkPosition(opts: {
   let projectRoot = workspaceRoot;
   let selectedBy: WorkInstallSelectedBy = opts.project !== undefined ? "explicit" : "workspace";
   try {
-    const selected = selectCatalogProject(catalogPath, opts.project);
+    const selected = selectCatalogProject(createNodeFileIo().reader, catalogPath, opts.project);
     if (selected) {
       projectId = selected.id;
       projectRoot = selected.root;
@@ -270,7 +271,7 @@ export function resolveWorkPosition(opts: {
     if (err.code !== "project_required") return failure(err.code, err.message, err.candidates);
     try {
       ({ id: projectId, root: projectRoot, selectedBy } = inferCatalogProject(
-        catalogPath, err, { rigName: rigFromSession(opts.sessionName), cwd: opts.cwd }, warnings));
+        createNodeFileIo().reader, catalogPath, err, { rigName: rigFromSession(opts.sessionName), cwd: opts.cwd }, warnings));
     } catch (inferErr) {
       if (!(inferErr instanceof ProjectReadError)) throw inferErr;
       return failure(inferErr.code, inferErr.message, inferErr.candidates);

@@ -1469,7 +1469,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const healthPolicy = new HealthPolicyStore(OPENRIG_HOME, () => healthSettingsStore.resolveContextPressurePolicy());
   const healthCheckpoints = new HealthCheckpointSource(OPENRIG_HOME, queueRepoInstance, healthPolicy, undefined, healthSettingsStore.resolveOne("workspace.root").value as string);
   const rigModeStore = new RigModeStore(new SqliteRigModeBindingStore(db));
-  const operatingPosture = new OperatingPostureService(db, workflowInstancesStore, rigModeStore,
+  // The files context's file system, built once for the posture service now and for the routes and indexers below.
+  const fileIo = createNodeFileIo();
+  const operatingPosture = new OperatingPostureService(db, workflowInstancesStore, rigModeStore, fileIo.reader,
     () => healthSettingsStore.resolveOne("workspace.root").value as string,
     configuredCatalogPath(healthSettingsStore));
   const passiveCeremony = new PassiveCeremonySource(healthSettingsStore.resolveOne("workspace.root").value as string, queueRepoInstance, healthPolicy, undefined, healthCheckpoints, { reader: operatingPosture, instanceId: OPENRIG_HOME });
@@ -1823,7 +1825,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     runningVersion: transcriptRunningVersion,
     liveGeneration: (nodeId) => sessionRecords.currentTenureOf(nodeId)?.generationUuid ?? null,
   });
-  const fileIo = createNodeFileIo();
   const deps: AppDeps = {
     hostEnvironment,
     listProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, generationCensus, generationThreadIds,

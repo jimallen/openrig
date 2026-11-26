@@ -24,6 +24,8 @@ import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+const reader = createNodeFileIo().reader;
 let root: string, app: Hono, db: ReturnType<typeof createDb>;
 function file(name: string, text: string) { fs.mkdirSync(path.dirname(name), { recursive: true }); fs.writeFileSync(name, text); }
 function source(text: string) { return `---\nid: same-id\nstatus: active\n---\n# Same name\n\n## Intent\n\n${text}\n`; }
@@ -45,8 +47,12 @@ beforeEach(() => {
   const detail = new SliceDetailProjector({ db, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
   app = new Hono();
   app.use("*", async(c, next) => {
-    c.set("settingsStore" as never, { resolveOne: (key: string) => ({ value: key === "workspace.root" ? root : path.join(root, "workspace.yaml") }) });
-    c.set("viewProjector" as never, projector); c.set("sliceIndexer" as never, indexer); c.set("sliceDetailProjector" as never, detail);
+    const context = {
+      fileIo: createNodeFileIo(),
+      settingsStore: { resolveOne: (key: string) => ({ value: key === "workspace.root" ? root : path.join(root, "workspace.yaml") }) },
+      viewProjector: projector, sliceIndexer: indexer, sliceDetailProjector: detail,
+    };
+    for (const [key, value] of Object.entries(context)) c.set(key as never, value as never);
     await next();
   });
   app.route("/api/scopes", scopesRoutes()); app.route("/api/views", viewsRoutes()); app.route("/api/slices", slicesRoutes());
@@ -82,7 +88,7 @@ describe("catalog project identity across work reads", () => {
   it("shares CLI catalog selection, preserves equal work IDs and filters execution/queue membership", async () => {
     const catalog = await get("/api/scopes/projects"); expect(catalog.body.projects.map((p: any) => p.id)).toEqual(["a", "b"]);
     for (const id of ["a", "b"]) {
-      expect(selectCatalogProject(path.join(root, "workspace.yaml"), id)?.root).toBe(path.join(root, id));
+      expect(selectCatalogProject(reader, path.join(root, "workspace.yaml"), id)?.root).toBe(path.join(root, id));
       const scopes = await get(`/api/scopes?detail=1&project=${id}`);
       expect(scopes.body.missions[0].slices[0].intent).toBe(`${id} slice only`);
       const execution = await get(`/api/views/execution?mission=release-x&project=${id}`);
@@ -113,11 +119,11 @@ describe("catalog project identity across work reads", () => {
   it("keeps missing and permission errors local while retaining containment refusal", async () => {
     const project = (await get("/api/scopes/projects")).body.projects[0];
     const missing = path.join(root, "a/missions/release-x/slices/02-missing"); fs.mkdirSync(missing);
-    expect(() => workSource(project.root, missing)).toThrow("No work source");
-    expect(() => projectMission(project, "release-x")).not.toThrow();
+    expect(() => workSource(reader, project.root, missing)).toThrow("No work source");
+    expect(() => projectMission(reader, project, "release-x")).not.toThrow();
     const denied = path.join(root, "a/missions/release-x/slices/03-denied/SPEC.md"); file(denied, source("private")); fs.chmodSync(denied, 0);
     try {
-      expect(() => workSource(project.root, path.dirname(denied))).toThrow(/EACCES/);
+      expect(() => workSource(reader, project.root, path.dirname(denied))).toThrow(/EACCES/);
       const result = (await get("/api/scopes?detail=1&project=a")).body;
       expect(result.readErrors).toEqual([]);
       expect(result.missions[0].slices.find((s: any) => s.dirName === "02-missing").error).toContain("No work source");
@@ -125,7 +131,7 @@ describe("catalog project identity across work reads", () => {
       expect(result.missions[0].slices.find((s: any) => s.dirName === "01-story").intent).toBe("a slice only");
     } finally { fs.chmodSync(denied, 0o600); }
     fs.symlinkSync(path.join(root, "b/missions/release-x/slices/01-story"), path.join(root, "a/missions/release-x/slices/escape"));
-    expect(() => projectMission(project, "release-x")).toThrow("outside selected project");
+    expect(() => projectMission(reader, project, "release-x")).toThrow("outside selected project");
     expect((await get("/api/views/execution?project=a&mission=release-x")).status).toBe(409);
   });
 });

@@ -10924,17 +10924,6 @@
       "count": 22
     }
   },
-  "packages/daemon/test/project-catalog-root-depth.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 2
-    }
-  },
   "packages/daemon/test/project-navigation.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 12

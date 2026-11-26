@@ -15,6 +15,7 @@ import { ClassificationAttemptError } from "../domain/classification-attempts.js
 
 import { requireSenderIdentity, resolveRecordedProvenance } from "./require-sender-identity.js";
 import { queryLimit } from "./query-limit.js";
+import { fileIoOf } from "./file-io-of.js";
 
 /**
  * Coordination L2 — Project (Classifier) HTTP routes (PL-004 Phase B).
@@ -105,7 +106,7 @@ export function projectsRoutes(): Hono {
     try {
       const project = selectedProject(c);
       if (!project) return c.json({ error: "project_required" }, 400);
-      return c.json(classificationSources(occupants, project, occupant, c.get("streamStore" as never) as StreamStore));
+      return c.json(classificationSources(fileIoOf(c).reader, occupants, project, occupant, c.get("streamStore" as never) as StreamStore));
     } catch (error) { return c.json({ error: "candidate_sources_unavailable", message: error instanceof Error ? error.message : "source unavailable" }, 409); }
   });
 

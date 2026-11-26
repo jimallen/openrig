@@ -10,7 +10,7 @@ import type { RigModeStore } from "./rig-mode-store.js";
 import { missionModeQualifier, type OperatorContextReadContext, type OperatorContextScope } from "./rig-mode-types.js";
 import { validateModeName, validateRecord } from "./rig-mode-validator.js";
 import { RowColumnReader } from "../unreadable-row.js";
-import { inferCatalogProject, rigFromSession, selectCatalogProject, ProjectReadError } from "../workspace/project-catalog.js";
+import { type CatalogReader, inferCatalogProject, rigFromSession, selectCatalogProject, ProjectReadError } from "../workspace/project-catalog.js";
 import type { SettingsStore } from "../user-settings/settings-store.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import type { WorkflowInstances } from "../workflow-instances.js";
@@ -71,6 +71,8 @@ function unknown(reason: string, context: OperatingContext | null = null): Opera
  * Preferences never create authorization, rewrite phase, or modify health policy. */
 export class OperatingPostureService {
   constructor(private readonly db: Database.Database, private readonly workflowInstances: WorkflowInstances, private readonly modes: RigModeStore,
+    /** The files context's reader: the catalog and the workspace folder are read through it. */
+    private readonly reader: CatalogReader,
     private readonly workspaceRoot: () => string,
     /** Configured workspace.catalog_path; <workspace>/workspace.yaml when unset. */
     private readonly catalogPath?: () => string | undefined) {
@@ -137,13 +139,13 @@ export class OperatingPostureService {
       const catalogPath = this.catalogPath?.() || join(workspace, "workspace.yaml");
       let projectRoot = workspace;
       let selected: { id: string; root: string } | null;
-      try { selected = selectCatalogProject(catalogPath, ctx.projectId); }
+      try { selected = selectCatalogProject(this.reader, catalogPath, ctx.projectId); }
       catch (error) {
         if (!(error instanceof ProjectReadError) || error.code !== "project_required") throw error;
         // The same order as work-install: the rig's association, then the seat's working folder, then the only
         // unclaimed entry. No unique answer re-throws project_required, so the read stays unknown.
         const signals = this.inferenceSignals(ctx, destination), warnings: string[] = [];
-        const inferred = inferCatalogProject(catalogPath, error, signals, warnings);
+        const inferred = inferCatalogProject(this.reader, catalogPath, error, signals, warnings);
         selected = inferred;
         ctx.sources.push(catalogPath + "#selected-by=" + inferred.selectedBy
           + (inferred.selectedBy === "rig" ? ":" + signals.rigName : inferred.selectedBy === "cwd" ? ":" + signals.cwd : ""));

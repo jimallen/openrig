@@ -5,6 +5,7 @@ import type { EventBus } from "../domain/event-bus.js";
 import type { ViewProjector } from "../domain/view-projector.js";
 import { ViewProjectorError } from "../domain/view-projector.js";
 import { queryLimit } from "./query-limit.js";
+import { fileIoOf } from "./file-io-of.js";
 
 /**
  * Coordination L5 — View HTTP routes (PL-004 Phase B).
@@ -125,7 +126,7 @@ export function viewsRoutes(): Hono {
       let project;
       try {
         project = viewName === "execution" ? selectedProject(c) : null;
-        if (project && mission) projectMission(project, mission);
+        if (project && mission) projectMission(fileIoOf(c).reader, project, mission);
       } catch (err) { return projectReadResponse(err); }
       const result = await getProjector(c).show(viewName, { rig, limit, mission, project });
       return c.json(result);

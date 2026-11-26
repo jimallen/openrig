@@ -11,6 +11,8 @@ import { vendorProjectDir } from "../src/domain/bundle/bundle-carried-project.js
 import { VendoredFileRefused } from "../src/domain/vendored-file-guard.js";
 import { readProjectCatalog } from "../src/domain/workspace/project-catalog.js";
 import { bundleIo } from "./helpers/bundle-io.js";
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+const reader = createNodeFileIo().reader;
 
 const USER_CATALOG = `schema: openrig.workspace/v0alpha1
 # My own projects. Keep this comment.
@@ -126,7 +128,7 @@ describe("registerBundleProject", () => {
     fs.mkdirSync(oddWorkspace);
     const result = registerBundleProject({ bundleProjectDir: bundleProject, projectId: "null", rigName: "123", projectsRoot: path.join(work, "true"), catalogPath: outside, workspaceRoot: oddWorkspace });
     expect(result.status).toBe("registered");
-    expect(readProjectCatalog(outside)).toEqual([
+    expect(readProjectCatalog(reader, outside)).toEqual([
       { id: "default", root: "false" },
       { id: "null", root: "true/null" },
     ]);
@@ -140,7 +142,7 @@ describe("registerBundleProject", () => {
     fs.mkdirSync(workspace, { recursive: true });
     fs.writeFileSync(catalogPath, USER_CATALOG);
     register();
-    expect(readProjectCatalog(catalogPath)).toEqual([
+    expect(readProjectCatalog(reader, catalogPath)).toEqual([
       { id: "myapp", root: "../code/myapp" },
       { id: "openrig", root: "projects/openrig" },
     ]);
