@@ -365,6 +365,29 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     });
   });
 
+  it("reconcileSession supersedes the seat's stale running row (superseded, not detached) when it adopts the live session", async () => {
+    const rig = rigRepo.createRig("test-rig");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.driver"), { runtime: "codex", cwd: "/projects/app" });
+    sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-driver@test-rig" });
+    const stale = sessionRegistry.registerClaimedSession(node.id, "dev-driver@test-rig");
+    expect(sessionRegistry.getSessionsForRig(rig.id).find((row) => row.id === stale.id)?.status, "premise: the stale row is running").toBe("running");
+
+    const result = await buildService().reconcileSession({ sessionName: "dev-driver@test-rig" });
+    expect(result.ok).toBe(true);
+
+    expect(sessionRegistry.getSessionsForRig(rig.id).find((row) => row.id === stale.id)?.status).toBe("superseded");
+  });
+
+  it("refuses a sessionRecords handle on another db connection", () => {
+    const otherDb = createDb();
+    migrate(otherDb, ALL_MIGRATIONS);
+    const otherRegistry = new SessionRegistry(otherDb);
+    expect(() => new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
+      db, rigRepo, sessionRecords: new SqliteSessionRecords(otherDb, otherRegistry), eventBus, tmuxAdapter: mockTmux,
+    })).toThrow(/sessionRecords must share the same db handle/);
+    otherDb.close();
+  });
+
   it("reconcileSession capture is idempotent: re-reconcile refreshes to a single coherent adoption entry", async () => {
     captureCodexThreadId.mockResolvedValue("codex-thread-v1");
     const { node } = seedDetachedManagedSeat("codex", "dev-driver@test-rig");
