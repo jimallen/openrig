@@ -1,7 +1,6 @@
 // Canonical project-workspace scaffold. S01 owns these bytes; S05's instance
 // initializer calls this owner rather than copying its behavior.
 
-import { lstatSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const WORKSPACE_DIRS = ["missions", "exhaust"] as const;
@@ -78,32 +77,15 @@ export interface InitWorkspaceResult {
   dryRun: boolean;
 }
 
-export function nodeInitializationFs(): InitializationFsOps {
-  return {
-    pathKind(path) {
-      try {
-        const value = lstatSync(path);
-        if (value.isDirectory()) return "directory";
-        if (value.isFile()) return "file";
-        return "other";
-      } catch {
-        return "missing";
-      }
-    },
-    mkdirp: (path) => mkdirSync(path, { recursive: true }),
-    writeFile: (path, content) => writeFileSync(path, content, "utf8"),
-  };
-}
-
 /** Additively reconcile the S01 project workspace. All collisions are found
  * before the first write, so a malformed user-owned path never leaves a
  * half-created scaffold. */
 export function ensureDefaultWorkspace(options: {
   root: string;
   dryRun?: boolean;
-  fs?: InitializationFsOps;
+  fs: InitializationFsOps;
 }): InitWorkspaceResult {
-  const fs = options.fs ?? nodeInitializationFs();
+  const fs = options.fs;
   const dryRun = options.dryRun ?? false;
   const rootKind = fs.pathKind(options.root);
   const subdirs = workspaceScaffoldDirs().map((name) => {

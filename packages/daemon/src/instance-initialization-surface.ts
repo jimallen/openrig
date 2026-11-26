@@ -7,7 +7,6 @@ export {
 } from "./domain/instance-initialization.js";
 export {
   ensureDefaultWorkspace,
-  nodeInitializationFs,
   workspaceScaffoldDirs,
   workspaceScaffoldFiles,
   type InitializationConflict,
@@ -16,3 +15,4 @@ export {
   type ManagedPathKind,
 } from "./domain/workspace/default-workspace-scaffold.js";
 export { nodeInstancePrivacy } from "./adapters/instance-privacy-fs.js";
+export { nodeInitializationFs } from "./adapters/node-initialization-fs.js";

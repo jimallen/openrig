@@ -19,6 +19,7 @@ import { clearAllTranscriptRotationsForTest, startTranscriptRotation, stopTransc
 import { mockTmuxAdapter } from "./helpers/test-app.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { nodeInitializationFs } from "../src/adapters/node-initialization-fs.js";
 
 // workspaces-o9o.36: a seat's conversation (Pi session files, Codex rollouts, pane transcripts) holds full tool
 // output, and on 2026-11-16 that output held a database password. Measured on Sparky that day: ~/.openrig 0755,
@@ -60,7 +61,7 @@ function writeWithMode(path: string, content: string, fileMode: number): string 
 
 /** Start the instance the way the daemon does, with the user's home outside the test root. */
 function start(home: string, workspaceRoot: string, userHome: string) {
-  return ensureOpenRigInstance({ home, workspaceRoot, privacy: nodeInstancePrivacy({ userHome }) });
+  return ensureOpenRigInstance({ fs: nodeInitializationFs(), home, workspaceRoot, privacy: nodeInstancePrivacy({ userHome }) });
 }
 
 describe("an OpenRig instance is private to its owner (workspaces-o9o.36)", () => {
@@ -197,7 +198,7 @@ describe("an OpenRig instance is private to its owner (workspaces-o9o.36)", () =
     const root = freshRoot();
     const home = join(root, ".openrig");
     const session = writeWithMode(join(home, "state", "pi", "s@r", "sessions", "a.jsonl"), "{}\n", 0o664);
-    const result = ensureOpenRigInstance({ home, workspaceRoot: join(home, "workspace"), dryRun: true, privacy: nodeInstancePrivacy({ userHome: join(root, "user-home") }) });
+    const result = ensureOpenRigInstance({ fs: nodeInitializationFs(), home, workspaceRoot: join(home, "workspace"), dryRun: true, privacy: nodeInstancePrivacy({ userHome: join(root, "user-home") }) });
     expect(result.ok).toBe(true);
     expect(mode(session)).toBe("0664");
   });

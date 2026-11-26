@@ -1,6 +1,7 @@
 // Must stay first: pins the daemon cwd before any module evaluates a path.
 import "./daemon-cwd-anchor.js";
 import { nodeCredentialFileReader } from "./adapters/node-credential-file-reader.js";
+import { nodeInitializationFs } from "./adapters/node-initialization-fs.js";
 import { decideTerminalToken, listenerTokenProblem } from "./domain/terminal-token-policy.js";
 import { runTimerTask } from "./domain/timer-edge.js";
 import { readOrCreateTerminalToken } from "./adapters/terminal-token-file.js";
@@ -296,6 +297,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
   const instancePrivacy = nodeInstancePrivacy();
   const initialization = ensureOpenRigInstance({
     home: OPENRIG_HOME,
+    fs: nodeInitializationFs(),
     workspaceRoot: instanceConfig.workspaceRoot,
     contextRoot: instanceConfig.contextRoot,
     skillsRoot: instanceConfig.skillsRoot,

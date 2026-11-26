@@ -4,6 +4,7 @@
 import { Command } from "commander";
 import {
   ensureDefaultWorkspace,
+  nodeInitializationFs,
   workspaceScaffoldDirs,
   workspaceScaffoldFiles,
   type InitWorkspaceResult,
@@ -56,7 +57,7 @@ export function initWorkspaceCommand(configPath?: string): Command {
 export function runInitWorkspace(opts: InitWorkspaceOpts & { configPath?: string }): InitWorkspaceResult {
   const store = new ConfigStore(opts.configPath);
   const root = opts.root ?? (store.get("workspace.root") as string);
-  const result = ensureDefaultWorkspace({ root, dryRun: !!opts.dryRun });
+  const result = ensureDefaultWorkspace({ root, dryRun: !!opts.dryRun, fs: nodeInitializationFs() });
   if (!result.ok) {
     const detail = result.conflicts
       .map((conflict) => `${conflict.path}: expected ${conflict.expected}, found ${conflict.actual}`)

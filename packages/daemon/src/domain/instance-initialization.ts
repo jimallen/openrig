@@ -1,7 +1,6 @@
 import { join } from "node:path";
 import {
   ensureDefaultWorkspace,
-  nodeInitializationFs,
   type InitializationConflict,
   type InitializationFsOps,
 } from "./workspace/default-workspace-scaffold.js";
@@ -24,7 +23,7 @@ export interface OpenRigInstanceInitializationOptions {
   skillsRoot?: string;
   topologyRoot?: string;
   dryRun?: boolean;
-  fs?: InitializationFsOps;
+  fs: InitializationFsOps;
   /** When given, a home that is the user's home or above it is refused before anything is written, and the
    * instance is kept private to its owner (workspaces-o9o.36). */
   privacy?: InstancePrivacyPort;
@@ -69,7 +68,7 @@ export function instanceHomeConflict(home: string, privacy: InstancePrivacyPort)
 export function ensureOpenRigInstance(
   options: OpenRigInstanceInitializationOptions,
 ): OpenRigInstanceInitializationResult {
-  const fs = options.fs ?? nodeInitializationFs();
+  const fs = options.fs;
   const dryRun = options.dryRun ?? false;
   // workspaces-o9o.36: the refusal comes first, so a refused home is never written to.
   const homeConflict = options.privacy ? instanceHomeConflict(options.home, options.privacy) : null;

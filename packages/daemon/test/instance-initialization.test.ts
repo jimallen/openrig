@@ -16,6 +16,7 @@ import {
   ensureOpenRigInstance,
   openRigContextLibraryRoots,
 } from "../src/domain/instance-initialization.js";
+import { nodeInitializationFs } from "../src/adapters/node-initialization-fs.js";
 
 const roots: string[] = [];
 
@@ -59,9 +60,9 @@ describe("canonical OpenRig instance initialization", () => {
     const parent = freshRoot();
     const home = join(parent, "home");
 
-    const first = ensureOpenRigInstance({ home });
+    const first = ensureOpenRigInstance({ fs: nodeInitializationFs(), home });
     const firstTree = tree(home);
-    const second = ensureOpenRigInstance({ home });
+    const second = ensureOpenRigInstance({ fs: nodeInitializationFs(), home });
 
     expect(first.ok).toBe(true);
     expect(first.createdPaths.length).toBeGreaterThan(0);
@@ -94,7 +95,7 @@ describe("canonical OpenRig instance initialization", () => {
     writeFileSync(join(home, "config.json"), "{\"operator\":true}\n");
     writeFileSync(join(home, "workspace", "SPEC.md"), "# Mine\n");
 
-    const result = ensureOpenRigInstance({ home });
+    const result = ensureOpenRigInstance({ fs: nodeInitializationFs(), home });
 
     expect(result.ok).toBe(true);
     expect(readFileSync(join(home, "config.json"), "utf8")).toBe("{\"operator\":true}\n");
@@ -106,7 +107,7 @@ describe("canonical OpenRig instance initialization", () => {
     mkdirSync(home, { recursive: true });
     writeFileSync(join(home, "context"), "owned file\n");
 
-    const result = ensureOpenRigInstance({ home });
+    const result = ensureOpenRigInstance({ fs: nodeInitializationFs(), home });
 
     expect(result.ok).toBe(false);
     expect(result.conflicts).toEqual([
@@ -124,7 +125,7 @@ describe("canonical OpenRig instance initialization", () => {
     mkdirSync(outside);
     symlinkSync(outside, join(home, "context"));
 
-    const result = ensureOpenRigInstance({ home });
+    const result = ensureOpenRigInstance({ fs: nodeInitializationFs(), home });
 
     expect(result.conflicts).toContainEqual({
       path: join(home, "context"),

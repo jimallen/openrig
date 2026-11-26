@@ -223,6 +223,5 @@ src/domain/workflow-role-context.ts better-sqlite3 type upstream
 src/domain/workflow-runtime.ts better-sqlite3 type upstream
 src/domain/workflow-spec-cache.ts node:fs value upstream
 src/domain/workflow/starter-spec-loader.ts node:fs value upstream
-src/domain/workspace/default-workspace-scaffold.ts node:fs value upstream
 src/domain/workspace/project-registration.ts node:fs value upstream
 src/domain/workspace/workspace-doctor.ts node:fs value upstream

@@ -14,6 +14,7 @@
 
 import { getOpenRigHome } from "../openrig-compat.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
+import { nodeInitializationFs } from "../adapters/node-initialization-fs.js";
 import { Hono } from "hono";
 import { settingsBrowser } from "../domain/user-settings/settings-browser.js";
 import {
@@ -61,7 +62,7 @@ export function configRoutes(opts: { home?: string } = {}): Hono {
     const body = (await c.req.json<InitWorkspaceBody>().catch(() => ({}))) as InitWorkspaceBody;
     const root = body.root ?? (store.resolveOne("workspace.root").value as string);
     const dryRun = !!body.dryRun;
-    const result = ensureDefaultWorkspace({ root, dryRun });
+    const result = ensureDefaultWorkspace({ root, dryRun, fs: nodeInitializationFs() });
     if (!result.ok) return c.json({ error: "init_workspace_conflict", ...result }, 409);
     return c.json(result);
   });
