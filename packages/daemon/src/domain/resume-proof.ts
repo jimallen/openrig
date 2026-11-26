@@ -23,7 +23,9 @@ export interface PromptEvidence {
  * workspaces-a01a: the one key to the `unproven` mark. Only this module mints one, for a prompt that proves the seat's
  * current occupant, and both stores lift the mark only for a minted proof: anything else (a session id, a look-alike
  * object) is refused at run time by provenSessionOf, and the ES private field makes the type nominal at compile time.
- * The class is not exported as a value, so no other module can construct one.
+ * The class is not exported as a value, so a module that holds no proof cannot construct one. Code that already holds a
+ * proof (a store or a port wrapper it is handed to) can make another through its constructor; that is outside the
+ * threat this guards (ordinary code lifting the mark with a value it built itself), so it is stated, not hardened.
  */
 class MintedResumeProof {
   readonly #sessionId: string;
