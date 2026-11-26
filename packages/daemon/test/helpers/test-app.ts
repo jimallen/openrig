@@ -311,6 +311,9 @@ export function createTestApp(
     // legacy `/healthz` `{ status: "ok" }` body.
     eventLoopMonitor?: import("../../src/domain/event-loop-monitor.js").EventLoopMonitor;
     routeTimingRecorder?: import("../../src/domain/route-timing-recorder.js").RouteTimingRecorder;
+    /** workspaces-annq: the boot bind plan and the live one /healthz serves. */
+    bindPlan?: import("../../src/domain/bind-plan.js").BindPlan;
+    bindStatus?: () => import("../../src/domain/bind-plan.js").BindPlan;
     permissionDriftObserver?: {
       diagnose(nodeId: string): import("../../src/domain/permission-drift.js").PermissionDriftDiagnostic | null;
     };
@@ -532,6 +535,8 @@ export function createTestApp(
     seatLookup, piUsage, pdaUsage,
     eventLoopMonitor: opts?.eventLoopMonitor,
     routeTimingRecorder: opts?.routeTimingRecorder,
+    ...(opts?.bindPlan ? { bindPlan: opts.bindPlan } : {}),
+    ...(opts?.bindStatus ? { bindStatus: opts.bindStatus } : {}),
     // Hermeticity (hotfix qitem-20260822230440-da0d2ad6 FIX 2): default to a
     // null observer — leaving this undefined makes createApp construct the
     // PRODUCTION PermissionDriftObserver, whose constructor warms the claude
