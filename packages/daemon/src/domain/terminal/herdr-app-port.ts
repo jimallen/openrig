@@ -2,10 +2,14 @@
 // operations a placed or opened terminal view needs, with typed answers); the hc placement adapter and the app provider use it, and the CLI-backed adapter
 // (adapters/herdr-app-cli.ts) owns what the tool is called and what its verbs are. Both names stay importable from adapters/hc-placement.ts.
 
-/** What the app shows: its spaces, their tabs, and the terminals in each tab with the pane that holds them. */
-export interface AppLs {
-  spaces: { id: string; name: string; tabs: { id: string; name: string; terminals: { terminal: string; pane: string }[] }[] }[];
+/** What the app shows, in the terminal context's own words: its spaces, their tabs, and the terminals in each tab with the pane that holds them.
+ *  The adapter builds this from whatever the tool answered (adapters/herdr-app-cli.ts); nothing in it is the tool's answer passed through. */
+export interface AppLayout {
+  spaces: AppSpaceView[];
 }
+export interface AppSpaceView { id: string; name: string; tabs: AppTabView[] }
+export interface AppTabView { id: string; name: string; terminals: AppTerminalView[] }
+export interface AppTerminalView { terminal: string; pane: string }
 
 /** A new tab's ids as the app answered them. A field the app left out is null: the caller decides what an incomplete answer means. */
 export interface AppOpenedTab {
@@ -28,8 +32,8 @@ export interface AppCommand {
 
 /** The app, injected. The real one is the `herdr-app` program; tests never run it. */
 export interface AppPort {
-  /** What the app shows now. Fails when no window answers (the app is never started to find out). */
-  ls(): Promise<AppLs>;
+  /** What the app shows now. Fails when no window answers (the app is never started to find out), and when what it answered cannot be read as a layout. */
+  layout(): Promise<AppLayout>;
   /** A new space holding one tab whose first terminal runs `argv`. */
   openSpace(spec: { name: string; firstTabName: string } & AppCommand): Promise<AppOpenedTab>;
   /** A new tab in `space` whose first terminal runs `argv`. */

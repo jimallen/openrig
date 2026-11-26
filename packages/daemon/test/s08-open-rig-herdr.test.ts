@@ -2,7 +2,7 @@
 // adapter's workspace.create / layout.apply / starting-tab rules went with the old multiplexer. A real TerminalService and a
 // real HerdrAppProvider over an AppPort fake that records the app commands.
 import { describe, expect, it } from "vitest";
-import type { AppLs, AppPort } from "../src/adapters/hc-placement.js";
+import type { AppLayout, AppPort } from "../src/adapters/hc-placement.js";
 import { HERDR_APP_PANES_PER_PAGE, HerdrAppProvider } from "../src/domain/terminal/herdr-app-provider.js";
 import { TerminalService, type TerminalServiceDeps } from "../src/domain/terminal/terminal-service.js";
 import type { ComposedView } from "../src/domain/terminal/terminal-provider.js";
@@ -16,7 +16,7 @@ const rows = Array.from({ length: 17 }, (_, i) => {
 
 function appFake(): { app: AppPort; commands: Array<{ command: string; args: Record<string, unknown> }> } {
   const commands: Array<{ command: string; args: Record<string, unknown> }> = [];
-  const spaces: AppLs["spaces"] = [];
+  const spaces: AppLayout["spaces"] = [];
   let seq = 0;
   const addTab = (command: string, args: Record<string, unknown>, spaceId: string | undefined, spaceName: string, tabName: string) => {
     commands.push({ command, args });
@@ -29,7 +29,7 @@ function appFake(): { app: AppPort; commands: Array<{ command: string; args: Rec
   return {
     commands,
     app: {
-      ls: async () => ({ spaces: structuredClone(spaces) }),
+      layout: async () => ({ spaces: structuredClone(spaces) }),
       openSpace: (spec) => Promise.resolve(addTab("openSpace", { ...spec }, undefined, spec.name, spec.firstTabName)),
       openTab: (spec) => Promise.resolve(addTab("openTab", { ...spec }, spec.space, "", spec.name)),
       splitPane: (spec) => { commands.push({ command: "splitPane", args: { ...spec } }); return Promise.resolve({ pane: `pn${++seq}` }); },
@@ -109,7 +109,7 @@ describe("S08 — the composer default page size", () => {
 
 describe("desktop Herdr app", () => {
   it.each([false, true])("status reports available=%s from whether a window answers", async (windowOpen) => {
-    const app: AppPort = { ...appFake().app, ls: async () => { if (!windowOpen) throw new Error("no window"); return { spaces: [] }; } };
+    const app: AppPort = { ...appFake().app, layout: async () => { if (!windowOpen) throw new Error("no window"); return { spaces: [] }; } };
     expect(await new HerdrAppProvider(app).status()).toMatchObject({ provider: "herdr", available: windowOpen });
   });
 });

@@ -3,7 +3,7 @@ import { HcError, HcOutcomeUnknownError, HcUnavailableError, type HcTerminal } f
 import { hcTerminalName } from "../src/adapters/hc-host.js";
 import {
   HcPlacement, pickLead, placementLabels, planKernelTabs, planLabels, planRigTabs, rigOfSeat, rigSpaceId, rigTabId, seatPod,
-  type AppLs, type AppPort,
+  type AppLayout, type AppPort,
 } from "../src/adapters/hc-placement.js";
 
 type Seat = HcTerminal & { keep?: boolean };
@@ -67,12 +67,12 @@ class FakeCore {
 
 class FakeApp implements AppPort {
   done: [string, Record<string, unknown>][] = [];
-  tree: AppLs = { spaces: [] };
+  tree: AppLayout = { spaces: [] };
   failPark = false;
   /** Park strips the app's labels after this many reads of the terminal; Infinity: never. */
   constructor(private readonly core: FakeCore, private readonly stripAfterReads = 0) {}
 
-  async ls(): Promise<AppLs> { return this.tree; }
+  async layout(): Promise<AppLayout> { return this.tree; }
 
   parkTerminal(terminal: string): Promise<void> {
     this.done.push(["parkTerminal", { terminal }]);
@@ -309,7 +309,7 @@ describe("parkRig", () => {
 });
 
 describe("nameShown", () => {
-  const tree = (spaceName: string, tabName: string): AppLs => ({ spaces: [{ id: "s5", name: spaceName, tabs: [{ id: "tb3", name: tabName, terminals: [{ terminal: "t1", pane: "p1" }] }] }] });
+  const tree = (spaceName: string, tabName: string): AppLayout => ({ spaces: [{ id: "s5", name: spaceName, tabs: [{ id: "tb3", name: tabName, terminals: [{ terminal: "t1", pane: "p1" }] }] }] });
   it("renames the space and tab the terminal is shown in, found by its address", async () => {
     const { core, app, placement } = setup();
     core.add("exec-cos@r", {}, "t1");

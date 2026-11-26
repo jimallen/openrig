@@ -1,7 +1,7 @@
 import { HcError, HcOutcomeUnknownError, HcUnavailableError, type HcClient, type HcTerminal } from "./hc-client.js";
 import { SEAT_LABEL, hcTerminalName } from "./hc-seat.js";
 import { type AppPort } from "../domain/terminal/herdr-app-port.js";
-export { type AppPort, type AppLs } from "../domain/terminal/herdr-app-port.js";
+export { type AppPort, type AppLayout } from "../domain/terminal/herdr-app-port.js";
 
 
 /**
@@ -271,7 +271,7 @@ export class HcPlacement {
   /** The app names a label-made space or tab by position (design 5), so give them their names. Found by the seat's
    *  terminal in `herdr-app ls`, not by assuming the app's ids equal the label values. Returns what was renamed. */
   async nameShown(rig: string, tabs: readonly PlannedTab[]): Promise<string[]> {
-    const ls = await this.app.ls();
+    const ls = await this.app.layout();
     const done: string[] = [];
     for (const planned of tabs) {
       const first = planned.seats[0];

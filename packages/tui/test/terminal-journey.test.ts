@@ -26,7 +26,7 @@ beforeEach(() => {
     return { space: "own-fixture", tab: `tb${id}`, terminal: `t${id}` };
   };
   const provider = new HerdrAppProvider({
-    ls: async () => { if (!providerAlive) throw new Error("the Herdr app is not running"); return { spaces: [{ id: "sp", name: "s", tabs: [{ id: "tb", name: "t", terminals: Array.from({ length: 60 }, (_, i) => ({ terminal: `t${i + 1}`, pane: `p${i + 1}` })) }] }] }; },
+    layout: async () => { if (!providerAlive) throw new Error("the Herdr app is not running"); return { spaces: [{ id: "sp", name: "s", tabs: [{ id: "tb", name: "t", terminals: Array.from({ length: 60 }, (_, i) => ({ terminal: `t${i + 1}`, pane: `p${i + 1}` })) }] }] }; },
     openSpace: (params) => new Promise((resolve) => { resolve(opened("openSpace", params)); }),
     openTab: (params) => new Promise((resolve) => { resolve(opened("openTab", params)); }),
     splitPane: (params) => { effects.push({ method: "splitPane", params }); return Promise.resolve({ pane: `p${++seq}` }); },
@@ -134,7 +134,7 @@ describe("terminal browser → preview → explicit Open", () => {
     providerAlive = false;
     const remote = { id: "remote view", name: "Remote", members: [{ seat: "quoted-seat", tmuxSession: "seat with spaces", host: "remote", readOnly: true }] };
     const passive = (): Promise<never> => Promise.reject(new Error("must remain passive"));
-    const provider = new HerdrAppProvider({ ls: async () => { throw new Error("must remain passive: no window"); }, openSpace: passive, openTab: passive, splitPane: passive, selectTab: passive, renameSpace: passive, renameTab: passive, parkTerminal: passive });
+    const provider = new HerdrAppProvider({ layout: async () => { throw new Error("must remain passive: no window"); }, openSpace: passive, openTab: passive, splitPane: passive, selectTab: passive, renameSpace: passive, renameTab: passive, parkTerminal: passive });
     service = new TerminalService({ resolveProvider: () => provider, viewsStore: { get: () => remote, list: () => [remote] }, listRigNames: () => [], listRigSeats: () => null, listPodSeats: () => null, listScopeSeats: () => null, resolveHost: () => ({ id: "remote", transport: "ssh", target: "other.example", user: "viewer" }) as any, hasSession: () => { throw new Error("remote is not a local session"); } });
     client = new DaemonClient({ baseUrl: "http://selected.example:7654", fetchImpl: (async (url, init) => {
       const u = new URL(String(url));

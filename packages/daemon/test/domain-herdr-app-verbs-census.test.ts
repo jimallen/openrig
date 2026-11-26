@@ -43,7 +43,7 @@ describe("the herdr-app verbs are written only in the adapter that speaks the to
     const port = code(path.join(DOMAIN, "terminal/herdr-app-port.ts"));
     expect(port).not.toMatch(/\bdo\s*\(/);
     expect(port).not.toMatch(/command\s*:\s*string/);
-    for (const method of ["ls", "openSpace", "openTab", "splitPane", "selectTab", "renameSpace", "renameTab", "parkTerminal"]) {
+    for (const method of ["layout", "openSpace", "openTab", "splitPane", "selectTab", "renameSpace", "renameTab", "parkTerminal"]) {
       expect(port, method).toMatch(new RegExp(`\\b${method}\\s*\\(`));
     }
   });

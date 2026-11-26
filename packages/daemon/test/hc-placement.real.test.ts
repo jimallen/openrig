@@ -8,7 +8,7 @@ import { registerPrivateHcRoot } from "./helpers/private-hc-target.js";
 import { join } from "node:path";
 import { HcClient, type HcTerminal, resolveHcSocket } from "../src/adapters/hc-client.js";
 import { HcHost, hcTerminalName } from "../src/adapters/hc-host.js";
-import { HcPlacement, planRigTabs, type AppLs, type AppPort } from "../src/adapters/hc-placement.js";
+import { HcPlacement, planRigTabs, type AppLayout, type AppPort } from "../src/adapters/hc-placement.js";
 
 const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout.trim();
 
@@ -17,7 +17,7 @@ const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout
 class LabelStrippingApp implements AppPort {
   done: [string, Record<string, unknown>][] = [];
   constructor(private readonly client: HcClient) {}
-  async ls(): Promise<AppLs> { return { spaces: [] }; }
+  async layout(): Promise<AppLayout> { return { spaces: [] }; }
   async parkTerminal(terminal: string): Promise<void> {
     this.done.push(["parkTerminal", { terminal }]);
     await this.client.call("terminal.label", { terminal, labels: { "herdr.space": "", "herdr.tab": "" } });

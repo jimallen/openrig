@@ -73,7 +73,7 @@ export class HerdrAppProvider implements TerminalProvider {
   /** Alive means a window answers `herdr-app ls`; the app is never started to find out. */
   async liveness(): Promise<ProviderLiveness> {
     try {
-      await this.app.ls();
+      await this.app.layout();
       return { alive: true };
     } catch (err) {
       return { alive: false, detail: err instanceof Error ? err.message : String(err) };
@@ -85,7 +85,7 @@ export class HerdrAppProvider implements TerminalProvider {
     const degraded: DegradedSeat[] = [...view.degraded];
     const opened: string[] = [];
     try {
-      await this.app.ls();
+      await this.app.layout();
     } catch (err) {
       return {
         provider: this.name, ok: false, opened, absent, degraded, pages: 0, code: "herdr_unavailable",
@@ -154,7 +154,7 @@ export class HerdrAppProvider implements TerminalProvider {
     if (page.length > 1) {
       const panes = new Map<number, string>();
       try {
-        const found = (await this.app.ls()).spaces.flatMap((s) => s.tabs).flatMap((t) => t.terminals).find((t) => t.terminal === terminal);
+        const found = (await this.app.layout()).spaces.flatMap((s) => s.tabs).flatMap((t) => t.terminals).find((t) => t.terminal === terminal);
         if (!found) throw new Error(`herdr-app ls does not show the new terminal ${terminal}`);
         panes.set(0, found.pane);
       } catch (err) {

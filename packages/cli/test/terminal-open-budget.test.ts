@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DaemonClient } from "../src/client.js";
 import { terminalCommand } from "../src/commands/terminal.js";
 import type { TerminalDeps } from "../src/commands/terminal.js";
-import type { AppLs, AppPort } from "../../daemon/src/adapters/hc-placement.js";
+import type { AppLayout, AppPort } from "../../daemon/src/adapters/hc-placement.js";
 import { HERDR_APP_PANES_PER_PAGE, HerdrAppProvider } from "../../daemon/src/domain/terminal/herdr-app-provider.js";
 import { composeView } from "../../daemon/src/domain/terminal/view-composer.js";
 import { terminalRoutes } from "../../daemon/src/routes/terminal.js";
@@ -18,7 +18,7 @@ import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 describe("terminal open request budget", () => {
   it("waits for a slow multi-page open instead of abandoning a delivered one", async () => {
     const commands: string[] = [];
-    const spaces: AppLs["spaces"] = [];
+    const spaces: AppLayout["spaces"] = [];
     let seq = 0;
     const slow = () => new Promise<void>(resolve => setTimeout(resolve, 450));
     const addTab = async (command: string, spaceId: string | undefined, spaceName: string) => {
@@ -31,7 +31,7 @@ describe("terminal open request budget", () => {
       return { space: space.id, tab: `tb${id}`, terminal: `t${id}` };
     };
     const appPort: AppPort = {
-      ls: async () => ({ spaces: structuredClone(spaces) }),
+      layout: async () => ({ spaces: structuredClone(spaces) }),
       openSpace: async (spec) => addTab("openSpace", undefined, spec.name),
       openTab: async (spec) => addTab("openTab", spec.space, ""),
       splitPane: async () => { commands.push("splitPane"); await slow(); return { pane: `pn${++seq}` }; },

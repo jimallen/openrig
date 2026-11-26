@@ -3,7 +3,7 @@
 // the app provider with an injected `AppPort` and, for the real `herdr-app` boundary, `createHerdrAppCli` over an injected exec.
 // The real-process and private-core proof is herdr-app-provider.real.test.ts. No app is started anywhere.
 import { describe, expect, it } from "vitest";
-import type { AppLs, AppPort } from "../src/adapters/hc-placement.js";
+import type { AppLayout, AppPort } from "../src/adapters/hc-placement.js";
 import type { AppOpenedTab } from "../src/domain/terminal/herdr-app-port.js";
 import {
   balancedSplits, HerdrAppCommandError, HerdrAppProvider, HerdrAppUnavailableError,
@@ -49,7 +49,7 @@ const settle = <T,>(run: () => T): Promise<T> => new Promise((resolve) => { reso
 function fakeApp(opts: { down?: boolean; failDo?: (command: string, args: Record<string, unknown>, n: number) => boolean } = {}) {
   const calls: Array<{ command: string; args: Record<string, unknown> }> = [];
   // A window that already shows something else: the new terminal must be found by its own address, not by being first.
-  const spaces: AppLs["spaces"] = [{ id: "sp0", name: "someone else's", tabs: [{ id: "tb0", name: "t", terminals: [{ terminal: "t0", pane: "pn0" }] }] }];
+  const spaces: AppLayout["spaces"] = [{ id: "sp0", name: "someone else's", tabs: [{ id: "tb0", name: "t", terminals: [{ terminal: "t0", pane: "pn0" }] }] }];
   let seq = 0;
   let doCount = 0;
   const act = (command: string, args: Record<string, unknown>): number => {
@@ -65,7 +65,7 @@ function fakeApp(opts: { down?: boolean; failDo?: (command: string, args: Record
     return { space: space.id, tab: `tb${id}`, terminal: `t${id}` };
   };
   const app: AppPort = {
-    async ls() {
+    async layout() {
       calls.push({ command: "ls", args: {} });
       if (opts.down) throw new HerdrAppUnavailableError("the Herdr app is not running (herdr-app ls found no window)");
       return { spaces: structuredClone(spaces) };
@@ -190,14 +190,14 @@ describe("createHerdrAppCli bounds each call (OF-281)", () => {
   it("passes the given timeout to `ls` and to `do`", async () => {
     const { seen, exec } = timeouts();
     const app = createHerdrAppCli("h", exec, 1234);
-    await app.ls();
+    await app.layout();
     await app.renameTab("t", "n");
     expect(seen).toEqual([1234, 1234]);
   });
   it("without one, keeps the 30 s default for both", async () => {
     const { seen, exec } = timeouts();
     const app = createHerdrAppCli("h", exec);
-    await app.ls();
+    await app.layout();
     await app.renameTab("t", "n");
     expect(seen).toEqual([30_000, 30_000]);
   });
@@ -208,13 +208,56 @@ describe("createHerdrAppCli (the process boundary, exec injected)", () => {
   const replying = (stdout: string, seen: Array<[string, string[]]> = []): HerdrAppExec => async (file, args) => { seen.push([file, args]); return { code: 0, stdout, stderr: "" }; };
   const exec = (answer: Awaited<ReturnType<HerdrAppExec>>, seen: Array<[string, string[]]> = []): HerdrAppExec => async (file, args) => { seen.push([file, args]); return answer; };
 
-  it("ls: `herdr-app ls`, JSON parsed; a non-zero exit is 'not running', a missing binary is 'not installed'", async () => {
+  it("layout: `herdr-app ls`, mapped to the domain layout; a non-zero exit is 'not running', a missing binary is 'not installed'", async () => {
     const seen: Array<[string, string[]]> = [];
-    await expect(createHerdrAppCli("/opt/herdr-app", exec({ code: 0, stdout: '{"spaces":[]}', stderr: "" }, seen)).ls()).resolves.toEqual({ spaces: [] });
+    await expect(createHerdrAppCli("/opt/herdr-app", exec({ code: 0, stdout: '{"spaces":[]}', stderr: "" }, seen)).layout()).resolves.toEqual({ spaces: [] });
     expect(seen).toEqual([["/opt/herdr-app", ["ls"]]]);
-    await expect(createHerdrAppCli("h", exec({ code: 1, stdout: "", stderr: "no window" })).ls()).rejects.toThrow(/not running/);
-    await expect(createHerdrAppCli("h", exec({ code: null, stdout: "", stderr: "", missing: true })).ls()).rejects.toThrow(/not installed/);
-    await expect(createHerdrAppCli("h", exec({ code: 0, stdout: "garbage", stderr: "" })).ls()).rejects.toBeInstanceOf(HerdrAppCommandError);
+    await expect(createHerdrAppCli("h", exec({ code: 1, stdout: "", stderr: "no window" })).layout()).rejects.toThrow(/not running/);
+    await expect(createHerdrAppCli("h", exec({ code: null, stdout: "", stderr: "", missing: true })).layout()).rejects.toThrow(/not installed/);
+    await expect(createHerdrAppCli("h", exec({ code: 0, stdout: "garbage", stderr: "" })).layout()).rejects.toBeInstanceOf(HerdrAppCommandError);
+  });
+
+  describe("the layout is the domain's, mapped from the tool's wire answer (the boundary contains the wire)", () => {
+    interface WireTerminal { terminal?: string; pane?: string; pane_id?: string; cwd?: string }
+    interface WireTab { id?: string; name: string; extra: number; terminals?: WireTerminal[]; views?: WireTerminal[] }
+    interface WireSpace { id?: string; name: string; extra: string; tabs?: WireTab[]; panels?: WireTab[] }
+    interface Wire { spaces?: WireSpace[]; workspaces?: WireSpace[] }
+    const wireOf = (): Wire => ({ spaces: [{ id: "sp1", name: "rig:a", extra: "dropped", tabs: [{ id: "tb1", name: "lead", extra: 1, terminals: [{ terminal: "t1", pane: "pn1", cwd: "/x" }, { terminal: "t2", pane: "pn2" }] }] }] });
+    const firstSpace = (w: Wire): WireSpace => w.spaces![0]!;
+    const firstTab = (w: Wire): WireTab => firstSpace(w).tabs![0]!;
+    const read = (w: Wire): Promise<unknown> => createHerdrAppCli("h", exec({ code: 0, stdout: JSON.stringify(w), stderr: "" })).layout();
+    const mapped = (...terminals: Array<{ terminal: string; pane: string }>) => ({ spaces: [{ id: "sp1", name: "rig:a", tabs: [{ id: "tb1", name: "lead", terminals }] }] });
+    const both = [{ terminal: "t1", pane: "pn1" }, { terminal: "t2", pane: "pn2" }];
+
+    it("keeps the space, tab and terminal ids and names and nothing else of the tool's answer", async () => {
+      await expect(read(wireOf())).resolves.toStrictEqual(mapped(...both));
+    });
+
+    it("a terminal listed without an id or a pane is not shown to the domain; its neighbours are", async () => {
+      const w = wireOf();
+      firstTab(w).terminals!.push({ terminal: "t3" }, { pane: "pn4" }, {});
+      await expect(read(w)).resolves.toStrictEqual(mapped(...both));
+    });
+
+    it("a terminal whose pane field is renamed on the wire is not shown, rather than reaching the domain under another name", async () => {
+      const w = wireOf();
+      const t = firstTab(w).terminals![0]!;
+      t.pane_id = t.pane; delete t.pane;
+      await expect(read(w)).resolves.toStrictEqual(mapped({ terminal: "t2", pane: "pn2" }));
+    });
+
+    it.each<[string, (w: Wire) => void]>([
+      ["a renamed spaces list", (w) => { w.workspaces = w.spaces; delete w.spaces; }],
+      ["a space without an id", (w) => { delete firstSpace(w).id; }],
+      ["a space whose tabs are renamed", (w) => { const sp = firstSpace(w); sp.panels = sp.tabs; delete sp.tabs; }],
+      ["a tab without an id", (w) => { delete firstTab(w).id; }],
+      ["a tab whose terminals are renamed", (w) => { const tab = firstTab(w); tab.views = tab.terminals; delete tab.terminals; }],
+    ])("%s fails the read with the adapter's own error, so a changed wire shape stops at the boundary", async (_name, change) => {
+      const w = wireOf();
+      change(w);
+      await expect(read(w)).rejects.toBeInstanceOf(HerdrAppCommandError);
+      await expect(read(w)).rejects.toThrow(/herdr-app ls answered something unreadable/);
+    });
   });
 
   it("the port's operations are `herdr-app do <verb> <json>` with the tool's own verb and argument names; an {error} answer or a non-zero exit is a command error", async () => {
@@ -260,7 +303,7 @@ describe("each cause of an unavailable app names its own fix (QA G14: the wordin
   const exec = (answer: Awaited<ReturnType<HerdrAppExec>>): HerdrAppExec => async () => answer;
 
   it("no window: the error says the app is not running, and the fix is to open it on the desktop or attach with hc", async () => {
-    const err = await createHerdrAppCli("h", exec({ code: 1, stdout: "", stderr: "" })).ls().then(() => null, (e: unknown) => e);
+    const err = await createHerdrAppCli("h", exec({ code: 1, stdout: "", stderr: "" })).layout().then(() => null, (e: unknown) => e);
     expect(err).toBeInstanceOf(HerdrAppUnavailableError);
     expect((err as HerdrAppUnavailableError).message).toContain("not running");
     expect((err as HerdrAppUnavailableError).fix).toContain("Open the Herdr app");
@@ -268,7 +311,7 @@ describe("each cause of an unavailable app names its own fix (QA G14: the wordin
     expect((err as HerdrAppUnavailableError).fix).not.toContain("Install");
   });
   it("not installed: the fix is to install it, or attach by hand, and it is not the no-window fix", async () => {
-    const err = await createHerdrAppCli("h", exec({ code: null, stdout: "", stderr: "", missing: true })).ls().then(() => null, (e: unknown) => e);
+    const err = await createHerdrAppCli("h", exec({ code: null, stdout: "", stderr: "", missing: true })).layout().then(() => null, (e: unknown) => e);
     expect((err as HerdrAppUnavailableError).message).toContain("not installed");
     expect((err as HerdrAppUnavailableError).fix).toContain("Install the Herdr app");
     expect((err as HerdrAppUnavailableError).fix).toContain("`hc attach`");
@@ -285,7 +328,7 @@ describe("each cause of an unavailable app names its own fix (QA G14: the wordin
     expect(result.error).not.toContain("Start the Herdr app, then run this again");
   });
   it("an unavailable error that carries no fix falls back to the generic one", async () => {
-    const app: AppPort = { ...fakeApp().app, ls: async () => { throw new HerdrAppUnavailableError("custom"); } };
+    const app: AppPort = { ...fakeApp().app, layout: async () => { throw new HerdrAppUnavailableError("custom"); } };
     const result = await new HerdrAppProvider(app).openView(view([[pane("a@r")]]));
     expect(result.error).toContain("Start the Herdr app, then run this again.");
   });

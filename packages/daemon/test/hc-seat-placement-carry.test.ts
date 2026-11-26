@@ -8,7 +8,7 @@ import { HcLifecycle } from "../src/adapters/hc-lifecycle.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { createPlacementNameRestorer, type PlacementNameRestorer } from "../src/adapters/hc-placement-names.js";
 import { HerdrAppUnavailableError } from "../src/domain/terminal/herdr-app-provider.js";
-import type { AppLs, AppPort } from "../src/adapters/hc-placement.js";
+import type { AppLayout, AppPort } from "../src/adapters/hc-placement.js";
 
 /**
  * OF-280. A new terminal for an existing seat carries the `herdr.space` and `herdr.tab` labels of the seat's most recent terminal.
@@ -247,7 +247,7 @@ class AppAfterRelaunch implements AppPort {
   calls: [string, unknown][] = [];
   failWith: Error | null = null;
   constructor(private readonly core: FakeCore, private readonly ids = { space: PLACED[SPACE]!, tab: PLACED[TAB]! }) {}
-  async ls(): Promise<AppLs> {
+  async layout(): Promise<AppLayout> {
     this.calls.push(["ls", null]);
     if (this.failWith) throw this.failWith;
     const run = this.core.records[this.core.records.length - 1];

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { HerdrAppCommandError, HerdrAppUnavailableError } from "../src/domain/terminal/herdr-app-provider.js";
 import { createPlacementNameRestorer, restorePlacementNames } from "../src/adapters/hc-placement-names.js";
 import { isAppOwnedLabel, placementNamesOf, withoutAppOwnedLabels } from "../src/adapters/hc-placement-carry.js";
-import type { AppLs, AppPort } from "../src/adapters/hc-placement.js";
+import type { AppLayout, AppPort } from "../src/adapters/hc-placement.js";
 
 /**
  * OF-281. A seat alone in its Herdr tab loses the tab, and with it the space's and the tab's NAMES, when its terminal ends: the app removes the tab from its
@@ -25,7 +25,7 @@ class FakeApp implements AppPort {
   calls: [string, unknown][] = [];
   /** What `ls` answers, per call; the last answer repeats. */
   constructor(public answers: FakeSpace[][], public lsError: Error | null = null, public doError: Error | null = null) {}
-  async ls(): Promise<AppLs> {
+  async layout(): Promise<AppLayout> {
     this.calls.push(["ls", null]);
     if (this.lsError) throw this.lsError;
     const spaces = this.answers.length > 1 ? this.answers.shift()! : this.answers[0]!;
@@ -122,8 +122,8 @@ describe("restorePlacementNames (OF-281)", () => {
       const app = new FakeApp([madeAgain()]);
       let release!: () => void;
       const hung = new Promise<void>((resolve) => { release = resolve; });
-      const realLs = app.ls.bind(app);
-      app.ls = async () => { await hung; return realLs(); };
+      const realLs = app.layout.bind(app);
+      app.layout = async () => { await hung; return realLs(); };
       const started = Date.now();
       const outcome = await restorePlacementNames(app, ADDRESS, NAMES, { timeoutMs: 50 });
       expect(outcome).toEqual({ kind: "failed", reason: "timed out after 50 ms" });
@@ -150,7 +150,7 @@ describe("restorePlacementNames (OF-281)", () => {
 describe("the production bound of the step is 2000 ms (OF-281)", () => {
   afterEach(() => { vi.useRealTimers(); });
   // A seat launch waits on this step, so its default is the number that decides how long a hung app can hold a launch.
-  const hungApp = () => { const app = new FakeApp([madeAgain()]); app.ls = () => new Promise(() => {}); return app; };
+  const hungApp = () => { const app = new FakeApp([madeAgain()]); app.layout = () => new Promise(() => {}); return app; };
 
   it("restorePlacementNames with no options gives up at 2000 ms: not before, and not after", async () => {
     vi.useFakeTimers();

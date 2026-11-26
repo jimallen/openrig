@@ -1,4 +1,4 @@
-import type { AppLs, AppPort } from "./hc-placement.js";
+import type { AppLayout, AppPort } from "./hc-placement.js";
 import { HerdrAppUnavailableError } from "../domain/terminal/herdr-app-provider.js";
 import type { PlacementNames } from "./hc-placement-carry.js";
 
@@ -39,7 +39,7 @@ const AUTOMATIC_TAB_NAME = /^\d+$/;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-function locate(ls: AppLs, address: string) {
+function locate(ls: AppLayout, address: string) {
   for (const space of ls.spaces) {
     for (const tab of space.tabs) {
       if (tab.terminals.some((t) => t.terminal === address)) return { space, tab };
@@ -61,7 +61,7 @@ export async function restorePlacementNames(app: AppPort, address: string, names
     try {
       const startedAt = Date.now();
       for (;;) {
-        const shown = locate(await app.ls(), address);
+        const shown = locate(await app.layout(), address);
         if (expired) return { kind: "failed", reason: "expired" };
         if (shown) {
           const renamed: string[] = [];
