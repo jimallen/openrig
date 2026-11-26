@@ -12,7 +12,8 @@ import path from "node:path";
 import type Database from "better-sqlite3";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
+import { terminalTransportFor } from "../src/domain/gateway/destination-resolver.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { ClassifierLeaseManager } from "../src/domain/classifier-lease-manager.js";
@@ -51,9 +52,8 @@ vi.mock("../src/domain/model-divergence/model-divergence-monitor.js", async (imp
 });
 
 function terminalTransport(db: Database.Database, dest: string): boolean {
-  const repo = Object.create(QueueRepository.prototype) as unknown as { db: Database.Database; hasTerminalTransport(d: string): boolean };
-  repo.db = db;
-  return repo.hasTerminalTransport(dest);
+  // workspaces-egy6.14: the queue's check is terminalTransportFor over the seat context's port; the SQLite seat reader carries out the read.
+  return terminalTransportFor(dest, new SqliteSeatReader(db));
 }
 
 describe("hasTerminalTransport: the legacy path for names that are not <seat>@<rig> (OF-22 H6)", () => {

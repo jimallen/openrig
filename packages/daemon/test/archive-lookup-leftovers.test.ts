@@ -12,7 +12,8 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
+import { terminalTransportFor } from "../src/domain/gateway/destination-resolver.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { isSessionNameRunning, resolveRunningSeat } from "../src/domain/latest-session-name-match.js";
@@ -25,9 +26,8 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 const NAME = "dev-impl@alpha";
 
 function terminalTransport(db: Database.Database, dest: string): boolean {
-  const repo = Object.create(QueueRepository.prototype) as unknown as { db: Database.Database; hasTerminalTransport(d: string): boolean };
-  repo.db = db;
-  return repo.hasTerminalTransport(dest);
+  // workspaces-egy6.14: the queue's check is terminalTransportFor over the seat context's port; the SQLite seat reader carries out the read.
+  return terminalTransportFor(dest, new SqliteSeatReader(db));
 }
 
 describe("hasTerminalTransport is live-first through the composed rig+seat leg (OF-19.1)", () => {

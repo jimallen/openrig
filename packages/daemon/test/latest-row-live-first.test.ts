@@ -26,7 +26,8 @@ import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { SeatAttentionReconciler } from "../src/domain/seat-attention-reconciler.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { OperatingPostureService } from "../src/domain/rig-mode/operating-posture.js";
-import { QueueRepository as QueueRepositoryClass } from "../src/domain/queue-repository.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
+import { terminalTransportFor } from "../src/domain/gateway/destination-resolver.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
@@ -196,9 +197,8 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
     // Live seat attaches externally (no tmux); the archived predecessor had a tmux binding.
     registry.updateBinding(mintNodeId(archived.nodeId), { tmuxSession: NAME });
     registry.updateBinding(mintNodeId(live.nodeId), { attachmentType: "external_cli", externalSessionName: mintSessionName("ext") });
-    const repo = Object.create(QueueRepositoryClass.prototype) as unknown as { db: Database.Database; hasTerminalTransport(d: string): boolean };
-    repo.db = db;
-    expect(repo.hasTerminalTransport(NAME)).toBe(false);
+    // workspaces-egy6.14: the queue's check is terminalTransportFor over the seat context's port.
+    expect(terminalTransportFor(NAME, new SqliteSeatReader(db))).toBe(false);
   });
 
   it("with two live rigs holding the name, the NEWEST live row answers (not the oldest, not an archived one)", () => {

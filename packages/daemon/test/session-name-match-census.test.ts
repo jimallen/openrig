@@ -16,14 +16,15 @@ const NAMES = new Set(["findLatestSessionNameMatch"]);
 
 /** Production callers, `file#function: sites`. Only falls. */
 // adapters/sqlite-session-records.ts is the port's own implementation of sessionByName and of currentGenerationOfSessionName (U12c-3): three calls of the shared function (sessionByName, currentGenerationOfSessionName, and U12c-4a's findResumeContextByName) until U12d moves the rigs/nodes join. The registry's own call in currentOccupantGenerationForSession is unchanged.
+// adapters/sqlite-seat-reader.ts is the queue's former call (workspaces-egy6.14): QueueRepository.hasTerminalTransport moved behind the seat port SeatAttachmentQuery, whose SQLite adapter carries the same one call until U12d moves the join; the queue-repository.ts line is deleted.
 const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/adapters/sqlite-outbox-entries.ts#findLatestSessionNameMatch": 2,
+  "daemon/src/adapters/sqlite-seat-reader.ts#findLatestSessionNameMatch": 1,
   "daemon/src/adapters/sqlite-session-records.ts#findLatestSessionNameMatch": 3,
   "daemon/src/domain/agent-activity-store.ts#findLatestSessionNameMatch": 1,
   "daemon/src/domain/agent-images/resume-token-discovery.ts#findLatestSessionNameMatch": 1,
   "daemon/src/domain/latest-session-name-match.ts#findLatestSessionNameMatch": 1,
   "daemon/src/domain/queue-owner.ts#findLatestSessionNameMatch": 1,
-  "daemon/src/domain/queue-repository.ts#findLatestSessionNameMatch": 1,
   "daemon/src/domain/rig-lifecycle-service.ts#findLatestSessionNameMatch": 1,
   "daemon/src/domain/rig-mode/operating-posture.ts#findLatestSessionNameMatch": 1,
   "daemon/src/domain/seat-attention-reconciler.ts#findLatestSessionNameMatch": 1,
