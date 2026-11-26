@@ -112,13 +112,48 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
   it("restampResumeFreshness: refuses over unproven, re-verifies a stale id, and is false for a missing row", () => {
     const records = new SqliteSessionRecords(registry.db, registry);
     expect(registry.markResumeUnproven(sessionId)).toBe(true);
-    expect(records.restampResumeFreshness(sessionId)).toBe(false);
+    expect(records.restampResumeFreshness(sessionId, CLAUDE_ID)).toBe(false);
     expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "unproven", neverVerified: 1 });
     records.markResumeProbeResult(sessionId, "inconclusive");
     db.prepare("UPDATE sessions SET resume_last_verified = NULL WHERE id = ?").run(sessionId);
-    expect(records.restampResumeFreshness(sessionId)).toBe(true);
+    expect(records.restampResumeFreshness(sessionId, CLAUDE_ID)).toBe(true);
     expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "resumable", neverVerified: 0 });
-    expect(records.restampResumeFreshness("no-such-session")).toBe(false);
+    expect(records.restampResumeFreshness("no-such-session", CLAUDE_ID)).toBe(false);
+  });
+
+  // workspaces-gwp2 Q001: the re-stamp is check-then-act across the refresher's await, so it compares the id the evidence named
+  // with the id stored, inside its own transaction.
+  it("gwp2: restampResumeFreshness stamps only the id the evidence named", () => {
+    const records = new SqliteSessionRecords(registry.db, registry);
+    records.markResumeProbeResult(sessionId, "not_resumable");
+    expect(records.restampResumeFreshness(sessionId, "44444444-4444-4444-8444-444444444444")).toBe(false);
+    expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "not_resumable", neverVerified: 0 });
+    expect(records.restampResumeFreshness(sessionId, ` ${CLAUDE_ID} `)).toBe(true);
+    expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "resumable", neverVerified: 0 });
+  });
+
+  it("gwp2 control: the teardown path's live session file re-verifies a stale id it names, without a probe", async () => {
+    new SqliteSessionRecords(registry.db, registry).markResumeProbeResult(sessionId, "not_resumable");
+    db.prepare("UPDATE sessions SET resume_last_verified = NULL WHERE id = ?").run(sessionId);
+    const { refresher, probe } = teardownRefresher(CLAUDE_ID);
+    await refresher.refresh([session()]);
+    expect(probe).not.toHaveBeenCalled();
+    expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "resumable", neverVerified: 0 });
+  });
+
+  it("gwp2: an id that rotated while the tick read its evidence is not certified by evidence for the old one", async () => {
+    const ROTATED = "55555555-5555-4555-8555-555555555555";
+    const records = new SqliteSessionRecords(registry.db, registry);
+    // The sidecar still names the old id; the row moves to a new id, probed not resumable, before the tick acts on what it read.
+    const racing = { readSidecar: () => {
+      registry.updateResumeToken(sessionId, "claude_id", ROTATED, "hook");
+      records.markResumeProbeResult(sessionId, "not_resumable");
+      return { ok: true as const, data: { session_id: CLAUDE_ID } };
+    } };
+    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(), sessionRecords: records,
+      tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: racing });
+    await refresher.refresh([session()], { fillNullOnly: true });
+    expect(probeOf()).toEqual({ token: ROTATED, probe: "not_resumable", neverVerified: 0 });
   });
 
   it("equalValueEvidenceCertifies: false only over unproven", () => {

@@ -17,9 +17,8 @@ import { canTransitionStartup, isStartupStatus, type StartupStatus } from "../do
 import { hasTerminalAddress } from "../domain/binding-pane.js";
 import type { Binding, BindingFields, Session } from "../domain/types.js";
 import type { ClaudeLaunchedProcess } from "../domain/native-process-lineage.js";
-import { CLAUDE_RESUME_ROTATION_COLUMNS, UNPROVEN_RESUME_STATUS, claudeResumeRotation } from "../domain/session-registry.js";
-import type { ResumeTokenWrite } from "../domain/session-registry.js";
-import { decideResumeAttempt, decideResumeTokenWrite, equalValueEvidenceCertifies, resumeAttemptTarget, type ResumeWriteProvenance, type StoredResume, type StoredResumeFact } from "../domain/resume-token-policy.js";
+import { CLAUDE_RESUME_ROTATION_COLUMNS, claudeResumeRotation } from "../domain/session-registry.js";
+import { UNPROVEN_RESUME_STATUS, decideResumeAttempt, decideResumeTokenWrite, equalValueRestampPermitted, resumeAttemptTarget, type ResumeTokenWrite, type ResumeWriteProvenance, type StoredResume, type StoredResumeFact } from "../domain/resume-token-policy.js";
 import type { ResumeIdentityQuery, ResumeIdentityRecordFacts, ResumeLaunchPlan, TenureFact } from "../domain/resume-identity.js";
 import type { Instant } from "../domain/time-values.js";
 import { provenSessionOf, type ResumeProof } from "../domain/resume-proof.js";
@@ -785,12 +784,11 @@ export class SqliteSessionRecords implements SessionRecords {
       .run(status, sessionId);
   }
 
-  /** workspaces-ry8a: equal-value evidence re-stamps freshness unless the stored id is unproven (the domain's
-   *  equalValueEvidenceCertifies). The read and the write are one transaction. */
-  restampResumeFreshness(sessionId: string): boolean {
+  /** workspaces-ry8a: equal-value evidence re-stamps freshness unless the stored id is unproven; workspaces-gwp2: and only when the
+   *  stored id is still the one the evidence named (the domain's equalValueRestampPermitted). The read and the write are one transaction. */
+  restampResumeFreshness(sessionId: string, observedToken: string): boolean {
     return this.db.transaction((): boolean => {
-      const stored = this.storedResume(sessionId);
-      if (!stored || !equalValueEvidenceCertifies(stored.probeStatus)) return false;
+      if (!equalValueRestampPermitted(this.storedResume(sessionId), observedToken)) return false;
       return this.db
         .prepare("UPDATE sessions SET resume_last_verified = datetime('now'), resume_last_probe_status = 'resumable' WHERE id = ?")
         .run(sessionId).changes > 0;

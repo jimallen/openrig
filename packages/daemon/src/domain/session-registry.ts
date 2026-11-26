@@ -18,6 +18,7 @@ import type { ClaudeLaunchedProcess, ClaudeResumeRotation } from "./native-proce
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import { provenSessionOf, type ResumeProof } from "./resume-proof.js";
+import { RESUME_PROVENANCE_RANK, UNPROVEN_RESUME_STATUS, type ResumeTokenRefusal, type ResumeTokenWrite } from "./resume-token-policy.js";
 
 // GHOST-STAGE atom-B (P12 3548d8eb) — the occupant-generation tenure.
 /** How a Claude session began, as its SessionStart hook reports it (recordHookSessionIdentity). */
@@ -74,10 +75,6 @@ interface OccupantTenureRow {
   conversation_uuid?: string | null;
 }
 
-/** OF-162: the probe status of a resume id the runtime has not yet proved it persisted. Claude writes a transcript only
- *  after the first message, so the id its SessionStart hook reports names no conversation until a prompt is submitted. */
-export const UNPROVEN_RESUME_STATUS = "unproven";
-
 /** A token write that changes the value invalidates what was known about how the old one began. */
 export const CLEAR_ROTATION_ON_TOKEN_CHANGE =
   "resume_rotated_from = CASE WHEN resume_token IS ? THEN resume_rotated_from ELSE NULL END, " +
@@ -116,21 +113,6 @@ export function claudeResumeRotation(row: {
   return { token: from, process: { pid: hooked.pid, startedAt: hooked.startedAt } };
 }
 
-/** Resume-token provenance precedence (OPR.0.4.0.22; adoption rung added by
- *  OPR.0.4.3.20 FR-3). Higher rank wins; a lower-rank write never overwrites a
- *  higher-rank persisted token.
- *  operator/attested (deliberate set) > hook (runtime self-report) >
- *  adoption (captured at the reconcile/adopt/bind boundary) > scrape (pane).
- *  adoption sits BELOW hook deliberately: a live runtime hook self-report is
- *  fresher than an adoption-time snapshot, so hook must be able to refresh an
- *  adoption token (FR-3 §2.4 — do not freeze the token at adoption time and
- *  reintroduce the staleness the survive slice exists to kill). */
-/** workspaces-dnec: the outcome of a resume-token write. A refusal by the holder rule names the seats that hold the token. */
-export type ResumeTokenWrite =
-  | { written: true }
-  | { written: false; reason: "empty_token" | "lower_rank" | "no_row" | "holders_unreadable" }
-  | { written: false; reason: "held_by_other_seat"; heldBy: string[] };
-export type ResumeTokenRefusal = Extract<ResumeTokenWrite, { written: false }>;
 
 /** The refusals that leave a token the caller derived NOT stored for this seat: the holder rule (or its unreadable check), or a row
  *  that is gone. A lower-rank write keeps a stronger source's token and an empty token was never one, so neither counts. */
@@ -161,13 +143,6 @@ export function resumeTokenCaptureRefusal(refusal: ResumeTokenRefusal):
     case "empty_token": return { outcome: "skipped", reason: "invalid_token" };
   }
 }
-
-export const RESUME_PROVENANCE_RANK: Record<string, number> = {
-  scrape: 0,
-  adoption: 1,
-  hook: 2,
-  operator: 3,
-};
 
 /** OPR.0.4.3.20 FR-4 — the latest live session per node, shape needed by the
  *  resume-metadata refresher (structurally compatible with ResumeRefreshSession). */

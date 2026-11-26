@@ -8,8 +8,32 @@
 //    proof at all (no provenance, no verification, no probe status): a hook or operator write is stronger evidence and must win.
 // The adapter reads the facts in one transaction, `decide…` calls nothing, and the adapter writes the plan. Nothing here reads a clock or a database.
 
-import { RESUME_PROVENANCE_RANK, UNPROVEN_RESUME_STATUS } from "./session-registry.js";
-import type { ResumeTokenRefusal } from "./session-registry.js";
+/** OF-162: the probe status of a resume id the runtime has not yet proved it persisted. Claude writes a transcript only
+ *  after the first message, so the id its SessionStart hook reports names no conversation until a prompt is submitted. */
+export const UNPROVEN_RESUME_STATUS = "unproven";
+
+/** Resume-token provenance precedence (OPR.0.4.0.22; adoption rung added by
+ *  OPR.0.4.3.20 FR-3). Higher rank wins; a lower-rank write never overwrites a
+ *  higher-rank persisted token.
+ *  operator/attested (deliberate set) > hook (runtime self-report) >
+ *  adoption (captured at the reconcile/adopt/bind boundary) > scrape (pane).
+ *  adoption sits BELOW hook deliberately: a live runtime hook self-report is
+ *  fresher than an adoption-time snapshot, so hook must be able to refresh an
+ *  adoption token (FR-3 §2.4 — do not freeze the token at adoption time and
+ *  reintroduce the staleness the survive slice exists to kill). */
+export const RESUME_PROVENANCE_RANK: Record<string, number> = {
+  scrape: 0,
+  adoption: 1,
+  hook: 2,
+  operator: 3,
+};
+
+/** workspaces-dnec: the outcome of a resume-token write. A refusal by the holder rule names the seats that hold the token. */
+export type ResumeTokenWrite =
+  | { written: true }
+  | { written: false; reason: "empty_token" | "lower_rank" | "no_row" | "holders_unreadable" }
+  | { written: false; reason: "held_by_other_seat"; heldBy: string[] };
+export type ResumeTokenRefusal = Extract<ResumeTokenWrite, { written: false }>;
 
 /** OF-162 (workspaces-ry8a): equal-value evidence is the same id re-written, or a live read (the status-line sidecar, the pane's
  *  session file) naming the id already stored. It is not proof the conversation was persisted, so it certifies nothing over an
@@ -17,6 +41,14 @@ import type { ResumeTokenRefusal } from "./session-registry.js";
  *  resume probe or the resume-proof rule (confirmResumeProven) lifts the unproven mark. */
 export function equalValueEvidenceCertifies(probeStatus: string | null): boolean {
   return probeStatus !== UNPROVEN_RESUME_STATUS;
+}
+
+/** workspaces-gwp2: whether equal-value evidence naming `observedToken` may re-stamp the row as it is stored NOW. The evidence is
+ *  read before an await and acted on after it, so the stored id may have moved: it re-stamps only the id it named (trimmed, as
+ *  stored ids are compared everywhere), and never over an unproven one (equalValueEvidenceCertifies). */
+export function equalValueRestampPermitted(stored: StoredResume | null, observedToken: string): boolean {
+  const observed = observedToken.trim();
+  return stored !== null && observed.length > 0 && stored.token?.trim() === observed && equalValueEvidenceCertifies(stored.probeStatus);
 }
 
 export type ResumeWriteProvenance = "hook" | "scrape" | "operator" | "adoption";

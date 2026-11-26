@@ -17,7 +17,8 @@ import type { SessionName } from "./session-name.js";
 import type { RigId } from "./rig-id.js";
 import type { LogicalId } from "./logical-id.js";
 import type { ResumeIdentityQuery, ResumeIdentityRecordFacts, ResumeLaunchPlan } from "./resume-identity.js";
-import type { LatestLiveSession, LatestNodeSession, OccupantKind, OccupantTenure, ResumeTokenWrite, StatusTransitionResult } from "./session-registry.js";
+import type { LatestLiveSession, LatestNodeSession, OccupantKind, OccupantTenure, StatusTransitionResult } from "./session-registry.js";
+import type { ResumeTokenWrite } from "./resume-token-policy.js";
 import type { Binding, BindingFields, Session } from "./types.js";
 import type { ClaudeLaunchedProcess } from "./native-process-lineage.js";
 import type { SessionStatus } from "./session-status.js";
@@ -165,8 +166,9 @@ export interface SessionRecords {
    *  resume probe's outcome comes here; equal-value evidence goes to restampResumeFreshness. */
   markResumeProbeResult(session: string, status: ResumeProbeStatus): void;
   /** Equal-value evidence (a live read naming the stored id): stamp freshness and re-verify a stale id, but certify nothing over an
-   *  OF-162 `unproven` one (equalValueEvidenceCertifies; workspaces-ry8a). True when stamped. */
-  restampResumeFreshness(session: string): boolean;
+   *  OF-162 `unproven` one (equalValueEvidenceCertifies; workspaces-ry8a). `observedToken` is the id the evidence named; nothing is
+   *  stamped unless it is still the stored id, checked in the same transaction as the write (workspaces-gwp2). True when stamped. */
+  restampResumeFreshness(session: string, observedToken: string): boolean;
   /** The resume launch armed for the row and not yet consumed by a hook, if any. */
   armedResumeLaunch(session: string): string | null;
   /** Arm the launch about to resume `token` in the row's Claude process (null for a fresh launch). It certifies nothing. */

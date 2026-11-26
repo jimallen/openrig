@@ -2,7 +2,7 @@
 // read the facts and apply the plan are in session-records-resume.test.ts (parity with the registry's copy until U12c-6).
 import { describe, expect, it } from "vitest";
 import {
-  decideResumeAttempt, decideResumeTokenWrite, resumeAttemptTarget,
+  decideResumeAttempt, decideResumeTokenWrite, equalValueRestampPermitted, resumeAttemptTarget,
   type ResumeAttemptFacts, type ResumeTokenWriteFacts, type StoredResume,
 } from "../src/domain/resume-token-policy.js";
 
@@ -95,5 +95,23 @@ describe("resumeAttemptTarget and decideResumeAttempt", () => {
     for (const proof of [{ provenance: "hook" }, { lastVerified: "2020-01-01" }, { probeStatus: "resumable" }]) {
       expect(decideResumeAttempt(afacts({ stored: stored(proof) }), ATT)).toEqual({ action: "refuse" });
     }
+  });
+});
+
+// workspaces-gwp2 Q001: equal-value evidence re-stamps only the id it named, and never over an unproven one.
+describe("equalValueRestampPermitted", () => {
+  it("permits the stored id named by the evidence, trimmed on both sides, over any status but unproven", () => {
+    for (const probeStatus of [null, "resumable", "not_resumable", "inconclusive"]) {
+      expect(equalValueRestampPermitted(stored({ token: " T ", probeStatus }), "T")).toBe(true);
+      expect(equalValueRestampPermitted(stored({ token: "T", probeStatus }), " T ")).toBe(true);
+    }
+  });
+  it("refuses another id, an empty one, a row with no id, an unproven id and no row", () => {
+    expect(equalValueRestampPermitted(stored({ token: "NEW" }), "T")).toBe(false);
+    expect(equalValueRestampPermitted(stored({ token: "T" }), "  ")).toBe(false);
+    expect(equalValueRestampPermitted(stored({ token: null }), "T")).toBe(false);
+    expect(equalValueRestampPermitted(stored({ token: " " }), " ")).toBe(false);
+    expect(equalValueRestampPermitted(stored({ token: "T", probeStatus: "unproven" }), "T")).toBe(false);
+    expect(equalValueRestampPermitted(null, "T")).toBe(false);
   });
 });

@@ -6,7 +6,8 @@ import { describe, it, expect, vi } from "vitest";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
 import { seedCodexThreads } from "./helpers/codex-state.js";
 import { createFullTestDb } from "./helpers/test-app.js";
-import { SessionRegistry, type ResumeTokenWrite } from "../src/domain/session-registry.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
+import type { ResumeTokenWrite } from "../src/domain/resume-token-policy.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { mkTemp } from "./helpers/temp-roots.js";
@@ -626,7 +627,7 @@ describe("ResumeMetadataRefresher", () => {
       await refresher.refresh([
         { sessionId: "sess-1", sessionName: mintSessionName("dev-qa@demo-rig"), runtime: "codex", resumeType: null, resumeToken: "codex-tok-A" },
       ], { fillNullOnly: true });
-      expect(records.restampResumeFreshness).toHaveBeenCalledWith("sess-1");
+      expect(records.restampResumeFreshness).toHaveBeenCalledWith("sess-1", "codex-tok-A");
       expect(records.writeResumeToken).not.toHaveBeenCalled(); // freshness-only, never re-writes the token
     });
 
@@ -678,7 +679,7 @@ describe("ResumeMetadataRefresher", () => {
       await refresher.refresh([
         { sessionId: "sess-c", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: null, resumeToken: "claude-tok-A", cwd: "/repo" },
       ], { fillNullOnly: true });
-      expect(records.restampResumeFreshness).toHaveBeenCalledWith("sess-c");
+      expect(records.restampResumeFreshness).toHaveBeenCalledWith("sess-c", "claude-tok-A");
       expect(probeClaudeResume).not.toHaveBeenCalled(); // NO heavyweight claude --resume on the periodic path
       expect(records.writeResumeToken).not.toHaveBeenCalled();
     });
@@ -704,7 +705,7 @@ describe("ResumeMetadataRefresher", () => {
       await refresher.refresh([
         { sessionId: "sess-c", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: null, resumeToken: "claude-tok-A", cwd: "/repo" },
       ], { fillNullOnly: true });
-      if (restamps) expect(records.restampResumeFreshness).toHaveBeenCalledWith("sess-c");
+      if (restamps) expect(records.restampResumeFreshness).toHaveBeenCalledWith("sess-c", "claude-tok-A");
       else expect(records.restampResumeFreshness).not.toHaveBeenCalled();
       expect(claudeProcessStartedAt).toHaveBeenCalledWith("dev-design@demo-rig");
     });
