@@ -1820,10 +1820,11 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   });
   const fileIo = createNodeFileIo();
   const deps: AppDeps = {
-    hostEnvironment, fileIo,
+    hostEnvironment,
     listProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, generationCensus, generationThreadIds,
     seatInventory,
     seatWriter,
+    fileIo,
     authStatusCommand,
     sessionRecords,
     launchGenerations,
