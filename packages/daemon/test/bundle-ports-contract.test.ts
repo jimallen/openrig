@@ -10,7 +10,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { BundleArchive, unsafeArchiveEntryReason } from "../src/domain/bundle/bundle-archive.js";
-import { PodBundleSourceResolver } from "../src/domain/bundle/bundle-source-resolver.js";
+import { PodBundleInstaller, PodBundleSourceResolver } from "../src/domain/bundle/bundle-source-resolver.js";
 import type { BundleArchiveStore, BundleFileReader, BundleFileWriter } from "../src/domain/bundle/bundle-ports.js";
 import { NodeBundleArchiveStore, archiveEntryKind } from "../src/adapters/node-bundle-archive.js";
 import { NodeBundleFileReader, NodeBundleFileWriter } from "../src/adapters/node-bundle-files.js";
@@ -282,6 +282,18 @@ describe("the behaviour view's read budget is the domain's rule, through the fak
     const view = inspectBundleBehaviour(fake, "/arch", { manifest: { schema_version: 2, rig_spec: "rig.yaml" }, generator: { openrigVersion: "0.6.6" }, digestValid: true, filesVerified: true });
     if (view.state !== "generated") throw new Error(view.reason);
     expect(view.unknownBeforeLaunch.find((item) => item.subject === "unread text")?.sourceRefs).toEqual([{ path: "z8.txt" }]);
+  });
+});
+
+describe("materialize: a root that vanishes between the backup and the removal is a refusal, not a silent pass (through the fake)", () => {
+  it("removeTree is asked to fail on an absent root, so the install reports files may have been written", () => {
+    class VanishingAfterBackup extends FakeBundleFs {
+      override copyForBackup(from: string, to: string): void { super.copyForBackup(from, to); this.removeTree(from); }
+    }
+    const fake = new VanishingAfterBackup();
+    fake.seed("/ex/a.txt", "new");
+    fake.seed("/t/a.txt", "old");
+    expect(() => new PodBundleInstaller({ reader: fake, writer: fake }).materialize("/ex", "/t", true)).toThrow(/Bundle files may have been written to \/t/);
   });
 });
 
