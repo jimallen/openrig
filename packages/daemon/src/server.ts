@@ -92,6 +92,7 @@ import { skillsRoutes } from "./routes/skills.js";
 import type { SkillLibraryDiscoveryService } from "./domain/skill-library-discovery.js";
 import { configRoutes } from "./routes/config.js";
 import { hostsRoutes } from "./routes/hosts.js";
+import { HOSTS_MOUNT } from "./routes/hosts-paths.js";
 import { hostReadThrough } from "./middleware/host-read-through.js";
 import { nodeCredentialFileReader } from "./adapters/node-credential-file-reader.js";
 import { contextRemoteDaemonClient } from "./adapters/remote-daemon-http.js";
@@ -960,7 +961,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   // mission-control for the write seams; the pair-request issuance legs
   // are deliberately open (pre-token bootstrap).
   app.route(
-    "/api/hosts",
+    HOSTS_MOUNT,
     hostsRoutes({ bearerToken: deps.missionControlBearerToken ?? null }),
   );
   // Slice Story View v0 — slice indexer + per-tab payload routes.

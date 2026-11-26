@@ -49,8 +49,7 @@ export function remoteDaemonClient(
 function hasAuthorizationHeader(headers: RequestInit["headers"]): boolean {
   if (!headers) return false;
   if (headers instanceof Headers) return headers.has("authorization");
-  const names = Array.isArray(headers) ? headers.map(([name]) => name) : Object.keys(headers);
-  return names.some((name) => name.toLowerCase() === "authorization");
+  return new Headers(headers).has("authorization");
 }
 
 /** A refused terminal-token file is said once per process (stderr), not on every request. */

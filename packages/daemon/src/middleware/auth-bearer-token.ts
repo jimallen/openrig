@@ -22,7 +22,8 @@
 // integrity, not view confidentiality).
 
 import { isLoopbackAddress } from "../domain/terminal-token-policy.js";
-import { writeVerdict, type PresentedBearer, type RequestPeer } from "../domain/remote-write-policy.js";
+import { writeVerdict, type PresentedBearer, type RequestAction, type RequestPeer } from "../domain/remote-write-policy.js";
+import { HOSTS_MOUNT, PAIR_REQUEST_ROUTE } from "../routes/hosts-paths.js";
 import { Buffer } from "node:buffer";
 import { timingSafeEqual } from "node:crypto";
 import { promises as dns } from "node:dns";
@@ -167,6 +168,18 @@ export function requestPeer(c: Context): RequestPeer {
   }
 }
 
+/** HTTP methods that only read. */
+const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/** The anti-corruption step for the write rule: an HTTP method and path become a domain action. A trailing slash is folded first, so the
+ *  gate never decides by it (the router then decides whether that path exists); only POST to the pairing request route is it. */
+export function requestAction(method: string, path: string): RequestAction {
+  const verb = method.toUpperCase();
+  if (READ_METHODS.has(verb)) return "read";
+  const route = path.length > 1 ? path.replace(/\/+$/, "") : path;
+  return verb === "POST" && route === `${HOSTS_MOUNT}${PAIR_REQUEST_ROUTE}` ? "pairing-request" : "write";
+}
+
 /** The bearer a request presented, against every token held: each is compared (no early return), so timing says nothing of which. */
 function presentedBearer(header: string | undefined, held: readonly string[]): PresentedBearer {
   if (!header) return "absent";
@@ -189,8 +202,7 @@ export function remoteWriteGateMiddleware(opts: { tokens: ReadonlyArray<string |
   return async (c, next) => {
     const peer = requestPeer(c);
     const verdict = writeVerdict({
-      method: c.req.method,
-      path: c.req.path,
+      action: requestAction(c.req.method, c.req.path),
       peer,
       heldTokens: held.length,
       bearer: peer === "remote" ? presentedBearer(c.req.header("Authorization") ?? c.req.header("authorization"), held) : "absent",

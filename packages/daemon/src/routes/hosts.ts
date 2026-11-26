@@ -35,6 +35,7 @@
 // registry write fails, and the approval item simply goes stale.
 
 import { Hono } from "hono";
+import { PAIR_REQUEST_ROUTE } from "./hosts-paths.js";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID, randomInt } from "node:crypto";
@@ -152,7 +153,7 @@ export function hostsRoutes(opts?: { bearerToken?: string | null; humanRegistry?
   // TARGET side: issuance.
   // ---------------------------------------------------------------------
 
-  router.post("/pair-request", async (c) => {
+  router.post(PAIR_REQUEST_ROUTE, async (c) => {
     if (!bearerToken) {
       // A tokenless daemon has nothing to issue. Loud + structured; the
       // fix is named (no silent success, no token minting machinery —
