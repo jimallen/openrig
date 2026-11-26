@@ -165,7 +165,7 @@ async function run(): Promise<void> {
       const next = live.snapshot();
       const scope = pageReadKey(view.get());
       if (next !== drawnSnapshot && live.load().settled) {
-        const oldKey = (scope === drawnScope && drawnSettled) || view.get().selection !== openedSelection
+        const oldKey = scope === drawnScope && (drawnSettled || view.get().selection !== openedSelection)
           ? computeExplorerRows(view.get(), snapshot)[view.get().selection]?.key
           : locationKey(view.get());
         const rows = computeExplorerRows(view.get(), next);

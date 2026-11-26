@@ -75,6 +75,15 @@ describe("the first settled read of an opened page and a cursor the person moved
     expect(keyOf(view, after)).toBe("rig:fixture/alpha");
   });
 
+  // verify-screen F1: a page change keeps the old rule: the cursor goes to the page's own row, even when the new page is cached and settled.
+  it("a settled draw that changes the page after a cursor move lands on the new page's own row", () => {
+    const view = opened(before, "beta");
+    const openedSelection = view.get().selection;
+    moveTo(view, before, "rig:fixture/alpha");
+    redraw(view, before, { ...after }, { drawnScope: "rig:other", scope: "rig:beta", drawnSettled: true, openedSelection });
+    expect(keyOf(view, after)).toBe("rig:fixture/beta");
+  });
+
   it("a cursor moved on a page whose read had already settled keeps following its row through a refresh", () => {
     const view = opened(before, "beta");
     const openedSelection = view.get().selection;
