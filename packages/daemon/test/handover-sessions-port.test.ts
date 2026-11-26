@@ -77,9 +77,10 @@ describe("workspaces-fcw: the handover's sessions questions are SessionRegistry'
     } finally { db.close(); }
   });
 
-  it("control: the same instrument finds the registry's own sessions SQL", () => {
-    const registry = readFileSync(`${SRC}session-registry.ts`, "utf8");
-    expect((registry.match(SESSIONS_SQL) ?? []).length).toBeGreaterThan(10);
+  it("control: the same instrument finds the sessions SQL where it now lives, in the SessionRecords adapter (U12c-6c), and none in the registry", () => {
+    const adapter = readFileSync(new URL("../src/adapters/sqlite-session-records.ts", import.meta.url), "utf8");
+    expect((adapter.match(SESSIONS_SQL) ?? []).length).toBeGreaterThan(10);
+    expect(readFileSync(`${SRC}session-registry.ts`, "utf8").match(SESSIONS_SQL) ?? []).toEqual([]);
   });
 
   it("resumeTokenOf: the id a row holds, as stored; null for a row without one and for no row", () => {

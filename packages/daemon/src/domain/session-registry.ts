@@ -156,11 +156,8 @@ export interface WatchdogRegistrationObserver {
 }
 
 export class SessionRegistry {
-  /** workspaces-sl1: each node's in-flight launch (reserveOccupantGeneration), and the id its hook reported while launching. In
-   *  memory only: a daemon restart forgets it, and the launch's hooks are then refused as foreign (fail closed). */
-
   readonly db: Database.Database;
-  /** `sessionRecords` is the session persistence port (workspaces-pocg.9.7.4): required, so a registry can never be built without it. Its SQL copies move to it method by method. */
+  /** `sessionRecords` is the session persistence port (workspaces-pocg.9.7.4): required, so a registry can never be built without it. Its SQL lives there; the registry keeps the read-only handle for the .db guards until U12d-5. */
   constructor(db: Database.Database, readonly sessionRecords: SessionRecords) {
     // TRANSITIONAL, until U12d-5 removes the registry's own handle: the records and the registry's remaining reads must be one connection.
     if (!sessionRecords.sharesConnectionWith(db)) throw new Error("SessionRegistry: the session records must share the registry's db handle");
