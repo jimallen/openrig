@@ -84,7 +84,6 @@
   "test/queue-wake-ladder.test.ts": 2,
   "test/quiet-waiting.test.ts": 1,
   "test/remote-control-plumb.test.ts": 1,
-  "test/request-phase-observer.test.ts": 1,
   "test/restore-check-compact.test.ts": 1,
   "test/restore-check-predicts-refusals.test.ts": 1,
   "test/restore-check-rehydrate-eligibility.test.ts": 4,

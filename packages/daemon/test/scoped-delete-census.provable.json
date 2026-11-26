@@ -530,7 +530,7 @@
     "daemon/test/relay-runs-once.test.ts": 1,
     "daemon/test/reply-path.test.ts": 1,
     "daemon/test/request-diagnostic-recorder.test.ts": 1,
-    "daemon/test/request-phase-observer.test.ts": 1,
+    "daemon/test/request-phase-http.test.ts": 1,
     "daemon/test/reread-skill-reconcile.test.ts": 5,
     "daemon/test/restore-check-predicts-skill-conflict.test.ts": 1,
     "daemon/test/restore-check-rehydrate-eligibility.test.ts": 1,

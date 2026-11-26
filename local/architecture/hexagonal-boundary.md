@@ -112,8 +112,10 @@ over synthetic probes.
   (4), `tar` (1, which reads and writes files) and `hono` (4, the HTTP framework). By Jim's decision the list stays as it
   is: these four are allowed for now and will be revisited later. Since workspaces-o9o.183 `hono` is 3: the host
   read-through's middleware moved to `src/middleware/host-read-through.ts`, and `domain/hosts/read-through.ts` keeps the rule
-  and the forward over plain values (a test pins that it imports no `hono`). The other three (`route-timing-recorder.ts`,
-  `slow-op-recorder.ts`, `request-phase-observer.ts`) are type-only imports of `MiddlewareHandler`/`Context`.
+  and the forward over plain values (a test pins that it imports no `hono`). Since workspaces-egy6.2 `hono` is 0: the other three
+  (`route-timing-recorder.ts`, `slow-op-recorder.ts`, `request-phase-observer.ts`) lost their `MiddlewareHandler`/`Context` imports, the
+  factories live in `src/middleware/`, and `request-phase-observer.ts` reads a request through its own `ArrivingRequest` port, which
+  `src/adapters/node-request-arrival.ts` builds from Node's request and response (`domain-http-framework-free.test.ts` pins it).
 - **Code the scanner cannot see.** `src/domain/slow-op-recorder.ts` builds a worker from a `String.raw` template that
   calls `require("node:fs")`; that file I/O is invisible to a parser by construction. An independent regex scan, which
   does read strings, found no other forbidden module named inside a string at `eb2fe398`. Two more forms are invisible

@@ -19,13 +19,14 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 const token = "11111111-1111-4111-8111-111111111111";
 const header = "X-OpenRig-Diagnostic-Attempt";
 const dirs: string[] = [];
-const cleanups: Array<() => Promise<unknown> | unknown> = [];
+const cleanups: Array<() => unknown> = [];
 afterEach(async () => { for (const f of cleanups.splice(0).reverse()) await f(); vi.restoreAllMocks(); for (const p of dirs.splice(0)) fs.rmSync(p, { recursive: true, force: true }); });
 const deferred = () => { let resolve!: () => void; const promise = new Promise<void>(r => { resolve = r; }); return { promise, resolve }; };
 function scratch() { const dir = fs.mkdtempSync(path.join(os.tmpdir(), "inventory-observer-")); dirs.push(dir); return dir; }
-function recorder() { const records: Array<Record<string, any>> = []; return { records, sink: { recordDiagnostic: (r: Record<string, unknown>) => { records.push(r); return true; } } }; }
-async function listen(app: Hono, observer: RequestPhaseObserver) {
-  const server = createServer(getRequestListener(app.fetch, { overrideGlobalObjects: false }));
+function recorder() { const records: Array<Record<string, unknown>> = []; return { records, sink: { recordDiagnostic: (r: Record<string, unknown>) => { records.push(r); return true; } } }; }
+async function listen(app: Pick<Hono, "fetch">, observer: RequestPhaseObserver) {
+  const listener = getRequestListener(app.fetch, { overrideGlobalObjects: false });
+  const server = createServer((req, res) => { void listener(req, res); });
   trackHttpServerResponses(server, nodeRequestListener(observer));
   server.listen(0, "127.0.0.1"); await once(server, "listening");
   cleanups.push(async () => { observer.close(); server.closeAllConnections(); await new Promise<void>(r => server.close(() => r())); });
@@ -38,18 +39,18 @@ function database(file = ":memory:") {
 }
 it("observes actual root handler and SQLite boundaries, response finish, and normal close separately", async () => {
   const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink);
-  const app = new Hono(); app.use("*", requestPhaseMiddleware(observer));
+  const app = new Hono<{ Variables: { rigRepo: RigRepository } }>(); app.use("*", requestPhaseMiddleware(observer));
   const repo = new RigRepository(database());
   app.use("*", async (c, next) => { c.set("rigRepo", repo); await next(); }); app.route("/api/rigs", rigsRoutes);
   const url = await listen(app, observer);
   const response = await fetch(url + "/api/rigs", { headers: { [header]: token } });
-  expect(response.status).toBe(200); expect((await response.json())[0].name).toBe("fixture");
+  expect(response.status).toBe(200); expect(await response.json()).toMatchObject([{ name: "fixture" }]);
   await vi.waitFor(() => expect(records.some(r => r.phase === "response_close")).toBe(true));
   const joined = records.filter(r => r.attemptId === token);
   expect(joined.map(r => r.phase)).toEqual(["node_arrival", "hono_enter", "handler_enter", "sql_begin", "sql_end", "handler_exit", "hono_exit", "response_finish", "response_close"]);
   expect(new Set(joined.map(r => r.serverRequestId)).size).toBe(1);
   expect(joined.at(-1)).toMatchObject({ status: 200, headersSent: true, writableFinished: true });
-  expect(joined.every(r => r.requestElapsedMs >= 0)).toBe(true);
+  expect(joined.every(r => Number(r.requestElapsedMs) >= 0)).toBe(true);
   const count = records.length;
   expect((await fetch(url + "/api/rigs")).status).toBe(200);
   expect(records.length).toBe(count); // Untokened traffic produces no detailed records.
