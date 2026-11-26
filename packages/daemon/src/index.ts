@@ -2,6 +2,7 @@
 import "./daemon-cwd-anchor.js";
 import { nodeCredentialFileReader } from "./adapters/node-credential-file-reader.js";
 import { decideTerminalToken, listenerTokenProblem } from "./domain/terminal-token-policy.js";
+import { runTimerTask } from "./domain/timer-edge.js";
 import { readOrCreateTerminalToken } from "./adapters/terminal-token-file.js";
 import { serve, type ServerType } from "@hono/node-server";
 import os from "node:os";
@@ -272,14 +273,15 @@ export function startTailnetListenerWatch(input: {
     const host = tailnetListenerToOpen(input.plan(), input.observeTailnetIp());
     if (!host) return;
     opening = true;
-    void input.openListener(host).then((listening) => {
+    // runTimerTask (workspaces-8w5l): a rejection here is logged and the next re-check still runs, never an unhandled rejection.
+    runTimerTask("bind", () => input.openListener(host).then((listening) => {
       if (listening) {
         input.onListening(host);
         clearInterval(timer);
       } else {
         console.error(`[bind] the tailnet listener on ${host} did not open; trying again in ${intervalMs / 1000} s`);
       }
-    }).finally(() => { opening = false; });
+    }).finally(() => { opening = false; }));
   }, intervalMs);
   timer.unref?.();
   return timer;

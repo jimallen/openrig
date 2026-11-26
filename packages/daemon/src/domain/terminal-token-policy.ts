@@ -31,8 +31,9 @@ export function terminalTokenRequired(bindHosts: readonly string[], defaultBind 
 export interface TerminalTokenInput {
   /** The hosts the daemon binds (the bind plan's). */
   bindHosts: readonly string[];
-  /** workspaces-annq: the bind plan is the default one (no OPENRIG_BIND_HOST), which opens a tailnet listener when the address appears. */
-  defaultBind?: boolean;
+  /** workspaces-annq: the bind plan is the default one (no OPENRIG_BIND_HOST), which opens a tailnet listener when the address appears.
+   *  Required, so no caller can leave Jim's "always hold the token" rule out by omission (DDD review Q001). */
+  defaultBind: boolean;
   /** OPENRIG_TERMINAL_BEARER_TOKEN, when set. */
   envToken?: string | null;
   /** The outbound port: the instance's terminal token file's contents, made first when absent. Called only when a token is required and

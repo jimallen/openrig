@@ -47,6 +47,7 @@
     "cli/test/cross-host-http.test.ts": 2,
     "cli/test/daemon-lifecycle-status.test.ts": 1,
     "cli/test/daemon-lifecycle.test.ts": 2,
+    "cli/test/daemon-listening.test.ts": 1,
     "cli/test/daemon-start-identity.test.ts": 2,
     "cli/test/daemon-start-port.test.ts": 1,
     "cli/test/destroy-enumeration-failure.real.test.ts": 1,
