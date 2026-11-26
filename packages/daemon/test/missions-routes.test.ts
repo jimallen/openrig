@@ -258,5 +258,17 @@ describe("GET /api/missions/:missionId", () => {
       const body = (await res.json()) as { topology: { specGraph: unknown } | null };
       expect(body.topology?.specGraph).toBeNull();
     });
+
+    // verify-screen N1 (K4): requirement 3 for the route. A spec library that exists but cannot be read is named by the route's failure,
+    // never answered as "no topology".
+    it("does not answer specGraph null when the spec library exists but cannot be read", async () => {
+      writeMissionReadme(missionsRoot, "broken-store-mission", { status: "active", workflow_spec: "openrig-velocity@1.0" });
+      writeSliceInMission(missionsRoot, "broken-store-mission", "child-slice", { status: "active" });
+      const broken = createDb();
+      broken.exec("CREATE TABLE workflow_specs (name TEXT)");
+      const res = await buildApp(indexer, new WorkflowSpecCache(new SqliteWorkflowSpecs(broken))).request("/api/missions/broken-store-mission");
+      expect(res.status, "the unreadable library is a failure of the route").toBe(500);
+      expect(await res.text()).not.toContain("specGraph");
+    });
   });
 });
