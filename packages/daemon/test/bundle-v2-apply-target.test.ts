@@ -129,7 +129,7 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
         const agentYaml = path.join(rigRoot, "agents", "impl", "agent.yaml");
         launches.push({
           rigRoot,
-          cwd: resolveLaunchCwd(".", rigRoot, fixedHostEnvironment().homeDir(), opts?.cwdOverride),
+          cwd: resolveLaunchCwd(".", rigRoot, fixedHostEnvironment(), opts?.cwdOverride),
           agentYaml,
           agentYamlExistedAtLaunch: fs.existsSync(agentYaml),
         });

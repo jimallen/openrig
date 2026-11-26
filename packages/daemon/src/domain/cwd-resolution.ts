@@ -1,5 +1,6 @@
 import nodePath from "node:path";
 import { existsSync, lstatSync, statSync } from "node:fs";
+import type { HostEnvironment, HostEnvVars } from "./host-environment.js";
 
 const ENV_REF = /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g;
 
@@ -7,7 +8,7 @@ const ENV_REF = /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g;
  *  left as written so preflight reports the path instead of launching in a silently shortened one. */
 export function expandCwd(
   authored: string,
-  env: NodeJS.ProcessEnv,
+  env: HostEnvVars,
   home: string,
 ): string {
   const tilded = authored === "~" || authored.startsWith("~/") ? home + authored.slice(1) : authored;
@@ -21,7 +22,7 @@ export function resolveAuthoredCwd(
   authored: string,
   specRoot: string | null,
   exists: (path: string) => boolean = existsSync,
-  env: NodeJS.ProcessEnv = process.env,
+  env: HostEnvVars,
   home: string,
 ): string {
   const place = (p: string) => (specRoot === null || nodePath.isAbsolute(p) ? p : nodePath.resolve(specRoot, p));
@@ -32,8 +33,8 @@ export function resolveAuthoredCwd(
 export function resolveLaunchCwd(
   authoredCwd: string | null | undefined,
   specRoot: string,
-  /** The home a leading `~` means (the host's: HostEnvironment.homeDir). */
-  home: string,
+  /** The host: its home is what a leading `~` means, its environment what a `$VAR` names. */
+  host: Pick<HostEnvironment, "homeDir" | "environment">,
   cwdOverride?: string | null,
 ): string {
   if (cwdOverride && cwdOverride.trim().length > 0) {
@@ -42,7 +43,7 @@ export function resolveLaunchCwd(
   if (!authoredCwd || authoredCwd.trim().length === 0) {
     return nodePath.resolve(specRoot);
   }
-  return resolveAuthoredCwd(authoredCwd, specRoot, undefined, process.env, home);
+  return resolveAuthoredCwd(authoredCwd, specRoot, undefined, host.environment(), host.homeDir());
 }
 
 export function getOpenRigInstallRoot(): string {

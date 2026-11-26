@@ -3,14 +3,15 @@ import type { HostEnvironment, HostKind } from "../../src/domain/host-environmen
 
 /** A HostEnvironment for a test: each answer is fixed, and no test silently reads the real host's home. The home and the account's home answer fixture folders
  *  (a test that needs the real one passes it; hc-test-isolation forbids asking the account database). The temp directory answers the real one: tests
- *  make real scratch folders in it. */
-export function fixedHostEnvironment(over: Partial<{ homeDir: string; accountHomeDir: string; openrigHome: string; tempDir: string; hostKind: HostKind }> = {}): HostEnvironment {
+ *  make real scratch folders in it. The environment answers empty, so no test reads the real process environment by accident (workspaces-ilu0). */
+export function fixedHostEnvironment(over: Partial<{ homeDir: string; accountHomeDir: string; openrigHome: string; tempDir: string; hostKind: HostKind; environment: Readonly<Record<string, string | undefined>> }> = {}): HostEnvironment {
   return {
     homeDir: () => over.homeDir ?? "/fixture/home",
     accountHomeDir: () => over.accountHomeDir ?? "/fixture/account-home",
     openrigHome: () => over.openrigHome ?? "/fixture/home/.openrig",
     tempDir: () => over.tempDir ?? os.tmpdir(),
     hostKind: () => over.hostKind ?? "tmux",
+    environment: () => over.environment ?? {},
   };
 }
 

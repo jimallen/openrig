@@ -20,8 +20,7 @@
 //   6. Compute new mtime + contentHash from the rename'd target.
 //   7. Append one JSONL row to the audit file.
 //
-// The audit file is `~/.openrig/file-edit-audit.jsonl` by default
-// (operator-overridable via env). Append-only; never rotates at v0
+// The audit file is named by the composition root (`<OpenRig home>/file-edit-audit.jsonl`). Append-only; never rotates at v0
 // per PRD § Item 4 (rotation is a future concern).
 
 import { createHash } from "node:crypto";
@@ -81,17 +80,12 @@ export class FileWriteError extends Error {
 export interface FileWriteServiceOpts {
   /** Allowlist roots resolved from env at startup (re-resolved per request is fine; cheap). */
   allowlist: AllowlistRoot[];
-  /** Override default audit file location for tests. */
-  auditFilePath?: string;
+  /** Where the edit audit rows are appended. The composition root names it (the OpenRig home's file-edit-audit.jsonl); the service has no default of its own
+   *  (workspaces-ilu0: it used to build one from $HOME at module load). */
+  auditFilePath: string;
   /** Override Date.now() for tests (returns ISO timestamp). */
   now?: () => Date;
 }
-
-const DEFAULT_AUDIT_FILE = path.join(
-  process.env.HOME ?? process.env.USERPROFILE ?? "/tmp",
-  ".openrig",
-  "file-edit-audit.jsonl",
-);
 
 export class FileWriteService {
   private readonly allowlist: AllowlistRoot[];
@@ -100,7 +94,7 @@ export class FileWriteService {
 
   constructor(opts: FileWriteServiceOpts) {
     this.allowlist = opts.allowlist;
-    this.auditFilePath = opts.auditFilePath ?? DEFAULT_AUDIT_FILE;
+    this.auditFilePath = opts.auditFilePath;
     this.now = opts.now ?? (() => new Date());
   }
 

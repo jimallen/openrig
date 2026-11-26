@@ -7,6 +7,7 @@ import type { AgentSpec, AgentResources } from "./agent-manifest.js";
 import type { StartupBlock } from "./startup-block.js";
 import type { ResolvedAgentSpec, ResourceCollision } from "./agent-resolver.js";
 import { resolveAuthoredCwd } from "./cwd-resolution.js";
+import type { HostEnvVars } from "./host-environment.js";
 import { resolveStartup } from "./startup-resolver.js";
 import { discoverSkillsForRuntime, parseSkillFrontmatter } from "./skill-discovery.js";
 import type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
@@ -76,6 +77,8 @@ export interface ResolutionContext {
    *  ~/.claude/skills/, ~/.agents/skills/). The host's home in production
    *  (HostEnvironment.homeDir); tests inject a fixture root. */
   homedir: string;
+  /** The environment an authored cwd's `$VAR` names (HostEnvironment.environment in production; workspaces-ilu0). */
+  env: HostEnvVars;
   /** The OpenRig home `openrig-home:` plugin paths resolve against (HostEnvironment.openrigHome in production; workspaces-egy6.13). Not `openrigHome` below: that
    *  one is optional and its absence changes the catalog-root judgement (n31). */
   pluginHome: string;
@@ -166,7 +169,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
 
   const cwd = ctx.cwdOverride
     ? nodePath.resolve(ctx.cwdOverride)
-    : resolveAuthoredCwd(member.cwd, ctx.specRoot || null, undefined, process.env, ctx.homedir);
+    : resolveAuthoredCwd(member.cwd, ctx.specRoot || null, undefined, ctx.env, ctx.homedir);
 
   // workspaces-n31: the managed catalog root is also discovery's shared library (below), so it is judged before anything in it is read,
   // a SKILL.md by discovery included: a root another user could change is refused, named, and nothing from it reaches the pool.

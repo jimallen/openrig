@@ -21,7 +21,7 @@ export type SeatRuntimeProbe = (name: string) => Promise<{ path: string; output:
 
 interface RigSpecPreflightDeps {
   /** The host, for the home an authored `~` cwd means. */
-  host: Pick<HostEnvironment, "hostKind" | "homeDir">;
+  host: Pick<HostEnvironment, "hostKind" | "homeDir" | "environment">;
   rigRepo: RigRepository;
   tmuxAdapter: SessionLifecycle;
   exec: ShellExec;
@@ -36,7 +36,7 @@ export class RigSpecPreflight {
   private tmuxAdapter: SessionLifecycle;
   private exec: ShellExec;
   private probeSeatRuntime?: SeatRuntimeProbe;
-  private readonly host: Pick<HostEnvironment, "hostKind" | "homeDir">;
+  private readonly host: Pick<HostEnvironment, "hostKind" | "homeDir" | "environment">;
 
   constructor(deps: RigSpecPreflightDeps) {
     this.host = deps.host;
@@ -92,7 +92,7 @@ export class RigSpecPreflight {
     // cwd existence
     for (const node of spec.nodes) {
       if (node.cwd) {
-        const cwd = resolveAuthoredCwd(node.cwd, null, undefined, process.env, this.host.homeDir());
+        const cwd = resolveAuthoredCwd(node.cwd, null, undefined, this.host.environment(), this.host.homeDir());
         if (!existsSync(cwd)) {
           errors.push(`cwd '${cwd}' does not exist for node '${node.id}'`);
         } else {
@@ -167,7 +167,7 @@ const DEFAULT_CLAUDE_HOOKS_MANIFEST_PATH = nodePath.resolve(import.meta.dirname,
 
 export interface RigPreflightInput {
   /** The host, for the home an authored `~` cwd means. */
-  host: Pick<HostEnvironment, "homeDir" | "openrigHome">;
+  host: Pick<HostEnvironment, "homeDir" | "openrigHome" | "environment">;
   rigSpecYaml: string;
   rigRoot: string;
   cwdOverride?: string;
@@ -199,7 +199,7 @@ export interface RigPreflightInput {
  */
 export interface PreflightSpecContext {
   /** The host, for the home a seat's authored `~` cwd means. */
-  host: Pick<HostEnvironment, "homeDir" | "openrigHome">;
+  host: Pick<HostEnvironment, "homeDir" | "openrigHome" | "environment">;
   /** Seat directories the launch itself creates before any seat starts (a project rig's workspace folders). A plan
    *  runs before that step, so these alone may be missing at preflight time. */
   cwdsCreatedByLaunch?: readonly string[];
@@ -414,7 +414,7 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
         if (!member.cwd) {
           errors.push(`${pod.id}.${member.id}: cwd is required`);
         }
-        const terminalCwd = resolveLaunchCwd(member.cwd, preflightCtx.rigRoot, preflightCtx.host.homeDir(), preflightCtx.cwdOverride);
+        const terminalCwd = resolveLaunchCwd(member.cwd, preflightCtx.rigRoot, preflightCtx.host, preflightCtx.cwdOverride);
         const terminalCwdError = getOpenRigInstallCwdError(terminalCwd, preflightCtx.cwdOverride);
         if (terminalCwdError) {
           errors.push(`${pod.id}.${member.id}: ${terminalCwdError}`);
@@ -450,6 +450,7 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
       // where the call is, never through a variable.
       const configResult = resolveNodeConfig({
         homedir: preflightCtx.host.homeDir(),
+        env: preflightCtx.host.environment(),
         pluginHome: preflightCtx.host.openrigHome(),
         baseSpec: resolveResult.resolved,
         importedSpecs: resolveResult.imports,

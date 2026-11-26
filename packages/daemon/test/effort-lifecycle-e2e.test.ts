@@ -101,7 +101,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
 
     // 1. Profile resolution: effort resolves from profile preferences
     const resCtx: ResolutionContext = { catalogPathJudgeIo: NODE_PATH_JUDGE_IO,
-      homedir: fixedHostEnvironment().homeDir(), catalogGitReads: NODE_CATALOG_GIT_READS, pluginHome: "/fixture/home/.openrig", catalogTreeReads: NODE_CATALOG_TREE_READS,
+      homedir: fixedHostEnvironment().homeDir(), catalogGitReads: NODE_CATALOG_GIT_READS, pluginHome: "/fixture/home/.openrig", env: {}, catalogTreeReads: NODE_CATALOG_TREE_READS,
       baseSpec: mockResolvedSpec({ runtime: "claude-code", model: "claude-3-7-sonnet-20250219", effort: "high" }),
       importedSpecs: [],
       collisions: [],
@@ -246,7 +246,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
     };
 
     const resCtx: ResolutionContext = { catalogPathJudgeIo: NODE_PATH_JUDGE_IO,
-      homedir: fixedHostEnvironment().homeDir(), catalogGitReads: NODE_CATALOG_GIT_READS, pluginHome: "/fixture/home/.openrig", catalogTreeReads: NODE_CATALOG_TREE_READS,
+      homedir: fixedHostEnvironment().homeDir(), catalogGitReads: NODE_CATALOG_GIT_READS, pluginHome: "/fixture/home/.openrig", env: {}, catalogTreeReads: NODE_CATALOG_TREE_READS,
       baseSpec: mockResolvedSpec({ runtime: "codex", model: "o3-mini", effort: "medium" }),
       importedSpecs: [],
       collisions: [],

@@ -110,21 +110,23 @@ describe("cwd resolution: an existing literal path wins, otherwise the expansion
 
   describe("through the launch, profile and preflight paths", () => {
     afterEach(() => { delete process.env[VAR]; });
+    // This block sets the process environment and asks through a host that answers it; cwd-host-environment.test.ts holds the rows where host and process differ.
+    const launchHost = () => fixedHostEnvironment({ homeDir: homedir(), environment: process.env });
 
     it("launch: literal wins, absent literal expands, --cwd wins over both", () => {
       process.env[VAR] = target;
-      expect(resolveLaunchCwd(`$${VAR}/app`, specRoot, homedir())).toBe(nodePath.join(specRoot, `$${VAR}/app`));
-      expect(resolveLaunchCwd("~/app", specRoot, homedir())).toBe(nodePath.join(specRoot, "~/app"));
-      expect(resolveLaunchCwd(`$${VAR}/app`, root, homedir())).toBe(nodePath.join(target, "app"));
-      expect(resolveLaunchCwd("~/openrig-cwd-absent", root, homedir())).toBe(nodePath.join(homedir(), "openrig-cwd-absent"));
-      expect(resolveLaunchCwd(`$${VAR}/app`, specRoot, homedir(), "/override")).toBe("/override");
-      expect(resolveLaunchCwd("sub", "/spec/root", homedir())).toBe("/spec/root/sub");
+      expect(resolveLaunchCwd(`$${VAR}/app`, specRoot, launchHost())).toBe(nodePath.join(specRoot, `$${VAR}/app`));
+      expect(resolveLaunchCwd("~/app", specRoot, launchHost())).toBe(nodePath.join(specRoot, "~/app"));
+      expect(resolveLaunchCwd(`$${VAR}/app`, root, launchHost())).toBe(nodePath.join(target, "app"));
+      expect(resolveLaunchCwd("~/openrig-cwd-absent", root, launchHost())).toBe(nodePath.join(homedir(), "openrig-cwd-absent"));
+      expect(resolveLaunchCwd(`$${VAR}/app`, specRoot, launchHost(), "/override")).toBe("/override");
+      expect(resolveLaunchCwd("sub", "/spec/root", launchHost())).toBe("/spec/root/sub");
     });
 
     function profileCwd(cwd: string, specRoot?: string, cwdOverride?: string): string {
       const member: RigSpecPodMember = { id: "impl", agentRef: "local:agents/test", profile: "default", runtime: "claude-code", cwd };
       const pod = { id: "dev", label: "Dev", members: [member], edges: [] };
-      const ctx: ResolutionContext = { catalogPathJudgeIo: NODE_PATH_JUDGE_IO,
+      const ctx: ResolutionContext = { env: process.env, catalogPathJudgeIo: NODE_PATH_JUDGE_IO,
         catalogGitReads: NODE_CATALOG_GIT_READS, pluginHome: "/fixture/home/.openrig", catalogTreeReads: NODE_CATALOG_TREE_READS,
         baseSpec: {
           spec: {
@@ -158,7 +160,7 @@ describe("cwd resolution: an existing literal path wins, otherwise the expansion
       migrate(db, [coreSchema, bindingsSessionsSchema, nodeSpecFieldsSchema, rigArchiveSchema]);
       try {
         const tmuxAdapter = { hasSession: async () => false } as unknown as TmuxAdapter;
-        const pf = new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo: new RigRepository(db), tmuxAdapter, exec: async () => "" });
+        const pf = new RigSpecPreflight({ host: fixedHostEnvironment({ environment: process.env }), rigRepo: new RigRepository(db), tmuxAdapter, exec: async () => "" });
         const result = await pf.check({ schemaVersion: 1, name: "r99", version: "1.0.0", nodes: [{ id: "worker", runtime: "claude-code", cwd }], edges: [] });
         return result.errors.filter((e) => e.includes("cwd"));
       } finally { db.close(); }

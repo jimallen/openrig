@@ -368,7 +368,7 @@ interface PodInstantiatorDeps {
   /** The seat inventory (U12d-3a): the running-name guard reads which seats are confirmed gone. */
   inventory: SeatInventory;
   /** The host, for the home a seat's authored `~` cwd means. */
-  host: Pick<HostEnvironment, "homeDir" | "openrigHome">;
+  host: Pick<HostEnvironment, "homeDir" | "openrigHome" | "environment">;
   /** The environment the agent-starter registry root is read from; the composition root passes the process environment. */
   env: NodeJS.ProcessEnv;
   /** OF-103: where a rig's recorded spec source may live, and (workspaces-c2w) how the judge reads a spec; judged again at every
@@ -2001,7 +2001,7 @@ export class PodRigInstantiator {
     warnings: string[],
     cwdOverride?: string,
   ): Promise<{ logicalId: LogicalId; status: "launched" | "failed"; error?: string }> {
-    const effectiveCwd = resolveLaunchCwd(member.cwd, rigRoot, this.deps.host.homeDir(), cwdOverride);
+    const effectiveCwd = resolveLaunchCwd(member.cwd, rigRoot, this.deps.host, cwdOverride);
     // Create node with sentinel values
     let nodeId: NodeId;
     try {
@@ -2073,7 +2073,7 @@ export class PodRigInstantiator {
     rigRoot: string;
     cwdOverride?: string;
   }) {
-    const effectiveCwd = resolveLaunchCwd(input.member.cwd, input.rigRoot, this.deps.host.homeDir(), input.cwdOverride);
+    const effectiveCwd = resolveLaunchCwd(input.member.cwd, input.rigRoot, this.deps.host, input.cwdOverride);
     // pda: the daemon-wide uniqueness check, here because every materialize/expand/add_member seat passes through this
     // one door, and a seat created earlier in the same transaction is already visible to the next member's check.
     const pdaConflict = this.pdaBindingConflict(input.member.pda);
@@ -2549,7 +2549,7 @@ export class PodRigInstantiator {
     if (guard && !guard.ownsLifecycle(input.nodeId)) {
       return guard.lifecycle([input.nodeId], () => this.launchExistingTerminalMember(input));
     }
-    const effectiveCwd = resolveLaunchCwd(input.member.cwd, input.rigRoot, this.deps.host.homeDir(), input.cwdOverride);
+    const effectiveCwd = resolveLaunchCwd(input.member.cwd, input.rigRoot, this.deps.host, input.cwdOverride);
     const terminalPolicyAttachment = this.resolveMemberPolicyAttachment(input.member.permissionPolicy, input.rigSpec.permissionPolicy, input.rigRoot);
     if (terminalPolicyAttachment) this.persistNodePolicyProvenance(input.nodeId, terminalPolicyAttachment);
     const terminalLaunchPosture = terminalPolicyAttachment?.launchPosture
@@ -2742,6 +2742,7 @@ export class PodRigInstantiator {
   }): ReturnType<typeof resolveNodeConfig> {
     return resolveNodeConfig({
       homedir: this.deps.host.homeDir(),
+      env: this.deps.host.environment(),
       pluginHome: this.deps.host.openrigHome(),
       baseSpec: input.resolveResult.resolved,
       importedSpecs: input.resolveResult.imports,
@@ -3021,7 +3022,7 @@ export class PodRigInstantiator {
         operatorStartup: undefined,
       });
       startup = {
-        plan: { entries: [], startup: { files: [], actions: [] }, diagnostics: [], conflicts: [], noOps: [], runtime: "terminal", cwd: resolveLaunchCwd(member.cwd, rigRoot, this.deps.host.homeDir(), node.cwd ?? undefined) },
+        plan: { entries: [], startup: { files: [], actions: [] }, diagnostics: [], conflicts: [], noOps: [], runtime: "terminal", cwd: resolveLaunchCwd(member.cwd, rigRoot, this.deps.host, node.cwd ?? undefined) },
         resolvedStartupFiles: this.buildTerminalResolvedStartupFiles(rigSpec, rigRoot, pod, member),
         startupActions: terminalStartup.actions,
         conflictWarnings: [],

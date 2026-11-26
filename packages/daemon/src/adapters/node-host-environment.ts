@@ -11,5 +11,6 @@ export function createNodeHostEnvironment(hostKind: () => HostKind): HostEnviron
     openrigHome: () => getOpenRigHome(),
     tempDir: () => os.tmpdir(),
     hostKind,
+    environment: () => process.env,
   };
 }

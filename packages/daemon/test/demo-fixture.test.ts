@@ -115,7 +115,7 @@ describe("Demo fixture validation", () => {
     // own cwd must now name a folder that exists: nothing but runtime availability may be left over.
     expect(nonRuntimeErrors).toEqual([]);
     const spec = RigSpecSchema.normalize(RigSpecCodec.parse(yaml) as Record<string, unknown>);
-    const seatCwds = spec.pods.flatMap((pod) => pod.members.filter((m) => m.agentRef === "builtin:terminal").map((m) => ({ id: `${pod.id}.${m.id}`, dir: resolveLaunchCwd(m.cwd, DEMO_ROOT, fixedHostEnvironment().homeDir()) })));
+    const seatCwds = spec.pods.flatMap((pod) => pod.members.filter((m) => m.agentRef === "builtin:terminal").map((m) => ({ id: `${pod.id}.${m.id}`, dir: resolveLaunchCwd(m.cwd, DEMO_ROOT, fixedHostEnvironment()) })));
     expect(seatCwds.map((c) => c.id)).toEqual(["infra.daemon", "infra.ui"]);
     for (const c of seatCwds) expect(fs.statSync(c.dir).isDirectory(), `${c.id} cwd ${c.dir}`).toBe(true);
   });

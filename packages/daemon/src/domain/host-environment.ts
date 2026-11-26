@@ -18,4 +18,10 @@ export interface HostEnvironment {
   tempDir(): string;
   /** The kind of terminal host this daemon's seats run in. */
   hostKind(): HostKind;
+  /** The process environment as the host names it, read at each call. What an authored `$VAR` in a seat's cwd means is this environment's answer
+   *  (workspaces-ilu0); the domain asks for it here and never reads the process environment itself. */
+  environment(): HostEnvVars;
 }
+
+/** Environment variables by name; an unset variable is absent or undefined. */
+export type HostEnvVars = Readonly<Record<string, string | undefined>>;

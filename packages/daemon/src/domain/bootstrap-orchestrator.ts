@@ -99,7 +99,7 @@ interface BootstrapOrchestratorDeps {
   /** The running daemon's version, which a bundle's min_daemon_version is judged against (the composition root hands the node adapter's reader; a test hands the version it chooses). */
   daemonVersion: () => string;
   /** The host's temp directory, where a bundle is unpacked to read its manifest. */
-  host: Pick<HostEnvironment, "tempDir" | "homeDir" | "openrigHome">;
+  host: Pick<HostEnvironment, "tempDir" | "homeDir" | "openrigHome" | "environment">;
   /** Runs the preflight's runtime probes (`<runtime> --version`); the node adapter in production. */
   preflightExec: ShellExec;
   bootstrapRepo: BootstrapRepository;
@@ -1121,7 +1121,7 @@ export class BootstrapOrchestrator {
       ...spec,
       nodes: spec.nodes.map((node) => ({
         ...node,
-        cwd: resolveLaunchCwd(node.cwd, specRoot, this.deps.host.homeDir(), cwdOverride),
+        cwd: resolveLaunchCwd(node.cwd, specRoot, this.deps.host, cwdOverride),
       })),
     };
   }

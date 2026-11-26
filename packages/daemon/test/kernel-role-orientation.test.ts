@@ -37,7 +37,7 @@ function configFor(id: string, sharedRole = false) {
   } };
   const resolved = resolveAgentRef(member.agentRef, kernel, fsOps);
   if (!resolved.ok) throw Error(JSON.stringify(resolved));
-  const result = resolveNodeConfig({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, pluginHome: "/fixture/home/.openrig", catalogTreeReads: NODE_CATALOG_TREE_READS, baseSpec: resolved.resolved, importedSpecs: resolved.imports,
+  const result = resolveNodeConfig({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, pluginHome: "/fixture/home/.openrig", env: {}, catalogTreeReads: NODE_CATALOG_TREE_READS, baseSpec: resolved.resolved, importedSpecs: resolved.imports,
     collisions: resolved.collisions, profileName: "default", specRoot: kernel, cwdOverride: cwd,
     member, pod, rig, homedir: "/fixture/home", skillsRoot: "/fixture/empty-catalog" });
   if (!result.ok) throw Error(JSON.stringify(result));
