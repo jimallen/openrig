@@ -6,6 +6,7 @@ import { DaemonConnectionError, terminalAuthHeaders, type DaemonClient, type Dae
 import { renderDaemonTransportError } from "./cli-error.js";
 import { shellWord } from "@openrig/daemon/command-text";
 import { CLI_VERSION } from "./version.js";
+import { buildUpBody } from "./up-request.js";
 
 /**
  * workspaces-o9o.169: a write tool's failure, rendered by the CLI's own transport-error renderer so a lost reply reads as an
@@ -85,7 +86,7 @@ export function createMcpServer(client: DaemonClient): McpServer {
       try {
         const res = await client.post(
           "/api/up",
-          { sourceRef, plan: plan ?? false, autoApprove: autoApprove ?? false, targetRoot },
+          buildUpBody({ sourceRef, plan: plan ?? false, autoApprove: autoApprove ?? false, targetRoot }),
           plan ? undefined : { timeoutMs: LONG_RUNNING_UP_TIMEOUT_MS },
         );
         return mapResult(res);

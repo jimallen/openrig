@@ -5,6 +5,7 @@ import { requirementsCommand } from "../src/commands/requirements.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { getCliVersion } from "../src/commands/bundle.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return {
@@ -63,6 +64,7 @@ describe("Requirements CLI", () => {
   let server: http.Server;
   let port: number;
   let planResponse: Record<string, unknown>;
+  const planBodies: Array<Record<string, unknown>> = [];
 
   beforeAll(async () => {
     planResponse = {
@@ -86,6 +88,7 @@ describe("Requirements CLI", () => {
       for await (const chunk of req) body += chunk;
 
       if (req.url === "/api/bootstrap/plan" && req.method === "POST") {
+        planBodies.push(JSON.parse(body || "{}") as Record<string, unknown>);
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify(planResponse));
       } else {
@@ -105,6 +108,14 @@ describe("Requirements CLI", () => {
     prog.addCommand(requirementsCommand(runningDeps(port)));
     return prog;
   }
+
+  // workspaces-ej8u: the plan the daemon builds judges a bundle's min_cli_version only when the request carries the CLI's version.
+  it("requirements sends the CLI version and skipVersionCheck=false to the plan", async () => {
+    planBodies.length = 0;
+    await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "requirements", "./team.rigbundle"]); });
+    expect(planBodies).toHaveLength(1);
+    expect(planBodies[0]).toMatchObject({ cliVersion: getCliVersion(), skipVersionCheck: false });
+  });
 
   // T9: requirements prints status table
   it("requirements prints per-requirement status table", async () => {

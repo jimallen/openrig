@@ -4,6 +4,7 @@ import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
+import { buildUpBody } from "../up-request.js";
 
 export function requirementsCommand(depsOverride?: StatusDeps): Command {
   const cmd = new Command("requirements").description("Check requirements for a rig spec");
@@ -25,7 +26,7 @@ export function requirementsCommand(depsOverride?: StatusDeps): Command {
       if (!target) { process.exitCode = 1; return; }
       const { client, local } = target;
 
-      const res = await client.post<Record<string, unknown>>("/api/bootstrap/plan", { sourceRef: local ? nodePath.resolve(spec) : spec });
+      const res = await client.post<Record<string, unknown>>("/api/bootstrap/plan", buildUpBody({ sourceRef: local ? nodePath.resolve(spec) : spec }));
 
       if (res.status >= 400) {
         if (opts.json) console.log(JSON.stringify(res.data));

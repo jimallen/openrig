@@ -1,6 +1,7 @@
 import nodePath from "node:path";
 import { isGitHubBundleLink, importGitHubBundle, bundleIdentityLines, printBundleLinkError } from "../lib/bundle-source.js";
-import { getCliVersion, bundleRoutingSummary, bundleInstallError, startupAttentionSummary } from "./bundle.js";
+import { bundleRoutingSummary, bundleInstallError, startupAttentionSummary } from "./bundle.js";
+import { buildUpBody } from "../up-request.js";
 import { showBundleBehaviourBeforeAction } from "../bundle-behaviour.js";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { existsSync, readFileSync } from "node:fs";
@@ -144,8 +145,6 @@ release rather than from the repository.
       }
       const startupFrom = opts.startupFrom as StartupFromArg | undefined;
       const startupFromBody = startupFrom ? { startupFrom } : {};
-      // A bundle's min_daemon_version / min_cli_version is judged by the daemon against the version sent here; a body without it is never judged (egy6.10 review F1).
-      const versionCheckBody = { cliVersion: getCliVersion(), skipVersionCheck: opts.skipVersionCheck ?? false };
       // Re-check G1 (5ffd9b97): `snapshot:<id>` was named for the listed seats; the CLI cannot check it for another seat,
       // so the advice and accepted fresh starts for seats left awaiting a decision take the default (the daemon's own
       // per-seat error text names snapshot:<id> only where it checked that snapshot for that seat).
@@ -173,12 +172,11 @@ release rather than from the repository.
           ));
           let installed: { status: number; data: Record<string, unknown> };
           try {
-            installed = await imported.client.post<Record<string, unknown>>("/api/bundles/install", {
+            installed = await imported.client.post<Record<string, unknown>>("/api/bundles/install", buildUpBody({
               bundlePath: imported.bundlePath, plan: opts.plan ?? false, autoApprove: opts.yes ?? false, nonInterruptive: opts.nonInterruptive,
               targetRoot: opts.target ? nodePath.resolve(opts.target) : process.cwd(),
               cwdOverride: opts.cwd ? nodePath.resolve(opts.cwd) : undefined,
-              ...versionCheckBody,
-            }, { timeoutMs: LONG_RUNNING_UP_TIMEOUT_MS });
+            }, opts), { timeoutMs: LONG_RUNNING_UP_TIMEOUT_MS });
           } catch {
             throw new Error(`Bundle install outcome is unknown. Archive retained at ${imported.bundlePath}; check rig ps and rig bundle history before retrying.`);
           }
@@ -214,7 +212,7 @@ release rather than from the repository.
           return;
         }
         const { runRemoteHttpOp } = await import("../remote-host-ops.js");
-        const body = {
+        const body = buildUpBody({
           sourceRef: source,
           plan: opts.plan,
           autoApprove: opts.yes, nonInterruptive: opts.nonInterruptive,
@@ -223,8 +221,7 @@ release rather than from the repository.
           existing: opts.existing,
           freshLogicalIds: opts.fresh,
           ...startupFromBody,
-          ...versionCheckBody,
-        };
+        }, opts);
         const behaviour = /\.rigbundle$/i.test(source) && !opts.existing
           ? await showBundleBehaviourBeforeAction(async () => {
             const inspected = await runRemoteHttpOp(opts.host!, "POST", "/api/bundles/inspect", { bundlePath: source }, deps, opts);
@@ -495,19 +492,18 @@ release rather than from the repository.
       }
       let res: { status: number; data: Record<string, unknown> };
       try {
-        res = await client.post<Record<string, unknown>>("/api/up", {
+        res = await client.post<Record<string, unknown>>("/api/up", buildUpBody({
           sourceRef,
           plan: opts.plan ?? false,
           autoApprove: opts.yes ?? false, nonInterruptive: opts.nonInterruptive,
           cwdOverride: opts.cwd ? nodePath.resolve(opts.cwd) : defaultLibraryCwdOverride,
           targetRoot,
-          ...versionCheckBody,
           // OPR.0.3.4.2 — operation B opt-in seats (deliberate fresh-prime).
           freshLogicalIds: opts.fresh,
           ...startupFromBody,
           ...(opts.onExisting === "fresh" ? { onExisting: "fresh" } : {}),
           ...(specSourceRef ? { specSourceRef } : {}),
-        }, opts.plan ? undefined : { timeoutMs: LONG_RUNNING_UP_TIMEOUT_MS });
+        }, opts), opts.plan ? undefined : { timeoutMs: LONG_RUNNING_UP_TIMEOUT_MS });
 
         // A project rig whose project already has a stopped rig: resume it or start fresh,
         // as chosen by --on-existing or asked on a terminal, then run that choice.
@@ -535,16 +531,15 @@ release rather than from the repository.
           if (choice === "resume") {
             if (!opts.json) console.log(`Resuming rig "${rigName}"...`);
             sourceRef = rigName;
-            res = await client.post<Record<string, unknown>>("/api/up", {
+            res = await client.post<Record<string, unknown>>("/api/up", buildUpBody({
               sourceRef: rigName,
               plan: false,
               autoApprove: opts.yes ?? false, nonInterruptive: opts.nonInterruptive,
               ...startupFromBody,
-              ...versionCheckBody,
-            }, { timeoutMs: LONG_RUNNING_UP_TIMEOUT_MS });
+            }, opts), { timeoutMs: LONG_RUNNING_UP_TIMEOUT_MS });
           } else {
             if (!opts.json) console.log(`Archiving the stopped rig "${rigName}" and starting fresh...`);
-            res = await client.post<Record<string, unknown>>("/api/up", {
+            res = await client.post<Record<string, unknown>>("/api/up", buildUpBody({
               sourceRef,
               plan: false,
               autoApprove: opts.yes ?? false, nonInterruptive: opts.nonInterruptive,
@@ -553,8 +548,7 @@ release rather than from the repository.
               freshLogicalIds: opts.fresh,
               onExisting: "fresh",
               ...(specSourceRef ? { specSourceRef } : {}),
-              ...versionCheckBody,
-            }, { timeoutMs: LONG_RUNNING_UP_TIMEOUT_MS });
+            }, opts), { timeoutMs: LONG_RUNNING_UP_TIMEOUT_MS });
           }
         }
       } catch (err) {

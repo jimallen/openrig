@@ -4,6 +4,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createMcpServer } from "../src/mcp-server.js";
 import { DaemonClient, type DaemonResponse } from "../src/client.js";
 import { must } from "./helpers/must.js";
+import { getCliVersion } from "../src/commands/bundle.js";
 
 function mockClient(overrides?: {
   get?: (path: string) => Promise<DaemonResponse>;
@@ -231,6 +232,8 @@ describe("MCP Server", () => {
         plan: false,
         autoApprove: true,
         targetRoot: undefined,
+        cliVersion: getCliVersion(),
+        skipVersionCheck: false,
       },
       { timeoutMs: 120_000 },
     );
@@ -238,6 +241,16 @@ describe("MCP Server", () => {
     const parsed = JSON.parse(must(content[0], "the first content block").text);
     expect(parsed.status).toBe("completed");
     expect(result.isError).toBeFalsy();
+    await cleanup();
+  });
+
+  // workspaces-ej8u: a bundle's min_cli_version is judged by the daemon against the version the request sends; rig_up sends it like rig up does.
+  it("rig_up sends the CLI version and skipVersionCheck=false, so a bundle's minimum CLI is judged", async () => {
+    const postFn = vi.fn(async (..._args: Parameters<DaemonClient["post"]>) => ({ status: 200, data: { status: "planned", stages: [], errors: [] } }));
+    await setup({ post: postFn });
+    await mcpClient.callTool({ name: "rig_up", arguments: { sourceRef: "/tmp/team.rigbundle", plan: true } });
+    const call = postFn.mock.calls.find((c) => c[0] === "/api/up");
+    expect(call?.[1]).toMatchObject({ sourceRef: "/tmp/team.rigbundle", plan: true, cliVersion: getCliVersion(), skipVersionCheck: false });
     await cleanup();
   });
 
