@@ -1727,15 +1727,15 @@ describe("RestoreOrchestrator", () => {
       resumeToken,
     });
     const refuse = vi.spyOn(sessionRecords, "writeResumeToken").mockReturnValue({ written: false, reason: "held_by_other_seat", heldBy: ["other-seat"] });
-    const tmux = mockTmux({ getPaneCommand: vi.fn(async () => "node") });
+    const tmux = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("node")) });
     const codexCommand = `/opt/openrig/vendor/bin/codex --model gpt-5.6 resume --add-dir /tmp/openrig-state ${resumeToken}`;
     const result = await createOrchestrator({
       tmux,
       codex: mockCodexResume({ ok: true }),
-      listProcesses: async () => [
+      listProcesses: () => Promise.resolve([
         { pid: 1234, ppid: 1, command: "-zsh", pgid: 1234, tpgid: 54776, executableName: "zsh", startedAt: "Sat Jan  1 12:00:00 2000" },
         { pid: 54776, ppid: 1234, command: codexCommand, pgid: 54776, tpgid: 54776, executableName: "codex", startedAt: "Sat Jan  1 12:00:00 2000" },
-      ],
+      ]),
     }).restore(snap.id);
 
     expect(result.ok).toBe(true);
