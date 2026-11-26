@@ -271,7 +271,7 @@ export interface ParkedSeatRead {
   reason: string;
   /** the daemon's count of the seat's open obligations: pending and in-progress rows. Blocked rows are NOT in it (they are held, below). */
   openCount: number;
-  /** the daemon's count of the seat's unhealthy HELD rows (blocked with no live wake). The daemon parks a seat on these too, so a parked seat
+  /** the daemon's count of the seat's unhealthy HELD rows (blocked with no working wake: none live, or a live one whose delivery was not consumed). The daemon parks a seat on these too, so a parked seat
    *  can have openCount 0 and a held count above 0. */
   unhealthyHeldCount: number;
 }

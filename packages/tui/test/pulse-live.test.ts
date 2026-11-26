@@ -272,8 +272,8 @@ describe("PULSE view increment 2 — Exceptions strip LIVE", () => {
     expect(text).toContain("3 open obligations, none in progress");
   });
 
-  // verify-screen F1: the daemon parks a seat on an unhealthy HELD (blocked, no live wake) row while its openCount excludes blocked rows, so the row must name the held count.
-  it("egy6.7 F1: a seat parked only on a held row without a live wake says so, and keeps the daemon's open count", () => {
+  // verify-screen F1: the daemon parks a seat on an unhealthy HELD (blocked, no working wake) row while its openCount excludes blocked rows, so the row must name the held count.
+  it("egy6.7 F1: a seat parked only on a held row without a working wake says so, and keeps the daemon's open count", () => {
     const snap = liveSnap({
       seatActivity: [seat("dev50-guard@openrig-build", false, ago(20 * MIN))],
       parkedSeats: [verdict("dev50-guard@openrig-build", true, 0, 1)],
@@ -281,7 +281,7 @@ describe("PULSE view increment 2 — Exceptions strip LIVE", () => {
     const parked = buildPulseModel(snap, NOW).exceptions.find((s) => s.label === "PARKED WITH BATON");
     expect(parked).toBeDefined();
     const text = renderExceptionSection(parked!).map((l) => l.text).join("\n");
-    expect(text).toContain("0 open obligations, 1 held without a live wake, none in progress");
+    expect(text).toContain("0 open obligations, 1 held without a working wake, none in progress");
   });
 
   it("egy6.7 F1: open obligations and held rows are both named, each with the daemon's count; no held rows adds no held words", () => {
@@ -289,7 +289,7 @@ describe("PULSE view increment 2 — Exceptions strip LIVE", () => {
       const snap = liveSnap({ seatActivity: [seat("dev50-guard@openrig-build", false, ago(20 * MIN))], parkedSeats: [verdict("dev50-guard@openrig-build", true, open, held)] });
       return renderExceptionSection(buildPulseModel(snap, NOW).exceptions.find((s) => s.label === "PARKED WITH BATON")!).map((l) => l.text).join("\n");
     };
-    expect(render(2, 3)).toContain("2 open obligations, 3 held without a live wake, none in progress");
+    expect(render(2, 3)).toContain("2 open obligations, 3 held without a working wake, none in progress");
     expect(render(1, 0)).toContain("1 open obligation, none in progress");
     expect(render(1, 0)).not.toContain("held");
   });
