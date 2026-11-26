@@ -30,7 +30,7 @@ import type { HostEnvironment } from "./host-environment.js";
 import fs from "node:fs";
 import { getOpenRigInstallCwdError, resolveLaunchCwd } from "./cwd-resolution.js";
 import type { ShellExec } from "./shell-exec.js";
-import { routeBundleContents, routingFailureWarnings, thrownMessage, type BundleContentRouting } from "./bundle/bundle-content-routing.js";
+import { routingFailureWarnings, thrownMessage, type BundleContentRouting } from "./bundle/bundle-content-routing.js";
 import { bundleInstallContext, bundleInstallContextLines, isExistingBundleTarget, type BundleInstallContext } from "./bundle/bundle-install-context.js";
 import { confirmStoppedGenerations } from "./running-name-guard.js";
 
@@ -161,7 +161,10 @@ export class BootstrapOrchestrator {
   /** Route a bundle's declared skills, plugins, workflow specs, context packs and agent images. Never throws. */
   async routeBundleContents(bundlePath: string): Promise<BundleContentRouting> {
     try {
-      return await (this.deps.routeBundleContents ? this.deps.routeBundleContents(bundlePath) : routeBundleContents(bundlePath, { settings: this.deps.settings, host: this.deps.host, ...this.deps.bundleIo }));
+      // Routing needs the files context's file system, which only the composition root holds: an orchestrator built without the
+      // routing dependency says so instead of routing through an invented file system.
+      if (!this.deps.routeBundleContents) return { routingFailures: [{ kind: "bundle", error: "bundle routing is not wired into this orchestrator" }] };
+      return await this.deps.routeBundleContents(bundlePath);
     } catch (err) {
       return { routingFailures: [{ kind: "bundle", error: thrownMessage(err) }] };
     }

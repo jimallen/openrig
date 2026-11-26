@@ -37,6 +37,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { createNodePreflightExec } from "../src/adapters/node-preflight-exec.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 
 const RIG_YAML = `
 version: "0.2"
@@ -192,7 +193,7 @@ describe("bundle contents are routed before any seat launches", () => {
       bundleSourceResolver: new LegacyBundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps(), ...resolverIo }),
       podBundleSourceResolver: new PodBundleSourceResolver({ host: fixedHostEnvironment(), ...resolverIo }),
       podInstantiator: podInstantiator as never,
-      routeBundleContents: route ?? ((p) => routeBundleContents(p, { ...bundleIo, host: fixedHostEnvironment(), settings: openSettingsStore(), onContextPacksRouted: () => { rescans += 1; } })),
+      routeBundleContents: route ?? ((p) => routeBundleContents(p, { ...bundleIo, fileIo: createNodeFileIo(), host: fixedHostEnvironment(), settings: openSettingsStore(), onContextPacksRouted: () => { rescans += 1; } })),
     });
   }
 
@@ -260,7 +261,7 @@ describe("bundle contents are routed before any seat launches", () => {
     const badBundle = await buildBundleWithPack(fs.mkdtempSync(path.join(workDir, "bad-")), "name: demo\ntaxonomy: world\nfiles:\n  - path: intro.md\n    role: overview\n");
     const library = new ContextPackLibraryService({ roots: [{ path: contextRoot, sourceType: "user_file" }] });
 
-    const result = await orchestrator((p) => routeBundleContents(p, { ...bundleIo, host: fixedHostEnvironment(), settings: openSettingsStore(), onContextPacksRouted: () => library.scan() })).bootstrap({
+    const result = await orchestrator((p) => routeBundleContents(p, { ...bundleIo, fileIo: createNodeFileIo(), host: fixedHostEnvironment(), settings: openSettingsStore(), onContextPacksRouted: () => library.scan() })).bootstrap({
       mode: "apply", sourceRef: badBundle, sourceKind: "rig_bundle", targetRoot: path.join(workDir, "target-bad"),
     });
 
@@ -288,7 +289,7 @@ describe("bundle contents are routed before any seat launches", () => {
 
 describe("routeBundleContents", () => {
   it("never throws: an unreadable bundle is reported as a bundle failure", async () => {
-    const routing = await routeBundleContents(path.join(os.tmpdir(), "no-such-bundle-20261004.rigbundle"), { ...bundleIo, host: fixedHostEnvironment() });
+    const routing = await routeBundleContents(path.join(os.tmpdir(), "no-such-bundle-20261004.rigbundle"), { ...bundleIo, fileIo: createNodeFileIo(), host: fixedHostEnvironment() });
 
     expect(routing.routingFailures).toHaveLength(1);
     expect(routing.routingFailures?.[0]?.kind).toBe("bundle");
@@ -299,7 +300,7 @@ describe("routeBundleContents", () => {
     const savedTmp = process.env["TMPDIR"];
     process.env["TMPDIR"] = path.join(os.tmpdir(), "no-such-dir-20261004", "nested");
     try {
-      const routing = await routeBundleContents("/nonexistent.rigbundle", { ...bundleIo, host: fixedHostEnvironment() });
+      const routing = await routeBundleContents("/nonexistent.rigbundle", { ...bundleIo, fileIo: createNodeFileIo(), host: fixedHostEnvironment() });
       expect(routing.routingFailures?.[0]?.kind).toBe("bundle");
     } finally {
       if (savedTmp === undefined) delete process.env["TMPDIR"]; else process.env["TMPDIR"] = savedTmp;

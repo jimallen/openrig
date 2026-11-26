@@ -50,8 +50,8 @@ export interface BundleContentRoutingOptions {
   /** The daemon's settings, for the workspace and context roots the contents land in (workspaces-6ul). DEFAULT_SETTINGS has no
    *  home, so without it each path-routed kind is recorded as a failure, never routed to an invented path. */
   settings?: SettingsReader;
-  /** The files context's file system, for the project registration (workspaces-egy6.1 S2b). Without it a bundle's project is recorded as a failure, never registered. */
-  fileIo?: FileIo;
+  /** The files context's file system, for the project registration (workspaces-egy6.1 S2b). Required: a caller cannot forget it. */
+  fileIo: FileIo;
 }
 
 /** The message of anything thrown or rejected, including values that are not Errors (null, undefined, strings). */
@@ -194,7 +194,6 @@ export async function routeBundleContents(
           if (typeof id !== "string" || typeof projectPath !== "string") throw new Error("bundle project entry needs an id and a path");
           const rigSpec = parseYaml(opts.reader.readText(nodePath.join(bundleRoot, String(manifest!["rig_spec"])))) as { name?: unknown };
           if (typeof rigSpec?.name !== "string") throw new Error("bundle rig spec has no name");
-          if (!opts.fileIo) throw new Error("the file system is not wired into bundle routing; the project was not registered");
           const result = registerBundleProject({
             fileIo: opts.fileIo,
             bundleProjectDir: nodePath.join(bundleRoot, projectPath),
