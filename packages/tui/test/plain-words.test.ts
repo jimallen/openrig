@@ -12,6 +12,7 @@ import { stripAnsi } from "../src/theme.js";
 import { connectionsLines } from "../src/connections/connections-model.js";
 import { count, decidedByWord, evidenceSourceWord, noun, plainWords, rigStateWord } from "../src/words.js";
 import type { FleetSnapshot, ViewState } from "../src/types.js";
+import { servedNodes } from "./helpers/served-seat-status.js";
 
 const HELD = "held-rig";
 const BARE = "bare-rig";
@@ -39,7 +40,7 @@ async function hydrated(where: Where, rigs: string[]) {
   const route = (u: URL): Response => {
     if (u.pathname === "/healthz") return Response.json({ selfHostId: "fixture" });
     if (u.pathname === "/api/rigs/summary") return Response.json(rigs.map((name) => ({ id: `${name}-id`, name, lifecycleState: "attention_required" })));
-    if (u.pathname === `/api/rigs/${HELD}-id/nodes`) return Response.json(NODES);
+    if (u.pathname === `/api/rigs/${HELD}-id/nodes`) return Response.json(servedNodes(NODES));
     if (u.pathname === `/api/rigs/${BARE}-id/nodes`) return Response.json([]);
     if (u.pathname === "/api/ps") return Response.json(rigs.map((name) => ({ rigId: `${name}-id`, name, attentionCount: name === HELD ? 1 : 0 })));
     if (u.pathname.startsWith("/api/rigs/") && u.pathname.endsWith("/status")) return Response.json({});

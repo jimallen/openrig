@@ -12,6 +12,7 @@ import { stripAnsi } from "../src/theme.js";
 import { statusGlyph } from "../src/topology/glyphs.js";
 import type { GraphNodeData } from "../src/topology/graph-types.js";
 import type { ViewState } from "../src/types.js";
+import { servedNodes } from "./helpers/served-seat-status.js";
 
 const RIG = "hold-rig";
 const REASON = "waiting for operator";
@@ -49,7 +50,7 @@ function client(): DaemonClient {
   const route = (u: URL): Response => {
     if (u.pathname === "/healthz") return Response.json({ selfHostId: "fixture" });
     if (u.pathname === "/api/rigs/summary") return Response.json([{ id: `${RIG}-id`, name: RIG, lifecycleState: "stopped" }]);
-    if (u.pathname === `/api/rigs/${RIG}-id/nodes`) return Response.json(NODES);
+    if (u.pathname === `/api/rigs/${RIG}-id/nodes`) return Response.json(servedNodes(NODES));
     // workspaces-egy6.6: the count is the daemon's own; the fixture serves what the daemon's predicate gives these ten seats (held 4, failed 2, blocked 1)
     if (u.pathname === "/api/ps") return Response.json([{ rigId: `${RIG}-id`, name: RIG, attentionCount: 7 }]);
     if (u.pathname === `/api/rigs/${RIG}-id/graph`) return Response.json({ nodes: [], edges: [] });

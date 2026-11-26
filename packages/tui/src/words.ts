@@ -56,6 +56,9 @@ export function seatStateWord(status: string): string {
   if (key === "failed" || key === "down") return "failed";
   // workspaces-0xml: a seat the daemon holds (a node.held reason) until a person acts
   if (key === "held") return "held";
+  // workspaces-0yz3: a running Pi/OMP seat looping on model errors (the daemon's model_error); the daemon served no status at all (status_unread)
+  if (key === "model-error") return "errors";
+  if (key === "status-unread") return "unread";
   if (key === "idle" || key === "detached" || key === "stopped") return key;
   return "unknown";
 }
@@ -69,7 +72,7 @@ export function seatStateWord(status: string): string {
 export function rigStateWord(state: string, seats: readonly { status: string }[] = []): string {
   if (state !== "attention_required") return plainWords(state);
   const words = new Set(seats.map((seat) => seatStateWord(seat.status)));
-  for (const word of ["needs you", "blocked", "failed"]) if (words.has(word)) return word;
+  for (const word of ["needs you", "blocked", "failed", "errors"]) if (words.has(word)) return word;
   return "attention";
 }
 

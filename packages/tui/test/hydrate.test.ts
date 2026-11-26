@@ -5,6 +5,7 @@ import { DaemonClient } from "../src/daemon-client.js";
 import { hydrateSnapshot, readStreamTail } from "../src/hydrate.js";
 import { renderScreen } from "../src/render.js";
 import { createViewState } from "../src/state.js";
+import { servedNodes } from "./helpers/served-seat-status.js";
 
 // Fixtures mirror the SERVED shapes traced firsthand at 5f3b5bd4 (Phase-2
 // endpoint-shape survey): real field names, real enum values, real evidence
@@ -177,9 +178,9 @@ function fixtureClient(overrides: Record<string, { status: number; body?: unknow
     const route = String(url).replace("http://x", "");
     const failure = overrides[route];
     if (failure) return { ok: false, status: failure.status, json: async () => failure.body ?? {} } as Response;
-    if (route in responses) return { ok: true, json: async () => responses[route] } as Response;
+    if (route in responses) return { ok: true, json: async () => servedNodes(responses[route]) } as Response;
     if (!(route in FIXTURES)) throw new Error(`unexpected route in test: ${route}`);
-    return { ok: true, json: async () => FIXTURES[route] } as Response;
+    return { ok: true, json: async () => servedNodes(FIXTURES[route]) } as Response;
   }) as typeof fetch;
   return new DaemonClient({ baseUrl: "http://x", fetchImpl });
 }
@@ -948,14 +949,15 @@ describe("the summaries count seats of unknown activity apart from those needing
 
   it("a seat looping on model errors is in the daemon's count, so the rig and host summaries read 1 needs attention", async () => {
     const { rig, host } = summaries(await loopSnap([{ rigId: "01JRIG", name: "myrig", attentionCount: 1 }, PS_DOWNRIG]), 140);
-    expect(rig).toContain("2 seats · 1 working · 1 needs attention · ");
-    expect(host).toContain("2 seats · 1 working · 1 needs attention · ");
+    // workspaces-0yz3: the looping seat is the daemon's model_error (ranked above activity), so it is no longer counted as working (was "1 working").
+    expect(rig).toContain("2 seats · 0 working · 1 needs attention · ");
+    expect(host).toContain("2 seats · 0 working · 1 needs attention · ");
   });
 
   it("the daemon's zero stays zero, though a seat's own status word says it asks (control: the old regex counted this seat)", async () => {
     const { rig, host } = summaries(await loopSnap([{ rigId: "01JRIG", name: "myrig", attentionCount: 0 }, PS_DOWNRIG], true), 140);
-    expect(rig).toContain("3 seats · 1 working · 0 need attention · ");
-    expect(host).toContain("3 seats · 1 working · 0 need attention · ");
+    expect(rig).toContain("3 seats · 0 working · 0 need attention · ");
+    expect(host).toContain("3 seats · 0 working · 0 need attention · ");
   });
 
   it("with the daemon's count unread the summaries say so, and never fall back to a count of their own", async () => {

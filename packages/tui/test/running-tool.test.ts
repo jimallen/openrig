@@ -20,6 +20,7 @@ import { localClock, localPostureLine, type PostureLinePart } from "../src/time.
 import { deriveSeatPosture, formatPostureTime, withTerminalStatus } from "../../daemon/src/domain/seat-posture.js";
 import type { FleetSnapshot, ViewState } from "../src/types.js";
 import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-log.js";
+import { servedNodes } from "./helpers/served-seat-status.js";
 
 const databases: ReturnType<typeof createDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -52,7 +53,7 @@ function fixture(seatPosture: Posture | undefined) {
     if (u.pathname === "/api/queue/list" || u.pathname === "/api/queue/human-updates") return app.request(u.pathname + u.search);
     if (u.pathname === "/healthz") return Response.json({ selfHostId: "fixture" });
     if (u.pathname === "/api/rigs/summary") return Response.json([{ id: `${RIG}-id`, name: RIG, lifecycleState: "running" }]);
-    if (u.pathname === `/api/rigs/${RIG}-id/nodes`) return Response.json([node]);
+    if (u.pathname === `/api/rigs/${RIG}-id/nodes`) return Response.json(servedNodes([node]));
     if (u.pathname === "/api/queue/recent-transitions" || u.pathname === "/api/specs/library") return Response.json([]);
     if (u.pathname === "/api/health") return Response.json({ schema: "openrig.health-list/v0alpha1", total: 0, limit: 200, records: [], truncated: false, evaluatedAt: null });
     throw Error(`Unexpected fixture route ${u.pathname}`);

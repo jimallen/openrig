@@ -211,7 +211,7 @@ function operationalState(status: string, motion: MotionCtx): { mark: string; wo
     if (!motion.reduced) motion.used = true;
     return { mark: motion.reduced ? "●" : motion.frame, word };
   }
-  if (key === "attention-required" || key === "needs-attention" || key === "needs-input") return { mark: "◐", word };
+  if (key === "attention-required" || key === "needs-attention" || key === "needs-input" || key === "model-error") return { mark: "◐", word };
   // workspaces-0xml: held, ◐ as the graph draws it; the seat detail names the reason
   if (key === "held") return { mark: "◐", word };
   if (key === "blocked") return { mark: "⚑", word };

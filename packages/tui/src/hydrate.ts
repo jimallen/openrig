@@ -24,7 +24,6 @@ import { parse as parseYaml } from "yaml";
 import type { AgentRow, FleetSnapshot, HealthCoverage, HealthRecord, HostNode, NeedsItem, ParkedSeatRead, PodNode, QueueRead, RecentTransitionSnap, SeatActivitySummary, SliceDetailSnap, SpecEntry, TerminalSeat, ViewState } from "./types.js";
 import { isHumanSeatSession } from "./pulse/pulse-model.js";
 import { postureLineParts } from "./time.js";
-import { identityDownranked, launchDidNotComplete } from "./seat-launch.js";
 
 // Narrow read-shapes: just the served fields this module consumes (names match
 // the daemon's serialized output — see the Phase-2 endpoint-shape survey).
@@ -79,6 +78,8 @@ interface NodeInventoryRead {
   latestError?: string | null;
   /** workspaces-0xml: why a seat that is not running is held (the latest node.held event's reason, e.g. "waiting for operator"). */
   heldReason?: string | null;
+  /** workspaces-0yz3: the daemon's one decision of the seat's table status (seat-status.ts); absent from a daemon that does not serve it. */
+  seatStatus?: { status?: string; reason?: string | null; decidedBy?: string | null } | null;
   terminalActive?: boolean | null;
   /** arch 3a947fb1: raw window_activity ISO (owner idle-age is derived at the
    * renderer). Absent/null when the seat has no observation. */
@@ -237,17 +238,19 @@ function fmtTokens(input: number | null, output: number | null): string | null {
   return total >= 1000 ? `${Math.round(total / 1000)}k` : String(total);
 }
 
+/** workspaces-0yz3: a seat's table status as the daemon serves it. Absent (an older daemon, or an entry that skipped the enrichment) is the
+ *  named state "status_unread"; nothing is derived from the raw fields in its place. */
+export const STATUS_UNREAD = "status_unread";
+function servedStatus(node: NodeInventoryRead): string {
+  const served = node.seatStatus?.status;
+  if (typeof served !== "string" || served === "") return STATUS_UNREAD;
+  return served === "not_running" ? node.sessionStatus ?? "unknown" : served;
+}
+
 function toAgentRow(node: NodeInventoryRead): AgentRow {
   const ctx = node.contextUsage;
   const known = ctx?.availability === "known";
-  const downranked = identityDownranked(node.identityVerdict);
-  // workspaces-0xml: a held seat reads held, as the graph draws it ◐ (topology/glyphs.ts statusGlyph). The graph's ✕ wins there
-  // (a launch that failed or did not complete, a session that failed or stopped), so it wins here, on the graph's own predicates
-  // (launchDidNotComplete, seat-launch.ts). Held on the graph's test too: a served reason, any string; a blank one is shown as
-  // "no reason served" in the detail.
   const heldReason = typeof node.heldReason === "string" && node.heldReason.trim() !== "" ? node.heldReason : null;
-  const held = node.heldReason != null && node.startupStatus !== "failed" && !launchDidNotComplete(node)
-    && node.sessionStatus !== "failed" && node.sessionStatus !== "stopped";
   const row: AgentRow = {
     nodeId: node.nodeId,
     name: node.logicalId,
@@ -290,43 +293,10 @@ function toAgentRow(node: NodeInventoryRead): AgentRow {
     postureLineParts: postureLineParts(node.seatPosture?.lineParts),
     latestError: typeof node.latestError === "string" && node.latestError.trim() !== "" ? node.latestError : null,
     heldReason,
-    // Mirror the maintained web projection: lifecycle truth drives actions,
-    // while session/terminal activity drives the visible status label.
-    // workspaces-7nh: a seat stopped on purpose is stopped; the daemon serves the mark only for an exited, unbound session.
-    status: node.intentionallyStopped === true
-      ? "stopped"
-      : held
-      ? "held"
-      : node.identityVerdict?.reason === "session_missing" && node.sessionStatus === "detached" && node.lifecycleState !== "attention_required"
-      ? "detached"
-      : node.startupStatus === "failed"
-        ? "failed"
-      // workspaces-f4v: a launch that did not complete (the runner exited, or never reported ready) is BLOCKED, not a seat
-      // asking a question: the daemon's latestError names the cause and the fix (carried on the row below). workspaces-k3qe: read
-      // from the recorded startup status, so a running seat whose pane does not match its identity is not a blocked launch.
-      : launchDidNotComplete(node)
-        ? "launch_blocked"
-      : node.lifecycleState === "attention_required" || downranked
-        ? "attention_required"
-        // S19: the SERVED taxonomy display decides first (the daemon's one bridge);
-        // the inline mixing below survives only as the pre-taxonomy fallback.
-        : node.activityState?.display === "needs-input"
-          ? "needs_input"
-          : node.agentActivity?.state === "needs_input"
-            ? "needs_input"
-            : node.sessionStatus === "running" || node.sessionStatus === "ready"
-              ? (node.activityState?.display === "working"
-                  ? "active"
-                  : node.activityState?.display === "idle"
-                    ? "idle"
-                    : node.terminalActive === true || (node.terminalActive == null && node.agentActivity?.state === "running")
-                      ? "active"
-                      // workspaces-6j1: idle only on evidence (a pane observed quiet, or a hook that says idle); with neither,
-                      // the daemon does not know what the seat is doing, and the row says so.
-                      : node.terminalActive === false || node.agentActivity?.state === "idle"
-                        ? "idle"
-                        : "unknown")
-              : (node.sessionStatus ?? "unknown"),
+    // workspaces-0yz3: the status is the daemon's (node.seatStatus, daemon seat-status.ts), rendered as served. A daemon that does not
+    // serve it leaves the row at "status_unread", a named state: this reader never rebuilds the rule from the raw fields. "not_running"
+    // is a session that is neither running nor ready; its own word is the session status the daemon serves beside it.
+    status: servedStatus(node),
     live: node.lifecycleState === "running",
     canRun: node.lifecycleState !== "running"
       && node.sessionStatus !== "running"

@@ -13,6 +13,7 @@ import { createViewState } from "../src/state.js";
 import { renderScreen } from "../src/render.js";
 import { stripAnsi } from "../src/theme.js";
 import type { ViewState } from "../src/types.js";
+import { servedNodes } from "./helpers/served-seat-status.js";
 
 const RIG = "rig-beta";
 const VERDICT = { nodeId: "01M7XZFYRV5GMY83X06C33HNZS", verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
@@ -38,7 +39,7 @@ async function screen(nodes: Served[], viewTab: "graph" | "table" | "detail"): P
   const route = (u: URL): Response => {
     if (u.pathname === "/healthz") return Response.json({ selfHostId: "fixture" });
     if (u.pathname === "/api/rigs/summary") return Response.json([{ id: `${RIG}-id`, name: RIG, lifecycleState: "running" }]);
-    if (u.pathname === `/api/rigs/${RIG}-id/nodes`) return Response.json(nodes);
+    if (u.pathname === `/api/rigs/${RIG}-id/nodes`) return Response.json(servedNodes(nodes));
     if (u.pathname === `/api/rigs/${RIG}-id/graph`) return Response.json(graphOf(nodes[0]!));
     if (u.pathname === "/api/queue/list" || u.pathname === "/api/queue/recent-transitions" || u.pathname === "/api/specs/library") return Response.json([]);
     if (u.pathname === "/api/queue/human-updates") return Response.json({ items: [], limit: 20, truncated: false });
