@@ -88,7 +88,7 @@ describe("RigTeardownOrchestrator", () => {
 
   function buildTeardown(tmux?: TmuxAdapter) {
     return new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry),
-      db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), 
+      db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo),
       tmuxAdapter: tmux ?? mockTmux(),
       snapshotCapture: mockSnapshotCapture(db),
       eventBus,
@@ -344,7 +344,7 @@ describe("RigTeardownOrchestrator", () => {
     const { rigId } = seedRig();
     const refresh = vi.fn(async () => {});
     const td = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry),
-      db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), 
+      db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo),
       tmuxAdapter: mockTmux(),
       snapshotCapture: mockSnapshotCapture(db),
       eventBus,
