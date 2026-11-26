@@ -1,0 +1,64 @@
+// workspaces-egy6.1 (build-arch's condition for PathFacts `kind: "unreadable"`): no consumer may treat "unreadable" as "exists".
+// Every call to a reader's `facts(` in src (outside the port and its adapter) must, within the lines that use its answer, either name
+// `"unreadable"` (and refuse, skip or report) or demand a positive kind (`=== "directory"` / `=== "file"` / `!== "file"`), which an
+// unreadable answer cannot satisfy. A consumer that read only `.mtime` or `.size` without either would not compile (the union), so the
+// scan covers the one remaining hole: a bare `.kind !== "directory"`-style negative that lets `unreadable` through as "exists".
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const SRC = join(__dirname, "..", "src");
+const EXEMPT = new Set(["domain/files/files-ports.ts", "adapters/node-file-io.ts"]);
+
+function sources(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    return statSync(p).isDirectory() ? sources(p) : p.endsWith(".ts") ? [p] : [];
+  });
+}
+
+export function factsCalls(text: string): { line: number; window: string }[] {
+  const lines = text.split("\n");
+  const found: { line: number; window: string }[] = [];
+  lines.forEach((l, i) => {
+    if (/\.facts\(/.test(l)) found.push({ line: i + 1, window: lines.slice(i, i + 8).join("\n") });
+  });
+  return found;
+}
+
+// The check must be on the variable the facts() answer is bound to (another answer's `.kind` in the same window, such as a readBytes result's, does not count).
+// A call whose answer is not bound to a `const` is reported by name, never passed.
+export const failsClosed = (window: string): boolean => {
+  const bound = /^\s*(?:const|let)\s+(\w+)\s*=\s*[\w.]*\.facts\(/.exec(window);
+  if (!bound) return false;
+  const v = bound[1];
+  return new RegExp(`\\b${v}\\.kind\\s*(===|!==)\\s*"unreadable"`).test(window)
+    || new RegExp(`\\b${v}\\.kind\\s*===\\s*"(directory|file)"`).test(window)
+    || new RegExp(`\\b${v}\\.kind\\s*!==\\s*"file"`).test(window);
+};
+
+describe("a facts() answer of `unreadable` is never read as `exists` (workspaces-egy6.1)", () => {
+  const calls = sources(SRC)
+    .filter((p) => !EXEMPT.has(relative(SRC, p)))
+    .flatMap((p) => factsCalls(readFileSync(p, "utf8")).map((c) => ({ file: relative(SRC, p), ...c })))
+    // S2a covers the files context's own consumers (src/domain/files); later slices widen this to every facts() caller.
+    .filter((c) => c.file.startsWith("domain/files/"));
+
+  it("positive control: the scan sees the known consumers", () => {
+    expect(calls.length).toBeGreaterThanOrEqual(6);
+    expect(new Set(calls.map((c) => c.file))).toContain("domain/files/path-safety.ts");
+  });
+
+  it("its matcher accepts a refusal and rejects a bare negative", () => {
+    expect(failsClosed('const f = r.facts(p);\nif (f.kind === "unreadable") throw new Error();')).toBe(true);
+    expect(failsClosed('const f = r.facts(p);\nreturn f.kind === "directory" ? p : null;')).toBe(true);
+    expect(failsClosed('const f = r.facts(p);\nif (f.kind !== "directory") return null; use(f);')).toBe(false);
+    // another answer's kind check in the same window does not count (the mutation that first survived)
+    expect(failsClosed('const f = r.facts(p);\nconst read = r.readBytes(p);\nif (read.kind === "unreadable") throw new Error();')).toBe(false);
+    expect(failsClosed('r.facts(p);\nif (f.kind === "unreadable") throw new Error();')).toBe(false);
+  });
+
+  it("every consumer refuses, skips or reports an unreadable answer", () => {
+    expect(calls.filter((c) => !failsClosed(c.window)).map((c) => `${c.file}:${c.line}`)).toEqual([]);
+  });
+});
