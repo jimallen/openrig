@@ -6,6 +6,7 @@ import type { WatchdogJob } from "./watchdog-jobs-repository.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { QueueTransitions } from "./queue-transition-log.js";
 import type { QueueWakes } from "./queue-wake-repository.js";
+import type { QueueItems } from "./queue-items.js";
 
 export type WaitingActivityReader = (session: string) => Pick<ArbitratedSeatState, "activity" | "needsInput" | "decidedBy"> | null;
 
@@ -14,28 +15,17 @@ export type WaitingActivityReader = (session: string) => Pick<ArbitratedSeatStat
  * bookkeeping reads this list; none keeps its own copy. A query binds them as parameters. */
 export const BOOKKEEPING_ACTORS: readonly string[] = ["watchdog@system", "wake-ladder@system", "queue@system", "daemon@kernel", "daemon@system"];
 
-/** A queue item as the waiting view reads it: its own facts, from the Queue aggregate (QueueRepository.waitingItemOf). */
-export interface WaitingItem {
-  qitemId: QitemId;
-  sourceSession: string;
-  destinationSession: string;
-  state: string;
-  blockedOn: string | null;
-  closureRequiredAt: string | null;
-  tsCreated: string;
-}
-
 /** A wait timer's job, as far as the waiting view reads it: whether it is active, and the scheduler's own due time (nextDueAt). */
 export type WaitTimerJob = Pick<WatchdogJob, "jobId" | "state" | "policy" | "specYaml" | "registeredAt" | "intervalSeconds" | "scanIntervalSeconds" | "lastEvaluationAt">;
 
 /**
  * workspaces-m0u9: what the waiting view reads, each from the port of the aggregate it belongs to, none through a database handle:
- * the queue item and its blocker (the Queue aggregate), the transition history (QueueTransitions: what counts as progress is the
+ * the queue item and its blocker (QueueItems), the transition history (QueueTransitions: what counts as progress is the
  * reserved-actor rule above, and the grace window starts at the last return to pending), the armed wakes (QueueWakes), the timer's job
- * (the watchdog jobs) and the recovery owner (the routing). The composition is the caller's: QueueRepository.waitingView.
+ * (the watchdog jobs) and the recovery owner (the routing). The composition is the caller's: QueueRepository.waitingView, from its QueuePorts.
  */
 export interface WaitingSources {
-  item(qitemId: QitemId): WaitingItem | null;
+  items: Pick<QueueItems, "waitingItemOf">;
   transitions: Pick<QueueTransitions, "lastMeaningfulOf" | "lastReturnToPendingOf">;
   wakes: Pick<QueueWakes, "armedWakeRefsOf">;
   jobs: { getById(jobId: string): WaitTimerJob | null };
@@ -44,9 +34,10 @@ export interface WaitingSources {
 }
 
 /** Grace starts when a row becomes actionable again, not at its birth before a long healthy park. Same-state notes and deliveries
- *  cannot move this boundary. The stored text is kept as the store holds it (the view and the sweep compare and show that text). */
-export function actionableSince(transitions: Pick<QueueTransitions, "lastReturnToPendingOf">, item: Pick<WaitingItem, "qitemId" | "tsCreated">): string {
-  return transitions.lastReturnToPendingOf(item.qitemId)?.text ?? item.tsCreated;
+ *  cannot move this boundary. workspaces-m0u9 decision parity (CoS 2026-11-26): the answer is the stored TEXT, as it was before the
+ *  port move, and the view's due time and the stuck sweep's cutoff decide on it; reading the Instant instead is workspaces-j4r2. */
+export function actionableSince(transitions: Pick<QueueTransitions, "lastReturnToPendingOf">, qitemId: QitemId, createdText: string): string {
+  return transitions.lastReturnToPendingOf(qitemId)?.text ?? createdText;
 }
 
 /** The timer that backs a parked item: its newest armed wake whose job is active (a stopped or missing job is passed over). */
@@ -86,10 +77,10 @@ export interface WaitingView {
 }
 
 export function readWaitingView(sources: WaitingSources, id: QitemId, readActivity?: WaitingActivityReader, settings: SettingsReader = DEFAULT_SETTINGS): WaitingView | null {
-  const row = sources.item(id);
+  const row = sources.items.waitingItemOf(id);
   if (!row) return null;
   const blockerId = row.blockedOn?.startsWith("qitem-") ? mintQitemId(row.blockedOn) : null;
-  const blocker = blockerId ? sources.item(blockerId) : null;
+  const blocker = blockerId ? sources.items.waitingItemOf(blockerId) : null;
   let recoveryOwner: string | null = null;
   try { recoveryOwner = sources.recoveryOwner(row.destinationSession); } catch { /* bootstrap schema has no routing evidence */ }
   const subject = row.blockedOn ? blocker?.destinationSession ?? row.blockedOn : row.destinationSession;
@@ -98,12 +89,12 @@ export function readWaitingView(sources: WaitingSources, id: QitemId, readActivi
   const meaningful = sources.transitions.lastMeaningfulOf(blockerId ?? id);
   const sweepInterval = sweepSeconds(settings);
   const view: WaitingView = {
-    obligation: id, owner: row.destinationSession, state: row.state, actionableSince: row.state === "pending" ? actionableSince(sources.transitions, row) : null,
+    obligation: id, owner: row.destinationSession, state: row.state, actionableSince: row.state === "pending" ? actionableSince(sources.transitions, id, row.tsCreated.text) : null,
     blocker: row.blockedOn ? { ref: row.blockedOn, owner: blocker?.destinationSession ?? null, state: blocker?.state ?? null } : null,
     lastMeaningfulChange: meaningful,
     liveness: { subject, activity: observed?.activity ?? "unknown", needsInput: observed?.needsInput ?? { count: 0, reason: null }, confidence: observed && observed.activity !== "unknown" ? "oracle" : "unknown" },
-    nextBackstop: { owner: row.destinationSession, mechanism: "queue-stuck-sweep", dueAt: row.closureRequiredAt, intervalSeconds: sweepInterval },
-    deadlineAt: row.closureRequiredAt,
+    nextBackstop: { owner: row.destinationSession, mechanism: "queue-stuck-sweep", dueAt: row.closureRequiredAt?.text ?? null, intervalSeconds: sweepInterval },
+    deadlineAt: row.closureRequiredAt?.text ?? null,
   };
   if (row.state === "pending" || row.state === "in-progress") {
     const base = row.state === "pending" ? view.actionableSince : meaningful?.at;

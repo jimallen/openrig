@@ -19,7 +19,8 @@ import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import { deriveCrossHostSuccessorId, inheritHandoffSuccessor, planCrossHostHandoff, type HandoffSuccessorFields, type HandoffSuccessorOverrides } from "./queue-handoff-successor.js";
 export { deriveCrossHostSuccessorId };
 import type { MessageObligations } from "./seat-messaging/pump-ports.js";
-import { readWaitingView, type WaitingItem, type WaitingView, type WaitingActivityReader } from "./queue-waiting.js";
+import { readWaitingView, type WaitingView, type WaitingActivityReader } from "./queue-waiting.js";
+import type { QueueItems } from "./queue-items.js";
 import { defaultResolveOrchestrator } from "./queue-owner.js";
 import { wrapPaneEnvelope } from "../lib/pane-envelope.js";
 import { renderQueueHandoffNudge } from "./queue-nudge-text.js";
@@ -767,6 +768,7 @@ export class QueueRepository {
   private pumpRowReader: Pick<OutboxCustody, "pumpedNudgesFor"> | undefined;
   private resolveOccupantGeneration?: (sessionName: string) => string | null;
   private readonly wakeRepo: QueueWakes;
+  private readonly items: QueueItems;
   private watchdogJobsRepo: WatchdogJobsRepository | undefined;
   /** PL-007 Workspace Primitive — true when migration 038 has applied the
    *  queue_items.target_repo column. Older test fixtures that bypass the
@@ -840,6 +842,7 @@ export class QueueRepository {
     this.transitionLog = queuePorts.transitions;
     this.transitionTelemetry = queuePorts.telemetry;
     this.wakeRepo = queuePorts.wakes;
+    this.items = queuePorts.items;
     this.validateRig = opts?.validateRig ?? (() => true);
     this.destinationAdvisory = opts?.destinationAdvisory ?? (() => null);
     this.transport = opts?.transport;
@@ -4201,19 +4204,9 @@ export class QueueRepository {
     try { return this.activityReader?.(session) ?? null; } catch { return null; }
   }
 
-  /** The Queue aggregate's own facts the waiting view reads (workspaces-m0u9): the narrow row, not getById's projection. */
-  waitingItemOf(qitemId: QitemId): WaitingItem | null {
-    const row = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, blocked_on, closure_required_at, ts_created
-      FROM queue_items WHERE qitem_id = ?`).get(qitemId) as {
-      qitem_id: string; source_session: string; destination_session: string; state: string; blocked_on: string | null; closure_required_at: string | null; ts_created: string;
-    } | undefined;
-    return row ? { qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, destinationSession: row.destination_session, state: row.state,
-      blockedOn: row.blocked_on, closureRequiredAt: row.closure_required_at, tsCreated: row.ts_created } : null;
-  }
-
   waitingView(qitemId: QitemId): WaitingView | null {
     const view = readWaitingView({
-      item: (id) => this.waitingItemOf(id),
+      items: this.items,
       transitions: this.transitionLog,
       wakes: this.wakeRepo,
       jobs: this.watchdogJobsRepo ?? new WatchdogJobsRepository(this.db),

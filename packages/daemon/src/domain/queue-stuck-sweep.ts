@@ -516,7 +516,8 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     for (const { qitem_id } of unclaimedRows) {
       const row = readRow(qitem_id);
       if (!row || isFindingRow(row)) continue;
-      const actionableAt = actionableSince(deps.queueRepo.transitionLog, row);
+      // workspaces-m0u9 decision parity: the cutoff is compared with the stored text, as before the port move (workspaces-j4r2).
+      const actionableAt = actionableSince(deps.queueRepo.transitionLog, row.qitemId, row.tsCreated);
       if (actionableAt > cutoff) continue;
       if (hasLiveLadder(deps.db, row.qitemId)) continue;
       // #514 — an ask already posted to its registered human in the current delivery episode waits on

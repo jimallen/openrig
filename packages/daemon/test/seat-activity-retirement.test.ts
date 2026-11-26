@@ -52,9 +52,10 @@ async function fixture() {
     // The queue item and its history come from in-memory ports (workspaces-m0u9); the startup activity-reader SQL seam resolves
     // the durable node, and the real service supplies all activity/confidence values.
     const q1 = mintQitemId("q1");
-    const item = { qitemId: q1, sourceSession: "sender@fixture", destinationSession: session, state: "pending", blockedOn: null, closureRequiredAt: null, tsCreated: new Date().toISOString() };
+    const created = new Date().toISOString();
+    const item = { qitemId: q1, sourceSession: "sender@fixture", destinationSession: session, state: "pending", blockedOn: null, closureRequiredAt: null, tsCreated: { at: null, text: created } };
     return readWaitingView({
-      item: (id) => id === q1 ? item : null,
+      items: { waitingItemOf: (id) => id === q1 ? item : null },
       transitions: { lastMeaningfulOf: () => null, lastReturnToPendingOf: () => null },
       wakes: { armedWakeRefsOf: () => [] },
       jobs: { getById: () => null },

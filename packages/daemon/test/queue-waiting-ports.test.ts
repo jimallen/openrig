@@ -2,9 +2,10 @@
 // view reads comes from an in-memory fake of a port (the queue item, its transition history, its armed wakes, the timer job,
 // the recovery owner), so the rules it applies are the domain's, not a query's.
 import { describe, expect, it } from "vitest";
-import { readWaitingView, type WaitingItem, type WaitingSources, type WaitTimerJob } from "../src/domain/queue-waiting.js";
+import { readWaitingView, type WaitingSources, type WaitTimerJob } from "../src/domain/queue-waiting.js";
+import type { WaitingItem } from "../src/domain/queue-items.js";
 import { qitemId, type QitemId } from "../src/domain/qitem-id.js";
-import type { StoredTime } from "../src/domain/time-values.js";
+import { parseInstant, type StoredTime } from "../src/domain/time-values.js";
 import { DEFAULT_SETTINGS } from "../src/domain/user-settings/settings-store.js";
 
 const ID = qitemId("qitem-20261126-aaaa");
@@ -12,7 +13,7 @@ const BLOCKER = qitemId("qitem-20261126-bbbb");
 
 function item(over: Partial<WaitingItem> = {}): WaitingItem {
   return { qitemId: ID, sourceSession: "lead@rig", destinationSession: "impl@rig", state: "pending", blockedOn: null,
-    closureRequiredAt: null, tsCreated: "2026-11-26T01:00:00.000Z", ...over };
+    closureRequiredAt: null, tsCreated: { at: parseInstant("2026-11-26T01:00:00.000Z"), text: "2026-11-26T01:00:00.000Z" }, ...over };
 }
 
 function job(over: Partial<WaitTimerJob> = {}): WaitTimerJob {
@@ -31,7 +32,7 @@ interface Fakes {
 
 function sources(f: Fakes): WaitingSources {
   return {
-    item: (id) => f.items?.find((i) => i.qitemId === id) ?? null,
+    items: { waitingItemOf: (id) => f.items?.find((i) => i.qitemId === id) ?? null },
     transitions: {
       lastMeaningfulOf: (id: QitemId) => f.meaningful?.[id] ?? null,
       lastReturnToPendingOf: (id: QitemId) => f.returnedToPending?.[id] ?? null,
@@ -81,6 +82,11 @@ describe("workspaces-m0u9: readWaitingView reads the queue's ports, not a databa
   it("an armed wake whose job is gone is passed over", () => {
     const view = readWaitingView(sources({ items: [item({ state: "blocked" })], armed: { [ID]: ["wd-gone"] } }), ID, undefined, DEFAULT_SETTINGS);
     expect(view?.nextBackstop.mechanism).toBe("UNVERIFIED: no timed backstop");
+  });
+
+  it("the deadline is shown as the store holds it", () => {
+    const view = readWaitingView(sources({ items: [item({ state: "done", closureRequiredAt: { at: null, text: "2026-11-27 09:00:00" } })] }), ID, undefined, DEFAULT_SETTINGS);
+    expect(view?.deadlineAt).toBe("2026-11-27 09:00:00");
   });
 
   it("an in-progress item's recovery owner comes from the resolver, and a failing resolver leaves the owner", () => {

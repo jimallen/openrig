@@ -57,6 +57,29 @@ describe("workspaces-m0u9: the waiting view's adapter reads", () => {
     });
   });
 
+  describe("waitingItemOf", () => {
+    function item(id: string, created: string, deadline: string | null, blockedOn: string | null = null): void {
+      db.prepare(`INSERT INTO queue_items(qitem_id, ts_created, ts_updated, source_session, destination_session, state, blocked_on, closure_required_at, body)
+        VALUES (?, ?, ?, 'lead@rig', 'impl@rig', 'blocked', ?, ?, 'body')`).run(id, created, created, blockedOn, deadline);
+    }
+
+    it("reads the item's own facts, its times minted as the store holds them", () => {
+      item(ID, "2026-11-26T01:00:00.000Z", "2026-11-27 09:00:00", OTHER);
+      expect(sqliteQueuePorts(db).items.waitingItemOf(ID)).toEqual({
+        qitemId: ID, sourceSession: "lead@rig", destinationSession: "impl@rig", state: "blocked", blockedOn: OTHER,
+        closureRequiredAt: { at: null, text: "2026-11-27 09:00:00" },
+        tsCreated: { at: "2026-11-26T01:00:00.000Z", text: "2026-11-26T01:00:00.000Z" },
+      });
+    });
+
+    it("has no deadline when none is stored, and no item for an unknown id", () => {
+      item(ID, "2026-11-26T01:00:00.000Z", null);
+      const items = sqliteQueuePorts(db).items;
+      expect(items.waitingItemOf(ID)?.closureRequiredAt).toBeNull();
+      expect(items.waitingItemOf(OTHER)).toBeNull();
+    });
+  });
+
   describe("armedWakeRefsOf", () => {
     it("lists the item's armed wakes newest first, leaving out fired ones and other items'", () => {
       armed(ID, "wd-old");
