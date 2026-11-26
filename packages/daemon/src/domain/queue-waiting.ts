@@ -15,13 +15,33 @@ export type WaitingActivityReader = (session: string) => Pick<ArbitratedSeatStat
  * bookkeeping reads this list; none keeps its own copy. A query binds them as parameters. */
 export const BOOKKEEPING_ACTORS: readonly string[] = ["watchdog@system", "wake-ladder@system", "queue@system", "daemon@kernel", "daemon@system"];
 
+/** One step of an item's transition history as the queue's rules read it: who wrote it, the state it records, and the state of the
+ *  step before it (null for the item's first transition). */
+export interface TransitionStep {
+  actorSession: string;
+  state: string;
+  previousState: string | null;
+}
+
+/** Progress (workspaces-m0u9, the rule QueueTransitions.lastMeaningfulOf answers): every step counts except a bookkeeping actor's
+ *  step that leaves the state as it was. */
+export function isMeaningfulStep(step: TransitionStep): boolean {
+  return !BOOKKEEPING_ACTORS.includes(step.actorSession) || step.state !== step.previousState;
+}
+
+/** Where the grace window starts (the rule QueueTransitions.lastReturnToPendingOf answers): a move into pending from another state.
+ *  The item's first transition is not one, and neither is a same-state note. */
+export function isReturnToPending(step: TransitionStep): boolean {
+  return step.state === "pending" && step.previousState !== null && step.previousState !== "pending";
+}
+
 /** A wait timer's job, as far as the waiting view reads it: whether it is active, and the scheduler's own due time (nextDueAt). */
 export type WaitTimerJob = Pick<WatchdogJob, "jobId" | "state" | "policy" | "specYaml" | "registeredAt" | "intervalSeconds" | "scanIntervalSeconds" | "lastEvaluationAt">;
 
 /**
  * workspaces-m0u9: what the waiting view reads, each from the port of the aggregate it belongs to, none through a database handle:
- * the queue item and its blocker (QueueItems), the transition history (QueueTransitions: what counts as progress is the
- * reserved-actor rule above, and the grace window starts at the last return to pending), the armed wakes (QueueWakes), the timer's job
+ * the queue item and its blocker (QueueItems), the transition history (QueueTransitions: progress is isMeaningfulStep, and
+ * the grace window starts at the newest isReturnToPending step), the armed wakes (QueueWakes), the timer's job
  * (the watchdog jobs) and the recovery owner (the routing). The composition is the caller's: QueueRepository.waitingView, from its QueuePorts.
  */
 export interface WaitingSources {

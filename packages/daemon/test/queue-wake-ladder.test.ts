@@ -199,6 +199,20 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect(markersOf(baton.qitemId, LADDER_ATTEMPT_PREFIX)).toHaveLength(1);
   });
 
+  it("NEW EPISODE (workspaces-m0u9): a working seat's transition after an attempt starts the count again; the ladder's own markers do not", async () => {
+    const baton = await mkBaton();
+    setNudgeResult(baton.qitemId, "failed:tmux session not found", 10);
+    await tick();
+    expect(markersOf(baton.qitemId, LADDER_ATTEMPT_PREFIX)[0]).toMatch(/1\/3/);
+    db.prepare("INSERT INTO queue_transitions(qitem_id, ts, state, actor_session, transition_note) VALUES (?, ?, 'pending', 'sender@r', 'still wanted')")
+      .run(baton.qitemId, new Date().toISOString());
+    ageMarkers(baton.qitemId, 10);
+    await tick();
+    const attempts = markersOf(baton.qitemId, LADDER_ATTEMPT_PREFIX);
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1]).toMatch(/1\/3/);
+  });
+
   // ── G2: ESCALATION RUNGS FIRE IN ORDER ───────────────────────────────────────
 
   it("RUNGS IN ORDER: past the cap the orchestrator rung lands as a recorded transition with the reason, one aggregate escalation row, no duplicate baton rows", async () => {

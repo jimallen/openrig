@@ -247,8 +247,10 @@ export class SqliteQueueTransitions implements QueueTransitions {
   }
 
   // workspaces-m0u9: the two transition-history reads the waiting view and the queue's sweeps ask, moved here from the domain
-  // (queue-waiting.ts) unchanged, each with the log check it had there. The bookkeeping actors stay the domain's one list, bound as
-  // parameters (workspaces-yill).
+  // (queue-waiting.ts) unchanged, each with the log check it had there. Each WHERE is the SQL form of a domain rule: lastMeaningfulOf
+  // is the newest isMeaningfulStep, lastReturnToPendingOf the newest isReturnToPending (the creation row, whose previous_state is
+  // NULL, is matched and then refused). queue-transition-rules-parity.test.ts binds each query to its rule. The bookkeeping actors
+  // stay the domain's one list, bound as parameters (workspaces-yill).
   lastMeaningfulOf(qitemId: QitemId): { id: number; at: string } | null {
     if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'queue_transitions'").get()) return null;
     const row = this.db.prepare(`SELECT t.transition_id, t.ts FROM (

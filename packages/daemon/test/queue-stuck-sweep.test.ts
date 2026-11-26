@@ -725,6 +725,21 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     expect(await findingsFor(parked.qitemId)).toHaveLength(0); // parks legitimately wait (S03 territory)
   });
 
+  it("A1 NET — GRACE RESTARTS ON RETURN TO PENDING (workspaces-m0u9): an old row that came back to pending recently is not stuck; one that came back long ago is", async () => {
+    const recent = await mkRow();
+    const longAgo = await mkRow();
+    for (const row of [recent, longAgo]) {
+      repo.update({ qitemId: row.qitemId, actorSession: "sender@r", state: "blocked", blockedOn: "external", transitionNote: "parked" });
+      repo.update({ qitemId: row.qitemId, actorSession: "sender@r", state: "pending", transitionNote: "back to the queue" });
+      ageCreated(row.qitemId, 180);
+    }
+    const past = new Date(Date.now() - 90 * 60_000).toISOString();
+    db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run(past, longAgo.qitemId);
+    await runSweep({ resolveOrchestrator: () => "orch@r" });
+    expect(await findingsFor(recent.qitemId)).toHaveLength(0);
+    expect(await findingsFor(longAgo.qitemId)).toHaveLength(1);
+  });
+
   it("NO CASCADE: finding rows never themselves produce findings — a re-sweep after routing mints zero new rows", async () => {
     const row = await mkRow();
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
