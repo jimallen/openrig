@@ -6,7 +6,7 @@ import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { logicalId } from "../src/domain/logical-id.js";
-import { rigId } from "../src/domain/rig-id.js";
+import { rigId, type RigId } from "../src/domain/rig-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import type { SessionStatus } from "../src/domain/session-status.js";
 import { currentOccupant, seatId, seatViolations, type Seat, type SeatBinding, type SeatId, type SeatIdentity, type SeatSession } from "../src/domain/seat/seat.js";
@@ -34,11 +34,17 @@ function seatOf(id = DEV, sessions: SeatSession[] = [], binding: SeatBinding | n
   return { id, runtime: "claude-code", sessions, binding };
 }
 
-interface Harness { reader: SeatReader; writer: SeatWriter; seed(seat: Seat): void; identify(id: SeatId, identity: SeatIdentity): void; close(): void }
+interface Harness {
+  reader: SeatReader; writer: SeatWriter; seed(seat: Seat): void; identify(id: SeatId, identity: SeatIdentity): void; close(): void;
+  /** A rig's name and archive state; call before seeding its seats. A rig seeded without it is live, named `name-<id>`. */
+  rig(id: RigId, facts: { name: string; archived: boolean }): void;
+}
 
 function fakeHarness(): Harness {
   const fake = new InMemorySeats();
-  return { reader: fake, writer: fake, seed: (seat) => fake.add(seat), identify: (id, identity) => fake.addIdentity(id, identity), close: () => undefined };
+  const named = new Set<string>();
+  return { reader: fake, writer: fake, seed: (seat) => { if (!named.has(seat.id.rig)) { fake.addRig(seat.id.rig, { name: `name-${seat.id.rig}`, archived: false }); named.add(seat.id.rig); } fake.add(seat); },
+    identify: (id, identity) => fake.addIdentity(id, identity), rig: (id, facts) => { fake.addRig(id, facts); named.add(id); }, close: () => undefined };
 }
 
 function sqliteHarness(): Harness {
@@ -63,6 +69,10 @@ function sqliteHarness(): Harness {
     identify(id, v) {
       db.prepare("INSERT INTO seat_identity_verdicts (node_id, verdict, evidence_source, reason, registered_pane, observed_pid, observed_command, matched_layer, session_name, observed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .run(`NODE-${id.rig}-${id.logicalId}`, v.verdict, v.evidenceSource, v.reason, v.evidence.registeredPane, v.evidence.observedPid, v.evidence.observedCommand, v.evidence.matchedLayer, v.sessionName, v.observedAt);
+    },
+    rig(id, facts) {
+      db.prepare("INSERT INTO rigs (id, name, archived_at) VALUES (?, ?, ?)").run(id, facts.name, facts.archived ? "2026-11-20T00:00:00.000Z" : null);
+      rigs.add(id);
     },
     close: () => db.close(),
   };
@@ -109,6 +119,45 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
       expect(h.reader.attachmentAnswering("nobody@r1")).toEqual({ kind: "unanswered" });
       expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "answered", paneBound: true });
       expect(h.reader.attachmentAnswering("dev-qa@r1")).toEqual({ kind: "answered", paneBound: false });
+    });
+
+    // workspaces-egy6.14 F001 (verify-qa): SEAT-INV-NAME runs against the fake and the SQLite adapter alike. A name is answered by the newest
+    // session row of that name (live rig first) and by every seat whose canonical <member>@<rig> composes to it; live rigs decide, archived
+    // ones only when no live seat answers.
+    const PANE = { tmuxSession: "s", tmuxWindow: "0", tmuxPane: "%1" };
+    const ARCHIVED = rigId("RIG-ARCH");
+    it("SEAT-INV-NAME: a live paneless seat is not pane-bound because an archived predecessor of the same session name had a pane", () => {
+      h.rig(ARCHIVED, { name: "r1", archived: true });
+      h.seed(seatOf(seatId(ARCHIVED, DEV.logicalId), [session(1, "exited")], PANE));
+      h.seed(seatOf(DEV, [session(2, "running")]));
+      expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "answered", paneBound: false });
+    });
+    it("SEAT-INV-NAME: among session rows of the name the live rig's answers, even when an archived seat's session is newer", () => {
+      h.rig(ARCHIVED, { name: "r1", archived: true });
+      h.seed(seatOf(seatId(ARCHIVED, DEV.logicalId), [session(3, "exited")], PANE));
+      h.seed(seatOf(DEV, [session(2, "running")]));
+      expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "answered", paneBound: false });
+    });
+    it("SEAT-INV-NAME: an archived seat answers when no live one does", () => {
+      h.rig(ARCHIVED, { name: "r1", archived: true });
+      h.seed(seatOf(seatId(ARCHIVED, DEV.logicalId), [session(1, "exited")], PANE));
+      h.seed(seatOf(QA, [session(11, "running", { sessionName: sessionName("dev-qa@r1") })]));
+      expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "answered", paneBound: true });
+    });
+    it("SEAT-INV-NAME: the newest session row of the name answers, not every seat that ever held it", () => {
+      h.seed(seatOf(QA, [session(1, "exited")], PANE));
+      h.seed(seatOf(DEV, [session(2, "running")]));
+      expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "answered", paneBound: false });
+    });
+    it("SEAT-INV-NAME: a canonical <member>@<rig> name answers by composition (rig name, dash-form logical id), live rig before archived", () => {
+      const LIVE_TEAM = rigId("RIG-TEAM"); const OLD_TEAM = rigId("RIG-TEAM-OLD");
+      h.rig(LIVE_TEAM, { name: "team", archived: false }); h.rig(OLD_TEAM, { name: "team", archived: true });
+      const other = (n: number) => session(n, "running", { sessionName: sessionName(`other-${n}@x`) });
+      h.seed(seatOf(seatId(OLD_TEAM, logicalId("dev.qa")), [other(1)], PANE));
+      expect(h.reader.attachmentAnswering("dev-qa@team")).toEqual({ kind: "answered", paneBound: true });
+      h.seed(seatOf(seatId(LIVE_TEAM, logicalId("dev.qa")), [other(2)]));
+      expect(h.reader.attachmentAnswering("dev-qa@team")).toEqual({ kind: "answered", paneBound: false });
+      expect(h.reader.attachmentAnswering("dev-qa@nobody")).toEqual({ kind: "unanswered" });
     });
 
     it("SEAT-INV-1: the current occupant is the one live row; with none live, the most recent; a seat that never ran has none", () => {

@@ -20,6 +20,9 @@ type MutableSession = { -readonly [K in keyof SeatSession]: SeatSession[K] };
 export class InMemorySeats implements SeatReader, SeatWriter {
   private readonly seats = new Map<string, { seat: Seat; sessions: MutableSession[]; binding: SeatBinding | null }>();
   private readonly identities = new Map<string, SeatIdentity>();
+  /** Each rig's name and archive state, as the rigs table holds them (SEAT-INV-NAME reads both). A rig never added has no name, so no
+   *  canonical name composes to its seats, and is live. */
+  private readonly rigs = new Map<string, { name: string; archived: boolean }>();
   private nextId = 1;
 
   /** Seed what the identity reconciler observed about a seat. */
@@ -48,6 +51,11 @@ export class InMemorySeats implements SeatReader, SeatWriter {
     return out;
   }
 
+  /** Seed a rig's name and archive state as a test fixture. */
+  addRig(rig: RigId, facts: { name: string; archived: boolean }): void {
+    this.rigs.set(rig, { ...facts });
+  }
+
   /** Seed a seat as a test fixture. */
   add(seat: Seat): void {
     this.seats.set(seatKey(seat.id), { seat, sessions: seat.sessions.map((s) => ({ ...s })), binding: seat.binding });
@@ -69,14 +77,24 @@ export class InMemorySeats implements SeatReader, SeatWriter {
       .sort((a, b) => (a.id.logicalId < b.id.logicalId ? -1 : a.id.logicalId > b.id.logicalId ? 1 : 0));
   }
 
-  /** The fake models one seat per session name, every rig live and no composed-name lookup (it holds no rig names): the seats carrying a
-   *  session of that name answer, and a binding naming a tmux session is a pane. Composed names and archive state are the SQLite adapter's
-   *  rows (seat-name-attachment.test.ts). */
+  /** SEAT-INV-NAME (seat-reader.ts), the steps the SQLite adapter takes, decided by the same pure rule (answeringAttachment): the seat of the
+   *  newest session row of that name, live rigs first (findSessionNameMatches); every seat whose canonical <member>@<rig> composes to the name
+   *  (rig name, dash-form logical id: findComposedSeatNodes); live rigs decide, archived ones only when no live seat answers. A binding naming
+   *  a tmux session is a pane (the binding carries no attachment kind yet: workspaces-7iiw). */
   attachmentAnswering(name: string): NameAttachment {
     if (this.seats.size === 0) return { kind: "no-seats" };
-    return answeringAttachment([...this.seats.values()]
-      .filter((h) => h.sessions.some((s) => s.sessionName === name))
-      .map((h) => ({ archived: false, paneBound: h.binding?.tmuxSession != null })));
+    const held = [...this.seats.values()];
+    const archived = (h: { seat: Seat }) => this.rigs.get(h.seat.id.rig)?.archived === true;
+    const rows = held.flatMap((h) => h.sessions.filter((s) => s.sessionName === name).map((s) => ({ h, sessionId: s.sessionId })));
+    const liveRows = rows.filter((r) => !archived(r.h));
+    const newest = (liveRows.length > 0 ? liveRows : rows).reduce<(typeof rows)[number] | null>((best, r) => (best && best.sessionId > r.sessionId ? best : r), null);
+    const answering = newest ? [newest.h] : [];
+    const at = name.lastIndexOf("@");
+    if (at > 0) {
+      const rigName = name.slice(at + 1); const member = name.slice(0, at);
+      answering.push(...held.filter((h) => this.rigs.get(h.seat.id.rig)?.name === rigName && h.seat.id.logicalId.replaceAll(".", "-") === member));
+    }
+    return answeringAttachment(answering.map((h) => ({ archived: archived(h), paneBound: h.binding?.tmuxSession != null })));
   }
 
   currentOccupant(id: SeatId): SeatSession | null {
