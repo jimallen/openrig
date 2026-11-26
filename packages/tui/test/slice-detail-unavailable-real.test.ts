@@ -11,7 +11,7 @@
 // which part, and which absence is an ordinary empty).
 import { afterEach, describe, expect, it } from "vitest";
 import { MAX_LOAD_SCALE } from "../../daemon/test/helpers/wait-timeout.js";
-import { canRunTuiHarness, startTuiHarness, STOP_MS, type StartTuiHarnessOptions, type TuiHarness } from "./helpers/tui-harness.js";
+import { canRunTuiHarness, PAST_STARTUP, startTuiHarness, STOP_MS, type StartTuiHarnessOptions, type TuiHarness } from "./helpers/tui-harness.js";
 
 const SCREEN_MS = 30_000;
 const ROW_MS = (120_000 + 8 * SCREEN_MS + STOP_MS) * MAX_LOAD_SCALE;
@@ -23,7 +23,7 @@ function command(h: TuiHarness, text: string): void {
 
 /** Opens the staged project, its mission and its slice, and returns the slice detail's screen (the card lines, with the pane's frame). */
 async function openSliceDetail(h: TuiHarness): Promise<string> {
-  await h.waitForScreen(/cmd ▸/, SCREEN_MS, "the command line");
+  await h.waitForScreen(PAST_STARTUP, SCREEN_MS, "the command line, past the Startup screen");
   command(h, "projects");
   await h.waitForScreen(/harness-project/, SCREEN_MS, "the project list");
   h.keys("right");

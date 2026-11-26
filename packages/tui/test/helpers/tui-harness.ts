@@ -47,6 +47,11 @@ export class TuiHarnessRefused extends Error {}
 /** How long stop() waits for the last of its processes to exit (load-scaled; a caller's test timeout covers it x MAX_LOAD_SCALE). */
 export const STOP_MS = 10_000;
 
+/** workspaces-3xap: the screen of the ordinary views with its command line. The Startup screen (open until the first read of the daemon's rig list
+ *  returns) draws "cmd ▸" too, and it takes the keys pressed on it and then stays open (a key during the read turns its automatic entry off), so a
+ *  row that types waits for this, never for "cmd ▸" alone. */
+export const PAST_STARTUP = /^(?![\s\S]*START AND RETURN)[\s\S]*cmd ▸/;
+
 interface TerminalInfo { address: string; argv: string[]; labels: Record<string, string>; created_ms: number; pid?: number | null }
 
 export interface StartTuiHarnessOptions {
