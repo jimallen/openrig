@@ -107,6 +107,10 @@ describe("a rig's word follows its seats (workspaces-yqr2)", () => {
     expect(rigStateWord("attention_required", [])).toBe("attention");
     expect(rigStateWord("attention_required")).toBe("attention");
     expect(rigStateWord("attention_required", st("idle", "detached", "active"))).toBe("attention");
+    // workspaces-0yz3: a seat looping on model errors explains a rig that needs attention: "errors", below the words that need a person or a fix
+    expect(rigStateWord("attention_required", st("idle", "model_error"))).toBe("errors");
+    expect(rigStateWord("attention_required", st("model_error", "failed"))).toBe("failed");
+    expect(rigStateWord("attention_required", st("model_error", "needs_input"))).toBe("needs you");
     // every pod's seats count, not only the first pod's
     expect(rigStateWord("attention_required", seatsOf({ pods: [{ agents: st("idle") }, { agents: st("active") }, { agents: st("launch_blocked") }] }))).toBe("blocked");
     // every other rig state keeps its m4z word, whatever its seats say
