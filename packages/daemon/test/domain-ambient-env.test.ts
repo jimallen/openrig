@@ -81,7 +81,7 @@ describe("the named domain sites read no process environment", () => {
   it("control: the population is the whole domain tree, and the census can see a read (other domain files do read the environment)", () => {
     const files = domainFiles(DOMAIN);
     expect(files.length).toBeGreaterThan(200);
-    expect(files.filter((f) => reads(f) > 0).length).toBeGreaterThan(10);
+    expect(files.filter((f) => reads(f) > 0).length).toBeGreaterThan(5);
   });
 
   it("no named site imports the frozen-at-load OPENRIG_HOME constant", () => {

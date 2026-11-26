@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -150,7 +150,8 @@ describe("PermissionDriftObserver: the injected PATH is the one the command look
       return observer.diagnose(node.id)?.commandPath.state;
     } finally {
       db.close();
-      rmSync(dir, { recursive: true, force: true });
+      if (installed) unlinkSync(join(dir, command));
+      rmdirSync(dir);
     }
   }
   it("a command found in a directory of the injected PATH is available", () => {
