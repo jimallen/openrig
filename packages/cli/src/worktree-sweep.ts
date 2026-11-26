@@ -14,32 +14,12 @@
 import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
+import {
+  OPERATION_MARKERS, assessWorktreeRemoval, dependencyTreeParents, dependencyTreeRootParent, isDependencyTreeRoot, isUnderDependencyTree, looksSecret,
+  type KeepReason, type PresentTreeFacts, type WorktreeRemovalFacts, type WorktreeRemovalFactsReader,
+} from "@openrig/daemon/worktree-removal";
 
-export type KeepCode =
-  | "locked"
-  | "prunable-missing"
-  | "in-use"
-  | "in-use-probe-failed"
-  | "contains-another-worktree"
-  | "status-unreadable"
-  | "uncommitted-changes"
-  | "secret-looking-ignored-file"
-  | "ignored-files-unreadable"
-  | "nested-repo-in-ignored-path"
-  | "hidden-index-flags"
-  | "index-flags-unreadable"
-  | "operation-in-progress"
-  | "head-unreadable"
-  | "not-merged"
-  | "merge-check-failed"
-  | "too-recent"
-  | "age-unreadable"
-  | "remove-refused";
-
-export interface KeepReason {
-  code: KeepCode;
-  detail: string;
-}
+export type { KeepCode, KeepReason } from "@openrig/daemon/worktree-removal";
 
 export type WorktreeOutcome = "would-remove" | "removed" | "kept";
 
@@ -149,10 +129,6 @@ async function realpathOr(p: string): Promise<string> {
   }
 }
 
-function within(parent: string, child: string): boolean {
-  return child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
-}
-
 /** What running `lsof -d cwd -Fn` produced: its stdout and, if the run errored, the error (exec's `code` is a number for an exit status). */
 export interface LsofRun {
   stdout: string;
@@ -226,37 +202,24 @@ async function dirSizeKiB(dir: string): Promise<number | null> {
   });
 }
 
-// Ignored files may be deleted (regenerable by git's own definition) EXCEPT anything secret-looking.
-// STRICT (Jim, z3 review F2): no template exemption (.env.example etc. are kept too), matched
-// case-insensitively on the basename: .env, .env.*, .envrc, *.env, *.pem, *.key, id_rsa*,
-// id_ed25519*, .npmrc, .netrc, credentials*; and anything under a directory named secrets.
-// The only skipped paths are real dependency trees (see isDependencyTree).
-const SECRET_BASENAME = [/^\.env($|\.|rc$)/, /\.env$/, /\.(pem|key|p12|pfx|jks)$/, /^id_rsa/, /^id_ed25519/, /^\.npmrc$/, /^\.netrc$/, /^\.pgpass$/, /^credentials/, /^token/, /^secrets$/];
-export function looksSecret(relPath: string): boolean {
-  const parts = relPath.toLowerCase().split("/");
-  if (parts.slice(0, -1).includes("secrets")) return true;
-  const base = parts[parts.length - 1] ?? "";
-  return SECRET_BASENAME.some((re) => re.test(base));
-}
+// The secret-looking rule is the domain's (looksSecret, domain/worktree-removal.ts); re-exported for existing importers.
+export { looksSecret };
 
-// A node_modules directory is a real dependency tree only when its parent directory has a
-// package.json. A node_modules anywhere else (config/node_modules/...) is just a directory name
-// and gets no exemption. A stat error other than ENOENT throws (caller keeps the worktree).
-async function isDependencyTree(worktree: string, relParent: string): Promise<boolean> {
+// The dependency-tree exemption is the domain's (dependencyTreeRootParent, isDependencyTreeRoot, dependencyTreeParents, isUnderDependencyTree):
+// this adapter only stats the package.json files it names, and asks it. A stat error other than ENOENT throws (caller keeps the worktree).
+async function hasPackageJson(worktree: string, relDir: string): Promise<boolean> {
   try {
-    return (await fs.stat(path.join(worktree, relParent, "package.json"))).isFile();
+    return (await fs.stat(path.join(worktree, relDir, "package.json"))).isFile();
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
     throw err;
   }
 }
 
-async function underDependencyTree(worktree: string, rel: string): Promise<boolean> {
-  const parts = rel.split("/");
-  for (let i = 0; i < parts.length - 1; i++) {
-    if (parts[i] === "node_modules" && (await isDependencyTree(worktree, parts.slice(0, i).join("/")))) return true;
-  }
-  return false;
+/** The first of `rel`'s dependencyTreeParents that holds a package.json, in the order the rule reads them, or null. */
+async function firstPackageJsonParent(worktree: string, rel: string): Promise<string | null> {
+  for (const parent of dependencyTreeParents(rel)) if (await hasPackageJson(worktree, parent)) return parent;
+  return null;
 }
 
 export const WALK_ENTRY_CAP = 500_000;
@@ -269,33 +232,42 @@ async function findNestedRepos(worktree: string, relDir: string, found: string[]
     const rel = `${relDir}/${e.name}`;
     if (e.name === ".git") found.push(rel);
     else if (e.isDirectory()) {
-      if (e.name === "node_modules" && (await isDependencyTree(worktree, relDir))) continue;
+      const parent = dependencyTreeRootParent(rel); // stats only a node_modules' parent, as z3 did
+      const has = parent !== null && (await hasPackageJson(worktree, parent));
+      if (isDependencyTreeRoot(rel, (dir) => has && dir === parent)) continue;
       await findNestedRepos(worktree, rel, found, budget);
     }
   }
 }
 
+// The facts adapter reads package.json only for secret-looking files (the rule's predicate): a non-secret ignored file can never keep a
+// tree, and reading for every one would turn a stat error on any of them into a refusal z3 never made.
 interface IgnoredScan {
   secrets: string[];
+  packageJsonDirs: string[];
   nestedRepos: string[];
   error: string | null;
 }
 
 async function scanIgnored(worktree: string, cap: number): Promise<IgnoredScan> {
-  const out: IgnoredScan = { secrets: [], nestedRepos: [], error: null };
+  const out: IgnoredScan = { secrets: [], packageJsonDirs: [], nestedRepos: [], error: null };
   const files = await git(["ls-files", "--others", "--ignored", "--exclude-standard", "-z"], worktree);
   if (files.code !== 0) return { ...out, error: files.stderr.trim() || `git ls-files exited ${files.code}` };
   const dirs = await git(["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], worktree);
   if (dirs.code !== 0) return { ...out, error: dirs.stderr.trim() || `git ls-files --directory exited ${dirs.code}` };
   try {
     for (const f of files.stdout.split("\0")) {
-      if (f && looksSecret(f) && !(await underDependencyTree(worktree, f))) out.secrets.push(f);
+      if (!f || !looksSecret(f)) continue;
+      const parent = await firstPackageJsonParent(worktree, f); // before the push: a stat that throws lists neither, as z3 did
+      out.secrets.push(f);
+      if (parent !== null && !out.packageJsonDirs.includes(parent)) out.packageJsonDirs.push(parent);
     }
     const budget = { left: cap, cap };
     for (const d of dirs.stdout.split("\0")) {
       if (!d.endsWith("/")) continue;
       const rel = d.slice(0, -1);
-      if (await underDependencyTree(worktree, rel + "/x")) continue;
+      const parent = await firstPackageJsonParent(worktree, rel + "/x");
+      if (isUnderDependencyTree(rel + "/x", (dir) => dir === parent)) continue;
       await findNestedRepos(worktree, rel, out.nestedRepos, budget);
     }
   } catch (err) {
@@ -303,8 +275,6 @@ async function scanIgnored(worktree: string, cap: number): Promise<IgnoredScan> 
   }
   return out;
 }
-
-const OPERATION_MARKERS = ["rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "sequencer"];
 
 export async function newestActivityMs(gitDir: string): Promise<{ ms: number | null; error: string | null }> {
   let newest: number | null = null;
@@ -334,6 +304,65 @@ async function resolveTarget(repo: string, into: string | undefined): Promise<{ 
   const sha = await git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], repo);
   if (sha.code !== 0 || !sha.stdout.trim()) return { error: `merge target "${ref}" does not resolve to a commit` };
   return { ref, sha: sha.stdout.trim() };
+}
+
+/** The facts port's adapter for one linked worktree: git and the process table, read the way z3 read them. */
+async function readTreeFacts(
+  wt: ListedWorktree,
+  real: string,
+  otherReal: readonly string[],
+  mainReal: string | null,
+  probe: { result: CwdProbeResult | null; error: string | null },
+  opts: SweepOptions,
+  targetSha: string,
+): Promise<WorktreeRemovalFacts> {
+  const base = { realPath: real, locked: wt.locked, mainRealPath: mainReal, otherWorktreeRealPaths: otherReal };
+  if (wt.prunable !== null) return { ...base, directory: { missing: wt.prunable } };
+
+  const processCwds: PresentTreeFacts["processCwds"] = probe.result === null
+    ? { ok: false, error: String(probe.error) }
+    : { ok: true, value: [...probe.result.cwds, process.cwd()] };
+
+  const st = await git(["status", "--porcelain=v1", "--untracked-files=all", "-z"], wt.path);
+  // Any stderr (e.g. "could not open directory") means git did not see everything, even at exit 0.
+  const status = {
+    changedPaths: st.stdout.length > 0 ? st.stdout.split("\0").filter(Boolean).length : 0,
+    error: st.code !== 0 || st.stderr.trim() !== "" ? st.stderr.trim() || `git status exited ${st.code}` : null,
+  };
+
+  const scan = await scanIgnored(wt.path, opts.walkEntryCap ?? WALK_ENTRY_CAP);
+  const ignored: PresentTreeFacts["ignored"] = { files: scan.secrets, packageJsonDirs: scan.packageJsonDirs, nestedRepos: scan.nestedRepos, error: scan.error };
+
+  const flags = await git(["ls-files", "-v", "-z"], wt.path);
+  const indexEntries: PresentTreeFacts["indexEntries"] = flags.code !== 0
+    ? { ok: false, error: flags.stderr.trim() || `git ls-files -v exited ${flags.code}` }
+    : { ok: true, value: flags.stdout.split("\0").filter((e) => e.length > 2).map((e) => ({ tag: e[0]!, path: e.slice(2) })) };
+
+  let gitDir: PresentTreeFacts["gitDir"];
+  const gd = await git(["rev-parse", "--path-format=absolute", "--git-dir"], wt.path);
+  if (gd.code !== 0) gitDir = { ok: false, error: gd.stderr.trim() };
+  else {
+    const dir = gd.stdout.trim();
+    const operations = [];
+    for (const marker of OPERATION_MARKERS) {
+      const present = await fs.stat(path.join(dir, marker)).then(() => true, (e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? false : null));
+      operations.push({ marker, present });
+    }
+    gitDir = { ok: true, value: { operations, activity: await (opts.activity ?? newestActivityMs)(dir) } };
+  }
+
+  let merge: PresentTreeFacts["merge"];
+  const head = await git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], wt.path);
+  if (head.code !== 0) merge = "head-unreadable";
+  else {
+    const anc = await git(["merge-base", "--is-ancestor", head.stdout.trim(), targetSha], wt.path);
+    // Exit 1 is "not an ancestor" only when git was silent: git 2.43 exits 1 while printing
+    // "error: Could not read <object>" for a damaged history, which proves nothing either way.
+    if (anc.code === 0) merge = "merged";
+    else if (anc.code === 1 && anc.stderr.trim() === "") merge = "not-merged";
+    else merge = { failed: anc.stderr.trim() || `git merge-base exited ${anc.code}` };
+  }
+  return { ...base, directory: { present: { processCwds, status, ignored, indexEntries, gitDir, merge } } };
 }
 
 async function sweepRepo(
@@ -379,87 +408,19 @@ async function sweepRepo(
   const mainReal = main ? await realpathOr(main.path) : null;
   const now = (opts.now ?? Date.now)();
 
+  // The git and process probes are the adapter of the rule's facts port (workspaces-o2ic.2); the judgement is the domain's.
+  const reader: WorktreeRemovalFactsReader = {
+    read: (worktreePath) => {
+      const i = linked.findIndex((w) => w.path === worktreePath);
+      return readTreeFacts(linked[i]!, linkedReal[i]!, linkedReal.filter((_, j) => j !== i), mainReal, probe, opts, target.sha);
+    },
+  };
+  const policy = { mergeTarget: target.ref, olderThanMs: opts.olderThanMs, nowMs: now };
+
   for (let i = 0; i < linked.length; i++) {
     const wt = linked[i]!;
-    const real = linkedReal[i]!;
-    const reasons: KeepReason[] = [];
-    const keep = (code: KeepCode, detail: string): void => void reasons.push({ code, detail });
-
-    if (wt.locked !== null) keep("locked", wt.locked || "locked without a reason");
-    if (wt.prunable !== null) {
-      keep("prunable-missing", `${wt.prunable || "directory is missing"}; leave to 'git worktree prune'`);
-    }
-
-    // Defence in depth: the main checkout must never be removed even if listing order surprises us.
-    if (mainReal !== null && real === mainReal) keep("in-use", "this is the main checkout");
-
+    const reasons: KeepReason[] = await assessWorktreeRemoval(reader, wt.path, policy);
     const dirExists = wt.prunable === null;
-    if (dirExists) {
-      if (probe.result === null) {
-        keep("in-use-probe-failed", `could not enumerate process working directories: ${probe.error}`);
-      } else if ([...probe.result.cwds, process.cwd()].some((c) => within(real, c))) {
-        keep("in-use", "a running process has its working directory inside this worktree");
-      }
-      if (linkedReal.some((other, j) => j !== i && within(real, other)) || (mainReal !== null && within(real, mainReal))) {
-        keep("contains-another-worktree", "removing it would take another checkout with it");
-      }
-
-      const status = await git(["status", "--porcelain=v1", "--untracked-files=all", "-z"], wt.path);
-      // Any stderr (e.g. "could not open directory") means git did not see everything, even at exit 0.
-      if (status.code !== 0 || status.stderr.trim() !== "") {
-        keep("status-unreadable", status.stderr.trim() || `git status exited ${status.code}`);
-      }
-      if (status.stdout.length > 0) {
-        keep("uncommitted-changes", `${status.stdout.split("\0").filter(Boolean).length} changed or untracked path(s)`);
-      }
-
-      const scan = await scanIgnored(wt.path, opts.walkEntryCap ?? WALK_ENTRY_CAP);
-      if (scan.error !== null) keep("ignored-files-unreadable", scan.error);
-      if (scan.secrets.length > 0) {
-        keep("secret-looking-ignored-file", `${scan.secrets.slice(0, 5).join(", ")}${scan.secrets.length > 5 ? ` (+${scan.secrets.length - 5} more)` : ""}`);
-      }
-      if (scan.nestedRepos.length > 0) {
-        keep("nested-repo-in-ignored-path", `${scan.nestedRepos.slice(0, 5).join(", ")}${scan.nestedRepos.length > 5 ? ` (+${scan.nestedRepos.length - 5} more)` : ""}; its files are invisible to git here`);
-      }
-
-      // Edits hidden from `git status`: --assume-unchanged ('h') and --skip-worktree ('S') files
-      // look clean to status AND to `git worktree remove`, so they must be found here.
-      const flags = await git(["ls-files", "-v", "-z"], wt.path);
-      if (flags.code !== 0) keep("index-flags-unreadable", flags.stderr.trim() || `git ls-files -v exited ${flags.code}`);
-      else {
-        const hidden = flags.stdout.split("\0").filter((e) => e.length > 2 && e[0] !== "H");
-        if (hidden.length > 0) {
-          keep("hidden-index-flags", `${hidden.slice(0, 5).map((e) => `${e.slice(2)} [${e[0]}]`).join(", ")}${hidden.length > 5 ? ` (+${hidden.length - 5} more)` : ""}: assume-unchanged/skip-worktree edits are invisible to git status`);
-        }
-      }
-
-      const gd = await git(["rev-parse", "--path-format=absolute", "--git-dir"], wt.path);
-      if (gd.code !== 0) {
-        keep("age-unreadable", `git-dir unreadable: ${gd.stderr.trim()}`);
-      } else {
-        const gitDir = gd.stdout.trim();
-        for (const marker of OPERATION_MARKERS) {
-          const present = await fs.stat(path.join(gitDir, marker)).then(() => true, (e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? false : null));
-          if (present === null) keep("operation-in-progress", `could not check ${marker}`);
-          else if (present) keep("operation-in-progress", `${marker} present`);
-        }
-        const act = await (opts.activity ?? newestActivityMs)(gitDir);
-        if (act.ms === null) keep("age-unreadable", act.error ?? "unknown");
-        else if (opts.olderThanMs > 0 && now - act.ms < opts.olderThanMs) {
-          keep("too-recent", `last git activity ${Math.round((now - act.ms) / 60_000)} minute(s) ago`);
-        }
-      }
-
-      const head = await git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], wt.path);
-      if (head.code !== 0) keep("head-unreadable", "HEAD does not resolve to a commit");
-      else {
-        const anc = await git(["merge-base", "--is-ancestor", head.stdout.trim(), target.sha], wt.path);
-        // Exit 1 is "not an ancestor" only when git was silent: git 2.43 exits 1 while printing
-        // "error: Could not read <object>" for a damaged history, which proves nothing either way.
-        if (anc.code === 1 && anc.stderr.trim() === "") keep("not-merged", `HEAD is not an ancestor of ${target.ref} (squash-merged branches cannot be proven merged by git alone)`);
-        else if (anc.code !== 0) keep("merge-check-failed", anc.stderr.trim() || `git merge-base exited ${anc.code}`);
-      }
-    }
 
     const verdict: WorktreeVerdict = {
       path: wt.path,

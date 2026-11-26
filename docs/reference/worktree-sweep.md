@@ -2,7 +2,10 @@
 
 Removes the git worktrees that seats and tools leave behind once their work has merged. It is local and
 daemon-free: every fact comes from git itself (`git worktree list`), so it covers worktrees any seat created,
-wherever it put them. Source: [`packages/cli/src/worktree-sweep.ts`](../../packages/cli/src/worktree-sweep.ts) and
+wherever it put them. Daemon-free means no running daemon is needed: the removal rule is a pure module the CLI imports from the
+daemon package, [`domain/worktree-removal.ts`](../../packages/daemon/src/domain/worktree-removal.ts), so a later automatic removal
+applies the same judgement. The git and process probes, and the removal itself, are the CLI's:
+[`packages/cli/src/worktree-sweep.ts`](../../packages/cli/src/worktree-sweep.ts) and
 [`commands/worktree.ts`](../../packages/cli/src/commands/worktree.ts).
 
 ```sh

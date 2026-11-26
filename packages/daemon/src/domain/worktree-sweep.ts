@@ -6,7 +6,7 @@
 // REPORT ONLY. Nothing here removes a tree, deletes a branch or stops a process, and nothing here names git, the file system or /proc: the facts
 // arrive through the ports in worktree-sweep-service.ts and this module turns them into rows.
 //
-// NO REMOVAL JUDGEMENT. Whether a tree may be removed is one rule, and it is `rig worktree sweep` (z3, packages/cli/src/worktree-sweep.ts):
+// NO REMOVAL JUDGEMENT. Whether a tree may be removed is one rule, z3's, in domain/worktree-removal.ts (workspaces-o2ic.2), applied by `rig worktree sweep`:
 // merged into the remote default branch, clean, unlocked, not in use, not freshly touched (CoS, 2026-11-25 20:39Z, option A). This core reports
 // only what the daemon knows and z3 does not, the owner and whether its seat is live, and the placement; every worktree row's next command is
 // z3's dry run. Classes, in precedence order (the first that holds):

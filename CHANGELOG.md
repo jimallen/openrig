@@ -10,6 +10,15 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### The worktree removal rule moves into the daemon's domain; `rig worktree sweep` is unchanged (workspaces-o2ic.2)
+
+- `rig worktree sweep`'s judgement (merged into the target, clean, unlocked, not in use, old enough, and its guards for secret-looking ignored files,
+  nested repos, an operation in progress and hidden index flags) is now one pure rule, `packages/daemon/src/domain/worktree-removal.ts`, reached through
+  the daemon package's `@openrig/daemon/worktree-removal` surface. The CLI's git and process probes are the adapter of its facts port; the removal
+  (`git worktree remove`, never `--force`) stays in the CLI.
+- No behaviour change: the same trees are kept and removed, with the same reasons, in the same order and words, and the same output.
+- A later automatic removal (o2ic U3, which needs Jim's go) is meant to call the same rule.
+
 ### A seat's worktree records which seat made it (workspaces-o2ic U1)
 
 - New: when a seat's `git worktree add` makes a tree inside `<repo>/.rig-worktrees`, the rig-bin `git` shim writes `openrig-owner` into that tree's admin

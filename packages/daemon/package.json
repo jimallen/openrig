@@ -109,6 +109,10 @@
       "types": "./dist/queue-states-surface.d.ts",
       "import": "./dist/queue-states-surface.js"
     },
+    "./worktree-removal": {
+      "types": "./dist/worktree-removal-surface.d.ts",
+      "import": "./dist/worktree-removal-surface.js"
+    },
     "./command-text": {
       "types": "./dist/command-text-surface.d.ts",
       "import": "./dist/command-text-surface.js"

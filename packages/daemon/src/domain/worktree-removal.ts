@@ -1,0 +1,205 @@
+// workspaces-o2ic.2: the one rule that decides whether a seat's linked worktree may be removed. Bounded context: seat worktree placement (beside
+// the U2 report, worktree-sweep.ts). It was z3's judgement inside packages/cli/src/worktree-sweep.ts (landed 5fd82f2f8, 2026-10-28) and is lifted
+// here unchanged, so `rig worktree sweep` and a later automatic removal (o2ic U3, which needs Jim's go) apply the same judgement.
+//
+// PURE. Facts in, KEEP reasons out: no reason means the tree may be removed. Nothing here runs git, reads the file system or the process table,
+// or removes anything; the facts arrive through the WorktreeRemovalFacts port, read by an adapter (the CLI's git and process probes), and the
+// removal itself is the caller's, behind its own port (`git worktree remove` without --force).
+//
+// The rule (z3's safety posture, unchanged): a tree is removable only when it is unlocked, present, not the main checkout, not in use by any
+// process, contains no other checkout, has a clean and readable status, has no secret-looking ignored file outside a real dependency tree and no nested repo in an ignored path,
+// no hidden index flags, no git operation in progress, is older than the age floor, and its HEAD is an ancestor of the merge target. Every fact
+// that could not be read is a KEEP with its reason, never "absent, so proceed". The reasons are listed in this order, with these words: the
+// CLI prints them verbatim.
+import path from "node:path";
+
+export type KeepCode =
+  | "locked"
+  | "prunable-missing"
+  | "in-use"
+  | "in-use-probe-failed"
+  | "contains-another-worktree"
+  | "status-unreadable"
+  | "uncommitted-changes"
+  | "secret-looking-ignored-file"
+  | "ignored-files-unreadable"
+  | "nested-repo-in-ignored-path"
+  | "hidden-index-flags"
+  | "index-flags-unreadable"
+  | "operation-in-progress"
+  | "head-unreadable"
+  | "not-merged"
+  | "merge-check-failed"
+  | "too-recent"
+  | "age-unreadable"
+  | "remove-refused";
+
+export interface KeepReason {
+  code: KeepCode;
+  detail: string;
+}
+
+/** Files under a git dir whose presence means a git operation is in progress (rebase, merge, cherry-pick, revert, bisect, a sequencer run). */
+export const OPERATION_MARKERS = ["rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "sequencer"] as const;
+export type OperationMarker = (typeof OPERATION_MARKERS)[number];
+
+// Ignored files may be deleted (regenerable by git's own definition) EXCEPT anything secret-looking.
+// STRICT (Jim, z3 review F2): no template exemption (.env.example etc. are kept too), matched
+// case-insensitively on the basename: .env, .env.*, .envrc, *.env, *.pem, *.key, id_rsa*,
+// id_ed25519*, .npmrc, .netrc, credentials*; and anything under a directory named secrets.
+const SECRET_BASENAME = [/^\.env($|\.|rc$)/, /\.env$/, /\.(pem|key|p12|pfx|jks)$/, /^id_rsa/, /^id_ed25519/, /^\.npmrc$/, /^\.netrc$/, /^\.pgpass$/, /^credentials/, /^token/, /^secrets$/];
+/** Whether an ignored path (relative, `/`-separated) looks like it holds a secret. */
+export function looksSecret(relPath: string): boolean {
+  const parts = relPath.toLowerCase().split("/");
+  if (parts.slice(0, -1).includes("secrets")) return true;
+  const base = parts[parts.length - 1] ?? "";
+  return SECRET_BASENAME.some((re) => re.test(base));
+}
+
+/** A `node_modules` directory is a real dependency tree only when its parent directory has a package.json; a `node_modules` anywhere else
+ *  (config/node_modules/...) is just a directory name and gets no exemption. The directory whose package.json decides whether `relDir`
+ *  (relative, `/`-separated) is one: its parent when its last segment is `node_modules`, else null (it cannot be one). */
+export function dependencyTreeRootParent(relDir: string): string | null {
+  const parts = relDir.split("/");
+  return parts[parts.length - 1] === "node_modules" ? parts.slice(0, -1).join("/") : null;
+}
+
+/** Whether `relDir` is the root of a real dependency tree, given which directories hold a package.json. */
+export function isDependencyTreeRoot(relDir: string, hasPackageJson: (dir: string) => boolean): boolean {
+  const parent = dependencyTreeRootParent(relDir);
+  return parent !== null && hasPackageJson(parent);
+}
+
+/** The directories whose package.json decides whether `relPath` lies under a real dependency tree: the dependencyTreeRootParent of each
+ *  directory above it, outermost first. */
+export function dependencyTreeParents(relPath: string): string[] {
+  const parts = relPath.split("/");
+  const out: string[] = [];
+  for (let i = 1; i < parts.length; i++) {
+    const parent = dependencyTreeRootParent(parts.slice(0, i).join("/"));
+    if (parent !== null) out.push(parent);
+  }
+  return out;
+}
+
+/** Whether `relPath` lies under a real dependency tree (some directory above it is one), given which directories hold a package.json. */
+export function isUnderDependencyTree(relPath: string, hasPackageJson: (dir: string) => boolean): boolean {
+  const parts = relPath.split("/");
+  for (let i = 1; i < parts.length; i++) if (isDependencyTreeRoot(parts.slice(0, i).join("/"), hasPackageJson)) return true;
+  return false;
+}
+
+/** True when `child` is `parent` or lies inside it (both canonical paths). */
+export function within(parent: string, child: string): boolean {
+  return child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
+}
+
+/** A fact that was read, or why it could not be. */
+export type Read<T> = { ok: true; value: T } | { ok: false; error: string };
+
+/** Everything the rule needs about one linked worktree, as the facts port read it. */
+export interface WorktreeRemovalFacts {
+  /** The canonical path of the tree. */
+  realPath: string;
+  /** `git worktree lock`ed: its reason ("" when it gave none), or null when unlocked. */
+  locked: string | null;
+  /** The main checkout's canonical path, when the repo has one. */
+  mainRealPath: string | null;
+  /** The canonical paths of the repo's other linked worktrees. */
+  otherWorktreeRealPaths: readonly string[];
+  /** git marked the tree prunable (its directory is gone, with git's reason, "" when none), so nothing inside was read; or the facts read inside. */
+  directory: { missing: string } | { present: PresentTreeFacts };
+}
+
+/** The facts read inside a tree whose directory exists. */
+export interface PresentTreeFacts {
+  /** Every process working directory, the caller's own included. */
+  processCwds: Read<readonly string[]>;
+  /** `git status`: how many changed or untracked paths it listed, and its error when it did not see everything (it may list paths and fail). */
+  status: { changedPaths: number; error: string | null };
+  /** Ignored paths. `files`: the ignored files (an adapter may pass only the secret-looking ones; the rule keeps a tree for those alone).
+   *  `packageJsonDirs`: the dependencyTreeParents of those files that hold a package.json (an adapter may stop at the first one per file, the
+   *  order isUnderDependencyTree reads them in). `nestedRepos`: the `.git` entries found under ignored directories, by a walk that does not
+   *  descend into a real dependency tree (isDependencyTreeRoot, isUnderDependencyTree). `error`: why the scan stopped before it saw
+   *  everything; the lists then hold what it had found by then, and each still keeps the tree (like `status`, it may list and fail). */
+  ignored: { files: readonly string[]; packageJsonDirs: readonly string[]; nestedRepos: readonly string[]; error: string | null };
+  /** Index entries whose `git ls-files -v` tag is not "H" would be hidden edits; every entry's tag and path. */
+  indexEntries: Read<readonly { tag: string; path: string }[]>;
+  /** The tree's git dir facts: each operation marker's presence (null: could not be checked) and the newest git activity. */
+  gitDir: Read<{ operations: readonly { marker: OperationMarker; present: boolean | null }[]; activity: { ms: number | null; error: string | null } }>;
+  /** Whether HEAD is an ancestor of the merge target. */
+  merge: "head-unreadable" | "merged" | "not-merged" | { failed: string };
+}
+
+/** The policy a sweep runs under: the merge target's name, the age floor (0 disables it) and the clock. */
+export interface RemovalPolicy {
+  mergeTarget: string;
+  olderThanMs: number;
+  nowMs: number;
+}
+
+/** The facts port: one linked worktree's facts, read by an adapter. */
+export interface WorktreeRemovalFactsReader {
+  read(worktreePath: string): Promise<WorktreeRemovalFacts>;
+}
+
+const firstFive = (items: readonly string[]): string => `${items.slice(0, 5).join(", ")}${items.length > 5 ? ` (+${items.length - 5} more)` : ""}`;
+
+/** The judgement: every KEEP reason that holds, in z3's order. An empty list means the tree may be removed. */
+export function removalKeepReasons(facts: WorktreeRemovalFacts, policy: RemovalPolicy): KeepReason[] {
+  const reasons: KeepReason[] = [];
+  const keep = (code: KeepCode, detail: string): void => void reasons.push({ code, detail });
+
+  if (facts.locked !== null) keep("locked", facts.locked || "locked without a reason");
+  if ("missing" in facts.directory) keep("prunable-missing", `${facts.directory.missing || "directory is missing"}; leave to 'git worktree prune'`);
+  // Defence in depth: the main checkout must never be removed even if listing order surprises us.
+  if (facts.mainRealPath !== null && facts.realPath === facts.mainRealPath) keep("in-use", "this is the main checkout");
+  if (!("present" in facts.directory)) return reasons;
+  const t = facts.directory.present;
+
+  if (!t.processCwds.ok) keep("in-use-probe-failed", `could not enumerate process working directories: ${t.processCwds.error}`);
+  else if (t.processCwds.value.some((c) => within(facts.realPath, c))) keep("in-use", "a running process has its working directory inside this worktree");
+  if (facts.otherWorktreeRealPaths.some((other) => within(facts.realPath, other)) || (facts.mainRealPath !== null && within(facts.realPath, facts.mainRealPath))) {
+    keep("contains-another-worktree", "removing it would take another checkout with it");
+  }
+
+  if (t.status.error !== null) keep("status-unreadable", t.status.error);
+  if (t.status.changedPaths > 0) keep("uncommitted-changes", `${t.status.changedPaths} changed or untracked path(s)`);
+
+  if (t.ignored.error !== null) keep("ignored-files-unreadable", t.ignored.error);
+  const hasPackageJson = new Set(t.ignored.packageJsonDirs);
+  const secrets = t.ignored.files.filter((f) => looksSecret(f) && !isUnderDependencyTree(f, (dir) => hasPackageJson.has(dir)));
+  if (secrets.length > 0) keep("secret-looking-ignored-file", firstFive(secrets));
+  const nested = t.ignored.nestedRepos;
+  if (nested.length > 0) keep("nested-repo-in-ignored-path", `${firstFive(nested)}; its files are invisible to git here`);
+
+  // Edits hidden from `git status`: --assume-unchanged ('h') and --skip-worktree ('S') files look clean to status AND to `git worktree remove`.
+  if (!t.indexEntries.ok) keep("index-flags-unreadable", t.indexEntries.error);
+  else {
+    const hidden = t.indexEntries.value.filter((e) => e.tag !== "H").map((e) => `${e.path} [${e.tag}]`);
+    if (hidden.length > 0) keep("hidden-index-flags", `${firstFive(hidden)}: assume-unchanged/skip-worktree edits are invisible to git status`);
+  }
+
+  if (!t.gitDir.ok) keep("age-unreadable", `git-dir unreadable: ${t.gitDir.error}`);
+  else {
+    for (const op of t.gitDir.value.operations) {
+      if (op.present === null) keep("operation-in-progress", `could not check ${op.marker}`);
+      else if (op.present) keep("operation-in-progress", `${op.marker} present`);
+    }
+    const act = t.gitDir.value.activity;
+    if (act.ms === null) keep("age-unreadable", act.error ?? "unknown");
+    else if (policy.olderThanMs > 0 && policy.nowMs - act.ms < policy.olderThanMs) {
+      keep("too-recent", `last git activity ${Math.round((policy.nowMs - act.ms) / 60_000)} minute(s) ago`);
+    }
+  }
+
+  if (t.merge === "head-unreadable") keep("head-unreadable", "HEAD does not resolve to a commit");
+  else if (t.merge === "not-merged") keep("not-merged", `HEAD is not an ancestor of ${policy.mergeTarget} (squash-merged branches cannot be proven merged by git alone)`);
+  else if (t.merge !== "merged") keep("merge-check-failed", t.merge.failed);
+  return reasons;
+}
+
+/** The inbound use case: read one tree's facts through the port and judge them. */
+export async function assessWorktreeRemoval(reader: WorktreeRemovalFactsReader, worktreePath: string, policy: RemovalPolicy): Promise<KeepReason[]> {
+  return removalKeepReasons(await reader.read(worktreePath), policy);
+}
