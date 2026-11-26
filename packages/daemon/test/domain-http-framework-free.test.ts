@@ -56,14 +56,67 @@ describe("the domain is free of the HTTP framework", () => {
   const BOOTS_THE_APP = (specifier: string): boolean => /(^|\/)(startup|server)(\.js)?$/.test(specifier);
   const importsOf = (file: string) => scanImports(file, readFileSync(path.join(DAEMON_ROOT, file), "utf8")).edges.filter((edge) => HTTP_FRAMEWORKS(edge.specifier) || BOOTS_THE_APP(edge.specifier));
 
+  // The guard follows the recorder tests' LOCAL imports to the end (a helper that imports node:http, or that reaches startup, is as bad as a
+  // direct import: exec-cos's ruling said "directly or indirectly", verify-qa 2026-11-26 F2). `read` answers a file's text or undefined when it does not
+  // exist, so the walk is exercised on a virtual tree by its own controls. An import the walk cannot follow fails closed: a relative specifier that
+  // resolves to no file, and a dynamic import or require whose target is not a literal, are reported, never skipped.
+  const resolveLocal = (from: string, specifier: string, read: (file: string) => string | undefined): string | undefined => {
+    const base = path.posix.normalize(path.posix.join(path.posix.dirname(from), specifier));
+    const stem = base.replace(/\.(js|mjs|cjs)$/, "");
+    return [`${stem}.ts`, `${stem}.tsx`, base, `${base}.ts`, `${base}/index.ts`].find((candidate) => read(candidate) !== undefined);
+  };
+  const reachesHttp = (entry: string, read: (file: string) => string | undefined): string[] => {
+    const hits: string[] = [];
+    const seen = new Set<string>();
+    const walk = (file: string, via: string): void => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      const text = read(file);
+      if (text === undefined) { hits.push(`${via}: ${file} cannot be read`); return; }
+      const { edges, unresolved } = scanImports(file, text);
+      for (const u of unresolved) hits.push(`${via} -> ${file}:${u.line} ${u.form} with a non-literal target (${u.text})`);
+      for (const edge of edges) {
+        if (HTTP_FRAMEWORKS(edge.specifier) || BOOTS_THE_APP(edge.specifier)) { hits.push(`${via} -> ${file}:${edge.line} ${edge.specifier}`); continue; }
+        if (!edge.specifier.startsWith(".")) continue; // a package or a node: builtin; the framework and server names were matched above
+        if (/\.(json|css|md|txt|sql|yaml|yml)$/.test(edge.specifier)) continue;
+        const resolved = resolveLocal(file, edge.specifier, read);
+        if (resolved === undefined) hits.push(`${via} -> ${file}:${edge.line} ${edge.specifier} resolves to no file`);
+        else walk(resolved, via);
+      }
+    };
+    walk(entry, entry);
+    return hits;
+  };
+  const readDisk = (file: string): string | undefined => {
+    try { return readFileSync(path.join(DAEMON_ROOT, file), "utf8"); } catch { return undefined; }
+  };
+
+  it("the transitive walk finds a helper's node:http, hono, startup and server imports, a missing file and a computed import, and passes a clean tree (its own controls)", () => {
+    const tree = (files: Record<string, string>) => (file: string): string | undefined => files[file];
+    const clean = tree({ "test/a.test.ts": 'import "./helpers/h.js";', "test/helpers/h.ts": 'import { x } from "../../src/domain/x.js"; export const y = x;', "src/domain/x.ts": "export const x = 1;" });
+    expect(reachesHttp("test/a.test.ts", clean)).toEqual([]);
+    for (const [name, forbidden] of [["node:http", 'import http from "node:http";'], ["hono", 'import { Hono } from "hono";'], ["startup", 'import { createDaemon } from "../../src/startup.js";'], ["server", 'import { createApp } from "../../src/server.js";']] as const) {
+      const hits = reachesHttp("test/a.test.ts", tree({ "test/a.test.ts": 'import "./helpers/h.js";', "test/helpers/h.ts": `import "./deeper.js";`, "test/helpers/deeper.ts": forbidden }));
+      expect(hits.length, name).toBe(1);
+      expect(hits[0], name).toContain("test/helpers/deeper.ts");
+    }
+    expect(reachesHttp("test/a.test.ts", tree({ "test/a.test.ts": 'import "./gone.js";' }))).toEqual(["test/a.test.ts -> test/a.test.ts:1 ./gone.js resolves to no file"]);
+    expect(reachesHttp("test/a.test.ts", tree({ "test/a.test.ts": "await import(name);" })).length).toBe(1);
+    expect(reachesHttp("test/gone.test.ts", tree({}))).toEqual(["test/gone.test.ts: test/gone.test.ts cannot be read"]);
+  });
+
   it("positive control: each HTTP test file imports hono or boots the app (the scan sees it); the specifier matcher accepts startup and server only", () => {
     for (const file of MIDDLEWARE_TESTS) expect(importsOf(file).length, file).toBeGreaterThan(0);
     expect(["../src/startup.js", "../src/server.js", "../src/startup"].map(BOOTS_THE_APP)).toEqual([true, true, true]);
     expect(["../src/domain/slow-op-recorder.js", "./helpers/wait-timeout.js", "../src/domain/startup-orchestrator.js"].map(BOOTS_THE_APP)).toEqual([false, false, false]);
   });
 
-  it("no recorder behaviour test file imports hono, node:http, or boots the daemon or the app", () => {
-    const hits = RECORDER_TESTS.flatMap((file) => importsOf(file).map((edge) => `${file}:${edge.line} ${edge.specifier}`));
+  it("no recorder behaviour test file reaches hono, node:http, the daemon or the app, directly or through any local import", () => {
+    const hits = RECORDER_TESTS.flatMap((file) => reachesHttp(file, readDisk));
     expect(hits).toEqual([]);
+  });
+
+  it("positive control: the walk from each HTTP test file reaches the framework or the app, so the recorder walk is not vacuous", () => {
+    for (const file of MIDDLEWARE_TESTS) expect(reachesHttp(file, readDisk).length, file).toBeGreaterThan(0);
   });
 });
