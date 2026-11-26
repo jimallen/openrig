@@ -15,6 +15,11 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { attachTerminalActivityAndWork } from "../src/domain/node-inventory.js";
+import { SeatActivityService } from "../src/domain/seat-activity-service.js";
+import type { ArbitratedSeatState } from "../src/domain/activity-taxonomy.js";
+import type { StructuralObservation } from "../src/domain/seat-structural-activity-service.js";
+import type { BackgroundJobs } from "../src/domain/session-transport.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import {
   countAssignedWorkForSession,
   countPendingWorkForSession,
@@ -113,11 +118,16 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     const rig = seedRig(db, "status-lift");
     const n = seedNode(db, rig, "dev");
     seedSession(db, n, "dev@rig", "running");
-    const arbitrated = { activity: "idle-at-prompt", needsInput: { count: 0, reason: null }, decidedBy: "hook", seq: 1, lastSwap: null, changedAt: "2026-05-16T00:00:00.000Z" };
-    const seatActivity = { ...makeSeatActivityFor({ "dev@rig": false }), getSeatStateBySession: () => arbitrated };
-    const observed = (jobs: { count: number; evidence: string } | null) => ({ getStructuralActivity: () => ({ state: "agent_idle", reason: "idle_prompt", evidence: null, observedAt: "2026-05-16T00:00:00.000Z", backgroundJobs: jobs }) });
-    const statusWith = (jobs: { count: number; evidence: string } | null) => attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)),
-      { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: seatActivity as never, structuralActivity: observed(jobs) as never })[0]!.seatStatus?.status;
+    class IdleVerdict extends SeatActivityService {
+      override getSeatStateBySession(): ArbitratedSeatState {
+        return { seatNodeId: mintNodeId(rig), activity: "idle-at-prompt", needsInput: { count: 0, reason: null }, needsInputEvidence: null, decidedBy: null, seq: 1,
+          changedAt: "2026-05-16T00:00:00.000Z", rungs: [], lastSwap: null };
+      }
+    }
+    const seatActivity = new IdleVerdict({ tmux: { readPaneLastActivity: async () => null }, defaultWindowSeconds: 3, now: () => new Date("2026-05-16T00:00:00Z") });
+    const observed = (jobs: BackgroundJobs | null) => ({ getStructuralActivity: (): StructuralObservation => ({ state: "agent_idle", reason: "idle_prompt", evidence: null, observedAt: "2026-05-16T00:00:00.000Z", backgroundJobs: jobs }) });
+    const statusWith = (jobs: BackgroundJobs | null) => attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)),
+      { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity, structuralActivity: observed(jobs) })[0]!.seatStatus?.status;
     expect(statusWith({ count: 1, evidence: "1 shell" })).toBe("active");
     expect(statusWith(null)).toBe("idle");
   });

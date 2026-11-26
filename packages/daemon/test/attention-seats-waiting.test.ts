@@ -211,19 +211,19 @@ describe("GET /api/attention: seats waiting on input", () => {
   // otherwise the seat is listed as held with its held reason. A seat stopped on purpose is still not listed (the table's order, as at the base).
   describe("0yz3 F1: a held seat is never dropped from the Feed", () => {
     const REASON = "waiting for operator";
-    const MISSING = { verdict: "pane_missing", reason: "session_missing" } as const;
     let entry: NodeInventoryEntry;
     beforeEach(() => {
       const s0 = seat("acme-team", "lab.research", "exited");
+      verdict(s0, "pane_missing", "session_missing");
       entry = inventoryOver(db).ofRig(mintRigId(s0.rigId)).find((n) => n.nodeId === s0.nodeId)!;
     });
     const feedOf = (over: Partial<NodeInventoryEntry>) => seatsWaitingOnInput([{ ...entry, heldReason: REASON, ...over }], {}, new Date()).map((w) => [w.kind, w.reason]);
     const rows: Array<[string, Partial<NodeInventoryEntry>, string]> = [
       ["session failed", { sessionStatus: "failed" }, "held"],
       ["session stopped", { sessionStatus: "stopped" }, "held"],
-      ["failed launch, session detached and confirmed missing", { startupStatus: "failed", storedStartupStatus: "failed", sessionStatus: "detached", identityVerdict: MISSING }, "held"],
-      ["blocked launch, session detached and confirmed missing", { startupStatus: "attention_required", storedStartupStatus: "attention_required", sessionStatus: "detached", identityVerdict: MISSING }, "held"],
-      ["session detached and confirmed missing", { sessionStatus: "detached", identityVerdict: MISSING }, "held"],
+      ["failed launch, session detached and confirmed missing", { startupStatus: "failed", storedStartupStatus: "failed", sessionStatus: "detached" }, "held"],
+      ["blocked launch, session detached and confirmed missing", { startupStatus: "attention_required", storedStartupStatus: "attention_required", sessionStatus: "detached" }, "held"],
+      ["session detached and confirmed missing", { sessionStatus: "detached" }, "held"],
       // controls: where the status has its own Feed kind, that kind is used
       ["failed launch, session exited", { startupStatus: "failed", storedStartupStatus: "failed" }, "failed"],
       ["blocked launch, session exited", { startupStatus: "attention_required", storedStartupStatus: "attention_required" }, "launch-blocked"],
@@ -244,7 +244,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     });
     it("a held seat stopped on purpose is still not listed; a detached seat with no hold is still not listed", () => {
       expect(feedOf({ intentionallyStopped: true, sessionStatus: "failed" })).toEqual([]);
-      expect(feedOf({ heldReason: null, sessionStatus: "detached", identityVerdict: MISSING })).toEqual([]);
+      expect(feedOf({ heldReason: null, sessionStatus: "detached" })).toEqual([]);
     });
   });
 
