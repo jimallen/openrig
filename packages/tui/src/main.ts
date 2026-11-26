@@ -498,7 +498,7 @@ async function run(): Promise<void> {
   function handleInput(events: ReturnType<typeof inputDecoder.write>): void {
     if (nativeAttached) return;
     for (const ev of events) {
-      inputRevision += 1; startup?.interacted();
+      inputRevision += 1;
       // workspaces-bw8: Ctrl-C quits from anywhere, as q does on an empty line (raw stdin sends it as a byte, not SIGINT).
       if (ev.type === "key" && ev.key === "ctrl-c") { void shutdown(); return; }
       // The bound endpoint's copy label remains usable in startup/palette/restore

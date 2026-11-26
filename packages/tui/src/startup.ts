@@ -120,8 +120,12 @@ export class StartupController {
     this.state.consent = undefined;
     this.state.freshBlocked = undefined;
   }
+  /** The first read of the rig list is in flight: the page has nothing to choose yet. */
+  private firstRead(): boolean { return this.state.busy && this.state.page === "probe"; }
   async key(key: string) {
-    this.interacted();
+    // workspaces-xjvh: a key Startup has nothing to do with, taken during the first read, must not turn the automatic entry off
+    // (the person would be left on Startup with the command lost). Help and Local reading are acted on, so they own navigation.
+    if (!this.firstRead() || ["?", "L", "l"].includes(key)) this.interacted();
     const s = this.state;
     // Read navigation is independent of the serialized effect/probe lane.
     if (key === "?") { this.deps.onHelp?.(); return; }
