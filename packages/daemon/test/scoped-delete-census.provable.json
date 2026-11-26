@@ -271,6 +271,7 @@
     "daemon/test/cwd-dot-prefix.test.ts": 1,
     "daemon/test/cwd-expansion.test.ts": 1,
     "daemon/test/cwd-host-environment.test.ts": 1,
+    "daemon/test/cwd-host-instantiator-sites.test.ts": 2,
     "daemon/test/daemon-cwd-anchor.test.ts": 1,
     "daemon/test/daemon-db-path.test.ts": 3,
     "daemon/test/daemon-shutdown.test.ts": 1,

@@ -34,6 +34,8 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import type { HostEnvironment } from "../src/domain/host-environment.js";
+import { getOpenRigInstallRoot } from "../src/domain/cwd-resolution.js";
 import { createNodePreflightExec } from "../src/adapters/node-preflight-exec.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
@@ -182,7 +184,7 @@ describe("BootstrapOrchestrator", () => {
     };
   }
 
-  function buildOrchestrator(opts?: { exec?: ExecFn; instantiator?: unknown; podInstantiator?: unknown }) {
+  function buildOrchestrator(opts?: { exec?: ExecFn; instantiator?: unknown; podInstantiator?: unknown; host?: HostEnvironment }) {
     const exec = opts?.exec ?? createMockExec({
       "hc --version": HC_VERSION_OUTPUT,
       "claude --version": "claude 1.0.0",
@@ -207,7 +209,7 @@ describe("BootstrapOrchestrator", () => {
     const packageInstallService = new PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
     const instantiator = opts?.instantiator ?? createMockInstantiator(db);
 
-    return new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
+    return new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: opts?.host ?? fixedHostEnvironment(), settings: openSettingsStore(),
       db, inventory: inventoryOver(db),
       bootstrapRepo,
       runtimeVerifier,
@@ -221,6 +223,18 @@ describe("BootstrapOrchestrator", () => {
       podInstantiator: opts?.podInstantiator as any,
     });
   }
+
+  // workspaces-ilu0 N1: a legacy flat-node spec's cwd is expanded against the host the orchestrator was given. The host names a
+  // folder inside the OpenRig installation (refused as a project workspace); the process names a harmless one.
+  it("a legacy node's $VAR cwd is expanded from the host the orchestrator was given, not the process", async () => {
+    vi.stubEnv("ILU0_N1_CWD", tmpDir);
+    const host = fixedHostEnvironment({ environment: { ILU0_N1_CWD: getOpenRigInstallRoot() } });
+    const orch = buildOrchestrator({ instantiator: createMockInstantiator(db), host });
+    const spec = `schema_version: 1\nname: test-rig\nversion: "1.0"\nnodes:\n  - id: dev\n    runtime: claude-code\n    cwd: $ILU0_N1_CWD/app\nedges: []\n`;
+    const result = await orch.bootstrap({ mode: "apply", sourceRef: writeSpec(spec) });
+    expect(result.status).toBe("failed");
+    expect(result.stages.find((s) => s.stage === "resolve_spec")?.detail).toMatchObject({ code: "invalid_cwd" });
+  });
 
   // The verifier also accepts "tmux" and answers it as hc, so the stage detail cannot tell the two names apart. What
   // bootstrap ASKS for is what every spec is checked against first; a seat host asked for as "tmux" would be a request
