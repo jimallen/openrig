@@ -180,7 +180,9 @@ export interface AppDeps {
   authStatusCommand: import("./domain/auth-status-command.js").AuthStatusCommand;
   proofSourceWatch?: import("./domain/proof/source-watch.js").ProofSourceWatch;
   /** S20 — effective bind plan for the health surface (absent = legacy body). */
-  bindPlan?: { mode: "explicit" | "default"; hosts: string[]; tailscaleDetected: boolean; ignoredRoutingHost?: string };
+  bindPlan?: { mode: "explicit" | "default"; hosts: string[]; tailscaleDetected: boolean; tailnet?: "off" | "waiting" | "bound"; ignoredRoutingHost?: string };
+  /** workspaces-annq: the bind plan as it is now (a late tailnet listener included); read per request, wins over bindPlan. */
+  bindStatus?: () => import("./domain/bind-plan.js").BindPlan;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   /** The Session aggregate's port (U12c); routes read it from the app context, never from a module. */
@@ -848,7 +850,8 @@ export function createApp(deps: CreateAppDeps): Hono {
     // S20 — bind provenance on the health surface (ADDITIVE; absent = legacy body):
     // adoption gates derive the REQUIRED listener set from this and then prove each
     // host by probing it — binding evidence, never config echo.
-    const bind = deps.bindPlan ? { bind: deps.bindPlan } : {};
+    const currentBind = deps.bindStatus?.() ?? deps.bindPlan;
+    const bind = currentBind ? { bind: currentBind } : {};
     // S02 — quiet is cheap but observable: the standing stuck sweep's heartbeat rides
     // healthz (ADDITIVE; absent = legacy body), so a clean sweep needs no row and a
     // failing sweep is loud without one.

@@ -19,7 +19,7 @@ import { installProcessStartClock } from "./domain/process-start-clock.js";
 import { createProcessStartClock } from "./adapters/linux-proc-start-clock.js";
 import { BOOT_INSTANT_FILE, FileBootInstantStore } from "./adapters/boot-instant-file-store.js";
 import { removeParentSessionEnv } from "./domain/parent-session-env.js";
-import { resolveBindPlan } from "./domain/bind-plan.js";
+import { resolveBindPlan, tailnetListenerToOpen, withTailnetListener, type BindPlan } from "./domain/bind-plan.js";
 import { runQueueRetentionSweep, RETENTION_DEFAULTS, RETENTION_SWEEP_INTERVAL_MS } from "./domain/queue-retention.js";
 import {
   createStuckSweepStatus,
@@ -249,6 +249,42 @@ export function startWakeLadderScheduler(deps: {
   return scheduler;
 }
 
+/** workspaces-annq: how often a default bind listening on loopback only looks for its tailnet address again. */
+export const TAILNET_RECHECK_INTERVAL_MS = 15_000;
+
+/**
+ * workspaces-annq: a default bind that started before its tailnet address existed listens on loopback only, and other hosts cannot
+ * reach it. While the plan is `waiting`, re-check the address on a timer; when it appears, open that listener, and stop once it is up.
+ * A listener that fails to open is retried on the next tick. Returns null (no timer) for an explicit bind or one already on the tailnet.
+ */
+export function startTailnetListenerWatch(input: {
+  plan: () => BindPlan;
+  observeTailnetIp: () => string | null;
+  openListener: (host: string) => Promise<boolean>;
+  onListening: (host: string) => void;
+  intervalMs?: number;
+}): ReturnType<typeof setInterval> | null {
+  if (input.plan().tailnet !== "waiting") return null;
+  const intervalMs = input.intervalMs ?? TAILNET_RECHECK_INTERVAL_MS;
+  let opening = false;
+  const timer = setInterval(() => {
+    if (opening) return;
+    const host = tailnetListenerToOpen(input.plan(), input.observeTailnetIp());
+    if (!host) return;
+    opening = true;
+    void input.openListener(host).then((listening) => {
+      if (listening) {
+        input.onListening(host);
+        clearInterval(timer);
+      } else {
+        console.error(`[bind] the tailnet listener on ${host} did not open; trying again in ${intervalMs / 1000} s`);
+      }
+    }).finally(() => { opening = false; });
+  }, intervalMs);
+  timer.unref?.();
+  return timer;
+}
+
 export async function startServer(port?: number, opts?: { realSimctl?: boolean }) {
   const p = port ?? parseInt(readOpenRigEnv("OPENRIG_PORT", "RIGGED_PORT") ?? "7433", 10);
   // D15 — anchor the default db under OPENRIG_HOME, never a bare CWD-relative
@@ -319,15 +355,19 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
     bindHosts = bindPlan.hosts;
   }
   // workspaces-o9o.78 (Jim, 2026-11-17: "Token when non-loopback"): beyond loopback (the tailnet included) the terminal token is required;
-  // with no OPENRIG_TERMINAL_BEARER_TOKEN it is <OPENRIG_HOME>/terminal-token, made when absent. Loopback only stays tokenless.
+  // with no OPENRIG_TERMINAL_BEARER_TOKEN it is <OPENRIG_HOME>/terminal-token, made when absent. workspaces-annq (Jim, 2026-11-26:
+  // "Always hold the token"): a default bind holds it even while loopback-only, since it opens the tailnet listener when the address
+  // appears; only an explicit loopback bind stays tokenless.
   const terminalBearerToken = decideTerminalToken({
-    bindHosts, envToken: process.env.OPENRIG_TERMINAL_BEARER_TOKEN,
+    bindHosts, defaultBind: bindPlan.mode === "default", envToken: process.env.OPENRIG_TERMINAL_BEARER_TOKEN,
     readOrCreateFile: () => readOrCreateTerminalToken(OPENRIG_HOME),
   });
 
   // OF-220: dates processes by the OS boot clock where there is one (Linux), so a stored start time names the true second.
   installProcessStartClock(createProcessStartClock(process.platform, new FileBootInstantStore(path.join(OPENRIG_HOME, BOOT_INSTANT_FILE))));
 
+  // workspaces-annq: the plan as it is now; a late tailnet listener updates it, and healthz reads it per request.
+  let currentBindPlan: BindPlan = bindPlan;
   const { app, contextMonitor, deps, eventLoopMonitor, hcCoreWatch, listenerOptions } = await createDaemon({
     dbPath,
     bearerToken,
@@ -335,6 +375,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
     // S20 — the effective bind plan rides the health surface so adoption gates verify
     // listeners from BINDING EVIDENCE (probe each host) instead of config echo.
     bindPlan,
+    bindStatus: () => currentBindPlan,
   });
 
   // workspaces-o9o.74: a db configured outside the home (db.path -> OPENRIG_DB) is private to its owner too. After createDaemon, so the
@@ -372,7 +413,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
   // P7 — lifecycle heartbeat: advance last-seen every tick while running.
   let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   const servers: ServerType[] = [];
-  for (const host of bindHosts) {
+  const listen = (host: string): ServerType => {
     const srv = serve({ fetch: app.fetch, port: p, hostname: host, ...(listenerOptions ? listenerOptions() : {}) }, (info) => {
       // workspaces-o9o.78: the decision above was made from the bind plan; the address actually bound must agree (fail closed).
       const listenProblem = listenerTokenProblem(info.address, terminalBearerToken);
@@ -436,7 +477,31 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
     });
     trackHttpServerResponses(srv, deps.requestPhaseObserver ? nodeRequestListener(deps.requestPhaseObserver) : undefined);
     servers.push(srv);
+    return srv;
+  };
+  for (const host of bindHosts) listen(host);
+
+  // workspaces-annq: a default bind with no tailnet address at start listens on loopback only. Say so, and open the tailnet listener
+  // when the address appears (the host's own wait for Tailscale gives up after a bound, and nothing rebound before this).
+  if (currentBindPlan.tailnet === "waiting") {
+    console.error(`[bind] no tailnet address at start: listening on loopback only, so other hosts cannot reach this daemon. Re-checking every ${TAILNET_RECHECK_INTERVAL_MS / 1000} s.`);
   }
+  const tailnetWatch = startTailnetListenerWatch({
+    plan: () => currentBindPlan,
+    observeTailnetIp: detectTailscaleInterface,
+    openListener: (host) => new Promise<boolean>((resolve) => {
+      const srv = listen(host);
+      srv.once("listening", () => resolve(true));
+      srv.once("error", (err: Error) => {
+        console.error(`[bind] the tailnet listener on ${host} failed: ${err.message}`);
+        servers.splice(servers.indexOf(srv), 1);
+        resolve(false);
+      });
+    }),
+    onListening: (host) => {
+      currentBindPlan = withTailnetListener(currentBindPlan, host);
+    },
+  });
 
   // PL-004 Phase C: graceful shutdown — stop scheduler before process
   // exit so any in-flight policy evaluation completes (or is awaited).
@@ -450,6 +515,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
         if (retentionTimer) clearInterval(retentionTimer);
         if (stuckSweepTimer) clearInterval(stuckSweepTimer);
         if (simulatorSweepTimer) clearInterval(simulatorSweepTimer);
+        if (tailnetWatch) clearInterval(tailnetWatch);
       }],
       ["proof-source-watch", () => deps.proofSourceWatch?.close()],
       ["health-diagnosis", () => deps.healthDiagnosis?.stop()],

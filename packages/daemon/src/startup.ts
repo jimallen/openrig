@@ -321,6 +321,8 @@ interface DaemonOptions {
    *  computed once in index.ts and exposed on /healthz so adoption gates verify
    *  listeners by binding evidence. Absent (tests/legacy) = healthz body unchanged. */
   bindPlan?: import("./domain/bind-plan.js").BindPlan;
+  /** workspaces-annq: the bind plan as it is now, after a late tailnet listener (index.ts owns it); healthz reads it per request. */
+  bindStatus?: () => import("./domain/bind-plan.js").BindPlan;
   tmuxExec?: ExecFn;
   /** Optional shell-free tmux executor; the default unless tmuxExec is injected. */
   argvExec?: ArgvExecFn;
@@ -3262,6 +3264,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   deps.routeTimingRecorder = routeTimingRecorder;
   // S20 — bind provenance rides the health surface (absent = legacy healthz body).
   deps.bindPlan = opts?.bindPlan;
+  deps.bindStatus = opts?.bindStatus;
 
   // Hermeticity (hotfix qitem-20260822230440-da0d2ad6 FIX 2): the REAL daemon
   // constructs the drift observer here with an eagerly-warmed mode cache — the

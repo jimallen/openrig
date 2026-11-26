@@ -10,6 +10,21 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### A daemon that started before its tailnet address existed opens the tailnet listener when the address appears (workspaces-annq)
+
+- Symptom (measured on sparky, 2026-11-25): the host rebooted with Tailscale logged out, the host's wait for the tailnet address gave up
+  after 60 s, and the daemon bound `127.0.0.1` only and never rebound. Every message from another host to that daemon failed silently
+  while messages in the other direction worked; the only sign was a journal warning on the host.
+- Now a default bind (no `OPENRIG_BIND_HOST`) with no tailnet address at start logs that it listens on loopback only, re-checks for the
+  address every 15 s, and opens that listener when it appears (a listener that fails to open is retried). An explicit bind never does.
+- `/healthz` `bind` gains `tailnet`: `off` (explicit bind), `waiting` (loopback only, unreachable from other hosts) or `bound`, and
+  `bind.hosts` includes a late tailnet listener once it is up. `rig status` prints a `Listening:` line, and `rig host list` warns above
+  its table when this host's daemon is loopback-only. `rig host list --json` is unchanged.
+- Behaviour change (Jim, 2026-11-26: "Always hold the token"): a default bind now holds the terminal token
+  (`<OPENRIG_HOME>/terminal-token`, made when absent) even while it listens on loopback only, so the late tailnet listener is never
+  tokenless. The same host's CLI, TUI and `rig mcp serve` already send that file. Only an explicit loopback bind
+  (`OPENRIG_BIND_HOST=127.0.0.1`) stays tokenless.
+
 ### The worktree removal rule moves into the daemon's domain; `rig worktree sweep` is unchanged (workspaces-o2ic.2)
 
 - `rig worktree sweep`'s judgement (merged into the target, clean, unlocked, not in use, old enough, and its guards for secret-looking ignored files,

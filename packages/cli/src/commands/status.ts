@@ -11,6 +11,7 @@ import {
 import { readLifecycleDescription } from "../daemon-lifecycle-status.js";
 import { realDeps } from "./daemon.js";
 import { ConfigStore } from "../config-store.js";
+import { bindHealthOf, describeListening } from "../daemon-listening.js";
 
 export interface StatusDeps {
   lifecycleDeps: LifecycleDeps;
@@ -73,16 +74,20 @@ export function statusCommand(depsOverride?: StatusDeps): Command {
     const client = deps.clientFactory(getDaemonUrl(status));
 
     // Fetch summary + kernel readiness
-    const [summaryRes, kernelRes] = await Promise.all([
+    const [summaryRes, kernelRes, healthRes] = await Promise.all([
       client.get<Array<{ id: string; name: string; nodeCount: number; latestSnapshotAt: string | null; latestSnapshotId: string | null }>>("/api/rigs/summary"),
       client.get<{
         kernel_state?: string;
         error?: string;
         last_boot_failure?: { state: string; detail: string | null; at: string | null } | null;
       }>("/api/kernel/status").catch(() => null),
+      client.get<unknown>("/healthz").catch(() => null),
     ]);
 
     console.log(`Daemon running on port ${status.port}`);
+    // workspaces-annq: where the daemon listens; a loopback-only default bind means other hosts cannot reach it.
+    const bind = healthRes && healthRes.status === 200 ? bindHealthOf(healthRes.data) : null;
+    if (bind) console.log(describeListening(bind));
 
     // OPR.0.3.3.04.2 (AC-2): kernel readiness is a DISTINCT signal from daemon
     // health - the kernel rig auto-boots on daemon-start, and a daemon can be up

@@ -25,6 +25,9 @@ import { connectionErrorCode, DaemonClient, DaemonConnectionError, requestProvab
 import { readOwnHostName, readSelectedHost } from "../host-selection.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 import { renderDaemonTransportError } from "../cli-error.js";
+import { bindHealthOf, loopbackOnlyWarning, type DaemonBindHealth } from "../daemon-listening.js";
+import { getDaemonStatus, getDaemonUrl } from "../daemon-lifecycle.js";
+import { realDeps } from "./daemon.js";
 
 // ---------------------------------------------------------------------------
 // rig host pair — the approval wait is BOUNDED.
@@ -73,6 +76,9 @@ export interface DoctorDeps {
    *  sidecar (TOFU + loud-conflict). Optional so existing fixtures keep compiling AND unit runs never
    *  write the real sidecar — absent means learning is skipped, which is the fail-open contract. */
   learnHostBinding?: (alias: string, observedHostId: string) => HostObservationOutcome;
+  /** workspaces-annq: this host's own daemon's /healthz `bind` block, or null when no daemon runs or it does not answer. Optional so
+   *  existing fixtures keep compiling; absent means the loopback-only warning is skipped. */
+  ownDaemonBind?: () => Promise<DaemonBindHealth | null>;
 }
 
 function nestedBoolean(obj: unknown, path: readonly string[]): boolean | undefined {
@@ -116,6 +122,16 @@ function defaultDoctorDeps(): DoctorDeps {
         sock.on("error", () => { sock.destroy(); resolve("closed"); });
       }),
     learnHostBinding: (alias, observedHostId) => recordHostObservation({ alias, observedHostId }),
+    ownDaemonBind: async () => {
+      try {
+        const status = await getDaemonStatus(realDeps());
+        if (status.state !== "running") return null;
+        const res = await fetch(`${getDaemonUrl(status)}/healthz`, { signal: AbortSignal.timeout(2_000) });
+        return res.ok ? bindHealthOf(await res.json()) : null;
+      } catch {
+        return null;
+      }
+    },
   };
 }
 
@@ -888,6 +904,9 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
       if (ownName !== "localhost") {
         console.log(`This host: ${ownName}\n`);
       }
+      // workspaces-annq: a loopback-only daemon here is unreachable from every host listed below; say so before the table.
+      const ownWarning = loopbackOnlyWarning(await (probeDeps.ownDaemonBind?.() ?? Promise.resolve(null)));
+      if (ownWarning) console.log(`${ownWarning}\n`);
       const pad = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s.padEnd(n));
       const bindings = loadHostBindings().bindings;
       console.log(`${pad("", 2)}${pad("ID", 20)} ${pad("HOST-ID", 18)} ${pad("TRANSPORT", 10)} ${pad("TARGET", 30)} ${pad("STATUS", 12)} ${pad("AUTH", 24)} NOTES`);

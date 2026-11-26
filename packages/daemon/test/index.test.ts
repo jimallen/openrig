@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const serveMock = vi.fn();
 const createDaemonMock = vi.fn();
-const serverMock = { prependListener: vi.fn() };
+const serverMock = { prependListener: vi.fn(), once: vi.fn() };
 let signalListenersBefore: { SIGINT: Function[]; SIGTERM: Function[] };
 
 vi.mock("@hono/node-server", () => ({
@@ -35,6 +35,7 @@ describe("daemon startServer", () => {
     };
     serveMock.mockReset();
     serverMock.prependListener.mockReset();
+    serverMock.once.mockReset();
     serveMock.mockReturnValue(serverMock);
     createDaemonMock.mockReset();
     createDaemonMock.mockResolvedValue({
@@ -257,14 +258,125 @@ describe("daemon startServer", () => {
     }
   });
 
-  it("does not require a terminal bearer token for the default loopback bind", async () => {
+  // workspaces-annq: Sparky booted before Tailscale was up, bound loopback only, and never rebound, so every stu -> Sparky message
+  // failed silently. A default bind that starts loopback-only re-checks for the tailnet address and opens that listener when it appears.
+  it("workspaces-annq: a default bind that started loopback-only opens the tailnet listener once the tailnet address appears", async () => {
+    process.env.OPENRIG_TERMINAL_BEARER_TOKEN = "terminal-token-from-env";
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    try {
+      const { startServer } = await import("../src/index.js");
+      await startServer(7441);
+      expect(serveMock.mock.calls.map(([o]) => (o as { hostname: string }).hostname)).toEqual(["127.0.0.1"]);
+
+      tailnetIp.value = "100.64.7.8";
+      await vi.advanceTimersByTimeAsync(120_000);
+
+      expect(serveMock.mock.calls.map(([o]) => (o as { hostname: string }).hostname)).toEqual(["127.0.0.1", "100.64.7.8"]);
+      expect(serveMock).toHaveBeenLastCalledWith(expect.objectContaining({ port: 7441, hostname: "100.64.7.8" }), expect.any(Function));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("workspaces-annq: the health surface reports waiting, then bound with both hosts once the late listener is up", async () => {
+    process.env.OPENRIG_TERMINAL_BEARER_TOKEN = "terminal-token-from-env";
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    try {
+      const { startServer, TAILNET_RECHECK_INTERVAL_MS } = await import("../src/index.js");
+      await startServer(7441);
+      const status = (createDaemonMock.mock.calls[0]![0] as { bindStatus: () => { hosts: string[]; tailnet: string; tailscaleDetected: boolean } }).bindStatus;
+      expect(status()).toMatchObject({ hosts: ["127.0.0.1"], tailnet: "waiting", tailscaleDetected: false });
+
+      tailnetIp.value = "100.64.7.8";
+      await vi.advanceTimersByTimeAsync(TAILNET_RECHECK_INTERVAL_MS);
+      expect(status().tailnet).toBe("waiting"); // opened, not yet listening
+      const onListening = serverMock.once.mock.calls.find(([event]) => event === "listening")![1] as () => void;
+      onListening();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(status()).toMatchObject({ hosts: ["127.0.0.1", "100.64.7.8"], tailnet: "bound", tailscaleDetected: true });
+
+      // Once bound it stops looking: no third listener.
+      await vi.advanceTimersByTimeAsync(TAILNET_RECHECK_INTERVAL_MS * 4);
+      expect(serveMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("workspaces-annq: a tailnet listener that fails to open is retried on the next re-check", async () => {
+    process.env.OPENRIG_TERMINAL_BEARER_TOKEN = "terminal-token-from-env";
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { startServer, TAILNET_RECHECK_INTERVAL_MS } = await import("../src/index.js");
+      await startServer(7441);
+      tailnetIp.value = "100.64.7.8";
+      await vi.advanceTimersByTimeAsync(TAILNET_RECHECK_INTERVAL_MS);
+      const onError = serverMock.once.mock.calls.find(([event]) => event === "error")![1] as (err: Error) => void;
+      onError(new Error("listen EADDRNOTAVAIL: address not available 100.64.7.8:7441"));
+      await vi.advanceTimersByTimeAsync(TAILNET_RECHECK_INTERVAL_MS);
+      expect(serveMock.mock.calls.map(([o]) => (o as { hostname: string }).hostname)).toEqual(["127.0.0.1", "100.64.7.8", "100.64.7.8"]);
+      expect(errors.mock.calls.some(([line]) => String(line).includes("tailnet listener on 100.64.7.8 failed"))).toBe(true);
+    } finally {
+      errors.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("workspaces-annq: an explicit bind never opens a tailnet listener later", async () => {
+    process.env.OPENRIG_BIND_HOST = "127.0.0.1";
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    try {
+      const { startServer, TAILNET_RECHECK_INTERVAL_MS } = await import("../src/index.js");
+      await startServer(7441);
+      tailnetIp.value = "100.64.7.8";
+      await vi.advanceTimersByTimeAsync(TAILNET_RECHECK_INTERVAL_MS * 4);
+      expect(serveMock.mock.calls.map(([o]) => (o as { hostname: string }).hostname)).toEqual(["127.0.0.1"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // workspaces-annq (Jim, 2026-11-26: "Always hold the token"): this row was "does not require a terminal bearer token for the default
+  // loopback bind" (o9o.78). A default bind opens its tailnet listener later, so it holds the instance's token from the start.
+  it("workspaces-annq: a default bind listening on loopback only holds the instance's terminal token from the start", async () => {
+    const { startServer } = await import("../src/index.js");
+    const { OPENRIG_HOME } = await import("../src/openrig-compat.js");
+
+    await startServer(7441);
+
+    const fs = await import("node:fs");
+    const fileToken = fs.readFileSync(`${OPENRIG_HOME}/terminal-token`, "utf8").trim();
+    expect(fileToken).toMatch(/^[0-9a-f]{64}$/);
+    expect(createDaemonMock).toHaveBeenCalledWith(expect.objectContaining({ terminalBearerToken: fileToken }));
+  });
+
+  it("workspaces-annq: an explicit loopback bind (OPENRIG_BIND_HOST=127.0.0.1) stays tokenless", async () => {
+    process.env.OPENRIG_BIND_HOST = "127.0.0.1";
     const { startServer } = await import("../src/index.js");
 
     await startServer(7441);
 
-    expect(createDaemonMock).toHaveBeenCalledWith(
-      expect.objectContaining({ terminalBearerToken: null }),
-    );
+    expect(createDaemonMock).toHaveBeenCalledWith(expect.objectContaining({ terminalBearerToken: null }));
+  });
+
+  // The hazard this guards: a daemon that booted tokenless and then listens on the tailnet stops itself (listenerTokenProblem, the first
+  // thing every listener's callback checks). With no token in the environment, the late listener must find the file's token in place.
+  it("workspaces-annq: with no token in the environment, the late tailnet listener passes the listener token check", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    try {
+      const { startServer, TAILNET_RECHECK_INTERVAL_MS } = await import("../src/index.js");
+      const { listenerTokenProblem } = await import("../src/domain/terminal-token-policy.js");
+      await startServer(7441);
+      tailnetIp.value = "100.64.7.8";
+      await vi.advanceTimersByTimeAsync(TAILNET_RECHECK_INTERVAL_MS);
+      expect((serveMock.mock.calls[1]![0] as { hostname: string }).hostname).toBe("100.64.7.8");
+      const token = (createDaemonMock.mock.calls[0]![0] as { terminalBearerToken: string | null }).terminalBearerToken;
+      expect(token).toMatch(/^[0-9a-f]{64}$/);
+      expect(listenerTokenProblem("100.64.7.8", token)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("requires the instance's terminal token when the default bind reaches the tailnet (o9o.78: token when non-loopback)", async () => {

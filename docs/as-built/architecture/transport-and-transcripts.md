@@ -189,7 +189,14 @@ remote daemon's ordinary local routes; the cross-host logic is in the CLI.
 - **Terminal-bearer posture (workspaces-o9o.78; Jim, 2026-11-17: "Token when non-loopback").** Terminal-class routes (attach,
   type into a seat, read its screen: `/api/transport/*`, `/api/messages/*`, `/api/compaction/*`, the terminal WebSocket, the
   `/api/sessions/:s/*` seat operations, terminal open, host readiness, `/api/transcripts/*` and `/api/ask`) require the daemon's
-  terminal token whenever it LISTENS BEYOND LOOPBACK, the tailnet included. A daemon that listens on loopback only stays tokenless.
+  terminal token whenever it LISTENS BEYOND LOOPBACK, the tailnet included. A daemon that listens on loopback only stays tokenless,
+  except a default bind (below).
+  - **A default bind always holds the token** (workspaces-annq; Jim, 2026-11-26: "Always hold the token"). A default bind (no
+    `OPENRIG_BIND_HOST`) that starts with no tailnet address listens on loopback only, then opens its tailnet listener when the address
+    appears (`index.ts` startTailnetListenerWatch, every 15 s; `domain/bind-plan.ts` tailnetListenerToOpen). So it holds the terminal
+    token from the start, even while loopback-only, and the late listener passes the listener check above. Only an explicit loopback
+    bind (`OPENRIG_BIND_HOST=127.0.0.1`) stays tokenless. `/healthz` `bind.tailnet` names the state (`off` for an explicit bind,
+    `waiting` for loopback-only, `bound`), and `rig status` and `rig host list` say when other hosts cannot reach the daemon.
   One pure function decides at start from the bind plan (`domain/terminal-token-policy.ts` decideTerminalToken), and every listener's
   actual address is checked against that decision when it comes up: a listener beyond loopback with no token stops the daemon
   (`index.ts`, listenerTokenProblem). The token is `OPENRIG_TERMINAL_BEARER_TOKEN` when set; else `<OPENRIG_HOME>/terminal-token`,

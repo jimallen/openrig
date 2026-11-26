@@ -54,3 +54,27 @@ describe("a daemon that listens beyond loopback requires the terminal token", ()
     expect(decideTerminalToken({ bindHosts: ["::ffff:127.0.0.1"], readOrCreateFile: fromFile })).toBeNull();
   });
 });
+
+// workspaces-annq (Jim, 2026-11-26: "Always hold the token"): a default bind opens its tailnet listener when the address appears, so it
+// holds the terminal token from the start, even while it listens on loopback only. Only an explicit loopback bind stays tokenless.
+describe("workspaces-annq: a default bind always holds the terminal token", () => {
+  const FILE_TOKEN = "f-" + "3".repeat(8);
+
+  it("a default bind listening on loopback only takes the file's token, making it when absent", () => {
+    let made = 0;
+    const counted = () => { made++; return FILE_TOKEN; };
+    expect(decideTerminalToken({ bindHosts: ["127.0.0.1"], defaultBind: true, readOrCreateFile: counted })).toBe(FILE_TOKEN);
+    expect(made).toBe(1);
+  });
+
+  it("the environment's token still wins for a default bind", () => {
+    expect(decideTerminalToken({ bindHosts: ["127.0.0.1"], defaultBind: true, envToken: TOKEN, readOrCreateFile: () => FILE_TOKEN })).toBe(TOKEN);
+  });
+
+  it("an explicit loopback bind stays tokenless and never makes the file", () => {
+    let made = 0;
+    const counted = () => { made++; return FILE_TOKEN; };
+    expect(decideTerminalToken({ bindHosts: ["127.0.0.1"], defaultBind: false, readOrCreateFile: counted })).toBeNull();
+    expect(made).toBe(0);
+  });
+});

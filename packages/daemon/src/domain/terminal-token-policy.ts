@@ -4,6 +4,9 @@
 //
 // workspaces-o9o.78 (Jim, 2026-11-17: "Token when non-loopback"): the terminal token is required whenever the daemon listens beyond
 // loopback, the tailnet included. A daemon that listens on loopback only stays tokenless.
+// workspaces-annq (Jim, 2026-11-26: "Always hold the token"): a DEFAULT bind holds the token even while it listens on loopback only,
+// because it opens its tailnet listener when the address appears. Only an explicit loopback bind (OPENRIG_BIND_HOST=127.0.0.1) stays
+// tokenless.
 
 /** The instance's terminal token file, under OPENRIG_HOME. The same host's rig CLI already sends its contents (cli client.ts). */
 export const TERMINAL_TOKEN_FILE = "terminal-token";
@@ -18,15 +21,18 @@ export function isLoopbackAddress(address: string | null | undefined): boolean {
   return /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(v4);
 }
 
-/** Whether the daemon must require the terminal token: it listens on at least one address that is not loopback. */
-export function terminalTokenRequired(bindHosts: readonly string[]): boolean {
-  return bindHosts.length === 0 || bindHosts.some((h) => !isLoopbackAddress(h));
+/** Whether the daemon must require the terminal token: it is a default bind (it may join the tailnet later, workspaces-annq), or it
+ *  listens on at least one address that is not loopback. */
+export function terminalTokenRequired(bindHosts: readonly string[], defaultBind = false): boolean {
+  return defaultBind || bindHosts.length === 0 || bindHosts.some((h) => !isLoopbackAddress(h));
 }
 
 /** What the daemon knows at startup when it decides its terminal token. */
 export interface TerminalTokenInput {
   /** The hosts the daemon binds (the bind plan's). */
   bindHosts: readonly string[];
+  /** workspaces-annq: the bind plan is the default one (no OPENRIG_BIND_HOST), which opens a tailnet listener when the address appears. */
+  defaultBind?: boolean;
   /** OPENRIG_TERMINAL_BEARER_TOKEN, when set. */
   envToken?: string | null;
   /** The outbound port: the instance's terminal token file's contents, made first when absent. Called only when a token is required and
@@ -35,8 +41,8 @@ export interface TerminalTokenInput {
 }
 
 /**
- * The terminal token: the environment's; else, when the daemon listens beyond loopback (a public bind included), the instance's token
- * file; else none (loopback only: no token required). workspaces-o9o.78 review F3 (CoS decision (c)): the operator token
+ * The terminal token: the environment's; else, when the daemon listens beyond loopback (a public bind included) or is a default bind
+ * (workspaces-annq), the instance's token file; else none (an explicit loopback bind: no token required). workspaces-o9o.78 review F3 (CoS decision (c)): the operator token
  * (OPENRIG_AUTH_BEARER_TOKEN) never stands in for it. These are exactly the two sources the rig CLI, the TUI and `rig mcp serve` read
  * (cli client.ts), so client and daemon agree by construction, and the file other hosts are told to copy never carries the operator
  * credential.
@@ -44,7 +50,7 @@ export interface TerminalTokenInput {
 export function decideTerminalToken(input: TerminalTokenInput): string | null {
   const env = input.envToken?.trim();
   if (env) return env;
-  if (!terminalTokenRequired(input.bindHosts)) return null;
+  if (!terminalTokenRequired(input.bindHosts, input.defaultBind)) return null;
   if (!input.readOrCreateFile) throw new Error("The daemon listens beyond loopback and has no terminal token source.");
   return input.readOrCreateFile();
 }
