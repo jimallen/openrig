@@ -107,7 +107,7 @@ export function decodeProgressScanRoots(raw: string): ProgressScanRoot[] {
   return Array.from(out.entries()).map(([name, canonicalPath]) => ({ name, canonicalPath }));
 }
 
-export function readProgressRootsFromEnv(env: NodeJS.ProcessEnv = process.env): ProgressScanRoot[] {
+export function readProgressRootsFromEnv(env: NodeJS.ProcessEnv): ProgressScanRoot[] {
   const raw = env[ENV_VAR] ?? env[LEGACY_ENV_VAR] ?? "";
   return decodeProgressScanRoots(raw);
 }

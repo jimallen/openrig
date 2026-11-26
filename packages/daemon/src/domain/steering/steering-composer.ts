@@ -106,7 +106,7 @@ const ENV_STEERING_PATH = "OPENRIG_STEERING_PATH";
 const ENV_ROADMAP_PATH = "OPENRIG_ROADMAP_PATH";
 const ENV_DELIVERY_READY_DIR = "OPENRIG_DELIVERY_READY_DIR";
 
-export function steeringOptsFromEnv(env: NodeJS.ProcessEnv = process.env): SteeringComposerOpts {
+export function steeringOptsFromEnv(env: NodeJS.ProcessEnv): SteeringComposerOpts {
   // Use || (not ??) so an empty-string env var falls through to the next
   // candidate. Same precedent as the UI Enhancement Pack v0 env helpers.
   const workspaceRoot = (env[ENV_WORKSPACE] || env[ENV_LEGACY_WORKSPACE] || "").trim() || null;
@@ -125,7 +125,7 @@ export interface SteeringSettingsDefaults {
 
 export function steeringOptsFromSettings(
   settings: SteeringSettingsDefaults,
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv,
 ): SteeringComposerOpts {
   const envOpts = steeringOptsFromEnv(env);
   return {

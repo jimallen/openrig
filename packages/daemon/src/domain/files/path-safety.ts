@@ -85,7 +85,7 @@ export function decodeAllowlist(raw: string): AllowlistRoot[] {
  * Preserved for backward-compat callers; v0 callers prefer the resolved
  * settings-store path which honors env > settings-file > empty.
  */
-export function readAllowlistFromEnv(env: NodeJS.ProcessEnv = process.env): AllowlistRoot[] {
+export function readAllowlistFromEnv(env: NodeJS.ProcessEnv): AllowlistRoot[] {
   // Use || (not ??) so an empty-string OPENRIG_FILES_ALLOWLIST falls
   // back to the legacy var. ?? only handles null/undefined.
   const raw = (env[ENV_VAR] || env[LEGACY_ENV_VAR] || "").toString();

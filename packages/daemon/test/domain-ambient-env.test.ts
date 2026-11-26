@@ -63,6 +63,8 @@ describe("the named domain sites read no process environment", () => {
     "cwd-resolution.ts", "rigspec-preflight.ts", "profile-resolver.ts", "files/file-write-service.ts",
     // workspaces-ilu0, slice 2: the three Claude files ask the host.
     "provider/claude-auth-status-reader.ts", "claude-config-dir.ts", "native-claude-setting.ts",
+    // workspaces-ilu0, slice 3: the three env-parsing helpers are handed the environment; none defaults to the process.
+    "steering/steering-composer.ts", "progress/progress-indexer.ts", "files/path-safety.ts",
   ];
   it.each(SITES)("%s", (name) => { expect(reads(path.join(DOMAIN, name))).toBe(0); });
 
@@ -99,6 +101,11 @@ describe("the composition roots read each ambient switch once and hand it in", (
     const calls = argumentTexts("startup.ts", "QueueRepository");
     expect(calls).toHaveLength(1);
     expect(calls[0]).toContain("wakeSuspendOverride: process.env[WAKE_SUSPEND_OVERRIDE_ENV]");
+  });
+  it("startup.ts hands the process environment to the steering composer's option reader", () => {
+    const calls = argumentTexts("startup.ts", "steeringOptsFromSettings");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatch(/,\s*process\.env$/);
   });
   it("startup.ts hands the fixtures switch to the view projector", () => {
     const calls = argumentTexts("startup.ts", "ViewProjector");

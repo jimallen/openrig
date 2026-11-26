@@ -2632,7 +2632,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     deps.steeringComposer = new SteeringComposer(steeringOptsFromSettings({
       workspaceRoot: cfg.workspaceRoot,
       workspaceSteeringPath: cfg.workspaceSteeringPath,
-    }));
+    }, process.env));
 
     // Workflows in Spec Library + Activation Lens v0 — active lens
     // persistence under OPENRIG_HOME/active-workflow-lens.json. Same
