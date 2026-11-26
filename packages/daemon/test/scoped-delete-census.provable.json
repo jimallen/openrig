@@ -292,6 +292,7 @@
     "daemon/test/file-worktree-sweep-ledger.test.ts": 2,
     "daemon/test/files-asset-range.test.ts": 1,
     "daemon/test/files-asset-security-headers.test.ts": 2,
+    "daemon/test/files-missing-leaf-containment.test.ts": 1,
     "daemon/test/files-path-safety.test.ts": 2,
     "daemon/test/files-routes.test.ts": 1,
     "daemon/test/files-truncation.test.ts": 1,
