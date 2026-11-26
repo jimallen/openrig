@@ -5,7 +5,8 @@ import type { OperatorDeliveryEngine } from "./gateway/operator-delivery-engine.
 import { openPromptRefusals, CLOSE_PREFIX, REFUSED_PREFIX } from "./policies/parked-owner-consumer.js";
 import { findQueueRecovery, recoveryTag } from "./queue-recovery.js";
 import { findDamagedTagRows } from "./damaged-tag-rows.js";
-import { lastMeaningfulTransition, type WaitingView } from "./queue-waiting.js";
+import type { WaitingView } from "./queue-waiting.js";
+import type { QueueTransitions } from "./queue-transition-log.js";
 // S01 (OPR.0.5.5.1) — WAKE OR ESCALATE ON BATONS. A handoff whose wake fails must never
 // silently park: today one failed nudge is recorded and nothing follows (the measured
 // dominant 0.5.3 failure class — a perfect surviving packet, a recipient never woken).
@@ -264,7 +265,9 @@ interface LadderView {
   firstMarkerTs: number | null;
 }
 
-function readLadder(db: Database.Database, qitemId: QitemId, after = lastMeaningfulTransition(db, qitemId)?.id ?? 0): LadderView {
+type TransitionHistory = Pick<QueueTransitions, "lastMeaningfulOf">;
+
+function readLadder(db: Database.Database, transitions: TransitionHistory, qitemId: QitemId, after = transitions.lastMeaningfulOf(qitemId)?.id ?? 0): LadderView {
   const rows = db
     .prepare("SELECT ts, transition_note FROM queue_transitions WHERE qitem_id = ? AND transition_id > ? ORDER BY transition_id")
     .all(qitemId, after) as MarkerRow[];
@@ -411,8 +414,8 @@ function unclaimedWakeMode(row: Pick<QueueItem, "state" | "claimedAt" | "handedO
 /** A producer-retired prompt alert no longer owns wake continuation. Keep this
  * exception identical for the consumer, executing ladder and waiting readback;
  * other terminal dispositions (including manual closure) retain ownership. */
-function findWakeRecovery(db: Database.Database, qitemId: QitemId) {
-  const recovery = findQueueRecovery(db, qitemId);
+function findWakeRecovery(db: Database.Database, transitions: TransitionHistory, qitemId: QitemId) {
+  const recovery = findQueueRecovery(db, transitions, qitemId);
   if (!recovery || ["pending", "in-progress", "blocked"].includes(recovery.state)) return recovery;
   const endedPrompt = Boolean(db.prepare(`SELECT 1 FROM queue_items q WHERE q.qitem_id = ?
         AND json_valid(q.tags) AND EXISTS (SELECT 1 FROM json_each(q.tags) WHERE value = ?)
@@ -425,9 +428,9 @@ function findWakeRecovery(db: Database.Database, qitemId: QitemId) {
 /** Another consumer may diagnose the same parked seat, but the existing
  * delivery ladder/disposition already owns these obligations' next wake.
  * Diagnosis remains visible; only duplicate delivery is suppressed. */
-export function queueRecoveryOwnsWake(db: Database.Database, row: QueueItem | null): boolean {
+export function queueRecoveryOwnsWake(db: Database.Database, transitions: TransitionHistory, row: QueueItem | null): boolean {
   if (!row || !["pending", "in-progress", "blocked"].includes(row.state)) return false;
-  if (findWakeRecovery(db, row.qitemId)) return true;
+  if (findWakeRecovery(db, transitions, row.qitemId)) return true;
   const mode = unclaimedWakeMode(row);
   if (!mode) return false;
   if (row.state === "pending" && !row.claimedAt && row.handedOffFrom) {
@@ -485,14 +488,14 @@ function suspensionReason(db: Database.Database, destination: string, graceSecon
 /** Read the existing ladder's next eligible action; never create an intent,
  * reserve a retry, consume provider state or change its policy. The scheduler
  * still makes the final live-state decision at delivery time. */
-export function readWakeLadderBackstop(db: Database.Database, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS, wakeSuspendOverride?: string): WaitingView["nextBackstop"] | null {
+export function readWakeLadderBackstop(db: Database.Database, transitions: TransitionHistory, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS, wakeSuspendOverride?: string): WaitingView["nextBackstop"] | null {
   const row = db.prepare(`SELECT qitem_id AS qitemId, state, source_session AS sourceSession,
     destination_session AS destinationSession, claimed_at AS claimedAt, handed_off_from AS handedOffFrom,
     last_heartbeat AS lastHeartbeat, last_nudge_result AS lastNudgeResult,
     last_nudge_attempt AS lastNudgeAttempt, ts_created AS tsCreated FROM queue_items WHERE qitem_id = ?`)
     .get(qitemId) as Pick<QueueItem, "qitemId" | "state" | "sourceSession" | "destinationSession" | "claimedAt" | "handedOffFrom" | "lastHeartbeat" | "lastNudgeResult" | "lastNudgeAttempt" | "tsCreated"> | undefined;
   if (!row || !["pending", "in-progress"].includes(row.state)) return null;
-  const recovery = findWakeRecovery(db, qitemId);
+  const recovery = findWakeRecovery(db, transitions, qitemId);
   const disposition = recovery ? db.prepare("SELECT destination_session, tags FROM queue_items WHERE qitem_id = ?")
     .get(recovery.qitemId) as { destination_session: string; tags: string | null } : null;
   const recoveryBackstop = (): WaitingView["nextBackstop"] => ({
@@ -508,7 +511,7 @@ export function readWakeLadderBackstop(db: Database.Database, qitemId: QitemId, 
       "SELECT 1 FROM queue_transitions WHERE qitem_id = ? AND transition_note LIKE 'parked-owner wake delivery failed:%' LIMIT 1",
     ).get(qitemId));
   if (!eligible || !mode || (mode === "unconfirmed" && hasPickupEvidence(db, row))) return recovery ? recoveryBackstop() : null;
-  const ladder = readLadder(db, qitemId);
+  const ladder = readLadder(db, transitions, qitemId);
   if (ladder.exhausted) return recovery ? recoveryBackstop() : {
     owner: defaultResolveOrchestrator(db, row.destinationSession) ?? row.destinationSession,
     mechanism: "queue-wake-ladder:exhausted; queue-stuck-sweep:undelivered", dueAt: null, intervalSeconds: null,
@@ -814,13 +817,13 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
       if (pumped?.kind === "open" && !noticeDue) continue;
       const mode = noticeDue ? "pumped" : unclaimedWakeMode(row);
       if (!mode) continue;
-      const disposition = findWakeRecovery(deps.db, row.qitemId);
+      const disposition = findWakeRecovery(deps.db, deps.queueRepo.transitionLog, row.qitemId);
       if (disposition && !["pending", "in-progress", "blocked"].includes(disposition.state)) {
         // OF-143: a closed recovery whose tags are damaged still holds the disposition; name it, and leave the original alone.
         if (disposition.unreadable) readRow(disposition.qitemId);
         continue;
       }
-      const view = readLadder(deps.db, row.qitemId);
+      const view = readLadder(deps.db, deps.queueRepo.transitionLog, row.qitemId);
       if (view.exhausted) continue; // finite: an exhausted ladder never re-fires
 
       // F1 gates for the unconfirmed class: never re-nudge; enter only past the window
@@ -1077,7 +1080,7 @@ async function advancePromptRefusals(
     const primary = readCandidate(qitem_id, destination_session);
     if (!primary) continue;
     // The shared no-route change is prospective, never a revival of old ladders.
-    if (readLadder(deps.db, qitem_id).exhausted) continue;
+    if (readLadder(deps.db, deps.queueRepo.transitionLog, qitem_id).exhausted) continue;
     for (const episode of openPromptRefusals(deps.queueRepo.listTransitions(qitem_id).map((t) => ({ ...t, ts: t.tsText })))) {
       if (!episode.key.startsWith(`${primary.destinationSession}|`)) continue;
       // A closed disposition for this exact episode is final, even while the
@@ -1152,7 +1155,7 @@ async function advancePromptRefusals(
     // retaining its original body/custody, rather than treating it as delivery.
     const selfRecoveries = new Map<string, QueueItem>();
     const ownedElsewhere = members.some(({ row }) => {
-      const recovery = findQueueRecovery(deps.db, row.qitemId);
+      const recovery = findQueueRecovery(deps.db, deps.queueRepo.transitionLog, row.qitemId);
       if (!recovery || !["pending", "in-progress", "blocked"].includes(recovery.state)) return false;
       const held = readOrName(deps, recovery.qitemId);
       // OF-140: a recovery that exists but cannot be read is not an absent recovery; its tags decide who owns the
@@ -1184,7 +1187,7 @@ async function advancePromptRefusals(
     }
     // The aggregate ID is the episode. Claiming it does not start a second
     // delivery episode or erase its accepted dispatch/receipt history.
-    const view = readLadder(deps.db, row.qitemId, 0);
+    const view = readLadder(deps.db, deps.queueRepo.transitionLog, row.qitemId, 0);
     if (view.exhausted) continue;
     if (view.opEngineDispatched) {
       if (view.opOutcomeResolved) appendExhausted(deps.queueRepo, row, "engine outcome resolved");

@@ -69,6 +69,9 @@ export interface QueueWakes {
   getStatus(qitemId: QitemId): ParkWakeStatus | null;
   /** The ref of a qitem's armed wake (the park's watchdog job, timer or blocker), or null when none is armed or the wake table does not exist. */
   armedWakeOf(qitemId: QitemId): { ref: string } | null;
+  /** workspaces-m0u9: every armed wake ref of a qitem, newest first (by transition), each once per armed row; empty when it has none or
+   *  the wake table does not exist. A table that exists but cannot be read throws. The waiting view takes the first whose job is active. */
+  armedWakeRefsOf(qitemId: QitemId): string[];
   findBlockedQitemsByWatchdog(jobId: string, latestArmedOnly?: boolean): WakeBoundQitem[];
   /** Queue rows bound to a park-generated timer, regardless of whether that timer has fired before. */
   findQitemsByGeneratedTimer(jobId: string): WakeBoundQitemState[];

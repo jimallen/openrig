@@ -123,7 +123,6 @@ src/domain/queue-repository.ts better-sqlite3 type upstream
 src/domain/queue-retention.ts better-sqlite3 type upstream
 src/domain/queue-stuck-sweep.ts better-sqlite3 type upstream
 src/domain/queue-wait-backoff.ts better-sqlite3 type upstream
-src/domain/queue-waiting.ts better-sqlite3 type upstream
 src/domain/queue-wake-ladder.ts better-sqlite3 type upstream
 src/domain/rebuild-priming-chain.ts node:fs value upstream
 src/domain/reconciler.ts better-sqlite3 type upstream

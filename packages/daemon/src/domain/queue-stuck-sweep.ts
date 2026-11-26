@@ -1,6 +1,6 @@
 import { findQueueRecovery, recoveryId, recoveryTag } from "./queue-recovery.js";
 import { queueWaitNotice } from "./queue-wait-backoff.js";
-import { BOOKKEEPING_ACTORS, lastMeaningfulTransition, pendingSince } from "./queue-waiting.js";
+import { BOOKKEEPING_ACTORS, actionableSince } from "./queue-waiting.js";
 import { resolvePickupThresholdMinutes } from "./queue-pickup.js";
 // S02 (OPR.0.5.5.2) — STANDING STUCK SWEEP. `queue overdue` and `queue undelivered` are the
 // two halves of "is anything silently stuck" — and they were verbs someone had to remember to
@@ -427,7 +427,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         row,
         route: row.destinationSession,
         ageMinutes: minutesSince(row.closureRequiredAt ?? row.claimedAt, now),
-        evidenceAt: latestIso(lastMeaningfulTransition(deps.db, row.qitemId)?.at, row.closureRequiredAt, row.claimedAt),
+        evidenceAt: latestIso(deps.queueRepo.transitionLog.lastMeaningfulOf(row.qitemId)?.at, row.closureRequiredAt, row.claimedAt),
         why: "claimed and past closure_required_at with no closure",
       });
       try {
@@ -454,7 +454,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         ageMinutes: minutesSince(row.claimedAt, now),
         // Keep this null arm for the 0.5.7 mechanized-pull turn-end hook that knows the in-flight row;
         // it is the first honest row-scoped writer, and wiring reopens only in that slice.
-        evidenceAt: latestIso(lastMeaningfulTransition(deps.db, row.qitemId)?.at, row.lastHeartbeat, row.claimedAt),
+        evidenceAt: latestIso(deps.queueRepo.transitionLog.lastMeaningfulOf(row.qitemId)?.at, row.lastHeartbeat, row.claimedAt),
         why: stalled.evidence,
       });
     }
@@ -469,7 +469,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       const binding = deps.db.prepare("SELECT qitem_id FROM queue_transition_wakes WHERE wake_ref = ? AND phase = 'armed' ORDER BY transition_id DESC LIMIT 1").get(job.job_id) as { qitem_id: QitemId } | undefined;
       const row = binding ? readRow(binding.qitem_id) : null;
       if (!row || row.state !== "blocked" || deps.queueRepo.getParkWakeStatus(row.qitemId)?.ref !== job.job_id) continue;
-      const response = lastMeaningfulTransition(deps.db, row.qitemId);
+      const response = deps.queueRepo.transitionLog.lastMeaningfulOf(row.qitemId);
       if (response && Date.parse(response.at) > Date.parse(notice.at)) continue;
       const ownerActivity = deps.queueRepo.ownerActivity(row.destinationSession);
       if (ownerActivity?.activity === "working" && !ownerActivity.needsInput.count && notice.deliveryStatus === "ok") continue;
@@ -516,7 +516,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     for (const { qitem_id } of unclaimedRows) {
       const row = readRow(qitem_id);
       if (!row || isFindingRow(row)) continue;
-      const actionableAt = pendingSince(deps.db, row.qitemId) ?? row.tsCreated;
+      const actionableAt = actionableSince(deps.queueRepo.transitionLog, row);
       if (actionableAt > cutoff) continue;
       if (hasLiveLadder(deps.db, row.qitemId)) continue;
       // #514 — an ask already posted to its registered human in the current delivery episode waits on
@@ -648,7 +648,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     const liveDedupTags = new Set<string>();
     for (const c of [...new Map(candidates.map(c => [c.row.qitemId, c])).values()]) {
       const dedupTag = findingDedupTag(c.kind, c.row.qitemId);
-      const shared = findQueueRecovery(deps.db, c.row.qitemId);
+      const shared = findQueueRecovery(deps.db, deps.queueRepo.transitionLog, c.row.qitemId);
       if (shared) {
         const sharedRow = readRow(shared.qitemId);
         for (const tag of sharedRow?.tags ?? []) if (tag.startsWith("stuck-sweep:")) liveDedupTags.add(tag);
@@ -677,7 +677,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         findings.push({ kind: c.kind, qitemId: c.row.qitemId, findingQitemId: existing.qitem_id, action: "refreshed" });
       } else if (!existing || evidenceIsNewer(c.evidenceAt, existing.ts_updated)) {
         const created = await deps.queueRepo.create({
-          qitemId: recoveryId(deps.db, c.row.qitemId),
+          qitemId: recoveryId(deps.db, deps.queueRepo.transitionLog, c.row.qitemId),
           // The detector is machinery, not a seat: the obligation's own creator is the
           // finding's source (the workflow-exception precedent).
           sourceSession: c.row.sourceSession,

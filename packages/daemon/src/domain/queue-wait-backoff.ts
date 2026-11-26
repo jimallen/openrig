@@ -1,6 +1,8 @@
 import type Database from "better-sqlite3";
 import { isDeepStrictEqual } from "node:util";
-import { lastMeaningfulTransition, type WaitingView } from "./queue-waiting.js";
+import type { WaitingView } from "./queue-waiting.js";
+import type { QueueTransitions } from "./queue-transition-log.js";
+import { qitemId as mintQitemId } from "./qitem-id.js";
 import type { PolicyEvaluation } from "./policies/types.js";
 import { readSliceReadiness } from "./proof/judgments.js";
 import type { WatchdogJob, WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
@@ -42,12 +44,12 @@ export function isQueueWait(specYaml: string): boolean {
 
 /** The exact blocker owns progress signals. Ignore delivery receipts; do not
  * interpret its notes. Our own waiting acknowledgments are on a different row. */
-function blockerTransition(db: Database.Database, blocker: string | null): number | null {
+function blockerTransition(transitions: Pick<QueueTransitions, "lastMeaningfulOf">, blocker: string | null): number | null {
   if (!blocker?.startsWith("qitem-")) return null;
-  return lastMeaningfulTransition(db, blocker)?.id ?? null;
+  return transitions.lastMeaningfulOf(mintQitemId(blocker))?.id ?? null;
 }
 
-export function armQueueWait(db: Database.Database, jobs: WatchdogJobsRepository, input: {
+export function armQueueWait(transitions: Pick<QueueTransitions, "lastMeaningfulOf">, jobs: WatchdogJobsRepository, input: {
   previousJobId?: string;
   qitemId: QitemId;
   blocker: string | null;
@@ -62,7 +64,7 @@ export function armQueueWait(db: Database.Database, jobs: WatchdogJobsRepository
   const old = prior?.state === "active" ? readWait(prior) : null;
   const state: WaitState = {
     qitemId: input.qitemId, blocker: input.blocker,
-    blockerTransition: blockerTransition(db, input.blocker),
+    blockerTransition: blockerTransition(transitions, input.blocker),
     evidence: input.evidence ?? old?.context.queue_wait.evidence ?? null,
     initialSeconds: input.initialSeconds, maxSeconds: input.maxSeconds, eventPending: false,
   };
@@ -86,7 +88,7 @@ export function armQueueWait(db: Database.Database, jobs: WatchdogJobsRepository
 
 /** Event-first schedule update; also run once on startup to bridge an interrupted
  * event delivery. Replays compare durable transition identity and write nothing. */
-export function refreshQueueWaits(db: Database.Database, jobs: WatchdogJobsRepository, changedQitem?: string, proofChanged = false): void {
+export function refreshQueueWaits(db: Database.Database, transitions: Pick<QueueTransitions, "lastMeaningfulOf">, jobs: WatchdogJobsRepository, changedQitem?: string, proofChanged = false): void {
   // ponytail: one scan of active watchdogs per queue event; index this metadata
   // if measured job volume makes the scan material. No second scheduler/store.
   for (const job of jobs.listActive()) {
@@ -100,7 +102,7 @@ export function refreshQueueWaits(db: Database.Database, jobs: WatchdogJobsRepos
       if (!attached) jobs.markTerminal(job.jobId, "park_wait_ended");
       continue;
     }
-    const current = blockerTransition(db, state.blocker);
+    const current = blockerTransition(transitions, state.blocker);
     // File reads ride proof events and the authored timer's existing due point,
     // never an unconditional per-second filesystem scan.
     const due = !job.lastEvaluationAt || Date.now() - Date.parse(job.lastEvaluationAt) >= job.intervalSeconds * 1000;
@@ -161,11 +163,11 @@ export function queueWaitNotice(specYaml: string): WaitState["notice"] | undefin
 
 /** Rebind the existing authored timer when custody moves to another worker.
  * Returning to the waiting owner is handled by auto-unpark instead. */
-export function retargetQueueWait(db: Database.Database, jobs: WatchdogJobsRepository, jobId: string, blocker: string): boolean {
+export function retargetQueueWait(transitions: Pick<QueueTransitions, "lastMeaningfulOf">, jobs: WatchdogJobsRepository, jobId: string, blocker: string): boolean {
   const job = jobs.getById(jobId);
   const spec = job ? readWait(job) : null;
   if (!job || !spec) return false;
-  Object.assign(spec.context.queue_wait, { blocker, blockerTransition: blockerTransition(db, blocker), eventPending: true, notice: undefined });
+  Object.assign(spec.context.queue_wait, { blocker, blockerTransition: blockerTransition(transitions, blocker), eventPending: true, notice: undefined });
   // Wake-now on custody move: epoch is always due, unlike null (#801).
   jobs.updateSchedule(jobId, JSON.stringify(spec), spec.context.queue_wait.initialSeconds, new Date(0).toISOString());
   return true;

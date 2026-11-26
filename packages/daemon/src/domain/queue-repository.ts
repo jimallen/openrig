@@ -19,7 +19,8 @@ import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import { deriveCrossHostSuccessorId, inheritHandoffSuccessor, planCrossHostHandoff, type HandoffSuccessorFields, type HandoffSuccessorOverrides } from "./queue-handoff-successor.js";
 export { deriveCrossHostSuccessorId };
 import type { MessageObligations } from "./seat-messaging/pump-ports.js";
-import { lastMeaningfulTransition, readWaitingView, type WaitingView, type WaitingActivityReader } from "./queue-waiting.js";
+import { readWaitingView, type WaitingItem, type WaitingView, type WaitingActivityReader } from "./queue-waiting.js";
+import { defaultResolveOrchestrator } from "./queue-owner.js";
 import { wrapPaneEnvelope } from "../lib/pane-envelope.js";
 import { renderQueueHandoffNudge } from "./queue-nudge-text.js";
 import { inertStartupText } from "./packet-text.js";
@@ -890,7 +891,7 @@ export class QueueRepository {
   /** Startup wires this after queue/watchdog composition. Tests may also call
    * it after reconstruction; it only reconciles queue-owned repeating timers. */
   reconcileWaitReminders(changedQitem?: string, proofChanged = false): void {
-    refreshQueueWaits(this.db, this.watchdogJobsRepo ?? new WatchdogJobsRepository(this.db), changedQitem, proofChanged);
+    refreshQueueWaits(this.db, this.transitionLog, this.watchdogJobsRepo ?? new WatchdogJobsRepository(this.db), changedQitem, proofChanged);
   }
 
   startWaitReminders(): () => void {
@@ -2974,7 +2975,7 @@ export class QueueRepository {
         throw new QueueRepositoryError("wake_self_blocker", "a repeating wait must name an upstream blocker, not its own packet");
       }
       const oldWake = this.wakeRepo.getStatus(input.qitemId);
-      const job = armQueueWait(this.db, jobsRepo, {
+      const job = armQueueWait(this.transitionLog, jobsRepo, {
         // Reusing a shared job would rewrite the attachment's schedule and packet.
         previousJobId: oldWake?.kind === "timer" && this.wakeRepo.findLiveQitemsByAttachedWatchdog(oldWake.ref).length === 0
           ? oldWake.ref : undefined,
@@ -3210,7 +3211,7 @@ export class QueueRepository {
           transitionNote: `blocker custody moved from ${input.qitemId} to ${successor.qitemId}`,
           identityProvenance: input.identityProvenance });
         const jobs = this.watchdogJobsRepo ?? new WatchdogJobsRepository(this.db);
-        const retainedTimer = oldWake?.kind === "timer" && retargetQueueWait(this.db, jobs, oldWake.ref, successor.qitemId);
+        const retainedTimer = oldWake?.kind === "timer" && retargetQueueWait(this.transitionLog, jobs, oldWake.ref, successor.qitemId);
         if (!retainedTimer) this.retireParkGeneratedTimer(r.qitem_id, "blocker_custody_moved");
         this.wakeRepo.record({ transitionId: rebound.transitionId, qitemId: r.qitem_id, phase: "armed",
           kind: retainedTimer ? "timer" : "blocker", ref: retainedTimer ? oldWake!.ref : successor.qitemId, deliveryStatus: null });
@@ -4200,8 +4201,24 @@ export class QueueRepository {
     try { return this.activityReader?.(session) ?? null; } catch { return null; }
   }
 
+  /** The Queue aggregate's own facts the waiting view reads (workspaces-m0u9): the narrow row, not getById's projection. */
+  waitingItemOf(qitemId: QitemId): WaitingItem | null {
+    const row = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, blocked_on, closure_required_at, ts_created
+      FROM queue_items WHERE qitem_id = ?`).get(qitemId) as {
+      qitem_id: string; source_session: string; destination_session: string; state: string; blocked_on: string | null; closure_required_at: string | null; ts_created: string;
+    } | undefined;
+    return row ? { qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, destinationSession: row.destination_session, state: row.state,
+      blockedOn: row.blocked_on, closureRequiredAt: row.closure_required_at, tsCreated: row.ts_created } : null;
+  }
+
   waitingView(qitemId: QitemId): WaitingView | null {
-    const view = readWaitingView(this.db, qitemId, this.activityReader, this.settings);
+    const view = readWaitingView({
+      item: (id) => this.waitingItemOf(id),
+      transitions: this.transitionLog,
+      wakes: this.wakeRepo,
+      jobs: this.watchdogJobsRepo ?? new WatchdogJobsRepository(this.db),
+      recoveryOwner: (session) => defaultResolveOrchestrator(this.db, session),
+    }, qitemId, this.activityReader, this.settings);
     if (view && ["pending", "in-progress"].includes(view.state)) {
       // #514 — the unclaimed sweep skips a pending ask already posted to its human in the current
       // episode (same predicate as runStuckSweep), so the view must not promise that sweep.
@@ -4209,7 +4226,7 @@ export class QueueRepository {
       if (awaitingHuman) {
         view.nextBackstop = { owner: view.owner, mechanism: "none (posted to the human; awaiting their decision)", dueAt: null, intervalSeconds: null };
       }
-      const recovery = readWakeLadderBackstop(this.db, qitemId, this.settings, this.wakeSuspendOverride);
+      const recovery = readWakeLadderBackstop(this.db, this.transitionLog, qitemId, this.settings, this.wakeSuspendOverride);
       if (recovery) {
         if (!awaitingHuman) view.laterBackstop = { ...view.nextBackstop, note: "Conditional safety net; current delivery/recovery ownership is evaluated first." };
         view.nextBackstop = recovery;
@@ -4266,7 +4283,7 @@ export class QueueRepository {
     if (damage === "refuse") columns.refuseIfDamaged();
     // S04 — derive the pickup receipt at the ONE shared projection point (list/show/overdue
     // all flow through here), so the park-vs-strand question is answered by the row face.
-    const meaningful = lastMeaningfulTransition(this.db, row.qitem_id);
+    const meaningful = this.transitionLog.lastMeaningfulOf(row.qitem_id);
     const waiting = includeWaiting ? this.waitingView(row.qitem_id) : null;
     const activity = this.ownerActivity(row.destination_session);
     const pickup = derivePickup({

@@ -1,0 +1,77 @@
+// workspaces-m0u9: the two transition-history questions and the armed-wake question the waiting view asks, answered by the
+// SQLite adapters against a migrated store. The domain's rules over these answers are pinned by queue-waiting-ports.test.ts
+// through fakes; this file pins what the adapters return for the store's rows.
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import Database from "better-sqlite3";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { qitemId } from "../src/domain/qitem-id.js";
+
+const ID = qitemId("qitem-m0u9-a");
+const OTHER = qitemId("qitem-m0u9-b");
+
+describe("workspaces-m0u9: the waiting view's adapter reads", () => {
+  let db: Database.Database;
+  let next = 0;
+  function transition(id: string, state: string, ts: string, actor = "owner@rig"): number {
+    next += 1;
+    db.prepare("INSERT INTO queue_transitions(transition_id, qitem_id, ts, state, actor_session, transition_note) VALUES (?, ?, ?, ?, ?, NULL)")
+      .run(next, id, ts, state, actor);
+    return next;
+  }
+  function armed(id: string, ref: string, phase: "armed" | "fired" = "armed"): void {
+    const t = transition(id, "blocked", "2026-11-26T01:00:00.000Z", "queue@system");
+    db.prepare("INSERT INTO queue_transition_wakes(transition_id, qitem_id, phase, wake_kind, wake_ref) VALUES (?, ?, ?, 'watchdog', ?)").run(t, id, phase, ref);
+  }
+  beforeEach(() => { db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS); next = 1000; });
+  afterEach(() => { db.close(); });
+
+  describe("lastReturnToPendingOf", () => {
+    it("is the newest move into pending from another state, as the store holds its time", () => {
+      transition(ID, "pending", "2026-11-26T01:00:00.000Z");
+      transition(ID, "blocked", "2026-11-26T02:00:00.000Z");
+      transition(ID, "pending", "2026-11-26T03:00:00.000Z");
+      transition(ID, "pending", "2026-11-26T03:30:00.000Z");   // a same-state note does not move it
+      transition(ID, "in-progress", "2026-11-26T04:00:00.000Z");
+      transition(ID, "pending", "2026-11-26 05:00:00");          // SQLite's own UTC text, kept as written
+      transition(OTHER, "blocked", "2026-11-26T06:00:00.000Z");
+      transition(OTHER, "pending", "2026-11-26T07:00:00.000Z");
+      expect(sqliteQueuePorts(db).transitions.lastReturnToPendingOf(ID)).toEqual({ at: null, text: "2026-11-26 05:00:00" });
+    });
+
+    it("reads the canonical text as an Instant", () => {
+      transition(ID, "blocked", "2026-11-26T02:00:00.000Z");
+      transition(ID, "pending", "2026-11-26T03:00:00.000Z");
+      expect(sqliteQueuePorts(db).transitions.lastReturnToPendingOf(ID)).toEqual({ at: "2026-11-26T03:00:00.000Z", text: "2026-11-26T03:00:00.000Z" });
+    });
+
+    it("is null for an item that never left pending, one with no transitions, and a store with no log", () => {
+      transition(ID, "pending", "2026-11-26T01:00:00.000Z");
+      transition(ID, "pending", "2026-11-26T02:00:00.000Z");
+      const ports = sqliteQueuePorts(db);
+      expect(ports.transitions.lastReturnToPendingOf(ID)).toBeNull();
+      expect(ports.transitions.lastReturnToPendingOf(OTHER)).toBeNull();
+      db.exec("DROP TABLE queue_transition_wakes; DROP TABLE queue_transitions");
+      expect(ports.transitions.lastReturnToPendingOf(ID)).toBeNull();
+    });
+  });
+
+  describe("armedWakeRefsOf", () => {
+    it("lists the item's armed wakes newest first, leaving out fired ones and other items'", () => {
+      armed(ID, "wd-old");
+      armed(ID, "wd-fired", "fired");
+      armed(OTHER, "wd-other");
+      armed(ID, "wd-new");
+      expect(sqliteQueuePorts(db).wakes.armedWakeRefsOf(ID)).toEqual(["wd-new", "wd-old"]);
+    });
+
+    it("is empty for an item with none, and for a store whose wake table is dropped after the port was built", () => {
+      const ports = sqliteQueuePorts(db);
+      expect(ports.wakes.armedWakeRefsOf(ID)).toEqual([]);
+      armed(ID, "wd-1");
+      db.exec("DROP TABLE queue_transition_wakes");
+      expect(ports.wakes.armedWakeRefsOf(ID)).toEqual([]);
+    });
+  });
+});

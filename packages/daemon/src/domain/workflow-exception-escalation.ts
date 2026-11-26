@@ -78,7 +78,7 @@ export function makeEnsureStuckExceptionItem(deps: StuckExceptionDeps): EnsureSt
     const exception = classifyDeadlineVerdict(input.workflowName, input.verdict);
     if (!exception) return { outcome: "skipped-healthy" };
 
-    const previous = findQueueRecovery(deps.db, exception.deadlineEvidence!.packetId);
+    const previous = findQueueRecovery(deps.db, deps.queueRepo.transitionLog, exception.deadlineEvidence!.packetId);
     if (previous) {
       // OF-143: a recovery whose saved tags are damaged is still the occurrence's item (nothing second is opened), but it is named.
       if (previous.unreadable) log(`workflow exception: stuck_overdue item ${previous.qitemId} for instance ${exception.deadlineEvidence!.instanceId} has saved tags that are not readable JSON; not opening a second item (repair or remove the row)`);
@@ -151,7 +151,7 @@ export function makeEnsureStuckExceptionItem(deps: StuckExceptionDeps): EnsureSt
       `resolve: inspect the current owner and deadline; packet age alone does not establish idle. This item clears when the instance leaves the exception state.`;
     const createItem = (destination: string, tier: string) =>
       deps.queueRepo.create({
-        qitemId: recoveryId(deps.db, e.packetId),
+        qitemId: recoveryId(deps.db, deps.queueRepo.transitionLog, e.packetId),
         sourceSession: input.createdBySession,
         destinationSession: destination,
         body,

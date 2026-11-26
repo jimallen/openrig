@@ -2,8 +2,8 @@ import type Database from "better-sqlite3";
 import type { ClosureReason } from "../domain/hot-potato-enforcer.js";
 import { archiveWhereClause } from "../domain/rig-repository.js";
 import type { QitemId } from "../domain/qitem-id.js";
-import { lastMeaningfulTransition } from "../domain/queue-waiting.js";
-import { instantOf, type Instant } from "../domain/time-values.js";
+import { BOOKKEEPING_ACTORS } from "../domain/queue-waiting.js";
+import { instantOf, storedTimeOf, type Instant, type StoredTime } from "../domain/time-values.js";
 import {
   CONTINUATION_MARKER,
   OWNER_NOTIFICATION_LEVELS,
@@ -246,8 +246,26 @@ export class SqliteQueueTransitions implements QueueTransitions {
     return this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'queue_transitions'").get() !== undefined;
   }
 
+  // workspaces-m0u9: the two transition-history reads the waiting view and the queue's sweeps ask, moved here from the domain
+  // (queue-waiting.ts) unchanged, each with the log check it had there. The bookkeeping actors stay the domain's one list, bound as
+  // parameters (workspaces-yill).
   lastMeaningfulOf(qitemId: QitemId): { id: number; at: string } | null {
-    return lastMeaningfulTransition(this.db, qitemId);
+    if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'queue_transitions'").get()) return null;
+    const row = this.db.prepare(`SELECT t.transition_id, t.ts FROM (
+        SELECT *, LAG(state) OVER (ORDER BY transition_id) AS previous_state FROM queue_transitions WHERE qitem_id = ?
+      ) t WHERE (t.actor_session NOT IN (${BOOKKEEPING_ACTORS.map(() => "?").join(", ")}) OR t.state IS NOT t.previous_state)
+      ORDER BY t.transition_id DESC LIMIT 1`).get(qitemId, ...BOOKKEEPING_ACTORS) as { transition_id: number; ts: string } | undefined;
+    return row ? { id: row.transition_id, at: row.ts } : null;
+  }
+
+  lastReturnToPendingOf(qitemId: QitemId): StoredTime | null {
+    if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'queue_transitions'").get()) return null;
+    const row = this.db.prepare(`SELECT ts, previous_state FROM (SELECT ts, state, transition_id,
+      LAG(state) OVER (ORDER BY transition_id) AS previous_state FROM queue_transitions WHERE qitem_id = ?)
+      WHERE state = 'pending' AND previous_state IS NOT 'pending' ORDER BY transition_id DESC LIMIT 1`)
+      .get(qitemId) as { ts: string; previous_state: string | null } | undefined;
+    if (!row || row.previous_state === null) return null;
+    return storedTimeOf(row.ts);
   }
 
   motionAfterClaim(qitemId: QitemId, claimedAt: string): number {

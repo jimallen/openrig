@@ -7,7 +7,6 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { runWakeLadderTick, queueRecoveryOwnsWake } from "../src/domain/queue-wake-ladder.js";
-import { lastMeaningfulTransition } from "../src/domain/queue-waiting.js";
 import { recoveryTag } from "../src/domain/queue-recovery.js";
 import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
@@ -116,7 +115,7 @@ describe("waiting face names the next action the existing ladder can actually ta
 
   it.each(["daemon@kernel", "daemon@system"])("%s delivery bookkeeping preserves the episode; author notes and state changes still advance it", async (actorSession) => {
     const id = await handoff();
-    const before = lastMeaningfulTransition(db, id);
+    const before = sqliteQueuePorts(db).transitions.lastMeaningfulOf(id);
     for (const transitionNote of [
       "delivery-deferral-armed notification_key=episode minutes=30",
       "slack-owner-notification-posted notification_key=episode message_ts=1",
@@ -124,14 +123,14 @@ describe("waiting face names the next action the existing ladder can actually ta
     ]) {
       advance(1);
       queue.update({ qitemId: id, actorSession, transitionNote });
-      expect(lastMeaningfulTransition(db, id)).toEqual(before);
+      expect(sqliteQueuePorts(db).transitions.lastMeaningfulOf(id)).toEqual(before);
     }
     // Identical prose from an author remains testimony; no keyword classifier.
     queue.update({ qitemId: id, actorSession: "owner@rig", transitionNote: "delivery-termination: author investigated the actual outcome" });
-    const authored = lastMeaningfulTransition(db, id);
+    const authored = sqliteQueuePorts(db).transitions.lastMeaningfulOf(id);
     expect(authored!.id).toBeGreaterThan(before!.id);
     queue.update({ qitemId: id, actorSession, state: "blocked", blockedOn: "operator decision" });
-    expect(lastMeaningfulTransition(db, id)!.id).toBeGreaterThan(authored!.id);
+    expect(sqliteQueuePorts(db).transitions.lastMeaningfulOf(id)!.id).toBeGreaterThan(authored!.id);
   });
 
   // ── #344: a guard-refused wake must keep the unclaimed baton's retry path ──
@@ -198,7 +197,7 @@ describe("waiting face names the next action the existing ladder can actually ta
     const row = queue["getByIdOrThrow"](id);
     expect(row.state).toBe("in-progress");
     expect(row.claimedAt).not.toBeNull();
-    expect(queueRecoveryOwnsWake(db, row)).toBe(false);
+    expect(queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, row)).toBe(false);
     expect((await tick()).actions).not.toContainEqual({ qitemId: id, action: "retry", target: "worker@rig" });
   });
 

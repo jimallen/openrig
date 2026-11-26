@@ -71,6 +71,15 @@ export class SqliteQueueWakes implements QueueWakes {
     return row ? { ref: row.wake_ref } : null;
   }
 
+  armedWakeRefsOf(qitemId: QitemId): string[] {
+    // Asked at every read, as the waiting view's own check was before it moved here (workspaces-m0u9), not the constructor's `available`.
+    if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'queue_transition_wakes'").get()) return [];
+    const rows = this.db.prepare(
+      "SELECT wake_ref FROM queue_transition_wakes WHERE qitem_id = ? AND phase = 'armed' ORDER BY transition_id DESC",
+    ).all(qitemId) as Array<{ wake_ref: string }>;
+    return rows.map((row) => row.wake_ref);
+  }
+
   getStatus(qitemId: QitemId): ParkWakeStatus | null {
     if (!this.available) return null;
     const armed = this.db.prepare(

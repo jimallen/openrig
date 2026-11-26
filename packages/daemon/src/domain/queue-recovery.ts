@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { createHash } from "node:crypto";
-import { lastMeaningfulTransition } from "./queue-waiting.js";
+import type { QueueTransitions } from "./queue-transition-log.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 
 /** Common provenance on existing diagnostic queue rows, never a second ledger.
@@ -15,8 +15,8 @@ function failedAttempt(db: Database.Database, qitemId: QitemId): string | null {
   // the unclaimed baton's retry path.
   return (db.prepare("SELECT last_nudge_attempt AS at FROM queue_items WHERE qitem_id = ? AND (last_nudge_result LIKE 'failed:%' OR last_nudge_result LIKE 'retained:%')").get(qitemId) as { at: string | null } | undefined)?.at ?? null;
 }
-export function recoveryId(db: Database.Database, qitemId: QitemId): QitemId {
-  return mintQitemId(`qitem-recovery-${createHash("sha256").update(JSON.stringify([qitemId, lastMeaningfulTransition(db, qitemId)?.id ?? null, failedAttempt(db, qitemId)])).digest("hex").slice(0, 16)}`);
+export function recoveryId(db: Database.Database, transitions: Pick<QueueTransitions, "lastMeaningfulOf">, qitemId: QitemId): QitemId {
+  return mintQitemId(`qitem-recovery-${createHash("sha256").update(JSON.stringify([qitemId, transitions.lastMeaningfulOf(qitemId)?.id ?? null, failedAttempt(db, qitemId)])).digest("hex").slice(0, 16)}`);
 }
 /** Rows whose tag text could hold a recovery tag: valid JSON stores a string verbatim or with
  * backslash escapes, so this superset loses no exact match. It repeats the first group of
@@ -31,7 +31,7 @@ const RECOVERY_ORDER = "ORDER BY CASE WHEN state IN ('pending','in-progress','bl
 export interface QueueRecoveryRef { qitemId: QitemId; state: string; unreadable?: true }
 const OPEN_STATES = ["pending", "in-progress", "blocked"];
 type RecoveryCandidate = { qitem_id: QitemId; state: string; ts_updated: string };
-export function findQueueRecovery(db: Database.Database, qitemId: QitemId): QueueRecoveryRef | null {
+export function findQueueRecovery(db: Database.Database, transitions: Pick<QueueTransitions, "lastMeaningfulOf">, qitemId: QitemId): QueueRecoveryRef | null {
   const tag = recoveryTag(qitemId);
   // The readable lookup is the pre-OF-143 statement, byte for byte (migration 099's index, one bound tag, the same row choice).
   const row = db.prepare(`SELECT qitem_id, state, ts_updated FROM queue_items
@@ -48,8 +48,8 @@ export function findQueueRecovery(db: Database.Database, qitemId: QitemId): Queu
   // A closed disposition stops counting once the original changed after it (shared with the readable case).
   const current = (candidate: RecoveryCandidate): boolean => {
     if (OPEN_STATES.includes(candidate.state)) return true;
-    const changed = lastMeaningfulTransition(db, qitemId);
-    const disposition = lastMeaningfulTransition(db, candidate.qitem_id);
+    const changed = transitions.lastMeaningfulOf(qitemId);
+    const disposition = transitions.lastMeaningfulOf(candidate.qitem_id);
     return !((changed && disposition && changed.id > disposition.id) || (changed && Date.parse(changed.at) > Date.parse(candidate.ts_updated)) || Date.parse(failedAttempt(db, qitemId) ?? "") > Date.parse(candidate.ts_updated));
   };
   if (row && OPEN_STATES.includes(row.state)) return { qitemId: row.qitem_id, state: row.state };

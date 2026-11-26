@@ -8,6 +8,7 @@ import { HcIdentity } from "../src/adapters/hc-identity.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { runtimeRungInventory } from "../src/domain/activity-taxonomy.js";
 import { readWaitingView } from "../src/domain/queue-waiting.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { findHc, startHcScratch } from "./helpers/hc-scratch.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -27,9 +28,7 @@ async function fixture() {
   const db = new Database(path.join(scratch, "state.db"));
   db.exec(`CREATE TABLE nodes(id TEXT PRIMARY KEY, runtime TEXT);
     CREATE TABLE sessions(id INTEGER, node_id TEXT, session_name TEXT, status TEXT);
-    CREATE TABLE bindings(node_id TEXT, attachment_type TEXT);
-    CREATE TABLE queue_items(qitem_id TEXT PRIMARY KEY, source_session TEXT, destination_session TEXT,
-      state TEXT, blocked_on TEXT, closure_required_at TEXT, ts_created TEXT);`);
+    CREATE TABLE bindings(node_id TEXT, attachment_type TEXT);`);
   const adapter = new HcAdapter(core.client());
   // The membership the sampler reads is the core's own; only the clock is the test's.
   const svc = new SeatActivityService({ tmux: new HcIdentity(core.client(), { activity: () => STALE_ACTIVITY_SECONDS }), defaultWindowSeconds: 3 });
@@ -50,11 +49,17 @@ async function fixture() {
     expect(created, `${session} got a terminal`).toEqual({ ok: true });
   }
   function waiting(session: string) {
-    db.prepare("INSERT OR REPLACE INTO queue_items VALUES ('q1', 'sender@fixture', ?, 'pending', NULL, NULL, ?)")
-      .run(session, new Date().toISOString());
-    // The startup activity-reader SQL seam resolves the durable node; the real
-    // service and queue projection supply all activity/confidence values.
-    return readWaitingView(db, "q1", name => {
+    // The queue item and its history come from in-memory ports (workspaces-m0u9); the startup activity-reader SQL seam resolves
+    // the durable node, and the real service supplies all activity/confidence values.
+    const q1 = mintQitemId("q1");
+    const item = { qitemId: q1, sourceSession: "sender@fixture", destinationSession: session, state: "pending", blockedOn: null, closureRequiredAt: null, tsCreated: new Date().toISOString() };
+    return readWaitingView({
+      item: (id) => id === q1 ? item : null,
+      transitions: { lastMeaningfulOf: () => null, lastReturnToPendingOf: () => null },
+      wakes: { armedWakeRefsOf: () => [] },
+      jobs: { getById: () => null },
+      recoveryOwner: () => null,
+    }, q1, name => {
       const row = db.prepare("SELECT node_id FROM sessions WHERE session_name = ? ORDER BY id DESC LIMIT 1")
         .get(name) as { node_id: string } | undefined;
       return row ? svc.getSeatState(mintNodeId(row.node_id)) : null;
