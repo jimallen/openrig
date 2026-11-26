@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -23,7 +23,11 @@ import { nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-gu
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
-import { createFullTestDb } from "./helpers/test-app.js";
+import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { existingRigRoot } from "./helpers/existing-rig-root.js";
+import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
+import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
+import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
@@ -137,5 +141,37 @@ describe("the instantiator expands a member's ~/ Claude home against the host's 
       }))();
       expect(rigRepo.getNodeClaudeConfigDir(node.id)).toBe("/host/home/.claude-cel");
     } finally { db.close(); }
+  });
+});
+
+describe("rig up expands a member's ~/ Claude home against the host's HOME (the launch path)", () => {
+  it("instantiate stores the home under the host's HOME, whatever the process HOME is", async () => {
+    const hostHome = realpathSync(mkdtempSync(nodePath.join(tmpdir(), "ilu0b-launch-home-")));
+    mkdirSync(nodePath.join(hostHome, ".claude-cel"));
+    vi.stubEnv("HOME", "/process/home");
+    const db = createFullTestDb();
+    try {
+      const adapter: RuntimeAdapter = {
+        runtime: "claude-code",
+        listInstalled: vi.fn(() => Promise.resolve([])),
+        project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+        deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+        checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+        launchHarness: vi.fn(() => Promise.resolve({ ok: true as const })),
+      };
+      const setup = createTestApp(db, {
+        adapters: { "claude-code": adapter },
+        podInstantiatorHost: fixedHostEnvironment({ environment: { HOME: hostHome } }),
+        podInstantiatorFsOps: {
+          readFile: (p: string) => { if (p.includes("agents/impl")) return 'name: impl\nversion: "1.0.0"\nresources:\n  skills: []\nprofiles:\n  default:\n    uses:\n      skills: []'; throw new Error(`Not found: ${p}`); },
+          exists: (p: string) => p.includes("agents/impl"),
+        },
+      });
+      const spec = { version: "0.2", name: "ilu0b-launch", pods: [{ id: "dev", label: "Dev", edges: [], members: [{ id: "cel", agent_ref: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: ".", claude_config_dir: "~/.claude-cel" }] }], edges: [] };
+      const outcome = await setup.podInstantiator.instantiate(RigSpecCodec.serialize(RigSpecSchema.normalize(spec)), existingRigRoot("ilu0b-launch"));
+      expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
+      const row = db.prepare("SELECT claude_config_dir AS home FROM nodes WHERE logical_id = 'dev.cel'").get() as { home: string | null } | undefined;
+      expect(row?.home).toBe(nodePath.join(hostHome, ".claude-cel"));
+    } finally { db.close(); rmSync(hostHome, { recursive: true, force: true }); }
   });
 });

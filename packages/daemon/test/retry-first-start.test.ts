@@ -5,11 +5,12 @@ import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
-import { chmodSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import type { HostEnvironment } from "../src/domain/host-environment.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const root = existingRigRoot("first-start");
@@ -18,7 +19,7 @@ const member = { id: "pi", agent_ref: "local:agent", profile: "default", runtime
 const closers: Array<() => void> = [];
 afterEach(() => { for (const close of closers.splice(0)) close(); });
 
-async function failedAdd(memberOverrides?: Record<string, unknown>) {
+async function failedAdd(memberOverrides?: Record<string, unknown>, podInstantiatorHost?: HostEnvironment) {
   const db = createFullTestDb();
   closers.push(() => db.close());
   const effectiveMember = { ...member, ...memberOverrides };
@@ -39,7 +40,7 @@ async function failedAdd(memberOverrides?: Record<string, unknown>) {
   };
   const tmux = mockTmuxAdapter();
   const setup = createTestApp(db, {
-    tmux, adapters: { pi: adapter, "claude-code": adapter },
+    tmux, adapters: { pi: adapter, "claude-code": adapter }, podInstantiatorHost,
     podInstantiatorFsOps: { exists: path => path in files, readFile: path => { if (!(path in files)) throw new Error(`Missing ${path}`); return files[path]!; } },
   });
   const rig = setup.rigRepo.createRig("first-start");
@@ -186,6 +187,16 @@ describe("explicit first-start retry after projection failure", () => {
       const res = await f.request({ ...member, runtime: "claude-code", claude_config_dir: `${home}/` });
       const body = await res.json();
       expect({ status: res.status, body }, JSON.stringify(body)).toMatchObject({ status: 201, body: { ok: true, status: "launched" } });
+    });
+    // workspaces-ilu0 slice 2: the retry's agreement check expands a `~/` home against the HOST's HOME (the process HOME is not asked).
+    it("a retry that spells the retained home with ~/ agrees when the host's HOME names the same folder", async () => {
+      const hostHome = realpathSync(mkdtempSync(join(tmpdir(), "retry-host-home-")));
+      closers.push(() => rmSync(hostHome, { recursive: true, force: true }));
+      mkdirSync(join(hostHome, ".claude-cel"));
+      const host = fixedHostEnvironment({ environment: { HOME: hostHome } });
+      const f = await failedAdd({ runtime: "claude-code", claude_config_dir: join(hostHome, ".claude-cel") }, host);
+      const res = await f.request({ ...member, runtime: "claude-code", claude_config_dir: "~/.claude-cel" });
+      expect(res.status).toBe(201);
     });
     it.each([
       ["drops it", { ...member, runtime: "claude-code" }, { runtime: "claude-code", claude_config_dir: home }],

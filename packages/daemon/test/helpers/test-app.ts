@@ -84,6 +84,7 @@ import { scopedOperatingPostureSchema } from "../../src/db/migrations/080_scoped
 import { humanNotificationIntentSchema } from "../../src/db/migrations/081_human_notification_intent.js";
 import { nodeAuthStatusCommand } from "../../src/adapters/node-auth-status-command.js";
 import { fixedHostEnvironment } from "./host-environment.js";
+import type { HostEnvironment } from "../../src/domain/host-environment.js";
 import { reviewReadIndexesSchema } from "../../src/db/migrations/083_review_read_indexes.js";
 import { inventoryEventIndexesSchema } from "../../src/db/migrations/084_inventory_event_indexes.js";
 import { rigClaudeManagedBlockFileSchema } from "../../src/db/migrations/085_rig_claude_managed_block_file.js";
@@ -339,6 +340,8 @@ export function createTestApp(
      *  (defaults to daemon-shipped assets). Tests inject fixtures to exercise the nonfatal
      *  delivery-gap warning through the real /api/up route. */
     claudeActivityAssets?: { relayPath?: string; manifestPath?: string };
+    /** The host the PodRigInstantiator asks (home, environment); default: fixedHostEnvironment() (workspaces-ilu0 slice 2: a test that needs a `~/` expanded names its HOME here). */
+    podInstantiatorHost?: HostEnvironment;
     /** Wire the ready runtime adapters into the routes' `runtimeAdapters`, as startup does, so a
      *  route launch can start harnesses. Off by default: existing tests keep no route adapters. */
     wireRuntimeAdapters?: boolean;
@@ -419,7 +422,7 @@ export function createTestApp(
     codex: readyRuntimeAdapter("codex"),
     ...opts?.adapters,
   };
-  const podInstantiator = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(),
+  const podInstantiator = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: opts?.podInstantiatorHost ?? fixedHostEnvironment(),
     catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     specSourceTrust: FIXTURE_SPEC_SOURCE_TRUST,
     db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, nodeLauncher,

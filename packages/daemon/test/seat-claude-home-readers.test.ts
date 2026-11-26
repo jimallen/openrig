@@ -76,7 +76,10 @@ describe("startup wires each reader of a seat's Claude files to the seat's launc
     ["the continuity transcript lookup", "const claudeRoot = seatClaudeHomes.homeOfSession(sessionId);"],
     ["the shutdown capture and resume probe", "seatClaudeConfigDir: (session) => seatClaudeHomes.launchedHomeOfSession(session.sessionId)"],
     ["rig ask's session search", "seatClaudeProjectsRoots: () => seatClaudeHomes.seatProjectsRoots()"],
-    ["the per-home login read", "readClaudeHomeIdentity: (home: string) => claudeAuthStatusReader(nodeRunClaudeAuthStatus, hostEnvironment, { launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: home })()"],
+    // workspaces-ilu0 slice 2: the native-Claude flag and the identity reader behind the usage windows are handed the real host, never an empty one.
+    ["the native-Claude flag's host", "const nativeClaudeEnabled = nativeClaudeFlag(openSettingsStore(), hostEnvironment);"],
+    ["the usage windows' auth identity reader's host", "readIdentity: claudeAuthStatusReader(nodeRunClaudeAuthStatus, hostEnvironment, { launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: process.env.CLAUDE_CONFIG_DIR }),"],
+    ["the per-home login read","readClaudeHomeIdentity: (home: string) => claudeAuthStatusReader(nodeRunClaudeAuthStatus, hostEnvironment, { launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: home })()"],
   ])("%s", (_label, wiring) => {
     expect(startup).toContain(wiring);
   });
