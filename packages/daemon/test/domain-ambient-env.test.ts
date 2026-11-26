@@ -61,6 +61,8 @@ describe("the named domain sites read no process environment", () => {
     "workflow-guidance.ts", "workflow-projector.ts", "queue-wake-ladder.ts", "view-projector.ts",
     // workspaces-ilu0, group C: the cwd resolution and the file write service ask the host (or are handed their values).
     "cwd-resolution.ts", "rigspec-preflight.ts", "profile-resolver.ts", "files/file-write-service.ts",
+    // workspaces-ilu0, group C: the settings store is handed the environment its overrides are read from.
+    "user-settings/settings-store.ts",
     // workspaces-ilu0, slice 2: the three Claude files ask the host.
     "provider/claude-auth-status-reader.ts", "claude-config-dir.ts", "native-claude-setting.ts",
     // workspaces-ilu0, slice 3: the three env-parsing helpers are handed the environment; none defaults to the process.
@@ -141,6 +143,11 @@ describe("the composition roots read each ambient switch once and hand it in", (
     const probes = argumentTexts("routes/startup.ts", "defaultProbeRuntimes");
     expect(probes).toHaveLength(4);
     for (const call of probes) expect(call).toContain("process.env");
+  });
+  it("the node settings adapter hands the process environment to the settings store", () => {
+    const calls = argumentTexts("adapters/node-settings-file.ts", "SettingsStore");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain("process.env");
   });
   it("the wake tick in index.ts hands the override to the ladder on every tick", () => {
     const text = readFileSync(path.resolve(import.meta.dirname, "../src/index.ts"), "utf8");

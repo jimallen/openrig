@@ -158,7 +158,7 @@ describe("workspaces-6ul: every daemon site that builds a settings-reading domai
         "derive({ state }, this.settings);",
         "view.wire({ db });",
         "wire({ db }); other.derive({ state });",
-        "new SettingsStore(file, home);",
+        "new SettingsStore(file, home, {});",
       ].join("\n"),
     }, entries);
     expect(missing).toEqual([

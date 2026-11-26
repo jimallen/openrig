@@ -8,7 +8,7 @@ import { DEFAULT_OPENRIG_HOME, NodeSettingsFile } from "../../daemon/src/adapter
 
 /** The daemon store over config.json at `file` (workspaces-6ul: the store takes its file through the SettingsFile port). */
 class SettingsStore extends DomainSettingsStore {
-  constructor(file: string) { super(new NodeSettingsFile(file), DEFAULT_OPENRIG_HOME); }
+  constructor(file: string) { super(new NodeSettingsFile(file), DEFAULT_OPENRIG_HOME, process.env); }
 }
 const failure = vi.hoisted(() => ({ active: false, ownership: false, renameCode: "", createCode: "", writeCode: "ENOSPC" }));
 vi.mock("node:fs", async (original) => {

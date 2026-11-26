@@ -26,7 +26,7 @@ function settingsWith(operatorSeat: string): SettingsStore {
     write: () => { throw new Error("these rows never write settings"); },
     remove: () => undefined,
   };
-  return new SettingsStore(file, "/mem");
+  return new SettingsStore(file, "/mem", {});
 }
 
 /**

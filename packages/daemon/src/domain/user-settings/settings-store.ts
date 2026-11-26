@@ -16,6 +16,7 @@
 // the daemon's UEP routes + Slice Story View consume.
 
 import * as path from "node:path";
+import type { HostEnvVars } from "../host-environment.js";
 import type { SettingsFile } from "./settings-file.js";
 import { resolveSharedDocsRigsRoot } from "../../openrig-compat.js";
 
@@ -439,8 +440,8 @@ export function removedContextSettingMessage(key: string): string | null {
     : null;
 }
 
-function assertNoRemovedContextSetting(fileConfig: Record<string, unknown>): void {
-  if (process.env[REMOVED_CONTEXT_ENV]?.trim()) {
+function assertNoRemovedContextSetting(env: HostEnvVars, fileConfig: Record<string, unknown>): void {
+  if (env[REMOVED_CONTEXT_ENV]?.trim()) {
     throw new Error(
       "OPENRIG_CONTEXT_PACKS_ROOT was removed; use OPENRIG_CONTEXT_ROOT (config key context.root).",
     );
@@ -495,11 +496,11 @@ function coerceFeedHostSubscriptionValue(key: string, raw: string): boolean {
   throw new Error(`Invalid value for ${key}: expected "true" or "false", got "${raw}"`);
 }
 
-function readEnv(primary: string, legacy?: string): string | undefined {
-  const p = process.env[primary];
+function readEnv(env: HostEnvVars, primary: string, legacy?: string): string | undefined {
+  const p = env[primary];
   if (p !== undefined && p !== "") return p;
   if (legacy) {
-    const l = process.env[legacy];
+    const l = env[legacy];
     if (l !== undefined && l !== "") return l;
   }
   return undefined;
@@ -1019,15 +1020,16 @@ export class SettingsStore implements SettingsReader {
   readonly configPath: string;
 
   /** `file` is config.json (adapters/node-settings-file.ts in the daemon); `home` is the instance home the path defaults derive
-   *  from (OPENRIG_HOME, else ~/.openrig), whatever folder `file` lives in. `hostTimeZone` (workspaces-9z6) reports the host's zone,
+   *  from (OPENRIG_HOME, else ~/.openrig), whatever folder `file` lives in. `env` is the environment the OPENRIG_* settings overrides are read from
+   *  (workspaces-ilu0): the composition edge hands it in, the store never reads the process. `hostTimeZone` (workspaces-9z6) reports the host's zone,
    *  the default of an unset ui.timezone, asked on every resolve; with none given that default is UTC. */
-  constructor(private readonly file: SettingsFile, readonly home: string, private readonly hostTimeZone: () => string = () => "UTC") {
+  constructor(private readonly file: SettingsFile, readonly home: string, private readonly env: HostEnvVars, private readonly hostTimeZone: () => string = () => "UTC") {
     this.configPath = file.path;
   }
 
   resolveOne(key: SettingsValidKey, fileConfig?: Record<string, unknown>, workspaceRoot?: string): ResolvedSetting {
     const fc = fileConfig ?? this.readConfigFile();
-    assertNoRemovedContextSetting(fc);
+    assertNoRemovedContextSetting(this.env, fc);
     const wr = workspaceRoot ?? this.resolveWorkspaceRootRaw(fc);
     if (key === "health.context_pressure.warning_percent" || key === "health.context_pressure.critical_percent") {
       return this.resolveContextPressurePair(fc, wr)[key];
@@ -1061,7 +1063,7 @@ export class SettingsStore implements SettingsReader {
     // env, drop the override + warn so the operator sees the
     // misconfiguration on daemon stderr (which captures-pane / log
     // surfaces). Bad env never poisons the resolved value.
-    const envVal = readEnv(ENV_MAP[key].primary, ENV_MAP[key].legacy);
+    const envVal = readEnv(this.env, ENV_MAP[key].primary, ENV_MAP[key].legacy);
     if (envVal !== undefined && envVal !== "") {
       try {
         return { value: coerceAndValidate(key, envVal, wr), source: "env", defaultValue };
@@ -1307,7 +1309,7 @@ export class SettingsStore implements SettingsReader {
   }
 
   private resolveWorkspaceRootRaw(fileConfig: Record<string, unknown>): string {
-    const envVal = readEnv(ENV_MAP["workspace.root"].primary, ENV_MAP["workspace.root"].legacy);
+    const envVal = readEnv(this.env, ENV_MAP["workspace.root"].primary, ENV_MAP["workspace.root"].legacy);
     if (envVal) return envVal;
     const fileVal = getNestedValue(fileConfig, KEY_TO_PATH["workspace.root"]) as string | undefined;
     if (fileVal) return fileVal;
@@ -1335,7 +1337,7 @@ export class SettingsStore implements SettingsReader {
         );
       }
     }
-    assertNoRemovedContextSetting(parsed);
+    assertNoRemovedContextSetting(this.env, parsed);
     return parsed;
   }
 }
