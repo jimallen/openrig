@@ -22,11 +22,12 @@
 // integrity, not view confidentiality).
 
 import { isLoopbackAddress } from "../domain/terminal-token-policy.js";
+import { writeVerdict, type PresentedBearer, type RequestPeer } from "../domain/remote-write-policy.js";
 import { Buffer } from "node:buffer";
 import { timingSafeEqual } from "node:crypto";
 import { promises as dns } from "node:dns";
 import { networkInterfaces, type NetworkInterfaceInfo } from "node:os";
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 
 /**
  * Constant-time string equality using Node's timingSafeEqual.
@@ -55,13 +56,18 @@ export function constantTimeEqual(a: string, b: string): boolean {
  * Which token a guarded route checks (workspaces-o9o.85): the operator token (Mission Control, hosts, rig mode, spec
  * source) or the terminal token (every route that acts on a seat or its terminal). The 401 names that token only.
  */
-export type BearerCredential = "operator" | "terminal";
+export type BearerCredential = "operator" | "terminal" | "write";
 
 const UNAUTHORIZED_COPY: Record<BearerCredential, { prefix: string; why: string; todo: string }> = {
   operator: {
     prefix: "Mission Control auth failed",
     why: "Mission Control write verbs require a bearer token because the daemon may be bound on a non-loopback interface (tailnet) where unauthenticated mutation would be unsafe.",
     todo: "Set the auth.bearerToken field in daemon config (or OPENRIG_AUTH_BEARER_TOKEN env), have the operator restart the daemon, and resend the request with `Authorization: Bearer <token>`.",
+  },
+  write: {
+    prefix: "Write refused",
+    why: "This daemon listens beyond loopback (the tailnet), where reads are open but every write needs a token this daemon holds: its terminal token, or its operator token when one is configured.",
+    todo: "Resend the request with `Authorization: Bearer <token>`, using this daemon's terminal token: OPENRIG_TERMINAL_BEARER_TOKEN when it was started with one, otherwise the contents of <OPENRIG_HOME>/terminal-token on the daemon's host. From another host, point the hosts.yaml entry for this daemon at a copy of that file with `bearer_file: <path>`. A request from the daemon's own host over loopback needs no token.",
   },
   terminal: {
     prefix: "Terminal auth failed",
@@ -94,8 +100,9 @@ function unauthorizedBody(reason: string, credential: BearerCredential): {
 export interface AuthBearerTokenOpts {
   /**
    * The expected bearer token. When this is null, the middleware
-   * lets all requests through (the daemon-level startup check
-   * elsewhere ensures this only happens when bound on loopback).
+   * passes only requests no non-loopback listener carried, and refuses
+   * the rest (workspaces-annq review F1: a default daemon joins the
+   * tailnet, so a null token does not mean a loopback-only daemon).
    */
   expectedToken: string | null;
   /** Which token this is, so a 401 names it (required: a route states the token it checks). */
@@ -107,9 +114,9 @@ export interface AuthBearerTokenOpts {
  * is mounted on. Returns 401 with a three-part error body for missing
  * or mismatched tokens.
  *
- * When `expectedToken` is null, the middleware passes through. The
- * startup check in `startup.ts` ensures null is only valid when the
- * bind interface is loopback.
+ * When `expectedToken` is null, the middleware passes a loopback or
+ * in-process request and refuses one from beyond loopback (fail closed,
+ * workspaces-annq review F1).
  */
 export function authBearerTokenMiddleware(
   opts: AuthBearerTokenOpts,
@@ -117,9 +124,13 @@ export function authBearerTokenMiddleware(
   const { expectedToken, credential } = opts;
   return async (c, next) => {
     if (expectedToken === null) {
-      // Loopback-only mode (no bearer configured). Pass through.
-      await next();
-      return;
+      // No operator token configured: pass only a request that no non-loopback listener carried (workspaces-annq review F1: a default
+      // daemon joins the tailnet, so a null token is no longer proof of a loopback-only daemon). Beyond loopback, refuse (fail closed).
+      if (requestPeer(c) !== "remote") {
+        await next();
+        return;
+      }
+      return c.json(unauthorizedBody("this daemon holds no operator token, so its operator routes are refused beyond loopback", credential), 401);
     }
     const header = c.req.header("Authorization") ?? c.req.header("authorization");
     if (!header) {
@@ -137,6 +148,61 @@ export function authBearerTokenMiddleware(
       return c.json(unauthorizedBody("bearer token does not match", credential), 401);
     }
     await next();
+  };
+}
+
+/**
+ * Where a request came from (workspaces-annq review F1). @hono/node-server hands every request a listener accepted its connection
+ * (`env.incoming`, listener.js), so a request with none was not carried by any listener: an in-process call. A connection whose remote
+ * address is loopback is "loopback"; any other address, or one that cannot be read, is "remote" (fail closed).
+ */
+export function requestPeer(c: Context): RequestPeer {
+  const env = c.env as { incoming?: { socket?: { remoteAddress?: unknown } } } | undefined;
+  if (env?.incoming === undefined) return "in-process";
+  try {
+    const address = env.incoming.socket?.remoteAddress;
+    return typeof address === "string" && isLoopbackAddress(address) ? "loopback" : "remote";
+  } catch {
+    return "remote";
+  }
+}
+
+/** The bearer a request presented, against every token held: each is compared (no early return), so timing says nothing of which. */
+function presentedBearer(header: string | undefined, held: readonly string[]): PresentedBearer {
+  if (!header) return "absent";
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  if (!match) return "mismatch";
+  const provided = match[1]!.trim();
+  let matched = false;
+  for (const token of held) matched = constantTimeEqual(provided, token) || matched;
+  return matched ? "matches" : "mismatch";
+}
+
+/**
+ * workspaces-annq review F1: the global write gate on /api/*. A write carried by a non-loopback listener (the tailnet, at startup or
+ * once the late listener opens) needs a bearer matching a token this daemon holds (the terminal token, or the operator token when one
+ * is configured); with no token held it is refused. Reads, loopback and in-process requests and the pairing bootstrap pass
+ * (domain/remote-write-policy.ts). Route guards still apply after it: an operator route still needs the operator token itself.
+ */
+export function remoteWriteGateMiddleware(opts: { tokens: ReadonlyArray<string | null | undefined> }): MiddlewareHandler {
+  const held = opts.tokens.map((t) => t?.trim() ?? "").filter((t) => t.length > 0);
+  return async (c, next) => {
+    const peer = requestPeer(c);
+    const verdict = writeVerdict({
+      method: c.req.method,
+      path: c.req.path,
+      peer,
+      heldTokens: held.length,
+      bearer: peer === "remote" ? presentedBearer(c.req.header("Authorization") ?? c.req.header("authorization"), held) : "absent",
+    });
+    if (verdict.allow) {
+      await next();
+      return;
+    }
+    const reason = verdict.reason === "no_token_held"
+      ? "this daemon holds no token, so writes are refused beyond loopback"
+      : verdict.reason === "missing_bearer" ? "missing Authorization header" : "bearer token does not match a token this daemon holds";
+    return c.json(unauthorizedBody(reason, "write"), 401);
   };
 }
 
@@ -159,9 +225,9 @@ export function isLoopbackBind(host: string | undefined | null): boolean {
  * (fd7a:115c:a1e0::/48). Returns true for tailnet-literal IP addresses
  * only; hostname callers must first resolve via {@link resolveToIpOrNull}.
  *
- * Rationale: tailscale's WireGuard mesh + ACLs ARE the auth boundary, so
- * a tailnet-bound daemon does not need an additional bearer token. The
- * CGNAT IPv4 range and ULA IPv6 prefix are reserved by tailscale and
+ * Rationale: tailscale's WireGuard mesh + ACLs decide who can reach a tailnet bind, so the startup check below lets a tailnet bind
+ * start without an operator token. It is not the write boundary: beyond loopback every write still needs a token the daemon holds
+ * (remoteWriteGateMiddleware, workspaces-annq review F1). The CGNAT IPv4 range and ULA IPv6 prefix are reserved by tailscale and
  * documented; collisions on real-world networks are essentially zero.
  *
  * Boundary semantics for HG-3: CGNAT is 100.64.0.0/10 → first octet
@@ -247,7 +313,7 @@ export class AuthBearerTokenStartupError extends Error {
  * Startup-side check (HARD-GATE audit row 8). Throws an explicit
  * AuthBearerTokenStartupError when the bind interface is genuinely
  * public/LAN AND the bearer token is empty. Loopback or tailscale-IP
- * binds short-circuit (the tailnet is the auth boundary). Hostname
+ * binds short-circuit (reachability is the tailnet's; writes there still need a held token, remoteWriteGateMiddleware). Hostname
  * binds resolve via DNS first; if resolution yields a loopback or
  * tailnet IP, the same short-circuit applies. Public/LAN binds without
  * a bearer throw and the daemon refuses to start.

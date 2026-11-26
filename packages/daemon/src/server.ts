@@ -1,6 +1,7 @@
 import type { FileIo } from "./domain/files/files-ports.js";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { isLoopbackAddress } from "./domain/terminal-token-policy.js";
+import { remoteWriteGateMiddleware } from "./middleware/auth-bearer-token.js";
 import { healthDiagnosisRoutes } from "./routes/health-diagnosis.js";
 import { hostReadinessRoutes } from "./routes/host-readiness.js";
 import type { HealthDiagnosisService } from "./domain/health/health-diagnosis.js";
@@ -815,6 +816,9 @@ export function createApp(deps: CreateAppDeps): Hono {
   // requests carrying a remote envelope with a structured MH-3-boundary
   // error, never forwarding them. Absent/local host param falls through to
   // the existing handlers untouched (the FR-2 zero-regression negative).
+  // workspaces-annq review F1: beyond loopback every write needs a token this daemon holds (reads stay open), on every listener of this
+  // app: the startup binds and the tailnet listener opened later both serve it. Before the read-through and every route.
+  app.use("/api/*", remoteWriteGateMiddleware({ tokens: [deps.terminalBearerToken, deps.missionControlBearerToken] }));
   app.use("/api/*", hostReadThrough(nodeCredentialFileReader, contextRemoteDaemonClient));
 
   app.get("/healthz", (c) => {

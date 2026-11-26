@@ -87,8 +87,8 @@ export function hostsRoutes(opts?: { bearerToken?: string | null; humanRegistry?
   const issued = new Map<string, IssuedPair>();
   const clientPairs = new Map<string, ClientPair>();
 
-  // Writes are gated exactly like mission-control writes: enforced when a
-  // bearer is configured, pass-through on loopback/tailnet-trust daemons.
+  // Writes are gated exactly like mission-control writes: the operator token when one is configured; with none, passed from loopback
+  // and refused from beyond it (workspaces-annq review F1).
   const requireAuth = authBearerTokenMiddleware({ expectedToken: bearerToken , credential: "operator" });
   router.use("/add", requireAuth);
   router.use("/pair", requireAuth);

@@ -337,6 +337,65 @@ describe("daemon startServer", () => {
     }
   });
 
+  // workspaces-annq review F1: every listener serves the gated app, so a write from the tailnet with no token is refused on both paths:
+  // the tailnet listener bound at startup, and the one opened later. The daemon here is the real app (createTestApp) holding the tokens
+  // startServer decided; each listener is driven through the fetch it was handed, with the peer address node-server would give it.
+  describe("workspaces-annq F1: a tailnet write with no token is refused on both listener paths", () => {
+    const TOKEN = "terminal-token-from-env";
+    let closeDb: (() => void) | null = null;
+    beforeEach(async () => {
+      process.env.OPENRIG_TERMINAL_BEARER_TOKEN = TOKEN;
+      const { createFullTestDb, createTestApp } = await import("./helpers/test-app.js");
+      const db = createFullTestDb();
+      closeDb = () => db.close();
+      createDaemonMock.mockImplementation(async (opts: { terminalBearerToken: string | null; bearerToken: string | null }) => ({
+        app: createTestApp(db, { terminalBearerToken: opts.terminalBearerToken, missionControlBearerToken: opts.bearerToken }).app,
+        contextMonitor: { start: vi.fn(), stop: vi.fn() },
+        deps: {},
+      }));
+    });
+    afterEach(() => { closeDb?.(); closeDb = null; });
+
+    type ListenerFetch = (request: Request, env: unknown) => Promise<Response>;
+    const listenerFetch = (host: string): ListenerFetch => {
+      const call = serveMock.mock.calls.find(([o]) => (o as { hostname: string }).hostname === host);
+      expect(call).toBeDefined();
+      return (call![0] as { fetch: ListenerFetch }).fetch;
+    };
+    const writeFrom = (fetch: ListenerFetch, address: string, token?: string) => fetch(
+      new Request("http://100.64.7.8:7441/api/queue/create", {
+        method: "POST", body: "{}",
+        headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      }),
+      { incoming: { socket: { remoteAddress: address } }, outgoing: {} },
+    );
+
+    it("the tailnet listener bound at startup refuses it; the token passes; the loopback listener is unchanged", async () => {
+      tailnetIp.value = "100.64.7.8";
+      const { startServer } = await import("../src/index.js");
+      await startServer(7441);
+      expect(serveMock.mock.calls.map(([o]) => (o as { hostname: string }).hostname)).toEqual(["127.0.0.1", "100.64.7.8"]);
+      expect((await writeFrom(listenerFetch("100.64.7.8"), "100.64.0.9")).status).toBe(401);
+      expect((await writeFrom(listenerFetch("100.64.7.8"), "100.64.0.9", TOKEN)).status).not.toBe(401);
+      expect((await writeFrom(listenerFetch("127.0.0.1"), "127.0.0.1")).status).not.toBe(401);
+    });
+
+    it("the tailnet listener opened later refuses it; the token passes", async () => {
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+      try {
+        const { startServer, TAILNET_RECHECK_INTERVAL_MS } = await import("../src/index.js");
+        await startServer(7441);
+        tailnetIp.value = "100.64.7.8";
+        await vi.advanceTimersByTimeAsync(TAILNET_RECHECK_INTERVAL_MS);
+        expect(serveMock.mock.calls.map(([o]) => (o as { hostname: string }).hostname)).toEqual(["127.0.0.1", "100.64.7.8"]);
+        expect((await writeFrom(listenerFetch("100.64.7.8"), "100.64.0.9")).status).toBe(401);
+        expect((await writeFrom(listenerFetch("100.64.7.8"), "100.64.0.9", TOKEN)).status).not.toBe(401);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   // workspaces-annq (Jim, 2026-11-26: "Always hold the token"): this row was "does not require a terminal bearer token for the default
   // loopback bind" (o9o.78). A default bind opens its tailnet listener later, so it holds the instance's token from the start.
   it("workspaces-annq: a default bind listening on loopback only holds the instance's terminal token from the start", async () => {

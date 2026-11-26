@@ -10,6 +10,23 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### Beyond loopback every write needs a token the daemon holds (workspaces-annq review F1)
+
+- Security fix. Any request but GET/HEAD/OPTIONS that a non-loopback listener carries (the tailnet bind at startup, or the tailnet
+  listener opened later) now needs `Authorization: Bearer <token>` matching a token this daemon holds: its terminal token, or its operator
+  token (`OPENRIG_AUTH_BEARER_TOKEN`) when one is configured. A daemon holding no token refuses such writes (401), and so does a connection
+  whose remote address cannot be read. Before, every route without its own guard (queue, rigs, seat, workflow, up, down, files, config and
+  more: 130 write routes in 37 route files) took writes from the tailnet with no token.
+- Operator routes (Mission Control, hosts add/pair, rig mode, spec source) on a daemon with no operator token now refuse every request
+  from beyond loopback, instead of passing it; from loopback they pass as before. The terminal token still never authorises them.
+- Reads stay open on the tailnet; requests from the daemon's own host over loopback are unchanged. `POST /api/hosts/pair-request` stays
+  reachable without a token (it is the pairing bootstrap and refuses on its own when the daemon has no operator token).
+- The rig CLI sends the home's terminal token on every write to its own daemon (not to a `hosts.yaml` remote, which carries that host's
+  bearer), so a CLI that reaches its daemon over the tailnet keeps working. A `hosts.yaml` entry with no `bearer_env`/`bearer_file`
+  can no longer write to another host's daemon: point it at a copy of that daemon's terminal token.
+- Precondition: a local proxy that forwards remote callers to the daemon over loopback (for example `tailscale serve` to `127.0.0.1`)
+  makes them loopback peers, which this gate passes.
+
 ### A daemon that started before its tailnet address existed opens the tailnet listener when the address appears (workspaces-annq)
 
 - Symptom (measured on sparky, 2026-11-25): the host rebooted with Tailscale logged out, the host's wait for the tailnet address gave up

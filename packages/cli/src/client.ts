@@ -45,6 +45,14 @@ export function remoteDaemonClient(
   return client;
 }
 
+/** Whether request headers already name an Authorization (any case); the caller's own bearer is never replaced. */
+function hasAuthorizationHeader(headers: RequestInit["headers"]): boolean {
+  if (!headers) return false;
+  if (headers instanceof Headers) return headers.has("authorization");
+  const names = Array.isArray(headers) ? headers.map(([name]) => name) : Object.keys(headers);
+  return names.some((name) => name.toLowerCase() === "authorization");
+}
+
 /** A refused terminal-token file is said once per process (stderr), not on every request. */
 let terminalTokenRefusalSaid = false;
 
@@ -348,6 +356,13 @@ export class DaemonClient {
     if (options?.signal) init = { ...init, signal: options.signal };
     if (options?.headers) {
       init = { ...init, headers: { ...(init.headers as Record<string, string> ?? {}), ...options.headers } };
+    }
+    // workspaces-annq review F1: beyond loopback the daemon refuses any request but GET and HEAD that carries no token it holds. A
+    // client of this home's daemon (not a hosts.yaml remote, whose bearer its caller sets) sends the home's terminal token on each such
+    // request that names no Authorization of its own, so a CLI that reaches its daemon on the tailnet keeps working.
+    const method = (init.method ?? "GET").toUpperCase();
+    if (!this.remoteTarget && method !== "GET" && method !== "HEAD" && !hasAuthorizationHeader(init.headers)) {
+      init = { ...init, headers: { ...(init.headers as Record<string, string> ?? {}), ...terminalAuthHeaders() } };
     }
     // P18 sender-provenance: stamp the seat-derived identity header LAST, so the transport — never a
     // caller-supplied header or a request body — decides the caller identity the channel of record records.

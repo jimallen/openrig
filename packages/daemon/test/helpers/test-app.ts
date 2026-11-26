@@ -314,6 +314,9 @@ export function createTestApp(
     /** workspaces-annq: the boot bind plan and the live one /healthz serves. */
     bindPlan?: import("../../src/domain/bind-plan.js").BindPlan;
     bindStatus?: () => import("../../src/domain/bind-plan.js").BindPlan;
+    /** workspaces-annq review F1: the tokens the daemon holds (startup.ts wires them from createDaemon's options). */
+    terminalBearerToken?: string | null;
+    missionControlBearerToken?: string | null;
     permissionDriftObserver?: {
       diagnose(nodeId: string): import("../../src/domain/permission-drift.js").PermissionDriftDiagnostic | null;
     };
@@ -537,6 +540,8 @@ export function createTestApp(
     routeTimingRecorder: opts?.routeTimingRecorder,
     ...(opts?.bindPlan ? { bindPlan: opts.bindPlan } : {}),
     ...(opts?.bindStatus ? { bindStatus: opts.bindStatus } : {}),
+    ...(opts?.terminalBearerToken !== undefined ? { terminalBearerToken: opts.terminalBearerToken } : {}),
+    ...(opts?.missionControlBearerToken !== undefined ? { missionControlBearerToken: opts.missionControlBearerToken } : {}),
     // Hermeticity (hotfix qitem-20260822230440-da0d2ad6 FIX 2): default to a
     // null observer — leaving this undefined makes createApp construct the
     // PRODUCTION PermissionDriftObserver, whose constructor warms the claude

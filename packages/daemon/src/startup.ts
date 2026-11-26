@@ -332,17 +332,16 @@ interface DaemonOptions {
   slowOpLogPath?: string;
   /**
    * PL-005 Phase B: bearer token for Mission Control write verbs.
-   * When null, the auth-bearer-token middleware passes through (the
-   * index.ts startup-side check ensures this is only valid when bound
-   * on loopback). When set, the middleware enforces constant-time
-   * comparison + 401 on missing/mismatch.
+   * When null, the auth-bearer-token middleware passes loopback requests
+   * and refuses every other (workspaces-annq review F1). When set, the
+   * middleware enforces constant-time comparison + 401 on missing/mismatch.
    */
   bearerToken?: string | null;
   /**
-   * Terminal bearer token for live-terminal routes. Null means the
-   * daemon bind posture is already trusted (loopback/tailnet), matching
-   * the Mission Control auth boundary. Non-null enforces bearer auth on
-   * terminal preview/transport/websocket routes.
+   * Terminal bearer token for live-terminal routes. Null only for an
+   * explicit loopback bind (terminal-token-policy.ts). Non-null enforces
+   * bearer auth on terminal preview/transport/websocket routes, and is a
+   * token the tailnet write gate accepts (workspaces-annq review F1).
    */
   terminalBearerToken?: string | null;
   /** Overrides the `ui.enabled` setting (tests). */
