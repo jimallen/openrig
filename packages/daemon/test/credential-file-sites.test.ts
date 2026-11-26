@@ -26,12 +26,12 @@ describe("resolveBearer reads a bearer_file under the rule (o9o.151)", () => {
   const host = (bearer_file: string): HttpHostEntry => ({ id: "vps", transport: "http", url: "http://vps:7433", bearer_file });
 
   it("resolves a 0600 bearer file of ours", () => {
-    expect(resolveBearer(host(file("b", `${TOKEN}\n`, 0o600)), { credentialFiles: reader })).toEqual({ ok: true, token: TOKEN });
+    expect(resolveBearer(host(file("b", `${TOKEN}\n`, 0o600)), { credentialFiles: reader, env: {} })).toEqual({ ok: true, token: TOKEN });
   });
 
   it("refuses one others can read, naming the file and the fix, never the token", () => {
     const p = file("b", TOKEN, 0o644);
-    const r = resolveBearer(host(p), { credentialFiles: reader });
+    const r = resolveBearer(host(p), { credentialFiles: reader, env: {} });
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.detail).toContain(p);
@@ -41,13 +41,13 @@ describe("resolveBearer reads a bearer_file under the rule (o9o.151)", () => {
 
   it("refuses a symlinked bearer file", () => {
     fs.symlinkSync(file("real", TOKEN, 0o600), path.join(dir, "link"));
-    const r = resolveBearer(host(path.join(dir, "link")), { credentialFiles: reader });
+    const r = resolveBearer(host(path.join(dir, "link")), { credentialFiles: reader, env: {} });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.detail).toContain("symbolic link");
   });
 
   it("keeps the not-readable failure for a missing bearer file", () => {
-    const r = resolveBearer(host(path.join(dir, "nope")), { credentialFiles: reader });
+    const r = resolveBearer(host(path.join(dir, "nope")), { credentialFiles: reader, env: {} });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.detail).toContain("not readable");
   });

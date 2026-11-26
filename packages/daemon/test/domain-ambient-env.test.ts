@@ -65,6 +65,8 @@ describe("the named domain sites read no process environment", () => {
     "provider/claude-auth-status-reader.ts", "claude-config-dir.ts", "native-claude-setting.ts",
     // workspaces-ilu0, slice 3: the three env-parsing helpers are handed the environment; none defaults to the process.
     "steering/steering-composer.ts", "progress/progress-indexer.ts", "files/path-safety.ts",
+    // workspaces-ilu0, slice 4: the bearer env is handed in (the adapter and the route hand process.env).
+    "hosts/remote-daemon-client.ts",
   ];
   it.each(SITES)("%s", (name) => { expect(reads(path.join(DOMAIN, name))).toBe(0); });
 

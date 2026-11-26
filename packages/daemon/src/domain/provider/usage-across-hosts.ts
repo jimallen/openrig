@@ -217,7 +217,7 @@ export interface UsageHostsDeps {
   lastRefresh?: (hostId: string) => Partial<Record<ProviderKind, UsageRefreshLeg>> | undefined;
   /** workspaces-o9o.161: the remote daemons, through the domain's port. */
   remoteDaemons: RemoteDaemonClient;
-  env?: Record<string, string | undefined>;
+  env: Record<string, string | undefined>;
   /** workspaces-o9o.151: reads hosts.yaml and bearer files under the credential rule (required: wired in startup.ts); here also
    *  for resolveBearer, so this module knows which token each call sent and scrubs it from the answer. */
   credentialFiles: CredentialFileReader;

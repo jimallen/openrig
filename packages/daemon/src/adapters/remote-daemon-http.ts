@@ -43,7 +43,7 @@ export interface RemoteRawOptions extends RemoteRawRequest, RemoteJsonDeps {}
 /** The daemon's own client: bearer files read by the node credential reader, and the given fetch (a route's test seam) or the
  *  global one. What a route or startup.ts hands to the domain. */
 export function nodeRemoteDaemonClient(fetchImpl?: typeof fetch): RemoteDaemonClient {
-  return new HttpRemoteDaemonClient({ credentialFiles: nodeCredentialFileReader, ...(fetchImpl ? { fetchImpl } : {}) });
+  return new HttpRemoteDaemonClient({ credentialFiles: nodeCredentialFileReader, env: process.env, ...(fetchImpl ? { fetchImpl } : {}) });
 }
 
 /** The client for one HTTP request: over the fetch a test set on its context as `remoteFetchImpl`, or the global one. The context is

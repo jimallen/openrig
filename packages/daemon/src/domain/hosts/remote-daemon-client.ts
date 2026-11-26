@@ -9,7 +9,7 @@ import { BEARER_FILE_POLICY, type CredentialFileReader } from "../credential-fil
 /** Where a host's bearer token comes from: its env var, or its bearer_file read under the credential rule (workspaces-o9o.151). */
 export interface BearerSources {
   credentialFiles: CredentialFileReader;
-  env?: Record<string, string | undefined>;
+  env: Record<string, string | undefined>;
 }
 
 /** One JSON exchange with another daemon. */
@@ -84,7 +84,7 @@ export interface RemoteDaemonClient {
  *  Authorization header is sent. A configured-but-unresolvable pointer still
  *  fails (fail-closed). */
 export function resolveBearer(host: HttpHostEntry, deps: BearerSources): { ok: true; token?: string } | { ok: false; detail: string } {
-  const env = deps.env ?? process.env;
+  const env = deps.env;
   if (host.bearer_env) {
     const token = env[host.bearer_env]?.trim();
     if (token) return { ok: true, token };

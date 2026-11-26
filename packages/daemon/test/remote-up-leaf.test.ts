@@ -15,7 +15,7 @@ import type { CredentialFileReader } from "../src/domain/credential-file.js";
  *  the domain's port, as the real HTTP client built over that transport. */
 type Transport = { credentialFiles: CredentialFileReader; env?: Record<string, string | undefined>; fetchImpl?: typeof fetch; timeoutMs?: number };
 const upLeaf = (body: Parameters<typeof remoteUpLeaf>[0], host: HttpHostEntry, t: Transport) => remoteUpLeaf(body, host, {
-  remoteDaemons: new HttpRemoteDaemonClient({ credentialFiles: t.credentialFiles, ...(t.env ? { env: t.env } : {}), ...(t.fetchImpl ? { fetchImpl: t.fetchImpl } : {}) }),
+  remoteDaemons: new HttpRemoteDaemonClient({ credentialFiles: t.credentialFiles, env: t.env ?? {}, ...(t.fetchImpl ? { fetchImpl: t.fetchImpl } : {}) }),
   ...(t.timeoutMs !== undefined ? { timeoutMs: t.timeoutMs } : {}),
 });
 
