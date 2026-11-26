@@ -230,6 +230,21 @@ describe("FR-5 check #3 — file allowlist sane", () => {
     expect(result.status).toBe("ok");
   });
 
+  // The workspace root may be reached through a link; coverage is judged on its real location.
+  it("covers a workspace root reached through a symlink when the allowlist names the real path", () => {
+    const real = path.join(dir, "real-ws");
+    fs.mkdirSync(real);
+    const linked = path.join(dir, "linked-ws");
+    fs.symlinkSync(real, linked);
+    const result = checkFileAllowlist({ reader,
+      workspaceRoot: linked,
+      allowlistValue: "raw",
+      allowlistSource: "default",
+      parsedEntries: [{ name: "ws", path: fs.realpathSync(real) }],
+    });
+    expect(result.status).toBe("ok");
+  });
+
   // Pre-decoded entries path: pre-parsed entries should bypass the
   // canonical decoder and be honored verbatim. Discriminator: pass an
   // entry shape that the decoder couldn't have produced.
@@ -440,6 +455,16 @@ describe("FR-5 check #7 — mission notes presence", () => {
     const missing = result.evidence?.missing as Array<{ mission: string }>;
     expect(missing.map((m) => m.mission).sort()).toEqual(["no-notes-1", "no-notes-2"]);
     expect(result.fixHint).toContain("rig scope mission create");
+  });
+
+  // A link is not a mission folder (it lists as `other`, as a Dirent's isDirectory() did): the listed missions are the real ones only.
+  it("does not count a symlink in the missions folder as a mission", () => {
+    const missions = path.join(dir, "missions");
+    fs.mkdirSync(path.join(missions, "real"), { recursive: true });
+    fs.symlinkSync(path.join(missions, "real"), path.join(missions, "link"));
+    const result = checkMissionNotesPresence({ reader, missionsRoot: missions });
+    const missing = result.evidence?.missing as Array<{ mission: string }>;
+    expect(missing.map((m) => m.mission)).toEqual(["real"]);
   });
 
   // Discriminator-flip: missions root absent should warn-only.
