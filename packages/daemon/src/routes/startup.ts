@@ -19,6 +19,7 @@ import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { RigWithRelations } from "../domain/types.js";
 type SeatNode = RigWithRelations["nodes"][number];
 import { defaultProbeRuntimes, kernelStandingOf, kernelVariantOfRuntime, matchKernelSeat } from "../domain/kernel-boot.js";
+import type { NativeRuntime } from "../domain/runtime.js";
 import type { HostEnvironment } from "../domain/host-environment.js";
 import type { AuthStatusCommand } from "../domain/auth-status-command.js";
 import { openSettingsStore } from "../adapters/node-settings-file.js";
@@ -116,13 +117,14 @@ startupRoutes.post("/terminal", (c) => exclusive(c, "terminal", async () => {
 startupRoutes.post("/kernel", (c) => exclusive(c, "kernel", async () => {
   const body = await c.req.json().catch(() => ({}));
   if (body.runtime !== "codex" && body.runtime !== "claude-code") return c.json({ ok: false, message: "Choose an authenticated runtime for the new kernel." }, 400);
+  const runtime = body.runtime as NativeRuntime;
   const standing = kernelStandingOf(repo(c));
   if (standing.kind === "ambiguous") return c.json({ ok: false, message: "More than one kernel exists; select an exact rig before continuing." }, 409);
   if (standing.kind === "one") return c.json({ ok: true, rigId: standing.rigId, reused: true });
   const auth = await defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), dep<AuthStatusCommand>(c, "authStatusCommand"));
   if ((body.runtime === "codex" ? auth.codex : auth.claudeCode) !== "ok") return c.json({ ok: false, code: "provider_prerequisite", message: "The selected runtime is unavailable or unauthenticated. Repair that prerequisite and retry; fresh history will not fix it." }, 409);
   const root = kernelRoot();
-  const source = readFileSync(root + kernelVariantOfRuntime(body.runtime === "codex" ? "codex" : "claude-code"), "utf8");
+  const source = readFileSync(root + kernelVariantOfRuntime(runtime), "utf8");
   const result = await dep<PodRigInstantiator>(c, "podInstantiator").materialize(source, root, {
     cwdOverride: openSettingsStore().resolveConfig().workspaceRoot,
   });
