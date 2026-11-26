@@ -178,7 +178,7 @@
     "daemon/test/bundle-integrity.test.ts": 1,
     "daemon/test/bundle-local-skills.test.ts": 4,
     "daemon/test/bundle-min-version.test.ts": 3,
-    "daemon/test/bundle-ports-contract.test.ts": 2,
+    "daemon/test/bundle-ports-contract.test.ts": 3,
     "daemon/test/bundle-preconditions.test.ts": 1,
     "daemon/test/bundle-prelaunch-routing.test.ts": 1,
     "daemon/test/bundle-reinstall.test.ts": 2,

@@ -15,6 +15,10 @@ import type { BundleArchiveStore, BundleFileReader, BundleFileWriter } from "../
 import { NodeBundleArchiveStore, archiveEntryKind } from "../src/adapters/node-bundle-archive.js";
 import { NodeBundleFileReader, NodeBundleFileWriter } from "../src/adapters/node-bundle-files.js";
 import { FakeBundleFs } from "./helpers/fake-bundle-fs.js";
+import { inspectBundleBehaviour } from "../src/domain/bundle/bundle-behaviour-inspect.js";
+import { vendorProjectDir } from "../src/domain/bundle/bundle-carried-project.js";
+import { productionVendoredReadDeps } from "../src/adapters/node-guarded-file-reader.js";
+import { bundleIo } from "./helpers/bundle-io.js";
 
 interface Harness {
   put(path: string, content: string): void;
@@ -174,6 +178,13 @@ describe("R4: the domain sorts the files it hands the archive store", () => {
     expect(fake.lastCreateEntries).toEqual(["alpha.txt", "mid/beta.txt", "zeta.txt"]);
   });
 
+  it("the domain fixes the archive time, so the caller's clock never reaches the store", async () => {
+    const fake = new FakeBundleFs();
+    fake.seed("/s/a.txt", "a");
+    await new BundleArchive({ archive: fake, reader: fake, writer: fake }).pack("/s", "/o/demo.rigbundle");
+    expect(fake.lastCreateTime?.toISOString()).toBe("2026-01-01T00:00:00.000Z");
+  });
+
   it("the same staging packs to the same bytes and digest twice", async () => {
     const fake = new FakeBundleFs({ order: "reverse" });
     fake.seed("/s/b.txt", "b"); fake.seed("/s/a.txt", "a");
@@ -258,6 +269,33 @@ describe("R1: the resolver's cleanup deletes only the directory it made, by iden
     fake.ensureDirectory("/elsewhere");
     expect(() => resolver.cleanup("/elsewhere")).toThrow(/did not make it/);
     expect(fake.removed).toEqual([]);
+  });
+});
+
+describe("the behaviour view's read budget is the domain's rule, through the fake", () => {
+  it("a file that fits the per-file cap but not what is left of the 8 MiB budget is omitted, not read", () => {
+    const fake = new FakeBundleFs({ order: "reverse" });
+    const mib = "a".repeat(1024 * 1024);
+    for (let i = 1; i <= 7; i++) fake.seed(`/arch/f${i}.txt`, mib);
+    fake.seed("/arch/rig.yaml", "name: demo\nversion: '1'\npods:\n- id: team\n  members:\n  - {id: shell, agent_ref: 'builtin:terminal', profile: none, runtime: terminal, cwd: .}\n");
+    fake.seed("/arch/z8.txt", mib);
+    const view = inspectBundleBehaviour(fake, "/arch", { manifest: { schema_version: 2, rig_spec: "rig.yaml" }, generator: { openrigVersion: "0.6.6" }, digestValid: true, filesVerified: true });
+    if (view.state !== "generated") throw new Error(view.reason);
+    expect(view.unknownBeforeLaunch.find((item) => item.subject === "unread text")?.sourceRefs).toEqual([{ path: "z8.txt" }]);
+  });
+});
+
+describe("a carried project's files stay owner-writable in staging, whatever the source mode (real adapters)", () => {
+  let tmp: string | undefined;
+  afterEach(() => { if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); tmp = undefined; });
+  it("a read-only source file is staged with the owner-write bit", () => {
+    tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "r-mode-")));
+    const proj = path.join(tmp, "proj"); const staging = path.join(tmp, "staging");
+    fs.mkdirSync(proj); fs.mkdirSync(staging);
+    fs.writeFileSync(path.join(proj, "project.yaml"), "id: demo\n");
+    fs.writeFileSync(path.join(proj, "SPEC.md"), "spec\n", { mode: 0o400 });
+    vendorProjectDir(proj, staging, productionVendoredReadDeps, bundleIo);
+    expect(fs.statSync(path.join(staging, "project", "SPEC.md")).mode & 0o200).toBe(0o200);
   });
 });
 

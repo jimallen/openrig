@@ -20,6 +20,8 @@ export class FakeBundleFs implements BundleFileReader, BundleFileWriter, BundleA
   readonly removed: string[] = [];
   /** The entries the last `create` was handed, in the order handed. */
   lastCreateEntries: readonly string[] = [];
+  /** The time the last `create` was handed. */
+  lastCreateTime: Date | undefined;
   private nextId = 1;
   private nextUnique = 1;
 
@@ -153,6 +155,7 @@ export class FakeBundleFs implements BundleFileReader, BundleFileWriter, BundleA
   // ---- BundleArchiveStore: a JSON container, so equal entries give equal bytes and the entries are what was handed in, in order ----
   create(input: { stagingDir: string; archivePath: string; entries: readonly string[]; modifiedTime: Date }): Promise<void> {
     this.lastCreateEntries = [...input.entries];
+    this.lastCreateTime = input.modifiedTime;
     const stored: StoredEntry[] = input.entries.map((entry) => {
       const full = `${input.stagingDir}/${entry}`;
       const kind: ArchiveEntryKind = this.links.has(full) ? "symlink" : "file";
