@@ -144,6 +144,12 @@ describe.each([["the in-memory fake", fakeHarness], ["the node adapters", nodeHa
     expect(h.reader.exists(`${h.root}/out/bundle.yaml`)).toBe(true);
     expect(h.reader.exists(`${h.root}/out/sub/a.txt`)).toBe(false);
     expect(h.reader.kind(`${h.root}/out/link`)).toBe("absent");
+
+    // Defence in depth: even when the caller accepts a link, the store never writes one.
+    h.writer.ensureDirectory(`${h.root}/out2`);
+    await h.store.extract({ archivePath: `${h.root}/one.tgz`, outputDir: `${h.root}/out2`, accept: () => true });
+    expect(h.reader.kind(`${h.root}/out2/link`)).toBe("absent");
+    expect(h.reader.exists(`${h.root}/out2/sub/a.txt`)).toBe(true);
   });
 });
 

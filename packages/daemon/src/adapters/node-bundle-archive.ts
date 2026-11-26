@@ -49,9 +49,11 @@ export class NodeBundleArchiveStore implements BundleArchiveStore {
       cwd: input.outputDir,
       filter: (entryPath, entry) => {
         // Defence in depth, kept in the adapter: a symbolic link is never written, whatever the caller accepts.
-        if ("isSymbolicLink" in entry && typeof entry.isSymbolicLink === "function" && entry.isSymbolicLink()) return false;
+        // (The check this replaces looked for an isSymbolicLink() method that tar's filter entry does not have, so it never fired.)
         const type = "type" in entry ? (entry as { type?: string }).type : undefined;
-        return input.accept({ path: entryPath, kind: archiveEntryKind(type) });
+        const kind = archiveEntryKind(type);
+        if (kind === "symlink") return false;
+        return input.accept({ path: entryPath, kind });
       },
     });
   }
