@@ -69,6 +69,19 @@ describe("workspaces-wu6q: the graph glyph is the served seat status", () => {
     }
   });
 
+  // verify-screen N1: the raw fields of an unread node may say held or blocked; none of them stands in for the served status.
+  it("an unread node whose raw fields say held or blocked still reads the named state and draws ○", () => {
+    const rawSays: GraphNodeData[] = [
+      { ...WORKING_RAW, heldReason: "background" },
+      { ...WORKING_RAW, startupStatus: "attention_required" },
+      { ...WORKING_RAW, startupStatus: "failed", status: "failed" },
+      { ...WORKING_RAW, heldReason: "background", startupStatus: "attention_required", seatStatus: null },
+    ];
+    for (const data of rawSays) {
+      expect(statusGlyph(data), JSON.stringify(data)).toMatchObject({ glyph: "○", token: "actDetached", overlay: null, status: STATUS_UNREAD });
+    }
+  });
+
   it("a status this reader does not know draws the honest ○, never a fabricated ●", () => {
     expect(statusGlyph(served("something_new"))).toMatchObject({ glyph: "○", token: "actDetached", status: "something_new" });
   });
