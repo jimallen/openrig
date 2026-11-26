@@ -86,7 +86,7 @@ describe("the named domain sites read no process environment", () => {
   // sites are follow-ups of their own (workspaces-ilu0), so this list shrinks as they land and never grows without a decision.
   const READ_SITES: Record<string, number> = {
     "codex-daemon-support.ts": 1, "codex-network-default.ts": 1, "codex-profile-preflight.ts": 1, "codex-seat-home.ts": 1,
-    "gateway/slack/secrets.ts": 1, "native-resume-probe.ts": 1, "provider/codex-auth-reader.ts": 1, "provider/codex-usage-reader.ts": 1,
+    "native-resume-probe.ts": 1, "provider/codex-auth-reader.ts": 1, "provider/codex-usage-reader.ts": 1,
     "resume-metadata-refresher.ts": 1,
   };
   it("census: the exact set of domain files that read process.env, with the population printed", () => {
