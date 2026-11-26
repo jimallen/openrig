@@ -157,6 +157,16 @@ describe("deriveSeatStatus: needs_input is the arbitrated answer first, as the c
       expect(deriveSeatStatus(base({ activityState, agentActivity: HOOK_WAITS }))).toMatchObject({ status: "needs_input", reason: "the hook asks", decidedBy: "the seat's runtime hook" });
     }
   });
+  // workspaces-sa8q (verify-screen N1, survivor L12): in the hook branch the reason is the HOOK's alone. No producer serves a count-0 needsInput
+  // with a reason (the census in activity-needs-input-producers.test.ts), so the two cannot differ today; this pins the choice for the day one does:
+  // a count of 0 is "not waiting", and its reason is not a reason to wait.
+  it("in the hook branch a count-0 needsInput's reason never replaces the hook's", () => {
+    const stale = { ...IDLE, needsInput: { count: 0, reason: "stale arbitrated reason" } };
+    for (const needsInputSignal of [null, undefined]) {
+      expect(deriveSeatStatus(base({ activityState: { ...stale, needsInputSignal }, agentActivity: HOOK_WAITS })))
+        .toMatchObject({ status: "needs_input", reason: "the hook asks", decidedBy: "the seat's runtime hook" });
+    }
+  });
   it("an arbitrated wait reads needs_input from the arbitrated state, whatever the hook says", () => {
     for (const agentActivity of [HOOK_WAITS, { state: "idle" as const, reason: "q" }, undefined]) {
       expect(deriveSeatStatus(base({ activityState: { ...WAITING, needsInputSignal: true }, agentActivity }))).toMatchObject({ status: "needs_input", reason: "approve a command", decidedBy: "the arbitrated seat state" });
