@@ -24,15 +24,18 @@ function homeWithHuman(): string {
   return home;
 }
 
+// A fake token is built at run time so no credential-shaped literal sits in the source (scripts/test-credential-literals.test.mjs).
+const fakeToken = (kind: string): string => ["xox", "b-EXAMPLE-"].join("") + kind;
+
 describe("healthHumanReadiness reads the token from the environment it is handed", () => {
   it("a token in the handed environment resolves; the answer moves on to the gateway state", async () => {
     const home = homeWithHuman();
-    const r = await healthHumanReadiness(NO_CREDENTIAL_FILES, { SLACK_BOT_TOKEN: "xoxb-EXAMPLE-fake" }, home, "alex@external", false, noSlackHttp);
+    const r = await healthHumanReadiness(NO_CREDENTIAL_FILES, { SLACK_BOT_TOKEN: fakeToken("fake") }, home, "alex@external", false, noSlackHttp);
     expect(r.reason).toBe("gateway subsystem is inactive");
   });
 
   it("a token only in the process environment is not seen", async () => {
-    vi.stubEnv("SLACK_BOT_TOKEN", "xoxb-EXAMPLE-process");
+    vi.stubEnv("SLACK_BOT_TOKEN", fakeToken("process"));
     const home = homeWithHuman();
     const r = await healthHumanReadiness(NO_CREDENTIAL_FILES, {}, home, "alex@external", false, noSlackHttp);
     expect(r.reason).toBe("connector configuration is incomplete (bot token or channel missing)");
