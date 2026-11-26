@@ -1,5 +1,5 @@
-import fs from "node:fs";
 import nodePath from "node:path";
+import type { BundleFileReader, BundleFileWriter } from "./bundle-ports.js";
 import { parse as parseYaml } from "yaml";
 import { assertShippableSubstance } from "../agent-resolver.js";
 import { collectVendoredTree, readContainedVendoredFile, type VendoredTreeDeps, VendoredTreeBudget, VENDORED_PROJECT_TREE_MAX_BYTES } from "../vendored-file-guard.js";
@@ -29,15 +29,16 @@ export function projectManifestId(manifest: unknown): string | null {
  * Every file must resolve inside the folder. Returns the manifest's `project`
  * reference.
  */
-export function vendorProjectDir(projectDir: string, staging: string, deps: VendoredTreeDeps): BundleProjectReference {
+export function vendorProjectDir(projectDir: string, staging: string, deps: VendoredTreeDeps, files: { reader: BundleFileReader; writer: BundleFileWriter }): BundleProjectReference {
+  const { reader, writer } = files;
   let projectReal: string;
   try {
-    projectReal = fs.realpathSync(projectDir);
+    projectReal = reader.realPath(projectDir);
   } catch {
     throw new Error(`project directory '${projectDir}' does not exist`);
   }
   const manifestPath = nodePath.join(projectReal, "project.yaml");
-  if (!fs.existsSync(manifestPath) || !fs.statSync(manifestPath).isFile()) {
+  if (!reader.exists(manifestPath) || reader.kind(manifestPath, { followLinks: true }) !== "file") {
     throw new Error(`project directory '${projectDir}' has no project.yaml`);
   }
   // project.yaml is read through the guarded reader (one descriptor, regular file, one link, capped): the
@@ -49,7 +50,7 @@ export function vendorProjectDir(projectDir: string, staging: string, deps: Vend
   // The shared guarded collector (also behind the author skill/plugin trees): per-file and per-tree caps, an
   // entry cap, hard links, pipes/devices/sockets and links out of the folder refused, cycles refused. A
   // refusal is a caller-correctable VendoredFileRefused (route: 400). The bytes written are the bytes read.
-  const files = collectVendoredTree({
+  const treeFiles = collectVendoredTree({
     rootReal: projectReal,
     startReal: projectReal,
     label: `project '${id}'`,
@@ -57,14 +58,13 @@ export function vendorProjectDir(projectDir: string, staging: string, deps: Vend
     budget: new VendoredTreeBudget(`project '${id}'`, VENDORED_PROJECT_TREE_MAX_BYTES),
     deps,
   });
-  const sources = files.map((file) => ({ ...file, path: `${BUNDLE_PROJECT_DIR}/${file.relativePath}` }));
+  const sources = treeFiles.map((file) => ({ ...file, path: `${BUNDLE_PROJECT_DIR}/${file.relativePath}` }));
   assertShippableSubstance(sources);
 
   for (const source of sources) {
     const target = nodePath.join(staging, BUNDLE_PROJECT_DIR, source.relativePath);
-    fs.mkdirSync(nodePath.dirname(target), { recursive: true });
-    fs.writeFileSync(target, source.bytes);
-    fs.chmodSync(target, source.mode | 0o600);
+    writer.ensureDirectory(nodePath.dirname(target));
+    writer.writeFile(target, source.bytes, { mode: source.mode | 0o600 });
   }
   return { id, path: BUNDLE_PROJECT_DIR };
 }

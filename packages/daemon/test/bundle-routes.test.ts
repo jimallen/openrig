@@ -19,6 +19,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { resolverIo, bundleIo } from "./helpers/bundle-io.js";
 
 
 const VALID_SPEC = `
@@ -160,7 +161,7 @@ describe("Bundle API routes", () => {
         return out;
       },
     };
-    setup.bootstrapOrchestrator["deps"].bundleSourceResolver = new LegacyBundleSourceResolver({ host: fixedHostEnvironment(), fsOps: resolverFs });
+    setup.bootstrapOrchestrator["deps"].bundleSourceResolver = new LegacyBundleSourceResolver({ host: fixedHostEnvironment(), fsOps: resolverFs, ...resolverIo });
   });
 
   afterEach(() => {
@@ -513,7 +514,7 @@ describe("Bundle API routes", () => {
     expect(recovery.manifest.provenance.notes).toBe(expectedNotes);
 
     // The archive itself carries the caveat and surviving context for later recovery.
-    const { unpack } = await import("../src/domain/bundle/bundle-archive.js");
+    const { unpack } = await import("./helpers/bundle-io.js");
     const restoreDir = path.join(tmpDir, "restored");
     await unpack(outputPath, restoreDir);
     const { parsePodBundleManifest } = await import("../src/domain/bundle/bundle-types.js");
@@ -1331,7 +1332,7 @@ describe("Bundle API routes", () => {
       fs.writeFileSync(bundleYamlPath, tampered);
 
       // Re-pack via pack() which writes valid sibling .sha256
-      const { pack } = await import("../src/domain/bundle/bundle-archive.js");
+      const { pack } = await import("./helpers/bundle-io.js");
       await pack(stagingDir, tamperedBundlePath);
 
       // Install attempt
@@ -1646,7 +1647,7 @@ describe("Bundle API routes", () => {
           // Append skills field referencing the file we put inside the bundled package
           const tampered = `${original}\nskills:\n  - packages/test-pkg/skills/FOO.md\n`;
           fs.writeFileSync(bundleYamlPath, tampered);
-          const { pack } = await import("../src/domain/bundle/bundle-archive.js");
+          const { pack } = await import("./helpers/bundle-io.js");
           await pack(stagingDir, bundlePath);
         } finally {
           fs.rmSync(stagingDir, { recursive: true, force: true });
@@ -1722,7 +1723,7 @@ describe("Bundle API routes", () => {
           const original = fs.readFileSync(bundleYamlPath, "utf-8");
           const tampered = `${original}\nskills:\n  - packages/test-pkg/skills/DUAL.md\n`;
           fs.writeFileSync(bundleYamlPath, tampered);
-          const { pack } = await import("../src/domain/bundle/bundle-archive.js");
+          const { pack } = await import("./helpers/bundle-io.js");
           await pack(stagingDir, bundlePath);
         } finally {
           fs.rmSync(stagingDir, { recursive: true, force: true });
@@ -1799,7 +1800,7 @@ describe("Bundle API routes", () => {
           const original = fs.readFileSync(bundleYamlPath, "utf-8");
           const tampered = `${original}\nplugins:\n  - id: myplugin\n    source:\n      kind: local\n      path: packages/test-pkg/plugins/myplugin\n`;
           fs.writeFileSync(bundleYamlPath, tampered);
-          const { pack } = await import("../src/domain/bundle/bundle-archive.js");
+          const { pack } = await import("./helpers/bundle-io.js");
           await pack(stagingDir, bundlePath);
         } finally {
           fs.rmSync(stagingDir, { recursive: true, force: true });
@@ -1877,7 +1878,7 @@ describe("Bundle API routes", () => {
           const original = fs.readFileSync(bundleYamlPath, "utf-8");
           const tampered = `${original}\nplugins:\n  - id: dualplugin\n    source:\n      kind: local\n      path: packages/test-pkg/plugins/dualplugin\n`;
           fs.writeFileSync(bundleYamlPath, tampered);
-          const { pack } = await import("../src/domain/bundle/bundle-archive.js");
+          const { pack } = await import("./helpers/bundle-io.js");
           await pack(stagingDir, bundlePath);
         } finally {
           fs.rmSync(stagingDir, { recursive: true, force: true });
@@ -2388,7 +2389,7 @@ describe("Bundle API routes", () => {
           // basename() to land it at top-level (scanner-reachability contract).
           const tampered = `${original}\nworkflow_specs:\n  - packages/test-pkg/workflows/onboarding.yaml\n`;
           fs.writeFileSync(bundleYamlPath, tampered);
-          const { pack } = await import("../src/domain/bundle/bundle-archive.js");
+          const { pack } = await import("./helpers/bundle-io.js");
           await pack(stagingDir, bundlePath);
         } finally {
           fs.rmSync(stagingDir, { recursive: true, force: true });
@@ -2507,7 +2508,7 @@ describe("Bundle API routes", () => {
           const original = fs.readFileSync(bundleYamlPath, "utf-8");
           const tampered = `${original}\nworkflow_specs:\n  - packages/test-pkg/workflows/dualflow.yaml\n`;
           fs.writeFileSync(bundleYamlPath, tampered);
-          const { pack } = await import("../src/domain/bundle/bundle-archive.js");
+          const { pack } = await import("./helpers/bundle-io.js");
           await pack(stagingDir, bundlePath);
         } finally {
           fs.rmSync(stagingDir, { recursive: true, force: true });
@@ -2593,7 +2594,7 @@ describe("Bundle API routes", () => {
           // Both declared paths share basename "shared.yaml"
           const tampered = `${original}\nworkflow_specs:\n  - packages/test-pkg/workflows-a/shared.yaml\n  - packages/test-pkg/workflows-b/shared.yaml\n`;
           fs.writeFileSync(bundleYamlPath, tampered);
-          const { pack } = await import("../src/domain/bundle/bundle-archive.js");
+          const { pack } = await import("./helpers/bundle-io.js");
           await pack(stagingDir, bundlePath);
         } finally {
           fs.rmSync(stagingDir, { recursive: true, force: true });
@@ -2692,7 +2693,7 @@ files:
           const original = fs.readFileSync(bundleYamlPath, "utf-8");
           const tampered = `${original}\ncontext_packs:\n  - packages/test-pkg/context-packs/intent/manifest.yaml\n`;
           fs.writeFileSync(bundleYamlPath, tampered);
-          const { pack } = await import("../src/domain/bundle/bundle-archive.js");
+          const { pack } = await import("./helpers/bundle-io.js");
           await pack(stagingDir, bundlePath);
         } finally {
           fs.rmSync(stagingDir, { recursive: true, force: true });
@@ -2792,7 +2793,7 @@ files:
           const original = fs.readFileSync(bundleYamlPath, "utf-8");
           const tampered = `${original}\ncontext_packs:\n  - packages/test-pkg/context-packs/dualcontext/manifest.yaml\n`;
           fs.writeFileSync(bundleYamlPath, tampered);
-          const { pack } = await import("../src/domain/bundle/bundle-archive.js");
+          const { pack } = await import("./helpers/bundle-io.js");
           await pack(stagingDir, bundlePath);
         } finally {
           fs.rmSync(stagingDir, { recursive: true, force: true });
@@ -2866,7 +2867,7 @@ files:
           // Manifest declares a pack path that does NOT exist in the bundle
           const tampered = `${original}\ncontext_packs:\n  - packages/test-pkg/context-packs/nonexistent/manifest.yaml\n`;
           fs.writeFileSync(bundleYamlPath, tampered);
-          const { pack } = await import("../src/domain/bundle/bundle-archive.js");
+          const { pack } = await import("./helpers/bundle-io.js");
           await pack(stagingDir, bundlePath);
         } finally {
           fs.rmSync(stagingDir, { recursive: true, force: true });
@@ -2955,7 +2956,7 @@ files: []
           // PRD-coherent: declared path is the image DIR, not the manifest
           const tampered = `${original}\nagent_images:\n  - packages/test-pkg/agent-images/seat-a\n`;
           fs.writeFileSync(bundleYamlPath, tampered);
-          const { pack } = await import("../src/domain/bundle/bundle-archive.js");
+          const { pack } = await import("./helpers/bundle-io.js");
           await pack(stagingDir, bundlePath);
         } finally {
           fs.rmSync(stagingDir, { recursive: true, force: true });
@@ -3049,7 +3050,7 @@ files: []
           const original = fs.readFileSync(bundleYamlPath, "utf-8");
           const tampered = `${original}\nagent_images:\n  - packages/test-pkg/agent-images/dualseat\n`;
           fs.writeFileSync(bundleYamlPath, tampered);
-          const { pack } = await import("../src/domain/bundle/bundle-archive.js");
+          const { pack } = await import("./helpers/bundle-io.js");
           await pack(stagingDir, bundlePath);
         } finally {
           fs.rmSync(stagingDir, { recursive: true, force: true });
@@ -3114,7 +3115,7 @@ files: []
           const original = fs.readFileSync(bundleYamlPath, "utf-8");
           const tampered = `${original}\nagent_images:\n  - packages/test-pkg/agent-images/nonexistent\n`;
           fs.writeFileSync(bundleYamlPath, tampered);
-          const { pack } = await import("../src/domain/bundle/bundle-archive.js");
+          const { pack } = await import("./helpers/bundle-io.js");
           await pack(stagingDir, bundlePath);
         } finally {
           fs.rmSync(stagingDir, { recursive: true, force: true });
@@ -3527,7 +3528,7 @@ describe("bundle create --context-pack: a world pack outside the rig folder", ()
     const { res, outputPath } = await create({ contextPackDirs: [worldRepo] });
     expect(res.status).toBe(201);
 
-    const { unpack } = await import("../src/domain/bundle/bundle-archive.js");
+    const { unpack } = await import("./helpers/bundle-io.js");
     const extracted = path.join(work, "extracted");
     fs.mkdirSync(extracted);
     await unpack(outputPath, extracted);
@@ -3535,7 +3536,7 @@ describe("bundle create --context-pack: a world pack outside the rig folder", ()
     expect(fs.readFileSync(path.join(extracted, "bundle.yaml"), "utf-8")).toContain("context-packs/demo-world/manifest.yaml");
 
     const { routeBundleContents } = await import("../src/domain/bundle/bundle-content-routing.js");
-    const routing = await routeBundleContents(outputPath, { host: fixedHostEnvironment(), settings: openSettingsStore() });
+    const routing = await routeBundleContents(outputPath, { ...bundleIo, host: fixedHostEnvironment(), settings: openSettingsStore() });
     expect(routing.contextPacksRouting?.records[0]).toMatchObject({ status: "routed" });
     expect(fs.readFileSync(path.join(contextRoot, "demo-world", "identity", "who.md"), "utf-8")).toBe("# Who we are\n");
     expect(fs.existsSync(path.join(contextRoot, "demo-world", "README.md"))).toBe(false);
@@ -3551,7 +3552,7 @@ describe("bundle create --context-pack: a world pack outside the rig folder", ()
     fs.writeFileSync(path.join(installed, ".openrig-git-source.json"), '{"pack":"."}\n');
 
     const { routeBundleContents } = await import("../src/domain/bundle/bundle-content-routing.js");
-    const routing = await routeBundleContents(outputPath, { host: fixedHostEnvironment(), settings: openSettingsStore() });
+    const routing = await routeBundleContents(outputPath, { ...bundleIo, host: fixedHostEnvironment(), settings: openSettingsStore() });
 
     expect(routing.contextPacksRouting?.records[0]?.status).toBe("kept_existing");
     expect(fs.readFileSync(path.join(installed, "manifest.yaml"), "utf-8")).toBe(gitManifest);
@@ -3620,7 +3621,7 @@ describe("bundle create --project-dir: install registers the project and associa
     expect(res.status).toBe(201);
 
     const { routeBundleContents } = await import("../src/domain/bundle/bundle-content-routing.js");
-    const routing = await routeBundleContents(outputPath, { host: fixedHostEnvironment(), settings: openSettingsStore() });
+    const routing = await routeBundleContents(outputPath, { ...bundleIo, host: fixedHostEnvironment(), settings: openSettingsStore() });
 
     expect(routing.routingFailures).toBeUndefined();
     expect(routing.projectRegistration).toMatchObject({ status: "registered", projectId: "openrig", rigName: "openrig-dev" });

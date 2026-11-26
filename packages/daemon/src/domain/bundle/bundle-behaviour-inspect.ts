@@ -1,9 +1,10 @@
-import fs from "node:fs";
 import path from "node:path";
+import type { BundleFileReader } from "./bundle-ports.js";
 import { describeBundleBehaviour, type BundleBehaviour, type DescribeBundleInput } from "./bundle-behaviour.js";
 
 /** Called only for the private directory produced by the existing archive inspection. */
 export function inspectBundleBehaviour(
+  reader: BundleFileReader,
   archiveRoot: string,
   input: Omit<DescribeBundleInput, "files" | "omittedFiles">,
 ): BundleBehaviour {
@@ -12,23 +13,20 @@ export function inspectBundleBehaviour(
   // Description is diagnostic, so oversized/binary files are unknown, not a new install refusal.
   let remainingBytes = 8 * 1024 * 1024;
   const walk = (directory: string, prefix: string) => {
-    for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
+    for (const entry of [...reader.listDirectory(directory)].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
       const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
       const absolute = path.join(directory, entry.name);
-      if (entry.isDirectory()) { walk(absolute, relative); continue; }
-      if (!entry.isFile()) { omittedFiles.push(relative); continue; }
-      let fd: number | undefined;
+      if (entry.kind === "directory") { walk(absolute, relative); continue; }
+      if (entry.kind !== "file") { omittedFiles.push(relative); continue; }
+      const read = reader.readFileWithoutFollowing(absolute, Math.min(1024 * 1024, remainingBytes));
+      if (read.kind === "refused") { omittedFiles.push(relative); continue; }
+      const bytes = read.bytes;
+      if (bytes.includes(0)) { omittedFiles.push(relative); continue; }
       try {
-        fd = fs.openSync(absolute, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
-        const stat = fs.fstatSync(fd);
-        if (!stat.isFile() || stat.size > 1024 * 1024 || stat.size > remainingBytes) { omittedFiles.push(relative); continue; }
-        const bytes = fs.readFileSync(fd);
-        if (bytes.includes(0)) { omittedFiles.push(relative); continue; }
         const content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
         remainingBytes -= bytes.byteLength;
         files.set(relative, content);
       } catch { omittedFiles.push(relative); }
-      finally { if (fd !== undefined) fs.closeSync(fd); }
     }
   };
   try { walk(archiveRoot, ""); }

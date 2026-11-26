@@ -39,6 +39,7 @@ import { getOpenRigInstallRoot } from "../src/domain/cwd-resolution.js";
 import { createNodePreflightExec } from "../src/adapters/node-preflight-exec.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { bundleIo, resolverIo } from "./helpers/bundle-io.js";
 
 
 /** The seat host bootstrap verifies is hc: `hc --version` on the PATH and a core that answers `hello` (injected, so no
@@ -209,7 +210,7 @@ describe("BootstrapOrchestrator", () => {
     const packageInstallService = new PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
     const instantiator = opts?.instantiator ?? createMockInstantiator(db);
 
-    return new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: opts?.host ?? fixedHostEnvironment(), settings: openSettingsStore(),
+    return new BootstrapOrchestrator({ bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: opts?.host ?? fixedHostEnvironment(), settings: openSettingsStore(),
       db, inventory: inventoryOver(db),
       bootstrapRepo,
       runtimeVerifier,
@@ -881,7 +882,7 @@ requirements:
     });
     const packageInstallService = new PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
 
-    const orch = new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
+    const orch = new BootstrapOrchestrator({ bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
       db, inventory: inventoryOver(db), bootstrapRepo, runtimeVerifier, probeRegistry, installPlanner, installExecutor,
       packageInstallService, rigInstantiator: createMockInstantiator(db) as any, fsOps: realFsOps(),
     });
@@ -927,7 +928,7 @@ edges: []
     migrate(db2, ALL_MIGRATIONS);
 
     expect(() => {
-      new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
+      new BootstrapOrchestrator({ bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
         db, inventory: inventoryOver(db),
         bootstrapRepo: new BootstrapRepository(db2), // Wrong db
         runtimeVerifier: new RuntimeVerifier({ exec: vi.fn() as any, db, hcHello }),
@@ -1502,7 +1503,7 @@ exports:
     // Create a real bundle
     const { LegacyBundleAssembler: BundleAssembler } = await import("../src/domain/bundle/bundle-assembler.js"); // TODO: AS-T12
     const { computeIntegrity, writeIntegrity } = await import("../src/domain/bundle/bundle-integrity.js");
-    const { pack } = await import("../src/domain/bundle/bundle-archive.js");
+    const { pack } = await import("./helpers/bundle-io.js");
     const { LegacyBundleSourceResolver: BundleSourceResolver } = await import("../src/domain/bundle/bundle-source-resolver.js"); // TODO: AS-T12
 
     // Write package source
@@ -1544,7 +1545,7 @@ exports:
     await pack(staging, bundlePath);
 
     // Bootstrap from bundle
-    const bundleResolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps() });
+    const bundleResolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps(), ...resolverIo });
     // workspaces-zl0: record the temp folder THIS bootstrap's resolver makes, so the cleanup check below judges only it
     // and never the shared os.tmpdir(), where another run's rigbundle-* folders may be (seen 2026-11-19: 11 of them).
     const madeByThisRun: string[] = [];
@@ -1566,7 +1567,7 @@ exports:
     const packageInstallService = new (await import("../src/domain/package-install-service.js")).PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
 
     const { BootstrapOrchestrator: BO } = await import("../src/domain/bootstrap-orchestrator.js");
-    const orch = new BO({
+    const orch = new BO({ bundleIo,
       daemonVersion: getDaemonVersion,
       workspaceRepository: createNodeWorkspaceRepository(),
       preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
@@ -1618,7 +1619,7 @@ exports:
   });
 
   it("rejects service-backed pod-bundle launch with honest error before instantiate", async () => {
-    const { pack } = await import("../src/domain/bundle/bundle-archive.js");
+    const { pack } = await import("./helpers/bundle-io.js");
     const { computeIntegrity } = await import("../src/domain/bundle/bundle-integrity.js");
     const { PodBundleSourceResolver } = await import("../src/domain/bundle/bundle-source-resolver.js");
 
@@ -1682,12 +1683,12 @@ ${integrityYaml}
     const tmpBase = fs.mkdtempSync(path.join(tmpDir, "private-tmpdir-"));
     const preExistingDirs = new Set(fs.readdirSync(tmpBase).filter((d) => d.startsWith("podbundle-")));
 
-    const podBundleResolver = new PodBundleSourceResolver(fixedHostEnvironment());
+    const podBundleResolver = new PodBundleSourceResolver({ host: fixedHostEnvironment(), ...resolverIo });
     const { LegacyBundleSourceResolver: BundleSourceResolver } = await import("../src/domain/bundle/bundle-source-resolver.js");
-    const legacyBundleResolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps() });
+    const legacyBundleResolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps(), ...resolverIo });
     const mockPodInstantiator = { db, instantiate: vi.fn() };
 
-    const orch = new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
+    const orch = new BootstrapOrchestrator({ bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
       db, inventory: inventoryOver(db),
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), db, hcHello }),
@@ -1763,7 +1764,7 @@ edges: []
       })),
     };
 
-    const orch = new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
+    const orch = new BootstrapOrchestrator({ bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
       db, inventory: inventoryOver(db),
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), db, hcHello }),
@@ -1842,7 +1843,7 @@ edges: []
       })),
     };
 
-    const orch = new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
+    const orch = new BootstrapOrchestrator({ bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
       db, inventory: inventoryOver(db),
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), db, hcHello }),
@@ -1916,7 +1917,7 @@ edges: []
       })),
     };
 
-    const orch = new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
+    const orch = new BootstrapOrchestrator({ bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
       db, inventory: inventoryOver(db),
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), db, hcHello }),
@@ -1975,7 +1976,7 @@ edges: []
       })),
     };
 
-    const orch = new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
+    const orch = new BootstrapOrchestrator({ bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
       db, inventory: inventoryOver(db),
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), db, hcHello }),

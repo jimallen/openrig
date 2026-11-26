@@ -12,7 +12,8 @@ import type { BootstrapRepository } from "../domain/bootstrap-repository.js";
 import { LegacyBundleAssembler as BundleAssembler, type AssemblerFsOps } from "../domain/bundle/bundle-assembler.js";
 import { PodBundleAssembler, CultureFileRefused, type PodAssemblerFsOps } from "../domain/pod-bundle-assembler.js";
 import { computeIntegrity, writeIntegrity, verifyIntegrity, type IntegrityFsOps } from "../domain/bundle/bundle-integrity.js";
-import { pack, unpack, verifyArchiveDigest, collectUnsafeArchiveEntries, unsafeArchiveEntryReason } from "../domain/bundle/bundle-archive.js";
+import type { BundleIo } from "../domain/bundle/bundle-io.js";
+import type { BundleArchive } from "../domain/bundle/bundle-archive.js";
 import { resolvePackage } from "../domain/package-resolve-helper.js";
 import { bundleExportWarning, type ConformanceResult } from "../domain/spec-live-conformance.js";
 import { assessSpecLiveDrift, decideBundleExport } from "../domain/bundle/bundle-export-conformance.js";
@@ -53,8 +54,8 @@ import "./path-judge-context.js";
  * bypass the safety prescan (B1 regression fixed). Throws on archive / safety
  * / parse failures; the caller converts these into a 3-part 400 response.
  */
-async function extractManifestForCompatCheck(bundlePath: string): Promise<Record<string, unknown>> {
-  const meta = await extractInstallTimeMetadata(bundlePath);
+async function extractManifestForCompatCheck(archive: BundleArchive, bundlePath: string): Promise<Record<string, unknown>> {
+  const meta = await extractInstallTimeMetadata(archive, bundlePath);
   return meta.bundleManifest;
 }
 
@@ -64,13 +65,13 @@ async function extractManifestForCompatCheck(bundlePath: string): Promise<Record
  * handler uses bundleManifest for the compat check (Item 2) and rigName for
  * the conflict check (Item 3). Reuses unpack — single trust boundary.
  */
-async function extractInstallTimeMetadata(bundlePath: string): Promise<{
+async function extractInstallTimeMetadata(archive: BundleArchive, bundlePath: string): Promise<{
   bundleManifest: Record<string, unknown>;
   rigName: string | undefined;
 }> {
   const tmpDir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "bundle-meta-"));
   try {
-    await unpack(bundlePath, tmpDir);
+    await archive.unpack(bundlePath, tmpDir);
     const manifestPath = nodePath.join(tmpDir, "bundle.yaml");
     if (!fs.existsSync(manifestPath)) throw new Error("Bundle missing bundle.yaml");
     const manifestYaml = fs.readFileSync(manifestPath, "utf-8");
@@ -177,6 +178,7 @@ function getDeps(c: { get: (key: string) => unknown }) {
     bootstrapRepo: c.get("bootstrapRepo" as never) as BootstrapRepository,
     rigRepo: c.get("rigRepo" as never) as RigRepository | undefined,
     tmuxAdapter: c.get("tmuxAdapter" as never) as { deliveryGuard?: { lifecycleHeld(nodeId: NodeId): boolean } } | undefined,
+    bundleIo: c.get("bundleIo") as BundleIo,
   };
 }
 
@@ -629,7 +631,7 @@ function bundleBuildIdentity(manifest: { provenance?: BundleProvenance; configur
 
 // POST /api/bundles/create
 bundleRoutes.post("/create", async (c) => {
-  const { eventBus } = getDeps(c);
+  const { eventBus, bundleIo } = getDeps(c);
   const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
   const specPath = typeof body["specPath"] === "string" ? body["specPath"] : "";
   const bundleName = typeof body["bundleName"] === "string" ? body["bundleName"] : "";
@@ -743,16 +745,16 @@ bundleRoutes.post("/create", async (c) => {
         if (configuration && configuration.id !== actualConfigurationId) return c.json({ error: "Configuration ID does not match the packaged rig spec" }, 400);
         result.manifest.configuration = { id: actualConfigurationId, ...(configuration?.preset ? { preset: configuration.preset } : {}) };
         result.manifest.assembler = { openrigVersion: getDaemonVersion() };
-        const carriedPacks = contextPackDirs.map((dir) => vendorContextPackDir(nodePath.resolve(dir), tmpStaging, productionVendoredReadDeps));
+        const carriedPacks = contextPackDirs.map((dir) => vendorContextPackDir(nodePath.resolve(dir), tmpStaging, productionVendoredReadDeps, bundleIo));
         if (carriedPacks.length > 0) result.manifest.contextPacks = [...(result.manifest.contextPacks ?? []), ...carriedPacks];
-        if (projectDir) result.manifest.project = vendorProjectDir(nodePath.resolve(projectDir), tmpStaging, productionVendoredReadDeps);
+        if (projectDir) result.manifest.project = vendorProjectDir(nodePath.resolve(projectDir), tmpStaging, productionVendoredReadDeps, bundleIo);
 
         const integrity = computeIntegrity(tmpStaging, integrityFsOps());
         result.manifest.integrity = integrity;
         fs.writeFileSync(nodePath.join(tmpStaging, "bundle.yaml"), serializePodBundleManifest(result.manifest), "utf-8");
 
         assertShippableStagingTree(tmpStaging);
-        const archiveHash = await pack(tmpStaging, nodePath.resolve(outputPath));
+        const archiveHash = await bundleIo.archive.pack(tmpStaging, nodePath.resolve(outputPath));
         eventBus.emit({ type: "bundle.created", bundleName, bundleVersion, archiveHash });
         const warning = [driftWarning, ...(result.warnings ?? []), ...(authorPrimitives.warnings ?? [])].filter(Boolean).join("; ");
         return c.json({ ...bundleBuildIdentity(result.manifest, archiveHash), bundleName, bundleVersion, archiveHash, schemaVersion: 2, agents: result.manifest.agents.length, ...(warning ? { warning } : {}) }, 201);
@@ -836,7 +838,7 @@ bundleRoutes.post("/create", async (c) => {
       manifest.integrity = integrity;
 
       assertShippableStagingTree(tmpStaging);
-      const archiveHash = await pack(tmpStaging, nodePath.resolve(outputPath));
+      const archiveHash = await bundleIo.archive.pack(tmpStaging, nodePath.resolve(outputPath));
       eventBus.emit({ type: "bundle.created", bundleName, bundleVersion, archiveHash });
       const warning = [driftWarning, ...(legacyAuthorPrimitives.warnings ?? [])].filter(Boolean).join("; ");
       return c.json({ ...bundleBuildIdentity(manifest, archiveHash), bundleName, bundleVersion, archiveHash, packages: manifest.packages.length, ...(warning ? { warning } : {}) }, 201);
@@ -853,6 +855,7 @@ bundleRoutes.post("/create", async (c) => {
 
 // POST /api/bundles/inspect
 bundleRoutes.post("/inspect", async (c) => {
+  const { bundleIo } = getDeps(c);
   const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
   const bundlePath = typeof body["bundlePath"] === "string" ? body["bundlePath"] : "";
 
@@ -861,7 +864,7 @@ bundleRoutes.post("/inspect", async (c) => {
   let digestValid = false;
   let archiveHash: string | null = null;
   try {
-    const dr = verifyArchiveDigest(bundlePath);
+    const dr = bundleIo.archive.verifyDigest(bundlePath);
     digestValid = dr.valid;
     archiveHash = dr.actual;
   } catch { /* missing digest = invalid */ }
@@ -875,22 +878,12 @@ bundleRoutes.post("/inspect", async (c) => {
     // and dot-dot traversal (POSIX or backslash). Previously this route hand-rolled a
     // weaker scan that missed drive-letter and backslash-traversal entries, so an
     // archive unpack() refuses could be reported safe by inspect.
-    const unsafeEntries = await collectUnsafeArchiveEntries(bundlePath);
+    const unsafeEntries = await bundleIo.archive.collectUnsafeEntries(bundlePath);
     if (unsafeEntries.length > 0) {
       return c.json({ error: `Unsafe archive entries: ${unsafeEntries.join("; ")}`, digestValid }, 200);
     }
-    const tar = await import("tar");
-    await tar.extract({
-      file: bundlePath,
-      cwd: tmpDir,
-      // Same defensive filter unpack() applies: even if the pre-scan above were
-      // bypassed, no unsafe entry is written.
-      filter: (p, entry) => {
-        if ("isSymbolicLink" in entry && typeof entry.isSymbolicLink === "function" && entry.isSymbolicLink()) return false;
-        const type = "type" in entry ? (entry as { type?: string }).type : undefined;
-        return unsafeArchiveEntryReason(p, type) === null;
-      },
-    });
+    // Extract through the same unsafe-entry rule as unpack(): even if the pre-scan above were bypassed, no unsafe entry is written.
+    await bundleIo.archive.extractSafely(bundlePath, tmpDir);
 
     const manifestPath = nodePath.join(tmpDir, "bundle.yaml");
     if (!fs.existsSync(manifestPath)) {
@@ -902,7 +895,7 @@ bundleRoutes.post("/inspect", async (c) => {
       const generator = { openrigVersion: getDaemonVersion() };
       const source = identity.source ? { ...identity.source } : null;
       try {
-        return inspectBundleBehaviour(tmpDir, { manifest: rawParsed, ...identity, source, generator, digestValid, filesVerified });
+        return inspectBundleBehaviour(bundleIo.reader, tmpDir, { manifest: rawParsed, ...identity, source, generator, digestValid, filesVerified });
       } catch {
         return {
           schema: "openrig.bundle-behaviour/v1", state: "not_generated",
@@ -1026,7 +1019,7 @@ bundleRoutes.get("/history", async (c) => {
 
 // POST /api/bundles/install — reuses full bootstrap lifecycle
 bundleRoutes.post("/install", async (c) => {
-  const { bootstrapOrchestrator, bootstrapRepo, eventBus, rigRepo, tmuxAdapter } = getDeps(c);
+  const { bootstrapOrchestrator, bootstrapRepo, eventBus, rigRepo, tmuxAdapter, bundleIo } = getDeps(c);
   const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
   const bundlePath = typeof body["bundlePath"] === "string" ? body["bundlePath"] : "";
   const plan = body["plan"] === true;
@@ -1059,7 +1052,7 @@ bundleRoutes.post("/install", async (c) => {
   // the Item-3 conflict check, not the safety validation.
   let installMeta: { bundleManifest: Record<string, unknown>; rigName: string | undefined };
   try {
-    installMeta = await extractInstallTimeMetadata(bundlePath);
+    installMeta = await extractInstallTimeMetadata(bundleIo.archive, bundlePath);
   } catch (err) {
     return c.json({
       error: "Bundle install pre-check could not run (extraction failed)",

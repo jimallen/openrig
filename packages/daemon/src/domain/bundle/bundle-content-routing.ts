@@ -1,14 +1,14 @@
-import fs from "node:fs";
 import type { HostEnvironment } from "../host-environment.js";
 import nodePath from "node:path";
-import { unpack } from "./bundle-archive.js";
+import type { BundleArchive } from "./bundle-archive.js";
+import type { BundleFileReader, BundleFileWriter, BundleRouterFiles } from "./bundle-ports.js";
 import { parsePodBundleManifest } from "./bundle-types.js";
 import { getDefaultOpenRigPath } from "../../openrig-compat.js";
-import { routeSkills, type SkillsRouterFsOps, type RouteSkillsResult } from "./bundle-skills-router.js";
-import { routePlugins, type PluginsRouterFsOps, type RoutePluginsResult, type PluginRoutingInput } from "./bundle-plugins-router.js";
-import { routeWorkflowSpecs, type WorkflowSpecsRouterFsOps, type RouteWorkflowSpecsResult } from "./bundle-workflow-specs-router.js";
-import { routeContextPacks, type ContextPacksRouterFsOps, type RouteContextPacksResult } from "./bundle-context-packs-router.js";
-import { routeAgentImages, type AgentImagesRouterFsOps, type RouteAgentImagesResult } from "./bundle-agent-images-router.js";
+import { routeSkills, type RouteSkillsResult } from "./bundle-skills-router.js";
+import { routePlugins, type RoutePluginsResult, type PluginRoutingInput } from "./bundle-plugins-router.js";
+import { routeWorkflowSpecs, type RouteWorkflowSpecsResult } from "./bundle-workflow-specs-router.js";
+import { routeContextPacks, type RouteContextPacksResult } from "./bundle-context-packs-router.js";
+import { routeAgentImages, type RouteAgentImagesResult } from "./bundle-agent-images-router.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/settings-store.js";
 import { parse as parseYaml } from "yaml";
 import { registerBundleProject, type ProjectRegistrationResult } from "../workspace/project-registration.js";
@@ -39,6 +39,12 @@ export interface BundleContentRouting {
 export interface BundleContentRoutingOptions {
   /** Where the bundle is unpacked to read its manifest: the host's temp directory. */
   host: Pick<HostEnvironment, "tempDir">;
+  /** The archive the bundle is unpacked with, and the files it is read and removed through (built by the composition root). */
+  archive: BundleArchive;
+  reader: BundleFileReader;
+  writer: BundleFileWriter;
+  /** What the five content routers copy with (built by the adapter, never here). */
+  routerFiles: BundleRouterFiles;
   /** Called after context packs were routed, so the live library can rescan them. Returns the scan's per-pack errors. */
   onContextPacksRouted?: () => { errors?: Array<{ source: string; error: string }> } | void;
   /** The daemon's settings, for the workspace and context roots the contents land in (workspaces-6ul). DEFAULT_SETTINGS has no
@@ -100,14 +106,14 @@ export async function routeBundleContents(
 
   let tmpDir: string | null = null;
   try {
-    const bundleRoot = fs.mkdtempSync(nodePath.join(opts.host.tempDir(), "bundle-content-route-"));
+    const bundleRoot = opts.writer.makeUniqueDirectory(opts.host.tempDir(), "bundle-content-route-");
     tmpDir = bundleRoot;
     let manifest: Record<string, unknown> | null = null;
     try {
-      await unpack(bundlePath, bundleRoot);
+      await opts.archive.unpack(bundlePath, bundleRoot);
       const manifestPath = nodePath.join(bundleRoot, "bundle.yaml");
-      if (fs.existsSync(manifestPath)) {
-        manifest = parsePodBundleManifest(fs.readFileSync(manifestPath, "utf-8")) as Record<string, unknown>;
+      if (opts.reader.exists(manifestPath)) {
+        manifest = parsePodBundleManifest(opts.reader.readText(manifestPath)) as Record<string, unknown>;
       }
     } catch (err) {
       failures.push({ kind: "bundle", error: thrownMessage(err) });
@@ -121,7 +127,7 @@ export async function routeBundleContents(
       if (declaredSkills.length > 0) {
         routing.skillsRouting = attempt("skills", () => routeSkills(
           { bundleRoot, declaredSkills, targetSkillsDir: getDefaultOpenRigPath("packages"), targetPrefixToStrip: "packages/" },
-          skillsRouterFsOps(),
+          opts.routerFiles.skills,
         ));
       }
 
@@ -129,7 +135,7 @@ export async function routeBundleContents(
       if (declaredPlugins.length > 0) {
         routing.pluginsRouting = attempt("plugins", () => routePlugins(
           { bundleRoot, declaredPlugins, targetPluginsDir: getDefaultOpenRigPath("plugins") },
-          pluginsRouterFsOps(),
+          opts.routerFiles.plugins,
         ));
       }
 
@@ -143,7 +149,7 @@ export async function routeBundleContents(
           if (!workspaceSpecsRoot) throw new Error("workspace specs root is not configured");
           return routeWorkflowSpecs(
             { bundleRoot, declaredWorkflowSpecs, targetWorkflowSpecsDir: nodePath.join(workspaceSpecsRoot, "workflows") },
-            workflowSpecsRouterFsOps(),
+            opts.routerFiles.workflowSpecs,
           );
         });
       }
@@ -159,7 +165,7 @@ export async function routeBundleContents(
             declaredContextPacks,
             targetContextPacksDir: settings.resolveOne("context.root").value as string,
           },
-          contextPacksRouterFsOps(),
+          opts.routerFiles.contextPacks,
         ));
         if (routing.contextPacksRouting && opts.onContextPacksRouted) {
           const rescan = opts.onContextPacksRouted;
@@ -184,7 +190,7 @@ export async function routeBundleContents(
         const { id, path: projectPath } = project as { id?: unknown; path?: unknown };
         attempt("project", () => {
           if (typeof id !== "string" || typeof projectPath !== "string") throw new Error("bundle project entry needs an id and a path");
-          const rigSpec = parseYaml(fs.readFileSync(nodePath.join(bundleRoot, String(manifest!["rig_spec"])), "utf-8")) as { name?: unknown };
+          const rigSpec = parseYaml(opts.reader.readText(nodePath.join(bundleRoot, String(manifest!["rig_spec"])))) as { name?: unknown };
           if (typeof rigSpec?.name !== "string") throw new Error("bundle rig spec has no name");
           const result = registerBundleProject({
             bundleProjectDir: nodePath.join(bundleRoot, projectPath),
@@ -205,7 +211,7 @@ export async function routeBundleContents(
       if (declaredAgentImages.length > 0) {
         routing.agentImagesRouting = attempt("agentImages", () => routeAgentImages(
           { bundleRoot, declaredAgentImages, targetAgentImagesDir: getDefaultOpenRigPath("agent-images") },
-          agentImagesRouterFsOps(),
+          opts.routerFiles.agentImages,
         ));
       }
     }
@@ -213,67 +219,10 @@ export async function routeBundleContents(
     failures.push({ kind: "bundle", error: thrownMessage(err) });
   } finally {
     if (tmpDir) {
-      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* a leftover temp directory is not a routing failure */ }
+      try { opts.writer.removeTree(tmpDir); } catch { /* a leftover temp directory is not a routing failure */ }
     }
   }
 
   if (failures.length > 0) routing.routingFailures = failures;
   return routing;
-}
-
-function skillsRouterFsOps(): SkillsRouterFsOps {
-  return {
-    exists: (p) => fs.existsSync(p),
-    copyFile: (s, d) => fs.copyFileSync(s, d),
-    mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
-  };
-}
-
-function pluginsRouterFsOps(): PluginsRouterFsOps {
-  return {
-    exists: (p) => fs.existsSync(p),
-    isDirectory: (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } },
-    mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
-    copyDir: (s, d) => fs.cpSync(s, d, { recursive: true }),
-  };
-}
-
-function workflowSpecsRouterFsOps(): WorkflowSpecsRouterFsOps {
-  return {
-    exists: (p) => fs.existsSync(p),
-    copyFile: (s, d) => fs.copyFileSync(s, d),
-    mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
-  };
-}
-
-function contextPacksRouterFsOps(): ContextPacksRouterFsOps {
-  return {
-    exists: (p) => fs.existsSync(p),
-    isDirectory: (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } },
-    readFile: (p) => fs.readFileSync(p, "utf8"),
-    listFiles: (dir) => {
-      const files: string[] = [];
-      const walk = (current: string, prefix: string): void => {
-        for (const entry of fs.readdirSync(current, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-          const child = nodePath.join(current, entry.name);
-          const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
-          if (entry.isDirectory()) walk(child, relativePath);
-          else if (entry.isFile()) files.push(relativePath);
-        }
-      };
-      walk(dir, "");
-      return files;
-    },
-    mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
-    copyDir: (s, d) => fs.cpSync(s, d, { recursive: true }),
-  };
-}
-
-function agentImagesRouterFsOps(): AgentImagesRouterFsOps {
-  return {
-    exists: (p) => fs.existsSync(p),
-    isDirectory: (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } },
-    mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
-    copyDir: (s, d) => fs.cpSync(s, d, { recursive: true }),
-  };
 }

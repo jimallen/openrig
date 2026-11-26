@@ -8,49 +8,11 @@
  * Cryptographic signing (Ed25519) is a future enhancement.
  */
 import { createHash } from "node:crypto";
-import fs from "node:fs";
 import nodePath from "node:path";
-import * as tar from "tar";
 import { verifyIntegrity, type IntegrityFsOps } from "./bundle-integrity.js";
+import type { ArchiveEntryKind, BundleArchiveStore, BundleFileReader, BundleFileWriter } from "./bundle-ports.js";
 // TODO: AS-T12 — migrate to pod-aware bundle types
 import { parseLegacyBundleManifest as parseBundleManifest, normalizeLegacyBundleManifest as normalizeBundleManifest } from "./bundle-types.js";
-
-/**
- * Pack a staging directory into a .rigbundle archive (deterministic tar.gz).
- * Writes sibling .sha256 digest file.
- * @returns SHA-256 hex digest of the archive
- */
-export async function pack(stagingDir: string, outputPath: string): Promise<string> {
-  if (!outputPath.endsWith(".rigbundle")) {
-    throw new Error("Output path must end with .rigbundle");
-  }
-
-  const outDir = nodePath.dirname(outputPath);
-  if (outDir && !fs.existsSync(outDir)) {
-    fs.mkdirSync(outDir, { recursive: true });
-  }
-
-  // Collect all files in deterministic order (alphabetical)
-  const allFiles = walkFilesSync(stagingDir).sort();
-
-  // Pack with deterministic settings
-  await tar.create(
-    {
-      gzip: { level: 9 },
-      file: outputPath,
-      cwd: stagingDir,
-      portable: true, // Omits machine-specific owner metadata
-      mtime: new Date("2026-01-01T00:00:00Z"), // Fixed mtime for determinism
-    },
-    allFiles,
-  );
-
-  // Compute archive digest
-  const archiveHash = hashFile(outputPath);
-  fs.writeFileSync(`${outputPath}.sha256`, archiveHash, "utf-8");
-
-  return archiveHash;
-}
 
 /**
  * Normalize a tar entry path for safety checks: Windows backslashes to
@@ -60,6 +22,17 @@ export async function pack(stagingDir: string, outputPath: string): Promise<stri
 export function normalizeArchiveEntryPath(entryPath: string): string {
   return entryPath.replace(/\\/g, "/");
 }
+
+/** The refusal label of an entry kind the bundle never extracts (part of the refusal contract). */
+const REFUSED_KIND_LABEL: Partial<Record<ArchiveEntryKind, string>> = {
+  symlink: "SymbolicLink",
+  hardlink: "Link",
+  // A pipe or device extracts as a real FIFO/device node, and the integrity check then reads every file the
+  // manifest names with a plain synchronous read: a FIFO there would stall the daemon. A bundle holds files.
+  fifo: "FIFO",
+  "character-device": "CharacterDevice",
+  "block-device": "BlockDevice",
+};
 
 /**
  * The single unsafe-entry verdict shared by bundle extraction and inspection.
@@ -72,14 +45,10 @@ export function normalizeArchiveEntryPath(entryPath: string): string {
  * other. The labels (`SymbolicLink:`, `absolute path:`, `path traversal:`)
  * are part of the refusal contract.
  */
-export function unsafeArchiveEntryReason(entryPath: string, entryType?: string): string | null {
-  if (entryType === "SymbolicLink" || entryType === "Link") {
-    return `${entryType}: ${entryPath}`;
-  }
-  // A pipe or device extracts as a real FIFO/device node, and the integrity check then reads every file the
-  // manifest names with a plain synchronous read: a FIFO there would stall the daemon. A bundle holds files.
-  if (entryType === "FIFO" || entryType === "CharacterDevice" || entryType === "BlockDevice") {
-    return `${entryType}: ${entryPath}`;
+export function unsafeArchiveEntryReason(entryPath: string, entryKind?: ArchiveEntryKind): string | null {
+  const refused = entryKind === undefined ? undefined : REFUSED_KIND_LABEL[entryKind];
+  if (refused) {
+    return `${refused}: ${entryPath}`;
   }
   const normalizedPath = normalizeArchiveEntryPath(entryPath);
   if (normalizedPath.startsWith("/") || /^[a-zA-Z]:/.test(normalizedPath)) {
@@ -91,139 +60,157 @@ export function unsafeArchiveEntryReason(entryPath: string, entryType?: string):
   return null;
 }
 
+/** Every entry in a .rigbundle is stamped with this time, so the same entries always give the same bytes. */
+const DETERMINISTIC_ARCHIVE_TIME = new Date("2026-01-01T00:00:00Z");
+
 /**
- * Pre-scan an archive and return every unsafe entry reason (empty when clean).
- * Shared by `unpack()` and the `/api/bundles/inspect` route so both apply the
- * same boundary before any extraction happens.
+ * Packing, verifying and unpacking a .rigbundle, with the archive container and the files behind ports. Constructed only by the
+ * composition root (workspaces-egy6.1): there is no module-level default instance.
  */
-export async function collectUnsafeArchiveEntries(archivePath: string): Promise<string[]> {
-  const unsafeEntries: string[] = [];
-  await tar.list({
-    file: archivePath,
-    onReadEntry: (entry) => {
-      const reason = unsafeArchiveEntryReason(entry.path, entry.type);
+export class BundleArchive {
+  constructor(private readonly deps: { archive: BundleArchiveStore; reader: BundleFileReader; writer: BundleFileWriter }) {}
+
+  /**
+   * Pack a staging directory into a .rigbundle archive (deterministic tar.gz).
+   * Writes sibling .sha256 digest file.
+   * @returns SHA-256 hex digest of the archive
+   */
+  async pack(stagingDir: string, outputPath: string): Promise<string> {
+    const { archive, reader, writer } = this.deps;
+    if (!outputPath.endsWith(".rigbundle")) {
+      throw new Error("Output path must end with .rigbundle");
+    }
+
+    const outDir = nodePath.dirname(outputPath);
+    if (outDir && !reader.exists(outDir)) {
+      writer.ensureDirectory(outDir);
+    }
+
+    // Collect all files in deterministic order (alphabetical): the order is the domain's, the store promises none.
+    const allFiles = [...reader.listFiles(stagingDir)].sort();
+
+    await archive.create({ stagingDir, archivePath: outputPath, entries: allFiles, modifiedTime: DETERMINISTIC_ARCHIVE_TIME });
+
+    // Compute archive digest
+    const archiveHash = this.hashFile(outputPath);
+    writer.writeFile(`${outputPath}.sha256`, archiveHash);
+
+    return archiveHash;
+  }
+
+  /**
+   * Pre-scan an archive and return every unsafe entry reason (empty when clean).
+   * Shared by `unpack()` and the `/api/bundles/inspect` route so both apply the
+   * same boundary before any extraction happens.
+   */
+  async collectUnsafeEntries(archivePath: string): Promise<string[]> {
+    const unsafeEntries: string[] = [];
+    for (const entry of await this.deps.archive.listEntries(archivePath)) {
+      const reason = unsafeArchiveEntryReason(entry.path, entry.kind);
       if (reason) unsafeEntries.push(reason);
-    },
-  });
-  return unsafeEntries;
-}
-
-/**
- * Unpack a .rigbundle archive to a directory.
- * Requires sibling .sha256 digest file. Verifies archive integrity before extraction.
- * Rejects symlinks, hardlinks, path traversal, and absolute paths.
- * Runs content integrity verification after extraction.
- */
-export async function unpack(archivePath: string, outputDir: string): Promise<void> {
-  // Step 1: Verify archive-level digest
-  const digestResult = verifyArchiveDigest(archivePath);
-  if (!digestResult.valid) {
-    throw new Error(`Archive integrity check failed: expected ${digestResult.expected}, got ${digestResult.actual}`);
-  }
-
-  // Step 2: Pre-scan archive for unsafe entries BEFORE extraction
-  const unsafeEntries = await collectUnsafeArchiveEntries(archivePath);
-
-  if (unsafeEntries.length > 0) {
-    throw new Error(`Unsafe archive entries rejected: ${unsafeEntries.join("; ")}`);
-  }
-
-  // Step 3: Extract (safe — pre-scanned and defensively filtered)
-  fs.mkdirSync(outputDir, { recursive: true });
-  await tar.extract({
-    file: archivePath,
-    cwd: outputDir,
-    filter: (p, entry) => {
-      if ("isSymbolicLink" in entry && typeof entry.isSymbolicLink === "function" && entry.isSymbolicLink()) return false;
-      const type = "type" in entry ? (entry as { type?: string }).type : undefined;
-      return unsafeArchiveEntryReason(p, type) === null;
-    },
-  });
-
-  // Step 3: Verify content integrity
-  const manifestPath = nodePath.join(outputDir, "bundle.yaml");
-  if (!fs.existsSync(manifestPath)) {
-    throw new Error("Extracted archive missing bundle.yaml");
-  }
-
-  const rawYaml = fs.readFileSync(manifestPath, "utf-8");
-  const raw = parseBundleManifest(rawYaml) as Record<string, unknown>;
-
-  // Schema-version-aware integrity extraction
-  const schemaVersion = raw["schema_version"] as number;
-  let integrity: { algorithm: string; files: Record<string, string> } | undefined;
-
-  if (schemaVersion === 2) {
-    // Pod-aware bundle: integrity is optional in manifest
-    if (raw["integrity"] && typeof raw["integrity"] === "object") {
-      const integ = raw["integrity"] as Record<string, unknown>;
-      integrity = { algorithm: integ["algorithm"] as string, files: (integ["files"] as Record<string, string>) ?? {} };
     }
-  } else {
-    // Legacy bundle: parse as v1
-    const manifest = normalizeBundleManifest(raw);
-    integrity = manifest.integrity;
+    return unsafeEntries;
   }
 
-  if (!integrity) {
-    throw new Error("Bundle manifest missing integrity section — cannot verify content");
-  }
-
-  {
-    const fsOps: IntegrityFsOps = {
-      readFile: (p) => fs.readFileSync(p, "utf-8"),
-      readFileBuffer: (p) => fs.readFileSync(p),
-      writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
-      exists: (p) => fs.existsSync(p),
-      walkFiles: (dir) => walkFilesSync(dir),
-    };
-
-    // verifyIntegrity only reads manifest.integrity — safe to cast
-    const result = verifyIntegrity(outputDir, { integrity } as unknown as Parameters<typeof verifyIntegrity>[1], fsOps);
-    if (!result.passed) {
-      const details = [
-        ...result.mismatches.map((f) => `tampered: ${f}`),
-        ...result.missing.map((f) => `missing: ${f}`),
-        ...result.extra.map((f) => `extra: ${f}`),
-        ...result.errors,
-      ];
-      throw new Error(`Content integrity verification failed: ${details.join("; ")}`);
+  /**
+   * Extract an archive into `outputDir` after the unsafe-entry pre-scan, writing only the entries the unsafe-entry rule accepts.
+   * No digest or content integrity check: `unpack` adds those, and `/api/bundles/inspect` reports a broken bundle rather than refusing it.
+   */
+  async extractSafely(archivePath: string, outputDir: string): Promise<void> {
+    const unsafeEntries = await this.collectUnsafeEntries(archivePath);
+    if (unsafeEntries.length > 0) {
+      throw new Error(`Unsafe archive entries rejected: ${unsafeEntries.join("; ")}`);
     }
-  }
-}
-
-/**
- * Verify the archive-level SHA-256 digest.
- * Requires sibling .sha256 file.
- */
-export function verifyArchiveDigest(archivePath: string): { valid: boolean; expected: string; actual: string } {
-  const digestPath = `${archivePath}.sha256`;
-  if (!fs.existsSync(digestPath)) {
-    throw new Error(`Archive digest file required but missing: ${digestPath}`);
+    this.deps.writer.ensureDirectory(outputDir);
+    await this.deps.archive.extract({ archivePath, outputDir, accept: (entry) => unsafeArchiveEntryReason(entry.path, entry.kind) === null });
   }
 
-  const expected = fs.readFileSync(digestPath, "utf-8").trim();
-  const actual = hashFile(archivePath);
+  /**
+   * Unpack a .rigbundle archive to a directory.
+   * Requires sibling .sha256 digest file. Verifies archive integrity before extraction.
+   * Rejects symlinks, hardlinks, path traversal, and absolute paths.
+   * Runs content integrity verification after extraction.
+   */
+  async unpack(archivePath: string, outputDir: string): Promise<void> {
+    const { reader, writer } = this.deps;
+    // Step 1: Verify archive-level digest
+    const digestResult = this.verifyDigest(archivePath);
+    if (!digestResult.valid) {
+      throw new Error(`Archive integrity check failed: expected ${digestResult.expected}, got ${digestResult.actual}`);
+    }
 
-  return { valid: expected === actual, expected, actual };
-}
+    // Steps 2 and 3: pre-scan for unsafe entries BEFORE extraction, then extract only what the rule accepts
+    await this.extractSafely(archivePath, outputDir);
 
-function hashFile(filePath: string): string {
-  const content = fs.readFileSync(filePath);
-  return createHash("sha256").update(content).digest("hex");
-}
+    // Step 4: Verify content integrity
+    const manifestPath = nodePath.join(outputDir, "bundle.yaml");
+    if (!reader.exists(manifestPath)) {
+      throw new Error("Extracted archive missing bundle.yaml");
+    }
 
-function walkFilesSync(dir: string): string[] {
-  const results: string[] = [];
-  function walk(d: string, prefix: string) {
-    for (const entry of fs.readdirSync(d, { withFileTypes: true })) {
-      if (entry.isDirectory()) {
-        walk(nodePath.join(d, entry.name), prefix ? `${prefix}/${entry.name}` : entry.name);
-      } else {
-        results.push(prefix ? `${prefix}/${entry.name}` : entry.name);
+    const rawYaml = reader.readText(manifestPath);
+    const raw = parseBundleManifest(rawYaml) as Record<string, unknown>;
+
+    // Schema-version-aware integrity extraction
+    const schemaVersion = raw["schema_version"] as number;
+    let integrity: { algorithm: string; files: Record<string, string> } | undefined;
+
+    if (schemaVersion === 2) {
+      // Pod-aware bundle: integrity is optional in manifest
+      if (raw["integrity"] && typeof raw["integrity"] === "object") {
+        const integ = raw["integrity"] as Record<string, unknown>;
+        integrity = { algorithm: integ["algorithm"] as string, files: (integ["files"] as Record<string, string>) ?? {} };
+      }
+    } else {
+      // Legacy bundle: parse as v1
+      const manifest = normalizeBundleManifest(raw);
+      integrity = manifest.integrity;
+    }
+
+    if (!integrity) {
+      throw new Error("Bundle manifest missing integrity section — cannot verify content");
+    }
+
+    {
+      const fsOps: IntegrityFsOps = {
+        readFile: (p) => reader.readText(p),
+        readFileBuffer: (p) => Buffer.from(reader.readBytes(p)),
+        writeFile: (p, c) => writer.writeFile(p, c),
+        exists: (p) => reader.exists(p),
+        walkFiles: (dir) => [...reader.listFiles(dir)],
+      };
+
+      // verifyIntegrity only reads manifest.integrity — safe to cast
+      const result = verifyIntegrity(outputDir, { integrity } as unknown as Parameters<typeof verifyIntegrity>[1], fsOps);
+      if (!result.passed) {
+        const details = [
+          ...result.mismatches.map((f) => `tampered: ${f}`),
+          ...result.missing.map((f) => `missing: ${f}`),
+          ...result.extra.map((f) => `extra: ${f}`),
+          ...result.errors,
+        ];
+        throw new Error(`Content integrity verification failed: ${details.join("; ")}`);
       }
     }
   }
-  walk(dir, "");
-  return results;
+
+  /**
+   * Verify the archive-level SHA-256 digest.
+   * Requires sibling .sha256 file.
+   */
+  verifyDigest(archivePath: string): { valid: boolean; expected: string; actual: string } {
+    const digestPath = `${archivePath}.sha256`;
+    if (!this.deps.reader.exists(digestPath)) {
+      throw new Error(`Archive digest file required but missing: ${digestPath}`);
+    }
+
+    const expected = this.deps.reader.readText(digestPath).trim();
+    const actual = this.hashFile(archivePath);
+
+    return { valid: expected === actual, expected, actual };
+  }
+
+  private hashFile(filePath: string): string {
+    return createHash("sha256").update(this.deps.reader.readBytes(filePath)).digest("hex");
+  }
 }

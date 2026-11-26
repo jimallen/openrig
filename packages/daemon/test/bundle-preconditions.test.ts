@@ -7,6 +7,7 @@ import { stringify } from "yaml";
 import { bundleRoutes } from "../src/routes/bundles.js";
 import { describeBundleBehaviour } from "../src/domain/bundle/bundle-behaviour.js";
 import { normalizePreconditionsBlock } from "../src/domain/bundle/bundle-types.js";
+import { bundleIo } from "./helpers/bundle-io.js";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
@@ -34,8 +35,8 @@ function createFixture(rigSpec: string, author: unknown) {
   fs.writeFileSync(path.join(root, "rig.yaml"), rigSpec);
   fs.writeFileSync(path.join(root, "README.md"), "# Fixture\n");
   fs.writeFileSync(path.join(root, "bundle.yaml"), stringify(author));
-  const app = new Hono();
-  app.use("*", async (c, next) => { c.set("eventBus" as never, { emit() {} } as never); await next(); });
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  app.use("*", async (c, next) => { c.set("eventBus" as never, { emit() {} } as never); c.set("bundleIo", bundleIo); await next(); });
   app.route("/api/bundles", bundleRoutes);
   const post = (route: string, body: unknown) => app.request(`/api/bundles/${route}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const bundlePath = path.join(root, "fixture.rigbundle");
@@ -54,8 +55,8 @@ describe("authored bundle setup preconditions", () => {
     const preconditions = [{ name: "Prepare the source clone first.", commands: [`touch ${marker}`, "cd openrig", "npm ci", "npm run build"] }, { name: "Sign in to the selected runtimes." }];
     fs.writeFileSync(path.join(root, "bundle.yaml"), stringify({ preconditions }));
     const source = { repository: "https://github.com/example/team", folder: "rig", requestedRef: "main", resolvedCommit: "a".repeat(40), canonicalUrl: `https://github.com/example/team/tree/${"a".repeat(40)}/rig` };
-    const app = new Hono();
-    app.use("*", async (c, next) => { c.set("eventBus" as never, { emit() {} } as never); await next(); });
+    const app = new Hono<{ Variables: Record<string, unknown> }>();
+    app.use("*", async (c, next) => { c.set("eventBus" as never, { emit() {} } as never); c.set("bundleIo", bundleIo); await next(); });
     app.route("/api/bundles", bundleRoutes);
     const post = async (route: string, body: unknown) => app.request(`/api/bundles/${route}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const bundlePath = path.join(root, "fixture.rigbundle");

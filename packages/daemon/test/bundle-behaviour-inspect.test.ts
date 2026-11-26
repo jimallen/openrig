@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { inspectBundleBehaviour } from "../src/domain/bundle/bundle-behaviour-inspect.js";
+import { bundleIo } from "./helpers/bundle-io.js";
 
 const owned: string[] = [];
 afterEach(() => { for (const dir of owned.splice(0)) fs.rmSync(dir, { recursive: true, force: true }); });
@@ -18,7 +19,7 @@ describe("private archive text reader", () => {
     fs.symlinkSync(path.join(root, "outside.txt"), path.join(archive, "linked.txt"));
     fs.writeFileSync(path.join(archive, "binary.bin"), Buffer.from([0, 65, 66]));
     fs.writeFileSync(path.join(archive, "large.txt"), "x".repeat(1024 * 1024 + 1));
-    const view = inspectBundleBehaviour(archive, { manifest: { schema_version: 2, rig_spec: "rig.yaml" }, generator: { openrigVersion: "0.6.6" }, digestValid: true, filesVerified: true });
+    const view = inspectBundleBehaviour(bundleIo.reader, archive, { manifest: { schema_version: 2, rig_spec: "rig.yaml" }, generator: { openrigVersion: "0.6.6" }, digestValid: true, filesVerified: true });
     expect(view.state).toBe("generated");
     if (view.state !== "generated") throw new Error(view.reason);
     expect(view.outsideAddresses).toEqual([]);
@@ -31,7 +32,7 @@ describe("private archive text reader", () => {
   it("keeps an unreadable rig diagnostic rather than manufacturing an empty team", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-view-missing-"));
     owned.push(root);
-    const view = inspectBundleBehaviour(root, { manifest: { schema_version: 2, rig_spec: "absent.yaml" }, generator: { openrigVersion: "0.6.6" }, digestValid: false, filesVerified: false });
+    const view = inspectBundleBehaviour(bundleIo.reader, root, { manifest: { schema_version: 2, rig_spec: "absent.yaml" }, generator: { openrigVersion: "0.6.6" }, digestValid: false, filesVerified: false });
     expect(view).toMatchObject({ state: "not_generated", reason: expect.stringContaining("not readable") });
     expect(view).not.toHaveProperty("team");
   });

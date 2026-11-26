@@ -10,6 +10,7 @@ import { registerBundleProject } from "../src/domain/workspace/project-registrat
 import { vendorProjectDir } from "../src/domain/bundle/bundle-carried-project.js";
 import { VendoredFileRefused } from "../src/domain/vendored-file-guard.js";
 import { readProjectCatalog } from "../src/domain/workspace/project-catalog.js";
+import { bundleIo } from "./helpers/bundle-io.js";
 
 const USER_CATALOG = `schema: openrig.workspace/v0alpha1
 # My own projects. Keep this comment.
@@ -293,20 +294,20 @@ describe("vendorProjectDir", () => {
   });
 
   it("carries project.yaml and its files under project/ and returns the id", () => {
-    expect(vendorProjectDir(projectDir, staging, productionVendoredReadDeps)).toEqual({ id: "openrig", path: "project" });
+    expect(vendorProjectDir(projectDir, staging, productionVendoredReadDeps, bundleIo)).toEqual({ id: "openrig", path: "project" });
     expect(fs.readdirSync(path.join(staging, "project")).sort()).toEqual(["SPEC.md", "project.yaml"]);
   });
 
   it("needs an id in project.yaml", () => {
     fs.writeFileSync(path.join(projectDir, "project.yaml"), "schema: openrig.project/v0alpha1\n");
-    expect(() => vendorProjectDir(projectDir, staging, productionVendoredReadDeps)).toThrow(/declares no id/);
+    expect(() => vendorProjectDir(projectDir, staging, productionVendoredReadDeps, bundleIo)).toThrow(/declares no id/);
   });
 
   it("refuses a file that resolves outside the project folder", () => {
     fs.writeFileSync(path.join(work, "secret.md"), "outside\n");
     fs.symlinkSync(path.join(work, "secret.md"), path.join(projectDir, "notes.md"));
     // The guarded collector's wording (was "resolves outside the project directory"); now also the 400 class.
-    expect(() => vendorProjectDir(projectDir, staging, productionVendoredReadDeps)).toThrow(/resolves to .*outside its folder/);
-    expect(() => vendorProjectDir(projectDir, staging, productionVendoredReadDeps)).toThrow(VendoredFileRefused);
+    expect(() => vendorProjectDir(projectDir, staging, productionVendoredReadDeps, bundleIo)).toThrow(/resolves to .*outside its folder/);
+    expect(() => vendorProjectDir(projectDir, staging, productionVendoredReadDeps, bundleIo)).toThrow(VendoredFileRefused);
   });
 });

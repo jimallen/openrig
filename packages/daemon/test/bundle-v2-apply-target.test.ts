@@ -25,7 +25,7 @@ import { InstallRepository } from "../src/domain/install-repository.js";
 import { InstallEngine } from "../src/domain/install-engine.js";
 import { InstallVerifier } from "../src/domain/install-verifier.js";
 import { PodBundleSourceResolver, LegacyBundleSourceResolver } from "../src/domain/bundle/bundle-source-resolver.js";
-import { pack } from "../src/domain/bundle/bundle-archive.js";
+import { bundleIo, pack, resolverIo } from "./helpers/bundle-io.js";
 import { computeIntegrity } from "../src/domain/bundle/bundle-integrity.js";
 import { resolveLaunchCwd } from "../src/domain/cwd-resolution.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
@@ -144,7 +144,7 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
   });
 
   function orchestrator(): BootstrapOrchestrator {
-    return new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(),
+    return new BootstrapOrchestrator({ bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(),
       db, inventory: inventoryOver(db),
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: noExec, db }),
@@ -168,8 +168,8 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
       }),
       rigInstantiator: { db, instantiate: vi.fn() } as never,
       fsOps: realFsOps(),
-      bundleSourceResolver: new LegacyBundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps() }),
-      podBundleSourceResolver: new PodBundleSourceResolver(fixedHostEnvironment()),
+      bundleSourceResolver: new LegacyBundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps(), ...resolverIo }),
+      podBundleSourceResolver: new PodBundleSourceResolver({ host: fixedHostEnvironment(), ...resolverIo }),
       podInstantiator: podInstantiator as never,
     });
   }

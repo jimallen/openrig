@@ -22,6 +22,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createTestApp } from "./helpers/test-app.js";
 import { vendorContextPackDir } from "../src/domain/bundle/bundle-carried-context-pack.js";
 import { vendorProjectDir } from "../src/domain/bundle/bundle-carried-project.js";
+import { bundleIo } from "./helpers/bundle-io.js";
 import {
   VENDORED_CONTEXT_PACK_MAX_BYTES, VENDORED_FILE_MAX_BYTES, VENDORED_PROJECT_TREE_MAX_BYTES, VENDORED_TREE_MAX_ENTRIES, VendoredFileRefused,
 } from "../src/domain/vendored-file-guard.js";
@@ -106,7 +107,7 @@ describe("bundle create: carried project and context pack use the guarded reader
     fs.writeFileSync(path.join(proj, "real-dir", "inner.md"), "inner\n");
     fs.symlinkSync("SPEC.md", path.join(proj, "SPEC-link.md"));
     fs.symlinkSync("real-dir", path.join(proj, "dir-link"));
-    expect(vendorProjectDir(proj, staging, productionVendoredReadDeps)).toEqual({ id: "demo", path: "project" });
+    expect(vendorProjectDir(proj, staging, productionVendoredReadDeps, bundleIo)).toEqual({ id: "demo", path: "project" });
     const got = walk(path.join(staging, "project"));
     expect(got).toEqual(["SPEC-link.md", "SPEC.md", "blob.bin", "dir-link/inner.md", "missions/m1/MISSION.md", "project.yaml", "real-dir/inner.md", "run.sh"]);
     const s = (...p: string[]) => path.join(staging, "project", ...p);
@@ -118,15 +119,15 @@ describe("bundle create: carried project and context pack use the guarded reader
 
   it("project files keep the source permission bits (the executable bit), as author-tree files do", () => {
     fs.writeFileSync(path.join(proj, "run.sh"), "#!/bin/sh\n", { mode: 0o755 });
-    vendorProjectDir(proj, staging, productionVendoredReadDeps);
+    vendorProjectDir(proj, staging, productionVendoredReadDeps, bundleIo);
     expect(fs.statSync(path.join(staging, "project", "run.sh")).mode & 0o111).not.toBe(0);
     expect(fs.statSync(path.join(staging, "project", "SPEC.md")).mode & 0o111).toBe(0);
   });
 
   it("a 40 MiB project file is refused with the per-file cap, not copied", () => {
     bigFile(path.join(proj, "dump.bin"), 40 * MIB);
-    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps)).toThrow(VendoredFileRefused);
-    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps)).toThrow(new RegExp(`over the ${VENDORED_FILE_MAX_BYTES}-byte limit`));
+    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps, bundleIo)).toThrow(VendoredFileRefused);
+    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps, bundleIo)).toThrow(new RegExp(`over the ${VENDORED_FILE_MAX_BYTES}-byte limit`));
     expect(fs.existsSync(path.join(staging, "project", "dump.bin"))).toBe(false);
   });
 
@@ -134,22 +135,22 @@ describe("bundle create: carried project and context pack use the guarded reader
     // 17 MiB against the 16 MiB project cap; the number is written out so moving the constant moves a row.
     expect(VENDORED_PROJECT_TREE_MAX_BYTES).toBe(16 * MIB);
     for (let i = 0; i < 17; i++) fs.writeFileSync(path.join(proj, `part-${String(i).padStart(2, "0")}.bin`), Buffer.alloc(MIB));
-    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps)).toThrow(VendoredFileRefused);
-    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps)).toThrow(/holds more than \d+ bytes of files/);
+    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps, bundleIo)).toThrow(VendoredFileRefused);
+    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps, bundleIo)).toThrow(/holds more than \d+ bytes of files/);
   });
 
   it("a symlink to an OUTSIDE EMPTY directory is refused too (no file inside would trip the file check)", () => {
     fs.mkdirSync(path.join(outside, "empty"));
     fs.symlinkSync(path.join(outside, "empty"), path.join(proj, "emptylink"));
-    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps)).toThrow(VendoredFileRefused);
-    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps)).toThrow(/directory link .* outside its folder/);
+    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps, bundleIo)).toThrow(VendoredFileRefused);
+    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps, bundleIo)).toThrow(/directory link .* outside its folder/);
   });
 
   it("a hard link inside the project to an OUTSIDE file is refused and the outside bytes are not copied", () => {
     fs.writeFileSync(path.join(outside, "secret.txt"), MARKER);
     fs.linkSync(path.join(outside, "secret.txt"), path.join(proj, "alias.txt"));
-    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps)).toThrow(VendoredFileRefused);
-    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps)).toThrow(/hard links/);
+    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps, bundleIo)).toThrow(VendoredFileRefused);
+    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps, bundleIo)).toThrow(/hard links/);
     expect(stagedHas(MARKER)).toBe(false);
   });
 
@@ -158,7 +159,7 @@ describe("bundle create: carried project and context pack use the guarded reader
     fs.writeFileSync(path.join(proj, "sub", "a.md"), "a\n");
     fs.symlinkSync(path.join(proj, "sub"), path.join(proj, "sub", "loop"));
     let caught: unknown;
-    try { vendorProjectDir(proj, staging, productionVendoredReadDeps); } catch (e) { caught = e; }
+    try { vendorProjectDir(proj, staging, productionVendoredReadDeps, bundleIo); } catch (e) { caught = e; }
     expect(caught).toBeInstanceOf(VendoredFileRefused);
     expect((caught as Error).message).toMatch(/symlink cycle at 'sub\/loop'/);
   });
@@ -183,16 +184,16 @@ describe("bundle create: carried project and context pack use the guarded reader
   ])("%s is refused (400) and no outside bytes are bundled", (_name, make) => {
     fs.writeFileSync(path.join(outside, "secret.txt"), MARKER);
     make(proj);
-    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps)).toThrow(VendoredFileRefused);
-    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps)).toThrow(/outside its folder/);
+    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps, bundleIo)).toThrow(VendoredFileRefused);
+    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps, bundleIo)).toThrow(/outside its folder/);
     expect(stagedHas(MARKER)).toBe(false);
   });
 
   it("a FIFO inside the project (writer attached) is refused, not skipped and not read", () => {
     try {
       fifoWithWriter(path.join(proj, "pipe"));
-      expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps)).toThrow(VendoredFileRefused);
-      expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps)).toThrow(/not a regular file/);
+      expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps, bundleIo)).toThrow(VendoredFileRefused);
+      expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps, bundleIo)).toThrow(/not a regular file/);
       expect(stagedHas(MARKER)).toBe(false);
     } finally {
       for (const w of writers.splice(0)) w.kill("SIGKILL");
@@ -211,7 +212,7 @@ describe("bundle create: carried project and context pack use the guarded reader
       fs.unlinkSync(path.join(proj, "project.yaml"));
       fs.writeFileSync(path.join(proj, "project.yaml"), `id: demo\n# ${"x".repeat(2 * MIB)}\n`);
     });
-    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps)).toThrow(VendoredFileRefused);
+    expect(() => vendorProjectDir(proj, staging, productionVendoredReadDeps, bundleIo)).toThrow(VendoredFileRefused);
     expect(state.fired).toBe(true);
     expect(fs.existsSync(path.join(staging, "project"))).toBe(false);
   });
@@ -238,7 +239,7 @@ describe("bundle create: carried project and context pack use the guarded reader
     for (const entry of packs) {
       const dir = path.join(srcRoot, entry.name);
       const stage = fs.mkdtempSync(path.join(work, "stage-"));
-      const declared = vendorContextPackDir(dir, stage, productionVendoredReadDeps);
+      const declared = vendorContextPackDir(dir, stage, productionVendoredReadDeps, bundleIo);
       const bundled = path.join(stage, path.dirname(declared));
       const files = walk(bundled);
       expect(files).toContain("manifest.yaml");
@@ -248,21 +249,21 @@ describe("bundle create: carried project and context pack use the guarded reader
 
   it("CONTROL pack: a fixture pack carries only its manifest and declared files", () => {
     fs.writeFileSync(path.join(pack, "README.md"), "not part of the pack\n");
-    expect(vendorContextPackDir(pack, staging, productionVendoredReadDeps)).toBe("context-packs/demo-world/manifest.yaml");
+    expect(vendorContextPackDir(pack, staging, productionVendoredReadDeps, bundleIo)).toBe("context-packs/demo-world/manifest.yaml");
     expect(walk(staging)).toEqual(["context-packs/demo-world/craft/how.md", "context-packs/demo-world/identity/who.md", "context-packs/demo-world/manifest.yaml"]);
   });
 
   it("pack files keep the source permission bits", () => {
     fs.chmodSync(path.join(pack, "craft", "how.md"), 0o755);
-    vendorContextPackDir(pack, staging, productionVendoredReadDeps);
+    vendorContextPackDir(pack, staging, productionVendoredReadDeps, bundleIo);
     expect(fs.statSync(path.join(staging, "context-packs/demo-world/craft/how.md")).mode & 0o111).not.toBe(0);
     expect(fs.statSync(path.join(staging, "context-packs/demo-world/identity/who.md")).mode & 0o111).toBe(0);
   });
 
   it("a 40 MiB declared pack file is refused with the per-file cap, not copied", () => {
     bigFile(path.join(pack, "identity", "who.md"), 40 * MIB);
-    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps)).toThrow(VendoredFileRefused);
-    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps)).toThrow(/byte limit/);
+    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps, bundleIo)).toThrow(VendoredFileRefused);
+    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps, bundleIo)).toThrow(/byte limit/);
     expect(walk(staging)).toEqual([]);
   });
 
@@ -272,30 +273,30 @@ describe("bundle create: carried project and context pack use the guarded reader
     const lines = ["name: demo-world", "version: 0.1.0", "taxonomy: world", "files:"];
     for (let i = 0; i < n; i++) { lines.push(`  - path: craft/p${i}.md`, "    role: craft"); fs.writeFileSync(path.join(pack, "craft", `p${i}.md`), Buffer.alloc(MIB - 1, 97)); }
     fs.writeFileSync(path.join(pack, "manifest.yaml"), lines.join("\n") + "\n");
-    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps)).toThrow(VendoredFileRefused);
-    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps)).toThrow(/holds more than \d+ bytes of files/);
+    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps, bundleIo)).toThrow(VendoredFileRefused);
+    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps, bundleIo)).toThrow(/holds more than \d+ bytes of files/);
   });
 
   it("manifest.yaml over the per-file cap is refused", () => {
     fs.writeFileSync(path.join(pack, "manifest.yaml"), `${PACK_MANIFEST}# ${"x".repeat(2 * MIB)}\n`);
-    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps)).toThrow(VendoredFileRefused);
-    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps)).toThrow(/byte limit/);
+    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps, bundleIo)).toThrow(VendoredFileRefused);
+    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps, bundleIo)).toThrow(/byte limit/);
   });
 
   it("a manifest.yaml that is a hard link to an OUTSIDE file is refused", () => {
     fs.writeFileSync(path.join(outside, "m.yaml"), PACK_MANIFEST);
     fs.rmSync(path.join(pack, "manifest.yaml"));
     fs.linkSync(path.join(outside, "m.yaml"), path.join(pack, "manifest.yaml"));
-    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps)).toThrow(VendoredFileRefused);
-    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps)).toThrow(/hard links/);
+    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps, bundleIo)).toThrow(VendoredFileRefused);
+    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps, bundleIo)).toThrow(/hard links/);
   });
 
   it("a declared pack file that is a hard link to an OUTSIDE file is refused and the outside bytes are not copied", () => {
     fs.writeFileSync(path.join(outside, "secret.txt"), MARKER);
     fs.rmSync(path.join(pack, "identity", "who.md"));
     fs.linkSync(path.join(outside, "secret.txt"), path.join(pack, "identity", "who.md"));
-    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps)).toThrow(VendoredFileRefused);
-    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps)).toThrow(/hard links/);
+    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps, bundleIo)).toThrow(VendoredFileRefused);
+    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps, bundleIo)).toThrow(/hard links/);
     expect(stagedHas(MARKER)).toBe(false);
   });
 
@@ -303,8 +304,8 @@ describe("bundle create: carried project and context pack use the guarded reader
     fs.writeFileSync(path.join(outside, "secret.txt"), MARKER);
     fs.rmSync(path.join(pack, "identity", "who.md"));
     fs.symlinkSync(path.join(outside, "secret.txt"), path.join(pack, "identity", "who.md"));
-    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps)).toThrow(VendoredFileRefused);
-    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps)).toThrow(/outside the pack directory/);
+    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps, bundleIo)).toThrow(VendoredFileRefused);
+    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps, bundleIo)).toThrow(/outside the pack directory/);
     expect(stagedHas(MARKER)).toBe(false);
   });
 
@@ -313,7 +314,7 @@ describe("bundle create: carried project and context pack use the guarded reader
       fs.unlinkSync(path.join(pack, "identity", "who.md"));
       fs.writeFileSync(path.join(pack, "identity", "who.md"), Buffer.alloc(2 * MIB, 97));
     });
-    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps)).toThrow(VendoredFileRefused);
+    expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps, bundleIo)).toThrow(VendoredFileRefused);
     expect(state.fired).toBe(true);
     expect(walk(staging)).toEqual([]);
   });
@@ -326,7 +327,7 @@ describe("bundle create: carried project and context pack use the guarded reader
         fs.unlinkSync(path.join(pack, "identity", "who.md"));
         fs.symlinkSync(fifo, path.join(pack, "identity", "who.md"));
       });
-      expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps)).toThrow(VendoredFileRefused);
+      expect(() => vendorContextPackDir(pack, staging, productionVendoredReadDeps, bundleIo)).toThrow(VendoredFileRefused);
       expect(state.fired).toBe(true);
       expect(stagedHas(MARKER)).toBe(false);
     } finally {

@@ -6,14 +6,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { collectUnsafeArchiveEntries, unsafeArchiveEntryReason } from "../src/domain/bundle/bundle-archive.js";
+import { collectUnsafeArchiveEntries } from "./helpers/bundle-io.js";
+import { unsafeArchiveEntryReason } from "../src/domain/bundle/bundle-archive.js";
+import { archiveEntryKind } from "../src/adapters/node-bundle-archive.js";
 
 describe("archive entries that are not files", () => {
   it.each(["FIFO", "CharacterDevice", "BlockDevice"])("%s is refused", (type) => {
-    expect(unsafeArchiveEntryReason("agents/x/pipe", type)).toBe(`${type}: agents/x/pipe`);
+    expect(unsafeArchiveEntryReason("agents/x/pipe", archiveEntryKind(type))).toBe(`${type}: agents/x/pipe`);
   });
   it.each(["File", "Directory", "OldFile", "ContiguousFile", undefined])("CONTROL: %s is not refused", (type) => {
-    expect(unsafeArchiveEntryReason("agents/x/f", type)).toBeNull();
+    expect(unsafeArchiveEntryReason("agents/x/f", archiveEntryKind(type))).toBeNull();
   });
 
   let tmp: string | undefined;

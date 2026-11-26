@@ -4,7 +4,9 @@ import path from "node:path";
 import os from "node:os";
 import { createHash } from "node:crypto";
 import * as tar from "tar";
-import { pack, unpack, verifyArchiveDigest, unsafeArchiveEntryReason, collectUnsafeArchiveEntries } from "../src/domain/bundle/bundle-archive.js";
+import { pack, unpack, verifyArchiveDigest, collectUnsafeArchiveEntries } from "./helpers/bundle-io.js";
+import { unsafeArchiveEntryReason } from "../src/domain/bundle/bundle-archive.js";
+import { archiveEntryKind } from "../src/adapters/node-bundle-archive.js";
 // TODO: AS-T12 — migrate to pod-aware bundle types
 import { serializeLegacyBundleManifest as serializeBundleManifest, type LegacyBundleManifest as BundleManifest } from "../src/domain/bundle/bundle-types.js";
 import { computeIntegrity, writeIntegrity, type IntegrityFsOps } from "../src/domain/bundle/bundle-integrity.js";
@@ -356,8 +358,8 @@ describe("Bundle archive", () => {
       expect(unsafeArchiveEntryReason("..\\escape")).toMatch(/path traversal/);
     });
     it("rejects symlink and hardlink entries", () => {
-      expect(unsafeArchiveEntryReason("link", "SymbolicLink")).toMatch(/SymbolicLink/);
-      expect(unsafeArchiveEntryReason("link", "Link")).toMatch(/Link/);
+      expect(unsafeArchiveEntryReason("link", archiveEntryKind("SymbolicLink"))).toMatch(/SymbolicLink/);
+      expect(unsafeArchiveEntryReason("link", archiveEntryKind("Link"))).toMatch(/Link/);
     });
     it("accepts an ordinary in-tree path", () => {
       expect(unsafeArchiveEntryReason("packages/pkg/SKILL.md")).toBeNull();

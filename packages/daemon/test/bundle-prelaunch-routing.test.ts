@@ -26,7 +26,7 @@ import { InstallRepository } from "../src/domain/install-repository.js";
 import { InstallEngine } from "../src/domain/install-engine.js";
 import { InstallVerifier } from "../src/domain/install-verifier.js";
 import { PodBundleSourceResolver, LegacyBundleSourceResolver } from "../src/domain/bundle/bundle-source-resolver.js";
-import { pack } from "../src/domain/bundle/bundle-archive.js";
+import { bundleIo, pack, resolverIo } from "./helpers/bundle-io.js";
 import { computeIntegrity } from "../src/domain/bundle/bundle-integrity.js";
 import { routeBundleContents, routingFailureWarnings, type BundleContentRouting } from "../src/domain/bundle/bundle-content-routing.js";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
@@ -165,7 +165,7 @@ describe("bundle contents are routed before any seat launches", () => {
   });
 
   function orchestrator(route?: (bundlePath: string) => Promise<BundleContentRouting>): BootstrapOrchestrator {
-    return new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
+    return new BootstrapOrchestrator({ bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
       db, inventory: inventoryOver(db),
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: noExec, db }),
@@ -189,10 +189,10 @@ describe("bundle contents are routed before any seat launches", () => {
       }),
       rigInstantiator: { db, instantiate: vi.fn() } as never,
       fsOps: realFsOps(),
-      bundleSourceResolver: new LegacyBundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps() }),
-      podBundleSourceResolver: new PodBundleSourceResolver(fixedHostEnvironment()),
+      bundleSourceResolver: new LegacyBundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps(), ...resolverIo }),
+      podBundleSourceResolver: new PodBundleSourceResolver({ host: fixedHostEnvironment(), ...resolverIo }),
       podInstantiator: podInstantiator as never,
-      routeBundleContents: route ?? ((p) => routeBundleContents(p, { host: fixedHostEnvironment(), settings: openSettingsStore(), onContextPacksRouted: () => { rescans += 1; } })),
+      routeBundleContents: route ?? ((p) => routeBundleContents(p, { ...bundleIo, host: fixedHostEnvironment(), settings: openSettingsStore(), onContextPacksRouted: () => { rescans += 1; } })),
     });
   }
 
@@ -260,7 +260,7 @@ describe("bundle contents are routed before any seat launches", () => {
     const badBundle = await buildBundleWithPack(fs.mkdtempSync(path.join(workDir, "bad-")), "name: demo\ntaxonomy: world\nfiles:\n  - path: intro.md\n    role: overview\n");
     const library = new ContextPackLibraryService({ roots: [{ path: contextRoot, sourceType: "user_file" }] });
 
-    const result = await orchestrator((p) => routeBundleContents(p, { host: fixedHostEnvironment(), settings: openSettingsStore(), onContextPacksRouted: () => library.scan() })).bootstrap({
+    const result = await orchestrator((p) => routeBundleContents(p, { ...bundleIo, host: fixedHostEnvironment(), settings: openSettingsStore(), onContextPacksRouted: () => library.scan() })).bootstrap({
       mode: "apply", sourceRef: badBundle, sourceKind: "rig_bundle", targetRoot: path.join(workDir, "target-bad"),
     });
 
@@ -288,7 +288,7 @@ describe("bundle contents are routed before any seat launches", () => {
 
 describe("routeBundleContents", () => {
   it("never throws: an unreadable bundle is reported as a bundle failure", async () => {
-    const routing = await routeBundleContents(path.join(os.tmpdir(), "no-such-bundle-20261004.rigbundle"), { host: fixedHostEnvironment() });
+    const routing = await routeBundleContents(path.join(os.tmpdir(), "no-such-bundle-20261004.rigbundle"), { ...bundleIo, host: fixedHostEnvironment() });
 
     expect(routing.routingFailures).toHaveLength(1);
     expect(routing.routingFailures?.[0]?.kind).toBe("bundle");
@@ -299,7 +299,7 @@ describe("routeBundleContents", () => {
     const savedTmp = process.env["TMPDIR"];
     process.env["TMPDIR"] = path.join(os.tmpdir(), "no-such-dir-20261004", "nested");
     try {
-      const routing = await routeBundleContents("/nonexistent.rigbundle", { host: fixedHostEnvironment() });
+      const routing = await routeBundleContents("/nonexistent.rigbundle", { ...bundleIo, host: fixedHostEnvironment() });
       expect(routing.routingFailures?.[0]?.kind).toBe("bundle");
     } finally {
       if (savedTmp === undefined) delete process.env["TMPDIR"]; else process.env["TMPDIR"] = savedTmp;

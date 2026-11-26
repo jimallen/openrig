@@ -8,7 +8,8 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createTestApp } from "./helpers/test-app.js";
-import { PodBundleSourceResolver, materializePodBundle } from "../src/domain/bundle/bundle-source-resolver.js";
+import { PodBundleSourceResolver } from "../src/domain/bundle/bundle-source-resolver.js";
+import { materializePodBundle, resolverIo } from "./helpers/bundle-io.js";
 import { resolveAgentRef } from "../src/domain/agent-resolver.js";
 import { resolveNodeConfig } from "../src/domain/profile-resolver.js";
 import { discoverSkillsForRuntime, discoverSkillsWithProvenance } from "../src/domain/skill-discovery.js";
@@ -106,7 +107,7 @@ describe("bundle-local skills", () => {
     seed();
     const { response, outputPath } = await create();
     expect(response.status, await response.text()).toBe(201);
-    const resolver = new PodBundleSourceResolver(fixedHostEnvironment());
+    const resolver = new PodBundleSourceResolver({ host: fixedHostEnvironment(), ...resolverIo });
     const extracted = await resolver.resolve(outputPath); // verifies archive integrity
     try {
       for (const rel of ["SKILL.md", "references/example.md", "scripts/helper.sh"]) {
@@ -123,7 +124,7 @@ describe("bundle-local skills", () => {
     seed();
     const { response, outputPath } = await create();
     expect(response.status, await response.text()).toBe(201);
-    const resolver = new PodBundleSourceResolver(fixedHostEnvironment());
+    const resolver = new PodBundleSourceResolver({ host: fixedHostEnvironment(), ...resolverIo });
     const extracted = await resolver.resolve(outputPath);
     const installed = path.join(root, "installed");
     expect(materializePodBundle(extracted.tempDir, installed)).toEqual({ ok: true });
@@ -183,7 +184,7 @@ describe("bundle-local skills", () => {
       fs.cpSync(path.join(root, "source/skills/portable"), path.join(root, "source/agents/worker/skills/portable"), { recursive: true });
       const { response, outputPath } = await create();
       expect(response.status, await response.text()).toBe(201);
-      const resolver = new PodBundleSourceResolver(fixedHostEnvironment());
+      const resolver = new PodBundleSourceResolver({ host: fixedHostEnvironment(), ...resolverIo });
       const extracted = await resolver.resolve(outputPath);
       const installed = path.join(root, "installed");
       expect(materializePodBundle(extracted.tempDir, installed)).toEqual({ ok: true });

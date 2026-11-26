@@ -3,8 +3,8 @@ import { RigRepository } from "../rig-repository.js";
 import { makeRunningSessionCounter, setOff, type LifecycleHeld } from "../running-name-guard.js";
 import { shellWord } from "../active-occupant.js";
 import type { SeatInventory } from "../node-inventory.js";
-import fs from "node:fs";
 import path from "node:path";
+import type { BundleFileReader } from "./bundle-ports.js";
 import { parsePodBundleManifest } from "./bundle-types.js";
 import { rigAdviceHandle } from "../rig-ref.js";
 import type { RigId } from "../rig-id.js";
@@ -53,7 +53,7 @@ export function bundleInstallContext(
 const EARLIER_DEFAULT_NAMES = new Set(["my-bundle", "github-bundle"]);
 
 /** Require the recorded folder when available; old generations retain the manifest-only check. */
-export function isExistingBundleTarget(context: BundleInstallContext, target: string, db: Database.Database): boolean {
+export function isExistingBundleTarget(reader: BundleFileReader, context: BundleInstallContext, target: string, db: Database.Database): boolean {
   if (context.existing.length === 0) return false;
   try {
     const repo = new RigRepository(db);
@@ -62,8 +62,8 @@ export function isExistingBundleTarget(context: BundleInstallContext, target: st
       return root === null ? [] : [root];
     });
     // An unbound older generation must not weaken a known generation's folder identity.
-    if (recordedRoots.length > 0 && !recordedRoots.includes(fs.realpathSync.native(target))) return false;
-    const manifest = parsePodBundleManifest(fs.readFileSync(path.join(target, "bundle.yaml"), "utf8")) as Record<string, unknown> | null;
+    if (recordedRoots.length > 0 && !recordedRoots.includes(reader.nativeRealPath(target))) return false;
+    const manifest = parsePodBundleManifest(reader.readText(path.join(target, "bundle.yaml"))) as Record<string, unknown> | null;
     const name = manifest?.["name"];
     return manifest?.["schema_version"] === 2
       && (name === context.offered.name || (typeof name === "string" && EARLIER_DEFAULT_NAMES.has(name)));

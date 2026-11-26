@@ -172,6 +172,7 @@ import { NODE_PATH_JUDGE_IO } from "./node-path-judge-io.js";
 import { inventoryOver } from "./seat-inventory.js";
 import { SqliteSeatWriter } from "../../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./launch-generations.js";
+import { bundleIo, resolverIo } from "./bundle-io.js";
 
 /** Seam B R6: the canonical full-fixture migration list, exported so file-backed
  *  DB-reopen tests migrate IDENTICALLY to createFullTestDb. */
@@ -442,8 +443,9 @@ export function createTestApp(
       listFiles: () => [],
     },
     bundleSourceResolver: null,
+    bundleIo,
     podInstantiator,
-    podBundleSourceResolver: new PodBundleSourceResolver(fixedHostEnvironment()),
+    podBundleSourceResolver: new PodBundleSourceResolver({ host: fixedHostEnvironment(), ...resolverIo }),
   });
 
   const discoveryRepo = new SqliteDiscoveryRepository(db);
@@ -478,7 +480,7 @@ export function createTestApp(
     reconcileRestoreOutcome: (rigId, nodeId) => restoreOrchestrator.reconcileNodeRuntimeTruth(rigId, nodeId),
   });
 
-  const podBundleSourceResolver = new PodBundleSourceResolver(fixedHostEnvironment());
+  const podBundleSourceResolver = new PodBundleSourceResolver({ host: fixedHostEnvironment(), ...resolverIo });
 
   const upRouterFs = opts?.upRouterFsOps ?? {
     exists: (_p: string) => false,
@@ -504,7 +506,7 @@ export function createTestApp(
     snapshotCapture, snapshotRepo, restoreOrchestrator,
     rigSpecExporter, rigSpecPreflight, rigInstantiator,
     packageRepo, installRepo, installEngine, installVerifier,
-    bootstrapOrchestrator, bootstrapRepo,
+    bootstrapOrchestrator, bootstrapRepo, bundleIo,
     discoveryRepo, sessionReconciler, rigExpansionService,
     rigLifecycleService,
     simulatorLifecycle: opts?.simulatorLifecycle,
@@ -558,7 +560,7 @@ export function createTestApp(
     psProjectionService: new PsProjectionService({ db, inventory: seatInventory }),
     upRouter,
     teardownOrchestrator: new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), sessionRecords, tmuxAdapter: tmux, snapshotCapture, eventBus, simulatorLifecycle: opts?.simulatorLifecycle }),
-    podInstantiator, podBundleSourceResolver, db, tmuxAdapter: tmux,
+    podInstantiator, podBundleSourceResolver, db, tmuxAdapter: tmux, bundleIo,
     agentActivityStore,
     startupOrchestrator,
   };

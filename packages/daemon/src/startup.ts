@@ -142,6 +142,7 @@ import { buildSimulatorLifecycle } from "./domain/simulator-lifecycle.js";
 import { RigExpansionService } from "./domain/rig-expansion-service.js";
 // TODO: AS-T12 — migrate to pod-aware bundle source resolver
 import { LegacyBundleSourceResolver as BundleSourceResolver } from "./domain/bundle/bundle-source-resolver.js";
+import { createNodeBundleIo } from "./adapters/node-bundle-io.js";
 import { PodBundleSourceResolver } from "./domain/bundle/bundle-source-resolver.js";
 import { PsProjectionService } from "./domain/ps-projection.js";
 import { SeatActivityService } from "./domain/seat-activity-service.js";
@@ -1099,7 +1100,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       return results;
     },
   };
-  const bundleSourceResolver = new BundleSourceResolver({ fsOps: resolverFsOps, host: hostEnvironment });
+  // The bundle context's file and archive I/O is built here, once (workspaces-egy6.1).
+  const bundleIo = createNodeBundleIo();
+  const bundleSourceResolver = new BundleSourceResolver({ fsOps: resolverFsOps, host: hostEnvironment, archive: bundleIo.archive, reader: bundleIo.reader, writer: bundleIo.writer });
   // Pod-aware instantiator (AgentSpec reboot)
   const { PodRigInstantiator } = await import("./domain/rigspec-instantiator.js");
   const { reconcileSkillLoadout } = await import("./domain/skill-catalog.js");
@@ -1362,7 +1365,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     skillReconciler: (input) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }),
   });
 
-  const podBundleSourceResolver = new PodBundleSourceResolver(hostEnvironment);
+  const podBundleSourceResolver = new PodBundleSourceResolver({ host: hostEnvironment, archive: bundleIo.archive, reader: bundleIo.reader, writer: bundleIo.writer });
 
   const bootstrapOrchestrator = new BootstrapOrchestrator({ workspaceRepository, inventory: seatInventory, daemonVersion: readDaemonVersion,
     preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
@@ -1371,7 +1374,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     db, bootstrapRepo, runtimeVerifier, probeRegistry,
     installPlanner: externalInstallPlanner, installExecutor: externalInstallExecutor,
     packageInstallService, rigInstantiator, fsOps: resolverFsOps,
-    bundleSourceResolver, podInstantiator, podBundleSourceResolver,
+    bundleSourceResolver, podInstantiator, podBundleSourceResolver, bundleIo,
     serviceOrchestrator, rigRepo,
     // A bundle's packs land in context.root before its seats launch; rescan
     // so the live library serves them on the first turn.
@@ -1379,6 +1382,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       onContextPacksRouted: () => contextPackLibrary.scan(),
       settings: openSettingsStore(),
       host: hostEnvironment,
+      ...bundleIo,
     }),
   });
 
@@ -1912,6 +1916,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     }),
     podInstantiator,
     podBundleSourceResolver,
+    bundleIo,
     runtimeAdapters: runtimeAdapterMap,
     transcriptStore,
     sessionTransport: (() => {

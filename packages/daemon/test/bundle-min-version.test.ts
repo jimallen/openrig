@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { stringify } from "yaml";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
-import { pack } from "../src/domain/bundle/bundle-archive.js";
+import { pack } from "./helpers/bundle-io.js";
 import { computeIntegrity } from "../src/domain/bundle/bundle-integrity.js";
 import { getDaemonVersion } from "../src/domain/daemon-version.js";
 

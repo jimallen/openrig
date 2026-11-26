@@ -18,7 +18,8 @@ const MOVED = [
 ].sort();
 
 // Files born in the folder after the move (not moved): workspaces-egy6.10 added the compatibility verdict.
-const ADDED = ["bundle-compatibility"];
+const ADDED = ["bundle-compatibility", "bundle-io", "bundle-ports"]; // egy6.1 S1 added the ports and their bundle
+
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

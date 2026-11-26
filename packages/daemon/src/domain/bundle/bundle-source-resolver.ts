@@ -1,7 +1,7 @@
 import type { HostEnvironment } from "../host-environment.js";
-import fs from "node:fs";
 import nodePath from "node:path";
-import { unpack } from "./bundle-archive.js";
+import type { BundleArchive } from "./bundle-archive.js";
+import type { BundleFileReader, BundleFileWriter } from "./bundle-ports.js";
 // TODO: AS-T12 — migrate to pod-aware bundle types
 import { parseLegacyBundleManifest as parseBundleManifest, validateLegacyBundleManifest as validateBundleManifest, normalizeLegacyBundleManifest as normalizeBundleManifest, type LegacyBundleManifest as BundleManifest } from "./bundle-types.js";
 import { resolvePackage } from "../package-resolve-helper.js";
@@ -24,34 +24,29 @@ export interface BundleResolvedSource {
  * Extracts, verifies, parses manifest, maps vendored packages.
  */
 /** The extraction directories a resolver made: path -> identity (device and inode) when it made it. */
-type MadeDirs = Map<string, { dev: bigint; ino: bigint }>;
+type MadeDirs = Map<string, string>;
 
 /** Records a directory a resolver just made with mkdtemp, by its identity, not only its path (verify-sec F4). */
-function recordMade(made: MadeDirs, dir: string): void {
-  const st = fs.lstatSync(dir, { bigint: true });
-  made.set(dir, { dev: st.dev, ino: st.ino });
+function recordMade(reader: BundleFileReader, made: MadeDirs, dir: string): void {
+  const identity = reader.identityOf(dir);
+  if (identity.kind !== "directory") throw new Error(`bundle source resolver: ${dir} is not the directory it just made`);
+  made.set(dir, identity.id);
 }
 
 /**
  * workspaces-42t: a resolver's cleanup deletes recursively, so it takes only a directory that same resolver made with mkdtemp, while
  * the directory at that path is still the one it made (one moved away and replaced is refused). "gone" when it no longer exists.
  */
-function refuseUnlessMade(made: MadeDirs, tempDir: string): "present" | "gone" {
+function refuseUnlessMade(reader: BundleFileReader, made: MadeDirs, tempDir: string): "present" | "gone" {
   const recorded = made.get(tempDir);
-  if (!recorded) throw new Error(`bundle source resolver: refusing to delete ${tempDir}: this resolver did not make it`);
-  let st: fs.BigIntStats;
-  try { st = fs.lstatSync(tempDir, { bigint: true }); } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return "gone";
-    throw err;
-  }
-  if (!st.isDirectory() || st.dev !== recorded.dev || st.ino !== recorded.ino) {
+  if (recorded === undefined) throw new Error(`bundle source resolver: refusing to delete ${tempDir}: this resolver did not make it`);
+  const identity = reader.identityOf(tempDir);
+  if (identity.kind === "absent") return "gone";
+  if (identity.kind !== "directory" || identity.id !== recorded) {
     throw new Error(`bundle source resolver: refusing to delete ${tempDir}: it is no longer the directory this resolver made (moved or replaced)`);
   }
   return "present";
 }
-
-/** The real remover of a resolver's extraction directory; cleanup calls it only after refuseUnlessMade passes. */
-const removeTree = (p: string): void => fs.rmSync(p, { recursive: true, force: true });
 
 // TODO: AS-T12 — migrate to pod-aware bundle source resolver
 export class LegacyBundleSourceResolver {
@@ -60,10 +55,16 @@ export class LegacyBundleSourceResolver {
   private readonly made: MadeDirs = new Map();
 
   private readonly host: Pick<HostEnvironment, "tempDir">;
+  private readonly archive: BundleArchive;
+  private readonly reader: BundleFileReader;
+  private readonly writer: BundleFileWriter;
 
-  constructor(deps: { fsOps: FsOps; host: Pick<HostEnvironment, "tempDir"> }) {
+  constructor(deps: { fsOps: FsOps; host: Pick<HostEnvironment, "tempDir">; archive: BundleArchive; reader: BundleFileReader; writer: BundleFileWriter }) {
     this.fsOps = deps.fsOps;
     this.host = deps.host;
+    this.archive = deps.archive;
+    this.reader = deps.reader;
+    this.writer = deps.writer;
   }
 
   /**
@@ -71,19 +72,19 @@ export class LegacyBundleSourceResolver {
    * Caller must call cleanup(tempDir) after use.
    */
   async resolve(bundlePath: string): Promise<BundleResolvedSource> {
-    const tempDir = fs.mkdtempSync(nodePath.join(this.host.tempDir(), "rigbundle-"));
-    recordMade(this.made, tempDir);
+    const tempDir = this.writer.makeUniqueDirectory(this.host.tempDir(), "rigbundle-");
+    recordMade(this.reader, this.made, tempDir);
 
     try {
       // Extract + verify (archive digest + content integrity)
-      await unpack(bundlePath, tempDir);
+      await this.archive.unpack(bundlePath, tempDir);
 
       // Parse bundle manifest
       const manifestPath = nodePath.join(tempDir, "bundle.yaml");
-      if (!fs.existsSync(manifestPath)) {
+      if (!this.reader.exists(manifestPath)) {
         throw new Error("Extracted bundle missing bundle.yaml");
       }
-      const manifestYaml = fs.readFileSync(manifestPath, "utf-8");
+      const manifestYaml = this.reader.readText(manifestPath);
       const raw = parseBundleManifest(manifestYaml);
 
       // Validate manifest (path safety via isRelativeSafePath in validateBundleManifest)
@@ -99,7 +100,7 @@ export class LegacyBundleSourceResolver {
       if (!isPathInsideRoot(specPath, tempDir)) {
         throw new Error(`Rig spec path '${manifest.rigSpec}' escapes bundle workspace`);
       }
-      if (!fs.existsSync(specPath)) {
+      if (!this.reader.exists(specPath)) {
         throw new Error(`Rig spec '${manifest.rigSpec}' not found in bundle`);
       }
 
@@ -143,8 +144,8 @@ export class LegacyBundleSourceResolver {
   }
 
   /** Remove a temp extraction directory this resolver made; any other path is refused (thrown), and nothing is deleted. */
-  cleanup(tempDir: string, remove: (p: string) => void = removeTree): void {
-    if (refuseUnlessMade(this.made, tempDir) === "gone") { this.made.delete(tempDir); return; }
+  cleanup(tempDir: string, remove: (p: string) => void = (p) => this.writer.removeTree(p)): void {
+    if (refuseUnlessMade(this.reader, this.made, tempDir) === "gone") { this.made.delete(tempDir); return; }
     try {
       remove(tempDir);
       this.made.delete(tempDir);
@@ -173,22 +174,32 @@ export class PodBundleSourceResolver {
   /** workspaces-42t: the extraction directories this resolver made; cleanup removes only these. */
   private readonly made: MadeDirs = new Map();
 
-  constructor(private readonly host: Pick<HostEnvironment, "tempDir">) {}
+  private readonly host: Pick<HostEnvironment, "tempDir">;
+  private readonly archive: BundleArchive;
+  private readonly reader: BundleFileReader;
+  private readonly writer: BundleFileWriter;
+
+  constructor(deps: { host: Pick<HostEnvironment, "tempDir">; archive: BundleArchive; reader: BundleFileReader; writer: BundleFileWriter }) {
+    this.host = deps.host;
+    this.archive = deps.archive;
+    this.reader = deps.reader;
+    this.writer = deps.writer;
+  }
 
   async resolve(bundlePath: string): Promise<PodBundleResolvedSource> {
-    const tempDir = fs.mkdtempSync(nodePath.join(this.host.tempDir(), "podbundle-"));
-    recordMade(this.made, tempDir);
+    const tempDir = this.writer.makeUniqueDirectory(this.host.tempDir(), "podbundle-");
+    recordMade(this.reader, this.made, tempDir);
 
     try {
       // Safe unpack with digest/symlink/integrity verification
-      await unpack(bundlePath, tempDir);
+      await this.archive.unpack(bundlePath, tempDir);
 
       const manifestPath = nodePath.join(tempDir, "bundle.yaml");
-      if (!fs.existsSync(manifestPath)) {
+      if (!this.reader.exists(manifestPath)) {
         throw new Error("Bundle missing bundle.yaml manifest");
       }
 
-      const raw = parsePodBundleManifest(fs.readFileSync(manifestPath, "utf-8"));
+      const raw = parsePodBundleManifest(this.reader.readText(manifestPath));
       const validation = validatePodBundleManifest(raw);
       if (!validation.valid) {
         throw new Error(`Invalid pod bundle manifest: ${validation.errors.join("; ")}`);
@@ -221,7 +232,7 @@ export class PodBundleSourceResolver {
       };
 
       const specPath = nodePath.join(tempDir, manifest.rigSpec);
-      if (!fs.existsSync(specPath)) {
+      if (!this.reader.exists(specPath)) {
         throw new Error(`Bundle missing rig spec at ${manifest.rigSpec}`);
       }
 
@@ -233,8 +244,8 @@ export class PodBundleSourceResolver {
   }
 
   /** Remove a temp extraction directory this resolver made; any other path is refused (thrown), and nothing is deleted. */
-  cleanup(tempDir: string, remove: (p: string) => void = removeTree): void {
-    if (refuseUnlessMade(this.made, tempDir) === "gone") { this.made.delete(tempDir); return; }
+  cleanup(tempDir: string, remove: (p: string) => void = (p) => this.writer.removeTree(p)): void {
+    if (refuseUnlessMade(this.reader, this.made, tempDir) === "gone") { this.made.delete(tempDir); return; }
     try {
       remove(tempDir);
       this.made.delete(tempDir);
@@ -255,86 +266,94 @@ export class PodBundleSourceResolver {
  * For an explicitly requested stopped-team replacement, preserve conflicting
  * paths in the instance before writing the offered bundle. Other files stay put.
  */
-export function materializePodBundle(
-  extractedDir: string,
-  targetRoot: string,
-  preserveConflicts = false,
-): { ok: true; backupPath?: string } | { ok: false; conflicts: string[] } {
-  const files: string[] = [];
-  (function walk(dir: string, prefix: string) {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const rel = prefix ? nodePath.join(prefix, entry.name) : entry.name;
-      if (entry.isDirectory()) walk(nodePath.join(dir, entry.name), rel);
-      else if (entry.isFile()) files.push(rel);
-    }
-  })(extractedDir, "");
+export class PodBundleInstaller {
+  private readonly reader: BundleFileReader;
+  private readonly writer: BundleFileWriter;
 
-  const conflicts = new Set<string>();
-  for (const rel of files) {
-    const dest = nodePath.join(targetRoot, rel);
-    if (!preserveConflicts) {
-      // Keep the existing first-install handling of identical linked files.
-      const stat = fs.statSync(dest, { throwIfNoEntry: false });
-      if (!stat) {
-        let parent = nodePath.dirname(dest);
-        while (parent.length > targetRoot.length && !fs.existsSync(parent)) parent = nodePath.dirname(parent);
-        if (parent.length > targetRoot.length && !fs.statSync(parent).isDirectory()) conflicts.add(nodePath.relative(targetRoot, parent));
-      }
-      if (stat && (!stat.isFile() || !fs.readFileSync(dest).equals(fs.readFileSync(nodePath.join(extractedDir, rel))))) conflicts.add(rel);
-      continue;
-    }
-    let blockedParent = false;
-    const parts = rel.split(nodePath.sep);
-    for (let i = 1; i < parts.length; i++) {
-      const parentRel = nodePath.join(...parts.slice(0, i));
-      const parent = fs.lstatSync(nodePath.join(targetRoot, parentRel), { throwIfNoEntry: false });
-      if (!parent) break;
-      if (!parent.isDirectory()) {
-        conflicts.add(parentRel);
-        blockedParent = true;
-        break;
-      }
-    }
-    if (blockedParent) continue;
-    const stat = fs.lstatSync(dest, { throwIfNoEntry: false });
-    if (!stat) continue;
-    if (!stat.isFile() || !fs.readFileSync(dest).equals(fs.readFileSync(nodePath.join(extractedDir, rel)))) {
-      conflicts.add(rel);
-    }
-  }
-  if (conflicts.size > 0 && !preserveConflicts) return { ok: false, conflicts: [...conflicts] };
-
-  let backupPath: string | undefined;
-  let roots: string[] = [];
-  if (conflicts.size > 0) {
-    roots = [...conflicts].filter(rel => ![...conflicts].some(parent => rel.startsWith(parent + nodePath.sep)));
-    const backupRoot = getDefaultOpenRigPath("bundle-backups");
-    fs.mkdirSync(backupRoot, { recursive: true });
-    backupPath = fs.mkdtempSync(nodePath.join(backupRoot, "reinstall-"));
-    // A parent conflict owns all its descendants. Preserve the path itself,
-    // including a symlink. Copy all originals before removing any; the instance
-    // and target may be on different filesystems.
-    fs.writeFileSync(nodePath.join(backupPath, "RESTORE.json"), JSON.stringify({ targetRoot, paths: roots }, null, 2));
-    for (const rel of roots) {
-      const dest = nodePath.join(backupPath, "files", rel);
-      fs.mkdirSync(nodePath.dirname(dest), { recursive: true });
-      try { fs.cpSync(nodePath.join(targetRoot, rel), dest, { recursive: true, dereference: false, verbatimSymlinks: true, preserveTimestamps: true, errorOnExist: true, force: false }); }
-      catch (error) {
-        throw new Error(`Could not preserve target path ${rel}: ${(error as Error).message}. Originals were kept; partial backup is at ${backupPath}.`);
-      }
-    }
+  constructor(deps: { reader: BundleFileReader; writer: BundleFileWriter }) {
+    this.reader = deps.reader;
+    this.writer = deps.writer;
   }
 
-  try {
-    for (const rel of roots) fs.rmSync(nodePath.join(targetRoot, rel), { recursive: true });
+  materialize(extractedDir: string, targetRoot: string, preserveConflicts = false): { ok: true; backupPath?: string } | { ok: false; conflicts: string[] } {
+    const { reader, writer } = this;
+    const sameBytes = (left: string, right: string): boolean => Buffer.from(reader.readBytes(left)).equals(reader.readBytes(right));
+    const files: string[] = [];
+    (function walk(dir: string, prefix: string) {
+      for (const entry of reader.listDirectory(dir)) {
+        const rel = prefix ? nodePath.join(prefix, entry.name) : entry.name;
+        if (entry.kind === "directory") walk(nodePath.join(dir, entry.name), rel);
+        else if (entry.kind === "file") files.push(rel);
+      }
+    })(extractedDir, "");
+
+    const conflicts = new Set<string>();
     for (const rel of files) {
       const dest = nodePath.join(targetRoot, rel);
-      if (fs.existsSync(dest)) continue;
-      fs.mkdirSync(nodePath.dirname(dest), { recursive: true });
-      fs.copyFileSync(nodePath.join(extractedDir, rel), dest);
+      if (!preserveConflicts) {
+        // Keep the existing first-install handling of identical linked files.
+        const kind = reader.kind(dest, { followLinks: true });
+        if (kind === "absent") {
+          let parent = nodePath.dirname(dest);
+          while (parent.length > targetRoot.length && !reader.exists(parent)) parent = nodePath.dirname(parent);
+          if (parent.length > targetRoot.length && reader.kind(parent, { followLinks: true }) !== "directory") conflicts.add(nodePath.relative(targetRoot, parent));
+        }
+        if (kind !== "absent" && (kind !== "file" || !sameBytes(dest, nodePath.join(extractedDir, rel)))) conflicts.add(rel);
+        continue;
+      }
+      let blockedParent = false;
+      const parts = rel.split(nodePath.sep);
+      for (let i = 1; i < parts.length; i++) {
+        const parentRel = nodePath.join(...parts.slice(0, i));
+        const parentKind = reader.kind(nodePath.join(targetRoot, parentRel));
+        if (parentKind === "absent") break;
+        if (parentKind !== "directory") {
+          conflicts.add(parentRel);
+          blockedParent = true;
+          break;
+        }
+      }
+      if (blockedParent) continue;
+      const kind = reader.kind(dest);
+      if (kind === "absent") continue;
+      if (kind !== "file" || !sameBytes(dest, nodePath.join(extractedDir, rel))) {
+        conflicts.add(rel);
+      }
     }
-  } catch (error) {
-    throw new Error(`Bundle files may have been written to ${targetRoot}: ${(error as Error).message}.${backupPath ? ` Original files are preserved at ${backupPath}; see RESTORE.json.` : ""}`);
+    if (conflicts.size > 0 && !preserveConflicts) return { ok: false, conflicts: [...conflicts] };
+
+    let backupPath: string | undefined;
+    let roots: string[] = [];
+    if (conflicts.size > 0) {
+      roots = [...conflicts].filter(rel => ![...conflicts].some(parent => rel.startsWith(parent + nodePath.sep)));
+      const backupRoot = getDefaultOpenRigPath("bundle-backups");
+      writer.ensureDirectory(backupRoot);
+      backupPath = writer.makeUniqueDirectory(backupRoot, "reinstall-");
+      // A parent conflict owns all its descendants. Preserve the path itself,
+      // including a symlink. Copy all originals before removing any; the instance
+      // and target may be on different filesystems.
+      writer.writeFile(nodePath.join(backupPath, "RESTORE.json"), JSON.stringify({ targetRoot, paths: roots }, null, 2));
+      for (const rel of roots) {
+        const dest = nodePath.join(backupPath, "files", rel);
+        writer.ensureDirectory(nodePath.dirname(dest));
+        try { writer.copyForBackup(nodePath.join(targetRoot, rel), dest); }
+        catch (error) {
+          throw new Error(`Could not preserve target path ${rel}: ${(error as Error).message}. Originals were kept; partial backup is at ${backupPath}.`);
+        }
+      }
+    }
+
+    try {
+      for (const rel of roots) writer.removeTree(nodePath.join(targetRoot, rel), { failIfAbsent: true });
+      for (const rel of files) {
+        const dest = nodePath.join(targetRoot, rel);
+        if (reader.exists(dest)) continue;
+        writer.ensureDirectory(nodePath.dirname(dest));
+        writer.copyFile(nodePath.join(extractedDir, rel), dest);
+      }
+    } catch (error) {
+      throw new Error(`Bundle files may have been written to ${targetRoot}: ${(error as Error).message}.${backupPath ? ` Original files are preserved at ${backupPath}; see RESTORE.json.` : ""}`);
+    }
+    return { ok: true, ...(backupPath ? { backupPath } : {}) };
   }
-  return { ok: true, ...(backupPath ? { backupPath } : {}) };
 }

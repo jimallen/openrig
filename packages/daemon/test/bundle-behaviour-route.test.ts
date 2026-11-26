@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { stringify } from "yaml";
-import { pack } from "../src/domain/bundle/bundle-archive.js";
+import { bundleIo, pack } from "./helpers/bundle-io.js";
 import { bundleRoutes } from "../src/routes/bundles.js";
 
 const readerFailure = vi.hoisted(() => ({ active: false }));
@@ -35,10 +35,11 @@ describe("bundle behaviour through the existing inspect route", () => {
     const archive = path.join(root, "demo.rigbundle");
     await pack(staging, archive);
     const forbidden = vi.fn(() => { throw new Error("The view touched bootstrap or a runtime probe"); });
-    const app = new Hono();
+    const app = new Hono<{ Variables: Record<string, unknown> }>();
     app.use("*", async (c, next) => {
       c.set("bootstrapRepo" as never, { createRun: forbidden } as never);
       c.set("bootstrapOrchestrator" as never, { bootstrap: forbidden } as never);
+      c.set("bundleIo", bundleIo);
       c.set("probeRegistry" as never, { probeAll: forbidden } as never);
       await next();
     });
@@ -70,7 +71,9 @@ describe("bundle behaviour through the existing inspect route", () => {
     }));
     const archive = path.join(root, "demo.rigbundle");
     await pack(staging, archive);
-    const app = new Hono().route("/api/bundles", bundleRoutes);
+    const app = new Hono<{ Variables: Record<string, unknown> }>();
+    app.use("*", async (c, next) => { c.set("bundleIo", bundleIo); await next(); });
+    app.route("/api/bundles", bundleRoutes);
     const inspect = () => app.request("/api/bundles/inspect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bundlePath: archive }) });
     const before = await inspect();
     expect(before.status).toBe(200);

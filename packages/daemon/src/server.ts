@@ -26,6 +26,7 @@ import type { RigSpecExporter } from "./domain/rigspec-exporter.js";
 import type { RigSpecPreflight } from "./domain/rigspec-preflight.js";
 import type { RigInstantiator, PodRigInstantiator } from "./domain/rigspec-instantiator.js";
 import type { PodBundleSourceResolver } from "./domain/bundle/bundle-source-resolver.js";
+import type { BundleIo } from "./domain/bundle/bundle-io.js";
 import type { PackageRepository } from "./domain/package-repository.js";
 import type { InstallRepository } from "./domain/install-repository.js";
 import type { InstallEngine } from "./domain/install-engine.js";
@@ -252,6 +253,8 @@ export interface AppDeps {
   teardownOrchestrator: RigTeardownOrchestrator;
   podInstantiator: PodRigInstantiator;
   podBundleSourceResolver: PodBundleSourceResolver | null;
+  /** The bundle context's file and archive I/O, built once by the composition root (workspaces-egy6.1). */
+  bundleIo: BundleIo;
   runtimeAdapters?: Record<string, import("./domain/runtime-adapter.js").RuntimeAdapter>;
   transcriptStore?: TranscriptStore;
   sessionTransport?: SessionTransport;
@@ -675,6 +678,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("teardownOrchestrator" as never, deps.teardownOrchestrator);
     c.set("podInstantiator" as never, deps.podInstantiator);
     c.set("podBundleSourceResolver" as never, deps.podBundleSourceResolver);
+    c.set("bundleIo" as never, deps.bundleIo);
     c.set("runtimeAdapters" as never, deps.runtimeAdapters ?? {});
     c.set("transcriptStore" as never, deps.transcriptStore);
     c.set("sessionTransport" as never, deps.sessionTransport);

@@ -1,5 +1,5 @@
-import fs from "node:fs";
 import nodePath from "node:path";
+import type { BundleFileReader, BundleFileWriter } from "./bundle-ports.js";
 import { parseManifest } from "../context-packs/manifest-parser.js";
 import { isSafePackRef } from "../context-packs/ref-safety.js";
 import { readContainedVendoredFileWithMode, type VendoredReadDeps, VendoredFileRefused, VendoredTreeBudget, VENDORED_CONTEXT_PACK_MAX_BYTES } from "../vendored-file-guard.js";
@@ -19,15 +19,16 @@ import { assertShippableSubstance } from "../agent-resolver.js";
  * install routes it under the pack's own name. Returns the bundle-relative
  * manifest path for the bundle manifest's `context_packs` list.
  */
-export function vendorContextPackDir(packDir: string, staging: string, deps: VendoredReadDeps): string {
+export function vendorContextPackDir(packDir: string, staging: string, deps: VendoredReadDeps, files: { reader: BundleFileReader; writer: BundleFileWriter }): string {
+  const { reader, writer } = files;
   let packReal: string;
   try {
-    packReal = fs.realpathSync(packDir);
+    packReal = reader.realPath(packDir);
   } catch {
     throw new Error(`context pack directory '${packDir}' does not exist`);
   }
   const manifestPath = nodePath.join(packReal, "manifest.yaml");
-  if (!fs.existsSync(manifestPath) || !fs.statSync(manifestPath).isFile()) {
+  if (!reader.exists(manifestPath) || reader.kind(manifestPath, { followLinks: true }) !== "file") {
     throw new Error(`context pack directory '${packDir}' has no manifest.yaml`);
   }
   // Every read below is the guarded read (one descriptor, regular file, one link, capped, inside the pack): the
@@ -42,7 +43,7 @@ export function vendorContextPackDir(packDir: string, staging: string, deps: Ven
   }
 
   const bundleDir = `context-packs/${name}`;
-  if (fs.existsSync(nodePath.join(staging, bundleDir))) {
+  if (reader.exists(nodePath.join(staging, bundleDir))) {
     throw new Error(`context pack '${name}' is already in the bundle; each carried pack needs a distinct manifest name`);
   }
 
@@ -51,14 +52,14 @@ export function vendorContextPackDir(packDir: string, staging: string, deps: Ven
     const absolute = nodePath.resolve(packReal, relativePath);
     let real: string;
     try {
-      real = fs.realpathSync(absolute);
+      real = reader.realPath(absolute);
     } catch {
       throw new Error(`context pack '${name}' declares '${relativePath}', which does not exist`);
     }
     if (!real.startsWith(packReal + nodePath.sep)) {
       throw new VendoredFileRefused(`context pack '${name}' file '${relativePath}' resolves outside the pack directory; rejected`);
     }
-    if (!fs.statSync(real).isFile()) {
+    if (reader.kind(real, { followLinks: true }) !== "file") {
       throw new Error(`context pack '${name}' declares '${relativePath}', which is not a file`);
     }
     const read = readContainedVendoredFileWithMode(deps, packReal, relativePath, absolute);
@@ -71,9 +72,8 @@ export function vendorContextPackDir(packDir: string, staging: string, deps: Ven
 
   for (const source of sources) {
     const target = nodePath.join(staging, bundleDir, source.relativePath);
-    fs.mkdirSync(nodePath.dirname(target), { recursive: true });
-    fs.writeFileSync(target, source.bytes);
-    fs.chmodSync(target, source.mode | 0o600);
+    writer.ensureDirectory(nodePath.dirname(target));
+    writer.writeFile(target, source.bytes, { mode: source.mode | 0o600 });
   }
   return `${bundleDir}/manifest.yaml`;
 }

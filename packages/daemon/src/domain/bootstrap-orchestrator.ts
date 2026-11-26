@@ -22,8 +22,8 @@ import { resolvePackage, type ResolveResult } from "./package-resolve-helper.js"
 import type { BootstrapStatus } from "./bootstrap-types.js";
 // TODO: AS-T12 — migrate to pod-aware bundle source resolver
 import type { LegacyBundleSourceResolver as BundleSourceResolver, BundleResolvedSource } from "./bundle/bundle-source-resolver.js";
-import { materializePodBundle, type PodBundleSourceResolver } from "./bundle/bundle-source-resolver.js";
-import { unpack } from "./bundle/bundle-archive.js";
+import type { PodBundleSourceResolver } from "./bundle/bundle-source-resolver.js";
+import type { BundleIo } from "./bundle/bundle-io.js";
 import { normalizeCompatibilityBlock, parsePodBundleManifest } from "./bundle/bundle-types.js";
 import { checkBundleCompatibility, type CompatibilityFailure } from "./bundle/bundle-compatibility.js";
 import type { HostEnvironment } from "./host-environment.js";
@@ -117,6 +117,8 @@ interface BootstrapOrchestratorDeps {
   rigRepo?: import("./rig-repository.js").RigRepository;
   /** Routes a bundle's declared contents; startup wires it to rescan the live context-pack library. */
   routeBundleContents?: (bundlePath: string) => Promise<BundleContentRouting>;
+  /** The bundle context's file and archive I/O, built by the composition root (workspaces-egy6.1). */
+  bundleIo: BundleIo;
   /** The daemon's settings (launch.non_interruptive); DEFAULT_SETTINGS when absent (workspaces-6ul). */
   settings?: SettingsReader;
 }
@@ -159,7 +161,7 @@ export class BootstrapOrchestrator {
   /** Route a bundle's declared skills, plugins, workflow specs, context packs and agent images. Never throws. */
   async routeBundleContents(bundlePath: string): Promise<BundleContentRouting> {
     try {
-      return await (this.deps.routeBundleContents ? this.deps.routeBundleContents(bundlePath) : routeBundleContents(bundlePath, { settings: this.deps.settings, host: this.deps.host }));
+      return await (this.deps.routeBundleContents ? this.deps.routeBundleContents(bundlePath) : routeBundleContents(bundlePath, { settings: this.deps.settings, host: this.deps.host, ...this.deps.bundleIo }));
     } catch (err) {
       return { routingFailures: [{ kind: "bundle", error: thrownMessage(err) }] };
     }
@@ -190,7 +192,7 @@ export class BootstrapOrchestrator {
       let versionFailures: CompatibilityFailure[] | null = null;
       const peekDir = fs.mkdtempSync(nodePath.join(this.deps.host.tempDir(), "bundle-peek-"));
       try {
-        await unpack(sourceRef, peekDir);
+        await this.deps.bundleIo.archive.unpack(sourceRef, peekDir);
         const manifestPath = nodePath.join(peekDir, "bundle.yaml");
         if (fs.existsSync(manifestPath)) {
           const manifestYaml = fs.readFileSync(manifestPath, "utf-8");
@@ -284,7 +286,7 @@ export class BootstrapOrchestrator {
             // otherwise `cwd: "."`, the spec dir and agent refs point at a deleted dir.
             if (opts.mode === "apply" && opts.targetRoot) {
               const targetRoot = nodePath.resolve(opts.targetRoot);
-              const replacingOwnTarget = isExistingBundleTarget(context, targetRoot, this.deps.db);
+              const replacingOwnTarget = isExistingBundleTarget(this.deps.bundleIo.reader, context, targetRoot, this.deps.db);
               const tmux = this.deps.podInstantiator?.["deps"]?.tmuxAdapter;
               if (replacingOwnTarget && tmux?.probeSession) {
                 // The instantiator repeats this under its name lock. This early
@@ -297,7 +299,7 @@ export class BootstrapOrchestrator {
                   return { runId: run.id, status: "failed", stages, errors: [message], warnings: [...warnings, ...context.resolutions], bundleInstall: context };
                 }
               }
-              const materialized = materializePodBundle(podSource.tempDir, targetRoot, replacingOwnTarget);
+              const materialized = this.deps.bundleIo.installer.materialize(podSource.tempDir, targetRoot, replacingOwnTarget);
               if (!materialized.ok) {
                 const shown = materialized.conflicts.slice(0, 10).join(", ");
                 const more = materialized.conflicts.length > 10 ? ` (and ${materialized.conflicts.length - 10} more)` : "";

@@ -15,6 +15,7 @@ import path from "node:path";
 import { vendorContextPackDir } from "../../src/domain/bundle/bundle-carried-context-pack.js";
 import { vendorProjectDir } from "../../src/domain/bundle/bundle-carried-project.js";
 import { VendoredFileRefused } from "../../src/domain/vendored-file-guard.js";
+import { bundleIo } from "./bundle-io.js";
 
 const [mode, dir, staging, fifo] = process.argv.slice(2) as [string, string, string, string | undefined];
 let fired = false;
@@ -34,8 +35,8 @@ if (mode.endsWith("-swap")) {
 }
 const report = (o: Record<string, unknown>) => { process.stdout.write(`${JSON.stringify({ ...o, fired })}\n`); process.exit(0); };
 try {
-  if (mode.startsWith("project")) vendorProjectDir(dir, staging, productionVendoredReadDeps);
-  else vendorContextPackDir(dir, staging, productionVendoredReadDeps);
+  if (mode.startsWith("project")) vendorProjectDir(dir, staging, productionVendoredReadDeps, bundleIo);
+  else vendorContextPackDir(dir, staging, productionVendoredReadDeps, bundleIo);
   report({ ok: true });
 } catch (error) {
   report({ ok: false, refused: error instanceof VendoredFileRefused, name: (error as Error).name, message: (error as Error).message });
