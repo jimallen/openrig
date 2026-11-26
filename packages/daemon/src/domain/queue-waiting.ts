@@ -9,12 +9,10 @@ import type { QitemId } from "./qitem-id.js";
 
 export type WaitingActivityReader = (session: string) => Pick<ArbitratedSeatState, "activity" | "needsInput" | "decidedBy"> | null;
 
-/** The reserved daemon actors whose same-state transitions are bookkeeping, never task progress: the one list (workspaces-yill).
+/** The reserved daemon actors whose transitions are bookkeeping, never task progress: the one list (workspaces-yill).
  * queue@system is the blocker wake attempt's actor, watchdog@system the watchdog wake attempt's. Every read that skips
- * bookkeeping reads this list; none keeps its own copy. */
-export const BOOKKEEPING_ACTORS = ["watchdog@system", "wake-ladder@system", "queue@system", "daemon@kernel", "daemon@system"] as const;
-/** BOOKKEEPING_ACTORS as an SQL list for `actor_session NOT IN (...)`, built from the constants above (no input reaches it). */
-export const BOOKKEEPING_ACTORS_SQL = BOOKKEEPING_ACTORS.map((actor) => `'${actor}'`).join(", ");
+ * bookkeeping reads this list; none keeps its own copy. A query binds them as parameters. */
+export const BOOKKEEPING_ACTORS: readonly string[] = ["watchdog@system", "wake-ladder@system", "queue@system", "daemon@kernel", "daemon@system"];
 
 /** A read of the existing transition log, not another progress receipt. Machine
  * actors and typed wake receipts are bookkeeping, never task progress. Historical
@@ -31,8 +29,8 @@ export function lastMeaningfulTransition(db: Database.Database, id: string): { i
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'queue_transitions'").get()) return null;
   const row = db.prepare(`SELECT t.transition_id, t.ts FROM (
       SELECT *, LAG(state) OVER (ORDER BY transition_id) AS previous_state FROM queue_transitions WHERE qitem_id = ?
-    ) t WHERE (t.actor_session NOT IN (${BOOKKEEPING_ACTORS_SQL}) OR t.state IS NOT t.previous_state)
-    ORDER BY t.transition_id DESC LIMIT 1`).get(id) as { transition_id: number; ts: string } | undefined;
+    ) t WHERE (t.actor_session NOT IN (${BOOKKEEPING_ACTORS.map(() => "?").join(", ")}) OR t.state IS NOT t.previous_state)
+    ORDER BY t.transition_id DESC LIMIT 1`).get(id, ...BOOKKEEPING_ACTORS) as { transition_id: number; ts: string } | undefined;
   return row ? { id: row.transition_id, at: row.ts } : null;
 }
 

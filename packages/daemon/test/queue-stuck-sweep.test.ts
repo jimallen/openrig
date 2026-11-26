@@ -204,7 +204,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
   it("OVERDUE FINDING LAST TRANSITION: skips a blocker wake attempt (queue@system) as bookkeeping, like the other reserved actors", async () => {
     const row = await mkRow();
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
-    await repo.update({ qitemId: row.qitemId, actorSession: "worker@r", transitionNote: "investigating edge case" });
+    repo.update({ qitemId: row.qitemId, actorSession: "worker@r", transitionNote: "investigating edge case" });
     db.prepare("INSERT INTO queue_transitions (qitem_id, ts, state, transition_note, actor_session) VALUES (?, ?, 'in-progress', ?, 'queue@system')")
       .run(row.qitemId, new Date().toISOString(), "blocker qi-x wake attempted; delivery=delivered");
     makeOverdue(row.qitemId);
