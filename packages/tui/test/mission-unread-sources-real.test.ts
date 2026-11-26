@@ -14,7 +14,7 @@ function command(h: TuiHarness, text: string): void {
   h.keys("enter");
 }
 
-/** Opens the staged project and its mission, and returns the mission overview's screen (the slice row is on it). */
+/** Opens the staged project and its mission, and returns the mission overview's screen once the execution read has rendered. */
 async function openMissionOverview(h: TuiHarness): Promise<string> {
   await h.waitForScreen(/cmd ▸/, SCREEN_MS, "the command line");
   command(h, "projects");
@@ -24,7 +24,10 @@ async function openMissionOverview(h: TuiHarness): Promise<string> {
   await h.waitForScreen(/Choose a mission/, SCREEN_MS, "the project's missions");
   h.keys("down");
   h.keys("enter");
-  return h.waitForScreen(/┗━ ⊙ harness-slice/, SCREEN_MS, "the mission overview's slice row");
+  await h.waitForScreen(/┗━ ⊙ harness-slice/, SCREEN_MS, "the mission overview's slice row");
+  // The slice row comes from the scopes read; the LIFECYCLE line comes from the execution read the failures ride on. Wait for it, so a row that expects
+  // no failure is not satisfied by a screen the execution read has not reached yet.
+  return h.waitForScreen(/LIFECYCLE/, SCREEN_MS, "the mission overview's execution lines");
 }
 
 describe.skipIf(!canRunTuiHarness())("the mission overview in the real TUI names a failed transition or wake read (workspaces-b5qy.1)", () => {
