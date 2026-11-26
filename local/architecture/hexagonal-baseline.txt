@@ -225,7 +225,6 @@ src/domain/workflow-runtime.ts better-sqlite3 type upstream
 src/domain/workflow-spec-cache.ts node:fs value upstream
 src/domain/workflow/starter-spec-loader.ts node:fs value upstream
 src/domain/workspace/default-workspace-scaffold.ts node:fs value upstream
-src/domain/workspace/frontmatter-validator.ts node:fs value upstream
 src/domain/workspace/project-catalog.ts node:fs value upstream
 src/domain/workspace/project-read.ts node:fs value upstream
 src/domain/workspace/project-registration.ts node:fs value upstream

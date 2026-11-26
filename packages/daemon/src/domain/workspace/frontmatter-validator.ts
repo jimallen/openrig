@@ -14,7 +14,7 @@
 // v0 (per PL-007 PRD); broken-cross-reference / non-conforming-structure
 // rules are deferred to v1+.
 
-import * as fs from "node:fs";
+import { decodeUtf8, type FileReader } from "../files/files-ports.js";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
 import type { WorkspaceKind } from "../types.js";
@@ -63,6 +63,8 @@ const REQUIRED_FIELDS_BY_KIND: Record<WorkspaceKind, readonly string[]> = {
 
 export interface ValidateOpts {
   root: string;
+  /** What the walk reads the disk through (files-ports.ts). */
+  reader: FileReader;
   workspaceKind?: WorkspaceKind;
   /** When true, recurse into subdirectories. Defaults to true. */
   recursive?: boolean;
@@ -89,16 +91,12 @@ export function validateWorkspaceFrontmatter(opts: ValidateOpts): FrontmatterVal
 
   const walk = (dir: string): void => {
     if (totalFiles >= maxFiles) return;
-    let entries: fs.Dirent[];
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
+    const listing = opts.reader.readDirectory(dir);
+    if (listing.kind !== "listed") return;
+    for (const entry of listing.entries) {
       if (totalFiles >= maxFiles) return;
       const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
+      if (entry.kind === "directory") {
         if (!recursive) continue;
         // Skip noise dirs that aren't canon: node_modules, .git, .worktrees,
         // dist/build artifacts. Authors writing canon don't put these here.
@@ -112,9 +110,9 @@ export function validateWorkspaceFrontmatter(opts: ValidateOpts): FrontmatterVal
         walk(full);
         continue;
       }
-      if (!entry.isFile() || !entry.name.endsWith(".md")) continue;
+      if (entry.kind !== "file" || !entry.name.endsWith(".md")) continue;
       totalFiles++;
-      const result = validateFile(full, root, kind, requireFrontmatter);
+      const result = validateFile(opts.reader, full, root, kind, requireFrontmatter);
       if (result.hasFrontmatter) filesWithFrontmatter++;
       gaps.push(...result.gaps);
     }
@@ -141,6 +139,7 @@ interface FileValidation {
 }
 
 function validateFile(
+  reader: FileReader,
   filePath: string,
   root: string,
   kind: WorkspaceKind | null,
@@ -149,12 +148,9 @@ function validateFile(
   const relativePath = path.relative(root, filePath);
   const out: FileValidation = { hasFrontmatter: false, gaps: [] };
 
-  let raw: string;
-  try {
-    raw = fs.readFileSync(filePath, "utf-8");
-  } catch {
-    return out;
-  }
+  const read = reader.readBytes(filePath);
+  if (read.kind !== "read") return out;
+  const raw = decodeUtf8(read.bytes);
 
   const fm = extractFrontmatter(raw);
   if (!fm.found) {

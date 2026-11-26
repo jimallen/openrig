@@ -12,16 +12,19 @@ import { Hono } from "hono";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+import type { FileIo } from "../src/domain/files/files-ports.js";
 import { workspaceRoutes } from "../src/routes/workspace.js";
 
 let dir: string;
-let app: Hono;
+let app: Hono<{ Variables: { fileIo: FileIo } }>;
 
 const CONVENTION_BODY = "# S\n## Intent\nx\n## Mini-requirements\n1. y\n## Proof contract\n- [ ] z\n";
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "pl007-route-"));
-  app = new Hono();
+  app = new Hono<{ Variables: { fileIo: FileIo } }>();
+  app.use("*", async (c, next) => { c.set("fileIo", createNodeFileIo()); await next(); });
   app.route("/api/workspace", workspaceRoutes());
 });
 
