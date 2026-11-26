@@ -9,7 +9,7 @@
 //   - The ledger is written only after the notice was filed, so a failed filing is tried again by the next sweep.
 //   - The notice goes to the rig's Chief of Staff (rigChiefOfStaff's rule), else to human@kernel, and its footer says which and why.
 import {
-  renderSweep, sweepRepo, type LiveSeats, type ProcessCwds, type RepoListing, type RepoSweep, type SweepRepo, type SweepReport, type RenderedSweep,
+  renderSweep, sweepRepo, type LiveSeats, type LiveSeatsRead, type ProcessCwds, type RepoListing, type RepoSweep, type SweepRepo, type SweepReport, type RenderedSweep,
 } from "./worktree-sweep.js";
 import type { RigId } from "./rig-id.js";
 
@@ -162,10 +162,10 @@ export class WorktreeSweepService {
         errors.push(`seat cwd ${cwd}: the repo could not be read: ${message(err)}`);
       }
     }
-    let live: LiveSeats;
+    let live: LiveSeatsRead;
     try { live = this.ports.liveSeats(); } catch (err) {
       errors.push(`the live seats could not be read: ${message(err)}`);
-      live = { sessions: new Set(), nodeIds: new Set() };
+      live = { ok: false, reason: message(err) };
     }
     const processes = await this.ports.processCwds().catch((err: unknown): ProcessCwds => ({ ok: false, reason: message(err) }));
     if (!processes.ok) errors.push(`the process table could not be read: ${processes.reason}`);

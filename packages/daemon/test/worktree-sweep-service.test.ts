@@ -231,6 +231,17 @@ describe("worktree sweep service: failures are named lines, never a thrown sweep
     expect(h.filed[0]!.body).not.toContain("| OWNER_STOPPED |");
   });
 
+  it("live seats that could not be read leave no tree OWNER_STOPPED (o2ic U2 review F1)", async () => {
+    const owned: WorktreeFacts = { ...dirtyTree, dirtyEntries: 0, ownerMarker: "session=dev-impl@openrig\n" };
+    const h = harness({ liveSeats: () => { throw new Error("database is locked"); } });
+    h.setListing({ trees: [owned], rigWorktreeEntries: [] });
+    await h.service.sweepAndFile(RIG, "daemon start");
+    const body = h.filed[0]!.body;
+    expect(body).toContain("| UNREADABLE |");
+    expect(body).not.toContain("| OWNER_STOPPED |");
+    expect(body).toContain("- the live seats could not be read: database is locked");
+  });
+
   it("the rigs failing to list at daemon start is logged, and start() still subscribes", () => {
     const h = harness({ rigs: () => { throw new Error("db closed"); } });
     h.service.start();

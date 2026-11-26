@@ -2,7 +2,7 @@
 // temp folder: every fact the core judges is read from git as git states it, and the strays under .rig-worktrees are found. Real git, isolated
 // from the user's config (GIT_CONFIG_GLOBAL and the system config are /dev/null, hooks off), so no global hook runs on `worktree add`.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -94,6 +94,9 @@ describe("node worktree inventory: a real repo", () => {
       // Read only: the sweep's reads left every tree as it was.
       expect(git(wt("dirty"), "status", "--porcelain").split("\n").filter(Boolean)).toHaveLength(2);
       expect(git(main, "worktree", "list", "--porcelain")).toContain("prunable");
+      // Report only for strays too (o2ic U2 review N1): the stray folder and the stray file are still on disk.
+      expect(existsSync(wt("not-a-tree"))).toBe(true);
+      expect(existsSync(wt("stray.log"))).toBe(true);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

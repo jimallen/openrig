@@ -15,7 +15,7 @@
 //   OUTSIDE        registered outside <repo>/.rig-worktrees (e.g. the daemon's own rsi builds): its own class, never removed
 //   LIVE           its owner seat is running, or a process has its cwd inside it: counted, never listed
 //   LOCKED         `git worktree lock`ed: someone's explicit keep
-//   UNREADABLE     a fact this report needs could not be read (status, the process table): never called idle on a missing fact
+//   UNREADABLE     a fact this report needs could not be read (status, the process table, the live seats): never called idle on a missing fact
 //   DIRTY          tracked changes or untracked files
 //   UNKNOWN_OWNER  no owner marker (made before U1, or by a shell the shim does not wrap)
 //   OWNER_STOPPED  none of the above: clean, and its owner seat is not running and no process is inside
@@ -83,6 +83,9 @@ export interface LiveSeats {
   nodeIds: ReadonlySet<string>;
 }
 
+/** The live seats, or why they could not be read (then no owned tree is called OWNER_STOPPED: never stopped on a missing fact). */
+export type LiveSeatsRead = LiveSeats | { ok: false; reason: string };
+
 /** The process table's working directories, or why it could not be read (then no tree is called idle). */
 export type ProcessCwds = { ok: true; cwds: readonly string[] } | { ok: false; reason: string };
 
@@ -125,13 +128,13 @@ export function isPathInside(inner: string, outer: string): boolean {
 }
 
 /** The class of one registered tree. `processes` failing makes every tree that would otherwise be idle UNREADABLE: never idle on a missing fact. */
-export function classifyWorktree(tree: WorktreeFacts, repo: SweepRepo, live: LiveSeats, processes: ProcessCwds): { cls: SweepClass; why: string } {
+export function classifyWorktree(tree: WorktreeFacts, repo: SweepRepo, live: LiveSeatsRead, processes: ProcessCwds): { cls: SweepClass; why: string } {
   if (tree.prunable) return { cls: "PRUNABLE", why: "registered, but its directory is gone" };
   if (!isPathInside(tree.path, path.posix.join(repo.mainWorktree, RIG_WORKTREES_DIR)) || path.posix.resolve(tree.path) === path.posix.resolve(repo.mainWorktree, RIG_WORKTREES_DIR)) {
     return { cls: "OUTSIDE", why: `registered outside ${RIG_WORKTREES_DIR}; the sweep never removes it` };
   }
   const owner = tree.ownerMarker === null ? null : parseOwnerMarker(tree.ownerMarker);
-  if (owner && ((owner.session !== null && live.sessions.has(owner.session)) || (owner.node !== null && live.nodeIds.has(owner.node)))) {
+  if (owner && !("ok" in live) && ((owner.session !== null && live.sessions.has(owner.session)) || (owner.node !== null && live.nodeIds.has(owner.node)))) {
     return { cls: "LIVE", why: "its owner seat is running" };
   }
   if (processes.ok && processes.cwds.some((cwd) => isPathInside(cwd, tree.path))) return { cls: "LIVE", why: "a process has its cwd inside it" };
@@ -141,6 +144,8 @@ export function classifyWorktree(tree: WorktreeFacts, repo: SweepRepo, live: Liv
   if (!processes.ok) return { cls: "UNREADABLE", why: `the process table could not be read (${processes.reason}), so nothing is called idle` };
   if (tree.dirtyEntries > 0) return { cls: "DIRTY", why: `${tree.dirtyEntries} changed or untracked path(s)` };
   if (!owner) return { cls: "UNKNOWN_OWNER", why: "no owner marker (made before markers, or outside the shim)" };
+  // o2ic U2 review F1: "its owner seat is not running" rests on the live seats, so an unreadable read never says it.
+  if ("ok" in live) return { cls: "UNREADABLE", why: `the live seats could not be read (${live.reason}), so no owner is called stopped` };
   return { cls: "OWNER_STOPPED", why: "clean; its owner seat is not running and no process is inside" };
 }
 
@@ -174,7 +179,7 @@ function ownerText(marker: string | null): string {
 }
 
 /** Every row for one repo: one per registered tree (LIVE included, for the count) and one per stray. */
-export function sweepRepo(repo: SweepRepo, listing: RepoListing, live: LiveSeats, processes: ProcessCwds): RepoSweep {
+export function sweepRepo(repo: SweepRepo, listing: RepoListing, live: LiveSeatsRead, processes: ProcessCwds): RepoSweep {
   const rows: SweepRow[] = listing.trees.map((tree) => {
     const { cls, why } = classifyWorktree(tree, repo, live, processes);
     return { cls, repo: repo.mainWorktree, path: tree.path, owner: ownerText(tree.ownerMarker), why, command: nextCommand(cls, repo, tree.path) };
