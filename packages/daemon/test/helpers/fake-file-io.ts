@@ -1,7 +1,7 @@
 // workspaces-egy6.1 S2a: a strict in-memory FileIo for the files context's domain tests. It answers only what the ports promise
 // (files-ports.ts) and records every temp file it ever created, so a test can prove none survives a failure.
 import type {
-  AppendResult, CreateResult, FileIdentity, FileIo, FileKind, FileReader, FileSnapshot, FileWriter, PathFacts, ReadBytesResult, ReadDirectoryResult, ReplaceResult,
+  AppendResult, CreateResult, FileIdentity, FileIo, FileKind, FileReader, FileSnapshot, FileWriter, PathFacts, ReadBytesResult, OverwriteResult, ReadDirectoryResult, ReplaceResult,
 } from "../../src/domain/files/files-ports.js";
 
 interface Entry { kind: FileKind; identity: FileIdentity; bytes: Uint8Array; mtime: string; mode: number }
@@ -9,6 +9,8 @@ interface Entry { kind: FileKind; identity: FileIdentity; bytes: Uint8Array; mti
 export interface FailureScript {
   /** Fail the next temp write (step temp_write). */
   tempWrite?: string;
+  /** Fail the next overwriteInPlace. */
+  overwrite?: string;
   /** Fail the next appendLine. */
   append?: string;
   /** Fail the next rename/link step (step replace / create). */
@@ -105,6 +107,14 @@ export class FakeFileIo implements FileIo {
       }
       this.put(target, content, 0o644);
       return { kind: "created" };
+    },
+    overwriteInPlace: (target, content): OverwriteResult => {
+      if (this.fail.overwrite !== undefined) { const message = this.fail.overwrite; this.fail = {}; return { kind: "failed", message }; }
+      const parent = target.slice(0, target.lastIndexOf("/")) || "/";
+      if (!this.directories.has(parent)) return { kind: "failed", message: `ENOENT: no such file or directory, open '${target}'` };
+      const prior = this.entries.get(target);
+      this.put(target, content, prior?.mode ?? 0o644);
+      return { kind: "overwritten" };
     },
     appendLine: (target, line): AppendResult => {
       if (this.fail.append !== undefined) { const message = this.fail.append; this.fail = {}; return { kind: "failed", message }; }

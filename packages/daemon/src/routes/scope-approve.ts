@@ -8,6 +8,7 @@ import type { SliceIndexer } from "../domain/slices/slice-indexer.js";
 import type { MissionControlActionLog } from "../domain/mission-control/mission-control-action-log.js";
 import { ScopeApproveError, ScopeApproveService, type ApprovalScope, type ScopeTier } from "../domain/scope/scope-approve.js";
 import { requireSenderIdentity, resolveRecordedProvenance } from "./require-sender-identity.js";
+import { fileIoOf } from "./file-io-of.js";
 
 export function scopeApproveRoutes(): Hono {
   const app = new Hono();
@@ -50,6 +51,7 @@ export function scopeApproveRoutes(): Hono {
     const service = new ScopeApproveService({
       missionsRoot: () => (indexer?.isReady() ? indexer.slicesRoot : null),
       actionLog,
+      fileIo: fileIoOf(c),
     });
 
     try {

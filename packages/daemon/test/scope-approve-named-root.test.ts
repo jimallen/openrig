@@ -20,6 +20,7 @@ import { MissionControlAuditBrowse } from "../src/domain/mission-control/audit-b
 import { ScopeApproveError, ScopeApproveService } from "../src/domain/scope/scope-approve.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 
 const SPEC = "---\nid: OPR.X.19\nstatus: building\n---\n\n# The slice\nbody prose stays intact\n";
 const SCOPE_PATH = "release-x/slices/19-signal-layer";
@@ -49,7 +50,7 @@ describe("ScopeApproveService — the caller's missions root (#995)", () => {
   }
 
   function service(): ScopeApproveService {
-    return new ScopeApproveService({ missionsRoot: () => daemonRoot, actionLog });
+    return new ScopeApproveService({ fileIo: createNodeFileIo(), missionsRoot: () => daemonRoot, actionLog });
   }
 
   const input = {

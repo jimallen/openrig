@@ -68,6 +68,7 @@ export type WriteFailure = { kind: "failed"; step: "temp_write" | "replace" | "c
 
 export type ReplaceResult = { kind: "written" } | { kind: "changed"; current: FileSnapshot | null } | WriteFailure;
 export type CreateResult = { kind: "created" } | { kind: "exists"; message: string; tempPath: string } | WriteFailure;
+export type OverwriteResult = { kind: "overwritten" } | { kind: "failed"; message: string };
 export type AppendResult = { kind: "appended" } | { kind: "failed"; message: string };
 
 export interface FileWriter {
@@ -75,6 +76,8 @@ export interface FileWriter {
   replaceAtomically(target: string, content: string, options: { mode: number; expected: FileSnapshot }): ReplaceResult;
   /** Create the target with `content` only if it does not exist: write and sync a temp file, link it to the target, remove the temp file. */
   createExclusively(target: string, content: string): CreateResult;
+  /** Write `content` over an existing file in place (no temp file, no rename), keeping its mode and identity. For a caller that restores a prior text on failure. */
+  overwriteInPlace(target: string, content: string): OverwriteResult;
   /** Append one line to a file, making its directory first. */
   appendLine(path: string, line: string): AppendResult;
 }

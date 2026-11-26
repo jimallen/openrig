@@ -23,6 +23,7 @@ import { MissionControlAuditBrowse } from "../src/domain/mission-control/audit-b
 import { ScopeApproveError, ScopeApproveService } from "../src/domain/scope/scope-approve.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 
 function frontmatterOf(p: string): Record<string, unknown> {
   const content = fs.readFileSync(p, "utf8");
@@ -39,7 +40,7 @@ describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
   let readmePath: string;
 
   function service(overrides?: { actionLog?: MissionControlActionLog }): ScopeApproveService {
-    return new ScopeApproveService({
+    return new ScopeApproveService({ fileIo: createNodeFileIo(),
       missionsRoot: () => missionsRoot,
       actionLog: overrides?.actionLog ?? actionLog,
     });
@@ -226,8 +227,7 @@ describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
     const indexerStub = { isReady: () => true, slicesRoot: missionsRoot };
     const app = new Hono();
     app.use("*", async (c, next) => {
-      c.set("sliceIndexer" as never, indexerStub as never);
-      c.set("missionControlActionLog" as never, actionLog as never);
+      for (const [key, value] of Object.entries({ sliceIndexer: indexerStub, missionControlActionLog: actionLog, fileIo: createNodeFileIo() })) c.set(key as never, value as never);
       await next();
     });
     app.route("/api/scope/approve", scopeApproveRoutes());
@@ -267,8 +267,7 @@ describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
     const indexerStub = { isReady: () => true, slicesRoot: missionsRoot };
     const app = new Hono();
     app.use("*", async (c, next) => {
-      c.set("sliceIndexer" as never, indexerStub as never);
-      c.set("missionControlActionLog" as never, actionLog as never);
+      for (const [key, value] of Object.entries({ sliceIndexer: indexerStub, missionControlActionLog: actionLog, fileIo: createNodeFileIo() })) c.set(key as never, value as never);
       await next();
     });
     app.route("/api/scope/approve", scopeApproveRoutes());

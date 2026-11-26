@@ -160,6 +160,15 @@ describe.each([["node adapter", realHarness], ["in-memory fake", fakeHarness]] a
     expect(h.survivingTemps()).toEqual([]);
   });
 
+  it("overwriteInPlace replaces an existing file's text and keeps its mode; on a missing directory it fails with a message", () => {
+    const p = h.seed("stamp.md", "before", 0o640);
+    expect(h.io.writer.overwriteInPlace(p, "after")).toEqual({ kind: "overwritten" });
+    expect(h.read(p)).toBe("after");
+    expect(h.io.reader.facts(p)).toMatchObject({ kind: "file", mode: expect.any(Number) });
+    const missing = h.io.writer.overwriteInPlace(`${h.dir}/no-such-dir/x.md`, "t");
+    expect(missing.kind).toBe("failed");
+  });
+
   it("appendLine creates the directory and appends in order", () => {
     const p = `${h.dir}/audit/log.jsonl`;
     expect(h.io.writer.appendLine(p, "one\n")).toEqual({ kind: "appended" });

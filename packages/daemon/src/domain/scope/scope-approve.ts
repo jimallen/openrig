@@ -16,13 +16,13 @@
 // trigger and the regime-2 sign-off — it is NEVER the source of proven-green.
 // Nothing here computes or stores "green".
 
-import * as fs from "node:fs";
 import * as path from "node:path";
 import YAML from "yaml";
 import type { MissionControlActionLog } from "../mission-control/mission-control-action-log.js";
 import { derivePlanLockArtifacts, isContentlessPlanLockSet } from "./plan-lock-artifacts.js";
 import { sliceRelativeMediaPath } from "../review/compose.js";
 import { NODE_FILE_PRECEDENCE, resolveNodeFile } from "./node-file.js";
+import { decodeUtf8, type FileIo, type FileReader } from "../files/files-ports.js";
 
 export type ScopeTier = "slice" | "mission";
 export type ApprovalScope = "spec" | "delivery";
@@ -124,12 +124,8 @@ const STAMP_FIELDS: Record<ApprovalScope, { by: string; at: string; priors: stri
  * lexically. Two spellings of the same directory — a worktree reached through
  * a link and the directory itself — canonicalize to one string.
  */
-function canonicalDirectory(dir: string): string {
-  try {
-    return fs.realpathSync(dir);
-  } catch {
-    return path.resolve(dir);
-  }
+function canonicalDirectory(reader: FileReader, dir: string): string {
+  return reader.realPath(dir) ?? path.resolve(dir);
 }
 
 interface ScopeApproveDeps {
@@ -137,6 +133,8 @@ interface ScopeApproveDeps {
    *  the workspace is not configured. */
   missionsRoot: () => string | null;
   actionLog: MissionControlActionLog;
+  /** The files context's file system: the node file and its stamp are read and written through it. */
+  fileIo: FileIo;
   now?: () => Date;
 }
 
@@ -166,7 +164,7 @@ export class ScopeApproveService {
           "The daemon has no missions root configured; scope approve needs the workspace primitive.",
         );
       }
-      return canonicalDirectory(own);
+      return canonicalDirectory(this.deps.fileIo.reader, own);
     }
     if (!path.isAbsolute(named)) {
       throw new ScopeApproveError(
@@ -175,10 +173,9 @@ export class ScopeApproveService {
         { missionsRoot: named },
       );
     }
-    let isDirectory = false;
-    try {
-      isDirectory = fs.statSync(named).isDirectory();
-    } catch {
+    const namedFacts = this.deps.fileIo.reader.facts(named);
+    const isDirectory = namedFacts.kind === "directory";
+    if (namedFacts.kind === "unreadable") {
       throw new ScopeApproveError(
         "missions_root_invalid",
         `missionsRoot '${named}' does not exist; nothing was written.`,
@@ -192,7 +189,7 @@ export class ScopeApproveService {
         { missionsRoot: named },
       );
     }
-    return canonicalDirectory(named);
+    return canonicalDirectory(this.deps.fileIo.reader, named);
   }
 
   approve(input: ScopeApproveInput): ScopeApproveResult {
@@ -208,7 +205,7 @@ export class ScopeApproveService {
         { scopePath: input.scopePath },
       );
     }
-    const readmePath = resolveNodeFile({ exists: fs.existsSync }, resolved);
+    const readmePath = resolveNodeFile(this.deps.fileIo.reader, resolved);
     if (!readmePath) {
       throw new ScopeApproveError(
         "scope_not_found",
@@ -217,7 +214,9 @@ export class ScopeApproveService {
       );
     }
 
-    const originalBytes = fs.readFileSync(readmePath, "utf8");
+    const originalRead = this.deps.fileIo.reader.readBytes(readmePath);
+    if (originalRead.kind !== "read") throw new Error(originalRead.message);
+    const originalBytes = decodeUtf8(originalRead.bytes);
     const frontmatter = parseFrontmatter(originalBytes);
 
     const scopeId = typeof frontmatter["id"] === "string" && frontmatter["id"].trim().length > 0
@@ -289,9 +288,9 @@ export class ScopeApproveService {
         ? input.lockedArtifacts.map((p) => String(p).trim()).filter((p) => p.length > 0)
         : [];
       if (explicit.length > 0) {
-        lockedArtifacts = resolveExplicitPlanLockArtifacts(explicit, resolved, input.scopePath);
+        lockedArtifacts = resolveExplicitPlanLockArtifacts(this.deps.fileIo.reader, explicit, resolved, input.scopePath);
       } else {
-        const prd = tryReadPRD(resolved);
+        const prd = tryReadPRD(this.deps.fileIo.reader, resolved);
         const nodeFileName = path.basename(readmePath) === "SPEC.md" ? "SPEC.md" : "README.md";
         lockedArtifacts = derivePlanLockArtifacts(originalBytes, prd, nodeFileName);
         if (isContentlessPlanLockSet(originalBytes, lockedArtifacts)) {
@@ -322,7 +321,8 @@ export class ScopeApproveService {
       // identity was established. Present (`transport:v1`) ⇒ transport-derived; absent ⇒ claimed-era.
       ...(input.identityProvenance ? { provenance: input.identityProvenance } : {}),
     });
-    fs.writeFileSync(readmePath, updated, "utf8");
+    const stamped = this.deps.fileIo.writer.overwriteInPlace(readmePath, updated);
+    if (stamped.kind === "failed") throw new Error(stamped.message);
 
     // 2. Audit SECOND. On failure: byte-restore the prior frontmatter and
     // fail loudly — a failed audit write can never leave a trusted half-stamp
@@ -366,7 +366,8 @@ export class ScopeApproveService {
       });
       actionId = entry.actionId;
     } catch (err) {
-      fs.writeFileSync(readmePath, originalBytes, "utf8");
+      const restored = this.deps.fileIo.writer.overwriteInPlace(readmePath, originalBytes);
+      if (restored.kind === "failed") throw new Error(restored.message);
       throw new ScopeApproveError(
         "audit_write_failed",
         `The approval audit row could not be written; the frontmatter stamp was restored to its prior state (no half-stamp). Cause: ${err instanceof Error ? err.message : String(err)}`,
@@ -415,18 +416,16 @@ function parseFrontmatter(content: string): Record<string, unknown> {
 
 /** Reads the slice IMPLEMENTATION-PRD.md; returns null on ANY missing/unreadable
  *  error (never throws) — the plan-lock derivation fails open to a PRD-only set. */
-function tryReadPRD(sliceDir: string): string | null {
-  try {
-    return fs.readFileSync(path.join(sliceDir, "IMPLEMENTATION-PRD.md"), "utf8");
-  } catch {
-    return null;
-  }
+function tryReadPRD(reader: FileReader, sliceDir: string): string | null {
+  const read = reader.readBytes(path.join(sliceDir, "IMPLEMENTATION-PRD.md"));
+  return read.kind === "read" ? decodeUtf8(read.bytes) : null;
 }
 
 /** B14 — the stamper's explicit plan-lock set: slice-relative, normalized by the SAME rules as the
  *  derived path (no scheme/absolute/escape), each file verified to EXIST — a chosen set naming a
  *  missing file is the same defect the explicit path exists to end. Dedup, first wins. */
 function resolveExplicitPlanLockArtifacts(
+  reader: FileReader,
   raw: string[],
   sliceDir: string,
   scopePath: string,
@@ -449,7 +448,7 @@ function resolveExplicitPlanLockArtifacts(
         { scopePath, ref },
       );
     }
-    if (!fs.existsSync(path.join(sliceDir, norm))) {
+    if (!reader.exists(path.join(sliceDir, norm))) {
       throw new ScopeApproveError(
         "locked_artifact_missing",
         `${scopePath}: locked artifact "${norm}" does not exist in the slice directory — a chosen set must name real files.`,

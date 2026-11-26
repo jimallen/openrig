@@ -390,7 +390,7 @@
   "test/scope-approve.test.ts": 2,
   "test/scope-audit-routes.test.ts": 3,
   "test/scope-membership-agreement.test.ts": 6,
-  "test/scope-reapprove.test.ts": 9,
+  "test/scope-reapprove.test.ts": 5,
   "test/scopes-routes.test.ts": 2,
   "test/seat-activity-retirement-hooks.test.ts": 6,
   "test/seat-activity-service.test.ts": 3,
