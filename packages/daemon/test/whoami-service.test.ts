@@ -20,6 +20,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import { WhoamiService } from "../src/domain/whoami-service.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { workspacePrimitiveSchema } from "../src/db/migrations/038_workspace_primitive.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import type { SeatIdentityVerdict } from "../src/domain/types.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
@@ -680,5 +681,36 @@ describe("WhoamiService", () => {
     // nodeA is claude-code -> runtimeContext is built (not skipped).
     expect(result!.runtimeContext).not.toBeNull();
     expect(result!.runtimeContext?.runtime).toBe("claude-code");
+  });
+});
+
+describe("WhoamiService: the injected OPENRIG_TARGET_REPO picks the active repo", () => {
+  function activeRepoWith(env: Record<string, string>): string | null | undefined {
+    const db = setupDb();
+    migrate(db, [workspacePrimitiveSchema]);
+    try {
+      const rigRepo = new RigRepository(db);
+      const sessionRegistry = new SessionRegistry(db);
+      const rig = rigRepo.createRig("repo-rig");
+      rigRepo.setRigWorkspace(rig.id, {
+        workspaceRoot: "/workspace",
+        repos: [{ name: "app", path: "/workspace/app", kind: "project" }, { name: "docs", path: "/workspace/docs", kind: "knowledge" }],
+        defaultRepo: "app",
+      });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code", cwd: "/workspace/app" });
+      const sess = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@repo-rig"));
+      forceSessionStatus(sessionRegistry, sess.id, "running");
+      const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
+      const svc = new WhoamiService({ env, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
+      return svc.resolve({ nodeId: node.id })?.workspace?.activeRepo;
+    } finally {
+      db.close();
+    }
+  }
+  it("a non-empty injected OPENRIG_TARGET_REPO wins over the rig's default repo", () => {
+    expect(activeRepoWith({ OPENRIG_TARGET_REPO: "docs" })).toBe("docs");
+  });
+  it("with no injected value the rig's default repo is the active one", () => {
+    expect(activeRepoWith({})).toBe("app");
   });
 });

@@ -1,3 +1,6 @@
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -126,5 +129,34 @@ describe("PermissionDriftObserver", () => {
     } finally {
       db.close();
     }
+  });
+});
+
+describe("PermissionDriftObserver: the injected PATH is the one the command lookup reads", () => {
+  /** A seat on `runtime`, observed with the given env and the real command lookup (no injected fs). */
+  function commandPathFor(runtime: "claude-code" | "codex", command: string, makeEnv: (dir: string) => Record<string, string>, installed: boolean): string | undefined {
+    const dir = mkdtempSync(join(tmpdir(), "drift-path-"));
+    const db = createFullTestDb();
+    try {
+      if (installed) { writeFileSync(join(dir, command), "#!/bin/sh\n"); chmodSync(join(dir, command), 0o755); }
+      const rigs = new RigRepository(db);
+      const sessions = new SessionRegistry(db);
+      const rig = rigs.createRig("observer-path");
+      const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime, cwd: "/work/path" });
+      sessions.registerClaimedSession(node.id, "dev-impl@observer-path");
+      const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
+      new AppliedLaunchObservationStore(db).recordGeneration(generation, runtime === "codex" ? observeCodexSandbox("-s workspace-write") : observeClaudePermission("--permission-mode acceptEdits"));
+      const observer = new PermissionDriftObserver({ env: makeEnv(dir), db, accessSync: () => undefined });
+      return observer.diagnose(node.id)?.commandPath.state;
+    } finally {
+      db.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  it("a command found in a directory of the injected PATH is available", () => {
+    expect(commandPathFor("codex", "codex", (dir) => ({ PATH: `/nonexistent-drift:${dir}` }), true)).toBe("available");
+  });
+  it("the same command with an empty injected PATH is missing, whatever the process PATH holds", () => {
+    expect(commandPathFor("codex", "codex", () => ({ PATH: "" }), true)).toBe("missing");
   });
 });

@@ -898,6 +898,15 @@ describe("RestoreCheckService", () => {
     expect(looked.filter((p) => p.startsWith("/home/operator"))).toEqual([]);
   });
 
+  it("a non-empty injected OPENRIG_SHARED_DOCS_ROOT is where the spec is looked for, whatever the process environment names", () => {
+    vi.stubEnv("OPENRIG_SHARED_DOCS_ROOT", "/process-env/docs");
+    const looked: string[] = [];
+    const service = new RestoreCheckService(mockDeps({ env: { OPENRIG_SHARED_DOCS_ROOT: "/injected/docs" }, exists: (p) => { looked.push(p); return true; } }));
+    service.check({ noHooks: true });
+    expect(looked).toContain(path.join("/injected/docs", "rigs", "test-rig", "rig.yaml"));
+    expect(looked.filter((p) => p.startsWith("/process-env") || p.startsWith("/custom-instance/shared-docs"))).toEqual([]);
+  });
+
   it("rig root exists but rig.yaml missing produces spec-present yellow", () => {
     const service = new RestoreCheckService(mockDeps({
       exists: (p) => !p.endsWith("rig.yaml"),
