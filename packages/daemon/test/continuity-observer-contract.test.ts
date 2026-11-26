@@ -17,7 +17,7 @@ describe("S20 P5 current-occupant observer contract", () => {
     // workspaces-sl1: the reservation is the node's in-flight launch, so it names the node
     // U12c-6c: the registry no longer reserves; the one mint is the launch ledger's service (domain/launch-ledger.ts).
     expect(registry).not.toMatch(/reserveOccupantGeneration/);
-    expect(source("../src/domain/launch-ledger.ts").match(/^  reserve\(seat: NodeId\): string \| null \{/gm)).toHaveLength(1);
+    expect(source("../src/domain/launch-ledger.ts").match(/^ {2}reserve\(seat: NodeId\): string \| null \{/gm)).toHaveLength(1);
     expect(launcher.match(/launchGenerations\.reserve\(node\.id\)/g)).toHaveLength(1);
     expect(handover.match(/launchGenerations\.reserve\(node\.id\)/g)).toHaveLength(1);
     expect(launcher).toMatch(/OPENRIG_OCCUPANT_GENERATION:\s*occupantGeneration/);
