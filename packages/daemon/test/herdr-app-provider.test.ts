@@ -174,10 +174,10 @@ describe("HerdrAppProvider.openView", () => {
 
   it("status and liveness follow the window: alive when ls answers, not alive with the reason when it does not", async () => {
     expect(await new HerdrAppProvider(fakeApp().app).liveness()).toEqual({ alive: true });
-    expect(await new HerdrAppProvider(fakeApp().app).status()).toMatchObject({ provider: "herdr", available: true });
+    expect(await new HerdrAppProvider(fakeApp().app).status()).toEqual({ provider: "herdr", available: true, capabilities: { app: true, openSpace: true, splitPane: true } });
     const down = new HerdrAppProvider(fakeApp({ down: true }).app);
     expect(await down.liveness()).toEqual({ alive: false, detail: expect.stringContaining("not running") });
-    expect(await down.status()).toMatchObject({ available: false, capabilities: { app: false } });
+    expect(await down.status()).toEqual({ provider: "herdr", available: false, capabilities: { app: false, openSpace: false, splitPane: false } });
   });
 });
 
