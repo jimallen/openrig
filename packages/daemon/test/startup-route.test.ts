@@ -164,4 +164,32 @@ describe("kernel provisioning: POST /api/startup/kernel and the daemon's auto-bo
     if (live === 1) expect(result.body).toMatchObject({ ok: true, reused: true, rigId: result.liveIds[0] });
     if (live >= 2) { expect(result.status).toBe(409); expect(result.body["ok"]).toBe(false); expect(String(result.body["message"])).toContain("More than one kernel"); }
   });
+  describe("starting a never-occupied kernel seat", () => {
+    const agentRef = "local:agents/operator/agent";
+    async function start(runtime: string, ref: string) {
+      const db = createFullTestDb();
+      try {
+        vi.stubEnv("OPENRIG_WORKSPACE_ROOT", existingRigRoot("kernel-workspace"));
+        const setup = createTestApp(db);
+        const rig = setup.rigRepo.createRig("kernel");
+        const node = setup.rigRepo.addNode(rig.id, mintLogicalId("operator.agent"), { runtime, agentRef: ref });
+        setup.tmuxAdapter.probeSession = vi.fn(async () => ({ state: "absent" as const }));
+        const { PodRigInstantiator } = await import("../src/domain/rigspec-instantiator.js");
+        const launch = vi.spyOn(PodRigInstantiator.prototype, "launchBinding").mockResolvedValue({ status: "failed", error: "fixture" });
+        const response = await setup.app.request(`/api/startup/${rig.id}/operator.agent`, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "start", revision: startupRevision(db, node) }) });
+        return { launch, body: await response.json() as Record<string, unknown> };
+      } finally { db.close(); }
+    }
+    it.each(["codex", "claude-code"])("launches a %s seat that matches the definition its own runtime selects", async (runtime) => {
+      const { launch, body } = await start(runtime, agentRef);
+      expect(String(body["message"] ?? ""), JSON.stringify(body)).not.toContain("differs from the installed definition");
+      expect(launch).toHaveBeenCalledTimes(1);
+    });
+    it("refuses a seat whose agent differs from the installed definition, and launches nothing", async () => {
+      const { launch, body } = await start("codex", "local:agents/operator/changed");
+      expect(String(body["message"])).toContain("differs from the installed definition");
+      expect(launch).not.toHaveBeenCalled();
+    });
+  });
 });
