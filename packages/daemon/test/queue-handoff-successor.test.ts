@@ -93,6 +93,16 @@ describe("planCrossHostHandoff: the cross-host custody decision", () => {
     expect(planCrossHostHandoff({ ...SOURCE, state: "done", closureTarget: null }, request)).toMatchObject({ kind: "conflict", existingClosureTarget: null });
     expect(planCrossHostHandoff({ ...SOURCE, closureTarget: "other@vps-b" }, request).kind).toBe("forward");
   });
+
+  // workspaces-80qt (egy6.11 review N1): the legacy key is kept only for a TERMINAL source. A reopened, live source still carries
+  // the old member@rig@host target (update keeps closure_target unless a new one is given), and its re-drive closes toward the
+  // new <successor-id>@<host> key.
+  it("a live source still carrying the pre-convention member@rig@host key forwards toward the new key", () => {
+    for (const state of ["pending", "in-progress", "blocked"] as const) {
+      const plan = planCrossHostHandoff({ ...SOURCE, state, closureTarget: "dev@rig-b@vps-b" }, request);
+      expect(plan).toMatchObject({ kind: "forward", successorId, closureTarget: `${successorId}@vps-b` });
+    }
+  });
 });
 
 describe("QueueRepository.handoffAcrossHosts: successor first, source close second", () => {
@@ -140,6 +150,18 @@ describe("QueueRepository.handoffAcrossHosts: successor first, source close seco
     expect(conflict).toMatchObject({ kind: "conflict" });
     expect(await repo.handoffAcrossHosts({ ...input("done"), qitemId: qitemId("qitem-none") }, port)).toEqual({ kind: "not_found" });
     expect(calls).toBe(0);
+  });
+
+  it("workspaces-80qt: a source reopened after a pre-convention close keeps the old key, and its re-drive closes toward the new key", async () => {
+    const repo = await seeded();
+    const src = qitemId("qitem-src");
+    repo.closeCrossHostHandoffSource({ qitemId: src, fromSession: "dev@rig-a", toSession: "next@rig-b", closureTarget: "next@rig-b@vps-b", terminalState: "handed-off" });
+    repo.update({ qitemId: src, actorSession: "dev@rig-a", state: "in-progress", reopen: true, transitionNote: "another round" });
+    expect(repo.getById(src)).toMatchObject({ state: "in-progress", closureTarget: "next@rig-b@vps-b" });
+    const outcome = await repo.handoffAcrossHosts(input("handed-off"), () => Promise.resolve({ ok: true, payload: null }));
+    const id = deriveCrossHostSuccessorId(src, "next@rig-b", "vps-b");
+    expect(outcome).toMatchObject({ kind: "handed_off", closed: { state: "handed-off", closureTarget: `${id}@vps-b` } });
+    expect(repo.getById(src)?.closureTarget).toBe(`${id}@vps-b`);
   });
 
   it("a close that throws after the successor exists is returned as close_failed with the close's own error", async () => {
