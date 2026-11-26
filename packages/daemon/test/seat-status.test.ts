@@ -1,0 +1,93 @@
+// workspaces-0yz3: the one rule for a seat's table status, pinned rung by rung and in order. The order is the rig table's as the TUI kept it
+// (hydrate.ts toAgentRow), plus model_error above needs_input where the Feed already ranked it.
+import { describe, expect, it } from "vitest";
+import { deriveSeatStatus, type SeatStatusFields, type SeatStatusName } from "../src/domain/seat-status.js";
+
+type Seat = SeatStatusFields;
+
+/** A running seat whose pane is quiet and whose verdict says idle: the ordinary base every rung departs from. */
+const base = (over: Partial<Seat> = {}): Seat => ({
+  sessionStatus: "running",
+  startupStatus: "ready",
+  storedStartupStatus: "ready",
+  lifecycleState: "running",
+  identityVerdict: null,
+  heldReason: null,
+  intentionallyStopped: false,
+  activityState: { activity: "idle", display: "idle", needsInput: { count: 0, reason: null }, decidedBy: null, seq: 1, lastSwap: null },
+  agentActivity: undefined,
+  terminalActive: false,
+  modelErrorLoop: undefined,
+  ...over,
+});
+
+const MISSING: Seat["identityVerdict"] = { verdict: "pane_missing", reason: "session_missing" };
+const MISMATCH: Seat["identityVerdict"] = { verdict: "mismatch", reason: "process_identity_mismatch" };
+const LOOP = { line: "3 failed model requests in 15 min" };
+const WAITING = { activity: "needs-input", display: "needs-input", needsInput: { count: 1, reason: "approve a command" }, decidedBy: "hook", seq: 2, lastSwap: null };
+const WORKING = { activity: "working", display: "working", needsInput: { count: 0, reason: null }, decidedBy: null, seq: 3, lastSwap: null };
+
+describe("deriveSeatStatus: each rung (workspaces-0yz3)", () => {
+  const rows: Array<[string, Partial<Seat>, SeatStatusName]> = [
+    ["a seat stopped on purpose", { intentionallyStopped: true, sessionStatus: "exited" }, "stopped"],
+    ["a held seat", { heldReason: "waiting on a fix", sessionStatus: "exited" }, "held"],
+    ["a confirmed-missing detached seat", { sessionStatus: "detached", identityVerdict: MISSING, lifecycleState: "recoverable" }, "detached"],
+    ["a failed launch", { startupStatus: "failed", storedStartupStatus: "failed" }, "failed"],
+    ["a launch that did not complete", { startupStatus: "attention_required", storedStartupStatus: "attention_required" }, "launch_blocked"],
+    ["a lifecycle that needs the person", { lifecycleState: "attention_required" }, "attention_required"],
+    ["an identity mismatch", { identityVerdict: MISMATCH, startupStatus: "attention_required", storedStartupStatus: "ready" }, "attention_required"],
+    ["a running seat looping on model errors", { modelErrorLoop: LOOP }, "model_error"],
+    ["a seat waiting on input (served display)", { activityState: WAITING }, "needs_input"],
+    ["a seat waiting on input (hook only)", { activityState: undefined, agentActivity: { state: "needs_input", reason: "q" } }, "needs_input"],
+    ["a working seat", { activityState: WORKING }, "active"],
+    ["an idle seat", {}, "idle"],
+    ["a quiet pane with no served word", { activityState: undefined, terminalActive: false }, "idle"],
+    ["an active pane with no served word", { activityState: undefined, terminalActive: true }, "active"],
+    ["a seat with no evidence at all", { activityState: undefined, terminalActive: null }, "unknown"],
+    ["a session that is neither running nor ready", { sessionStatus: "exited" }, "not_running"],
+  ];
+  for (const [name, over, want] of rows) {
+    it(`${name} is ${want}`, () => { expect(deriveSeatStatus(base(over)).status).toBe(want); });
+  }
+
+  it("a model-error loop is read only while the session runs", () => {
+    expect(deriveSeatStatus(base({ modelErrorLoop: LOOP, sessionStatus: "exited" })).status).toBe("not_running");
+  });
+
+  it("a caller-supplied loop overrides the entry's, and null clears it", () => {
+    expect(deriveSeatStatus(base(), { modelErrorLoop: LOOP }).status).toBe("model_error");
+    expect(deriveSeatStatus(base({ modelErrorLoop: LOOP }), { modelErrorLoop: null }).status).toBe("idle");
+  });
+
+  it("the reason is the daemon's words, and the loop's line is carried", () => {
+    expect(deriveSeatStatus(base({ modelErrorLoop: LOOP })).reason).toBe(LOOP.line);
+    expect(deriveSeatStatus(base({ activityState: WAITING })).reason).toBe("approve a command");
+    expect(deriveSeatStatus(base({ heldReason: "waiting on a fix", sessionStatus: "exited" })).reason).toBe("waiting on a fix");
+  });
+});
+
+describe("deriveSeatStatus: the order (workspaces-0yz3)", () => {
+  // Each pair holds BOTH facts true; the higher rung must win.
+  const pairs: Array<[SeatStatusName, SeatStatusName, Partial<Seat>]> = [
+    ["stopped", "held", { intentionallyStopped: true, heldReason: "x", sessionStatus: "exited" }],
+    ["held", "detached", { heldReason: "x", sessionStatus: "detached", identityVerdict: MISSING }],
+    ["detached", "failed", { sessionStatus: "detached", identityVerdict: MISSING, startupStatus: "failed", storedStartupStatus: "failed" }],
+    ["failed", "launch_blocked", { startupStatus: "failed", storedStartupStatus: "attention_required" }],
+    ["launch_blocked", "attention_required", { storedStartupStatus: "attention_required", startupStatus: "attention_required", lifecycleState: "attention_required" }],
+    ["attention_required", "model_error", { lifecycleState: "attention_required", modelErrorLoop: LOOP }],
+    ["model_error", "needs_input", { modelErrorLoop: LOOP, activityState: WAITING }],
+    ["needs_input", "active", { activityState: { ...WAITING }, terminalActive: true }],
+  ];
+  for (const [high, low, over] of pairs) {
+    it(`${high} outranks ${low}`, () => { expect(deriveSeatStatus(base(over)).status).toBe(high); });
+  }
+
+  it("a held seat whose launch failed reads failed, not held (a failure has no supervening hold)", () => {
+    expect(deriveSeatStatus(base({ heldReason: "x", startupStatus: "failed", storedStartupStatus: "failed", sessionStatus: "exited" })).status).toBe("failed");
+  });
+
+  it("an identity down-rank on a running seat is attention_required, not a blocked launch (the stored startup status decides)", () => {
+    const seat = base({ identityVerdict: MISMATCH, startupStatus: "attention_required", storedStartupStatus: "ready" });
+    expect(deriveSeatStatus(seat).status).toBe("attention_required");
+  });
+});

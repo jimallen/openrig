@@ -5,8 +5,8 @@
 // carries one action per seat. Which seats qualify is decided by THE rule the rig attention count already uses
 // (`seatWaitsOnInput` in ps-projection): the arbitrated answer first, the hook store's fresh needs_input when the
 // arbitrated answer is null. Pure: the caller supplies the seats and the two activity readers.
-import { plainWords } from "./plain-words.js";
-import { identityVerdictConfirmsSessionMissing, type NodeInventoryEntry } from "./types.js";
+import { deriveSeatStatus, type SeatStatusName } from "./seat-status.js";
+import type { NodeInventoryEntry } from "./types.js";
 import type { AgentActivity } from "./agent-activity.js";
 import type { ArbitratedSeatState } from "./activity-taxonomy.js";
 import { arbitratedNeedsInputSignal, seatWaitsOnInput } from "./ps-projection.js";
@@ -55,17 +55,14 @@ export function seatsWaitingOnInput(seats: readonly NodeInventoryEntry[], reader
     const session = seat.canonicalSessionName;
     if (!session) continue;
     const base = { nodeId: seat.nodeId, rigId: seat.rigId, rigName: seat.rigName, logicalId: seat.logicalId, sessionName: session, runtime: seat.runtime, attach: seat.tmuxAttachCommand ?? null };
-    const ranked = tableStateAboveNeedsInput(seat);
-    if (ranked === "not-listed") continue;
-    if (ranked) {
-      waiting.push({ ...base, kind: ranked.kind, latestError: seat.latestError, question: false, reason: ranked.reason, since: null, decidedBy: ranked.decidedBy });
-      continue;
-    }
-    // OF-286 (workspaces-icgv): a running Pi/OMP seat looping on model errors is counted by seatNeedsAttention but is not a
-    // not-running state (above) nor a needs-input prompt (below). It ranks above needs-input. Running guard mirrors ps-projection.ts.
+    // workspaces-0yz3: the order above needs-input is the seat's served status (seat-status.ts), the one rule the rig table also reads.
+    // The model-error loop is read fresh here, with the same running guard the rule applies.
     const loop = seat.sessionStatus === "running" ? readers.modelErrorLoop?.(session, seat.runtime, now) ?? null : null;
-    if (loop) {
-      waiting.push({ ...base, kind: "model-error", latestError: null, question: false, reason: loop.line, since: null, decidedBy: "the seat's model-error-loop detector (OF-286)" });
+    const ranked = deriveSeatStatus(seat, { modelErrorLoop: loop });
+    const kind = FEED_KIND[ranked.status];
+    if (kind === "not-listed") continue;
+    if (kind) {
+      waiting.push({ ...base, kind, latestError: kind === "model-error" ? null : seat.latestError, question: false, reason: ranked.reason, since: null, decidedBy: ranked.decidedBy });
       continue;
     }
     const arbitrated = readers.arbitrated?.(session) ?? null;
@@ -83,29 +80,8 @@ export function seatsWaitingOnInput(seats: readonly NodeInventoryEntry[], reader
   return waiting;
 }
 
-/** The rig table's states that rank above needs-input, in its order (tui hydrate toAgentRow's status): a seat stopped on purpose
- *  (workspaces-7nh) reads "stopped", and one whose session is confirmed missing and detached reads "detached"; neither has anything
- *  to answer, so neither is listed. Then failed, launch-blocked, attention, and last (above needs-input) held. */
-function tableStateAboveNeedsInput(seat: NodeInventoryEntry):
-  | "not-listed" | { kind: "failed" | "launch-blocked" | "attention-required" | "held"; reason: string; decidedBy: string } | null {
-  if (seat.intentionallyStopped === true) return "not-listed";
-  const verdict = seat.identityVerdict ?? null;
-  // A held seat is never dropped as detached: `heldReason` is why the daemon holds it, which the human must act on (it is
-  // non-running, so its session can read missing/detached); it is listed below as "held". Only a non-held detached seat is dropped.
-  if (seat.heldReason == null && identityVerdictConfirmsSessionMissing(verdict) && seat.sessionStatus === "detached" && seat.lifecycleState !== "attention_required") return "not-listed";
-  if (seat.startupStatus === "failed") return { kind: "failed", reason: "the launch failed", decidedBy: "the seat's startup status (failed)" };
-  if (seat.startupStatus === "attention_required") return { kind: "launch-blocked", reason: "the launch did not complete", decidedBy: "the seat's startup status (needs you)" };
-  // workspaces-4qqc: these reasons are prose an operator reads (the Feed's summary, State and Decided-by lines), so they give
-  // the state in words: attention_required as "needs you" (the TUI's word), a verdict and its reason through plainWords.
-  // `kind` keeps the token.
-  const downranked = verdict?.verdict === "mismatch" || (verdict?.verdict === "pane_missing" && verdict.reason !== "session_missing");
-  if (seat.lifecycleState === "attention_required" || downranked) {
-    return downranked
-      ? { kind: "attention-required", reason: `its identity check reads ${plainWords(verdict.verdict)} (${verdict.reason ? plainWords(verdict.reason) : "no reason recorded"})`, decidedBy: "the seat's identity verdict" }
-      : { kind: "attention-required", reason: "its lifecycle state says it needs you", decidedBy: "the seat's lifecycle state (needs you)" };
-  }
-  // Held ranks below the failure states (the rig table's order: failed/launch-blocked/attention outrank held) but above needs-input;
-  // a held seat and a launch failure do not co-occur (held needs an unsuperseded node.held event; a failure has no supervening hold).
-  if (seat.heldReason != null) return { kind: "held", reason: seat.heldReason, decidedBy: "the seat's held reason (a node.held event)" };
-  return null;
-}
+/** The statuses the Feed lists above needs-input, as its kinds; a status absent here is decided below (needs-input) or not a Feed row. */
+const FEED_KIND: Partial<Record<SeatStatusName, SeatWaitingOnInput["kind"] | "not-listed">> = {
+  stopped: "not-listed", detached: "not-listed",
+  failed: "failed", launch_blocked: "launch-blocked", attention_required: "attention-required", held: "held", model_error: "model-error",
+};

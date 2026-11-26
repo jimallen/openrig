@@ -11,6 +11,7 @@ import type { SeatIdentity } from "./seat/seat.js";
 import type { AssignedWorkCounts, BindingRow, InventoryRow, RestoreEventRow, SeatInventoryFacts, StartupContextRow } from "./seat/seat-inventory-facts.js";
 export type { AssignedWorkCounts, InventoryRow } from "./seat/seat-inventory-facts.js";
 import { identityVerdictConfirmsSessionMissing } from "./types.js";
+import { deriveSeatStatus } from "./seat-status.js";
 import type { RuntimeAdapter } from "./runtime-adapter.js";
 import type { ContextUsageStore } from "./context-usage-store.js";
 import type { TranscriptStore } from "./transcript-store.js";
@@ -973,14 +974,10 @@ export function attachTerminalActivityAndWork(
         : null;
     }
     const work = countAssignedWorkForEntry(entry, assignedByDest);
-    return {
-      ...entry,
-      terminalActive,
-      lastActivityAt,
-      activityState,
-      hasAssignedWork: work.assignedWorkCount > 0,
-      ...work,
-    };
+    const withActivity = { ...entry, terminalActive, lastActivityAt, activityState, hasAssignedWork: work.assignedWorkCount > 0, ...work };
+    // workspaces-0yz3: the seat's table status, decided once here from the entry as it is served (the lifted activityState above, the
+    // modelErrorLoop attachAgentActivity already attached), so every reader takes the same answer.
+    return { ...withActivity, seatStatus: deriveSeatStatus(withActivity) };
   });
 }
 

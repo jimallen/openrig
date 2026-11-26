@@ -582,6 +582,8 @@ export interface NodeInventoryEntry {
   /** OF-286: present while a Pi or OMP seat is flagged as looping on model errors (3 failed requests in 15 min). It marks the seat in `rig ps`
    *  (ATTN and the reason); the seat's activity, readiness and send gating are unchanged. */
   modelErrorLoop?: import("./seat-model-error-loop.js").SeatModelErrorLoop;
+  /** workspaces-0yz3: the seat's table status, decided once by the daemon (seat-status.ts): the order stopped, held, detached, failed, launch_blocked, attention_required, model_error, needs_input, then the activity rungs. Set where the activity is attached; absent on an entry that has not been through that step. Readers render it and never re-derive it. */
+  seatStatus?: import("./seat-status.js").SeatStatus;
   contextUsage?: ContextUsage;
   /** Health of the daemon-owned transcript capture for this seat. */
   transcriptIngest?: import("./transcript-store.js").TranscriptIngestHealth & {

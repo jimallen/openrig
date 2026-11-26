@@ -93,6 +93,17 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     expect(entry!.pendingWorkCount).toBe(0);
   });
 
+  // workspaces-0yz3: the entry is served with its table status, decided from the same enrichment (the pane signal here, no oracle wired).
+  it("0yz3: the enriched entry carries seatStatus, decided from the activity it was just given", () => {
+    const rig = seedRig(db, "status-served");
+    const n = seedNode(db, rig, "dev");
+    seedSession(db, n, "dev@rig", "running");
+    const run = (active: boolean) => attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)),
+      { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: makeSeatActivityFor({ "dev@rig": active }) as never })[0]!;
+    expect(run(true).seatStatus?.status).toBe("active");
+    expect(run(false).seatStatus?.status).toBe("idle");
+  });
+
   it("HG-3 DIRECTION B — node SILENT with queued work: terminalActive=false, hasAssignedWork=true", () => {
     const rig = seedRig(db, "work-only");
     const n = seedNode(db, rig, "dev");

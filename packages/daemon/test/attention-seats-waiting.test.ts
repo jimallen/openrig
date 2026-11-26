@@ -151,12 +151,15 @@ describe("GET /api/attention: seats waiting on input", () => {
       evidence: { registeredPane: null, observedPid: null, observedCommand: null, matchedLayer: null }, sessionName: s.session, observedAt: new Date(Date.now() + 1000).toISOString() });
   }
 
-  it("a running seat whose identity check reads mismatch is served launch-blocked (the daemon's own startupStatus), so the Feed says blocked too", async () => {
+  // workspaces-0yz3: the Feed takes its order from the seat's served status (seat-status.ts), which reads the RECORDED startup status as the rig table
+  // does since workspaces-k3qe. A running seat whose pane fails the identity check is served startupStatus attention_required (the down-rank), but its launch
+  // did complete, so it is attention-required, not a blocked launch. Before this the Feed read the down-ranked value and said blocked, against the table.
+  it("a running seat whose identity check reads mismatch is attention-required, as the rig table says (not a blocked launch)", async () => {
     const odd = seat("acme-team", "verify.qa");
     verdict(odd, "mismatch", "process_identity_mismatch");
     hook(odd, "needs_input", "permission_prompt");
     const items = seatItems(await app()());
-    expect(items.map((i) => i.urgency)).toEqual(["blocked"]);
+    expect(items.map((i) => i.urgency)).toEqual(["attention-required"]);
   });
 
   it("CoS extension of F1: a seat whose lifecycle is attention_required (a restore left it so) that reports needs_input is listed as needing attention", async () => {
