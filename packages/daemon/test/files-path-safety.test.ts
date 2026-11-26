@@ -169,7 +169,7 @@ describe("an unreadable path is refused as stat_failed by resolveAllowedFile and
   const allowlist = [{ name: "ws", canonicalPath: "/ws" }];
   const unreadableResolution: PathResolution = {
     realPath: (p) => p,
-    facts: () => ({ kind: "unreadable", message: "EACCES: permission denied" }),
+    facts: () => ({ kind: "unreadable", message: "EACCES: permission denied", absent: false, code: "EACCES" }),
   };
   it.each([
     ["file", () => resolveAllowedFile(allowlist, unreadableResolution, "ws", "a.md")],
