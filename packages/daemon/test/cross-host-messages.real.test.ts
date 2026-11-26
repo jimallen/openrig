@@ -13,6 +13,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { crossHostMessageId, farSeatName } from "../src/domain/seat-messaging/far-daemon.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
@@ -140,7 +141,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     const nodeId = far.withDb((c) => {
       const rigs = new RigRepository(c); const rig = rigs.createRig(`xr${id}`);
       const node = rigs.addNode(rig.id, mintLogicalId(`cx${id}`), { role: "worker", runtime: "codex" });
-      const sessions = new SessionRegistry(c);
+      const sessions = new SessionRegistry(c, new SqliteSessionRecords(c));
       forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(name)).id, "running");
       sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });
       return node.id;

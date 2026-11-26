@@ -14,6 +14,7 @@ import {
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
 import type Database from "better-sqlite3";
@@ -357,7 +358,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
 
   function seedCodexSeat(db: Database.Database) {
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-qa@test-rig"));

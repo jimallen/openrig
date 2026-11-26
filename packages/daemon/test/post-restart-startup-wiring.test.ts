@@ -15,6 +15,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import type { RestoreResult } from "../src/domain/restore-result.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -36,7 +37,7 @@ interface Call { sessionName: string; text: string; deliveryId?: string }
 /** A rig with one running seat started at a fixed, old time, in any database handle. */
 function seed(db: import("better-sqlite3").Database, rigName: string) {
   const rigRepo = new RigRepository(db);
-  const registry = new SessionRegistry(db);
+  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const rig = rigRepo.createRig(rigName);
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"));
   const session = registry.registerSession(node.id, mintSessionName(`dev-impl@${rigName}`));

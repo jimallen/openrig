@@ -6,6 +6,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { agentRefSegment, rigChiefOfStaff } from "../src/domain/rig-chief-of-staff.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -16,7 +17,7 @@ describe("rigChiefOfStaff", () => {
   let db: Database.Database;
   let rigs: RigRepository;
   let sessions: SessionRegistry;
-  beforeEach(() => { db = createFullTestDb(); rigs = new RigRepository(db); sessions = new SessionRegistry(db); });
+  beforeEach(() => { db = createFullTestDb(); rigs = new RigRepository(db); sessions = new SessionRegistry(db, new SqliteSessionRecords(db)); });
   afterEach(() => db.close());
 
   /** A rig with these seats (each with a session named `<member>@<rig>`) and these delegates_to edges. */

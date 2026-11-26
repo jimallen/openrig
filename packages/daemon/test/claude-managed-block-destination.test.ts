@@ -156,7 +156,7 @@ function fixture(managedBlocksYaml: string, opts?: { claudeMd?: string; claudeLo
 function wire(db: ReturnType<typeof createDb>, home: string) {
   const rigRepo = new RigRepository(db);
   const podRepo = new PodRepository(db);
-  const sessionRegistry = new SessionRegistry(db);
+  const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const tmux = mockTmux();
   const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });

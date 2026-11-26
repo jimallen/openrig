@@ -34,7 +34,7 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
 
   beforeEach(() => {
     db = createFullTestDb();
-    registry = new SessionRegistry(db);
+    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rigs = new RigRepository(db);
     const node = rigs.addNode(rigs.createRig("ry8a").id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     sessionId = registry.registerSession(node.id, mintSessionName(NAME)).id;

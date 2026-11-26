@@ -54,7 +54,7 @@ function fixture(runtime = "codex", file = ":memory:") {
   const rigRepo = new RigRepository(db); const rig = rigRepo.createRig("permissions");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.owner"), { runtime, cwd: "/inert/project" });
   const sibling = rigRepo.addNode(rig.id, mintLogicalId("dev.sibling"), { runtime, cwd: "/inert/project" });
-  const registry = new SessionRegistry(db); const session = registry.registerSession(node.id, mintSessionName("dev-owner@permissions"));
+  const registry = new SessionRegistry(db, new SqliteSessionRecords(db)); const session = registry.registerSession(node.id, mintSessionName("dev-owner@permissions"));
   forceSessionStatus(registry, session.id, "running");
   registry.updateResumeToken(session.id, "native-id", "retained-history", "hook");
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
@@ -75,7 +75,7 @@ describe("S03 future native permission selections (offline; no native effect cla
     migrate(db, ALL_MIGRATIONS.filter(m => !m.name.startsWith("088_")));
     const repo = new RigRepository(db); const rig = repo.createRig("upgrade");
     const node = repo.addNode(rig.id, mintLogicalId("owner"), { runtime: "codex", cwd: "/inert" });
-    const registry = new SessionRegistry(db); registry.registerSession(node.id, mintSessionName("owner@upgrade"));
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db)); registry.registerSession(node.id, mintSessionName("owner@upgrade"));
     const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
     db.prepare("INSERT INTO applied_launch_observations(generation_uuid,runtime,axis,observation_state,value) VALUES (?, 'codex','sandbox','observed','workspace-write')").run(generation);
     const before = lineage(db); const prior = db.prepare("SELECT * FROM applied_launch_observations").get();

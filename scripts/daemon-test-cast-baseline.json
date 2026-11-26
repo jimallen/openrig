@@ -518,7 +518,7 @@
   "test/waiting-backstop.test.ts": 1,
   "test/wake-resolve-service.test.ts": 4,
   "test/walk-consumption-primitives.test.ts": 14,
-  "test/watchdog-auto-registration.test.ts": 7,
+  "test/watchdog-auto-registration.test.ts": 6,
   "test/watchdog-jobs-repository.test.ts": 3,
   "test/watchdog-policy-engine.test.ts": 3,
   "test/watchdog-routes.test.ts": 4,

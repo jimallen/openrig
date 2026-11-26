@@ -124,7 +124,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     rigs = new RigRepository(db);
-    registry = new SessionRegistry(db);
+    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     // The ten archived "eztrack" rigs of the live database, as two: each held a verify.ops node whose binding was never written.
     for (let i = 0; i < 2; i++) {
       const old = rigs.createRig("eztrack");

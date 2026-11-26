@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import type { ResumeTokenWrite } from "../src/domain/resume-token-policy.js";
 import type { SessionRecords } from "../src/domain/session-records.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -168,7 +169,7 @@ describe("a claimed session name is one shell word (OF-75)", () => {
   let nodeId: string;
   beforeEach(() => {
     db = createFullTestDb();
-    registry = new SessionRegistry(db);
+    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const repo = new RigRepository(db);
     nodeId = repo.addNode(repo.createRig("rig").id, mintLogicalId("impl"), { runtime: "claude-code" }).id;
   });

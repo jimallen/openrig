@@ -12,6 +12,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 // A tmux "server": sessions (one current window each, plus an inactive one for s2) and panes.
 const WINDOWS = [
@@ -145,7 +146,7 @@ describe("SeatIdentityReconciler with the batch", () => {
       const getPanePid = vi.fn(async () => 42), getPaneCommand = vi.fn(async () => "claude");
       const listPanes = vi.fn(async () => [] as never), listProcesses = vi.fn(async () => []);
       const readAllPaneProcesses = vi.fn(async () => new Map(seats.map(([, , p]) => [p, { pid: 42, command: "claude" }])));
-      await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux: { listSessions: async () => seats.map(([, name]) => ({ name })) as never,
+      await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux: { listSessions: async () => seats.map(([, name]) => ({ name })) as never,
         getPanePid, getPaneCommand, listPanes, readAllPaneProcesses }, listProcesses }).reconcileAll();
       expect(readAllPaneProcesses).toHaveBeenCalledTimes(1);
       for (const read of [getPanePid, getPaneCommand, listPanes, listProcesses]) expect(read).not.toHaveBeenCalled();
@@ -159,7 +160,7 @@ describe("SeatIdentityReconciler with the batch", () => {
     try {
       seed(db, [["n", "s@rig", "%1"]]);
       const getPanePid = vi.fn(async () => 42), getPaneCommand = vi.fn(async () => "claude"), listProcesses = vi.fn(async () => []);
-      await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux: { listSessions: async () => [{ name: "s@rig" }] as never,
+      await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux: { listSessions: async () => [{ name: "s@rig" }] as never,
         getPanePid, getPaneCommand, listPanes: async () => [] as never,
         readAllPaneProcesses: async () => { if (kind === "unavailable") throw Error("unavailable"); return new Map(); } }, listProcesses }).reconcileAll();
       expect(getPanePid).toHaveBeenCalledTimes(1); expect(getPaneCommand).toHaveBeenCalledTimes(1);
@@ -176,7 +177,7 @@ describe("SeatIdentityReconciler with the batch", () => {
       getPanePid: (p: string) => real.getPanePid(p), getPaneCommand: (p: string) => real.getPaneCommand(p),
       ...(batched ? { readAllPaneProcesses: () => real.readAllPaneProcesses() } : {}),
     };
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, now: () => new Date("2026-09-30T07:00:00Z") }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, now: () => new Date("2026-09-30T07:00:00Z") }).reconcileAll();
     const store = new SeatIdentityStore(db);
     const out = Object.fromEntries(["n1", "n2", "n3", "n4"].map((n) => [n, store.getForNode(mintNodeId(n))]));
     db.close();

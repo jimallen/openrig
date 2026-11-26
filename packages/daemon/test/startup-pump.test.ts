@@ -68,7 +68,7 @@ describe("startup text through the pump", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const rigs = new RigRepository(db);
-    sessions = new SessionRegistry(db);
+    sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigs.createRig("seat-rig");
     rigId = rig.id;
     const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });

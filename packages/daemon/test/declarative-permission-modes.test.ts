@@ -407,7 +407,7 @@ edges: []
     const db = createTestDb();
     const rigRepo = new RigRepository(db);
     const podRepo = new PodRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
 
     const rig = rigRepo.createRig("export-rig");
     rigRepo.setRigPermissionPolicy(rig.id, "builtin:auto");
@@ -427,7 +427,7 @@ describe("StartupOrchestrator Declarative Integration", () => {
   it("delivers declarative permission_policy: builtin:auto to launchHarness on fresh start", async () => {
     const db = createTestDb();
     const rigRepo = new RigRepository(db);
-    const registry = new SessionRegistry(db);
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("start-rig");
     rigRepo.setRigPermissionPolicy(rig.id, "builtin:auto");
@@ -482,7 +482,7 @@ describe("Restore & Handover Continuity", () => {
   it("RestoreOrchestrator.attemptResume passes declarative auto mode to Claude resume", async () => {
     const db = createTestDb();
     const rigRepo = new RigRepository(db);
-    const registry = new SessionRegistry(db);
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("restore-rig");
     rigRepo.setRigPermissionPolicy(rig.id, "builtin:auto");
     rigRepo.setRigPolicyProvenance(rig.id, {
@@ -540,7 +540,7 @@ describe("Restore & Handover Continuity", () => {
     it("restore re-reads custom member policy changes: floor -> full_bypass", () => {
       const db = createTestDb();
       const rigRepo = new RigRepository(db);
-      const registry = new SessionRegistry(db);
+      const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const rig = rigRepo.createRig("restore-custom-rig");
 
       const dir = mkdtempSync(join(tmpdir(), "openrig-policy-test-"));
@@ -625,7 +625,7 @@ description: Custom member policy
     it("restore re-reads custom member policy changes: full_bypass -> floor", () => {
       const db = createTestDb();
       const rigRepo = new RigRepository(db);
-      const registry = new SessionRegistry(db);
+      const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const rig = rigRepo.createRig("restore-custom-rig");
 
       const dir = mkdtempSync(join(tmpdir(), "openrig-policy-test-"));
@@ -710,7 +710,7 @@ description: Custom member policy
     it("restore re-reads rig-level custom policy changes", () => {
       const db = createTestDb();
       const rigRepo = new RigRepository(db);
-      const registry = new SessionRegistry(db);
+      const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const rig = rigRepo.createRig("restore-rig-policy");
 
       const dir = mkdtempSync(join(tmpdir(), "openrig-policy-test-"));
@@ -797,7 +797,7 @@ description: Custom rig policy
     it("pod-aware restore startNode preserves re-read member policy: floor -> full_bypass", async () => {
       const db = createTestDb();
       const rigRepo = new RigRepository(db);
-      const registry = new SessionRegistry(db);
+      const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("restore-custom-rig");
 
@@ -895,7 +895,7 @@ description: Custom member policy
     it("pod-aware restore startNode preserves re-read member policy: full_bypass -> floor", async () => {
       const db = createTestDb();
       const rigRepo = new RigRepository(db);
-      const registry = new SessionRegistry(db);
+      const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("restore-custom-rig");
 
@@ -993,7 +993,7 @@ description: Custom member policy
     it("pod-aware restore startNode preserves re-read rig-level custom policy changes", async () => {
       const db = createTestDb();
       const rigRepo = new RigRepository(db);
-      const registry = new SessionRegistry(db);
+      const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("restore-rig-policy");
 
@@ -1093,7 +1093,7 @@ description: Custom rig policy
   it("SeatHandoverService passes declarative auto mode to successor launcher", async () => {
     const db = createTestDb();
     const rigRepo = new RigRepository(db);
-    const registry = new SessionRegistry(db);
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const discoveryRepo = new SqliteDiscoveryRepository(db);
 
@@ -1153,7 +1153,7 @@ describe("SeatStatusService Provenance Reporting", () => {
   it("reports honest effective permission provenance across cascade levels", () => {
     const db = createTestDb();
     const rigRepo = new RigRepository(db);
-    const registry = new SessionRegistry(db);
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
 
     const rig = rigRepo.createRig("provenance-rig");
     rigRepo.setRigPermissionPolicy(rig.id, "builtin:auto");
@@ -1233,7 +1233,7 @@ describe("SeatStatusService Provenance Reporting", () => {
   it("reports fallbackReason for Codex and Pi seats inheriting or declaring builtin:auto", () => {
     const db = createTestDb();
     const rigRepo = new RigRepository(db);
-    const registry = new SessionRegistry(db);
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
 
     const rig = rigRepo.createRig("fallback-rig");
     rigRepo.setRigPermissionPolicy(rig.id, "builtin:auto");

@@ -46,7 +46,7 @@ function setup() {
   const db = createFullTestDb();
   const rigRepo = new RigRepository(db);
   const podRepo = new PodRepository(db);
-  const sessionRegistry = new SessionRegistry(db);
+  const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const snapshotRepo = new SqliteSnapshotRepository(db);
   const checkpointStore = new SqliteCheckpointStore(db);

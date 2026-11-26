@@ -98,7 +98,7 @@ describe("S01/S02 P2 capture observer", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     rigRepo = new RigRepository(db);
-    sessions = new SessionRegistry(db);
+    sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
   });
   afterEach(() => db.close());
 
@@ -278,9 +278,9 @@ describe("S01/S02 P2 capture observer", () => {
 
     it("a throwing sink, a full buffer and no observer all give identical results and terminal calls", async () => {
       const baseline = await run(undefined);
-      db.close(); db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(db); sessions = new SessionRegistry(db);
+      db.close(); db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(db); sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
       const throwing = await run({ record: () => { throw new Error("sink exploded"); } });
-      db.close(); db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(db); sessions = new SessionRegistry(db);
+      db.close(); db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(db); sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
       const full = new CaptureObserver({ capacity: 1 });
       full.record({ seam: "probe_activity", attemptId: "fill", binding: { sessionName: "x", nodeId: null, occupant: null, pane: null },
         runtime: null, sentHash: null, pre: { state: "not_requested" }, post: { state: "not_requested" }, regexResult: {}, completedAt: "t" });

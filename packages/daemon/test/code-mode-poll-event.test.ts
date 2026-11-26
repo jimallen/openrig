@@ -15,6 +15,7 @@ import { seatInputPoint } from "../src/domain/seat-messaging/input-point.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -80,7 +81,7 @@ describe("the daemon does not read Code Mode's code output as a prompt (an older
     const db = createFullTestDb();
     const rig = new RigRepository(db).createRig("r");
     const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    const reg = new SessionRegistry(db);
+    const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
     forceSessionStatus(reg, reg.registerSession(node.id, mintSessionName("dev-impl@r")).id, "running");
     const questions = new SqliteSeatQuestionStore(db);
     const store = new AgentActivityStore({

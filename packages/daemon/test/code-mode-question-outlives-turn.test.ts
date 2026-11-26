@@ -111,7 +111,7 @@ for (const mode of ["code", "plain"] as const) {
     beforeEach(() => {
       clock = T0;
       db = createFullTestDb();
-      const rigs = new RigRepository(db); const sessions = new SessionRegistry(db);
+      const rigs = new RigRepository(db); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
       const rig = rigs.createRig("cm-trial");
       const node = rigs.addNode(rig.id, mintLogicalId("dev.cm"), { runtime: "claude-code" }); nodeId = node.id;
       const session = sessions.registerSession(node.id, mintSessionName(sessionName)); forceSessionStatus(sessions, session.id, "running");
@@ -192,7 +192,7 @@ for (const mode of ["code", "plain"] as const) {
 
       it("the NEWEST session decides: a seat whose earlier conversation ran in Code Mode, relaunched without it, abandons on Stop", async () => {
         // An older session of this seat was launched in Code Mode; the running one (registered after it) was not.
-        const older = new SessionRegistry(db).registerSession(mintNodeId(nodeId), mintSessionName(sessionName));
+        const older = new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(mintNodeId(nodeId), mintSessionName(sessionName));
         new SqliteSessionRecords(db).recordCodeMode(older.id, true);
         db.prepare("UPDATE sessions SET id = ? WHERE id = ?").run(`00000000-${older.id}`, older.id);   // sorts first: it is the older row
         await asksWhileBackgroundRuns();

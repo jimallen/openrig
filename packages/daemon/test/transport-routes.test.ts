@@ -99,7 +99,7 @@ describe("transport routes", () => {
   beforeEach(() => {
     db = setupDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   });
 
   afterEach(() => {

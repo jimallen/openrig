@@ -5,6 +5,7 @@ import type Database from "better-sqlite3";
 import { SqliteSeatLookup } from "../src/adapters/sqlite-seat-lookup.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -25,7 +26,7 @@ afterEach(() => { for (const close of closers.splice(0)) close(); });
 function world(): { db: Database.Database; rigs: RigRepository; sessions: SessionRegistry; lookup: SqliteSeatLookup } {
   const db = createFullTestDb();
   closers.push(() => db.close());
-  return { db, rigs: new RigRepository(db), sessions: new SessionRegistry(db), lookup: new SqliteSeatLookup(db) };
+  return { db, rigs: new RigRepository(db), sessions: new SessionRegistry(db, new SqliteSessionRecords(db)), lookup: new SqliteSeatLookup(db) };
 }
 
 describe("workspaces-pocg.9.3: SeatLookup over SQLite", () => {

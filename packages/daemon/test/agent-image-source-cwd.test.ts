@@ -38,6 +38,7 @@ import { contextUsageSchema } from "../src/db/migrations/018_context_usage.js";
 import { externalCliAttachmentSchema } from "../src/db/migrations/019_external_cli_attachment.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { ulid } from "ulid";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
@@ -81,7 +82,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
       externalCliAttachmentSchema,
     ]);
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     return { db, rigRepo, sessionRegistry };
   }
 

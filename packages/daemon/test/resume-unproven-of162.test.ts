@@ -33,7 +33,7 @@ const probeOf = (db: Database.Database, sessionId: string) =>
 describe("OF-162: SessionRegistry resume proof", () => {
   let db: Database.Database; let reg: SessionRegistry; let sessionId: string;
   beforeEach(() => {
-    db = createFullTestDb(); reg = new SessionRegistry(db);
+    db = createFullTestDb(); reg = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = new RigRepository(db).createRig("r");
     const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     sessionId = reg.registerSession(node.id, mintSessionName("dev-impl@r")).id;
@@ -78,7 +78,7 @@ describe("OF-162: SessionRegistry resume proof", () => {
 describe("OF-162: a fresh launch with an unverified first message", () => {
   let db: Database.Database; let reg: SessionRegistry; let bus: EventBus; let seed: { rigId: ReturnType<typeof mintRigId>; nodeId: ReturnType<typeof mintNodeId>; sessionId: string };
   beforeEach(() => {
-    db = createFullTestDb(); reg = new SessionRegistry(db); bus = new EventBus(db, new SqliteRigEventLog(db));
+    db = createFullTestDb(); reg = new SessionRegistry(db, new SqliteSessionRecords(db)); bus = new EventBus(db, new SqliteRigEventLog(db));
     const repo = new RigRepository(db);
     const rig = repo.createRig("r");
     const node = repo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
@@ -146,7 +146,7 @@ describe("OF-162: a fresh launch with an unverified first message", () => {
 describe("OF-162: a submitted prompt proves the conversation over the hook route", () => {
   let db: Database.Database; let reg: SessionRegistry; let sessionId: string; let nodeId: string; let generation: string; let post: (event: string, gen: string | null) => Promise<Response>;
   beforeEach(() => {
-    db = createFullTestDb(); reg = new SessionRegistry(db);
+    db = createFullTestDb(); reg = new SessionRegistry(db, new SqliteSessionRecords(db));
     const repo = new RigRepository(db);
     const rig = repo.createRig("r");
     nodeId = repo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" }).id;

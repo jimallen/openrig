@@ -77,8 +77,8 @@ describe("a temp-name swap at a seat home's profile copy stops the launch like a
     const rig = rigRepo.createRig("swap-rig");
     rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
     const tmux = new CountingTmux();
-    const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), launchGenerations: testLaunchGenerations(db, new SessionRegistry(db)), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry: new SessionRegistry(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
+    const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(),
+      db, rigRepo, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
       sessionEnv: { OPENRIG_HOME: nodePath.join(dir, "openrig"), CODEX_HOME: codex }, credentialFiles: nodeCredentialFileReader,
     });
     const result = await launcher.launchNode(rig.id, mintLogicalId("verify-qa"));

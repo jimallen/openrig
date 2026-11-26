@@ -15,6 +15,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import { transcriptRoutes } from "../src/routes/transcripts.js";
 import { HistoryQuery, type ExecDep } from "../src/domain/history-query.js";
@@ -48,7 +49,7 @@ describe("workspaces-o9o.47: transcript text leaves the daemon redacted", () => 
     db = createFullTestDb();
     root = mkdtempSync(join(tmpdir(), "o9o47-"));
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));

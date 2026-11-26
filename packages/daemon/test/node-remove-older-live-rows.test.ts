@@ -42,7 +42,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     killSession = vi.fn(async () => ({ ok: true as const }));

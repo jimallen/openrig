@@ -9,6 +9,7 @@ import { describe, it, expect } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -91,7 +92,7 @@ describe("SeatStructuralActivityService — MF2: single-flight, held until settl
   function dbWith2RunningSeats() {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    const reg = new SessionRegistry(db);
+    const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("r");
     for (const m of ["a", "b"]) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(`dev.${m}`), { runtime: "claude-code" });

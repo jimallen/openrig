@@ -18,6 +18,7 @@ import type { NativeEndpointRow } from "../src/domain/claude-native-inbox.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { SeatMessagingHealthSource } from "../src/domain/seat-messaging/message-health.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
@@ -59,7 +60,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
     const rigs = new RigRepository(db);
     const node = rigs.addNode(rigs.createRig("eztrack").id, mintLogicalId("exec-cos"), { role: "worker", runtime: "claude-code" });
     nodeId = node.id;
-    const sessions = new SessionRegistry(db);
+    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT });
     const gateDir = join(seatGateRoot(home), seatGateFolder(SEAT));

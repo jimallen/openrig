@@ -49,7 +49,7 @@ describe("RigSpecExporter", () => {
   beforeEach(() => {
     db = setupDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     exporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db) });
   });
 
@@ -273,7 +273,7 @@ describe("RigSpecExporter (pod-aware)", () => {
   beforeEach(() => {
     db = setupDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     podRepo = new PodRepository(db);
     exporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), podRepo });
   });

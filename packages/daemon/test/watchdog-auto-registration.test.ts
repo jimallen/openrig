@@ -335,7 +335,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
     const seed = createDb(dbPath);
     migrate(seed, ALL_MIGRATIONS);
     const { node, sessionName } = seedCanonicalNode(seed, "sweep-rig");
-    const seededSession = new SessionRegistry(seed).registerSession(node.id, mintSessionName(sessionName));
+    const seededSession = new SessionRegistry(seed, new SqliteSessionRecords(seed)).registerSession(node.id, mintSessionName(sessionName));
     expect(seededSession.status).toBe("unknown");
     seed.close();
 
@@ -492,14 +492,11 @@ describe("W2c watchdog auto-registration — mint altitude", () => {
           seen.push({ stage: "coverage", status: row?.status });
         },
       };
-      const sessionRegistry = new (SessionRegistry as unknown as new (
-        db: Database.Database,
-        observer: typeof observer,
-      ) => SessionRegistry)(db, observer);
+      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db, () => observer), observer);
       const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
         db,
         rigRepo,
-        sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, () => observer),
+        sessionRegistry, sessionRecords: sessionRegistry.sessionRecords,
         eventBus: new EventBus(db, new SqliteRigEventLog(db)),
         tmuxAdapter: mockTmuxAdapter(),
       });
@@ -533,7 +530,7 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
     const { WatchdogAutoRegistration } = await import("../src/domain/watchdog-auto-registration.js");
     const db = createFullTestDb();
     const { rig, node, sessionName } = seedCanonicalNode(db, "gate-rig");
-    new SessionRegistry(db).registerSession(node.id, mintSessionName(sessionName));
+    new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(sessionName));
     const jobsRepo = new WatchdogJobsRepository(db);
     const unit = new WatchdogAutoRegistration({
       db,
@@ -576,7 +573,7 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
       const { WatchdogAutoRegistration } = await import("../src/domain/watchdog-auto-registration.js");
       const db = createFullTestDb();
       const { node, sessionName } = seedCanonicalNode(db, "trim-rig");
-      new SessionRegistry(db).registerSession(node.id, mintSessionName(sessionName));
+      new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(sessionName));
       const unit = new WatchdogAutoRegistration({
         db,
         jobsRepo: new WatchdogJobsRepository(db),

@@ -30,7 +30,7 @@ describe("explicit prompt answer delivery", () => {
   function fixture(mode: "choice" | "text" | "ordinary" = "choice", runtime: "claude-code" | "codex" = "claude-code") {
     const marker = runtime === "codex" ? "›" : "❯";
     const rigRepo = new RigRepository(db);
-    const registry = new SessionRegistry(db);
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("answer-test");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime });
     const name = "worker@answer-test";

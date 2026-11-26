@@ -103,7 +103,7 @@ describe("S5 F4: set-model then a REAL managed successor runs the canonical mode
       const pane = (await realTmux.listPanes(SEAT))[0]!.id;
 
       const db = createDb(); db.pragma("foreign_keys = ON"); migrate(db, ALL_MIGRATIONS);
-      const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db);
+      const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("s5f4-rig");
       // Created pinned to the DEFAULT — the value a stale read would thread.

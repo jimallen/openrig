@@ -72,7 +72,7 @@ describe("SessionReconciler.reconcileSession (rig reconcile-session)", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
   let registry: SessionRegistry;
-  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(db); registry = new SessionRegistry(db); });
+  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(db); registry = new SessionRegistry(db, new SqliteSessionRecords(db)); });
   afterEach(() => db.close());
 
   function seat() {

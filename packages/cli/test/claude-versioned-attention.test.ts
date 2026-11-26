@@ -40,7 +40,7 @@ afterEach(() => { vi.restoreAllMocks(); process.exitCode = undefined; });
 it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "login required"])("#273 full restore clear-attention composition: %s", async mode => {
   const db = createFullTestDb();
   try {
-    const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db), checkpointStore = new SqliteCheckpointStore(db);
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, snapshotRepo, checkpointStore });
     const rig = rigRepo.createRig("versioned"), name = "worker@versioned";
@@ -84,7 +84,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
     const clear = new SeatAttentionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, agentActivityStore: new AgentActivityStore({ db, eventBus }), tmux, listProcesses,
       reconcileRestoreOutcome: (rigId, nodeId) => restore.reconcileNodeRuntimeTruth(rigId, nodeId),
     });
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), db, tmux, host: { hostKind: () => "tmux" }, listProcesses }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), db, tmux, host: { hostKind: () => "tmux" }, listProcesses }).reconcileAll();
     expect(new SeatIdentityStore(db).getForNode(node.id)?.verdict).toBe(["valid", "no token", "login required"].includes(mode) ? "verified" : "mismatch");
     expect(inventoryOver(db).ofRig(rig.id)[0]?.lifecycleState).toBe("attention_required");
     const app = new Hono();

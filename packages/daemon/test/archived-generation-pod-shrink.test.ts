@@ -54,7 +54,7 @@ describe("#141 shrinking an archived generation's pod vs the live replacement's 
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     killSession = vi.fn(async () => ({ ok: true as const }));
@@ -134,7 +134,7 @@ describe("#141 shrink target members sharing a session name", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     killSession = vi.fn(async () => ({ ok: true as const }));

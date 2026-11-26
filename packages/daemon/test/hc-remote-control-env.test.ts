@@ -227,7 +227,7 @@ describe("NodeLauncher", () => {
       createSession: async (...args: unknown[]) => { calls.push(args); return createResult; },
       killSession: async (): Promise<TmuxResult> => ({ ok: true }), listPanes: async () => [],
     });
-    const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), launchGenerations: testLaunchGenerations(db, new SessionRegistry(db)), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: new SessionRegistry(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter });
+    const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter });
     const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
     db.close();
     return { calls, result };

@@ -42,7 +42,7 @@ describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("terminal send verific
       }
       expect(ready).toBe(true);
       const rigRepo = new RigRepository(db);
-      const sessionRegistry = new SessionRegistry(db);
+      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const rig = rigRepo.createRig("term-rig");
       const node = rigRepo.addNode(rig.id, mintLogicalId("infra.ui"), { role: "ui", runtime: "terminal" });
       const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));

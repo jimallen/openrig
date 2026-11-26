@@ -13,6 +13,7 @@ import type Database from "better-sqlite3";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { terminalTransportFor } from "../src/domain/gateway/destination-resolver.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -38,7 +39,7 @@ describe("hasTerminalTransport is live-first through the composed rig+seat leg (
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    registry = new SessionRegistry(db);
+    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   });
   afterEach(() => db.close());
 
@@ -104,7 +105,7 @@ describe("AgentActivityStore.resolveSession answers one node's pair (OF-19.2)", 
   beforeEach(() => {
     db = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    registry = new SessionRegistry(db);
+    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     // Live first, archived second: the archived node's session carries the newest id.
     const liveNode = rigRepo.addNode(rigRepo.createRig("alpha").id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
     live = { nodeId: liveNode.id, sessionId: registry.registerSession(liveNode.id, mintSessionName(NAME)).id };
@@ -147,7 +148,7 @@ describe("the oversight seat probe and the classifier-lease liveness share one m
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    registry = new SessionRegistry(db);
+    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   });
   afterEach(() => db.close());
 

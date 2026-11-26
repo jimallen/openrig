@@ -7,6 +7,7 @@ import { watchdogHistorySchema } from "../src/db/migrations/032_watchdog_history
 import { idleGateFiredConditionSchema } from "../src/db/migrations/078_idle_gate_fired_condition.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import type { ArbitratedSeatState } from "../src/domain/activity-taxonomy.js";
@@ -71,7 +72,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
 
   function seedSeat(): void {
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.guard"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));

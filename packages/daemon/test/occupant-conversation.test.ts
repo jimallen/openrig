@@ -69,7 +69,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
     delete process.env["CODEX_HOME_DEFAULT"];
     await fs.rm(homes, { recursive: true, force: true });
   });
-  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(db); registry = new SessionRegistry(db); });
+  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(db); registry = new SessionRegistry(db, new SqliteSessionRecords(db)); });
   afterEach(() => db.close());
 
   const tenures = (nodeId: string) => db.prepare("SELECT generation_uuid AS generation, kind FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal").all(nodeId) as Array<{ generation: string; kind: string }>;

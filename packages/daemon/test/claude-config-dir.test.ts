@@ -151,7 +151,7 @@ describe("persistence and the fresh launch env", () => {
       hasSession: async () => false, sendText: async () => ({ ok: true as const }), sendKeys: async () => ({ ok: true as const }),
     });
     const openrigHome = scratch("ccd-openrig-");
-    return new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), launchGenerations: testLaunchGenerations(db, new SessionRegistry(db)), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: new SessionRegistry(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux, sessionEnv: { OPENRIG_HOME: openrigHome } });
+    return new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux, sessionEnv: { OPENRIG_HOME: openrigHome } });
   }
 
   it("a seat with a home launches with CLAUDE_CONFIG_DIR set to it; a seat without one gets none", async () => {
@@ -179,7 +179,7 @@ describe("persistence and the fresh launch env", () => {
         killSession: async () => ({ ok: true as const }), listPanes: async () => [],
         hasSession: async () => false, sendText: async () => ({ ok: true as const }), sendKeys: async () => ({ ok: true as const }),
       });
-      return new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), launchGenerations: testLaunchGenerations(db, new SessionRegistry(db)), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: new SessionRegistry(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
+      return new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
         sessionEnv: { OPENRIG_HOME: scratch("ccd-openrig-") }, claudeHomeRead: fsRead });
     }
     function home(settings?: string): string {
@@ -359,7 +359,7 @@ describe("SeatLifecycleService.setClaudeHome", () => {
     delete hostEnv.HOME;
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment({ environment: hostEnv }), db, inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)),
       claudeHomeRead: { exists: fs.existsSync, isDirectory: (p) => fs.statSync(p).isDirectory(), readFile: (p) => fs.readFileSync(p, "utf8") },
       tmuxAdapter: partial<TmuxAdapter>({ probeSession: async () => ({ state: "present" as const }) }) });
@@ -369,8 +369,8 @@ describe("SeatLifecycleService.setClaudeHome", () => {
   function seat(logicalId: string, runtime = "claude-code") {
     const rig = rigRepo.findRigsByName("ch-rig")[0] ?? rigRepo.createRig("ch-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime, cwd: "/project" });
-    const session = new SessionRegistry(db).registerSession(node.id, mintSessionName(`${logicalId.replace(".", "-")}@ch-rig`));
-    forceSessionStatus(new SessionRegistry(db), session.id, "running");
+    const session = new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(`${logicalId.replace(".", "-")}@ch-rig`));
+    forceSessionStatus(new SessionRegistry(db, new SqliteSessionRecords(db)), session.id, "running");
     return { rig, node, sessionName: `${logicalId.replace(".", "-")}@ch-rig` };
   }
   const events = () => (db.prepare("SELECT payload FROM events WHERE type = 'node.claude_home_changed' ORDER BY seq").all() as Array<{ payload: string }>).map(r => JSON.parse(r.payload));

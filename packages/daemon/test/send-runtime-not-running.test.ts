@@ -59,7 +59,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   });
   afterEach(() => db.close());
 

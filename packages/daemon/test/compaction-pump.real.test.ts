@@ -15,6 +15,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
@@ -91,7 +92,7 @@ describe.skipIf(!HC)("the compaction sequence across a daemon crash, on a privat
     migrate(handle, ALL_MIGRATIONS);
     const rigs = new RigRepository(handle);
     const node = rigs.addNode(rigs.createRig(`compact-rig-${id}`).id, mintLogicalId(`dev${id}`), { role: "worker", runtime: "claude-code" });
-    const sessions = new SessionRegistry(handle);
+    const sessions = new SessionRegistry(handle, new SqliteSessionRecords(handle));
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(seat)).id, "running");
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat });
     // As `sendPreparedCompact` leaves it. An operator's manual sequence, so the default policy (disabled) drains it.

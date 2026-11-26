@@ -157,7 +157,7 @@ describe("code_mode: persistence on the node (rig repository) and export", () =>
     const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev", {});
     rigRepo.addNode(rig.id, mintLogicalId("dev.cos"), { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default", cwd: "/w", codeMode: true });
     rigRepo.addNode(rig.id, mintLogicalId("dev.plain"), { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default", cwd: "/w" });
-    const spec = new RigSpecExporter({ rigRepo, sessionRegistry: new SessionRegistry(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db), podRepo: new PodRepository(db) }).exportRig(rig.id);
+    const spec = new RigSpecExporter({ rigRepo, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), podRepo: new PodRepository(db) }).exportRig(rig.id);
     if (!("pods" in spec)) throw new Error("expected the pod-aware export");
     const members = spec.pods.flatMap((p) => p.members);
     expect(members.find((m) => m.id === "cos")!.codeMode).toBe(true);
@@ -300,7 +300,7 @@ describe("code_mode: legacy (non-pod) restore passes the persisted declaration t
   ])("%s", async (_label, askInModal, codeMode) => {
     const db = createFullTestDb(); dbs.push(db);
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);
@@ -355,7 +355,7 @@ describe("finding 4: a restore resumes the conversation in the mode it was launc
   ])("legacy (non-pod) restore: %s", async (_label, launchedInCodeMode) => {
     const db = createFullTestDb(); dbs.push(db);
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);
@@ -402,7 +402,7 @@ describe("finding 4: a restore resumes the conversation in the mode it was launc
   ])("pod-aware restore (startNode resumes with the token): %s", async (_label, launchedInCodeMode) => {
     const db = createFullTestDb(); dbs.push(db);
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);
@@ -466,7 +466,7 @@ describe("code_mode: the pod-aware restore's FRESH relaunch (no resume token) bi
   it.each([[true], [false]])("declared=%s", async (codeMode) => {
     const db = createFullTestDb(); dbs.push(db);
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);

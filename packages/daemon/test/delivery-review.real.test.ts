@@ -17,6 +17,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { fakePi } from "./helpers/fake-pi.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
@@ -72,7 +73,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
     const node = rigs.addNode(rig.id, mintLogicalId(`cx${id}`), { role: "worker", runtime });
     const leadRig = rigs.createRig(`lead${id}`);
     rigs.addNode(leadRig.id, mintLogicalId("lead"), { role: "worker", runtime: "terminal" });
-    const sessions = new SessionRegistry(h);
+    const sessions = new SessionRegistry(h, new SqliteSessionRecords(h));
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(name)).id, "running");
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });
     h.close();

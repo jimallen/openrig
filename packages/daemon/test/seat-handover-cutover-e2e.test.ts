@@ -71,7 +71,7 @@ describe("seat-handover cutover money-proof (private hc core, both retiree-exit 
         await waitUntil(() => read(address, 400), (text) => text.includes("v1_line_150_atom_A5"), "the predecessor's last line");
 
         const db = createDb(); db.pragma("foreign_keys = ON"); migrate(db, ALL_MIGRATIONS);
-        const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db);
+        const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
         const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
         const rig = rigRepo.createRig(`${graceful ? "graceful" : "forced"}-rig`);
         const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/tmp" });

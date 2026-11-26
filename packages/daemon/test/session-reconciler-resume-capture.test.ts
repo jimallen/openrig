@@ -54,7 +54,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     sessionRecords = new SqliteSessionRecords(db);
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     mockTmux = tmuxStub({

@@ -15,6 +15,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { rigSpecSourceRoutes } from "../src/routes/rig-spec-source.js";
 import { mcpSpecRoots, type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
 import { runningShippedSpecsRoot } from "../src/domain/builtin-startup-files.js";
@@ -100,7 +101,7 @@ describe("OF-102 rig spec-source route", () => {
     // A seat with a saved startup context and a session: the rows the command must leave alone.
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', ?, '[]', 'claude-code')")
       .run(impl.id, JSON.stringify([{ path: "guidance/role.md", absolutePath: "/rel/a/agents/impl/guidance/role.md" }]));
-    new SessionRegistry(db).registerSession(impl.id, mintSessionName("dev-impl@team"));
+    new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(impl.id, mintSessionName("dev-impl@team"));
   });
   afterEach(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });
 

@@ -15,6 +15,7 @@ import type { OperatorContextScope } from "../src/domain/rig-mode/rig-mode-types
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { HealthPolicyStore } from "../src/domain/health/health-policy.js";
 import { HealthProjectionService, type HealthDetectorObservation } from "../src/domain/health/health-detectors.js";
@@ -313,7 +314,7 @@ it("keeps the default catalog beside the real workspace when workspace.root is a
 async function inferenceSetup(catalog = "projects: [{id: bundle, root: bundle, rigs: [bundle-rig]}, {id: mine, root: mine}]\n") {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "operating-posture-infer-"))); cleanup.push(() => rmSync(home, { recursive: true, force: true }));
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
-  const rigs = new RigRepository(db), sessions = new SessionRegistry(db);
+  const rigs = new RigRepository(db), sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
   const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db)); queue.attachTransport({ send: vi.fn(async () => ({ ok: true, verified: true })) });
   const write = (path: string, bytes: string) => { mkdirSync(join(home, path, ".."), { recursive: true }); writeFileSync(join(home, path), bytes); };
   write("workspace.yaml", catalog);

@@ -62,7 +62,7 @@ describe("a wake on a seat the pump serves", () => {
     writes = []; hopTexts = []; seen = new Map(); gone = false;
     hopResult = { kind: "paused", reason: "seat_stopped" };
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("hr");
     for (const [logical, session] of [["dev", SEAT], ["plain", PLAIN], ["lead", LEAD]] as const) {

@@ -105,7 +105,7 @@ describe("OF-32 PodRigInstantiator records the spec source when it creates the r
   function setup() {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const tmux = {
       createSession: vi.fn(async () => ({ ok: true as const })),

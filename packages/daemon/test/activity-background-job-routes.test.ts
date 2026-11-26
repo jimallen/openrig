@@ -8,6 +8,7 @@ import { describe, it, expect } from "vitest";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
@@ -24,7 +25,7 @@ const pane = (footer: string) => ["● Started the build in the background.", ""
 async function seatWithStopHook(paneText: string, opts: { withHook?: boolean; livePane?: string } = {}) {
   const db = createFullTestDb();
   const rigRepo = new RigRepository(db);
-  const reg = new SessionRegistry(db);
+  const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("r");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
   const sess = reg.registerSession(node.id, mintSessionName(SESSION));

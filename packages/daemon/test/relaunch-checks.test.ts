@@ -70,7 +70,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     seatDir = fs.mkdtempSync(nodePath.join(fs.realpathSync(os.tmpdir()), "o9o8-seat-"));
     alive = new Set();

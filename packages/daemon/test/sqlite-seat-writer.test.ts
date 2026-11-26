@@ -5,6 +5,7 @@ import type Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { sessionName } from "../src/domain/session-name.js";
@@ -25,7 +26,7 @@ describe("SqliteSeatWriter: persistence behaviour", () => {
   let writer: SqliteSeatWriter;
   beforeEach(() => {
     db = createFullTestDb();
-    writer = new SqliteSeatWriter(db, new SessionRegistry(db));
+    writer = new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db)));
     db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(RIG, "r1");
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('N-DEV', ?, 'dev.impl')").run(RIG);
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('N-QA', ?, 'dev.qa')").run(RIG);
@@ -92,7 +93,7 @@ describe("SqliteSeatWriter: persistence behaviour", () => {
   it("a registry on another connection is refused at construction, before any write", () => {
     const other = createFullTestDb();
     try {
-      expect(() => new SqliteSeatWriter(db, new SessionRegistry(other))).toThrow(/different connection/);
+      expect(() => new SqliteSeatWriter(db, new SessionRegistry(other, new SqliteSessionRecords(other)))).toThrow(/different connection/);
     } finally { other.close(); }
   });
 

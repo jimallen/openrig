@@ -750,7 +750,7 @@ describe("StartupOrchestrator forkSource integration", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     rigRepo = new RigRepository(db);
   });

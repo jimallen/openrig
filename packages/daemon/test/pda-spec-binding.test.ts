@@ -364,7 +364,7 @@ describe("exporter: the binding is read from the column and written back", () =>
     const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev", {});
     repo.addNode(rig.id, mintLogicalId("dev.research"), { runtime: "pda", podId: pod.id, agentRef: "local:agents/pda-seat", profile: "default", cwd: "/w", pda: { agent: "research", baseUrl: "http://127.0.0.1:9001" } });
     repo.addNode(rig.id, mintLogicalId("dev.plain"), { runtime: "codex", podId: pod.id, agentRef: "local:agents/pda-seat", profile: "default", cwd: "/w" });
-    const exported = new RigSpecExporter({ rigRepo: repo, sessionRegistry: new SessionRegistry(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db), podRepo: new PodRepository(db) }).exportRig(rig.id) as unknown as RigSpec;
+    const exported = new RigSpecExporter({ rigRepo: repo, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), podRepo: new PodRepository(db) }).exportRig(rig.id) as unknown as RigSpec;
     const members = exported.pods.flatMap((p) => p.members);
     expect(members.find((m) => m.id === "research")!.pda).toEqual({ agent: "research", baseUrl: "http://127.0.0.1:9001" });
     expect(members.find((m) => m.id === "plain")!.pda).toBeUndefined();

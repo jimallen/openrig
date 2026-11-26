@@ -57,7 +57,7 @@ describe("managed Claude full down/up", () => {
       const mode: string = "exact";
       const db = createFullTestDb(); dbs.push(db);
       const rigRepo = new RigRepository(db);
-      const sessionRegistry = new SessionRegistry(db);
+      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const snapshotRepo = new SqliteSnapshotRepository(db);
       const checkpointStore = new SqliteCheckpointStore(db);
@@ -151,7 +151,7 @@ describe("managed Claude full down/up", () => {
       expect(up.ok).toBe(true);
       if (!up.ok) throw new Error(up.message);
       if (timing.endsWith("after-ready")) await hook();
-      await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
+      await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
       const identity = new SeatIdentityStore(db).getForNode(node.id);
       const clear = new SeatAttentionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, agentActivityStore: activity, tmux, listProcesses,
         reconcileRestoreOutcome: (rigId, nodeId) => restore.reconcileNodeRuntimeTruth(rigId, nodeId),

@@ -16,7 +16,7 @@ describe("SessionRecords", () => {
   let rigRepo: RigRepository;
   let registry: SessionRegistry;
   let records: SqliteSessionRecords;
-  beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(db); registry = new SessionRegistry(db); records = new SqliteSessionRecords(db); });
+  beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(db); registry = new SessionRegistry(db, new SqliteSessionRecords(db)); records = new SqliteSessionRecords(db); });
   afterEach(() => db.close());
 
   const seatIn = (rigName: string, logical = "seat"): NodeId => rigRepo.addNode(rigRepo.createRig(rigName).id, mintLogicalId(logical)).id;

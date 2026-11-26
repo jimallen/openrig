@@ -40,7 +40,7 @@ function fixture(hooks: { file?: () => Promise<void>; exec?: (command: string) =
   tmux.hasSession = async () => true;
   tmux.getPaneCommand = async () => "bash";
   tmux.probeSession = async () => ({ state: "present" });
-  const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+  const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const deps = { seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, tmuxAdapter: tmux, host: fixedHostEnvironment(), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus };
   const claim = new SessionReconciler({ ...deps, seatWriter: new SqliteSeatWriter(db, sessionRegistry) });
   const teardown = new RigTeardownOrchestrator({ ...deps, sessionRecords: new SqliteSessionRecords(db), rigRecords: new SqliteRigRecords(db, rigRepo), snapshotCapture: { db, captureSnapshot: () => ({ id: "private" }) } as never });

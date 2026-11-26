@@ -199,7 +199,7 @@ describe("OF-148 rig send: text carrying a paste-end sequence is refused with a 
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "y4-term-"));
     const rigRepo = new RigRepository(db);
     const rig = rigRepo.createRig("my-rig");
-    const sessions = new SessionRegistry(db);
+    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     for (const [seat, logical, runtime] of [[SEAT, "dev.impl", "claude-code"], [PI_SEAT, "dev.pi", "pi"]] as const) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime });
       const session = sessions.registerSession(node.id, mintSessionName(seat));
@@ -219,8 +219,8 @@ describe("OF-148 rig send: text carrying a paste-end sequence is refused with a 
       stopPipePane: async () => ({ ok: true as const }),
     });
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, rigRepo: new RigRepository(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db), tmuxAdapter: tmux,
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+      db, rigRepo: new RigRepository(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), tmuxAdapter: tmux,
       agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, waitForIdlePollMs: 1, now: () => new Date(NOW),
     });
     return { transport, sendText, sendKeys, capture };
@@ -660,7 +660,7 @@ describe("OF-153 daemon: rig send to a runner seat whose line holds a recovered 
     pdaRoot = path.join(dir, "state", "pda");
     const rigRepo = new RigRepository(db);
     const rig = rigRepo.createRig("my-rig");
-    const sessions = new SessionRegistry(db);
+    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     for (const [seat, logical, runtime, root, paths] of [
       [PI_SEAT, "dev.pi", "pi", piRoot, piSeatPaths],
       [OMP_SEAT, "dev.omp", "omp", piRoot, piSeatPaths],
@@ -704,8 +704,8 @@ describe("OF-153 daemon: rig send to a runner seat whose line holds a recovered 
     const omp = new OmpRuntimeAdapter(piDeps);
     const map: Record<string, Pick<RuntimeAdapter, "sendReadiness">> = { pi, omp, pda };
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, rigRepo: new RigRepository(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db), tmuxAdapter: tmux,
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+      db, rigRepo: new RigRepository(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), tmuxAdapter: tmux,
       agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, waitForIdlePollMs: 1,
       now: () => new Date(clock.t), runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });

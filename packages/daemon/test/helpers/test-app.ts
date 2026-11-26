@@ -362,7 +362,7 @@ export function createTestApp(
   const seatLookup = new SqliteSeatLookup(rigRepo.db);
   const piUsage = () => new SqlitePiUsage(rigRepo.db);
   const pdaUsage = () => new SqlitePdaUsage(rigRepo.db);
-  const sessionRegistry = new SessionRegistry(db);
+  const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const sessionRecords = new SqliteSessionRecords(db);
   const launchGenerations = testLaunchGenerations(db, sessionRegistry);
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));

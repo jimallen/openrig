@@ -58,7 +58,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     mkdirSync(cwd, { recursive: true });
     const node = rigRepo.addNode(rig.id, mintLogicalId("verify.ops"), { runtime: retained.runtime ?? "pi", cwd, agentRef: "local:agents/ops", profile: "default",
       ...(retained.env ? { envPassthrough: retained.env } : {}), ...(retained.models ? { modelOverrides: retained.models } : {}), ...(retained.link ? { piLinkOperatorModels: true } : {}) });
-    new SessionRegistry(db).registerSession(node.id, mintSessionName(`verify-ops@${rigName}`));
+    new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(`verify-ops@${rigName}`));
     return { rig, node, ref: `verify-ops@${rigName}` };
   }
   const row = (nodeId: string) => db.prepare("SELECT * FROM nodes WHERE id = ?").get(nodeId) as Record<string, unknown>;
@@ -73,7 +73,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     rigRepo = new RigRepository(db);
     ({ dir: root, io: TRUST } = mcpTrustFixture("apply-spec"));
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    service = new SeatLifecycleService({ host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), sessionRecords: new SqliteSessionRecords(db), eventBus: bus, tmuxAdapter: strictTmux(),
+    service = new SeatLifecycleService({ host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: bus, tmuxAdapter: strictTmux(),
       mcpTrust: { io: TRUST, specRoots: () => [join(root, "spec")] } });
     mkdirSync(join(root, "spec"));
     chmodSync(join(root, "spec"), 0o755);
@@ -384,7 +384,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
         // workspaces-o9o.123 round 2: a code_mode seat needs its own claude_config_dir — set one when the test turns code_mode on.
         ...(retained.home ? { claudeConfigDir: retained.home } : {}),
         ...(retained.rc ? { remoteControl: true } : {}), ...(retained.ask ? { askInModal: true } : {}), ...(retained.cm ? { codeMode: true } : {}) });
-      new SessionRegistry(db).registerSession(node.id, mintSessionName(`verify-ops@${rigName}`));
+      new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(`verify-ops@${rigName}`));
       return { rig, node, ref: `verify-ops@${rigName}` };
     }
     const claudeOf = (nodeId: string) => rigRepo.getNodeClaudeRetainedFields(mintNodeId(nodeId));
@@ -624,7 +624,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       const node = rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: opts.runtime ?? "claude-code", cwd, agentRef: opts.agentRef ?? OLD_REF, profile: opts.profile ?? "default",
         ...(opts.rc ? { remoteControl: true } : {}) });
       const ref = `${logicalId.replace(".", "-")}@${rigName}`;
-      new SessionRegistry(db).registerSession(node.id, mintSessionName(ref));
+      new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(ref));
       return { rig, node, ref };
     }
     const identityOf = (nodeId: string) => db.prepare("SELECT agent_ref AS agentRef, profile FROM nodes WHERE id = ?").get(nodeId) as { agentRef: string | null; profile: string | null };

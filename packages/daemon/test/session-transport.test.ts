@@ -537,7 +537,7 @@ describe("SessionTransport", () => {
   beforeEach(() => {
     db = setupDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   });
 
   afterEach(() => {
@@ -2856,7 +2856,7 @@ describe("wait-for-idle outside the seat delivery lease (review cases)", () => {
     db = createDb(":memory:");
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(LEASE_SEAT));

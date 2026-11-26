@@ -139,7 +139,7 @@ function transportFixture() {
     const target = f.guard.maybeTarget(name);
     return target?.pane ? [{ id: target.pane } as never] : [];
   });
-  const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(f.db)), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), db: f.db, tmuxAdapter: tmux, rigRepo: {} as never, sessionRecords: {} as never, sleep: async () => {} });
+  const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(f.db, new SqliteSessionRecords(f.db))), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), db: f.db, tmuxAdapter: tmux, rigRepo: {} as never, sessionRecords: {} as never, sleep: async () => {} });
   return { ...f, tmux, transport, commands, files };
 }
 
@@ -223,7 +223,7 @@ function queueFixture() {
   const guard = new SeatDeliveryGuard(db, name=>resolveGuardTarget(db,name));
   const writes:string[]=[];
   const tmux = new TmuxAdapter(async command=>{writes.push(command);return "";}); tmux.deliveryGuard=guard;
-  const rigRepo=new RigRepository(db), sessionRegistry=new SessionRegistry(db);
+  const rigRepo=new RigRepository(db), sessionRegistry=new SessionRegistry(db, new SqliteSessionRecords(db));
   db.exec("INSERT INTO sessions(id,node_id,session_name,status) VALUES ('sa','a','worker@test','running'),('sb','b','sibling@test','running');");
   vi.spyOn(tmux,"probeSession").mockResolvedValue({state:"present"});
   vi.spyOn(tmux,"getPaneCommand").mockResolvedValue("bash");

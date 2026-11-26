@@ -58,7 +58,7 @@ describe("SessionTransport and the pump", () => {
     migrate(db, ALL_MIGRATIONS);
     writes = []; hopCalls = [];
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("hr");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: extra.runtime ?? "claude-code" });

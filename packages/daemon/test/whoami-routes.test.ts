@@ -15,6 +15,7 @@ import { agentspecRebootSchema } from "../src/db/migrations/014_agentspec_reboot
 import { podNamespaceSchema } from "../src/db/migrations/017_pod_namespace.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import { WhoamiService } from "../src/domain/whoami-service.js";
 import { whoamiRoutes } from "../src/routes/whoami.js";
@@ -36,7 +37,7 @@ describe("whoami routes", () => {
   beforeEach(() => {
     db = setupDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   });
 
   afterEach(() => { db.close(); });

@@ -80,7 +80,7 @@ describe("a recorded Claude resume rotation after the qualifying process", () =>
   ] as const)("%s, then %s process", async (hookTiming, after) => {
     const db = createFullTestDb(); dbs.push(db);
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);
@@ -193,7 +193,7 @@ describe("a recorded Claude resume rotation after the qualifying process", () =>
     // The rotation is recorded against the process that qualified it, before anything changes.
     expect(row()).toMatchObject({ resume_token: rotated, resume_provenance: "hook", resume_rotated_from: token });
     phase = "after";
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
     const identity = new SeatIdentityStore(db).getForNode(node.id);
     const clear = new SeatAttentionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, agentActivityStore: activity, tmux, listProcesses,
       reconcileRestoreOutcome: (rigId, nodeId) => restore.reconcileNodeRuntimeTruth(rigId, nodeId),

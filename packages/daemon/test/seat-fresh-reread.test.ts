@@ -129,7 +129,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
 
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     alive = new Set();
     const panes = new Map<string, string>();

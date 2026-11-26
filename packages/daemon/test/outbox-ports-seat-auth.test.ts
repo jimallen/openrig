@@ -11,6 +11,7 @@ import { createApp } from "../src/server.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { createTestApp } from "./helpers/test-app.js";
@@ -44,7 +45,7 @@ async function cell(route: Route, composition: Composition, actor: "anonymous" |
   } else {
     seedMembership(appDeps.rigRepo, appDeps.sessionRegistry, "app", composition === "outbox-split/app-same-rig");
     outboxDb = createDb(); migrate(outboxDb, ALL_MIGRATIONS); openDbs.push(outboxDb);
-    seedMembership(new RigRepository(outboxDb), new SessionRegistry(outboxDb), "outbox", composition === "outbox-same-rig/app-split");
+    seedMembership(new RigRepository(outboxDb), new SessionRegistry(outboxDb, new SqliteSessionRecords(outboxDb)), "outbox", composition === "outbox-same-rig/app-split");
   }
   const outbox = new OutboxHandler(outboxDb);
   outbox.record({ outboxId: MESSAGE_ID, senderSession: "sender@other", destinationSession: WORKER, body: "awaiting a gate", identityProvenance: "transport:v1", messageState: "accepted" });

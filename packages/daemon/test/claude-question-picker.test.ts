@@ -135,7 +135,7 @@ describe("ordinary transport under current and historical questions", () => {
     for (const hook of hooks) it(`${shape} / ${hook.name}`, async () => {
       const db = createFullTestDb();
       try {
-        const repo = new RigRepository(db), registry = new SessionRegistry(db), rig = repo.createRig("picker-test");
+        const repo = new RigRepository(db), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), rig = repo.createRig("picker-test");
         const node = repo.addNode(rig.id, mintLogicalId("worker.a"), { runtime: "claude-code", role: "worker" });
         const name = "worker-a@picker-test";
         const session = registry.registerSession(node.id, mintSessionName(name));

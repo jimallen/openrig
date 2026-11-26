@@ -27,7 +27,7 @@ function world() {
   const rig = rigRepo.createRig("rig-s").id;
   const a = rigRepo.addNode(rig, mintLogicalId("a")).id;
   const b = rigRepo.addNode(rig, mintLogicalId("b")).id;
-  const registry = new SessionRegistry(db);
+  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   return { db, a, b, registry, records: new SqliteSessionRecords(db) };
 }
 type World = ReturnType<typeof world>;
@@ -189,7 +189,7 @@ describe("supersedeLiveSessions", () => {
       const id = "session-race";
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, intentionally_stopped, startup_status, last_seen_at) VALUES (?, ?, ?, 'running', 0, 'pending', '2000-01-01 00:00:00')")
         .run(id, seat, `n-${id}`);
-      const registry = new SessionRegistry(db);
+      const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const records = new SqliteSessionRecords(db);
       const prepare = db.prepare.bind(db);
       let fired = 0;

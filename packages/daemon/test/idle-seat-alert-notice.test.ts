@@ -16,6 +16,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { inventoryOfLiveRigsWithActivity } from "../src/domain/seat-lost-health.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { IDLE_SEAT_NOTICE_SOURCE, IdleSeatAlertNotifier, liveStateOf } from "../src/domain/idle-seat-alert-notice.js";
 import { IDLE_SEAT_ALERT_TAG, parseIdleAlertSeats } from "../src/domain/idle-seat-alert.js";
 import type { NativeProcessRow } from "../src/domain/native-process-lineage.js";
@@ -46,7 +47,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } 
   const db = createFullTestDb();
   open.push({ db, stop: () => db.close() });
   const rigs = new RigRepository(db);
-  const sessions = new SessionRegistry(db);
+  const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
   // As production wires it (startup.ts): the live occupant generation is the node's current tenure; a carried one is checked against the registry.

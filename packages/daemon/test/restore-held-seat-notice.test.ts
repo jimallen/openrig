@@ -6,6 +6,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { restoreHeldSeatNotice, restoreHeldSeatNotifier, RESTORE_HELD_SEAT_OPERATOR } from "../src/domain/restore-held-seat-notice.js";
 import type { RestoreNodeResult, RestoreResult } from "../src/domain/restore-result.js";
 import type { QueueCreateInput } from "../src/domain/queue-repository.js";
@@ -48,7 +49,7 @@ describe("restoreHeldSeatNotifier", () => {
   let db: Database.Database;
   let rigs: RigRepository;
   let sessions: SessionRegistry;
-  beforeEach(() => { db = createFullTestDb(); rigs = new RigRepository(db); sessions = new SessionRegistry(db); });
+  beforeEach(() => { db = createFullTestDb(); rigs = new RigRepository(db); sessions = new SessionRegistry(db, new SqliteSessionRecords(db)); });
   afterEach(() => db.close());
 
   function queue() {

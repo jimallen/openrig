@@ -75,7 +75,7 @@ describe("RigInstantiator", () => {
   beforeEach(() => {
     db = setupDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
   });
 

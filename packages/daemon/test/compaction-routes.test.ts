@@ -103,7 +103,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     stateDir = mkdtempSync(join(tmpdir(), "compaction-route-"));
     usageStore = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir });
   });

@@ -34,7 +34,7 @@ describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a pr
     const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
-      const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const podRepo = new PodRepository(db);
       const rig = rigRepo.createRig("shrink-fixture"), pod = podRepo.createPod(rig.id, "crew", "Crew");
       // The daemon's own adapter carries the delivery guard (a managed launch needs its lease); the seats are made by a second,

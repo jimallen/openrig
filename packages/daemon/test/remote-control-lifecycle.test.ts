@@ -54,7 +54,7 @@ describe("restore re-applies --remote-control (pod-aware down/up, real teardown 
   ])("seat %s -> the restored launch command is exact", async (_label, remoteControl, flag) => {
     const db = createFullTestDb(); dbs.push(db);
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);
@@ -114,7 +114,7 @@ describe("legacy (non-pod) restore passes the persisted declaration to the resum
   it.each([[true], [false]])("remote_control=%s", async (remoteControl) => {
     const db = createFullTestDb(); dbs.push(db);
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);

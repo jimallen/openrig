@@ -15,6 +15,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { PREVIOUS_OCCUPANT_LABEL } from "../src/domain/seat-messaging/message-pump.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
@@ -92,7 +93,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     const rigs = new RigRepository(handle);
     const rig = rigs.createRig(`pump-rig-${serial}`);
     const node = rigs.addNode(rig.id, mintLogicalId(`dev${serial}`), { role: "worker", runtime: "claude-code" });
-    const sessions = new SessionRegistry(handle);
+    const sessions = new SessionRegistry(handle, new SqliteSessionRecords(handle));
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(seat)).id, "running");
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat });
     const leadRig = rigs.createRig(`lead-rig-${serial}`);

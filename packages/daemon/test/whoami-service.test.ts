@@ -17,6 +17,7 @@ import { podNamespaceSchema } from "../src/db/migrations/017_pod_namespace.js";
 import { externalCliAttachmentSchema } from "../src/db/migrations/019_external_cli_attachment.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import { WhoamiService } from "../src/domain/whoami-service.js";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -44,7 +45,7 @@ describe("WhoamiService", () => {
   beforeEach(() => {
     db = setupDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
     svc = new WhoamiService({ env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
   });
@@ -690,7 +691,7 @@ describe("WhoamiService: the injected OPENRIG_TARGET_REPO picks the active repo"
     migrate(db, [workspacePrimitiveSchema]);
     try {
       const rigRepo = new RigRepository(db);
-      const sessionRegistry = new SessionRegistry(db);
+      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const rig = rigRepo.createRig("repo-rig");
       rigRepo.setRigWorkspace(rig.id, {
         workspaceRoot: "/workspace",

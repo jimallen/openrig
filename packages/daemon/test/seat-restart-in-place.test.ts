@@ -106,7 +106,7 @@ function world(options: WorldOptions = {}) {
   const db = createFullTestDb();
   dbs.push(db);
   const rigRepo = new RigRepository(db);
-  const sessionRegistry = new SessionRegistry(db);
+  const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const rig = rigRepo.createRig("r");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime: "codex", cwd: "/work", ...(options.savedModel !== null ? { model: options.savedModel ?? "gpt-5.5" } : {}) });

@@ -30,7 +30,7 @@ describe("ContextMonitor readiness write reservation", () => {
     // These connections share an event loop: never wait for the fixture itself.
     db.pragma("busy_timeout = 0"); writer.pragma("busy_timeout = 0");
     db.exec("CREATE TABLE unrelated_write (value INTEGER); INSERT INTO unrelated_write VALUES (0)");
-    const repo = new RigRepository(db); const registry = new SessionRegistry(db);
+    const repo = new RigRepository(db); const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = repo.createRig("fixture");
     const node = repo.addNode(rig.id, mintLogicalId("agent"), { runtime: "codex" });
     const session = registry.registerSession(node.id, mintSessionName("dev-agent@fixture")); sessionId = session.id;

@@ -7,6 +7,7 @@ import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -168,7 +169,7 @@ describe("SeatStructuralActivityService sweep with the batched capture (#308)", 
   function dbWithRunningSeats(names: string[]) {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    const reg = new SessionRegistry(db);
+    const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("r");
     for (const n of names) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(`dev.${n}`), { runtime: "claude-code" });

@@ -101,7 +101,7 @@ describe("post-compact drain readiness without a usage sample", () => {
     home = mkdtempSync(join(tmpdir(), "compaction-drain-readiness-"));
     mkdirSync(join(home, "state", "context-usage"), { recursive: true });
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("drain");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     sessionName = "worker@drain";

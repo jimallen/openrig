@@ -11,6 +11,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { wirePostRestartPrompt, sqliteUtcToIso } from "../src/domain/post-restart-wiring.js";
 import { postRestartDeliveryId, type PostRestartSendResult } from "../src/domain/post-restart-notifier.js";
 import type { RestoreResult } from "../src/domain/restore-result.js";
@@ -30,7 +31,7 @@ function world(opts: { readSwitch?: () => boolean; windowMs?: number } = {}) {
   dbs.push(db);
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const rigRepo = new RigRepository(db);
-  const registry = new SessionRegistry(db);
+  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const outbox = new OutboxHandler(db);
   const rig = rigRepo.createRig("wired-rig");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"));
@@ -83,8 +84,8 @@ describe("OF-184: restore.completed on the event bus reaches the seat (the start
   it("with two running sessions on the node the latest is the one judged: a newer one that started after the restore is a replacement", async () => {
     const w = world();
     w.wiring();
-    const newer = new SessionRegistry(w.db).registerSession(w.node.id, mintSessionName("dev-impl-2@wired-rig"));
-    forceSessionStatus(new SessionRegistry(w.db), newer.id, "running");
+    const newer = new SessionRegistry(w.db, new SqliteSessionRecords(w.db)).registerSession(w.node.id, mintSessionName("dev-impl-2@wired-rig"));
+    forceSessionStatus(new SessionRegistry(w.db, new SqliteSessionRecords(w.db)), newer.id, "running");
     w.db.prepare("UPDATE sessions SET created_at = '2999-01-01 00:00:00' WHERE id = ?").run(newer.id);
     w.emitRestore();
     await w.settle();

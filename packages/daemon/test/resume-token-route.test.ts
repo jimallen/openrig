@@ -174,7 +174,7 @@ describe("POST /api/sessions/:sessionName/resume-token", () => {
   });
 
   it("AC-6: the route REQUIRES terminalAuthGuard (401 without the bearer, OK with it)", async () => {
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     sessionRegistry.registerSession(mintNodeId("node-1"), mintSessionName("dev1-impl@test-rig"));
 

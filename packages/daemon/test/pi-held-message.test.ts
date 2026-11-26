@@ -16,6 +16,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
@@ -48,7 +49,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
     now = T0; typed = []; open = []; dropped = 0;
     const rigs = new RigRepository(db);
     const node = rigs.addNode(rigs.createRig("eztrack").id, mintLogicalId("verify-sec"), { role: "worker", runtime: "pi" });
-    new SessionRegistry(db).updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT });
+    new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT });
     const piRoot = join(home, "pi");
     const paths = piSeatPaths(piRoot, SEAT);
     mkdirSync(paths.seatRoot, { recursive: true });

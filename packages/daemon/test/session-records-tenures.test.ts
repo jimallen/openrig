@@ -26,7 +26,7 @@ function world(db: Database.Database) {
   const a = rigRepo.addNode(rig, mintLogicalId("a")).id;
   const b = rigRepo.addNode(rig, mintLogicalId("b")).id;
   const c = rigRepo.addNode(rig, mintLogicalId("c")).id;
-  const registry = new SessionRegistry(db);
+  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   return { db, a, b, c, registry, records: new SqliteSessionRecords(db) };
 }
 type World = ReturnType<typeof world>;

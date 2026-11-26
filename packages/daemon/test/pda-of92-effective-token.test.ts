@@ -59,7 +59,7 @@ let tokenFile: string;
 beforeEach(() => {
   db = createFullTestDb();
   repo = new RigRepository(db);
-  sessions = new SessionRegistry(db);
+  sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "pda-of92-"));
   stateRoot = path.join(dir, "state", "pda");
   tokenFile = path.join(dir, "token");

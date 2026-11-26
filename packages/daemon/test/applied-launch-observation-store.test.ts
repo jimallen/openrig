@@ -3,6 +3,7 @@ import Database from "better-sqlite3";
 import type { Database as DatabaseType } from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
 import { observeClaudePermission } from "../src/domain/permission-drift.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -18,7 +19,7 @@ describe("AppliedLaunchObservationStore", () => {
     db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run("rig-1", "r1");
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, role, runtime, cwd) VALUES (?, ?, ?, ?, ?, ?)")
       .run("node-1", "rig-1", "dev.impl", "worker", "claude-code", "/tmp/project");
-    registry = new SessionRegistry(db);
+    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     store = new AppliedLaunchObservationStore(db);
   });
 

@@ -146,7 +146,7 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
 
     const db2 = createDb(dbFile);
     const rigRepo2 = new RigRepository(db2);
-    const sessionRegistry2 = new SessionRegistry(db2);
+    const sessionRegistry2 = new SessionRegistry(db2, new SqliteSessionRecords(db2));
     const eventBus2 = new EventBus(db2, new SqliteRigEventLog(db2));
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
     const checkpointStore2 = new SqliteCheckpointStore(db2);
@@ -295,7 +295,7 @@ describe("F3 — unreadable custom content at restore uses the PERSISTED posture
 
     const db2 = createDb(dbFile);
     const rigRepo2 = new RigRepository(db2);
-    const sessionRegistry2 = new SessionRegistry(db2);
+    const sessionRegistry2 = new SessionRegistry(db2, new SqliteSessionRecords(db2));
     const eventBus2 = new EventBus(db2, new SqliteRigEventLog(db2));
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
     const checkpointStore2 = new SqliteCheckpointStore(db2);
@@ -442,7 +442,7 @@ describe("GF1 — READABLE but malformed/unusable custom content uses the PERSIS
 
     const db2 = createDb(dbFile);
     const rigRepo2 = new RigRepository(db2);
-    const sessionRegistry2 = new SessionRegistry(db2);
+    const sessionRegistry2 = new SessionRegistry(db2, new SqliteSessionRecords(db2));
     const eventBus2 = new EventBus(db2, new SqliteRigEventLog(db2));
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
     const checkpointStore2 = new SqliteCheckpointStore(db2);
@@ -518,7 +518,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
 
       const db2 = createDb(dbFile);
       const rigRepo2 = new RigRepository(db2);
-      const sessionRegistry2 = new SessionRegistry(db2);
+      const sessionRegistry2 = new SessionRegistry(db2, new SqliteSessionRecords(db2));
       const eventBus2 = new EventBus(db2, new SqliteRigEventLog(db2));
       const snapshotRepo2 = new SqliteSnapshotRepository(db2);
       const checkpointStore2 = new SqliteCheckpointStore(db2);
@@ -683,7 +683,7 @@ describe("ABSENCE = locked floor at every lifecycle surface (R2 HIGH at 954d97a0
 
       const db2 = createDb(dbFile);
       const rigRepo2 = new RigRepository(db2);
-      const sessionRegistry2 = new SessionRegistry(db2);
+      const sessionRegistry2 = new SessionRegistry(db2, new SqliteSessionRecords(db2));
       const eventBus2 = new EventBus(db2, new SqliteRigEventLog(db2));
       const snapshotRepo2 = new SqliteSnapshotRepository(db2);
       const checkpointStore2 = new SqliteCheckpointStore(db2);

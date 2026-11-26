@@ -110,7 +110,7 @@ describe("seat-handover model-fidelity money-proof (real codex, private hc core)
       const pane = (await host.listPanes(SEAT))[0]!.id;
 
       const db = createDb(); db.pragma("foreign_keys = ON"); migrate(db, ALL_MIGRATIONS);
-      const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db);
+      const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("mf-rig");
       // THE PIN: the seat is spec-pinned to the cheap model.

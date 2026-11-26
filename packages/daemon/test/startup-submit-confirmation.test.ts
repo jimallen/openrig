@@ -35,7 +35,7 @@ describe("startup prompt submission", () => {
 
   function fixture(lostEnters: number | ReadonlySet<number>, runtime = "claude-code", challengeOnly = false, realDelivery = false) {
     const db = createFullTestDb(); dbs.push(db); db.exec(outboxEntriesSchema.sql); db.exec(seatDeliveryGuardSchema.sql);
-    const registry = new SessionRegistry(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const repo = new RigRepository(db), rig = repo.createRig("startup-submit");
     const node = repo.addNode(rig.id, mintLogicalId("worker"), { runtime });
     const name = "worker@startup-submit", session = registry.registerSession(node.id, mintSessionName(name));
@@ -711,8 +711,8 @@ describe("startup prompt submission", () => {
     const f = fixture(Infinity);
     f.tmux.capturePaneContent.mockResolvedValue(screen("different composer"));
     const sink = vi.fn(() => { throw new Error("diagnostic sink unavailable"); });
-    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(f.db)), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), db: f.db, rigRepo: new RigRepository(f.db),
-      sessionRecords: new SqliteSessionRecords(new SessionRegistry(f.db).db), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), tmuxAdapter: f.tmux as unknown as TmuxAdapter });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(f.db, new SqliteSessionRecords(f.db))), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), db: f.db, rigRepo: new RigRepository(f.db),
+      sessionRecords: new SqliteSessionRecords(new SessionRegistry(f.db, new SqliteSessionRecords(f.db)).db), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), tmuxAdapter: f.tmux as unknown as TmuxAdapter });
     expect(await transport.send("worker@startup-submit", "", {
       submitOnly: true, requireFullStagedText: true, expectedStagedText: "original composer", onStartupMismatch: sink,
     })).toMatchObject({ ok: false, reason: "staged_mismatch" });

@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import type { SeatTerminalStatusReader } from "../src/domain/seat-posture.js";
@@ -21,7 +22,7 @@ const SESSION = "build-arch@eztrack";
 function piSeat(reader: SeatTerminalStatusReader | undefined) {
   const db = createFullTestDb();
   const rigRepo = new RigRepository(db);
-  const reg = new SessionRegistry(db);
+  const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("eztrack");
   const node = rigRepo.addNode(rig.id, mintLogicalId("build.arch"), { runtime: "pi" });
   forceSessionStatus(reg, reg.registerSession(node.id, mintSessionName(SESSION)).id, "running");

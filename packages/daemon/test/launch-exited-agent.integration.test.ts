@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { listNativeProcesses, nativeProcessListerOf, observeClaudeDelivery } from "../src/domain/native-process-lineage.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
@@ -46,7 +47,7 @@ it.runIf(process.platform === "linux" && !!findHc())("launch does not call an ex
     daemon = await spawnScenarioDaemon({ ...scaffold, env: { ...scaffold.env, HC_SOCKET: scratch.socketPath } }, { rigBin });
     db = new Database(join(scaffold.stateDir, "scenario.db"));
     db.pragma("busy_timeout = 5000");
-    const rigs = new RigRepository(db), sessions = new SessionRegistry(db);
+    const rigs = new RigRepository(db), sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigs.createRig("launch-exit");
     const node = rigs.addNode(rig.id, mintLogicalId("dev.build"), { role: "build", runtime: "claude-code" });
     await scratch.client().call("terminal.run", {

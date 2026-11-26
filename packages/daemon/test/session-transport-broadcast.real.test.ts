@@ -81,7 +81,7 @@ describe.skipIf(!HC)("a broadcast to seats that start no run, on a private hc co
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig(RIG);
     for (const seat of SEATS) {

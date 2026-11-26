@@ -46,6 +46,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -347,7 +348,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     const guard = seatHost.deliveryGuard!;
     const outside = AsyncLocalStorage.snapshot();
     let tick = 0;
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), db, tmux: seatHost, host: hostOfAdapter(seatHost), now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)),
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), db, tmux: seatHost, host: hostOfAdapter(seatHost), now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)),
       lifecycleHeld: (id) => guard.lifecycleHeld(id), lifecycleHeldCount: () => guard.lifecycleHeldCount() });
     const store = new SeatIdentityStore(db);
     const poll = () => outside(() => rec.reconcileAll()).then(() => store.getForNode(nodeId)?.reason ?? null);

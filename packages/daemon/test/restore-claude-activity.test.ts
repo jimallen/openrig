@@ -87,7 +87,7 @@ describe("contained Claude restore activity resources", () => {
     vi.spyOn(adapter, "checkReady").mockResolvedValue({ ready: true });
     vi.spyOn(adapter, "launchHarness").mockImplementation(async (_binding, opts) => ({ ok: true,
       ...(opts.resumeToken ? { resumeToken: opts.resumeToken, resumeType: "claude_id" } : {}) }));
-    rigs = new RigRepository(db); registry = new SessionRegistry(db); events = new EventBus(db, new SqliteRigEventLog(db));
+    rigs = new RigRepository(db); registry = new SessionRegistry(db, new SqliteSessionRecords(db)); events = new EventBus(db, new SqliteRigEventLog(db));
     snapshots = new SqliteSnapshotRepository(db); checkpoints = new SqliteCheckpointStore(db);
     capture = new SnapshotCapture({ db, rigRepo: rigs, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: events,
       snapshotRepo: snapshots, checkpointStore: checkpoints });

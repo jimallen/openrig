@@ -20,6 +20,7 @@ import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { hcTerminalName } from "../src/adapters/hc-seat.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
@@ -68,7 +69,7 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
     const handle = createDb(db);
     migrate(handle, ALL_MIGRATIONS);
     const repo = new RigRepository(handle);
-    const sessions = new SessionRegistry(handle);
+    const sessions = new SessionRegistry(handle, new SqliteSessionRecords(handle));
     const rig = repo.createRig("o31-rig");
     rigId = rig.id;
     const store = new AgentActivityStore({ db: handle, eventBus: new EventBus(handle, new SqliteRigEventLog(handle)) });

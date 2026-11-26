@@ -10,6 +10,7 @@ import { snapshotLacks, TmuxAdapter, type SessionWindowSnapshot } from "../src/a
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
@@ -53,7 +54,7 @@ function fakeTmux(windows: Window[], opts: { failListing?: () => boolean; gate?:
 function dbWithRunningSeats(names: string[], runtime = "claude-code") {
   const db = createFullTestDb();
   const rigRepo = new RigRepository(db);
-  const reg = new SessionRegistry(db);
+  const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("r");
   const nodeIds: Record<string, string> = {};
   names.forEach((n, i) => {
@@ -258,7 +259,7 @@ describe("SeatIdentityReconciler sweep", () => {
       getPanePid: async (pane: string): Promise<number | null> => { pidReads.push(pane); return null; },
       getPaneCommand: async (): Promise<string | null> => null,
     };
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux });
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux });
     await rec.reconcileAll();
     await rec.reconcileAll();  // OF-205 (b): a missing session is recorded on the second poll in a row
     expect(pidReads).toEqual([]);

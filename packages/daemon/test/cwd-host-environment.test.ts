@@ -155,7 +155,7 @@ describe("a $VAR in an authored cwd names the host's environment, whatever the p
     const db = createFullTestDb();
     try {
       const rigRepo = new RigRepository(db);
-      const sessionRegistry = new SessionRegistry(db);
+      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const tmux = new TmuxAdapter(() => Promise.resolve(""));
       const instHost = fixedHostEnvironment({ homeDir: "/h", environment: { [VAR]: hostTarget } });

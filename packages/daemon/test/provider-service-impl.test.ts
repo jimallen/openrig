@@ -70,7 +70,8 @@ describe("ProviderServiceImpl — production getReadModel/precheck/switch wiring
     const rigRepo = new RigRepository(db);
     const rig = rigRepo.createRig("ez");
     const { SessionRegistry } = await import("../src/domain/session-registry.js");
-    const registry = new SessionRegistry(db);
+    const { SqliteSessionRecords } = await import("../src/adapters/sqlite-session-records.js");
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     for (const [id, home] of [["build.impl", "/h/.claude-cel"], ["build.ux", "/h/.claude-cel"], ["exec.cos", undefined]] as const) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(id), { runtime: "claude-code", cwd: "/w", ...(home ? { claudeConfigDir: home } : {}) });
       forceSessionStatus(registry, registry.registerSession(node.id, mintSessionName(`${id.replace(".", "-")}@ez`)).id, "running");

@@ -53,7 +53,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
   const db = createDb();
   try {
     migrate(db, ALL_MIGRATIONS);
-    const rigRepo = new RigRepository(db), registry = new SessionRegistry(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const rigRepo = new RigRepository(db), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("rotation");
     const node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code" });
     const session = registry.registerSession(node.id, mintSessionName(name));

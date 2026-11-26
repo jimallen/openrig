@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import type { SessionStatus } from "../src/domain/session-status.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -16,7 +17,7 @@ describe("SessionRegistry.transition / restoreStatus", () => {
   let n = 0;
   beforeEach(() => {
     db = createFullTestDb();
-    registry = new SessionRegistry(db);
+    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1', 'r')").run();
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, role, runtime) VALUES ('node-1', 'rig-1', 'dev', 'worker', 'claude-code')").run();
   });

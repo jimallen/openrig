@@ -9,6 +9,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
@@ -43,7 +44,7 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigs = new RigRepository(db); sessions = new SessionRegistry(db); eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    rigs = new RigRepository(db); sessions = new SessionRegistry(db, new SqliteSessionRecords(db)); eventBus = new EventBus(db, new SqliteRigEventLog(db));
     // The destination check (`validateRig`) is the daemon's topology-backed one: member@rig of a rig that exists.
     queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: (d: string) => /^[^@]+@[^@]+$/.test(d) && !!db.prepare("SELECT 1 FROM rigs WHERE name = ? AND archived_at IS NULL").get(d.split("@")[1]) });
     log = []; created = [];

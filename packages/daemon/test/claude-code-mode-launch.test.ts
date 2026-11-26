@@ -373,7 +373,7 @@ describe("finding 4: a session records the mode its conversation was launched in
   it("registerSession records the seat's declaration at the time (a fresh launch's mode); withdrawing later does not change the row", () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    const sessions = new SessionRegistry(db);
+    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("r");
     const onNode = rigRepo.addNode(rig.id, mintLogicalId("dev.on"), { runtime: "claude-code", codeMode: true });
     const on = sessions.registerSession(onNode.id, mintSessionName("dev-on@r"));
@@ -392,7 +392,7 @@ describe("finding 4: a session records the mode its conversation was launched in
   it("a conversation's mode is found by its native id on the newest other row; a fresh launch takes the declaration", () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    const sessions = new SessionRegistry(db);
+    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const node = rigRepo.addNode(rigRepo.createRig("r").id, mintLogicalId("dev.cm"), { runtime: "claude-code", codeMode: true });
     const first = sessions.registerSession(node.id, mintSessionName("dev-cm@r"));
     db.prepare("UPDATE sessions SET resume_token = 'conv-1' WHERE id = ?").run(first.id);
@@ -414,7 +414,7 @@ describe("finding 4: the resume line OpenRig SHOWS carries the variable for a Co
   it.each([[true], [false]])("launched in Code Mode=%s, then the seat flipped: the list's resumeCommand and the detail's guidance follow the conversation", (launchedInCodeMode) => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    const sessions = new SessionRegistry(db);
+    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("r");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.cm"), { runtime: "claude-code", cwd: "/repo", ...(launchedInCodeMode ? { codeMode: true } : {}) });
     const s1 = sessions.registerSession(node.id, mintSessionName("dev-cm@r"));

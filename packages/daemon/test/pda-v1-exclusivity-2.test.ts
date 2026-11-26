@@ -26,6 +26,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { makeRig, type Rig } from "./helpers/pda-runner-rig.js";
 import { RigRepository, describePdaHolder } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { PDA_RESERVATION_LEASE_MS, PdaLaunchReservations } from "../src/domain/pda-launch-reservations.js";
 import { PdaRuntimeAdapter } from "../src/adapters/pda-runtime-adapter.js";
 import { acquireRunnerLock } from "../src/adapters/pda-runner.js";
@@ -62,7 +63,7 @@ beforeEach(() => {
   db = createFullTestDb();
   clock = NOW.getTime();
   repo = new RigRepository(db, { pdaReservationNow: () => clock });
-  sessions = new SessionRegistry(db);
+  sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "pda-v1-"));
   stateRoot = path.join(dir, "state", "pda");
   tokenFile = path.join(dir, "token");

@@ -9,6 +9,7 @@ const ulid = mintSessionRowId;
 import type { Session, Binding, BindingFields } from "./types.js";
 import { validateSessionName, validateClaimedSessionName, MAX_CLAIMED_SESSION_NAME_LENGTH, type SessionName } from "./session-name.js";
 import { observeWatchdogRegistration } from "./watchdog-registration-observation.js";
+import type { SessionRecords } from "./session-records.js";
 import { canTransitionStartup, isStartupStatus, type StartupStatus } from "./startup-status.js";
 import { canTransition, isSessionStatus, sqlStatusList, type SessionStatus, LIVE_SESSION_STATUSES } from "./session-status.js";
 
@@ -182,7 +183,8 @@ export class SessionRegistry {
 
   readonly db: Database.Database;
   private watchdogRegistrationObserver?: WatchdogRegistrationObserver;
-  constructor(db: Database.Database, watchdogRegistrationObserver?: WatchdogRegistrationObserver) {
+  /** `sessionRecords` is the session persistence port (workspaces-pocg.9.7.4): required, so a registry can never be built without it. Its SQL copies move to it method by method. */
+  constructor(db: Database.Database, readonly sessionRecords: SessionRecords, watchdogRegistrationObserver?: WatchdogRegistrationObserver) {
     this.db = db;
     this.watchdogRegistrationObserver = watchdogRegistrationObserver;
   }

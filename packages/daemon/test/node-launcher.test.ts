@@ -88,7 +88,7 @@ describe("NodeLauncher", () => {
   beforeEach(() => {
     db = setupDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
   });
 
@@ -335,7 +335,7 @@ describe("NodeLauncher", () => {
     it("a writer on another connection is refused at construction", () => {
       const other = setupDb();
       try {
-        expect(() => launcherWith(new SqliteSeatWriter(other, new SessionRegistry(other)), mockTmuxAdapter())).toThrow(/seatWriter must share the same db handle/);
+        expect(() => launcherWith(new SqliteSeatWriter(other, new SessionRegistry(other, new SqliteSessionRecords(other))), mockTmuxAdapter())).toThrow(/seatWriter must share the same db handle/);
       } finally { other.close(); }
     });
 
@@ -1051,7 +1051,7 @@ describe("NodeLauncher", () => {
       db.close();
       db = setupDb();
       rigRepo = new RigRepository(db);
-      sessionRegistry = new SessionRegistry(db);
+      sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const noCwd = seatWithCwd(undefined);
       const secondSpy = vi.fn<(name: string, cwd?: string) => Promise<TmuxResult>>().mockResolvedValue({ ok: true });

@@ -134,7 +134,7 @@ describe("the instantiator expands a member's ~/ Claude home against the host's 
     const db = createFullTestDb();
     try {
       const rigRepo = new RigRepository(db);
-      const sessionRegistry = new SessionRegistry(db);
+      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const tmux = new TmuxAdapter(() => Promise.resolve(""));
       const host = fixedHostEnvironment({ homeDir: "/h", environment: { HOME: "/host/home" } });

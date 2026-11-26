@@ -72,7 +72,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a launch swallowed b
     for (let i = 0; i < 100 && !tmux("capture-pane", "-p", "-t", `=${SESSION}:`).includes("[Y/n]"); i++) await new Promise((r) => setTimeout(r, 50));
 
     const rigRepo = new RigRepository(database);
-    const sessionRegistry = new SessionRegistry(database);
+    const sessionRegistry = new SessionRegistry(database, new SqliteSessionRecords(database));
     const rig = rigRepo.createRig("o9o3-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SESSION));

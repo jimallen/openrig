@@ -15,6 +15,7 @@ import { AgentActivityStore, ASYNC_PROMPT_CLEAR_SLACK_MS, pickLatestByOrdering }
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -115,7 +116,7 @@ describe("the store gives a plain prompt's Notification the tool its PermissionR
     const db = createFullTestDb();
     const rig = new RigRepository(db).createRig("r");
     const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    const reg = new SessionRegistry(db);
+    const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
     forceSessionStatus(reg, reg.registerSession(node.id, mintSessionName("dev-impl@r")).id, "running");
     const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW });
     const hook = (hookEvent: string, subtype?: string, at = "2026-11-17T10:00:00.000Z") =>

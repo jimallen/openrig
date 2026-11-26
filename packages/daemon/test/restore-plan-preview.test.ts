@@ -4,6 +4,7 @@ import type { RigWithRelations } from "../src/domain/types.js";
 import type { Snapshot } from "../src/domain/snapshot-repository.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -228,7 +229,7 @@ describe("FR-6 live path — DB → collectPreviewSessionRows → plan state", (
     const db = createFullTestDb();
     db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run("rig-1", "t");
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, role, runtime) VALUES (?,?,?,?,?)").run("n1", "rig-1", "a", "worker", "claude-code");
-    const reg = new SessionRegistry(db);
+    const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
     const s = reg.registerSession(mintNodeId("n1"), mintSessionName("r01-a"));
     forceSessionStatus(reg, s.id, "running");
     reg.updateResumeToken(s.id, "claude_id", "tok-1", "adoption"); // stamps verified + resumable

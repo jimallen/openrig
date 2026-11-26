@@ -27,7 +27,7 @@ function compose(db: Database.Database, transportDb?: Database.Database, outboxD
   const tmux = new TmuxAdapter(() => Promise.resolve(""));
   const setup = createTestApp(db, { tmux });
   const sessionTransport = transportDb
-    ? new SessionTransport({ seatWriter: new SqliteSeatWriter(transportDb, new SessionRegistry(transportDb)), host: fixedHostEnvironment(), db: transportDb, tmuxAdapter: tmux, rigRepo: new RigRepository(transportDb), sessionRecords: new SqliteSessionRecords(new SessionRegistry(transportDb).db), outboxPorts: testOutboxPorts(transportDb), sleep: async () => {} })
+    ? new SessionTransport({ seatWriter: new SqliteSeatWriter(transportDb, new SessionRegistry(transportDb, new SqliteSessionRecords(transportDb))), host: fixedHostEnvironment(), db: transportDb, tmuxAdapter: tmux, rigRepo: new RigRepository(transportDb), sessionRecords: new SqliteSessionRecords(new SessionRegistry(transportDb, new SqliteSessionRecords(transportDb)).db), outboxPorts: testOutboxPorts(transportDb), sleep: async () => {} })
     : undefined;
   return () => createApp({ ...setup, sessionTransport, ...(outboxDb ? { outboxHandler: new OutboxHandler(outboxDb) } : {}) });
 }

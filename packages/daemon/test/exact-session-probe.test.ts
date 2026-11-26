@@ -54,7 +54,7 @@ describe.skipIf(!findHc())("exact seat names on a private hc core", () => {
     const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
-      const repo = new RigRepository(db), registry = new SessionRegistry(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const repo = new RigRepository(db), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const rig = repo.createRig("demo"), neighborRig = repo.createRig("demo2");
       const missingNode = repo.addNode(rig.id, mintLogicalId("worker"), { runtime: "terminal" });
       const liveNode = repo.addNode(neighborRig.id, mintLogicalId("worker"), { runtime: "terminal" });

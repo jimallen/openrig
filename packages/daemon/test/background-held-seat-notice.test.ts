@@ -8,6 +8,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { BACKGROUND_HELD_SEAT_OPERATOR, BackgroundHeldSeatNotifier } from "../src/domain/background-held-seat-notice.js";
 import type { BackgroundSession, ClaudeSessionListing, ClaudeSessionListingResult, PaneObservation, WatchedSeat } from "../src/domain/background-held-seat.js";
 import type { QueueCreateInput } from "../src/domain/queue-repository.js";
@@ -29,7 +30,7 @@ describe("BackgroundHeldSeatNotifier", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigs = new RigRepository(db);
-    const sessions = new SessionRegistry(db);
+    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const r = rigs.createRig("eztrack");
     rigId = r.id;
     const cos = rigs.addNode(r.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });

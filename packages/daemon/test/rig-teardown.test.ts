@@ -60,7 +60,7 @@ describe("RigTeardownOrchestrator", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "rig-teardown-"));
   });

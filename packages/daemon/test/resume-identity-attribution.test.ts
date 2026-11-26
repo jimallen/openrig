@@ -34,7 +34,7 @@ function handedOver(runtime: string, resumeType: string, retireeId: string, fork
   const db: Database.Database = createFullTestDb();
   const rig = new RigRepository(db).createRig("attr");
   const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.worker"), { runtime });
-  const reg = new SessionRegistry(db);
+  const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
   const retiree = reg.registerSession(node.id, mintSessionName(SEAT), "initial", RETIREE_GEN);
   reg.updateResumeToken(retiree.id, resumeType, retireeId, "hook");
   forceSessionStatus(reg, retiree.id, "superseded");
@@ -162,7 +162,7 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
           });
           // CoS (2026-11-21): nothing backfills tenures, so refusing here would refuse such a seat's hooks until its next registration.
           expect(((await res.json()) as { tokenPersisted?: unknown }).tokenPersisted).toBe(true);
-          expect(new SessionRegistry(db).currentOccupantTenure(node.id)).toBeNull();
+          expect(new SessionRegistry(db, new SqliteSessionRecords(db)).currentOccupantTenure(node.id)).toBeNull();
           expect(db.prepare("SELECT id, resume_token FROM sessions ORDER BY id").all()).toEqual([
             { id: "01ROW1OLD", resume_token: null }, { id: "01ROW2NEW", resume_token: own }]);
         } finally { db.close(); }
@@ -226,7 +226,7 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
         try {
           const repo = new RigRepository(db);
           const node = repo.addNode(repo.createRig("attr").id, mintLogicalId("dev.worker"), { runtime });
-          const reg = new SessionRegistry(db);
+          const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
           const row = db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('01FIRSTROW', ?, ?, 'running') RETURNING id").get(node.id, SEAT) as { id: string };
           const { app } = createTestApp(db, { activityHookToken: "tok" });
           const res = await app.request("/api/activity/hooks", {

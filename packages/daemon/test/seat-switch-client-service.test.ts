@@ -4,6 +4,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SeatSwitchClientService } from "../src/domain/seat-switch-client-service.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { TmuxAdapter, type TmuxClient, type TmuxWindow, type TmuxResult } from "../src/adapters/tmux.js";
@@ -65,7 +66,7 @@ describe("SeatSwitchClientService", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   });
 
   afterEach(() => { db.close(); });

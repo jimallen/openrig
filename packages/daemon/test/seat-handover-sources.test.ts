@@ -63,7 +63,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     discoveryRepo = new SqliteDiscoveryRepository(db);
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     hasSession = vi.fn(async () => true);
@@ -316,7 +316,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
       db.close();
       db = createFullTestDb();
       rigRepo = new RigRepository(db);
-      sessionRegistry = new SessionRegistry(db);
+      sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       discoveryRepo = new SqliteDiscoveryRepository(db);
       eventBus = new EventBus(db, new SqliteRigEventLog(db));
       service = newService();
@@ -341,7 +341,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
       db.close();
       db = createFullTestDb();
       rigRepo = new RigRepository(db);
-      sessionRegistry = new SessionRegistry(db);
+      sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       discoveryRepo = new SqliteDiscoveryRepository(db);
       eventBus = new EventBus(db, new SqliteRigEventLog(db));
       service = newService();

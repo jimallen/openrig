@@ -26,6 +26,7 @@ import { workspacePrimitiveSchema } from "../src/db/migrations/038_workspace_pri
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { WhoamiService } from "../src/domain/whoami-service.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -51,7 +52,7 @@ function makeFixture(withWorkspaceMigration: boolean): void {
   if (withWorkspaceMigration) migs.push(workspacePrimitiveSchema);
   migrate(db, migs);
   rigRepo = new RigRepository(db);
-  const sessionRegistry = new SessionRegistry(db);
+  const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), enabled: false, baseDir: "/tmp" });
   whoami = new WhoamiService({ env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
 }

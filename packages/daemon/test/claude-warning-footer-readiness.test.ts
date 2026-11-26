@@ -265,7 +265,7 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
   function setup(content: string, event = "SessionStart", ageMs = 16_000, priorGeneration = false) {
     db = createFullTestDb();
     const repo = new RigRepository(db);
-    const registry = new SessionRegistry(db);
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = repo.createRig("footer-test");
     const node = repo.addNode(rig.id, mintLogicalId("worker.a"), { runtime: "claude-code", role: "worker" });
     const name = "worker-a@footer-test";

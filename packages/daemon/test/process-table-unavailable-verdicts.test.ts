@@ -71,7 +71,7 @@ describe("o9o.67 review: an unreadable process table never becomes a false ident
     installPs("echo 'fixture ps failure' >&2\nexit 1");
     const db = createFullTestDb(); dbs.push(db);
     seat(db, "c1", "codex", "thread-1");
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux: tmux("codex"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux: tmux("codex"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
     const verdict = new SeatIdentityStore(db).getForNode(mintNodeId("c1"));
     expect(verdict?.verdict).toBe("process_table_unavailable");
     expect(verdict?.reason).toBe("process_table_unavailable");
@@ -82,7 +82,7 @@ describe("o9o.67 review: an unreadable process table never becomes a false ident
     installPs("exit 1");
     const db = createFullTestDb(); dbs.push(db);
     seat(db, "k1", "claude-code", "conv-1");
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux: tmux("bash"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux: tmux("bash"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
     expect(new SeatIdentityStore(db).getForNode(mintNodeId("k1"))?.verdict).toBe("process_table_unavailable");
   });
 
@@ -90,7 +90,7 @@ describe("o9o.67 review: an unreadable process table never becomes a false ident
     installPs("echo 'PID PPID PGID TPGID UCOMM STARTED COMMAND'\necho '1 0 1 -1 init Mon Nov 16 22:00:00 2026 /sbin/init'");
     const db = createFullTestDb(); dbs.push(db);
     seat(db, "c1", "codex", "thread-1");
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux: tmux("codex"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux: tmux("codex"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
     expect(new SeatIdentityStore(db).getForNode(mintNodeId("c1"))?.verdict).toBe("mismatch");
   });
 });
@@ -98,7 +98,7 @@ describe("o9o.67 review: an unreadable process table never becomes a false ident
 describe("o9o.67 review: the attention rebind records unavailable, never mismatch, on an unreadable table", () => {
   async function rebind(runtime: "codex" | "claude-code", command: string, strict: boolean) {
     const db = createFullTestDb(); dbs.push(db);
-    const repo = new RigRepository(db), registry = new SessionRegistry(db);
+    const repo = new RigRepository(db), registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = repo.createRig("o9o67"), name = "worker@o9o67";
     const node = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime });
     registry.registerSession(node.id, mintSessionName(name));

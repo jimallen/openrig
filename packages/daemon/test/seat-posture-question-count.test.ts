@@ -15,6 +15,7 @@ import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import { activityBackedPorts, questionKeyOf } from "../src/domain/seat-question-policy.js";
 import { activityRoutes } from "../src/routes/activity.js";
@@ -40,7 +41,7 @@ function seat() {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   const repo = new RigRepository(db);
-  const sessions = new SessionRegistry(db);
+  const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
   const rig = repo.createRig("questions");
   const node = repo.addNode(rig.id, mintLogicalId("impl"), { role: "worker", runtime: "claude-code" });
   forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");

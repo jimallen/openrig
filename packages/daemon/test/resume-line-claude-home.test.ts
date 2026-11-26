@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -16,7 +17,7 @@ const CM = "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1";
 function seat(opts: { runtime?: string; home?: string; codeMode?: boolean } = {}) {
   const db = createFullTestDb();
   const rigRepo = new RigRepository(db);
-  const sessions = new SessionRegistry(db);
+  const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("r");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), {
     runtime: opts.runtime ?? "claude-code", cwd: "/repo",

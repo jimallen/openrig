@@ -18,6 +18,7 @@ import { externalCliAttachmentSchema } from "../src/db/migrations/019_external_c
 import { sessionStopIntentSchema } from "../src/db/migrations/103_session_stop_intent.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import { transcriptRoutes } from "../src/routes/transcripts.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
@@ -64,7 +65,7 @@ describe("transcript routes", () => {
   beforeEach(() => {
     db = setupDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     tmpDir = mkdtempSync(join(tmpdir(), "transcript-routes-"));
   });
 
@@ -486,7 +487,7 @@ describe("transcript routes: archived rigs do not compete with a live rig for a 
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     tmpDir = mkdtempSync(join(tmpdir(), "transcript-routes-archived-"));
     store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
   });

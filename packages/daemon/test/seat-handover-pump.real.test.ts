@@ -12,6 +12,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -81,7 +82,7 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
     const rigs = new RigRepository(handle);
     const rig = rigs.createRig(`hand-rig-${n}`);
     const node = rigs.addNode(rig.id, mintLogicalId(`dev${n}`), { role: "worker", runtime: "stub", cwd: dir });
-    const sessions = new SessionRegistry(handle);
+    const sessions = new SessionRegistry(handle, new SqliteSessionRecords(handle));
     const session = sessions.registerSession(node.id, mintSessionName(seat));
     forceSessionStatus(sessions, session.id, "running");
     forceStartupStatus(sessions, session.id, "ready", "2026-11-01T12:00:00Z");

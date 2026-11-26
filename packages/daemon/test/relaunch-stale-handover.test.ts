@@ -89,7 +89,7 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     seatDir = fs.mkdtempSync(nodePath.join(fs.realpathSync(os.tmpdir()), "ulss-seat-"));
     launchOk = false;

@@ -6,6 +6,7 @@ import { describe, it, expect } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
@@ -52,7 +53,7 @@ const relaunches: Record<string, string[]> = { "verify-qa@eztrack": [T("02:21:55
 async function night(unobservedGaps: boolean): Promise<string[]> {
   const db = createFullTestDb();
   try {
-    const rigs = new RigRepository(db); const sessions = new SessionRegistry(db); const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const rigs = new RigRepository(db); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db)); const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     const rig = rigs.createRig("eztrack");
     const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });

@@ -35,7 +35,7 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     tmpDir = mkdtempSync(join(tmpdir(), "usage-samples-wiring-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(join(tmpDir, "state", "context-usage"), { recursive: true });
     store = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: tmpDir, codexHomeDir: tmpDir });

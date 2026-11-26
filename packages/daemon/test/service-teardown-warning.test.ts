@@ -27,7 +27,7 @@ describe("service teardown receipts", () => {
 
   async function teardown(status: "running" | "exited", failure: boolean) {
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("service-fixture");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"));

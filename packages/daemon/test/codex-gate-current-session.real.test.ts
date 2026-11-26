@@ -22,6 +22,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
@@ -84,7 +85,7 @@ describe.skipIf(!HC)("a Codex seat's message gate reads its current session's ro
     const handle = createDb(db);
     migrate(handle, ALL_MIGRATIONS);
     const repo = new RigRepository(handle);
-    const sessions = new SessionRegistry(handle);
+    const sessions = new SessionRegistry(handle, new SqliteSessionRecords(handle));
     const rig = repo.createRig("o87-rig");
     const node = repo.addNode(rig.id, mintLogicalId("cx1"), { role: "worker", runtime: "codex", cwd: dir });
     const previous = sessions.registerSession(node.id, mintSessionName(SEAT));

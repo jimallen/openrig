@@ -57,7 +57,7 @@ const opened: Database.Database[] = [];
 function fresh() {
   const db = createFullTestDb();
   opened.push(db);
-  return { db, rigRepo: new RigRepository(db), registry: new SessionRegistry(db), facts: new SqliteSeatInventoryFacts(db), inventory: inventoryOver(db) };
+  return { db, rigRepo: new RigRepository(db), registry: new SessionRegistry(db, new SqliteSessionRecords(db)), facts: new SqliteSeatInventoryFacts(db), inventory: inventoryOver(db) };
 }
 afterEach(() => { while (opened.length) opened.pop()!.close(); vi.restoreAllMocks(); });
 
@@ -236,7 +236,7 @@ describe("SeatInventory: the same-connection guards (F1, the review's missing ch
   it("PodRigInstantiator refuses an inventory on another connection than its db (the running-session count runs inside its create transaction)", () => {
     const a = createFullTestDb(); const b = createFullTestDb(); opened.push(a, b);
     const rigRepo = new RigRepository(a);
-    const sessionRegistry = new SessionRegistry(a);
+    const sessionRegistry = new SessionRegistry(a, new SqliteSessionRecords(a));
     const eventBus = new EventBus(a, new SqliteRigEventLog(a));
     const tmux = mockTmuxAdapter();
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(a, sessionRegistry), launchGenerations: testLaunchGenerations(a, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: a, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });

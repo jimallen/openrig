@@ -62,7 +62,7 @@ describe("rig release of a seat that reconcile-session claimed on an hc host (W3
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     rigRepo = new RigRepository(db);
-    registry = new SessionRegistry(db);
+    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
   });
   afterEach(() => { db.close(); });

@@ -479,12 +479,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const rigRepo = new RigRepository(db);
   // U12d-3a: the seat inventory read model, built once over the daemon's connection and handed to every reader of it.
   const seatInventory = new SeatInventoryService({ facts: new SqliteSeatInventoryFacts(db), seats: new SqliteSeatReader(db) });
-  const sessionRegistry = new SessionRegistry(db);
-  // The seat context's one writer (workspaces-pocg.10.5.6): every class that records seat state through the port is handed this instance.
-  const seatWriter = new SqliteSeatWriter(db, sessionRegistry);
   // The observer is built further down (its jobs repository reads these records), so the records are handed a thunk that answers undefined until then.
   const watchdogSlot: { observer?: WatchdogAutoRegistration } = {};
   const sessionRecords = new SqliteSessionRecords(db, () => watchdogSlot.observer);
+  const sessionRegistry = new SessionRegistry(db, sessionRecords);
+  // The seat context's one writer (workspaces-pocg.10.5.6): every class that records seat state through the port is handed this instance.
+  const seatWriter = new SqliteSeatWriter(db, sessionRegistry);
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   // The rig record's atomic writes (workspaces-pocg.9 U12a-1a): built here, on the connection the repository holds, and refused otherwise.
   const rigRecords = new SqliteRigRecords(db, rigRepo);

@@ -170,7 +170,7 @@ describe("RestoreOrchestrator", () => {
   beforeEach(() => {
     db = setupDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     sessionRecords = new SqliteSessionRecords(sessionRegistry.db);
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
@@ -567,7 +567,7 @@ describe("RestoreOrchestrator", () => {
 
     expect(() => new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
       db, rigRepo: otherRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
-      checkpointStore, nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(otherDb, new SessionRegistry(otherDb)), launchGenerations: testLaunchGenerations(otherDb, new SessionRegistry(otherDb)), credentialFiles: TMP_CREDENTIAL_FILES, db: otherDb, rigRepo: otherRepo, sessionRegistry: new SessionRegistry(otherDb), sessionRecords: new SqliteSessionRecords(new SessionRegistry(otherDb).db), eventBus: new EventBus(otherDb, new SqliteRigEventLog(otherDb)), tmuxAdapter: tmux, host: hostOfAdapter(tmux) }),
+      checkpointStore, nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(otherDb, new SessionRegistry(otherDb, new SqliteSessionRecords(otherDb))), launchGenerations: testLaunchGenerations(otherDb, new SessionRegistry(otherDb, new SqliteSessionRecords(otherDb))), credentialFiles: TMP_CREDENTIAL_FILES, db: otherDb, rigRepo: otherRepo, sessionRegistry: new SessionRegistry(otherDb, new SqliteSessionRecords(otherDb)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(otherDb, new SqliteSessionRecords(otherDb)).db), eventBus: new EventBus(otherDb, new SqliteRigEventLog(otherDb)), tmuxAdapter: tmux, host: hostOfAdapter(tmux) }),
       tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
     })).toThrow(/same db handle/);
 
@@ -610,7 +610,7 @@ describe("RestoreOrchestrator", () => {
   it("constructor throws on mismatched snapshotCapture handle", () => {
     const otherDb = setupDb();
     const otherRigRepo = new RigRepository(otherDb);
-    const otherSessionRegistry = new SessionRegistry(otherDb);
+    const otherSessionRegistry = new SessionRegistry(otherDb, new SqliteSessionRecords(otherDb));
     const otherEventBus = new EventBus(otherDb, new SqliteRigEventLog(otherDb));
     const otherSnapshotRepo2 = new SqliteSnapshotRepository(otherDb);
     const otherCheckpointStore = new SqliteCheckpointStore(otherDb);
@@ -632,7 +632,7 @@ describe("RestoreOrchestrator", () => {
   it("constructor throws on mismatched nodeLauncher handle", () => {
     const otherDb = setupDb();
     const otherRigRepo = new RigRepository(otherDb);
-    const otherSessionRegistry = new SessionRegistry(otherDb);
+    const otherSessionRegistry = new SessionRegistry(otherDb, new SqliteSessionRecords(otherDb));
     const otherEventBus = new EventBus(otherDb, new SqliteRigEventLog(otherDb));
     const tmux = mockTmux();
     const otherLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(otherDb, otherSessionRegistry), launchGenerations: testLaunchGenerations(otherDb, otherSessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES,
@@ -1579,12 +1579,12 @@ describe("RestoreOrchestrator", () => {
     expect(verdict()).toEqual({ verdict: "verified", registered_pane: "%1", observed_pid: 1236 });
     tmux.listSessions = vi.fn(async () => [{ name }] as never);
     listProcesses.mockClear();
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
     expect(verdict()).toEqual({ verdict: "verified", registered_pane: "%1", observed_pid: 1236 });
     expect(listProcesses).toHaveBeenCalledTimes(2);
     // A later real loss of native evidence must remove the positive verdict.
     listProcesses.mockResolvedValue(managedClaudeRows("different-session"));
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
     expect(verdict()).toMatchObject({ verdict: "mismatch" });
     expect(tmux.sendKeys).not.toHaveBeenCalled();
     expect(tmux.sendText).not.toHaveBeenCalled();
@@ -1648,7 +1648,7 @@ describe("RestoreOrchestrator", () => {
     const nodeId = nodes![0]!.nodeId;
     const name = sessionRegistry.getBindingForNode(nodeId)!.tmuxSession!;
     tmux.listSessions = vi.fn(async () => [{ name }] as never);
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, listProcesses } as ConstructorParameters<typeof SeatIdentityReconciler>[0]).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses } as ConstructorParameters<typeof SeatIdentityReconciler>[0]).reconcileAll();
     expect(db.prepare("SELECT verdict, observed_pid FROM seat_identity_verdicts WHERE node_id = ?").get(nodeId)).toEqual({ verdict: "verified", observed_pid: 3004 });
   });
 
@@ -2435,7 +2435,7 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     tmux.listSessions = async () => [{ name: "dev-owner@test-rig" }] as never;
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
     const latest = db.prepare("SELECT resume_token FROM sessions WHERE node_id = ? AND status = 'running' ORDER BY id DESC LIMIT 1").get(node.id) as { resume_token: string | null };
     const verdict = db.prepare("SELECT verdict FROM seat_identity_verdicts WHERE node_id = ?").get(node.id) as { verdict: string };
     const observed = { status: result.result.nodes[0]?.status, token: latest.resume_token, identity: verdict.verdict };
@@ -2954,7 +2954,7 @@ describe("RestoreOrchestrator", () => {
       db = createDb();
       migrate(db, ALL_MIGRATIONS);
       rigRepo = new RigRepository(db);
-      sessionRegistry = new SessionRegistry(db);
+      sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       sessionRecords = new SqliteSessionRecords(sessionRegistry.db);
       eventBus = new EventBus(db, new SqliteRigEventLog(db));
       snapshotRepo = new SqliteSnapshotRepository(db);
@@ -3043,8 +3043,8 @@ describe("RestoreOrchestrator", () => {
         const core = { listSessions: async () => [], getPanePid: async () => null, getPaneCommand: async () => null, hostKind: "hc" as const };
         let tick = 0;
         const now = () => new Date(Date.UTC(2026, 10, 6, 12, 0, 5 * tick++));
-        const wired = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), db, tmux: core, host: hostOfAdapter(core), now, lifecycleHeld: (id) => guard.lifecycleHeld(id), lifecycleHeldCount: () => guard.lifecycleHeldCount() });
-        const unwired = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), db, tmux: core, host: hostOfAdapter(core), now });
+        const wired = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), db, tmux: core, host: hostOfAdapter(core), now, lifecycleHeld: (id) => guard.lifecycleHeld(id), lifecycleHeldCount: () => guard.lifecycleHeldCount() });
+        const unwired = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), db, tmux: core, host: hostOfAdapter(core), now });
         const verdictOf = () => (db.prepare("SELECT reason FROM seat_identity_verdicts WHERE node_id = ?").get(node.id) as { reason: string } | undefined)?.reason ?? "(none)";
 
         // Positive control: before the restore the row is running and its terminal absent, so the unwired reconciler reports it on the second poll.

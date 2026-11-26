@@ -497,7 +497,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
   });
 
   it("the actual transport refuses the permission prompt without any text or key input", async () => {
-    const rigRepo = new RigRepository(db); const sessions = new SessionRegistry(db);
+    const rigRepo = new RigRepository(db); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("fixture"); const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const session = sessions.registerSession(node.id, mintSessionName(seat)); forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: seat });

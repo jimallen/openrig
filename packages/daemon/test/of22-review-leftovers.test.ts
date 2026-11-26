@@ -63,7 +63,7 @@ describe("hasTerminalTransport: the legacy path for names that are not <seat>@<r
     // Topology exists, so the empty-database fail-open is not what answers.
     const rig = new RigRepository(db).createRig("alpha");
     const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
-    new SessionRegistry(db).registerSession(node.id, mintSessionName("dev-impl@alpha"));
+    new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName("dev-impl@alpha"));
   });
   afterEach(() => db.close());
 
@@ -73,7 +73,7 @@ describe("hasTerminalTransport: the legacy path for names that are not <seat>@<r
 
   it("a non-canonical name answered by a session row with no tmux binding also stays on the legacy path (unlike a canonical external seat)", () => {
     const rigRepo = new RigRepository(db);
-    const registry = new SessionRegistry(db);
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("legacy-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev1-impl"), { role: "worker", runtime: "codex" });
     registry.registerSession(node.id, mintSessionName("r01-dev1-impl"));
@@ -120,7 +120,7 @@ describe("startup wiring of the live-first helpers (OF-22 S1/S2)", () => {
   /** A recreated rig: the archived predecessor kept a running row, the live seat has stopped. */
   function seatRows(name: string, rigName: string, logicalId: string, live: "running" | "exited") {
     const rigRepo = new RigRepository(db);
-    const registry = new SessionRegistry(db);
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const archivedRig = rigRepo.createRig(rigName);
     const archivedNode = rigRepo.addNode(archivedRig.id, mintLogicalId(logicalId), { role: "worker", runtime: "codex" });
     forceSessionStatus(registry, registry.registerSession(archivedNode.id, mintSessionName(name)).id, "running");
@@ -145,7 +145,7 @@ describe("startup wiring of the live-first helpers (OF-22 S1/S2)", () => {
 
   it("U12c-6b-1: the effective-model read for a Claude seat joins the binding the session records hold (a recorded binding reaches the identity check, none stops at the binding)", async () => {
     const rigRepo = new RigRepository(db);
-    const registry = new SessionRegistry(db);
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("bindread");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.reader"), { role: "worker", runtime: "claude-code" });
     const name = mintSessionName("dev-reader@bindread");
@@ -204,7 +204,7 @@ describe("classifier lease across a relaunch of the classifier seat (OF-22 lease
     probes = [];
     duringGap = () => {};
     const rigRepo = new RigRepository(db);
-    registry = new SessionRegistry(db);
+    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     manager = new ClassifierLeaseManager(leasesOn(db, eventBus), eventBus);
     manager.attachIsAlive((session) => isSessionNameRunning(db, session)); // the wire startup.ts makes (pinned above)

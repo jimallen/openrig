@@ -32,7 +32,7 @@ afterEach(() => { for (const db of open.splice(0)) if (db.open) db.close(); });
 function world() {
   const db = createDb(); migrate(db, ALL_MIGRATIONS); open.push(db);
   const other = createDb(); migrate(other, ALL_MIGRATIONS); open.push(other);
-  return { db, other, rigRepo: new RigRepository(db), sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmux: tmuxStub({}) };
+  return { db, other, rigRepo: new RigRepository(db), sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmux: tmuxStub({}) };
 }
 
 describe("assertOutboxPortsShare: the bundle's halves write on the connection of the class that holds them", () => {

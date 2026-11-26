@@ -22,7 +22,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 it("does not snapshot a monthly schedule immediately through native timer overflow", async () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "monthly-snapshot-"));
   const db = createDb(); migrate(db, ALL_MIGRATIONS);
-  const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db);
+  const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const snapshotRepo = new SqliteSnapshotRepository(db);
   const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), snapshotRepo, checkpointStore: new SqliteCheckpointStore(db) });
   const scheduler = new PeriodicSnapshotScheduler({ db, snapshotCapture, snapshotRepo });
@@ -47,7 +47,7 @@ it("does not snapshot a monthly schedule immediately through native timer overfl
 
 it("honors complete timer chunks, remainders, restart and ordinary cadence", async () => {
   const db = createDb(); migrate(db, ALL_MIGRATIONS);
-  const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db);
+  const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const snapshotRepo = new SqliteSnapshotRepository(db);
   const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), snapshotRepo, checkpointStore: new SqliteCheckpointStore(db) });
   const scheduler = new PeriodicSnapshotScheduler({ db, snapshotCapture, snapshotRepo });

@@ -33,7 +33,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
 function fixture(token: string | null = null) {
   const db = createFullTestDb(); databases.push(db);
-  const repo = new RigRepository(db), registry = new SessionRegistry(db), bus = new EventBus(db, new SqliteRigEventLog(db));
+  const repo = new RigRepository(db), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), bus = new EventBus(db, new SqliteRigEventLog(db));
   const activity = new AgentActivityStore({ db, eventBus: bus }), store = new SeededSeatIdentityStore(db);
   const rig = repo.createRig("review197"), name = "worker@review197", pane = "%197";
   const node = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
@@ -54,7 +54,7 @@ function fixture(token: string | null = null) {
   const sendVerify = vi.fn(async () => { throw new Error("no input allowed"); });
   const deps = { seatWriter: new SqliteSeatWriter(db, registry), db, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(db), eventBus: bus, agentActivityStore: activity, tmux, listProcesses, sendVerify };
   const clear = new SeatAttentionReconciler(deps);
-  const poll = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, listProcesses });
+  const poll = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses });
   const app = new Hono();
   app.use("*", async (c, next) => { c.set("seatAttentionReconciler" as never, clear as never); c.set("terminalBearerToken" as never, "fixture" as never); await next(); });
   app.route("/api/sessions", sessionAdminRoutes);

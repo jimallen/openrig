@@ -34,7 +34,7 @@ describe("auto-mode startup content requires the launched Claude identity", () =
     const resumes = mode === "resume-missing" || mode === "native-resume";
     const executable = mode === "selected-title" ? "claude" : ["selected-wrong-named", "selected-wrong-conventional"].includes(mode) ? "/other/claude" : mode.startsWith("selected-") ? "/fixture/custom/2.1.285" : "/fixture/.local/share/claude/versions/2.1.285";
     const db = createFullTestDb(); dbs.push(db);
-    const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("auto-startup"), node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code" });
     const name = "test-c@auto-startup", session = sessionRegistry.registerSession(node.id, mintSessionName(name));
     sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });

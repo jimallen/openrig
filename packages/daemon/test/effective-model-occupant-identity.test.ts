@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import { parseSqliteUtcMs } from "../src/domain/sqlite-time.js";
@@ -33,7 +34,7 @@ describe("S13 effective-model identity — repository-shaped causal specimen", (
     const reserveId = "9e1ac0df-505a-4050-857b-a494b46dabc6";
     db = createFullTestDb();
     const rigs = new RigRepository(db);
-    const sessions = new SessionRegistry(db);
+    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const discovery = new SqliteDiscoveryRepository(db);
     const identities = new SeededSeatIdentityStore(db);
     const rig = rigs.createRig("v-openrig-build");

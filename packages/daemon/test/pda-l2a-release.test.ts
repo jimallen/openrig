@@ -46,7 +46,7 @@ function seat(name: string, runtime = "pda"): string {
   const repo = new RigRepository(db);
   const rig = repo.createRig(`rig-${Math.random().toString(36).slice(2, 8)}`);
   const node = repo.addNode(rig.id, mintLogicalId(`dev.${name.replace(/[^a-z]/g, "").slice(0, 8) || "x"}`), { runtime });
-  const sessions = new SessionRegistry(db);
+  const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
   const session = sessions.registerSession(node.id, mintSessionName(name));
   forceSessionStatus(sessions, session.id, "running");
   return node.id;
@@ -70,7 +70,7 @@ function app(root = stateRoot) {
   const hono = new Hono();
   hono.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
   hono.use("*", async (c, next) => {
-    c.set("sessionRegistry" as never, new SessionRegistry(db) as never);
+    c.set("sessionRegistry" as never, new SessionRegistry(db, new SqliteSessionRecords(db)) as never);
     c.set("rigRepo" as never, new RigRepository(db) as never);
     c.set("eventBus" as never, eventBus as never);
     c.set("runtimeAdapters" as never, { pda } as never);

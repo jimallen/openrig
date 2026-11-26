@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { seatClaudeHomeReaders } from "../src/adapters/seat-claude-home-readers.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -15,7 +16,7 @@ const DAEMON = "/h/.claude";
 function fixture() {
   const db = createFullTestDb();
   const rigRepo = new RigRepository(db);
-  const registry = new SessionRegistry(db);
+  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("r");
   return { db, rigRepo, registry, rig, readers: seatClaudeHomeReaders(db, DAEMON) };
 }

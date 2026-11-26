@@ -41,7 +41,7 @@ function handedOver(forked: boolean, observed: string, site: "session-file" | "s
   const rigRepo = new RigRepository(db);
   const rig = rigRepo.createRig("kpp-scrape");
   const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code", cwd: root });
-  const registry = new SessionRegistry(db);
+  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const retiree = registry.registerSession(node.id, mintSessionName(SEAT));
   registry.updateResumeToken(retiree.id, "claude_id", PARENT, "hook");
   forceSessionStatus(registry, retiree.id, "superseded");

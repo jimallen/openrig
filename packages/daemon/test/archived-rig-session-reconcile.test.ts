@@ -44,7 +44,7 @@ describe("OF-177 archived rigs keep no running session rows for gone hosts", () 
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    sessions = new SessionRegistry(db);
+    sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
   });
   afterEach(() => db.close());

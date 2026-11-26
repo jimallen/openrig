@@ -86,7 +86,7 @@ describe("o9o.91: a fresh launch from the running install's own spec, under a gi
   /** The service and instantiator, with the production judge; `runningInstall` as startup would pass it, or none. */
   function wire(runningInstall: (() => string) | null) {
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const adapter: RuntimeAdapter = {
       runtime: "claude-code",

@@ -40,7 +40,7 @@ function fixture() {
   `);
   const events: RigEvent[] = [];
   const eventBus = { emit(event: RigEvent) { events.push(event); return event; } } as EventBus;
-  const registry = new SessionRegistry(db);
+  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const store = new AgentActivityStore({ db, eventBus });
   const app = new Hono();
   app.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));

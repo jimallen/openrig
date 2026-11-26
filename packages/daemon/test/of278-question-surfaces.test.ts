@@ -7,6 +7,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { deriveSeatPosture } from "../src/domain/seat-posture.js";
@@ -32,7 +33,7 @@ describe("the activity store names a question dialog", () => {
   let db: Database.Database; let store: AgentActivityStore; let nodeId: string; let sessionName: string; let now = T0;
   beforeEach(() => {
     db = createFullTestDb();
-    const rigRepo = new RigRepository(db); const sessions = new SessionRegistry(db);
+    const rigRepo = new RigRepository(db); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("qrig"); const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" }); nodeId = node.id;
     sessionName = "dev-impl@qrig"; const s = sessions.registerSession(node.id, mintSessionName(sessionName)); forceSessionStatus(sessions, s.id, "running");
     now = T0; store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(now) });
@@ -194,7 +195,7 @@ describe("the rig ps rows carry the held count beside the activity", () => {
   // `heldMessages` reading the MessageStore. Here the same wiring is over a real database.
   function build(withHeld: boolean) {
     const db = createDb(":memory:"); migrate(db, ALL_MIGRATIONS);
-    const rigRepo = new RigRepository(db); const sessions = new SessionRegistry(db);
+    const rigRepo = new RigRepository(db); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("eztrack"); const node = rigRepo.addNode(rig.id, mintLogicalId("cos"), { role: "worker", runtime: "claude-code" });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName("exec-cos@eztrack")).id, "running");
     const messages = new MessageStore(db);

@@ -8,6 +8,7 @@ import { resumeMetadataSchema } from "../src/db/migrations/006_resume_metadata.j
 import { nodeSpecFieldsSchema } from "../src/db/migrations/007_node_spec_fields.js";
 import { externalCliAttachmentSchema } from "../src/db/migrations/019_external_cli_attachment.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -37,7 +38,7 @@ describe("SessionRegistry", () => {
 
   beforeEach(() => {
     db = setupDb();
-    registry = new SessionRegistry(db);
+    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     seedRig(db);
   });
 
@@ -474,7 +475,7 @@ describe("SessionRegistry — atom-B occupant tenures", () => {
   let registry: SessionRegistry;
   beforeEach(() => {
     db = createFullTestDb();
-    registry = new SessionRegistry(db);
+    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     seedRig(db);
   });
   afterEach(() => { db.close(); });

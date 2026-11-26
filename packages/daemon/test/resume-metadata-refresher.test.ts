@@ -73,7 +73,7 @@ describe("ResumeMetadataRefresher", () => {
   it("OF-160 invariant: the default resume probe refuses a paste-marked token without touching tmux", async () => {
     const db = createFullTestDb();
     try {
-      const registry = new SessionRegistry(db);
+      const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const records = new SqliteSessionRecords(registry.db);
       const markSpy = vi.spyOn(records, "markResumeProbeResult");
       const tmux = mockTmux();
@@ -420,7 +420,7 @@ describe("ResumeMetadataRefresher", () => {
     const db = createFullTestDb();
     try {
       const rigs = new RigRepository(db);
-      const registry = new SessionRegistry(db);
+      const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const held = "0199c0de-0000-7000-8000-00000000f5f5";
       const mine = registry.registerSession(rigs.addNode(rigs.createRig("one").id, mintLogicalId("dev.a"), { runtime: "claude-code" }).id, mintSessionName("dev-a@one"));
       const holder = registry.registerSession(rigs.addNode(rigs.createRig("two").id, mintLogicalId("dev.c"), { runtime: "claude-code" }).id, mintSessionName("dev-c@two"));

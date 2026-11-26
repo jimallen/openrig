@@ -31,7 +31,7 @@ function fixture(runtime: string, name = "workshop") {
   const db = createFullTestDb(); dbs.push(db);
   const rigRepo = new RigRepository(db), rig = rigRepo.createRig(name);
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.builder"), { runtime, cwd: "/inert/project" });
-  const store = new NativePermissionStore(db), registry = new SessionRegistry(db);
+  const store = new NativePermissionStore(db), registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const session = registry.registerSession(node.id, mintSessionName(`dev-builder@${name}`));
   const binding = { id: "binding", nodeId: node.id, cwd: "/inert/project", tmuxSession: session.sessionName,
     launchPosture: "floor" } as NodeBinding;

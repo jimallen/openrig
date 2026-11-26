@@ -18,6 +18,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { PdaRuntimeAdapter } from "../src/adapters/pda-runtime-adapter.js";
 import { PdaResumeAdapter } from "../src/adapters/pda-resume.js";
 import { pdaSeatPaths } from "../src/adapters/pda-runner-protocol.js";
@@ -45,7 +46,7 @@ beforeEach(() => {
   db = createFullTestDb();
   clock = Date.parse("2031-03-01T00:00:00.000Z"); // far from wall clock
   repo = new RigRepository(db, { pdaReservationNow: () => clock });
-  sessions = new SessionRegistry(db);
+  sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "pda-of96-"));
   stateRoot = path.join(dir, "state", "pda");
   tokenFile = path.join(dir, "token");

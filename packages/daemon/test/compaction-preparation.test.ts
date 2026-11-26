@@ -15,6 +15,7 @@ import {ContextMonitor} from '../src/domain/context-monitor.js';
 import {createFullTestDb} from './helpers/test-app.js';
 import {RigRepository} from '../src/domain/rig-repository.js';
 import {SessionRegistry} from '../src/domain/session-registry.js';
+import {SqliteSessionRecords} from '../src/adapters/sqlite-session-records.js';
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -291,7 +292,7 @@ function seatDb(cwd?:string){
  const db=createFullTestDb();
  const rig=new RigRepository(db).createRig('demo');
  const node=new RigRepository(db).addNode(rig.id,mintLogicalId('writer'),{role:'worker',runtime:'claude-code',cwd});
- new SessionRegistry(db).registerSession(node.id,mintSessionName(seat));
+ new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id,mintSessionName(seat));
  return db;
 }
 function routeFixture(f:ReturnType<typeof fixture>, cwd?:string){

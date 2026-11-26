@@ -39,7 +39,7 @@ describe("resume launch marker binds the reporting process", () => {
   it.each([true, false])("a child cannot rotate the parent identity (parent first hook delivered: %s)", async delivered => {
     const db = createFullTestDb();
     try {
-      const rigRepo = new RigRepository(db), registry = new SessionRegistry(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const rigRepo = new RigRepository(db), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("process-review");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "claude-code" });
       const name = "dev-worker@process-review", session = registry.registerSession(node.id, mintSessionName(name));
@@ -94,7 +94,7 @@ describe("resume launch marker binds the reporting process", () => {
         get sendMessage() { return senderAlias(this, "sendText"); },
         sendText: vi.fn(async () => ({ ok: true })), get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: vi.fn(async () => ({ ok: true })),
       } as unknown as TmuxAdapter;
-      await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
+      await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
       const identity = new SeededSeatIdentityStore(db).getForNode(node.id);
       // Exercise the public recovery route from its own recorded mismatch,
       // rather than erase that attention class with the preceding polling probe.

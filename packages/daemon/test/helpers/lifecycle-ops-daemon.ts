@@ -18,6 +18,7 @@ import { DEFAULT_SYSTEM_WORLD_MANIFEST } from "../../src/domain/system-world.js"
 import { RigSpecCodec } from "../../src/domain/rigspec-codec.js";
 import { RigRepository } from "../../src/domain/rig-repository.js";
 import { SessionRegistry } from "../../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../../src/adapters/sqlite-session-records.js";
 import { SeatIdentityStore } from "../../src/domain/seat-identity-store.js";
 import { messageId, type GateLookup, type LastHop, type LastHopResult, type SeatGate } from "../../src/domain/seat-messaging/ports.js";
 import { createDaemon } from "../../src/startup.js";
@@ -70,7 +71,7 @@ const guard = tmux.deliveryGuard!;
 const reconciler = daemon.deps.seatIdentityReconciler!;
 const verdicts = new SeatIdentityStore(db);
 const rigs = new RigRepository(db);
-const sessions = new SessionRegistry(db);
+const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
 
 const nodeOfSeat = (name: string): string | null =>
   (db.prepare("SELECT n.id AS id FROM nodes n JOIN sessions s ON s.node_id = n.id WHERE s.session_name = ? ORDER BY s.created_at DESC LIMIT 1").get(name) as { id: string } | undefined)?.id ?? null;

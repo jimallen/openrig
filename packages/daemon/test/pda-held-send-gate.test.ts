@@ -39,7 +39,7 @@ describe("OF-89: a held report is display evidence, not send or wake authority",
   let db: Database.Database; let rigRepo: RigRepository; let sessionRegistry: SessionRegistry;
   let eventBus: EventBus; let store: AgentActivityStore; let nodeId: string;
   beforeEach(() => {
-    db = createFullTestDb(); rigRepo = new RigRepository(db); sessionRegistry = new SessionRegistry(db);
+    db = createFullTestDb(); rigRepo = new RigRepository(db); sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db)); store = new AgentActivityStore({ db, eventBus, now: () => NOW });
     const rigId = rigRepo.createRig("my-rig").id;
     const node = rigRepo.addNode(rigId, mintLogicalId("dev.pda"), { role: "worker", runtime: "pda" });

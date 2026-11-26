@@ -12,6 +12,7 @@ type DropFirst<T extends unknown[], N extends number, Acc extends unknown[] = []
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -125,7 +126,7 @@ describe("SessionRegistry.runtimeOfSessionName (OF-259)", () => {
   it("reads the runtime of the RUNNING row of a reused session name, not of a newer finished one", () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    const registry = new SessionRegistry(db);
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("reuse");
     const agent = rigRepo.addNode(rig.id, mintLogicalId("a"), { role: "worker", runtime: "claude-code" });
     const shell = rigRepo.addNode(rig.id, mintLogicalId("b"), { role: "worker", runtime: "terminal" });

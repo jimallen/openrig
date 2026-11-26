@@ -94,7 +94,7 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     alive = new Set();
     const panes = new Map<string, string>();
@@ -446,7 +446,7 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
 
   it("direct: a rig send whose eligibility read is overtaken by a lease writes nothing to the socket while the lease holds the seat", async () => {
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("race-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "terminal" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));

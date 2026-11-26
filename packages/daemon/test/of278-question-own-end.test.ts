@@ -18,6 +18,7 @@ import { activityRoutes } from "../src/routes/activity.js";
 import { SqliteSeatQuestionStore } from "../src/adapters/seat-question-store.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { SeatQuestionService, activityBackedPorts, questionKeyOf, settleQuestionsOnActivity, type SeatQuestionState } from "../src/domain/seat-question-policy.js";
@@ -94,7 +95,7 @@ describe("OF-278 a question is settled only by the end of its own AskUserQuestio
   beforeEach(() => {
     clock = T0;
     db = createFullTestDb();
-    const rigs = new RigRepository(db); const sessions = new SessionRegistry(db);
+    const rigs = new RigRepository(db); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigs.createRig("qrig");
     const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" }); nodeId = node.id;
     const session = sessions.registerSession(node.id, mintSessionName(sessionName)); forceSessionStatus(sessions, session.id, "running");

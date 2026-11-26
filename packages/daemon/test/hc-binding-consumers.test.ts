@@ -69,7 +69,7 @@ function seedSeat(db: Database.Database, opts: {
   terminalAddress?: string;
 }): { nodeId: string; sessionId: string } {
   const rigRepo = new RigRepository(db);
-  const registry = new SessionRegistry(db);
+  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const existing = db.prepare("SELECT id FROM rigs WHERE name = ?").get(opts.rig ?? "rig") as { id: string } | undefined;
   const rigId = existing?.id ?? rigRepo.createRig(opts.rig ?? "rig").id;
   const node = rigRepo.addNode(mintRigId(rigId), mintLogicalId(opts.logicalId), { runtime: opts.runtime ?? "claude-code" });
@@ -124,7 +124,7 @@ describe("session registry and rig repository carry terminal_address", () => {
   it("updateBinding writes attachment_type and terminal_address on insert and on update; a partial update keeps both", () => {
     const db = fullDb();
     const rigRepo = new RigRepository(db);
-    const registry = new SessionRegistry(db);
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const node = rigRepo.addNode(rigRepo.createRig("rig").id, mintLogicalId("dev.a"), { runtime: "claude-code" });
 
     const inserted = registry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: "a@rig", terminalAddress: "t7" });
@@ -146,7 +146,7 @@ describe("session registry and rig repository carry terminal_address", () => {
   it("a binding written without a type is still a tmux row with no address (the column default stays 'tmux')", () => {
     const db = fullDb();
     const rigRepo = new RigRepository(db);
-    const registry = new SessionRegistry(db);
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const node = rigRepo.addNode(rigRepo.createRig("rig").id, mintLogicalId("dev.a"), { runtime: "claude-code" });
     expect(registry.updateBinding(node.id, { tmuxSession: "a@rig", tmuxPane: "%1" }))
       .toMatchObject({ attachmentType: "tmux", tmuxPane: "%1", terminalAddress: null });
@@ -157,7 +157,7 @@ describe("session registry and rig repository carry terminal_address", () => {
     databases.push(old);
     migrate(old, ALL_MIGRATIONS.filter((m) => m.name < "121"));
     const rigRepo = new RigRepository(old);
-    const registry = new SessionRegistry(old);
+    const registry = new SessionRegistry(old, new SqliteSessionRecords(old));
     const node = rigRepo.addNode(rigRepo.createRig("rig").id, mintLogicalId("dev.a"), { runtime: "claude-code" });
     expect(registry.updateBinding(node.id, { tmuxSession: "a@rig", tmuxPane: "%1" })).toMatchObject({ tmuxPane: "%1", terminalAddress: null });
     expect(registry.updateBinding(node.id, { tmuxPane: "%2" })).toMatchObject({ tmuxPane: "%2" });
@@ -277,7 +277,7 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
     const { nodeId } = seedSeat(db, { logicalId: "dev.hc", sessionName: "hc@rig", attachmentType: "hc", terminalAddress: "t7" });
     expect(db.prepare("SELECT tmux_pane FROM bindings WHERE node_id = ?").get(nodeId)).toEqual({ tmux_pane: null });
 
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux: tmuxFor("t7", "claude"), now: NOW }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux: tmuxFor("t7", "claude"), now: NOW }).reconcileAll();
 
     expect(new SeatIdentityStore(db).getForNode(mintNodeId(nodeId))).toMatchObject({
       verdict: "verified", sessionName: "hc@rig", evidence: { registeredPane: "t7", observedPid: 10, observedCommand: "claude" },
@@ -289,7 +289,7 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
     const { nodeId } = seedSeat(db, { logicalId: "dev.hc", sessionName: "hc@rig", attachmentType: "hc", terminalAddress: "t7" });
     const tmux = { ...tmuxFor("t7", "claude"), getPanePid: vi.fn(async () => null) };
 
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, now: NOW }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, now: NOW }).reconcileAll();
 
     expect(new SeatIdentityStore(db).getForNode(mintNodeId(nodeId))).toMatchObject({ verdict: "pane_missing", evidence: { registeredPane: "t7" } });
   });
@@ -302,7 +302,7 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
 
   it("rebinding after a relaunch writes the new terminal address of an hc seat, never into tmux_pane", async () => {
     const db = fullDb();
-    const registry = new SessionRegistry(db);
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const hc = seedSeat(db, { logicalId: "dev.hc", sessionName: "hc@rig", attachmentType: "hc", terminalAddress: "t7" });
 
     const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, mintNodeId(hc.nodeId)), db, tmux: tmuxAt("t9"), sessionRecords: new SqliteSessionRecords(registry.db), nodeId: mintNodeId(hc.nodeId), sessionName: "hc@rig", runtime: "claude-code", now: NOW });
@@ -314,7 +314,7 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
 
   it("rebinding after a relaunch still writes a tmux seat's pane id into tmux_pane", async () => {
     const db = fullDb();
-    const registry = new SessionRegistry(db);
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const tm = seedSeat(db, { logicalId: "dev.tm", sessionName: "tm@rig", attachmentType: "tmux", tmuxPane: "%1" });
 
     const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, mintNodeId(tm.nodeId)), db, tmux: tmuxAt("%5"), sessionRecords: new SqliteSessionRecords(registry.db), nodeId: mintNodeId(tm.nodeId), sessionName: "tm@rig", runtime: "claude-code", now: NOW });
@@ -325,7 +325,7 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
 
   it("a rebind that finds the terminal gone records the missing seat against the registered address, not a NULL pane", async () => {
     const db = fullDb();
-    const registry = new SessionRegistry(db);
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const hc = seedSeat(db, { logicalId: "dev.hc", sessionName: "hc@rig", attachmentType: "hc", terminalAddress: "t7" });
 
     const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, mintNodeId(hc.nodeId)), db, tmux: { ...tmuxAt("t9"), listPanes: vi.fn(async () => []) }, sessionRecords: new SqliteSessionRecords(registry.db), nodeId: mintNodeId(hc.nodeId), sessionName: "hc@rig", runtime: "claude-code", now: NOW });
@@ -340,7 +340,7 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
     const before = resolveGuardTarget(db, "hc@rig");
     expect(before).toMatchObject({ nodeId, session: "hc@rig", pane: "t7" });
 
-    new SessionRegistry(db).updateBinding(mintNodeId(nodeId), { terminalAddress: "t8" });
+    new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(mintNodeId(nodeId), { terminalAddress: "t8" });
 
     expect(resolveGuardTarget(db, "hc@rig")).toMatchObject({ pane: "t8" });
     // A name that is the address resolves the seat, as a pane id resolves a tmux seat.

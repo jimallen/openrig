@@ -77,7 +77,7 @@ describe("AgentSpec startup integration", () => {
   it.each([undefined, "authenticated", "none"] as const)("full startup lifecycle with proof selection %s: resolve -> project -> start -> ready", async (selection) => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const tmux = mockTmux();
     // 1. Set up rig spec + agent spec on mock filesystem

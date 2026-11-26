@@ -74,7 +74,7 @@ describe("SeatHandoverService", () => {
     watchdogObserver = undefined;
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     discoveryRepo = new SqliteDiscoveryRepository(db);
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     hasSession = vi.fn(async () => true);

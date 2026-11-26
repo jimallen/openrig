@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
@@ -35,7 +36,7 @@ function fixture(
   const rigs = new RigRepository(db);
   const rig = rigs.createRig("retirement-hooks");
   const node = rigs.addNode(rig.id, mintLogicalId("dev.a"), { runtime: "claude-code" });
-  const sessions = new SessionRegistry(db);
+  const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
   const session = sessions.registerSession(node.id, mintSessionName("dev-a@retirement-hooks"));
   forceSessionStatus(sessions, session.id, "running");
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));

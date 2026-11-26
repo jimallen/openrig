@@ -7,6 +7,7 @@ import { arbitratedNeedsInputSignal } from "../src/domain/seat-status.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import type { NodeInventoryEntry } from "../src/domain/types.js";
@@ -241,7 +242,7 @@ describe("PsProjectionService", () => {
       const live = seedNode(rigId, "dev");
       const stoppedSession = seedSession(stopped, "running");
       const liveSession = seedSession(live, "running");
-      const registry = new SessionRegistry(db);
+      const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
       seedSnapshotForRig(rigId, [{ nodeId: stopped, resumeToken: "qa-resume-token" }]);
       registry.markIntentionallyStopped(stoppedSession);
 

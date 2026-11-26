@@ -13,6 +13,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
@@ -31,7 +32,7 @@ describe("the seats the pump serves", () => {
     const rig = rigs.createRig(`r${++n}`);
     const node = rigs.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime });
     const name = `dev@r${n}`;
-    new SessionRegistry(db).updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });
+    new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });
     return { name, rigId: rig.id };
   };
   const declareHook = (name: string) => {
@@ -130,11 +131,11 @@ describe("the seats the pump serves", () => {
     db.prepare("UPDATE rigs SET archived_at = 'x' WHERE id = ?").run(old.rigId);
     const rigs = new RigRepository(db);
     const node = rigs.addNode(rigs.createRig("fresh").id, mintLogicalId("dev"), { role: "worker", runtime: "codex" });
-    new SessionRegistry(db).updateBinding(node.id, { attachmentType: "hc", tmuxSession: old.name });
+    new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: old.name });
     declareHook(old.name);
     expect(ports.gateFor(old.name)?.version).toBe(3);
     const other = rigs.addNode(rigs.createRig("twin").id, mintLogicalId("dev"), { role: "worker", runtime: "codex" });
-    new SessionRegistry(db).updateBinding(other.id, { attachmentType: "hc", tmuxSession: old.name });
+    new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(other.id, { attachmentType: "hc", tmuxSession: old.name });
     expect(ports.gateFor(old.name)).toBeNull();
   });
 });

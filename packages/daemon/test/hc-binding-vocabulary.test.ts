@@ -244,7 +244,7 @@ describe("ContextMonitor polls hc seats", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     dir = mkdtempSync(join(tmpdir(), "hc-w11-context-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(join(dir, "state", "context-usage"), { recursive: true });
     mkdirSync(join(dir, "codex-home", ".codex"), { recursive: true });

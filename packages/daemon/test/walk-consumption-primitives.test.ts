@@ -85,7 +85,7 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     agentActivityStore = new AgentActivityStore({ db, eventBus });
     const rig = rigRepo.createRig("my-rig");
@@ -407,7 +407,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
   beforeEach(() => {
     stateDir = mkdtempSync(join(tmpdir(), "walk-genrec-"));
     db = createFullTestDb();
-    registry = new SessionRegistry(db);
+    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const store = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir, codexHomeDir: stateDir });
     // The readers the app context hands the generation route (their `list` and `resolve` are mocked per test below).
     const generationCensus = new ProcessCensus({ freshnessMs: 0 });

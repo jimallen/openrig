@@ -11,6 +11,7 @@ import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repos
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { MESSAGE_STUCK_AFTER_MS, SeatMessagingHealthSource } from "../src/domain/seat-messaging/message-health.js";
 import { GuardHeldMessages, QueueSenderReturn, returnQitemId } from "../src/domain/seat-messaging/seat-directory.js";
@@ -32,7 +33,7 @@ describe("the fleet, as the pump reads it", () => {
     const rig = rigs.createRig(rigName);
     const node = rigs.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "claude-code" });
     const name = `${logical}@${rigName}`;
-    const registry = new SessionRegistry(db);
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const session = registry.registerSession(node.id, mintSessionName(name));
     registry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });
     return { rigId: rig.id, nodeId: node.id, name, session };
@@ -61,7 +62,7 @@ describe("the fleet, as the pump reads it", () => {
       db.prepare("UPDATE bindings SET tmux_session = ? WHERE node_id = ?").run(old.name, old.nodeId);
       const rig = rigs.createRig("r1b");
       const node = rigs.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
-      new SessionRegistry(db).updateBinding(node.id, { attachmentType: "hc", tmuxSession: old.name });
+      new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: old.name });
       expect(new DbSeatDirectory(db).fate(old.name).kind).toBe("live");
     });
 
@@ -73,7 +74,7 @@ describe("the fleet, as the pump reads it", () => {
       const a = seat("r1");
       const rig = rigs.createRig("r2");
       const node = rigs.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
-      new SessionRegistry(db).updateBinding(node.id, { attachmentType: "hc", tmuxSession: a.name });
+      new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: a.name });
       expect(new DbSeatDirectory(db).fate(a.name)).toEqual({ kind: "unknown" });
     });
   });

@@ -16,6 +16,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { WAKE_ESCALATION_TAG } from "../src/domain/queue-wake-ladder.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -76,7 +77,7 @@ describe.skipIf(!HC)("a wake past the cap, on a private core", () => {
     migrate(setup, ALL_MIGRATIONS);
     const rigs = new RigRepository(setup);
     const rig = rigs.createRig("wake-rig");
-    const sessions = new SessionRegistry(setup);
+    const sessions = new SessionRegistry(setup, new SqliteSessionRecords(setup));
     for (const [logical, session] of [["dev", seat], ["relay", "relay@wake-rig"], ["sender", "sender@wake-rig"]] as const) {
       const node = rigs.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "claude-code" });
       forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(session)).id, "running");

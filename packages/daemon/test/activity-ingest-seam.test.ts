@@ -2,6 +2,7 @@ import { afterEach, describe, it, expect } from "vitest";
 import { Hono } from "hono";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { activityRoutes, evidenceFromHookActivity } from "../src/routes/activity.js";
 import { SeatActivityService, HOOK_AUTHORITY_WINDOW_MS } from "../src/domain/seat-activity-service.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
@@ -52,7 +53,7 @@ function makeApp(clock: { now: number }) {
   db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run("rig-ing-1", "ingest-fixture");
   db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES (?, ?, ?, ?)")
     .run(SEAT, "rig-ing-1", "dev.qa", "claude-code");
-  const registry = new SessionRegistry(db);
+  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const session = registry.registerSession(SEAT, SESSION);
   forceSessionStatus(registry, session.id, "running");
   const svc = new SeatActivityService({

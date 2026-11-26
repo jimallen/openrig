@@ -65,7 +65,7 @@ describe("the instantiator's cwd sites expand a $VAR from its host", () => {
     vi.stubEnv(VAR, nodePath.join(root, "from-process"));
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const commands: string[] = [];
     const tmux = new TmuxAdapter((cmd: string) => { commands.push(cmd); return Promise.resolve(""); });

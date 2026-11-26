@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -52,7 +53,7 @@ async function post(seatRuntime: string, claim: Runtime | "terminal" | null, spe
     const rigRepo = new RigRepository(db);
     const rig = rigRepo.createRig("of91");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: seatRuntime });
-    const reg = new SessionRegistry(db);
+    const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
     const sess = reg.registerSession(node.id, mintSessionName("dev-worker@of91"));
     forceSessionStatus(reg, sess.id, "running");
     const seed = SEEDED[seatRuntime];

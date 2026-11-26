@@ -198,7 +198,7 @@ describe("SeatLifecycleService.effortReport: four values, each from its own sour
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     rows = [];
     transcript = null;
     sidecarSession = null;

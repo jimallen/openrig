@@ -21,6 +21,7 @@ import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import type { HcTerminal } from "../src/adapters/hc-client.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
@@ -49,7 +50,7 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
     const handle = createDb(db);
     migrate(handle, ALL_MIGRATIONS);
     const repo = new RigRepository(handle);
-    const sessions = new SessionRegistry(handle);
+    const sessions = new SessionRegistry(handle, new SqliteSessionRecords(handle));
     const rig = repo.createRig("sps-rig");
     rigId = rig.id;
     const node = repo.addNode(rig.id, mintLogicalId("build.arch"), { role: "worker", runtime: "pi", cwd: dir });

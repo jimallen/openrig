@@ -65,7 +65,7 @@ function seedDbWithStaleSessions(
     agentspecRebootSchema,
   ]);
   const rigRepo = new RigRepository(db);
-  const sessionRegistry = new SessionRegistry(db);
+  const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   for (const r of rigs) {
     const rig = rigRepo.createRig(r.rigName);
     const node = rigRepo.addNode(rig.id, mintLogicalId(r.logicalId));
@@ -299,7 +299,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
     }) {
       const db = createFullTestDb();
       const rigRepo = new RigRepository(db);
-      const sessionRegistry = new SessionRegistry(db);
+      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const snapshotRepo = new SqliteSnapshotRepository(db);
       const checkpointStore = new SqliteCheckpointStore(db);
@@ -408,7 +408,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       function restoreThroughRealResume(runtime: "claude-code" | "codex", paneCommand: string, screen: string[]) {
         const db = createFullTestDb();
         const rigRepo = new RigRepository(db);
-        const sessionRegistry = new SessionRegistry(db);
+        const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
         const eventBus = new EventBus(db, new SqliteRigEventLog(db));
         const snapshotRepo = new SqliteSnapshotRepository(db);
         const checkpointStore = new SqliteCheckpointStore(db);
@@ -526,7 +526,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       it("Codex auth-refusal → node status=attention_required with auth-refusal pane evidence", async () => {
         const db = createFullTestDb();
         const rigRepo = new RigRepository(db);
-        const sessionRegistry = new SessionRegistry(db);
+        const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
         const eventBus = new EventBus(db, new SqliteRigEventLog(db));
         const snapshotRepo = new SqliteSnapshotRepository(db);
         const checkpointStore = new SqliteCheckpointStore(db);
@@ -611,7 +611,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       it("pod-aware Codex auth-refusal → node status=attention_required (production path)", async () => {
         const db = createFullTestDb();
         const rigRepo = new RigRepository(db);
-        const sessionRegistry = new SessionRegistry(db);
+        const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
         const eventBus = new EventBus(db, new SqliteRigEventLog(db));
         const snapshotRepo = new SqliteSnapshotRepository(db);
         const checkpointStore = new SqliteCheckpointStore(db);
@@ -702,7 +702,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
     function buildOrchestratorWithMixedNodes() {
       const db = createFullTestDb();
       const rigRepo = new RigRepository(db);
-      const sessionRegistry = new SessionRegistry(db);
+      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const snapshotRepo = new SqliteSnapshotRepository(db);
       const checkpointStore = new SqliteCheckpointStore(db);
@@ -816,7 +816,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
     it("all resume-failures stop-and-ask → rigResult=partially_restored (awaiting-decision is not failed)", async () => {
       const db = createFullTestDb();
       const rigRepo = new RigRepository(db);
-      const sessionRegistry = new SessionRegistry(db);
+      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const snapshotRepo = new SqliteSnapshotRepository(db);
       const checkpointStore = new SqliteCheckpointStore(db);
@@ -877,7 +877,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
     }) {
       const db = createFullTestDb();
       const rigRepo = new RigRepository(db);
-      const sessionRegistry = new SessionRegistry(db);
+      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const snapshotRepo = new SqliteSnapshotRepository(db);
       const checkpointStore = new SqliteCheckpointStore(db);
@@ -1080,7 +1080,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
     it("refuses upgrade with code=outcome_not_upgradable for an already-resumed outcome", async () => {
       const db = createFullTestDb();
       const rigRepo = new RigRepository(db);
-      const sessionRegistry = new SessionRegistry(db);
+      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const snapshotRepo = new SqliteSnapshotRepository(db);
       const checkpointStore = new SqliteCheckpointStore(db);
@@ -1123,7 +1123,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
     it("refuses upgrade with code=no_attempt when no restore.started exists for the rig", async () => {
       const db = createFullTestDb();
       const rigRepo = new RigRepository(db);
-      const sessionRegistry = new SessionRegistry(db);
+      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const snapshotRepo = new SqliteSnapshotRepository(db);
       const checkpointStore = new SqliteCheckpointStore(db);
@@ -1192,7 +1192,7 @@ describe("Slice-05 items 5+6 — real send/capture vs ps running (cross-contract
     } as unknown as TmuxAdapter;
   }
   function transportFor(db: Database.Database, tmux: TmuxAdapter): SessionTransport {
-    return new SessionTransport({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: new RigRepository(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db), tmuxAdapter: tmux });
+    return new SessionTransport({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: new RigRepository(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), tmuxAdapter: tmux });
   }
 
   it("RED (another session remains): send+capture session_missing must not coexist with ps running", async () => {

@@ -39,7 +39,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    registry = new SessionRegistry(db);
+    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     capture = new SnapshotCapture({
       db, rigRepo, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)),
       snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db),

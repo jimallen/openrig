@@ -79,7 +79,7 @@ describe("OF-71 a builtin:terminal seat starts fresh from its re-read spec", () 
 
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     alive = new Set();
     sent = [];

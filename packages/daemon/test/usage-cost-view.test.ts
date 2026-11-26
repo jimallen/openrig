@@ -160,7 +160,7 @@ describe("the poll tick carries the estimate into the series", () => {
     migrate(db, ALL_MIGRATIONS);
     const rig = new RigRepository(db).createRig("t-rig");
     const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "claude-code" });
-    const session = new SessionRegistry(db).registerSession(node.id, mintSessionName("dev-qa@t-rig"));
+    const session = new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName("dev-qa@t-rig"));
     db.prepare("UPDATE sessions SET status = 'running' WHERE id = ?").run(session.id);
     const dir = scratch();
     mkdirSync(join(dir, "state", "context-usage"), { recursive: true });

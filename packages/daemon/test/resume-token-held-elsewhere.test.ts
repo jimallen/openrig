@@ -35,7 +35,7 @@ afterEach(() => { for (const db of dbs.splice(0)) db.close(); vi.restoreAllMocks
 function world(runtime = "codex") {
   const db = createFullTestDb(); dbs.push(db);
   const rigs = new RigRepository(db);
-  const reg = new SessionRegistry(db);
+  const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
   const one = rigs.createRig("one");
   const two = rigs.createRig("two");
   const seat = (rigId: string, rigName: string, logicalId: string) => {

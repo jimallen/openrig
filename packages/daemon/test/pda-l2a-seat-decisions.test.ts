@@ -60,7 +60,7 @@ describe("D4: the startup orchestrator withholds startup content from a withhold
 
   function run(adapter: RuntimeAdapter, isRestore: boolean, resumeToken?: string) {
     db = createFullTestDb();
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rigRepo = new RigRepository(db);
     const rig = rigRepo.createRig("test-rig");
@@ -234,7 +234,7 @@ describe("census row 15: a seat whose runtime has no fresh start has no handover
   it.each(["fresh", "fork", "rebuild", "discovered:whatever"])("source %s is refused before anything (dry run too); a codex seat is not", async (source) => {
     db = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const tmuxCalls: string[] = [];
     const tmux = new Proxy({}, { get: (_t, name) => async () => { tmuxCalls.push(String(name)); return { ok: true }; } }) as TmuxAdapter;
     const service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,

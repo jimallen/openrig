@@ -48,7 +48,7 @@ function seat(runtime: string) {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   const repo = new RigRepository(db);
-  const sessions = new SessionRegistry(db);
+  const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
   const rig = repo.createRig("eztrack");
   const node = repo.addNode(rig.id, mintLogicalId("sec"), { role: "worker", runtime });
   forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
@@ -290,7 +290,7 @@ describe("the open-call set through the production paths (workspaces-o9o.4)", ()
       const rigRepo = new RigRepository(db);
       const rig = rigRepo.createRig("eztrack");
       const node = rigRepo.addNode(rig.id, mintLogicalId("verify.sec"), { runtime: "claude-code" });
-      const reg = new SessionRegistry(db);
+      const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
       forceSessionStatus(reg, reg.registerSession(node.id, mintSessionName(SEAT)).id, "running");
       const generation = reg.currentOccupantTenure(node.id)?.generationUuid ?? null;
       const { app } = createTestApp(db, { activityHookToken: "tok" });
@@ -317,7 +317,7 @@ describe("the open-call set through the production paths (workspaces-o9o.4)", ()
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("eztrack");
     const node = rigRepo.addNode(rig.id, mintLogicalId("sec"), { role: "worker", runtime: "claude-code" });

@@ -6,6 +6,7 @@ import { describe, it, expect } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -23,7 +24,7 @@ async function postIdentity(runtime: string, incoming: string, seed: Seed) {
     const rigRepo = new RigRepository(db);
     const rig = rigRepo.createRig("protected");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime });
-    const reg = new SessionRegistry(db);
+    const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
     const sess = reg.registerSession(node.id, mintSessionName("dev-worker@protected"));
     forceSessionStatus(reg, sess.id, "running");
     if (seed) reg.updateResumeToken(sess.id, seed.type, seed.token, "operator");

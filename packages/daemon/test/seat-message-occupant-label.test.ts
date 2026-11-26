@@ -5,6 +5,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { MessageLedger } from "../src/domain/seat-messaging/message-ledger.js";
@@ -72,7 +73,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    registry = new SessionRegistry(db);
+    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = new RigRepository(db).createRig("r");
     nodeId = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.impl"), { runtime }).id;
     first = registry.mintOccupantTenure(mintNodeId(nodeId), "initial", "native-A").generationUuid;

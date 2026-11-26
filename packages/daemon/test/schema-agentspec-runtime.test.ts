@@ -16,6 +16,7 @@ import { discoverySchema } from "../src/db/migrations/012_discovery.js";
 import { discoveryFkFix } from "../src/db/migrations/013_discovery_fk_fix.js";
 import { agentspecRebootSchema } from "../src/db/migrations/014_agentspec_reboot.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const allMigrations = [
@@ -203,7 +204,7 @@ describe("AgentSpec reboot schema migration (014)", () => {
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r1', 'test')").run();
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('n1', 'r1', 'impl')").run();
 
-    const registry = new SessionRegistry(db);
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const session = registry.registerClaimedSession(mintNodeId("n1"), "organic-session");
 
     expect(session.startupStatus).toBe("ready");

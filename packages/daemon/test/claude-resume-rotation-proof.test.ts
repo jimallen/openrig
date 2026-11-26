@@ -15,6 +15,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { CLAUDE_RESUME_ROTATION_COLUMNS, SessionRegistry, claudeResumeRotation } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { verifyClaudePaneProcess, observeClaudeDelivery, type NativeProcessRow } from "../src/domain/native-process-lineage.js";
 import { installProcessStartClock } from "../src/domain/process-start-clock.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -39,7 +40,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 function seat(opts: { armed?: boolean; launchWrite?: boolean; launchObserved?: typeof launchedClaude | null } = {}) {
   const db = createDb(); databases.push(db);
   migrate(db, ALL_MIGRATIONS);
-  const rigRepo = new RigRepository(db), registry = new SessionRegistry(db);
+  const rigRepo = new RigRepository(db), registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("rotation");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
   const session = registry.registerSession(node.id, mintSessionName("dev-impl@rotation"));

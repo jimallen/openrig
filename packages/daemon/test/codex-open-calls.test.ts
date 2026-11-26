@@ -188,7 +188,7 @@ function codexSeat(runtime = "codex") {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   const rigRepo = new RigRepository(db);
-  const sessionRegistry = new SessionRegistry(db);
+  const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const node = rigRepo.addNode(rigRepo.createRig("eztrack").id, mintLogicalId("cx1"), { role: "worker", runtime });
   forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(SEAT)).id, "running");
@@ -269,7 +269,7 @@ describe("a Codex seat's running tool in the rig send answer, and on the node ro
       const rigRepo = new RigRepository(db);
       const rig = rigRepo.createRig("eztrack");
       const node = rigRepo.addNode(rig.id, mintLogicalId("cx1"), { runtime: "codex" });
-      const reg = new SessionRegistry(db);
+      const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
       forceSessionStatus(reg, reg.registerSession(node.id, mintSessionName(SEAT)).id, "running");
       const generation = reg.currentOccupantTenure(node.id)?.generationUuid ?? null;
       const now = Date.now();  // the routes read on wall clock: this test's records are dated relative to it

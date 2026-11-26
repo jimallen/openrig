@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
 import { observeClaudePermission, observeCodexSandbox } from "../src/domain/permission-drift.js";
 import { ClaudePermissionModeCache, PermissionDriftObserver } from "../src/domain/permission-drift-observer.js";
@@ -15,7 +16,7 @@ describe("PermissionDriftObserver", () => {
     const db = createFullTestDb();
     try {
       const rigs = new RigRepository(db);
-      const sessions = new SessionRegistry(db);
+      const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
       const rig = rigs.createRig("observer-rig");
       const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/work/project" });
       sessions.registerClaimedSession(node.id, "dev-impl@observer-rig");
@@ -80,7 +81,7 @@ describe("PermissionDriftObserver", () => {
     const db = createFullTestDb();
     try {
       const rigs = new RigRepository(db);
-      const sessions = new SessionRegistry(db);
+      const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
       const rig = rigs.createRig("observer-eacces");
       const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/work/denied" });
       sessions.registerClaimedSession(node.id, "dev-impl@observer-eacces");
@@ -109,7 +110,7 @@ describe("PermissionDriftObserver", () => {
     const db = createFullTestDb();
     try {
       const rigs = new RigRepository(db);
-      const sessions = new SessionRegistry(db);
+      const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
       const rig = rigs.createRig("observer-eio");
       const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/work/uncapturable" });
       sessions.registerClaimedSession(node.id, "dev-impl@observer-eio");
@@ -140,7 +141,7 @@ describe("PermissionDriftObserver: the injected PATH is the one the command look
     try {
       if (installed) { writeFileSync(join(dir, command), "#!/bin/sh\n"); chmodSync(join(dir, command), 0o755); }
       const rigs = new RigRepository(db);
-      const sessions = new SessionRegistry(db);
+      const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
       const rig = rigs.createRig("observer-path");
       const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime, cwd: "/work/path" });
       sessions.registerClaimedSession(node.id, "dev-impl@observer-path");

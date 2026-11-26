@@ -140,7 +140,7 @@
   "test/view-projector.test.ts": 4,
   "test/waiting-backstop.test.ts": 5,
   "test/walk-consumption-primitives.test.ts": 2,
-  "test/watchdog-auto-registration.test.ts": 2,
+  "test/watchdog-auto-registration.test.ts": 1,
   "test/watchdog-policies.test.ts": 1,
   "test/whoami-workspace.test.ts": 1,
   "test/workflow-deadline-read-surfaces.test.ts": 1,

@@ -73,7 +73,7 @@ describe("SessionTransport.send to an hc seat", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);  // the outbox tables are not in the core fixture
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     agentActivityStore = new AgentActivityStore({ db, eventBus });
     const rig = rigRepo.createRig("my-rig");

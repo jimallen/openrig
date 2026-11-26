@@ -58,7 +58,7 @@ describe("Reconciler", () => {
   beforeEach(() => {
     db = setupDb();
     rigRepo = new RigRepository(db);
-    sessionRegistry = new SessionRegistry(db);
+    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
   });
 
@@ -226,7 +226,7 @@ describe("Reconciler", () => {
   it("constructor throws on mismatched db handles", () => {
     const otherDb = createDb();
     migrate(otherDb, [coreSchema, bindingsSessionsSchema, eventsSchema]);
-    const otherRegistry = new SessionRegistry(otherDb);
+    const otherRegistry = new SessionRegistry(otherDb, new SqliteSessionRecords(otherDb));
 
     expect(
       () =>

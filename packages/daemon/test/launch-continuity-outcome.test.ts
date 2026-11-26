@@ -55,7 +55,7 @@ const resumes = adapter((opts) => ({ ok: true, ...(opts.resumeToken ? { resumeTo
  *  new occupant's row is registered for the next launch. The node reads 'forked', as the handover service leaves it. */
 function forkedThenEnded() {
   const rigRepo = new RigRepository(db);
-  const registry = new SessionRegistry(db);
+  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("mo3k");
   const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
   const parent = registry.registerSession(node.id, mintSessionName("impl@mo3k"));

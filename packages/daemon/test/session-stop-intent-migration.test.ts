@@ -4,6 +4,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { sessionStopIntentSchema } from "../src/db/migrations/103_session_stop_intent.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 describe("session stop intent migration", () => {
   it("preserves legacy sessions without inferring intent, and keeps new intent across migration reruns", () => {
@@ -26,7 +27,7 @@ describe("session stop intent migration", () => {
         return session;
       })).toEqual(before);
 
-      new SessionRegistry(db).markIntentionallyStopped("exited");
+      new SessionRegistry(db, new SqliteSessionRecords(db)).markIntentionallyStopped("exited");
       migrate(db, ALL_MIGRATIONS);
       expect(db.prepare("SELECT status, intentionally_stopped, resume_token FROM sessions WHERE id = 'exited'").get())
         .toEqual({ status: "exited", intentionally_stopped: 1, resume_token: "synthetic-token-exited" });

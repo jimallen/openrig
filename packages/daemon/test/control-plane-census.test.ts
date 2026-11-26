@@ -68,7 +68,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
   it("mini-req 2: a snapshot tick over TWO rigs with codex seats runs the underlying enumeration ONCE, single-attempt", async () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     for (const rigName of ["rig-a", "rig-b"]) {
       const rig = rigRepo.createRig(rigName);
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex", cwd: "/w" });
@@ -577,7 +577,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
 
   it("mini-req 4 guard: the adoption-boundary capture keeps its retry loop (attempts default is unchanged off the snapshot path)", async () => {
     const db = createFullTestDb();
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const listProcesses = vi.fn(async () => ROWS);
     const sleep = vi.fn(async () => {});
     const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),

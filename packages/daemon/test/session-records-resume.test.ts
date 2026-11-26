@@ -35,7 +35,7 @@ function world(): World {
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES (?, ?, ?, 'running', '2020-01-01 00:00:01')").run(id, node, name);
   };
   ins("a1", a, "seat-a"); ins("a2", a, "seat-a"); ins("b1", b, "seat-b"); ins("f1", forked, "seat-f"); ins("o1", old, "seat-o");
-  const registry = new SessionRegistry(db);
+  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   return { db, registry, records: new SqliteSessionRecords(db), a, b, forked, old };
 }
 

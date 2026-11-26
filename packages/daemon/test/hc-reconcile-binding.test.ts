@@ -50,7 +50,7 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     rigRepo = new RigRepository(db);
-    registry = new SessionRegistry(db);
+    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   });
   afterEach(() => { db.close(); });
 
@@ -110,7 +110,7 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
   it("workspaces-pocg.10.5.2: a SeatWriter on another connection is refused at construction", () => {
     const other = createDb();
     try {
-      expect(() => new SessionReconciler({ seatWriter: new SqliteSeatWriter(other, new SessionRegistry(other)), db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), host: hostOfAdapter(new HcHostStandIn(() => [])) })).toThrow(/seatWriter must share the same db handle/);
+      expect(() => new SessionReconciler({ seatWriter: new SqliteSeatWriter(other, new SessionRegistry(other, new SqliteSessionRecords(other))), db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), host: hostOfAdapter(new HcHostStandIn(() => [])) })).toThrow(/seatWriter must share the same db handle/);
     } finally { other.close(); }
   });
 

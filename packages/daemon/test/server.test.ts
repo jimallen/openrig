@@ -251,7 +251,7 @@ describe("Hono server (production app)", () => {
 
     // Build a self-consistent snapshotCapture on db2
     const r2 = new RigRepository(db2);
-    const s2 = new SessionRegistry(db2);
+    const s2 = new SessionRegistry(db2, new SqliteSessionRecords(db2));
     const e2 = new EventBus(db2, new SqliteRigEventLog(db2));
     const sr2 = new SqliteSnapshotRepository(db2);
     const cs2 = new SqliteCheckpointStore(db2);
@@ -270,7 +270,7 @@ describe("Hono server (production app)", () => {
 
     // Build a self-consistent orchestrator on db2
     const r2 = new RigRepository(db2);
-    const s2 = new SessionRegistry(db2);
+    const s2 = new SessionRegistry(db2, new SqliteSessionRecords(db2));
     const e2 = new EventBus(db2, new SqliteRigEventLog(db2));
     const sr2 = new SqliteSnapshotRepository(db2);
     const cs2 = new SqliteCheckpointStore(db2);

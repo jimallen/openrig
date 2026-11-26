@@ -8,6 +8,7 @@ import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { PodRepository } from "../src/domain/pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import type { RigId } from "../src/domain/rig-id.js";
@@ -18,7 +19,7 @@ function fresh() {
   const db = createFullTestDb();
   opened.push(db);
   const rigRepo = new RigRepository(db);
-  return { db, rigRepo, registry: new SessionRegistry(db), pods: new PodRepository(db), directory: new SqliteRigDirectory(db) };
+  return { db, rigRepo, registry: new SessionRegistry(db, new SqliteSessionRecords(db)), pods: new PodRepository(db), directory: new SqliteRigDirectory(db) };
 }
 afterEach(() => { while (opened.length) opened.pop()!.close(); });
 

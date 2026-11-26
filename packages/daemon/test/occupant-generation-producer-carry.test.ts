@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -17,7 +18,7 @@ describe("SessionRegistry — W2a producer generation reservation", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    registry = new SessionRegistry(db);
+    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("producer-rig");
     nodeId = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" }).id;
     secondNodeId = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex" }).id;

@@ -59,7 +59,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
     home = mkdtempSync(join(tmpdir(), "compaction-lease-hold-"));
     mkdirSync(join(home, "state", "context-usage"), { recursive: true });
     const rigRepo = new RigRepository(db);
-    const sessionRegistry = new SessionRegistry(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("lease");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     nodeId = node.id;

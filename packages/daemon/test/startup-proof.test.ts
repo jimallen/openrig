@@ -12,6 +12,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import {
   issueStartupChallenge,
@@ -34,7 +35,7 @@ function setup() {
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const store = new AgentActivityStore({ db, eventBus });
   const rigRepo = new RigRepository(db);
-  const sessionRegistry = new SessionRegistry(db);
+  const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("test-rig");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "codex" });
   const sessionName = "dev-worker@test-rig";
@@ -172,7 +173,7 @@ describe("startup-proof — issue + verify", () => {
     // A second real managed seat in the same rig.
     const nodeB = new RigRepository(ctx.db).addNode(ctx.rigId, mintLogicalId("dev.worker-b"), { runtime: "codex" });
     const sessionNameB = "dev-worker-b@test-rig";
-    new SessionRegistry(ctx.db).registerSession(nodeB.id, mintSessionName(sessionNameB));
+    new SessionRegistry(ctx.db, new SqliteSessionRecords(ctx.db)).registerSession(nodeB.id, mintSessionName(sessionNameB));
 
     const result = verifyStartupProof({ store: ctx.store, eventBus: ctx.eventBus }, {
       nodeId: ctx.nodeId,        // node-a
@@ -256,7 +257,7 @@ describe("startup-proof — authenticated route ingestion", () => {
       c.set("agentActivityStore" as never, ctx.store as never);
       c.set("activityHookToken" as never, TOKEN as never);
       c.set("eventBus" as never, ctx.eventBus as never);
-      c.set("sessionRegistry" as never, new SessionRegistry(ctx.db) as never);
+      c.set("sessionRegistry" as never, new SessionRegistry(ctx.db, new SqliteSessionRecords(ctx.db)) as never);
       await next();
     });
     app.route("/", activityRoutes);
@@ -301,7 +302,7 @@ describe("startup-proof — authenticated route ingestion", () => {
   it("rejects a nodeId/sessionName mismatch via the hook (404 identity_mismatch), no false-verify", async () => {
     const challengeA = issueStartupChallenge(ctx.eventBus, { rigId: ctx.rigId, nodeId: ctx.nodeId, contractSource: CONTRACT });
     const nodeB = new RigRepository(ctx.db).addNode(ctx.rigId, mintLogicalId("dev.worker-b"), { runtime: "codex" });
-    new SessionRegistry(ctx.db).registerSession(nodeB.id, mintSessionName("dev-worker-b@test-rig"));
+    new SessionRegistry(ctx.db, new SqliteSessionRecords(ctx.db)).registerSession(nodeB.id, mintSessionName("dev-worker-b@test-rig"));
     const res = await post({ eventFamily: "startup_proof", nodeId: ctx.nodeId, sessionName: "dev-worker-b@test-rig", challengeId: challengeA.challengeId, answer: challengeA.expectedAnswer });
     expect(res.status).toBe(404);
     expect(await res.json()).toMatchObject({ ok: false, code: "identity_mismatch" });

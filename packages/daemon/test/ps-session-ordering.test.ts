@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import { decodeTime } from "ulid";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { PsProjectionService } from "../src/domain/ps-projection.js";
 
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
@@ -29,7 +30,7 @@ describe("ps session ordering", () => {
     });
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r', 'ordering')").run();
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('n', 'r', 'dev')").run();
-    registry = new SessionRegistry(db);
+    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   });
 
   afterEach(() => {

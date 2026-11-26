@@ -34,7 +34,7 @@ describe("D-1: a pda_binding of '' is read one way by every reader: damaged", ()
     const b = repo.createRig("rig-b");
     const other = repo.addNode(b.id, mintLogicalId("dev.other"), { runtime: "pda", pda: { agent: "zeta", baseUrl: research.baseUrl } });
     expect(repo.findPdaLaunchConflicts({ agent: "zeta", baseUrl: research.baseUrl }, other.id)).toHaveLength(1);
-    expect(() => new RigSpecExporter({ rigRepo: repo, sessionRegistry: new SessionRegistry(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db), podRepo: new PodRepository(db) }).exportRig(a.id)).toThrow(UnreadableNodeRowError);
+    expect(() => new RigSpecExporter({ rigRepo: repo, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), podRepo: new PodRepository(db) }).exportRig(a.id)).toThrow(UnreadableNodeRowError);
   });
 
   it("control: NULL is the real absence everywhere (a non-pda seat)", () => {
@@ -53,7 +53,7 @@ describe("claude_config_dir round-trips export -> spec", () => {
     const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev", {});
     repo.addNode(rig.id, mintLogicalId("dev.cel"), { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/a", profile: "default", cwd: "/w", claudeConfigDir: "/h/.claude-cel" });
     repo.addNode(rig.id, mintLogicalId("dev.plain"), { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/a", profile: "default", cwd: "/w" });
-    const spec = new RigSpecExporter({ rigRepo: repo, sessionRegistry: new SessionRegistry(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db), podRepo: new PodRepository(db) }).exportRig(rig.id);
+    const spec = new RigSpecExporter({ rigRepo: repo, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), podRepo: new PodRepository(db) }).exportRig(rig.id);
     if (!("pods" in spec)) throw new Error("expected a pod-shaped spec");
     const members = spec.pods[0]!.members;
     expect(members.find((m) => m.id === "cel")!.claudeConfigDir).toBe("/h/.claude-cel");
@@ -66,7 +66,7 @@ describe("N-1: the exporter refuses a damaged binding, naming the seat, instead 
     const rig = repo.createRig("r");
     const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev", {});
     const node = repo.addNode(rig.id, mintLogicalId("dev.research"), { runtime: "pda", podId: pod.id, agentRef: "local:agents/pda-seat", profile: "default", cwd: "/w", pda: research });
-    const exporter = new RigSpecExporter({ rigRepo: repo, sessionRegistry: new SessionRegistry(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db), podRepo: new PodRepository(db) });
+    const exporter = new RigSpecExporter({ rigRepo: repo, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), podRepo: new PodRepository(db) });
     expect(() => exporter.exportRig(rig.id)).not.toThrow();
     damage(node.id);
     expect(() => exporter.exportRig(rig.id)).toThrow(/Cannot export node 'dev\.research': its saved row is damaged \(pda_binding is not JSON\)/);

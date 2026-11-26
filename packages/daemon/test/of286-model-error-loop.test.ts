@@ -26,6 +26,7 @@ import { OmpRuntimeAdapter } from "../src/adapters/omp-runtime-adapter.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
@@ -597,7 +598,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
 
   function world() {
     const db = createFullTestDb();
-    const rigs = new RigRepository(db); const sessions = new SessionRegistry(db);
+    const rigs = new RigRepository(db); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigs.createRig("eztrack");
     const mk = (logicalId: string, runtime: string, session: string) => { const n = rigs.addNode(rig.id, mintLogicalId(logicalId), { runtime }); forceSessionStatus(sessions, sessions.registerSession(n.id, mintSessionName(session)).id, "running"); return n; };
     mk("verify.qa", "pi", "verify-qa@eztrack"); mk("verify.sec", "pi", "verify-sec@eztrack"); mk("build.omp", "omp", "build-omp@eztrack"); mk("exec.cos", "claude-code", "exec-cos@eztrack");
@@ -704,7 +705,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
 
   function setup(opts: { cos?: boolean; queueFails?: { n: number } } = {}) {
     const db = createFullTestDb(); open.push(db);
-    const rigs = new RigRepository(db); const sessions = new SessionRegistry(db); const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const rigs = new RigRepository(db); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db)); const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: (d: string) => /^[^@]+@[^@]+$/.test(d) && !!db.prepare("SELECT 1 FROM rigs WHERE name = ? AND archived_at IS NULL").get(d.split("@")[1]) });
     const rig = rigs.createRig("eztrack");
     const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
@@ -884,7 +885,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
     expect(w.created).toEqual([]);
     expect(w.log.filter((l) => l.includes("no Chief of Staff"))).toHaveLength(1);
     const cosNode = w.db.prepare("SELECT id FROM nodes WHERE logical_id = 'exec.cos'").get() as { id: string };
-    const sessions = new SessionRegistry(w.db);
+    const sessions = new SessionRegistry(w.db, new SqliteSessionRecords(w.db));
     forceSessionStatus(sessions, sessions.registerSession(mintNodeId(cosNode.id), mintSessionName("exec-cos@eztrack")).id, "running");
     await w.notifier.tick();
     expect(rows(w.db)).toHaveLength(1);

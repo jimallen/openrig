@@ -14,6 +14,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import Database from "better-sqlite3";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { findBindingNodeLiveFirst, findLatestSessionNameMatch, isSessionNameRunning } from "../src/domain/latest-session-name-match.js";
 import { resolveSessionNodeId } from "../src/domain/queue-owner.js";
 import { nodeRuntimeOf } from "../src/domain/workflow-projector.js";
@@ -53,7 +54,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    registry = new SessionRegistry(db);
+    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
 
     const liveRig = rigRepo.createRig("alpha");
     const liveNode = rigRepo.addNode(liveRig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex", cwd: "/live/cwd" });
@@ -220,7 +221,7 @@ describe("claim-service binding lookup is live-first (OF-2)", () => {
   function seed(archivedFirst: boolean) {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    const registry = new SessionRegistry(db);
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const make = (rigName: string, archive: boolean) => {
       const rig = rigRepo.createRig(rigName);
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
@@ -253,7 +254,7 @@ describe("running-seat lookups by session name with the archived rig created FIR
   function seed() {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    const registry = new SessionRegistry(db);
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const make = (rigName: string, archive: boolean, pane: string) => {
       const rig = rigRepo.createRig(rigName);
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
@@ -282,7 +283,7 @@ describe("running-seat lookups by session name with the archived rig created FIR
   it("with two live rigs bound to the name, the newest binding answers deterministically", () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    const registry = new SessionRegistry(db);
+    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const bind = (rigName: string) => {
       const node = rigRepo.addNode(rigRepo.createRig(rigName).id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
       registry.registerSession(node.id, mintSessionName(BOUND));

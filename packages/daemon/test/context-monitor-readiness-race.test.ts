@@ -41,7 +41,7 @@ describe("ContextMonitor readiness ownership", () => {
   let repo: RigRepository;
   let home: string;
   beforeEach(() => {
-    db = createFullTestDb(); registry = new SessionRegistry(db); events = new EventBus(db, new SqliteRigEventLog(db)); repo = new RigRepository(db);
+    db = createFullTestDb(); registry = new SessionRegistry(db, new SqliteSessionRecords(db)); events = new EventBus(db, new SqliteRigEventLog(db)); repo = new RigRepository(db);
     home = mkdtempSync(join(tmpdir(), "readiness-race-"));
   });
   afterEach(() => { db.close(); rmSync(home, { recursive: true, force: true }); });
