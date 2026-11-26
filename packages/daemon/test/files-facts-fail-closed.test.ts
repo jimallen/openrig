@@ -33,7 +33,9 @@ const rejectsOnPositiveKind = (v: string): RegExp => new RegExp(`if\\s*\\(\\s*${
 // The check must be on the variable the facts() answer is bound to (another answer's `.kind` in the same window, such as a readBytes result's, does not count).
 // A call whose answer is not bound to a `const` is reported by name, never passed.
 export const failsClosed = (window: string): boolean => {
-  const bound = /^\s*(?:const|let)\s+(\w+)\s*=\s*[\w.]*\.(?:facts|snapshot)\(/.exec(window);
+  // An answer used in place must demand a positive kind: `.facts(p).kind === "directory"` cannot be satisfied by an unreadable answer.
+  if (/^[^\n]*\.facts\([^)]*\)\.kind\s*===\s*"(directory|file)"/.test(window)) return true;
+  const bound = /^\s*(?:const|let)\s+(\w+)\s*=\s*[^;\n]*\.(?:facts|snapshot)\(/.exec(window);
   if (!bound) return false;
   const v = bound[1] ?? "";
   return new RegExp(`\\b${v}\\.kind\\s*(===|!==)\\s*"unreadable"`).test(window)
@@ -45,11 +47,11 @@ describe("a facts() answer of `unreadable` is never read as `exists` (workspaces
   const calls = sources(SRC)
     .filter((p) => !EXEMPT.has(relative(SRC, p)))
     .flatMap((p) => factsCalls(readFileSync(p, "utf8")).map((c) => ({ file: relative(SRC, p), ...c })))
-    // S2a covers the files context's own consumers (src/domain/files); later slices widen this to every facts() caller.
-    .filter((c) => c.file.startsWith("domain/files/"));
+    // the health-context interim resolution only forwards the answer (it is a producer, not a consumer)
+    .filter((c) => !/health-context\.ts$/.test(c.file));
 
   it("positive control: the scan sees the known consumers", () => {
-    expect(calls.length).toBeGreaterThanOrEqual(6);
+    expect(calls.length).toBeGreaterThanOrEqual(9);
     expect(new Set(calls.map((c) => c.file))).toContain("domain/files/path-safety.ts");
   });
 
@@ -64,6 +66,9 @@ describe("a facts() answer of `unreadable` is never read as `exists` (workspaces
     // another answer's kind check in the same window does not count (the mutation that first survived)
     expect(failsClosed('const f = r.facts(p);\nconst read = r.readBytes(p);\nif (read.kind === "unreadable") throw new Error();')).toBe(false);
     expect(failsClosed('r.facts(p);\nif (f.kind === "unreadable") throw new Error();')).toBe(false);
+    expect(failsClosed('return r.facts(c).kind === "directory" ? c : null;')).toBe(true);
+    expect(failsClosed('return r.facts(c).kind !== "directory" ? c : null;')).toBe(false);
+    expect(failsClosed('const f = ok ? r.facts(p) : undefined;\nif (f === undefined || f.kind === "unreadable") return;')).toBe(true);
   });
 
   it("every consumer refuses, skips or reports an unreadable answer", () => {
