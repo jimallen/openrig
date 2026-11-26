@@ -173,13 +173,28 @@ function tmuxReportedError(err: unknown): unknown {
   return typeof stderr === "string" ? new Error(stderr) : err;
 }
 
-/** A failure that says tmux could not be asked (a permission refusal, or a transport/socket failure), whatever else the same message says.
- *  Never a proof of absence: the markers are the ones isTmuxTransportAbsentError keeps out of absence. */
-function isUncertainTmuxFailure(err: unknown): boolean {
+/** tmux's own not-found answer, line by line: the whole line, naming a target by its characters (a pane id, a session name), and nothing after it.
+ *  A line that carries anything more ("; no server running", "(permission denied)", a prefix such as "timed out:") is not tmux's answer. */
+const CLEAN_NOT_FOUND_LINE = /^(?:can't find (?:pane|session): [\w@%.=:/-]+|no current target)$/;
+const EXEC_FAILED_HEADER = /^Command failed: tmux\b.*$/;
+
+/** l6g3 (b) F1: a pane is "gone" only on a CLEAN, authoritative not-found, never by the absence of a failure marker: tmux ran, exited with its not-found
+ *  status (1), was not killed or signalled, and its answer is exactly the not-found line(s). Everything else (a timeout, a spawn error, a signal, a
+ *  permission or socket failure, a message that says more, an error that is not the exec failure of a tmux command) cannot be read as absence. An error
+ *  that kept tmux's stderr apart (`execStderr`) is read from that stderr, and only when the error itself is the exec failure of a tmux command. */
+function isCleanTmuxNotFound(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
-  const msg = err.message;
-  return /permission denied|operation not permitted|EACCES|EPERM/i.test(msg) || isNoServerError(err)
-    || /error connecting to|Connection refused|tmux-\d+/.test(msg);
+  const exec = err as Error & { execStderr?: unknown; code?: unknown; signal?: unknown; killed?: unknown };
+  if (exec.signal || exec.killed === true) return false;
+  if (exec.code !== undefined && exec.code !== 1) return false;
+  const lines = (text: string) => text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (typeof exec.execStderr === "string") {
+    if (!exec.message.startsWith("Command failed:")) return false;
+    const said = lines(exec.execStderr);
+    return said.length > 0 && said.every((line) => CLEAN_NOT_FOUND_LINE.test(line));
+  }
+  const said = lines(exec.message).filter((line) => !EXEC_FAILED_HEADER.test(line));
+  return said.length > 0 && said.every((line) => CLEAN_NOT_FOUND_LINE.test(line));
 }
 
 function isSessionAbsenceError(err: unknown): boolean {
@@ -1225,10 +1240,8 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
       const parsed = /^\d+$/.test(text) ? Number(text) : 0; // clean digits only: "4242junk" is not a pid
       return Number.isSafeInteger(parsed) && parsed > 0 ? { state: "pid", pid: parsed } : { state: "unknown" };
     } catch (err) {
-      const reported = tmuxReportedError(err);
-      // gone only on a CLEAN not-found: a message that also carries a permission or transport marker could not be asked, whatever else it says
-      if (isUncertainTmuxFailure(reported)) return { state: "unknown" };
-      return isPaneAbsenceError(reported) || isSessionAbsenceError(reported) ? { state: "gone" } : { state: "unknown" };
+      // gone only on a CLEAN, authoritative not-found (isCleanTmuxNotFound); every other failure, however it is worded, is unknown
+      return isCleanTmuxNotFound(err) ? { state: "gone" } : { state: "unknown" };
     }
   }
 

@@ -36,6 +36,40 @@ describe("TmuxAdapter.readPanePid", () => {
       await expect(tmuxWith(() => Promise.reject(new Error(message))).readPanePid("a@r"), message).resolves.toEqual({ state: "unknown" });
     }
   });
+  // l6g3 (b) F1, third round: gone is the clean, authoritative not-found, not "no known failure marker". A timeout or a spawn error that mentions a
+  // not-found phrase, and an outer failure whose clean not-found sits in the kept stderr, are unknown too.
+  const execFailed = (stderr: string, extra: Record<string, unknown> = {}) =>
+    Object.assign(new Error(`Command failed: tmux display-message -p -t 'a@r' "#{pane_pid}"\n${stderr}`), { execStderr: stderr, code: 1, ...extra });
+  it("reads unknown when a timeout or spawn failure carries a not-found phrase", async () => {
+    for (const message of [
+      "timed out: can't find session: worker@fixture",
+      "spawn tmux ENOENT: can't find session: worker@fixture",
+      "spawn tmux EAGAIN: can't find pane: %9",
+      "killed: can't find pane: %9",
+      "can't find session: worker@fixture (timed out)",
+    ]) await expect(tmuxWith(() => Promise.reject(new Error(message))).readPanePid("a@r"), message).resolves.toEqual({ state: "unknown" });
+  });
+  it("reads unknown when the outer failure is not tmux's answer but the kept stderr is a clean not-found (the split shape)", async () => {
+    const clean = "can't find session: worker@fixture";
+    for (const [name, error] of [
+      ["timeout", Object.assign(new Error("timed out"), { execStderr: clean })],
+      ["permission", Object.assign(new Error("permission denied"), { execStderr: clean })],
+      ["spawn", Object.assign(new Error("spawn tmux ENOENT"), { execStderr: clean })],
+      ["signalled", execFailed(clean, { signal: "SIGTERM", code: null })],
+      ["killed", execFailed(clean, { killed: true })],
+      ["spawn code", execFailed(clean, { code: "ENOENT" })],
+      ["exit status 2", execFailed(clean, { code: 2 })],
+      ["stderr says more", execFailed(`${clean}; no server running`)],
+    ] as const) await expect(tmuxWith(() => Promise.reject(error)).readPanePid("a@r"), name).resolves.toEqual({ state: "unknown" });
+  });
+  it("reads gone for tmux's clean not-found, plain or as a real exec failure", async () => {
+    for (const [name, error] of [
+      ["plain", new Error("can't find session: worker@fixture")],
+      ["exec failure, stderr kept apart", execFailed("can't find pane: %9")],
+      ["exec failure, message only", new Error("Command failed: tmux display-message -p -t 'a@r' \"#{pane_pid}\"\ncan't find pane: %9")],
+      ["exec failure, status absent", execFailed("can't find session: worker@fixture", { code: undefined })],
+    ] as const) await expect(tmuxWith(() => Promise.reject(error)).readPanePid("a@r"), name).resolves.toEqual({ state: "gone" });
+  });
   it("reads a pid only from clean digits", async () => {
     for (const out of ["4242junk", "42 43", "4242.5", "0x10", "1e3", "+4242", "4242\n4243"]) {
       await expect(tmuxWith(() => Promise.resolve(out)).readPanePid("a@r"), out).resolves.toEqual({ state: "unknown" });
@@ -77,5 +111,20 @@ describe("classifyClaudePane over a pane read", () => {
   });
   it("a pane the terminal server says is not there is gone", async () => {
     await expect(classify({ state: "gone" })).resolves.toBe("gone");
+  });
+  // l6g3 (b) F1: the classifier over the REAL adapter read: a transport failure that mentions a not-found phrase is unknown downstream too.
+  const viaAdapter = (error: Error) => classifyClaudePane({ target: "worker@rig", tmux: new TmuxAdapter(() => Promise.reject(error)), listProcesses: () => rows });
+  it("a timeout or spawn failure carrying a not-found phrase is unknown at the classifier", async () => {
+    for (const message of ["timed out: can't find session: worker@fixture", "spawn tmux ENOENT: can't find session: worker@fixture"]) {
+      await expect(viaAdapter(new Error(message)), message).resolves.toBe("unknown");
+    }
+  });
+  it("the split shape (outer timeout or permission, clean not-found in the kept stderr) is unknown at the classifier", async () => {
+    for (const outer of ["timed out", "permission denied"]) {
+      await expect(viaAdapter(Object.assign(new Error(outer), { execStderr: "can't find session: worker@fixture" })), outer).resolves.toBe("unknown");
+    }
+  });
+  it("tmux's clean not-found is gone at the classifier", async () => {
+    await expect(viaAdapter(new Error("can't find session: worker@fixture"))).resolves.toBe("gone");
   });
 });
