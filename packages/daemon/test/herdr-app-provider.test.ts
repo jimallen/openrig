@@ -233,6 +233,46 @@ describe("createHerdrAppCli (the process boundary, exec injected)", () => {
       await expect(read(wireOf())).resolves.toStrictEqual(mapped(...both));
     });
 
+    // The wire's values are what the tool answered, not what its interface promises: each row below feeds the boundary a value of the wrong kind (workspaces-egy6.4, verify-screen N1).
+    const rawAnswer = (space: Record<string, unknown>, tab: Record<string, unknown> = {}, terminals: unknown[] = [{ terminal: "t1", pane: "pn1" }]): string =>
+      JSON.stringify({ spaces: [{ id: "sp1", name: "S", ...space, tabs: [{ id: "tb1", name: "T", terminals, ...tab }] }] });
+    const readRaw = (stdout: string): Promise<unknown> => createHerdrAppCli("h", exec({ code: 0, stdout, stderr: "" })).layout();
+    const failsRead = (stdout: string): Promise<void> => expect(readRaw(stdout)).rejects.toThrow(/herdr-app ls answered something unreadable/);
+
+    it.each([5, { x: 1 }, ["a"], true, null])("a space or tab name that is not a string (%j) reaches the domain as a string", async (bad) => {
+      const got = (await readRaw(rawAnswer({ name: bad }, { name: bad }))) as { spaces: Array<{ name: unknown; tabs: Array<{ name: unknown }> }> };
+      expect(got.spaces[0]!.name).toBe("");
+      expect(got.spaces[0]!.tabs[0]!.name).toBe("");
+    });
+
+    it("an empty-string space or tab id fails the read", async () => {
+      await failsRead(rawAnswer({ id: "" }));
+      await failsRead(rawAnswer({}, { id: "" }));
+    });
+
+    it.each([7, { id: "s" }, ["s"]])("a space or tab id that is not a string (%j) fails the read, with no coercion", async (bad) => {
+      await failsRead(rawAnswer({ id: bad }));
+      await failsRead(rawAnswer({}, { id: bad }));
+    });
+
+    it.each(["x", null, 3, ["s"]])("a space entry that is not an object (%j) fails the read", async (bad) => {
+      await failsRead(JSON.stringify({ spaces: [bad] }));
+    });
+
+    it.each(["x", null, 3, ["s"]])("a tab entry that is not an object (%j) fails the read", async (bad) => {
+      await failsRead(JSON.stringify({ spaces: [{ id: "sp1", name: "S", tabs: [bad] }] }));
+    });
+
+    it.each(["t", null, 1, []])("a terminal entry that is not an object (%j) fails the read", async (bad) => {
+      await failsRead(rawAnswer({}, {}, [bad]));
+    });
+
+    it("a terminal whose ids are not strings is dropped, not coerced; its string-id neighbour stays", async () => {
+      await expect(readRaw(rawAnswer({}, {}, [{ terminal: 1, pane: "p" }, { terminal: "t", pane: 2 }, { terminal: "t1", pane: "p1" }]))).resolves.toStrictEqual({
+        spaces: [{ id: "sp1", name: "S", tabs: [{ id: "tb1", name: "T", terminals: [{ terminal: "t1", pane: "p1" }] }] }],
+      });
+    });
+
     it("a terminal listed without an id or a pane is not shown to the domain; its neighbours are", async () => {
       const w = wireOf();
       firstTab(w).terminals!.push({ terminal: "t3" }, { pane: "pn4" }, {});
