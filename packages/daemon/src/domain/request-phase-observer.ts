@@ -11,16 +11,20 @@ type Phase = "node_arrival" | "hono_enter" | "hono_exit" | "handler_enter" | "ha
 export type Fields = { status?: number; headersSent?: boolean; writableFinished?: boolean; failed?: boolean };
 export type QueryObservation = (phase: "begin" | "end", failed?: boolean) => void;
 
-/** What the observer reads of the HTTP server's request and response; Node's IncomingMessage and ServerResponse satisfy it. */
-export interface ObservedRequest {
-  method?: string; url?: string; rawHeaders?: readonly string[];
-  once(event: "aborted", listener: () => void): unknown;
-  removeListener(event: "aborted", listener: () => void): unknown;
-}
-export interface ObservedResponse {
-  statusCode: number; headersSent: boolean; writableFinished: boolean;
-  once(event: "finish" | "close", listener: () => void): unknown;
-  removeListener(event: "finish" | "close", listener: () => void): unknown;
+/** The response's state at one moment, in the domain's words. */
+export interface ResponseState { status: number; headSent: boolean; fullyWritten: boolean }
+/** What happens to a request after it arrives: the caller walks away, the response is complete, the connection to it ends. */
+export interface RequestLifecycle { abandoned(): void; responseCompleted(): void; responseEnded(): void }
+/** A request arriving at the HTTP edge, as the observer needs to know it. The edge's adapter builds it from whatever server it runs on. */
+export interface ArrivingRequest {
+  method?: string; url?: string;
+  /** Header name and value, one pair per header line, in arrival order, duplicates kept. */
+  headers: ReadonlyArray<readonly [name: string, value: string]>;
+  /** The identity the edge later hands to `begin` for the same request. */
+  handle: object;
+  responseState(): ResponseState;
+  /** Report the request's lifecycle to the callbacks; the returned function stops reporting. */
+  watch(lifecycle: RequestLifecycle): () => void;
 }
 
 /** One admitted inventory request, as the HTTP edge drives it: the framework's enter and exit, the handler's, and the query's. */
@@ -45,12 +49,12 @@ export function inventoryDiagnosticRoute(method: string | undefined, url: string
 }
 
 /** Correlation only: never an identity, authorization or deduplication key. */
-export function inventoryAttemptId(rawHeaders: readonly string[]): string | undefined {
+export function inventoryAttemptId(headers: ReadonlyArray<readonly [string, string]>): string | undefined {
   let token: string | undefined;
-  for (let i = 0; i < rawHeaders.length; i += 2) {
-    if (rawHeaders[i]?.toLowerCase() !== DIAGNOSTIC_ATTEMPT_HEADER) continue;
-    if (token !== undefined || !UUID4.test(rawHeaders[i + 1] ?? "")) return undefined;
-    token = rawHeaders[i + 1];
+  for (const [name, value] of headers) {
+    if (name.toLowerCase() !== DIAGNOSTIC_ATTEMPT_HEADER) continue;
+    if (token !== undefined || !UUID4.test(value)) return undefined;
+    token = value;
   }
   return token;
 }
@@ -98,13 +102,12 @@ export class RequestPhaseObserver {
         windowStartMs: this.ticks[0]!.from - this.started, maxGapMs: Math.max(...this.ticks.map(t => t.to - t.from)), samples: this.ticks.length } } : {}) });
   }
 
-  /** Called by the existing prepended Node listener, before the adapter callback. */
-  observeRequest = (input: unknown, output: unknown): void => {
+  /** Called by the HTTP edge's listener, before the framework sees the request. */
+  observeArrival = (request: ArrivingRequest): void => {
     try {
-      const request = input as ObservedRequest, response = output as ObservedResponse;
       const route = inventoryDiagnosticRoute(request.method, request.url);
-      if (this.stopped || !route || !Array.isArray(request.rawHeaders)) return;
-      const attemptId = inventoryAttemptId(request.rawHeaders);
+      if (this.stopped || !route) return;
+      const attemptId = inventoryAttemptId(request.headers);
       if (!attemptId) return;
       const at = this.now();
       if (at - this.windowStart >= 60_000) { this.windowStart = at; this.admitted = 0; }
@@ -114,16 +117,20 @@ export class RequestPhaseObserver {
       this.admitted++;
       const trace: Trace = { attemptId, serverRequestId: randomUUID(), route, started: at, phases: new Set(),
         entered: false, exited: false, closed: false, retired: false, detach: () => {} };
-      const fields = (): Fields => ({ status: response.statusCode, headersSent: response.headersSent, writableFinished: response.writableFinished });
-      const finish = () => this.safe(() => this.emit(trace, "response_finish", fields()));
-      const close = () => this.safe(() => {
-        this.emit(trace, "response_close", fields()); trace.closed = true;
-        if (trace.exited || !trace.entered) this.retire(trace);
+      const fields = (): Fields => {
+        const state = request.responseState();
+        return { status: state.status, headersSent: state.headSent, writableFinished: state.fullyWritten };
+      };
+      const stopWatching = request.watch({
+        responseCompleted: () => this.safe(() => this.emit(trace, "response_finish", fields())),
+        responseEnded: () => this.safe(() => {
+          this.emit(trace, "response_close", fields()); trace.closed = true;
+          if (trace.exited || !trace.entered) this.retire(trace);
+        }),
+        abandoned: () => this.safe(() => this.emit(trace, "request_aborted")),
       });
-      const aborted = () => this.safe(() => this.emit(trace, "request_aborted"));
-      trace.detach = () => { request.removeListener("aborted", aborted); response.removeListener("finish", finish); response.removeListener("close", close); this.traces.delete(request); };
-      this.traces.set(request, trace); this.active.add(trace);
-      response.once("finish", finish); response.once("close", close); request.once("aborted", aborted);
+      trace.detach = () => { stopWatching(); this.traces.delete(request.handle); };
+      this.traces.set(request.handle, trace); this.active.add(trace);
       this.emit(trace, "node_arrival");
     } catch { this.observerErrors++; }
   };
@@ -133,9 +140,9 @@ export class RequestPhaseObserver {
     trace.retired = true; this.active.delete(trace); trace.detach();
   }
 
-  /** The observation of a request the Node listener admitted (keyed by its raw request), or undefined when it was not admitted. */
-  begin(raw: object): InventoryRequestObservation | undefined {
-    const trace = this.traces.get(raw);
+  /** The observation of a request the edge's listener admitted (keyed by the handle its arrival carried), or undefined when it was not admitted. */
+  begin(handle: object): InventoryRequestObservation | undefined {
+    const trace = this.traces.get(handle);
     if (!trace) return undefined;
     return {
       enter: () => this.safe(() => { trace.entered = true; this.emit(trace, "hono_enter"); }),

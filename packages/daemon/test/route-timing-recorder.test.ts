@@ -1,10 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { Hono } from "hono";
 import {
   RouteTimingRecorder,
   expensiveRouteLabel,
 } from "../src/domain/route-timing-recorder.js";
-import { createRouteTimingMiddleware } from "../src/middleware/route-timing.js";
 
 describe("expensiveRouteLabel", () => {
   it("labels the four expensive topology routes", () => {
@@ -38,23 +36,5 @@ describe("RouteTimingRecorder rolling last / max / count", () => {
     const snap = r.snapshot();
     snap["GET /api/ps"]!.maxMs = 999;
     expect(r.snapshot()["GET /api/ps"]!.maxMs).toBe(5);
-  });
-});
-
-describe("createRouteTimingMiddleware records ONLY expensive routes", () => {
-  it("records the expensive route and leaves the cheap route untimed", async () => {
-    const recorder = new RouteTimingRecorder();
-    const app = new Hono();
-    app.use("*", createRouteTimingMiddleware(recorder));
-    app.get("/api/ps", (c) => c.json({ ok: true }));
-    app.get("/healthz", (c) => c.json({ status: "ok" }));
-
-    await app.request("/api/ps");
-    await app.request("/healthz");
-
-    const snap = recorder.snapshot();
-    expect(Object.keys(snap)).toEqual(["GET /api/ps"]);
-    expect(snap["GET /api/ps"]!.count).toBe(1);
-    expect(snap["GET /api/ps"]!.lastMs).toBeGreaterThanOrEqual(0);
   });
 });

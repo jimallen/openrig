@@ -44,6 +44,7 @@ import { openSettingsStore } from "./adapters/node-settings-file.js";
 import { nodeInstancePrivacy } from "./adapters/instance-privacy-fs.js";
 import { securePrivateDb, securePrivateRoot } from "./domain/instance-privacy.js";
 import { instantOf } from "./domain/time-values.js";
+import { nodeRequestListener } from "./adapters/node-request-arrival.js";
 import {
   ensureOpenRigInstance,
   formatInstanceInitializationConflicts,
@@ -433,7 +434,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
         }, HEARTBEAT_INTERVAL_MS);
       }
     });
-    trackHttpServerResponses(srv, deps.requestPhaseObserver?.observeRequest);
+    trackHttpServerResponses(srv, deps.requestPhaseObserver ? nodeRequestListener(deps.requestPhaseObserver) : undefined);
     servers.push(srv);
   }
 

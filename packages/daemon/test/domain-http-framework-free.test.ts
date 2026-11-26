@@ -27,4 +27,39 @@ describe("the domain is free of the HTTP framework", () => {
         .map((edge) => `${file}:${edge.line} ${edge.specifier}`));
     expect(hits).toEqual([]);
   });
+
+  // The request-phase port speaks the domain's words. Node's own names (fields and events) live only in src/adapters/node-request-arrival.ts.
+  // The record schema's own keys and phase names (openrig.request-phase/v1) are published values, so they are named here and removed before the scan.
+  const SCHEMA_WORDS = /\b(headersSent|writableFinished|node_arrival|hono_enter|hono_exit)\b/g;
+  const NODE_WORDS = /rawHeaders|statusCode|removeListener|\.once\(|\bIncomingMessage\b|\bServerResponse\b|["'](aborted|finish|close)["']|node:http/;
+  const nodeNameHits = (text: string): string[] =>
+    text.replace(SCHEMA_WORDS, "").split("\n").flatMap((line, i) => (!/^\s*(\/\/|\*|\/\*)/.test(line) && NODE_WORDS.test(line) ? [`${i + 1}: ${line.trim()}`] : []));
+
+  it("the Node-name scan finds each Node field and event name, and passes the schema's own keys (its own control)", () => {
+    for (const sample of ["req.rawHeaders", "res.statusCode", "x.once(e, f)", "x.removeListener(e, f)", 'on("finish", f)', "const r: IncomingMessage", "ServerResponse"]) {
+      expect(nodeNameHits(sample), sample).toHaveLength(1);
+    }
+    expect(nodeNameHits("{ headersSent: true, writableFinished: false } // phase node_arrival")).toEqual([]);
+  });
+
+  it("the request-phase observer in the domain names no Node request or response field, event or type", () => {
+    const file = "src/domain/request-phase-observer.ts";
+    expect(files).toContain(file);
+    expect(nodeNameHits(readFileSync(path.join(DAEMON_ROOT, file), "utf8"))).toEqual([]);
+  });
+
+  // The recorders' behaviour is proved without the HTTP framework: their test files import neither hono nor node:http. The middleware's own
+  // tests are the files that do, and they are the positive control.
+  const RECORDER_TESTS = ["test/request-phase-observer.test.ts", "test/route-timing-recorder.test.ts", "test/slow-op-recorder.test.ts"];
+  const MIDDLEWARE_TESTS = ["test/request-phase-http.test.ts", "test/route-timing-middleware.test.ts", "test/slow-op-request-middleware.test.ts"];
+  const importsOf = (file: string) => scanImports(file, readFileSync(path.join(DAEMON_ROOT, file), "utf8")).edges.filter((edge) => HTTP_FRAMEWORKS(edge.specifier));
+
+  it("positive control: each middleware test file imports hono (the scan sees a framework import)", () => {
+    for (const file of MIDDLEWARE_TESTS) expect(importsOf(file).length, file).toBeGreaterThan(0);
+  });
+
+  it("no recorder behaviour test file imports hono or node:http", () => {
+    const hits = RECORDER_TESTS.flatMap((file) => importsOf(file).map((edge) => `${file}:${edge.line} ${edge.specifier}`));
+    expect(hits).toEqual([]);
+  });
 });
