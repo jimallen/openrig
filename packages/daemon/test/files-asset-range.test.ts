@@ -5,6 +5,8 @@
 // 100 bytes, not the whole file". Range lands on THIS route only.
 // FR-11: .html serves text/html ONLY under the explicit ?render=1 opt-in.
 
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+import type { FileIo } from "../src/domain/files/files-ports.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, realpathSync } from "node:fs";
@@ -12,9 +14,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { filesRoutes } from "../src/routes/files.js";
 
+type Vars = { Variables: { filesAllowlist: { name: string; canonicalPath: string }[]; fileWriteService: null; fileIo: FileIo } };
+
 describe("GET /api/files/asset — Range + render opt-in", () => {
   let root: string;
-  let app: Hono;
+  let app: Hono<Vars>;
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), "asset-range-"));
@@ -23,10 +27,11 @@ describe("GET /api/files/asset — Range + render opt-in", () => {
     writeFileSync(join(root, "media", "clip.mp4"), Buffer.from(Array.from({ length: 1000 }, (_, i) => i % 251)));
     writeFileSync(join(root, "media", "mock.html"), "<h1>mock</h1>");
     const allowlist = [{ name: "ws", canonicalPath: realpathSync(root) }];
-    app = new Hono();
+    app = new Hono<Vars>();
     app.use("*", async (c, next) => {
-      c.set("filesAllowlist" as never, allowlist);
-      c.set("fileWriteService" as never, null);
+      c.set("filesAllowlist", allowlist);
+      c.set("fileWriteService", null);
+      c.set("fileIo", createNodeFileIo());
       await next();
     });
     app.route("/api/files", filesRoutes());

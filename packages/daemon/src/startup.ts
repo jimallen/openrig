@@ -41,6 +41,7 @@ import { EventBus } from "./domain/event-bus.js";
 import { NodeLauncher } from "./domain/node-launcher.js";
 import { InMemoryLaunchLedger, LaunchGenerations } from "./domain/launch-ledger.js";
 import { seatRestartEnv } from "./domain/seat-restart-env.js";
+import { createNodeFileIo } from "./adapters/node-file-io.js";
 import { createNodeHostEnvironment } from "./adapters/node-host-environment.js";
 import { createNodeProcessTable } from "./adapters/node-process-table.js";
 import { createNodeCliProbe } from "./adapters/node-cli-probe.js";
@@ -1817,8 +1818,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     runningVersion: transcriptRunningVersion,
     liveGeneration: (nodeId) => sessionRecords.currentTenureOf(nodeId)?.generationUuid ?? null,
   });
+  const fileIo = createNodeFileIo();
   const deps: AppDeps = {
-    hostEnvironment,
+    hostEnvironment, fileIo,
     listProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, generationCensus, generationThreadIds,
     seatInventory,
     seatWriter,
@@ -2585,7 +2587,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // with structured config hints so the UI can surface a setup message
   // instead of a generic error.
   {
-    const { decodeAllowlist } = await import("./domain/files/path-safety.js");
+    const { PathSafety } = await import("./domain/files/path-safety.js");
     const { FileWriteService } = await import("./domain/files/file-write-service.js");
     const { ProgressIndexer, decodeProgressScanRoots } = await import("./domain/progress/progress-indexer.js");
     // User Settings v0 — UEP env-vars graduated to typed settings.
@@ -2605,11 +2607,13 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // seat within a single second collapse to one tmux capture.
     const { PreviewRateLimiter } = await import("./domain/preview/preview-rate-limiter.js");
     deps.previewRateLimiter = new PreviewRateLimiter(1000);
-    const filesAllowlist = decodeAllowlist(cfg.filesAllowlistRaw);
+    const pathSafety = PathSafety.fromRaw(cfg.filesAllowlistRaw, fileIo.reader);
+    const filesAllowlist = pathSafety.allowlist;
     deps.filesAllowlist = filesAllowlist;
     deps.fileWriteService = filesAllowlist.length > 0
       ? new FileWriteService({
-          allowlist: filesAllowlist,
+          pathSafety,
+          io: fileIo,
           auditFilePath: nodePath.join(OPENRIG_HOME, "file-edit-audit.jsonl"),
         })
       : null;

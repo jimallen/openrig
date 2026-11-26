@@ -3,13 +3,15 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ConfigStore } from "./config-store.js";
-import { decodeAllowlist, resolveAllowedDirectory, resolveAllowedPath, readAllowedFile, FilePathSafetyError } from "@openrig/daemon/local-reading";
+import { PathSafety, createNodeFileIo, readAllowedFile, FilePathSafetyError } from "@openrig/daemon/local-reading";
 
 export interface LocalRequest { op: "roots" | "list" | "read"; root?: string; path?: string }
 
 export function localRead(request: LocalRequest) {
   const config = new ConfigStore().resolve();
-  const roots = decodeAllowlist(config.files.allowlist);
+  const io = createNodeFileIo();
+  const safety = PathSafety.fromRaw(config.files.allowlist, io.reader);
+  const roots = safety.allowlist;
   if (request.op === "roots") {
     const targets = [
       ["Project intent", config.workspace.root ? path.join(config.workspace.root, "SPEC.md") : "", "file"],
@@ -29,16 +31,16 @@ export function localRead(request: LocalRequest) {
     };
   }
   if (!request.root || typeof request.path !== "string") throw new Error("root and path required");
-  if (request.op === "read") return readAllowedFile(roots, request.root, request.path);
+  if (request.op === "read") return readAllowedFile(safety, io.reader, request.root, request.path);
   if (request.op !== "list") throw new Error("Unknown local read operation");
-  const directory = resolveAllowedDirectory(roots, request.root, request.path);
+  const directory = safety.resolveDirectory(request.root, request.path);
   // Browse one selected directory at a time; never scan the workspace at startup.
   return { source: directory, readAt: new Date().toISOString(),
     entries: fs.readdirSync(directory, { withFileTypes: true }).filter((e) => !e.name.startsWith("."))
       .map((entry) => {
         const relative = path.join(request.path!, entry.name);
         try {
-          const resolved = resolveAllowedPath(roots, request.root!, relative);
+          const resolved = safety.resolvePath(request.root!, relative);
           const stat = fs.statSync(resolved);
           return { label: entry.name, root: request.root!, path: relative, source: resolved, kind: stat.isDirectory() ? "directory" : "file" };
         } catch (error) {

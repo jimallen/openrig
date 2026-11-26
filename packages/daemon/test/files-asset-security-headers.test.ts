@@ -1,4 +1,6 @@
 // Explicit previews retain their content type and scripts; ordinary HTML reads stay text.
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+import type { FileIo } from "../src/domain/files/files-ports.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import { mkdtempSync, rmSync, writeFileSync, realpathSync, symlinkSync } from "node:fs";
@@ -10,10 +12,12 @@ const html = '<!doctype html><p id="preview">waiting</p><script>document.getElem
 const script = 'document.getElementById("preview").textContent="ready";';
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><circle cx="50" cy="50" r="40" fill="red"/></svg>';
 
+type Vars = { Variables: { filesAllowlist: { name: string; canonicalPath: string }[]; fileWriteService: null; fileIo: FileIo } };
+
 describe("GET /api/files/asset — previews and retained boundaries", () => {
   let root: string;
   let outside: string;
-  let app: Hono;
+  let app: Hono<Vars>;
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), "asset-preview-"));
     outside = mkdtempSync(join(tmpdir(), "asset-outside-"));
@@ -24,10 +28,11 @@ describe("GET /api/files/asset — previews and retained boundaries", () => {
     writeFileSync(join(root, "sample.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
     writeFileSync(join(outside, "other.html"), "outside");
     symlinkSync(join(outside, "other.html"), join(root, "link.html"));
-    app = new Hono();
+    app = new Hono<Vars>();
     app.use("*", async (c, next) => {
-      c.set("filesAllowlist" as never, [{ name: "ws", canonicalPath: realpathSync(root) }]);
-      c.set("fileWriteService" as never, null);
+      c.set("filesAllowlist", [{ name: "ws", canonicalPath: realpathSync(root) }]);
+      c.set("fileWriteService", null);
+      c.set("fileIo", createNodeFileIo());
       await next();
     });
     app.route("/api/files", filesRoutes());

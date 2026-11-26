@@ -24,9 +24,8 @@
 // per PRD § Item 4 (rotation is a future concern).
 
 import { createHash } from "node:crypto";
-import * as fs from "node:fs";
-import * as path from "node:path";
-import { resolveAllowedPath, type AllowlistRoot } from "./path-safety.js";
+import type { FileIo } from "./files-ports.js";
+import type { PathSafety } from "./path-safety.js";
 
 export interface FileWriteRequest {
   rootName: string;
@@ -78,8 +77,10 @@ export class FileWriteError extends Error {
 }
 
 export interface FileWriteServiceOpts {
-  /** Allowlist roots resolved from env at startup (re-resolved per request is fine; cheap). */
-  allowlist: AllowlistRoot[];
+  /** The allowlist roots resolved at startup, with the resolution they are judged against. */
+  pathSafety: PathSafety;
+  /** The file system the service reads and writes through (workspaces-egy6.1 S2a). */
+  io: FileIo;
   /** Where the edit audit rows are appended. The composition root names it (the OpenRig home's file-edit-audit.jsonl); the service has no default of its own
    *  (workspaces-ilu0: it used to build one from $HOME at module load). */
   auditFilePath: string;
@@ -88,12 +89,14 @@ export interface FileWriteServiceOpts {
 }
 
 export class FileWriteService {
-  private readonly allowlist: AllowlistRoot[];
+  private readonly pathSafety: PathSafety;
+  private readonly io: FileIo;
   private readonly auditFilePath: string;
   private readonly now: () => Date;
 
   constructor(opts: FileWriteServiceOpts) {
-    this.allowlist = opts.allowlist;
+    this.pathSafety = opts.pathSafety;
+    this.io = opts.io;
     this.auditFilePath = opts.auditFilePath;
     this.now = opts.now ?? (() => new Date());
   }
@@ -106,22 +109,22 @@ export class FileWriteService {
    * success.
    */
   writeAtomic(req: FileWriteRequest): FileWriteResult {
-    const target = resolveAllowedPath(this.allowlist, req.rootName, req.path);
+    const target = this.pathSafety.resolvePath(req.rootName, req.path);
 
     // Pre-write checks: re-stat + re-hash for conflict detection.
-    let prevStat: fs.Stats;
-    let prevContent: Buffer;
-    try {
-      prevStat = fs.statSync(target);
-      prevContent = fs.readFileSync(target);
-    } catch (err) {
+    const { reader, writer } = this.io;
+    const prevStat = reader.facts(target);
+    const prevRead = prevStat.kind === "unreadable" ? prevStat : reader.readBytes(target);
+    if (prevStat.kind === "unreadable" || prevRead.kind === "unreadable") {
+      const message = prevStat.kind === "unreadable" ? prevStat.message : (prevRead as { message: string }).message;
       throw new FileWriteError(
         "stat_failed",
-        `failed to read '${target}' for conflict detection: ${err instanceof Error ? err.message : String(err)}`,
+        `failed to read '${target}' for conflict detection: ${message}`,
         { target },
       );
     }
-    const prevMtime = prevStat.mtime.toISOString();
+    const prevContent = Buffer.from(prevRead.bytes);
+    const prevMtime = prevStat.mtime;
     const prevContentHash = sha256Hex(prevContent);
     if (prevMtime !== req.expectedMtime || prevContentHash !== req.expectedContentHash) {
       throw new WriteConflictError(prevMtime, prevContentHash, {
@@ -131,49 +134,26 @@ export class FileWriteService {
       });
     }
 
-    // Write to temp file in the SAME directory (so atomic rename
-    // works across the same filesystem). Suffix with PID + random
-    // so concurrent writes don't collide.
-    const tmpName = `.openrig-write-${process.pid}-${Math.random().toString(36).slice(2, 10)}-${path.basename(target)}`;
-    const tmpPath = path.join(path.dirname(target), tmpName);
-    let tmpFd: number | null = null;
-    try {
-      tmpFd = fs.openSync(tmpPath, "w");
-      fs.writeFileSync(tmpFd, req.content);
-      // Replacing the inode must preserve the existing file's ordinary permissions.
-      fs.fchmodSync(tmpFd, prevStat.mode & 0o777);
-      fs.fsyncSync(tmpFd);
-    } catch (err) {
-      // Clean up temp file if it was partially created.
-      try { if (tmpFd !== null) fs.closeSync(tmpFd); } catch { /* ignore */ }
-      try { fs.unlinkSync(tmpPath); } catch { /* ignore */ }
+    // One write operation: the adapter writes a temp file in the SAME directory, syncs it and renames it over the target. Replacing the
+    // inode must preserve the existing file's ordinary permissions, so the domain passes the mode it read at the check above.
+    const replaced = writer.replaceAtomically(target, req.content, { mode: prevStat.mode & 0o777 });
+    if (replaced.kind === "failed") {
       throw new FileWriteError(
-        "tmp_write_failed",
-        `failed to write+fsync temp file at '${tmpPath}': ${err instanceof Error ? err.message : String(err)}`,
-        { target, tmpPath },
-      );
-    } finally {
-      try { if (tmpFd !== null) fs.closeSync(tmpFd); } catch { /* ignore */ }
-    }
-
-    try {
-      fs.renameSync(tmpPath, target);
-    } catch (err) {
-      // Best-effort cleanup of the orphan temp file. We don't try to
-      // restore the previous content because we never touched the
-      // target (rename failed atomically).
-      try { fs.unlinkSync(tmpPath); } catch { /* ignore */ }
-      throw new FileWriteError(
-        "rename_failed",
-        `failed to atomically rename '${tmpPath}' over '${target}': ${err instanceof Error ? err.message : String(err)}`,
-        { target, tmpPath },
+        replaced.step === "temp_write" ? "tmp_write_failed" : "rename_failed",
+        replaced.step === "temp_write"
+          ? `failed to write+fsync temp file at '${replaced.tempPath}': ${replaced.message}`
+          : `failed to atomically rename '${replaced.tempPath}' over '${target}': ${replaced.message}`,
+        { target, tmpPath: replaced.tempPath },
       );
     }
 
     // Re-stat to get the new mtime + content hash.
-    const newStat = fs.statSync(target);
-    const newContent = fs.readFileSync(target);
-    const newMtime = newStat.mtime.toISOString();
+    const newFacts = reader.facts(target);
+    const newRead = reader.readBytes(target);
+    if (newFacts.kind === "unreadable") throw new Error(newFacts.message);
+    if (newRead.kind === "unreadable") throw new Error(newRead.message);
+    const newContent = Buffer.from(newRead.bytes);
+    const newMtime = newFacts.mtime;
     const newContentHash = sha256Hex(newContent);
     const byteCountDelta = newContent.byteLength - prevContent.byteLength;
 
@@ -220,47 +200,34 @@ export class FileWriteService {
    * writeAtomic — one writer family, no parallel write path.
    */
   createAtomic(req: Omit<FileWriteRequest, "expectedMtime" | "expectedContentHash">): FileWriteResult {
-    const target = resolveAllowedPath(this.allowlist, req.rootName, req.path);
-    if (fs.existsSync(target)) {
+    const target = this.pathSafety.resolvePath(req.rootName, req.path);
+    const { reader, writer } = this.io;
+    if (reader.exists(target)) {
       throw new FileWriteError("target_exists", `refusing to overwrite existing file '${target}'`, { target });
     }
 
-    const tmpName = `.openrig-write-${process.pid}-${Math.random().toString(36).slice(2, 10)}-${path.basename(target)}`;
-    const tmpPath = path.join(path.dirname(target), tmpName);
-    let tmpFd: number | null = null;
-    try {
-      tmpFd = fs.openSync(tmpPath, "w");
-      fs.writeFileSync(tmpFd, req.content);
-      fs.fsyncSync(tmpFd);
-    } catch (err) {
-      try { if (tmpFd !== null) fs.closeSync(tmpFd); } catch { /* ignore */ }
-      try { fs.unlinkSync(tmpPath); } catch { /* ignore */ }
+    const created = writer.createExclusively(target, req.content);
+    if (created.kind === "failed" && created.step === "temp_write") {
       throw new FileWriteError(
         "tmp_write_failed",
-        `failed to write+fsync temp file at '${tmpPath}': ${err instanceof Error ? err.message : String(err)}`,
-        { target, tmpPath },
+        `failed to write+fsync temp file at '${created.tempPath}': ${created.message}`,
+        { target, tmpPath: created.tempPath },
       );
-    } finally {
-      try { if (tmpFd !== null) fs.closeSync(tmpFd); } catch { /* ignore */ }
     }
-
-    try {
-      // linkSync fails if the target appeared meanwhile — true exclusive create.
-      fs.linkSync(tmpPath, target);
-      fs.unlinkSync(tmpPath);
-    } catch (err) {
-      try { fs.unlinkSync(tmpPath); } catch { /* ignore */ }
-      const code = (err as NodeJS.ErrnoException).code === "EEXIST" ? "target_exists" : "rename_failed";
+    if (created.kind === "exists" || created.kind === "failed") {
       throw new FileWriteError(
-        code,
-        `failed to atomically create '${target}': ${err instanceof Error ? err.message : String(err)}`,
-        { target, tmpPath },
+        created.kind === "exists" ? "target_exists" : "rename_failed",
+        `failed to atomically create '${target}': ${created.message}`,
+        { target, tmpPath: created.tempPath },
       );
     }
 
-    const newStat = fs.statSync(target);
-    const newContent = fs.readFileSync(target);
-    const newMtime = newStat.mtime.toISOString();
+    const newFacts = reader.facts(target);
+    const newRead = reader.readBytes(target);
+    if (newFacts.kind === "unreadable") throw new Error(newFacts.message);
+    if (newRead.kind === "unreadable") throw new Error(newRead.message);
+    const newContent = Buffer.from(newRead.bytes);
+    const newMtime = newFacts.mtime;
     const newContentHash = sha256Hex(newContent);
 
     const auditRow = {
@@ -290,8 +257,8 @@ export class FileWriteService {
   }
 
   private appendAuditRow(row: Record<string, unknown>): void {
-    fs.mkdirSync(path.dirname(this.auditFilePath), { recursive: true });
-    fs.appendFileSync(this.auditFilePath, `${JSON.stringify(row)}\n`);
+    const appended = this.io.writer.appendLine(this.auditFilePath, `${JSON.stringify(row)}\n`);
+    if (appended.kind === "failed") throw new Error(appended.message);
   }
 
   /** Test/debug helper: returns the configured audit file path. */

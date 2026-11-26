@@ -1,3 +1,4 @@
+import type { FileIo } from "./domain/files/files-ports.js";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { isLoopbackAddress } from "./domain/terminal-token-policy.js";
 import { healthDiagnosisRoutes } from "./routes/health-diagnosis.js";
@@ -350,6 +351,8 @@ export interface AppDeps {
   }>;
   /** UI Enhancement Pack v0 — file allowlist + browser routes (item 3). */
   filesAllowlist?: import("./domain/files/path-safety.js").AllowlistRoot[];
+  /** The files context's file system (workspaces-egy6.1 S2a), built once in startup.ts. */
+  fileIo: FileIo;
   /** UI Enhancement Pack v0 — atomic write service (item 4). */
   fileWriteService?: import("./domain/files/file-write-service.js").FileWriteService | null;
   /** UI Enhancement Pack v0 — workspace PROGRESS.md indexer (item 1B). */
@@ -719,6 +722,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("reviewGatherer" as never, deps.reviewGatherer);
     c.set("terminalService" as never, deps.terminalService);
     c.set("filesAllowlist" as never, deps.filesAllowlist);
+    c.set("fileIo" as never, deps.fileIo);
     c.set("settingsStore" as never, deps.settingsStore);
     c.set("previewRateLimiter" as never, deps.previewRateLimiter);
     c.set("fileWriteService" as never, deps.fileWriteService);

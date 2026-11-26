@@ -1,0 +1,56 @@
+// workspaces-egy6.1 S2a (HEX-001): the files context's outbound ports. The domain (path-safety, file-read, file-write-service) holds the
+// rules; these ports are what it needs from the file system, in the context's own words. One node:fs adapter implements them
+// (src/adapters/node-file-io.ts), and an in-memory fake drives the domain tests.
+//
+// Invariants a port promises, proven by one contract suite over the fake and the real adapter (files-ports-contract.test.ts):
+//   - facts() follows links (it is a stat, not an lstat), and answers `unreadable` with the platform's message for any failure.
+//   - realPath() answers undefined when the path cannot be resolved (missing, a loop, no permission).
+//   - replaceAtomically(): a reader sees the whole old content or the whole new, never part; the mode given is the mode written;
+//     no temp file survives a failure.
+//   - createExclusively(): never overwrites; an existing target answers `exists` and is left byte-identical; no temp file survives.
+
+export type FileKind = "file" | "directory" | "other";
+
+/** What a stat answers, in the domain's values: the modification time as an ISO string, never an fs.Stats. */
+export type PathFacts =
+  | { kind: FileKind; mtime: string; size: number; mode: number }
+  | { kind: "unreadable"; message: string };
+
+/** What path-safety needs to judge containment: where a path really is, and what it is. */
+export interface PathResolution {
+  realPath(path: string): string | undefined;
+  facts(path: string): PathFacts;
+}
+
+export type ReadBytesResult = { kind: "read"; bytes: Uint8Array } | { kind: "unreadable"; message: string };
+
+export interface FileReader extends PathResolution {
+  exists(path: string): boolean;
+  readBytes(path: string): ReadBytesResult;
+}
+
+/** A write that could not complete: which step failed, the platform's message, and the temp file the adapter used (named by the adapter). */
+export type WriteFailure = { kind: "failed"; step: "temp_write" | "replace" | "create"; message: string; tempPath: string };
+
+export type ReplaceResult = { kind: "written" } | WriteFailure;
+export type CreateResult = { kind: "created" } | { kind: "exists"; message: string; tempPath: string } | WriteFailure;
+export type AppendResult = { kind: "appended" } | { kind: "failed"; message: string };
+
+export interface FileWriter {
+  /** Replace the target with `content` at `mode` in one step: write a temp file beside it, sync it, set the mode, rename it over the target. */
+  replaceAtomically(target: string, content: string, options: { mode: number }): ReplaceResult;
+  /** Create the target with `content` only if it does not exist: write and sync a temp file, link it to the target, remove the temp file. */
+  createExclusively(target: string, content: string): CreateResult;
+  /** Append one line to a file, making its directory first. */
+  appendLine(path: string, line: string): AppendResult;
+}
+
+export interface FileIo {
+  reader: FileReader;
+  writer: FileWriter;
+}
+
+/** Narrows a value read from an untyped request context to the files context's file system, without a cast. */
+export function isFileIo(value: unknown): value is FileIo {
+  return typeof value === "object" && value !== null && "reader" in value && "writer" in value;
+}

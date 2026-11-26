@@ -6,6 +6,8 @@
 // edit-mode conflict detection stays honest even when the read is
 // truncated.
 
+import type { FileIo } from "../src/domain/files/files-ports.js";
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import { createHash } from "node:crypto";
@@ -14,13 +16,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FILE_READ_TRUNCATION_BYTES, filesRoutes } from "../src/routes/files.js";
 import { readAllowedFile } from "../src/local-reading-surface.js";
-import type { AllowlistRoot } from "../src/domain/files/path-safety.js";
+import { PathSafety, type AllowlistRoot } from "../src/domain/files/path-safety.js";
 
-function buildApp(allowlist: AllowlistRoot[]): Hono {
-  const app = new Hono();
+type Vars = { Variables: { filesAllowlist: AllowlistRoot[]; fileWriteService: null; fileIo: FileIo } };
+
+function buildApp(allowlist: AllowlistRoot[]): Hono<Vars> {
+  const app = new Hono<Vars>();
   app.use("*", async (c, next) => {
-    c.set("filesAllowlist" as never, allowlist);
-    c.set("fileWriteService" as never, null);
+    c.set("filesAllowlist", allowlist);
+    c.set("fileIo", createNodeFileIo());
+    c.set("fileWriteService", null);
     await next();
   });
   app.route("/api/files", filesRoutes());
@@ -30,7 +35,7 @@ function buildApp(allowlist: AllowlistRoot[]): Hono {
 describe("Operator Surface Reconciliation v0 — /api/files/read truncation", () => {
   let tempDir: string;
   let allowlist: AllowlistRoot[];
-  let app: Hono;
+  let app: Hono<Vars>;
 
   beforeEach(() => {
     tempDir = mkdtempSync(join(tmpdir(), "files-trunc-"));
@@ -92,7 +97,7 @@ describe("Operator Surface Reconciliation v0 — /api/files/read truncation", ()
       const response = await app.request("/api/files/read?root=ws&path=unicode.md");
       expect(response.status).toBe(200);
       const http = await response.json();
-      const local = readAllowedFile(allowlist, "ws", "unicode.md");
+      const local = readAllowedFile(new PathSafety(allowlist, createNodeFileIo().reader), createNodeFileIo().reader, "ws", "unicode.md");
       for (const result of [http, local]) {
         expect(Buffer.byteLength(result.content)).toBe(Buffer.byteLength(prefix));
         expect(createHash("sha256").update(result.content).digest("hex")).toBe(createHash("sha256").update(prefix).digest("hex"));
@@ -109,7 +114,7 @@ describe("Operator Surface Reconciliation v0 — /api/files/read truncation", ()
     const bytes = Buffer.alloc(FILE_READ_TRUNCATION_BYTES + 2, 0x61);
     bytes[FILE_READ_TRUNCATION_BYTES - 1] = 0xff;
     writeFileSync(join(tempDir, "ws", "binary.dat"), bytes);
-    const result = readAllowedFile(allowlist, "ws", "binary.dat");
+    const result = readAllowedFile(new PathSafety(allowlist, createNodeFileIo().reader), createNodeFileIo().reader, "ws", "binary.dat");
     expect(result.binary).toBe(true);
     expect(result.truncatedAtBytes).toBe(FILE_READ_TRUNCATION_BYTES);
     expect(result.contentHash).toBe(createHash("sha256").update(bytes).digest("hex"));

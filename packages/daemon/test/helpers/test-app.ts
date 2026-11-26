@@ -1,5 +1,6 @@
 import { senderAlias } from "./sender-alias.js";
 import { getDaemonVersion } from "../../src/domain/daemon-version.js";
+import { createNodeFileIo } from "../../src/adapters/node-file-io.js";
 import { SqliteSeatReader } from "../../src/adapters/sqlite-seat-reader.js";
 import { hostOfAdapter } from "./host-environment.js";
 import { nodeGuardedReadOps } from "../../src/adapters/node-guarded-file-reader.js";
@@ -490,12 +491,14 @@ export function createTestApp(
   const upRouter = new UpCommandRouter({ fsOps: upRouterFs });
 
   const hostEnvironment = fixedHostEnvironment();
+  const fileIo = createNodeFileIo();
   const resolveHomeDirByPid = homeResolverOf(processTable);
   const seatInventory = inventoryOver(db);
   const testAppDeps = {
     seatInventory,
     seatWriter: new SqliteSeatWriter(db, sessionRegistry),
     hostEnvironment,
+    fileIo,
     sessionRecords,
     launchGenerations,
     listProcesses, resolveHomeDirByPid,
@@ -548,7 +551,7 @@ export function createTestApp(
   const app = built.app;
   return {
     seatLookup, piUsage, pdaUsage,
-    app, listenerOptions: built.listenerOptions, hostEnvironment, listProcesses, resolveHomeDirByPid, generationCensus: testAppDeps.generationCensus, generationThreadIds: testAppDeps.generationThreadIds, authStatusCommand: nodeAuthStatusCommand, rigRepo, sessionRegistry, sessionRecords, launchGenerations, eventBus, nodeLauncher, snapshotRepo,
+    app, listenerOptions: built.listenerOptions, hostEnvironment, fileIo, listProcesses, resolveHomeDirByPid, generationCensus: testAppDeps.generationCensus, generationThreadIds: testAppDeps.generationThreadIds, authStatusCommand: nodeAuthStatusCommand, rigRepo, sessionRegistry, sessionRecords, launchGenerations, eventBus, nodeLauncher, snapshotRepo,
     snapshotCapture, checkpointStore, restoreOrchestrator,
     rigSpecExporter, rigSpecPreflight, rigInstantiator,
     packageRepo, installRepo, installEngine, installVerifier,

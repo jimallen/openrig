@@ -1,5 +1,8 @@
 // OPR.0.4.4.20 FR-6 — approval-triggered frozen export ACs.
 
+import { PathSafety, type AllowlistRoot } from "../src/domain/files/path-safety.js";
+import type { FileIo } from "../src/domain/files/files-ports.js";
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import * as fs from "node:fs";
@@ -25,10 +28,12 @@ import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-re
 
 const NOW = "2026-07-04T12:00:00.000Z";
 
+type Vars = { Variables: { reviewGatherer: ReviewGatherer; fileWriteService: FileWriteService; filesAllowlist: AllowlistRoot[]; fileIo: FileIo } };
+
 describe("POST /api/review/freeze", () => {
   let ws: FixtureWorkspace;
   let db: Database.Database;
-  let app: Hono;
+  let app: Hono<Vars>;
   let gatherer: ReviewGatherer;
 
   function insertApproveAudit(sliceId: string) {
@@ -49,12 +54,13 @@ describe("POST /api/review/freeze", () => {
     const indexer = new SliceIndexer({ slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
     gatherer = new ReviewGatherer({ repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     const allowlist = [{ name: "ws", canonicalPath: realpathSync(ws.root) }];
-    const writeService = new FileWriteService({ allowlist, auditFilePath: path.join(ws.root, "audit.jsonl") });
-    app = new Hono();
+    const writeService = new FileWriteService({ pathSafety: new PathSafety(allowlist, createNodeFileIo().reader), io: createNodeFileIo(), auditFilePath: path.join(ws.root, "audit.jsonl") });
+    app = new Hono<Vars>();
     app.use("*", async (c, next) => {
-      c.set("reviewGatherer" as never, gatherer);
-      c.set("fileWriteService" as never, writeService);
-      c.set("filesAllowlist" as never, allowlist);
+      c.set("reviewGatherer", gatherer);
+      c.set("fileWriteService", writeService);
+      c.set("filesAllowlist", allowlist);
+      c.set("fileIo", createNodeFileIo());
       await next();
     });
     app.route("/api/review", reviewRoutes());
@@ -225,12 +231,13 @@ describe("POST /api/review/freeze", () => {
     // Rebuild the app with an allowlist that does NOT cover the workspace.
     const otherRoot = fs.mkdtempSync(path.join(ws.root, "..", "other-"));
     const allowlist = [{ name: "elsewhere", canonicalPath: realpathSync(otherRoot) }];
-    const writeService = new FileWriteService({ allowlist, auditFilePath: path.join(otherRoot, "audit.jsonl") });
-    const narrowApp = new Hono();
+    const writeService = new FileWriteService({ pathSafety: new PathSafety(allowlist, createNodeFileIo().reader), io: createNodeFileIo(), auditFilePath: path.join(otherRoot, "audit.jsonl") });
+    const narrowApp = new Hono<Vars>();
     narrowApp.use("*", async (c, next) => {
-      c.set("reviewGatherer" as never, gatherer);
-      c.set("fileWriteService" as never, writeService);
-      c.set("filesAllowlist" as never, allowlist);
+      c.set("reviewGatherer", gatherer);
+      c.set("fileWriteService", writeService);
+      c.set("filesAllowlist", allowlist);
+      c.set("fileIo", createNodeFileIo());
       await next();
     });
     narrowApp.route("/api/review", reviewRoutes());

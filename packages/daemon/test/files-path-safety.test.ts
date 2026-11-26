@@ -11,6 +11,7 @@
 //
 // Pure unit tests — no Hono app, no daemon wiring.
 
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,25 +24,27 @@ import {
   resolveAllowedPath,
 } from "../src/domain/files/path-safety.js";
 
+const reader = createNodeFileIo().reader;
+
 describe("UI Enhancement Pack v0 — decodeAllowlist", () => {
   it("returns empty list for an empty string", () => {
-    expect(decodeAllowlist("")).toEqual([]);
+    expect(decodeAllowlist("", reader)).toEqual([]);
   });
 
   it("parses comma-separated name:path pairs", () => {
-    const list = decodeAllowlist("workspace:/abs/path1, openrig-hub: /abs/path2");
+    const list = decodeAllowlist("workspace:/abs/path1, openrig-hub: /abs/path2", reader);
     expect(list).toHaveLength(2);
     expect(list[0]?.name).toBe("workspace");
     expect(list[1]?.name).toBe("openrig-hub");
   });
 
   it("ignores pairs with no colon, empty name, or non-absolute path", () => {
-    const list = decodeAllowlist("no-colon-here, :missing-name, name:relative-path, ok:/abs/ok");
+    const list = decodeAllowlist("no-colon-here, :missing-name, name:relative-path, ok:/abs/ok", reader);
     expect(list.map((r) => r.name)).toEqual(["ok"]);
   });
 
   it("dedupes by name (last wins)", () => {
-    const list = decodeAllowlist("x:/path/a, x:/path/b");
+    const list = decodeAllowlist("x:/path/a, x:/path/b", reader);
     expect(list).toHaveLength(1);
     expect(list[0]?.canonicalPath).toContain("/path/b");
   });
@@ -67,47 +70,47 @@ describe("UI Enhancement Pack v0 — resolveAllowedPath", () => {
   afterEach(() => rmSync(tempDir, { recursive: true, force: true }));
 
   it("resolves a relative path inside the root", () => {
-    const resolved = resolveAllowedPath(allowlist, "workspace", "STEERING.md");
+    const resolved = resolveAllowedPath(allowlist, reader, "workspace", "STEERING.md");
     expect(resolved).toBe(realpathSync(join(tempDir, "workspace", "STEERING.md")));
   });
 
   it("resolves '' (empty path) to the root itself", () => {
-    expect(resolveAllowedPath(allowlist, "workspace", "")).toBe(realpathSync(join(tempDir, "workspace")));
+    expect(resolveAllowedPath(allowlist, reader, "workspace", "")).toBe(realpathSync(join(tempDir, "workspace")));
   });
 
   it("rejects unknown root with code 'root_unknown'", () => {
-    expect(() => resolveAllowedPath(allowlist, "not-allowlisted", "any.md"))
+    expect(() => resolveAllowedPath(allowlist, reader, "not-allowlisted", "any.md"))
       .toThrowError(/allowlist root 'not-allowlisted' is not configured/);
-    try { resolveAllowedPath(allowlist, "not-allowlisted", "any.md"); }
+    try { resolveAllowedPath(allowlist, reader, "not-allowlisted", "any.md"); }
     catch (e) { expect((e as FilePathSafetyError).code).toBe("root_unknown"); }
   });
 
   it("rejects '..' segment with code 'path_escape'", () => {
-    expect(() => resolveAllowedPath(allowlist, "workspace", "../outside-root/secret.txt"))
+    expect(() => resolveAllowedPath(allowlist, reader, "workspace", "../outside-root/secret.txt"))
       .toThrowError(/contains a '\.\.' segment/);
-    try { resolveAllowedPath(allowlist, "workspace", "../outside-root/secret.txt"); }
+    try { resolveAllowedPath(allowlist, reader, "workspace", "../outside-root/secret.txt"); }
     catch (e) { expect((e as FilePathSafetyError).code).toBe("path_escape"); }
   });
 
   it("does NOT reject filenames containing '..' as a substring (e.g., foo..bar)", () => {
     writeFileSync(join(tempDir, "workspace", "foo..bar.md"), "ok");
-    const resolved = resolveAllowedPath(allowlist, "workspace", "foo..bar.md");
+    const resolved = resolveAllowedPath(allowlist, reader, "workspace", "foo..bar.md");
     expect(resolved).toBe(realpathSync(join(tempDir, "workspace", "foo..bar.md")));
   });
 
   it("rejects an absolute path passed as relative", () => {
-    expect(() => resolveAllowedPath(allowlist, "workspace", "/etc/passwd"))
+    expect(() => resolveAllowedPath(allowlist, reader, "workspace", "/etc/passwd"))
       .toThrowError(/must not be absolute/);
-    try { resolveAllowedPath(allowlist, "workspace", "/etc/passwd"); }
+    try { resolveAllowedPath(allowlist, reader, "workspace", "/etc/passwd"); }
     catch (e) { expect((e as FilePathSafetyError).code).toBe("path_invalid"); }
   });
 
   it("rejects symlink whose realpath escapes the root", () => {
     // Create a symlink inside the workspace pointing OUTSIDE the root.
     symlinkSync(join(tempDir, "outside-root", "secret.txt"), join(tempDir, "workspace", "escape-link"));
-    expect(() => resolveAllowedPath(allowlist, "workspace", "escape-link"))
+    expect(() => resolveAllowedPath(allowlist, reader, "workspace", "escape-link"))
       .toThrowError(/falls outside allowlist root/);
-    try { resolveAllowedPath(allowlist, "workspace", "escape-link"); }
+    try { resolveAllowedPath(allowlist, reader, "workspace", "escape-link"); }
     catch (e) { expect((e as FilePathSafetyError).code).toBe("path_escape"); }
   });
 
@@ -120,7 +123,7 @@ describe("UI Enhancement Pack v0 — resolveAllowedPath", () => {
     // is relative to it; the wrong-root attack doesn't even get
     // expressed without a mismatched root, so the test verifies the
     // root-name mismatch instead.
-    expect(() => resolveAllowedPath(allowlist, "workspace-other", "leak.md"))
+    expect(() => resolveAllowedPath(allowlist, reader, "workspace-other", "leak.md"))
       .toThrowError(/'workspace-other' is not configured/);
   });
 });
@@ -139,25 +142,25 @@ describe("UI Enhancement Pack v0 — resolveAllowedFile / resolveAllowedDirector
   afterEach(() => rmSync(tempDir, { recursive: true, force: true }));
 
   it("resolveAllowedFile on a real file returns the absolute path", () => {
-    expect(resolveAllowedFile(allowlist, "ws", "real.md")).toBe(realpathSync(join(tempDir, "ws", "real.md")));
+    expect(resolveAllowedFile(allowlist, reader, "ws", "real.md")).toBe(realpathSync(join(tempDir, "ws", "real.md")));
   });
 
   it("resolveAllowedFile on a directory rejects with 'not_a_file'", () => {
-    try { resolveAllowedFile(allowlist, "ws", "dir-only"); }
+    try { resolveAllowedFile(allowlist, reader, "ws", "dir-only"); }
     catch (e) { expect((e as FilePathSafetyError).code).toBe("not_a_file"); }
   });
 
   it("resolveAllowedFile on a missing path rejects with 'stat_failed'", () => {
-    try { resolveAllowedFile(allowlist, "ws", "ghost.md"); }
+    try { resolveAllowedFile(allowlist, reader, "ws", "ghost.md"); }
     catch (e) { expect((e as FilePathSafetyError).code).toBe("stat_failed"); }
   });
 
   it("resolveAllowedDirectory on a real directory returns the absolute path", () => {
-    expect(resolveAllowedDirectory(allowlist, "ws", "dir-only")).toBe(realpathSync(join(tempDir, "ws", "dir-only")));
+    expect(resolveAllowedDirectory(allowlist, reader, "ws", "dir-only")).toBe(realpathSync(join(tempDir, "ws", "dir-only")));
   });
 
   it("resolveAllowedDirectory on a file rejects with 'not_a_directory'", () => {
-    try { resolveAllowedDirectory(allowlist, "ws", "real.md"); }
+    try { resolveAllowedDirectory(allowlist, reader, "ws", "real.md"); }
     catch (e) { expect((e as FilePathSafetyError).code).toBe("not_a_directory"); }
   });
 });

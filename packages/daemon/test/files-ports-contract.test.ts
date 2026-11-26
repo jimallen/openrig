@@ -1,0 +1,195 @@
+// workspaces-egy6.1 S2a: one contract suite over both implementations of the files context's ports, the in-memory fake the domain tests use
+// and the node adapter production uses. A behaviour the fake has and the adapter lacks (or the reverse) fails here.
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync, chmodSync, mkdirSync, statSync, symlinkSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+import type { FileIo } from "../src/domain/files/files-ports.js";
+import { FileWriteError, FileWriteService, WriteConflictError, sha256Hex } from "../src/domain/files/file-write-service.js";
+import { PathSafety } from "../src/domain/files/path-safety.js";
+import { FakeFileIo } from "./helpers/fake-file-io.js";
+
+interface Harness {
+  name: string;
+  io: FileIo;
+  dir: string;
+  seed(name: string, content: string, mode?: number): string;
+  read(path: string): string;
+  survivingTemps(): string[];
+  failNextTempWrite(): void;
+  failNextReplace(): void;
+  dispose(): void;
+}
+
+function realHarness(): Harness {
+  const root = mkdtempSync(join(tmpdir(), "files-contract-"));
+  const dir = realpathSync(root);
+  const io = createNodeFileIo();
+  return {
+    dispose: () => { try { chmodSync(root, 0o700); } catch { /* gone */ } rmSync(root, { recursive: true, force: true }); },
+    name: "node adapter", io, dir,
+    seed: (name, content, mode = 0o644) => { const p = join(dir, name); writeFileSync(p, content); chmodSync(p, mode); return p; },
+    read: (p) => readFileSync(p, "utf8"),
+    survivingTemps: () => readdirSync(dir).filter((n) => n.startsWith(".openrig-write-")),
+    failNextTempWrite: () => { chmodSync(dir, 0o500); },
+    failNextReplace: () => { /* a replace cannot be forced to fail on its own on a real disk; covered by the temp-write failure */ },
+  };
+}
+
+function fakeHarness(): Harness {
+  const fake = new FakeFileIo();
+  const dir = "/fake/ws";
+  return {
+    dispose: () => undefined,
+    name: "in-memory fake", io: fake, dir,
+    seed: (name, content, mode = 0o644) => { fake.seed(`${dir}/${name}`, content, mode); return `${dir}/${name}`; },
+    read: (p) => new TextDecoder().decode((fake.reader.readBytes(p) as { bytes: Uint8Array }).bytes),
+    survivingTemps: () => fake.survivingTemps(),
+    failNextTempWrite: () => { fake.fail = { tempWrite: "EACCES: permission denied, open" }; },
+    failNextReplace: () => { fake.fail = { replace: "EXDEV: cross-device link not permitted, rename" }; },
+  };
+}
+
+describe.each([["node adapter", realHarness], ["in-memory fake", fakeHarness]] as const)("files ports contract: %s", (_name, make) => {
+  let h: Harness;
+  beforeEach(() => { h = make(); });
+  afterEach(() => { h.dispose(); });
+
+  it("facts reports file kind, size and an ISO mtime, and `unreadable` with a message for a missing path", () => {
+    const p = h.seed("a.md", "hello");
+    const f = h.io.reader.facts(p);
+    expect(f).toMatchObject({ kind: "file", size: 5 });
+    expect(f.kind !== "unreadable" && new Date(f.mtime).toISOString()).toBe(f.kind !== "unreadable" ? f.mtime : "");
+    const gone = h.io.reader.facts(`${h.dir}/missing.md`);
+    expect(gone.kind).toBe("unreadable");
+    expect(gone.kind === "unreadable" && gone.message.length > 0).toBe(true);
+  });
+
+  it("realPath answers undefined for a path that does not exist and the path itself for one that does", () => {
+    const p = h.seed("a.md", "x");
+    expect(h.io.reader.realPath(p)).toBe(p);
+    expect(h.io.reader.realPath(`${h.dir}/nope`)).toBeUndefined();
+  });
+
+  it("replaceAtomically writes the new content at the mode given and leaves no temp file", () => {
+    const p = h.seed("a.md", "old", 0o640);
+    expect(h.io.writer.replaceAtomically(p, "new", { mode: 0o640 })).toEqual({ kind: "written" });
+    expect(h.read(p)).toBe("new");
+    const f = h.io.reader.facts(p);
+    expect(f.kind !== "unreadable" && (f.mode & 0o777)).toBe(0o640);
+    expect(h.survivingTemps()).toEqual([]);
+  });
+
+  it("replaceAtomically that fails leaves the old content and no temp file", () => {
+    const p = h.seed("a.md", "old");
+    h.failNextTempWrite();
+    const r = h.io.writer.replaceAtomically(p, "new", { mode: 0o644 });
+    expect(r.kind).toBe("failed");
+    expect(r.kind === "failed" && r.step).toBe("temp_write");
+    expect(r.kind === "failed" && r.tempPath.length > 0).toBe(true);
+    if (h.name === "node adapter") chmodSync(h.dir, 0o700);
+    expect(h.read(p)).toBe("old");
+    expect(h.survivingTemps()).toEqual([]);
+  });
+
+  it("createExclusively creates a missing file and leaves no temp file", () => {
+    const p = `${h.dir}/new.md`;
+    expect(h.io.writer.createExclusively(p, "body")).toEqual({ kind: "created" });
+    expect(h.read(p)).toBe("body");
+    expect(h.survivingTemps()).toEqual([]);
+  });
+
+  it("createExclusively never overwrites: an existing target answers `exists` and stays byte-identical, with no temp file", () => {
+    const p = h.seed("a.md", "keep");
+    const r = h.io.writer.createExclusively(p, "clobber");
+    expect(r.kind).toBe("exists");
+    expect(r.kind === "exists" && r.message.length > 0).toBe(true);
+    expect(h.read(p)).toBe("keep");
+    expect(h.survivingTemps()).toEqual([]);
+  });
+
+  it("appendLine creates the directory and appends in order", () => {
+    const p = `${h.dir}/audit/log.jsonl`;
+    expect(h.io.writer.appendLine(p, "one\n")).toEqual({ kind: "appended" });
+    expect(h.io.writer.appendLine(p, "two\n")).toEqual({ kind: "appended" });
+    expect(h.read(p)).toBe("one\ntwo\n");
+  });
+
+  describe("the files domain over these ports", () => {
+    const service = (extra?: { now?: () => Date }) => new FileWriteService({
+      pathSafety: new PathSafety([{ name: "ws", canonicalPath: h.dir }], h.io.reader), io: h.io, auditFilePath: `${h.dir}/audit.jsonl`, ...extra,
+    });
+
+    it("writeAtomic replaces the file, preserves its mode, and appends one audit row naming both hashes", () => {
+      const p = h.seed("S.md", "before", 0o640);
+      const f = h.io.reader.facts(p);
+      if (f.kind === "unreadable") throw new Error("seed unreadable");
+      const result = service().writeAtomic({ rootName: "ws", path: "S.md", content: "after", expectedMtime: f.mtime, expectedContentHash: sha256Hex("before"), actor: "tester" });
+      expect(h.read(p)).toBe("after");
+      expect(result.byteCountDelta).toBe(-1);
+      const mode = h.io.reader.facts(p);
+      expect(mode.kind !== "unreadable" && (mode.mode & 0o777)).toBe(0o640);
+      const rows = h.read(`${h.dir}/audit.jsonl`).trim().split("\n").map((l) => JSON.parse(l) as { prevContentHash: string; newContentHash: string });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ prevContentHash: sha256Hex("before"), newContentHash: sha256Hex("after") });
+    });
+
+    it("writeAtomic refuses a stale hash with a WriteConflictError and leaves the file and the audit untouched", () => {
+      const p = h.seed("S.md", "before");
+      const f = h.io.reader.facts(p);
+      if (f.kind === "unreadable") throw new Error("seed unreadable");
+      expect(() => service().writeAtomic({ rootName: "ws", path: "S.md", content: "after", expectedMtime: f.mtime, expectedContentHash: "0".repeat(64), actor: "t" })).toThrow(WriteConflictError);
+      expect(h.read(p)).toBe("before");
+      expect(h.io.reader.exists(`${h.dir}/audit.jsonl`)).toBe(false);
+    });
+
+    it("writeAtomic maps a temp-write failure to tmp_write_failed, leaves the old content and no temp file", () => {
+      const p = h.seed("S.md", "before");
+      const f = h.io.reader.facts(p);
+      if (f.kind === "unreadable") throw new Error("seed unreadable");
+      const svc = service();
+      h.failNextTempWrite();
+      let caught: unknown;
+      try { svc.writeAtomic({ rootName: "ws", path: "S.md", content: "after", expectedMtime: f.mtime, expectedContentHash: sha256Hex("before"), actor: "t" }); } catch (e) { caught = e; }
+      if (h.name === "node adapter") chmodSync(h.dir, 0o700);
+      expect(caught).toBeInstanceOf(FileWriteError);
+      expect((caught as FileWriteError).code).toBe("tmp_write_failed");
+      expect(h.read(p)).toBe("before");
+      expect(h.survivingTemps()).toEqual([]);
+    });
+
+    it("createAtomic refuses an existing target with target_exists and leaves it byte-identical", () => {
+      const p = h.seed("F.md", "frozen");
+      let caught: unknown;
+      try { service().createAtomic({ rootName: "ws", path: "F.md", content: "again", actor: "t" }); } catch (e) { caught = e; }
+      expect((caught as FileWriteError).code).toBe("target_exists");
+      expect(h.read(p)).toBe("frozen");
+    });
+
+    it("createAtomic creates a missing file and audits it with null previous hash", () => {
+      service().createAtomic({ rootName: "ws", path: "N.md", content: "fresh", actor: "t" });
+      expect(h.read(`${h.dir}/N.md`)).toBe("fresh");
+      const row = JSON.parse(h.read(`${h.dir}/audit.jsonl`).trim()) as { prevContentHash: null; byteCountDelta: number };
+      expect(row.prevContentHash).toBeNull();
+      expect(row.byteCountDelta).toBe(5);
+    });
+  });
+});
+
+describe("node adapter specifics", () => {
+  let dir: string;
+  let tmp: string | undefined;
+  beforeEach(() => { tmp = mkdtempSync(join(tmpdir(), "files-contract-sym-")); dir = realpathSync(tmp); });
+  afterEach(() => { if (tmp) rmSync(tmp, { recursive: true, force: true }); tmp = undefined; });
+
+  it("facts follows a symlink (stat, not lstat) and realPath resolves it", () => {
+    mkdirSync(join(dir, "real"));
+    writeFileSync(join(dir, "real", "t.md"), "x");
+    symlinkSync(join(dir, "real"), join(dir, "link"));
+    const io = createNodeFileIo();
+    expect(io.reader.facts(join(dir, "link")).kind).toBe("directory");
+    expect(io.reader.realPath(join(dir, "link", "t.md"))).toBe(join(dir, "real", "t.md"));
+    expect(statSync(join(dir, "link")).isDirectory()).toBe(true);
+  });
+});

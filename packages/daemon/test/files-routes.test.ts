@@ -10,6 +10,8 @@
 //     mismatch → 409 with current{Mtime,ContentHash}
 //   - 503 graceful path when filesAllowlist context unset
 
+import type { FileIo } from "../src/domain/files/files-ports.js";
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import { createHash } from "node:crypto";
@@ -19,14 +21,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { filesRoutes } from "../src/routes/files.js";
 import { FileWriteService } from "../src/domain/files/file-write-service.js";
-import type { AllowlistRoot } from "../src/domain/files/path-safety.js";
+import { PathSafety, type AllowlistRoot } from "../src/domain/files/path-safety.js";
 
-function buildApp(opts: { allowlist: AllowlistRoot[]; writeService: FileWriteService | null } | null): Hono {
-  const app = new Hono();
+type Vars = { Variables: { filesAllowlist: AllowlistRoot[]; fileWriteService: FileWriteService | null; fileIo: FileIo } };
+
+function buildApp(opts: { allowlist: AllowlistRoot[]; writeService: FileWriteService | null } | null): Hono<Vars> {
+  const app = new Hono<Vars>();
   app.use("*", async (c, next) => {
     if (opts) {
-      c.set("filesAllowlist" as never, opts.allowlist);
-      c.set("fileWriteService" as never, opts.writeService);
+      c.set("filesAllowlist", opts.allowlist);
+      c.set("fileIo", createNodeFileIo());
+      c.set("fileWriteService", opts.writeService);
     }
     await next();
   });
@@ -42,7 +47,7 @@ describe("UI Enhancement Pack v0 — /api/files routes", () => {
   let tempDir: string;
   let allowlist: AllowlistRoot[];
   let writeService: FileWriteService;
-  let app: Hono;
+  let app: Hono<Vars>;
 
   beforeEach(() => {
     tempDir = mkdtempSync(join(tmpdir(), "files-routes-"));
@@ -53,7 +58,8 @@ describe("UI Enhancement Pack v0 — /api/files routes", () => {
     writeFileSync(join(tempDir, "workspace", "image.png"), Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]));
     allowlist = [{ name: "workspace", canonicalPath: realpathSync(join(tempDir, "workspace")) }];
     writeService = new FileWriteService({
-      allowlist,
+      pathSafety: new PathSafety(allowlist, createNodeFileIo().reader),
+      io: createNodeFileIo(),
       auditFilePath: join(tempDir, "audit.jsonl"),
     });
     app = buildApp({ allowlist, writeService });

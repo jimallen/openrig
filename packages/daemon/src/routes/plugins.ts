@@ -47,16 +47,23 @@ import type {
   PluginSourceKind,
 } from "../domain/plugin-discovery-service.js";
 import {
-  resolveAllowedDirectory,
-  resolveAllowedFile,
+  PathSafety,
   FilePathSafetyError,
   type AllowlistRoot,
 } from "../domain/files/path-safety.js";
+import { isFileIo, type FileIo } from "../domain/files/files-ports.js";
 import { sha256Hex } from "../domain/files/file-write-service.js";
 import { FILE_READ_TRUNCATION_BYTES } from "./files.js";
 import { isVendor } from "../domain/runtime.js";
 
 type ContextGetter = (key: string) => unknown;
+
+/** The files context's file system, built in startup.ts (workspaces-egy6.1 S2a). */
+function fileIoOf(c: { get: ContextGetter }): FileIo {
+  const io = c.get("fileIo");
+  if (!isFileIo(io)) throw new Error("the file system is not wired into this app (createApp needs fileIo)");
+  return io;
+}
 
 function getService(c: { get: ContextGetter }): PluginDiscoveryService | undefined {
   return c.get("pluginDiscoveryService" as never) as PluginDiscoveryService | undefined;
@@ -154,7 +161,7 @@ export function pluginsRoutes(): Hono {
     const relativePath = c.req.query("path") ?? "";
     try {
       const allowlist = pluginRootAllowlist(detail.entry.path);
-      const resolved = resolveAllowedDirectory(allowlist, "plugin", relativePath);
+      const resolved = new PathSafety(allowlist, fileIoOf(c).reader).resolveDirectory("plugin", relativePath);
       const entries = fs.readdirSync(resolved, { withFileTypes: true });
       return c.json({
         pluginId: id,
@@ -197,7 +204,7 @@ export function pluginsRoutes(): Hono {
     if (!relativePath) return c.json({ error: "path_required" }, 400);
     try {
       const allowlist = pluginRootAllowlist(detail.entry.path);
-      const resolved = resolveAllowedFile(allowlist, "plugin", relativePath);
+      const resolved = new PathSafety(allowlist, fileIoOf(c).reader).resolveFile("plugin", relativePath);
       const stat = fs.statSync(resolved);
       const fullContent = fs.readFileSync(resolved);
       const truncated = stat.size > FILE_READ_TRUNCATION_BYTES;

@@ -204,10 +204,14 @@ export interface CheckFileAllowlistInput {
  * behavior — `workspace:.` or `workspace:relative-root` evaluates
  * to zero usable entries here, mirroring the file API's silent skip.
  */
+// workspaces-egy6.1 S2a interim: this module still reads the file system itself (S2b gives it a port and removes this decode, so the one
+// decode lives at the composition root); path-safety stays free of node:fs by being handed the realpath this module already had.
+const fsRealPath = { realPath: (p: string): string | undefined => { try { return fs.realpathSync(p); } catch { return undefined; } } };
+
 export function checkFileAllowlist(opts: CheckFileAllowlistInput): DoctorCheck {
   const { workspaceRoot, allowlistValue, allowlistSource } = opts;
   const entries: AllowlistEntry[] = opts.parsedEntries
-    ?? decodeAllowlist(allowlistValue).map((r) => ({ name: r.name, path: r.canonicalPath }));
+    ?? decodeAllowlist(allowlistValue, fsRealPath).map((r) => ({ name: r.name, path: r.canonicalPath }));
   if (entries.length === 0) {
     return {
       check: "file_allowlist_sane",

@@ -4,6 +4,8 @@
 // header. This test file exercises the two new endpoints + the additive
 // PluginEntry.skillCount field.
 
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+import type { FileIo } from "../src/domain/files/files-ports.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
@@ -21,6 +23,8 @@ interface TestEnv {
   codexCacheDir: string;
   specLibraryDir: string;
 }
+
+type Vars = { Variables: { pluginDiscoveryService: PluginDiscoveryService; fileIo: FileIo } };
 
 function setup(): TestEnv {
   const root = mkdtempSync(join(tmpdir(), "plugin-files-routes-"));
@@ -47,10 +51,11 @@ function writeClaudeManifest(pluginDir: string, manifest: Record<string, unknown
   writeFileSync(join(manifestDir, "plugin.json"), JSON.stringify(manifest, null, 2));
 }
 
-function createApp(service: PluginDiscoveryService): Hono {
-  const app = new Hono();
+function createApp(service: PluginDiscoveryService): Hono<Vars> {
+  const app = new Hono<Vars>();
   app.use("*", async (c, next) => {
-    c.set("pluginDiscoveryService" as never, service);
+    c.set("pluginDiscoveryService", service);
+    c.set("fileIo", createNodeFileIo());
     await next();
   });
   app.route("/api/plugins", pluginsRoutes());

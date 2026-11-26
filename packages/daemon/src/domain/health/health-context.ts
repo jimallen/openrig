@@ -3,6 +3,7 @@ import { join, relative, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { createHash } from "node:crypto";
 import { resolveAllowedFile } from "../files/path-safety.js";
+import type { PathResolution } from "../files/files-ports.js";
 import type { HealthRecord } from "./health-projection.js";
 import { healthEpisodeId } from "./health-projection.js";
 import type { AuthorityReference } from "./health-diagnosis.js";
@@ -15,12 +16,24 @@ import type { CredentialFileReader } from "../credential-file.js";
 import { resolveHumanDeliveryReadiness } from "../gateway/human-readiness.js";
 import type { SlackTransport } from "../gateway/slack/slack-api.js";
 
+// workspaces-egy6.1 S2a interim: this module still reads the file system itself (S2b, then the health slice, give it its own port); until then
+// it hands path-safety the resolution built from the fs functions it already imports, so path-safety stays free of node:fs.
+const fsResolution: PathResolution = {
+  realPath: (p) => { try { return realpathSync(p); } catch { return undefined; } },
+  facts: (p) => {
+    try {
+      const s = statSync(p);
+      return { kind: s.isFile() ? "file" : s.isDirectory() ? "directory" : "other", mtime: s.mtime.toISOString(), size: s.size, mode: s.mode };
+    } catch (err) { return { kind: "unreadable", message: err instanceof Error ? err.message : String(err) }; }
+  },
+};
+
 /** Local evidence files only. Unsupported addresses retain unavailable truth.
  * Reuse the file surface's realpath resolver; callers choose whether to embed bytes. */
 export function readHealthArtifact(workspace: string, path: string, maxBytes = 1048576, embed = false): AuthorityReference {
   try {
     const root = realpathSync(workspace);
-    const canonical = resolveAllowedFile([{ name: "workspace", canonicalPath: root }], "workspace", relative(resolve(workspace), resolve(workspace, path)));
+    const canonical = resolveAllowedFile([{ name: "workspace", canonicalPath: root }], fsResolution, "workspace", relative(resolve(workspace), resolve(workspace, path)));
     const size = statSync(canonical).size;
     if (size === 0 || size > maxBytes) return { path, state: "unavailable" };
     const bytes = readFileSync(canonical);

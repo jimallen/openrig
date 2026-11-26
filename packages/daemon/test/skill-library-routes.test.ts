@@ -3,6 +3,8 @@
 // SC-29 EXCEPTION #11 cumulative (verbatim declaration at
 // packages/daemon/src/routes/plugins.ts header).
 
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+import type { FileIo } from "../src/domain/files/files-ports.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from "node:fs";
@@ -17,6 +19,8 @@ interface TestEnv {
   workspaceRoot: string;
   service: SkillLibraryDiscoveryService;
 }
+
+type Vars = { Variables: { skillLibraryDiscoveryService: SkillLibraryDiscoveryService; fileIo: FileIo } };
 
 function setup(opts: { withWorkspace?: boolean } = {}): TestEnv {
   const root = mkdtempSync(join(tmpdir(), "skill-library-routes-"));
@@ -34,10 +38,11 @@ function setup(opts: { withWorkspace?: boolean } = {}): TestEnv {
   return { root, sharedSkillsDir, workspaceRoot, service };
 }
 
-function createApp(service: SkillLibraryDiscoveryService): Hono {
-  const app = new Hono();
+function createApp(service: SkillLibraryDiscoveryService): Hono<Vars> {
+  const app = new Hono<Vars>();
   app.use("*", async (c, next) => {
-    c.set("skillLibraryDiscoveryService" as never, service);
+    c.set("skillLibraryDiscoveryService", service);
+    c.set("fileIo", createNodeFileIo());
     await next();
   });
   app.route("/api/skills", skillsRoutes());

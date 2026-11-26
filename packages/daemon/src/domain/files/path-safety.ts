@@ -26,8 +26,8 @@
 // management, no audit at allowlist-resolution time (allowlist
 // resolution is read-only). Audit applies to writes only (item 4).
 
-import * as fs from "node:fs";
 import * as path from "node:path";
+import type { PathResolution } from "./files-ports.js";
 
 export interface AllowlistRoot {
   /** Operator-supplied display name (e.g., "workspace"). */
@@ -54,7 +54,7 @@ export class FilePathSafetyError extends Error {
  * skipped. Duplicate names: last wins. Same shape both env-var and
  * settings-file-resolved values produce.
  */
-export function decodeAllowlist(raw: string): AllowlistRoot[] {
+export function decodeAllowlist(raw: string, resolution: Pick<PathResolution, "realPath">): AllowlistRoot[] {
   if (!raw.trim()) return [];
   const out = new Map<string, string>();
   for (const pair of raw.split(",")) {
@@ -66,13 +66,7 @@ export function decodeAllowlist(raw: string): AllowlistRoot[] {
     const rawPath = trimmed.slice(colon + 1).trim();
     if (!name || !rawPath) continue;
     if (!path.isAbsolute(rawPath)) continue;
-    let canonical: string;
-    try {
-      canonical = fs.realpathSync(rawPath);
-    } catch {
-      canonical = path.resolve(rawPath);
-    }
-    out.set(name, canonical);
+    out.set(name, resolution.realPath(rawPath) ?? path.resolve(rawPath));
   }
   return Array.from(out.entries()).map(([name, canonicalPath]) => ({ name, canonicalPath }));
 }
@@ -83,18 +77,16 @@ export function decodeAllowlist(raw: string): AllowlistRoot[] {
  * root resolves outside it, and the containment check sees that. Only a path whose every ancestor is unresolvable (none exists) is answered
  * unchanged; the caller's later stat or open then fails on its own.
  */
-function realpathOfNearestAncestor(candidate: string): string {
+function realpathOfNearestAncestor(resolution: Pick<PathResolution, "realPath">, candidate: string): string {
   const missing: string[] = [];
   let existing = candidate;
   for (;;) {
-    try {
-      return missing.length === 0 ? fs.realpathSync(existing) : path.join(fs.realpathSync(existing), ...missing);
-    } catch {
-      const parent = path.dirname(existing);
-      if (parent === existing) return candidate;
-      missing.unshift(path.basename(existing));
-      existing = parent;
-    }
+    const resolved = resolution.realPath(existing);
+    if (resolved !== undefined) return missing.length === 0 ? resolved : path.join(resolved, ...missing);
+    const parent = path.dirname(existing);
+    if (parent === existing) return candidate;
+    missing.unshift(path.basename(existing));
+    existing = parent;
   }
 }
 
@@ -116,6 +108,7 @@ function realpathOfNearestAncestor(candidate: string): string {
  */
 export function resolveAllowedPath(
   allowlist: AllowlistRoot[],
+  resolution: PathResolution,
   rootName: string,
   relativePath: string,
 ): string {
@@ -152,7 +145,7 @@ export function resolveAllowedPath(
     );
   }
   const candidate = path.resolve(root.canonicalPath, relativePath);
-  const realpath = realpathOfNearestAncestor(candidate);
+  const realpath = realpathOfNearestAncestor(resolution, candidate);
   // Containment check with path.sep boundary to avoid the
   // /foo/bar matching /foo/bar-other false-positive.
   const rootWithSep = root.canonicalPath.endsWith(path.sep)
@@ -171,21 +164,20 @@ export function resolveAllowedPath(
 /** Convenience: resolve + assert the result is an existing regular file. */
 export function resolveAllowedFile(
   allowlist: AllowlistRoot[],
+  resolution: PathResolution,
   rootName: string,
   relativePath: string,
 ): string {
-  const resolved = resolveAllowedPath(allowlist, rootName, relativePath);
-  let stat: fs.Stats;
-  try {
-    stat = fs.statSync(resolved);
-  } catch (err) {
+  const resolved = resolveAllowedPath(allowlist, resolution, rootName, relativePath);
+  const facts = resolution.facts(resolved);
+  if (facts.kind === "unreadable") {
     throw new FilePathSafetyError(
       "stat_failed",
-      `failed to stat '${resolved}': ${err instanceof Error ? err.message : String(err)}`,
+      `failed to stat '${resolved}': ${facts.message}`,
       { rootName, relativePath, resolved },
     );
   }
-  if (!stat.isFile()) {
+  if (facts.kind !== "file") {
     throw new FilePathSafetyError(
       "not_a_file",
       `resolved path '${resolved}' is not a regular file.`,
@@ -198,21 +190,20 @@ export function resolveAllowedFile(
 /** Convenience: resolve + assert the result is an existing directory. */
 export function resolveAllowedDirectory(
   allowlist: AllowlistRoot[],
+  resolution: PathResolution,
   rootName: string,
   relativePath: string,
 ): string {
-  const resolved = resolveAllowedPath(allowlist, rootName, relativePath);
-  let stat: fs.Stats;
-  try {
-    stat = fs.statSync(resolved);
-  } catch (err) {
+  const resolved = resolveAllowedPath(allowlist, resolution, rootName, relativePath);
+  const facts = resolution.facts(resolved);
+  if (facts.kind === "unreadable") {
     throw new FilePathSafetyError(
       "stat_failed",
-      `failed to stat '${resolved}': ${err instanceof Error ? err.message : String(err)}`,
+      `failed to stat '${resolved}': ${facts.message}`,
       { rootName, relativePath, resolved },
     );
   }
-  if (!stat.isDirectory()) {
+  if (facts.kind !== "directory") {
     throw new FilePathSafetyError(
       "not_a_directory",
       `resolved path '${resolved}' is not a directory.`,
@@ -220,4 +211,37 @@ export function resolveAllowedDirectory(
     );
   }
   return resolved;
+}
+
+/**
+ * The allowlist and the resolution it is judged against, built once in the composition root (workspaces-egy6.1 S2a). Callers take this one
+ * value instead of an allowlist plus a file-system dependency; the rules above are unchanged.
+ */
+export class PathSafety {
+  constructor(
+    readonly allowlist: AllowlistRoot[],
+    private readonly resolution: PathResolution,
+  ) {}
+
+  /** The canonical roots from a raw `name:/abs/path,...` string, resolved against `resolution` once. */
+  static fromRaw(raw: string, resolution: PathResolution): PathSafety {
+    return new PathSafety(decodeAllowlist(raw, resolution), resolution);
+  }
+
+  /** The same resolution over a different allowlist (a plugin's or a skill library's own roots). */
+  withAllowlist(allowlist: AllowlistRoot[]): PathSafety {
+    return new PathSafety(allowlist, this.resolution);
+  }
+
+  resolvePath(rootName: string, relativePath: string): string {
+    return resolveAllowedPath(this.allowlist, this.resolution, rootName, relativePath);
+  }
+
+  resolveFile(rootName: string, relativePath: string): string {
+    return resolveAllowedFile(this.allowlist, this.resolution, rootName, relativePath);
+  }
+
+  resolveDirectory(rootName: string, relativePath: string): string {
+    return resolveAllowedDirectory(this.allowlist, this.resolution, rootName, relativePath);
+  }
 }
