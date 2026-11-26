@@ -61,6 +61,14 @@ describe("decideResumeTokenWrite", () => {
   it("the stored token is compared as stored: a padded copy is a different token", () => {
     expect(decideResumeTokenWrite(facts({ stored: stored({ token: " T ", probeStatus: "unproven" }) }), input())).toMatchObject({ certify: true, clearRotation: true });
   });
+  // workspaces-weyo (the gwp2 F001 analogue on the write path): the durable resume identity is the pair (resume type, id), so the same id text
+  // under another type is a new credential. It certifies over an unproven one and drops the rotation recorded for the old credential.
+  it("the same id text under another resume type is a different credential", () => {
+    expect(decideResumeTokenWrite(facts({ stored: stored({ type: "codex_id", token: "T", probeStatus: "unproven" }) }), input())).toMatchObject({ type: "claude_id", certify: true, clearRotation: true });
+    expect(decideResumeTokenWrite(facts({ stored: stored({ type: "codex_id", token: "T" }) }), input())).toMatchObject({ certify: true, clearRotation: true });
+    expect(decideResumeTokenWrite(facts({ stored: stored({ type: null, token: "T", probeStatus: "unproven" }) }), input())).toMatchObject({ certify: true, clearRotation: true });
+    expect(decideResumeTokenWrite(facts({ stored: stored({ type: "claude_id", token: "T", probeStatus: "unproven" }) }), input())).toMatchObject({ certify: false, clearRotation: false });
+  });
 });
 
 describe("resumeAttemptTarget and decideResumeAttempt", () => {

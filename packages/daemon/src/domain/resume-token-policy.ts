@@ -2,8 +2,8 @@
 //
 // Two writes keep a session row's resume token, each with its own policy:
 //  - writeResumeToken: a token derived from live state. Refused when empty, when another seat holds it (or the holders cannot be read: fail closed), and when its provenance ranks below the row's
-//    (scrape < adoption < hook < operator). Written otherwise, and the write is a verification (the freshness stamp and `resumable`) EXCEPT that re-writing the SAME token over an `unproven` one certifies
-//    nothing (OF-162: a late hook must not certify a conversation that was never persisted). A token that changes the value drops the rotation recorded for the old one.
+//    (scrape < adoption < hook < operator). Written otherwise, and the write is a verification (the freshness stamp and `resumable`) EXCEPT that re-writing the SAME credential (resume type and id) over an `unproven` one certifies
+//    nothing (OF-162: a late hook must not certify a conversation that was never persisted). A write that changes the credential (its id or its type) drops the rotation recorded for the old one.
 //  - recordResumeAttempt: a target that was attempted, not verified. Refused when empty, when another seat holds it (or the holders cannot be read), and unless the row's slot is EMPTY and carries no
 //    proof at all (no provenance, no verification, no probe status): a hook or operator write is stronger evidence and must win.
 // The adapter reads the facts in one transaction, `decide…` calls nothing, and the adapter writes the plan. Nothing here reads a clock or a database.
@@ -117,14 +117,16 @@ export function decideResumeTokenWrite(facts: ResumeTokenWriteFacts, input: Resu
     if (newRank < existingRank) return { action: "refuse", refusal: { written: false, reason: "lower_rank" } };
   }
   if (!stored) return { action: "refuse", refusal: { written: false, reason: "no_row" } };
-  const sameToken = stored.token === input.token;
+  // workspaces-weyo: the same credential is the pair (resume type, id), the durable resume identity (as equalValueRestampPermitted, gwp2 F001):
+  // the same id text under another type is a new credential. The id is compared as stored, untrimmed.
+  const sameCredential = stored.type === input.type && stored.token === input.token;
   return {
     action: "write",
     type: input.type,
     token: input.token,
     provenance: input.provenance ?? null,
-    certify: !sameToken || equalValueEvidenceCertifies(stored.probeStatus),
-    clearRotation: !sameToken,
+    certify: !sameCredential || equalValueEvidenceCertifies(stored.probeStatus),
+    clearRotation: !sameCredential,
   };
 }
 
