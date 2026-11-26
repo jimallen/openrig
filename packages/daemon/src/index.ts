@@ -10,7 +10,8 @@ import { enableRealSimctlIfAllowed } from "./domain/simulator-lifecycle.js";
 import { nodeSimctlExec } from "./adapters/node-simctl.js";
 import { pathToFileURL } from "node:url";
 import { closeHttpServer, createDaemonShutdown, DAEMON_SHUTDOWN_RECEIPT, trackHttpServerResponses } from "./daemon-shutdown.js";
-import { readOpenRigEnv, OPENRIG_HOME } from "./openrig-compat.js";
+import { readOpenRigEnv, OPENRIG_HOME, getOpenRigHome } from "./openrig-compat.js";
+import { loadHumanRegistry } from "./domain/gateway/human-registry.js";
 import { makeOperatorDeliveryEngine } from "./domain/gateway/operator-delivery-engine.js";
 import { resolveDaemonDbPath } from "./daemon-db-path.js";
 import { createDaemon } from "./startup.js";
@@ -223,6 +224,7 @@ export function startWakeLadderScheduler(deps: {
   const scheduler = new WakeLadderScheduler({
     runTick: () => runWakeLadderTick({
       settings: openSettingsStore(),
+      loadHumanRegistry: () => loadHumanRegistry(getOpenRigHome()),
       wakeSuspendOverride: process.env[WAKE_SUSPEND_OVERRIDE_ENV],
       db,
       queueRepo,

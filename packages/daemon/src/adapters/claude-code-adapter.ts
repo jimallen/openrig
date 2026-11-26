@@ -1,4 +1,5 @@
 import { answerDialogKeys } from "./hc-dialog-input.js";
+import { getOpenRigHome } from "../openrig-compat.js";
 import { pruneDroppedPluginFiles, type PluginCopyClaims, type ProjectionLedger } from "../domain/plugin-copy-prune.js";
 import { claudeForkHomeRefusal } from "../domain/claude-config-dir.js";
 import { findClaudeTranscriptByToken } from "../domain/continuity-policy-materializer.js";
@@ -1071,7 +1072,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
    * untouched. Not `mergeJsonFragment` (additive union-by-key can't strip on disable).
    */
   private reconcileClaudeActivityHooks(cwd: string, enabled: boolean): ActivityHookOutcome {
-    const relayDest = claudeActivityRelayPath(this.stateDir ?? undefined);
+    const relayDest = claudeActivityRelayPath(this.stateDir ?? getOpenRigHome());
     const settingsPath = nodePath.join(cwd, ".claude", "settings.local.json");
 
     // PREVALIDATE BEFORE ANY MUTATION using the SHARED delivery validation (same gate
@@ -1141,13 +1142,13 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
         for (const script of CLAUDE_MANAGED_HOOK_SCRIPTS) {
           const source = scriptSource(script);
           if (source === null || !derivedEvents.some((e) => (e.script ?? "activity-relay.cjs") === script)) continue;
-          const dest = claudeManagedHookPath(script, this.stateDir ?? undefined);
+          const dest = claudeManagedHookPath(script, this.stateDir ?? getOpenRigHome());
           if (!this.fs.exists(dest) || this.fs.readFile(dest) !== this.fs.readFile(source)) this.fs.copyFile(source, dest);
           this.preserveMode(source, dest);
         }
         for (const { event, timeout, async: background, matcher, script } of derivedEvents) {
           const groups = Array.isArray(hooks[event]) ? (hooks[event] as unknown[]) : [];
-          const hook: Record<string, unknown> = { type: "command", command: `node ${shellQuote(claudeManagedHookPath(script ?? "activity-relay.cjs", this.stateDir ?? undefined))}` };
+          const hook: Record<string, unknown> = { type: "command", command: `node ${shellQuote(claudeManagedHookPath(script ?? "activity-relay.cjs", this.stateDir ?? getOpenRigHome()))}` };
           if (typeof timeout === "number") hook["timeout"] = timeout;
           if (background) hook["async"] = true;
           groups.push(matcher ? { matcher, hooks: [hook] } : { hooks: [hook] });

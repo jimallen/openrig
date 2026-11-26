@@ -13,6 +13,7 @@
 // clean SIGTERM/SIGINT shutdown. All behavior lives in gateway-process.ts (unit-tested in-process);
 // this file only exists to be an executable node entry.
 
+import { getOpenRigHome } from "../openrig-compat.js";
 import { pathToFileURL } from "node:url";
 import { runGatewayProcess, type GatewayProcessHandle } from "../domain/gateway/gateway-process.js";
 import { dialConnectorSocket } from "./node-connector-socket.js";
@@ -35,7 +36,7 @@ export function mainFromEnv(env: NodeJS.ProcessEnv = process.env): GatewayProces
   const handle = runGatewayProcess({
     socketPath,
     dial: dialConnectorSocket,
-    home: env.OPENRIG_HOME,
+    home: env.OPENRIG_HOME ?? getOpenRigHome(),
     reconnectMs,
     onError: (e) => process.stderr.write(`[gateway] socket error: ${e.message}\n`),
     onProtocolError: (m) => process.stderr.write(`[gateway] protocol refuse: ${m}\n`),

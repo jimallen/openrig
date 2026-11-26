@@ -16,7 +16,7 @@ import { PodRepository } from "../src/domain/pod-repository.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { resolveWorkflowHumanDestination } from "../src/domain/workflow-human-destination.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
-import { addHumanFragment, writeProjection, projectionPath, type HumanFragment } from "../src/domain/gateway/human-registry.js";
+import { addHumanFragment, loadHumanRegistry, writeProjection, projectionPath, type HumanFragment } from "../src/domain/gateway/human-registry.js";
 import { makeEnsureStuckExceptionItem } from "../src/domain/workflow-exception-escalation.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -59,25 +59,27 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
   let queue: QueueRepository;
   let bus: EventBus;
   let specPath: string;
+  const registry = () => loadHumanRegistry(dir);
+  const humanFallbackSeat = () => resolveWorkflowHumanDestination(openSettingsStore(), registry);
   let terminal: Mock<TransportSend>;
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "workflow-human-selection-"));
     vi.stubEnv("OPENRIG_HOME", dir);
     vi.stubEnv("OPENRIG_WORKSPACE_OPERATOR_SEAT_NAME", "");
-    expect(writeProjection()).toMatchObject({ ok: true });
+    expect(writeProjection(dir)).toMatchObject({ ok: true });
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs(id,name) VALUES ('r','rig')").run();
     bus = new EventBus(db, new SqliteRigEventLog(db));
     terminal = vi.fn<TransportSend>(async () => ({ ok: true })); // the transport's own result shape; every row asserts it is never called
-    queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, transport: { send: terminal } });
+    queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, transport: { send: terminal }, loadHumanRegistry: registry });
     queue.attachOutbox(new OutboxHandler(db));
-    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
+    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, exceptionDial: { hostDefault: () => null, humanFallbackSeat } });
     specPath = join(dir, "workflow.yaml");
     writeFileSync(specPath, spec);
   });
   afterEach(() => { db.close(); vi.unstubAllEnvs(); vi.restoreAllMocks(); rmSync(dir, { recursive: true, force: true }); });
-  const add = (name: string) => expect(addHumanFragment(human(name))).toMatchObject({ ok: true });
+  const add = (name: string) => expect(addHumanFragment(human(name), dir)).toMatchObject({ ok: true });
   const start = () => runtime.instantiate({ specPath, rootObjective: "private fixture", createdBySession: "ops@rig" });
   const fail = (i: Awaited<ReturnType<typeof start>>) => runtime.project({ instanceId: i.instance.instanceId,
     currentPacketId: i.entryQitemId, actorSession: "worker@rig", exit: "failed" });
@@ -95,7 +97,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
     const second = await start();
     db.prepare("UPDATE queue_items SET ts_created = '2020-01-01T00:00:00Z' WHERE qitem_id = ?").run(second.entryQitemId);
     terminal.mockClear();
-    const ensure = makeEnsureStuckExceptionItem({ db, workflowInstances: new SqliteWorkflowInstances(db), queueRepo: queue,
+    const ensure = makeEnsureStuckExceptionItem({ db, workflowInstances: new SqliteWorkflowInstances(db), queueRepo: queue, humanFallbackSeat,
       resolveRoute: (n, v, c, r) => runtime.resolveExceptionRouteFor(n, v, c, r) });
     const result = await ensure({ workflowName: second.instance.workflowName, workflowVersion: second.instance.workflowVersion,
       createdBySession: "ops@rig", verdict: runtime.inspect(second.instance.instanceId).frontier[0]!.deadline });
@@ -107,18 +109,18 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
 
   it("an explicit existing setting selects among humans and is re-read for the next episode", () => {
     add("owner-one"); add("owner-two");
-    expect(() => resolveWorkflowHumanDestination(openSettingsStore())).toThrow(/explicitly select/);
+    expect(() => resolveWorkflowHumanDestination(openSettingsStore(), registry)).toThrow(/explicitly select/);
     vi.stubEnv("OPENRIG_WORKSPACE_OPERATOR_SEAT_NAME", "owner-two@external");
-    expect(resolveWorkflowHumanDestination(openSettingsStore())).toBe("owner-two@external");
+    expect(resolveWorkflowHumanDestination(openSettingsStore(), registry)).toBe("owner-two@external");
     vi.stubEnv("OPENRIG_WORKSPACE_OPERATOR_SEAT_NAME", "owner-one@external");
-    expect(resolveWorkflowHumanDestination(openSettingsStore())).toBe("owner-one@external");
+    expect(resolveWorkflowHumanDestination(openSettingsStore(), registry)).toBe("owner-one@external");
     vi.stubEnv("OPENRIG_WORKSPACE_OPERATOR_SEAT_NAME", "human@host");
-    expect(() => resolveWorkflowHumanDestination(openSettingsStore())).toThrow(/does not select a registered human/);
+    expect(() => resolveWorkflowHumanDestination(openSettingsStore(), registry)).toThrow(/does not select a registered human/);
   });
 
   it.each(["missing", "ambiguous", "registry-unavailable"])("%s selection returns 409 and rolls back the failed close without a phantom row", async (state) => {
     if (state === "ambiguous") { add("owner-one"); add("owner-two"); }
-    if (state === "registry-unavailable") { add("owner-one"); writeFileSync(projectionPath(), "not a registry"); }
+    if (state === "registry-unavailable") { add("owner-one"); writeFileSync(projectionPath(dir), "not a registry"); }
     const i = await start();
     const app = new Hono();
     app.use("*", async (c, next) => { c.set("workflowRuntime" as never, runtime as never); c.set("eventBus" as never, bus as never); await next(); });
@@ -190,7 +192,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
     const app = new Hono();
     app.use("*", async (c, next) => { c.set("workflowRuntime" as never, runtime as never); c.set("eventBus" as never, bus as never); await next(); });
     app.route("/workflow", workflowRoutes());
-    const ensure = makeEnsureStuckExceptionItem({ db, workflowInstances: new SqliteWorkflowInstances(db), queueRepo: queue,
+    const ensure = makeEnsureStuckExceptionItem({ db, workflowInstances: new SqliteWorkflowInstances(db), queueRepo: queue, humanFallbackSeat,
       resolveRoute: (n, v, c, r) => runtime.resolveExceptionRouteFor(n, v, c, r) });
     for (const mode of ["capability", "preferred", "no-match", "read-fault", ...(channel === "overdue" ? ["binding-read-fault"] as const : [])] as const) {
       const faultExpected = mode === "read-fault" || mode === "binding-read-fault";

@@ -18,7 +18,7 @@ export interface RegistrySurface {
   resolveSlackHandle: typeof ResolveFn;
 }
 
-export function makeInboundSenderResolver(reg: RegistrySurface, home?: string): (slackUserId: string) => InboundSenderResolution {
+export function makeInboundSenderResolver(reg: RegistrySurface, home: string): (slackUserId: string) => InboundSenderResolution {
   return (slackUserId) => {
     const loaded = reg.loadHumanRegistry(home);
     if (!loaded.ok) {

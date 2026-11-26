@@ -7,7 +7,6 @@
 // silent nothing) so `rig slack status` can tell the operator exactly what's left.
 import fs from "node:fs";
 import path from "node:path";
-import { getOpenRigHome } from "../../../openrig-compat.js";
 import { OWNER_NOTIFICATION_LEVELS, type OwnerNotificationLevel } from "../../queue-transition-log.js";
 import { BASELINE_REQUIRED_SCOPES } from "./capabilities.js";
 import { unsupportedChannelMapFields, validateChannelMap, type ChannelMapEntry } from "./channel-map.js";
@@ -77,11 +76,11 @@ function validateConfig(cfg: SlackConnectorConfig, opts: { reading?: boolean } =
   validateChannelMap(cfg, { allowUnknownFields: opts.reading });
 }
 
-export function configPathFor(home?: string): string {
-  return path.join(home ?? getOpenRigHome(), "slack-connector.json");
+export function configPathFor(home: string): string {
+  return path.join(home, "slack-connector.json");
 }
 
-export function loadConfig(home?: string): SlackConnectorConfig {
+export function loadConfig(home: string): SlackConnectorConfig {
   const p = configPathFor(home);
   let raw: Partial<SlackConnectorConfig> & { alertTag?: unknown };
   // workspaces-o9o.160: it names the Slack secrets file, so a link or another user's file is not used (Slack stays off, as with a
@@ -99,7 +98,7 @@ export function loadConfig(home?: string): SlackConnectorConfig {
   return cfg;
 }
 
-export function saveConfig(cfg: SlackConnectorConfig, home?: string): string {
+export function saveConfig(cfg: SlackConnectorConfig, home: string): string {
   validateConfig(cfg);
   const p = configPathFor(home);
   fs.mkdirSync(path.dirname(p), { recursive: true });
@@ -112,7 +111,7 @@ export function saveConfig(cfg: SlackConnectorConfig, home?: string): string {
   return p;
 }
 
-export function configFileExists(home?: string): boolean {
+export function configFileExists(home: string): boolean {
   return fs.existsSync(configPathFor(home));
 }
 

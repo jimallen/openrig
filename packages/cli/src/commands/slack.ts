@@ -11,6 +11,7 @@
 //
 // Secrets posture unchanged: 0600 env file / SLACK_* env at call time, never in config,
 // never in the repo.
+import { getOpenRigHome } from "../openrig-compat.js";
 import { nodeCredentialFileReader } from "@openrig/daemon/credential-file";
 import { setOff } from "@openrig/daemon/command-text";
 import { Command } from "commander";
@@ -133,6 +134,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
   const log = deps.log ?? ((m: string) => console.log(m));
   const loadSurface = deps.surface ?? (async () => (await import("@openrig/daemon/gateway-slack")) as SlackSurface);
   const clientFactory = deps.clientFactory ?? (() => new DaemonClient());
+  const homeNow = (): string => deps.home ?? getOpenRigHome();
 
   const cmd = new Command("slack").description("Slack connector: configuration + in-daemon subsystem admin (S10)");
 
@@ -151,7 +153,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
     .option("--actor <actor>", "Named operator when outside a managed seat")
     .action(async (opts) => {
       const surface = await loadSurface();
-      const cur = surface.loadConfig(deps.home);
+      const cur = surface.loadConfig(homeNow());
       const next: SlackConnectorConfig = {
         ...cur,
         channel: opts.channel ?? cur.channel,
@@ -166,9 +168,9 @@ export function slackCommand(deps: SlackDeps = {}): Command {
       const result = await runChannelOperation({
         actor: resolveSenderSession() ?? opts.actor ?? SENDER_FALLBACK, provenance: "claimed:v1",
         reason: opts.reason, action: "configure", subject: "slack", before: { digest: channelStateDigest(cur) },
-        run: async () => ({ value: surface.saveConfig(next, deps.home), after: { digest: channelStateDigest(next) },
+        run: async () => ({ value: surface.saveConfig(next, homeNow()), after: { digest: channelStateDigest(next) },
           effect: channelStateDigest(cur) === channelStateDigest(next) ? "no-op" : "applied" }),
-      }, deps.home);
+      }, homeNow());
       log(`wrote ${result.value}; receipt ${result.receipt.id} (${result.receipt.effect})`);
       log(`Next: if you have no Slack app yet, start with ${MANIFEST_FIRST_STEP}. Then put SLACK_BOT_TOKEN / SLACK_APP_TOKEN in ${next.secretsEnvFile ?? "<--secrets-env-file> (0600)"}, then \`rig slack verify\`, then \`rig slack enable\`.`);
     });
@@ -180,7 +182,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
     .option("--json", "JSON output")
     .action(async (opts) => {
       const surface = await loadSurface();
-      const cfg = surface.loadConfig(deps.home);
+      const cfg = surface.loadConfig(homeNow());
       const s = resolveSecrets(surface, cfg);
       const readiness = surface.staticReadiness(cfg, s.bot !== null, s.app !== null);
       const permWarn = cfg.secretsEnvFile ? surface.checkEnvFilePermissions(cfg.secretsEnvFile, nodeCredentialFileReader) : null;
@@ -287,7 +289,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
     .option("--actor <actor>", "Named operator when outside a managed seat")
     .action(async (opts) => {
       const surface = await loadSurface();
-      const cfg = surface.loadConfig(deps.home);
+      const cfg = surface.loadConfig(homeNow());
       const s = resolveSecrets(surface, cfg);
       const { runChannelOperation, channelStateDigest } = await import("@openrig/daemon/gateway-slack");
       const verification = await runChannelOperation({
@@ -306,7 +308,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
             : scope.ok && member !== null && channels.every((c) => c.member.isMember);
           return { value: { scope, member, channels }, after: { ready }, effect: "observed" };
         },
-      }, deps.home);
+      }, homeNow());
       if (!s.bot) {
         log("✗ bot token unresolved — set SLACK_BOT_TOKEN (env or secrets env file). Cannot verify.");
         process.exitCode = 1;
@@ -356,7 +358,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
   // thrown error the shared CLI path stays silent in a human run.
   const loadForChannelMap = (surface: SlackSurface): SlackConnectorConfig | null => {
     try {
-      return surface.loadConfig(deps.home);
+      return surface.loadConfig(homeNow());
     } catch (e) {
       log(`✗ ${(e as Error).message}`);
       process.exitCode = 1;
@@ -388,9 +390,9 @@ export function slackCommand(deps: SlackDeps = {}): Command {
     const result = await runChannelOperation({
       actor: resolveSenderSession() ?? opts.actor ?? SENDER_FALLBACK, provenance: "claimed:v1",
       reason: opts.reason, action: "configure", subject: "slack", before: { digest: channelStateDigest(cur) },
-      run: async () => ({ value: surface.saveConfig(next, deps.home), after: { digest: channelStateDigest(next) },
+      run: async () => ({ value: surface.saveConfig(next, homeNow()), after: { digest: channelStateDigest(next) },
         effect: channelStateDigest(cur) === channelStateDigest(next) ? "no-op" : "applied" }),
-    }, deps.home);
+    }, homeNow());
     log(`wrote ${result.value}; receipt ${result.receipt.id} (${result.receipt.effect})`);
   };
 

@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { getOpenRigHome } from "../openrig-compat.js";
 import { resolveSenderSession, SENDER_FALLBACK } from "../sender-identity.js";
 // The human registry is home-state owned by the daemon; the verb LAZY-imports the narrow
 // @openrig/daemon/gateway-human-registry surface at invocation (the C3/crash-cart dep rail —
@@ -125,6 +126,8 @@ export async function daemonQueueRows(address: string): ReturnType<HumanRowsLook
 export function gatewayCommand(deps: GatewayCommandDeps = {}): Command {
   const queueRows: HumanRowsLookup = deps.queueRows ?? daemonQueueRows;
   const humanReadiness: HumanReadinessLookup = deps.humanReadiness ?? daemonHumanReadiness;
+  // The CLI is its own composition root: the home the registry verbs act on is this process's, resolved when a verb runs (as the daemon default did).
+  const homeNow = (): string => getOpenRigHome();
   const cmd = new Command("gateway").description("Gateway: the human registry + connector surfaces");
   const human = cmd.command("human").description("Manage human specs (file-per-human fragments under gateway/humans/)");
 
@@ -153,7 +156,7 @@ export function gatewayCommand(deps: GatewayCommandDeps = {}): Command {
       // DISTINCT human is refused BEFORE any parse or write — the several-fragment state A1
       // describes as hand-authored must never be produced by the product's own surface.
       // Fail closed: an unverifiable registry refuses too (never add into an unknown state).
-      const existing = registry.listHumans();
+      const existing = registry.listHumans(homeNow());
       if (!existing.ok) {
         console.error(`refused: cannot verify the single-human boundary — ${existing.error}`);
         process.exitCode = 1;
@@ -163,7 +166,7 @@ export function gatewayCommand(deps: GatewayCommandDeps = {}): Command {
         const ids = existing.humans.map((h) => h.entityId).join(", ");
         console.error(
           `refused: a human is already configured (${ids}). OpenRig supports one configured human, so \`rig gateway human add\` manages one; ` +
-          `to register someone else, remove the existing one first (\`rig gateway human remove <entityId>\`). Fragments hand-authored under ${registry.humansDir()} ` +
+          `to register someone else, remove the existing one first (\`rig gateway human remove <entityId>\`). Fragments hand-authored under ${registry.humansDir(homeNow())} ` +
           `are displayed as found, with an advisory, but no command manages several.`,
         );
         process.exitCode = 1;
@@ -183,19 +186,19 @@ export function gatewayCommand(deps: GatewayCommandDeps = {}): Command {
         connectorBindings: bindings,
         prefs: { deliveryClass: opts.deliveryClass, ...(opts.away ? { away: true } : {}) },
       };
-      const before = registry.showHuman(entityId);
+      const before = registry.showHuman(entityId, homeNow());
       try {
         const result = await registry.runChannelOperation({
           actor: resolveSenderSession() ?? opts.actor ?? SENDER_FALLBACK, provenance: "claimed:v1", reason: opts.reason,
           action: "binding", subject: `${entityId}@external`,
           before: { digest: registry.channelStateDigest(before.ok ? before.record.connectorBindings.map(({ inboundResolvable: _derived, ...binding }) => binding) : null) },
           run: async () => {
-            const res = addHumanFragment(fragment, undefined, { replace: !!opts.replace });
+            const res = addHumanFragment(fragment, homeNow(), { replace: !!opts.replace });
             if (!res.ok) throw new Error(res.error);
             const digest = registry.channelStateDigest(res.fragment.connectorBindings);
             return { value: res, after: { digest }, effect: before.ok && registry.channelStateDigest(before.record.connectorBindings.map(({ inboundResolvable: _derived, ...binding }) => binding)) === digest ? "no-op" : "applied" };
           },
-        });
+        }, homeNow());
         console.log(JSON.stringify({ ok: true, entityId, path: result.value.path, receipt: result.receipt }));
       } catch (error) { console.error(`refused: ${(error as Error).message}`); process.exitCode = 1; }
     })
@@ -223,7 +226,7 @@ Example:
     .option("--json", "Complete record(s) as JSON")
     .action(async (opts: { json?: boolean }) => {
       const { listHumans } = await import("@openrig/daemon/gateway-human-registry");
-      const res = listHumans();
+      const res = listHumans(homeNow());
       if (!res.ok) { console.error(`refused: ${res.error}`); process.exitCode = 1; return; }
       const humans = await Promise.all(res.humans.map(async (record) => ({ ...record, deliveryReadiness: await humanReadiness(record.entityId) })));
       if (opts.json) { console.log(JSON.stringify({ ok: true, humans, ...(res.advisory ? { advisory: res.advisory } : {}) })); return; }
@@ -242,7 +245,7 @@ Example:
     .option("--json", "Complete record as JSON")
     .action(async (entityId: string, opts: { json?: boolean }) => {
       const { showHuman } = await import("@openrig/daemon/gateway-human-registry");
-      const res = showHuman(entityId);
+      const res = showHuman(entityId, homeNow());
       if (!res.ok) { console.error(`refused: ${res.error}`); process.exitCode = 1; return; }
       const r = { ...res.record, deliveryReadiness: await humanReadiness(entityId) };
       if (opts.json) { console.log(JSON.stringify({ ok: true, record: r })); return; }
@@ -265,7 +268,7 @@ Example:
     .action(async (entityId: string, field: string, value: string, opts: { reason: string; actor?: string }) => {
       const registry = await import("@openrig/daemon/gateway-human-registry");
       if (field.startsWith("binding.")) {
-        const before = registry.showHuman(entityId);
+        const before = registry.showHuman(entityId, homeNow());
         if (!before.ok) { console.error(`refused: ${before.error}`); process.exitCode = 1; return; }
         try {
           const prior = registry.channelStateDigest(before.record.connectorBindings.map(({ inboundResolvable: _derived, ...binding }) => binding));
@@ -273,17 +276,17 @@ Example:
             actor: resolveSenderSession() ?? opts.actor ?? SENDER_FALLBACK, provenance: "claimed:v1", reason: opts.reason,
             action: "binding", subject: `${entityId}@external`, before: { digest: prior },
             run: async () => {
-              const res = registry.setHumanField(entityId, field, value);
+              const res = registry.setHumanField(entityId, field, value, homeNow());
               if (!res.ok) throw new Error(res.error);
               const digest = registry.channelStateDigest(res.fragment.connectorBindings);
               return { value: res, after: { digest }, effect: digest === prior ? "no-op" : "applied" };
             },
-          });
+          }, homeNow());
           console.log(JSON.stringify({ ok: true, entityId, field, path: result.value.path, receipt: result.receipt }));
         } catch (error) { console.error(`refused: ${(error as Error).message}`); process.exitCode = 1; }
         return;
       }
-      const res = registry.setHumanField(entityId, field, value);
+      const res = registry.setHumanField(entityId, field, value, homeNow());
       if (!res.ok) { console.error(`refused: ${res.error}`); process.exitCode = 1; return; }
       console.log(JSON.stringify({ ok: true, entityId: res.fragment.entityId, field, path: res.path }));
     });
@@ -297,7 +300,7 @@ Example:
         await import("@openrig/daemon/gateway-human-registry");
       const address = `${entityId}@${ADDRESS_DOMAIN}`;
       // Guard input 1 (fs): un-Acked outbound decisions = open conversations.
-      const conversations = pendingConversationsFor(entityId);
+      const conversations = pendingConversationsFor(entityId, homeNow());
       // Guard input 2 (daemon): non-terminal rows addressed to the human. An unreachable
       // board is INDETERMINATE — remove refuses rather than fabricating an absence, and
       // --force does not apply (it overrides KNOWN in-flight work, not ignorance of it).
@@ -318,7 +321,7 @@ Example:
           detail: `${r.state} row ${r.id}${r.summary ? ` — ${r.summary}` : ""}`,
         })),
       ];
-      const res = removeHumanFragment(entityId, { force: !!opts.force, inflight });
+      const res = removeHumanFragment(entityId, { force: !!opts.force, inflight }, homeNow());
       if (!res.ok) { console.error(`refused: ${res.error}`); process.exitCode = 1; return; }
       console.log(JSON.stringify({ ok: true, removed: res.removed, archivedPath: res.archivedPath, ...(res.orphanRecordPath ? { orphanRecordPath: res.orphanRecordPath } : {}) }));
     });

@@ -1,5 +1,4 @@
 import { dirname, resolve } from "node:path";
-import { getOpenRigHome } from "../openrig-compat.js";
 
 // Single source of truth for whether the OpenRig-managed Claude activity-relay hooks can be
 // DELIVERED, and which events to inject. Consumed by BOTH the ClaudeCodeAdapter reconcile (to
@@ -10,7 +9,7 @@ import { getOpenRigHome } from "../openrig-compat.js";
 /** Instance-owned copy: independent of project cleanup and installed package replacement. */
 export const CLAUDE_ACTIVITY_RELAY_RELATIVE_PATH = "state/claude-activity-hooks/activity-relay.cjs";
 
-export function claudeActivityRelayPath(openrigHome = getOpenRigHome()): string {
+export function claudeActivityRelayPath(openrigHome: string): string {
   return resolve(openrigHome, CLAUDE_ACTIVITY_RELAY_RELATIVE_PATH);
 }
 
@@ -28,7 +27,7 @@ export const CLAUDE_MANAGED_HOOK_SCRIPTS = ["activity-relay.cjs", "question-wait
 export type ClaudeManagedHookScript = (typeof CLAUDE_MANAGED_HOOK_SCRIPTS)[number];
 
 /** Where a managed hook script is delivered: next to the relay. */
-export function claudeManagedHookPath(script: ClaudeManagedHookScript, openrigHome = getOpenRigHome()): string {
+export function claudeManagedHookPath(script: ClaudeManagedHookScript, openrigHome: string): string {
   return resolve(dirname(claudeActivityRelayPath(openrigHome)), script);
 }
 

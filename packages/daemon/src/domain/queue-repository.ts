@@ -4,7 +4,7 @@ import { findComposedSeatNodes, findLatestSessionNameMatch, isNodeInArchivedRig 
 import type Database from "better-sqlite3";
 import { createHash } from "node:crypto";
 import type { EventBus } from "./event-bus.js";
-import { loadHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "./gateway/human-registry.js";
+import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "./gateway/human-registry.js";
 import { resolveExternal } from "./gateway/external-admission.js";
 import type { PersistedEvent } from "./types.js";
 import type { OwnerNotificationLevel, QueueTransition, QueueTransitions, RecentQueueTransitionScope } from "./queue-transition-log.js";
@@ -651,7 +651,7 @@ const NOBODY_REGISTERED_TEACHINGS = new WeakSet<object>();
 
 export function externalAdmissionTeaching(
   session: string,
-  loadRegistry: () => LoadResult = loadHumanRegistry,
+  loadRegistry: () => LoadResult,
 ): Record<string, unknown> | undefined {
   const parsed = parseSessionName(session);
   if (parsed.kind !== "external") return undefined;
@@ -691,7 +691,7 @@ export function externalAdmissionTeaching(
  *  (A4b) OR the host-suffix teaching (4b). One helper, all four refusal sites. */
 export function destinationRefusalTeaching(
   session: string,
-  loadRegistry: () => LoadResult = loadHumanRegistry,
+  loadRegistry: () => LoadResult,
 ): Record<string, unknown> | undefined {
   return externalAdmissionTeaching(session, loadRegistry) ?? destinationRigTeaching(session);
 }
@@ -848,7 +848,7 @@ export class QueueRepository {
     this.transport = opts?.transport;
     this.workflowFrontierPredicate = opts?.workflowFrontierPredicate;
     this.resolveOccupantGeneration = opts?.resolveOccupantGeneration;
-    this.loadHumanRegistryFn = opts?.loadHumanRegistry ?? (() => loadHumanRegistry());
+    this.loadHumanRegistryFn = opts?.loadHumanRegistry ?? noHumanRegistry;
     this.settings = opts?.settings ?? DEFAULT_SETTINGS;
     this.wakeSuspendOverride = opts?.wakeSuspendOverride;
     this.hasTargetRepoColumn = detectQueueColumn(db, "target_repo");

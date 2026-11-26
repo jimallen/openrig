@@ -1,4 +1,4 @@
-import { loadHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "./gateway/human-registry.js";
+import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "./gateway/human-registry.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 
 export class WorkflowHumanDestinationError extends Error {
@@ -13,7 +13,7 @@ export class WorkflowHumanDestinationError extends Error {
  *  DEFAULT_SETTINGS, which selects no operator, when absent. */
 export function resolveWorkflowHumanDestination(
   settings: SettingsReader = DEFAULT_SETTINGS,
-  registry: () => LoadResult = loadHumanRegistry,
+  registry: () => LoadResult,
 ): string {
   const configured = (): unknown => settings.resolveOne("workspace.operator_seat_name").value;
   let selected: unknown;
@@ -42,6 +42,6 @@ export function resolveWorkflowHumanDestination(
 
 /** Explicit injected destinations remain available to embedders and isolated fixtures. */
 export type WorkflowHumanDestination = string | (() => string);
-export function workflowHumanDestination(selection: WorkflowHumanDestination = resolveWorkflowHumanDestination): string {
+export function workflowHumanDestination(selection: WorkflowHumanDestination = () => resolveWorkflowHumanDestination(DEFAULT_SETTINGS, noHumanRegistry)): string {
   return typeof selection === "function" ? selection() : selection;
 }

@@ -162,7 +162,7 @@ export function hostsRoutes(opts?: { bearerToken?: string | null; humanRegistry?
       }, 409);
     }
     const body = (await c.req.json<{ requester?: string; human?: string }>().catch(() => ({}))) as { requester?: string; human?: string };
-    const registry = (opts?.humanRegistry ?? loadHumanRegistry)();
+    const registry = (opts?.humanRegistry ?? (() => loadHumanRegistry(getOpenRigHome())))();
     if (!registry.ok) return c.json({ error: "pair_human_registry_unavailable", message: registry.error }, 409);
     const humans = body.human ? registry.entities.filter((human) => human.address === body.human) : registry.entities;
     if (humans.length !== 1) return c.json({

@@ -21,7 +21,7 @@
 // are the primary read path. Filesystem/CLI fallbacks are for graceful
 // degradation only.
 
-import { loadHumanRegistry } from "../gateway/human-registry.js";
+import { noHumanRegistry, type LoadResult } from "../gateway/human-registry.js";
 import type Database from "better-sqlite3";
 import { TERMINAL_QUEUE_STATES, type QueueRepository, type QueueItem, type QueueState } from "../queue-repository.js";
 import type { ViewProjector } from "../view-projector.js";
@@ -102,6 +102,8 @@ interface ReadLayerDeps {
   fleetCliCapability: MissionControlFleetCliCapability;
   /** Operator's default human-seat session for `my-queue`. */
   defaultOperatorSession?: string;
+  /** The instance's human registry; absent: nobody is registered (the composition root hands the loader for its home). */
+  loadHumanRegistry?: () => LoadResult;
   now?: () => Date;
 }
 
@@ -124,6 +126,7 @@ export class MissionControlReadLayer {
   private readonly streamStore: StreamStore | undefined;
   private readonly fleetCliCapability: MissionControlFleetCliCapability;
   private readonly defaultOperatorSession: string;
+  private readonly loadHumanRegistry: () => LoadResult;
 
   constructor(deps: ReadLayerDeps) {
     this.queueRepo = deps.queueRepo;
@@ -131,6 +134,7 @@ export class MissionControlReadLayer {
     this.streamStore = deps.streamStore;
     this.fleetCliCapability = deps.fleetCliCapability;
     this.defaultOperatorSession = deps.defaultOperatorSession ?? "";
+    this.loadHumanRegistry = deps.loadHumanRegistry ?? noHumanRegistry;
   }
 
   /** V0.3.1 slice 05 — public getter for the resolved operator seat
@@ -139,7 +143,7 @@ export class MissionControlReadLayer {
    *  operator seat even when the kernel rig isn't booted yet. */
   getDefaultOperatorSession(): string {
     if (this.defaultOperatorSession) return this.defaultOperatorSession;
-    const registry = loadHumanRegistry();
+    const registry = this.loadHumanRegistry();
     return registry.ok && registry.entities.length === 1 ? registry.entities[0]!.address : "";
   }
 

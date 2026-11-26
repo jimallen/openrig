@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { destinationRefusalTeaching, externalAdmissionTeaching } from "../src/domain/queue-repository.js";
-import { addHumanFragment } from "../src/domain/gateway/human-registry.js";
+import { addHumanFragment, loadHumanRegistry } from "../src/domain/gateway/human-registry.js";
 import { resolveExternal } from "../src/domain/gateway/external-admission.js";
 
 // M1 A4b — @external entity-admission at the queue-destination gate. proof-2: BOTH refusal
@@ -15,6 +15,7 @@ import { resolveExternal } from "../src/domain/gateway/external-admission.js";
 describe("A4b @external gate admission + proof-2 teaching", () => {
   let home: string;
   let prevHome: string | undefined;
+  const registry = () => loadHumanRegistry(home);
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "a4b-gate-"));
     prevHome = process.env.OPENRIG_HOME;
@@ -44,7 +45,7 @@ describe("A4b @external gate admission + proof-2 teaching", () => {
 
   // proof-2 text #1 — ENTITY-level teaching for an unregistered @external destination.
   it("an unregistered @external destination refuses with ENTITY teaching (register-how + not-an-agent)", () => {
-    const t = destinationRefusalTeaching("stranger@external");
+    const t = destinationRefusalTeaching("stranger@external", registry);
     expect(t).toBeDefined();
     expect(t!.unregisteredEntity).toBe("stranger");
     expect(t!.externalDomain).toBe("external");
@@ -53,16 +54,16 @@ describe("A4b @external gate admission + proof-2 teaching", () => {
   });
 
   it("a REGISTERED @external destination is admitted (no refusal teaching)", () => {
-    expect(externalAdmissionTeaching("mike@external")).toBeUndefined();
-    expect(destinationRefusalTeaching("mike@external")).toBeUndefined();
+    expect(externalAdmissionTeaching("mike@external", registry)).toBeUndefined();
+    expect(destinationRefusalTeaching("mike@external", registry)).toBeUndefined();
   });
 
   // proof-2 text #2 — DOMAIN-level: a non-'external' domain is NOT an entity concern; it
   // falls through to the host/unknown_destination_rig path (no entity teaching).
   it("a non-external domain gets NO entity teaching (domain-bounce path is A1/A2's)", () => {
-    expect(externalAdmissionTeaching("mike@notexternal")).toBeUndefined();
+    expect(externalAdmissionTeaching("mike@notexternal", registry)).toBeUndefined();
     // 3-part host-suffix still gets the HOST teaching via the dispatch (unchanged 4b)
-    const host = destinationRefusalTeaching("member@rig@somehost");
+    const host = destinationRefusalTeaching("member@rig@somehost", registry);
     expect(host).toBeDefined();
     expect(host!.hint).toMatch(/--host/);
   });

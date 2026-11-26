@@ -271,7 +271,7 @@ import { NtfyNotificationAdapter } from "./adapters/notification-adapter-ntfy.js
 import { WebhookNotificationAdapter } from "./adapters/notification-adapter-webhook.js";
 import type { NotificationAdapter } from "./domain/mission-control/notification-adapter-types.js";
 import type { BindingAttachmentType } from "./domain/types.js";
-import { OPENRIG_HOME, resolveSharedDocsRoot } from "./openrig-compat.js";
+import { OPENRIG_HOME, getOpenRigHome, resolveSharedDocsRoot } from "./openrig-compat.js";
 import { nodeRelaunchChecks, SeatLeaseStore } from "./adapters/seat-lease-store.js";
 import { materializeBuiltinPolicyReference } from "./domain/builtin-policy-reference.js";
 import { deriveActivityUrl } from "./domain/activity-endpoint.js";
@@ -532,7 +532,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // entity-level teaching via externalAdmissionTeaching). Admission is the gateway's
     // job, never the classifier's (arch 8cd30094).
     if (parsed.kind === "external") {
-      const reg = loadHumanRegistry();
+      const reg = loadHumanRegistry(getOpenRigHome());
       const entities = reg.ok ? reg.entities.map((e) => ({ entityId: e.entityId, address: e.address })) : [];
       return resolveExternal(parsed.local, entities).kind !== "unregistered";
     }
@@ -557,6 +557,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const queuePorts = sqliteQueuePorts(db);
   const queueRepoInstance = new QueueRepository(db, eventBus, queuePorts, {
     settings: daemonSettings,
+    loadHumanRegistry: () => loadHumanRegistry(getOpenRigHome()),
     wakeSuspendOverride: process.env[WAKE_SUSPEND_OVERRIDE_ENV],
     validateRig: topologyValidateRig,
     destinationAdvisory: topologyDestinationAdvisory,
@@ -2176,7 +2177,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
             .value as string | undefined;
           return v === "orchestrator" || v === "human_only" ? v : null;
         },
-        humanFallbackSeat: () => resolveWorkflowHumanDestination(openSettingsStore()),
+        humanFallbackSeat: () => resolveWorkflowHumanDestination(openSettingsStore(), () => loadHumanRegistry(getOpenRigHome())),
       },
     });
     deps.workflowRuntime = workflowRuntime;
@@ -2193,7 +2194,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         queueRepo: queueRepoForWorkflow,
         resolveRoute: (name, version, cls, boundRig) =>
           workflowRuntime!.resolveExceptionRouteFor(name, version, cls, boundRig),
-        humanFallbackSeat: () => resolveWorkflowHumanDestination(openSettingsStore()),
+        humanFallbackSeat: () => resolveWorkflowHumanDestination(openSettingsStore(), () => loadHumanRegistry(getOpenRigHome())),
         log: (line) => console.log(line),
       });
     }
@@ -2294,6 +2295,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       streamStore: deps.streamStore,
       fleetCliCapability: mcFleetCliCapability,
       defaultOperatorSession: runtimeSettings.workspaceOperatorSeatName,
+      loadHumanRegistry: () => loadHumanRegistry(getOpenRigHome()),
     });
     deps.missionControlActionLog = mcActionLog;
     deps.missionControlWriteContract = mcWriteContract;

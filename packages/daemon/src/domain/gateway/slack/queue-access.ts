@@ -6,7 +6,7 @@
 //   - reads are unbounded (the B5 lesson: a default limit silently truncates a large backlog).
 
 import type { QueueRepository, QueueItem as RepoQueueItem } from "../../queue-repository.js";
-import { loadHumanRegistry, resolveRegisteredHumanAddress, type LoadResult, type HumanFragment } from "../human-registry.js";
+import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult, type HumanFragment } from "../human-registry.js";
 import type { HumanQuestion } from "../../human-questions.js";
 import { ownerNotificationLevelAtLeast, type OwnerNotificationLevel, type QueueTransition } from "../../queue-transition-log.js";
 import { qitemId as mintQitemId, type QitemId } from "../../qitem-id.js";
@@ -150,7 +150,7 @@ export function makeQueuePorts(
       return created.qitemId;
     },
     async listHumanAlerts(filter: AlertFilterOpts): Promise<QueueItem[]> {
-      const registry = (opts.loadHumanRegistry ?? (() => loadHumanRegistry()))();
+      const registry = (opts.loadHumanRegistry ?? noHumanRegistry)();
       if (!registry.ok) return [];
       // Avoid building waiting/recovery views for rows with no unposted owner notification.
       // Keep list(activeOnly)'s selection, ordering and cap; this remains an O(N) ID scan.

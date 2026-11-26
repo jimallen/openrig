@@ -66,22 +66,23 @@ describe("A6 v3 makeInboundSenderResolver (registry wiring; real resolveSlackHan
     connectorBindings: [{ kind: "slack", connectorRef: "slack-main", secretsRef: "vault://slack/mike", role: "primary", handle: "U012" }],
     prefs: { deliveryClass: "B" },
   };
+  const HOME = "/unused-home"; // the fixture surface ignores it; the resolver now requires one
   const mkSurface = (loaded: ReturnType<RegistrySurface["loadHumanRegistry"]>): RegistrySurface => ({ loadHumanRegistry: () => loaded, resolveSlackHandle });
 
   it("registered handle -> admitted with the entity address", () => {
-    const resolve = makeInboundSenderResolver(mkSurface({ ok: true, entities: [mike] }));
+    const resolve = makeInboundSenderResolver(mkSurface({ ok: true, entities: [mike] }), HOME);
     expect(resolve("U012")).toEqual({ admitted: true, source: "mike@external" });
   });
 
   it("unknown handle -> refused with the resolver's teaching", () => {
-    const resolve = makeInboundSenderResolver(mkSurface({ ok: true, entities: [mike] }));
+    const resolve = makeInboundSenderResolver(mkSurface({ ok: true, entities: [mike] }), HOME);
     const r = resolve("UNOPE");
     expect(r.admitted).toBe(false);
     if (!r.admitted) expect(r.teaching).toMatch(/not a registered human/i);
   });
 
   it("registry LOAD FAILURE -> refused, fail-CLOSED, surfacing reg.error (r1 A4b follow-on)", () => {
-    const resolve = makeInboundSenderResolver(mkSurface({ ok: false, error: "projection DRIFTED from the fragments" }));
+    const resolve = makeInboundSenderResolver(mkSurface({ ok: false, error: "projection DRIFTED from the fragments" }), HOME);
     const r = resolve("U012");
     expect(r.admitted).toBe(false);
     if (!r.admitted) {

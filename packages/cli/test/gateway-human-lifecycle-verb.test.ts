@@ -27,7 +27,7 @@ async function runAdd(name: string, extra: string[] = []): Promise<void> {
 
 /** The hand-authoring path (registry surface, not the verb) — how a second fragment
  *  legitimately comes to exist under A1. */
-function seedSecondHuman(name: string): void {
+function seedSecondHuman(name: string, home: string): void {
   const res = addHumanFragment({
     entityId: name,
     class: "human",
@@ -35,7 +35,7 @@ function seedSecondHuman(name: string): void {
     address: `${name}@external`,
     connectorBindings: [{ kind: "slack", connectorRef: "main", secretsRef: `vault://slack/${name}`, role: "primary" }],
     prefs: { deliveryClass: "A" },
-  });
+  }, home);
   if (!res.ok) throw new Error(`seedSecondHuman failed: ${res.error}`);
 }
 
@@ -185,7 +185,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
   it("A1 advisory receipt: with several hand-authored fragments list --json renders all + the one-human advisory", async () => {
     // Fix-r1 F1: the SECOND human arrives by hand-authoring (the registry surface), never
     // through the add verb — the verb is the single-human boundary.
-    seedSecondHuman("ana");
+    seedSecondHuman("ana", home);
     logSpy.mockClear();
     const p = program();
     p.exitOverride();

@@ -57,7 +57,7 @@ import {
   USAGE_LIMIT_POOL_TAG_PREFIX,
 } from "./queue-wake-repository.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
-import { loadHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "./gateway/human-registry.js";
+import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "./gateway/human-registry.js";
 import { parseSessionName } from "./session-name.js";
 import {
   LADDER_ATTEMPT_PREFIX,
@@ -1221,7 +1221,7 @@ async function advancePromptRefusals(
  *  that no person was addressed, so the rung posts as it would by default. */
 function addressedToPerson(deps: WakeLadderDeps, destination: string): boolean {
   if (parseSessionName(destination).kind === "external") return true;
-  const registry = (deps.loadHumanRegistry ?? (() => loadHumanRegistry()))();
+  const registry = (deps.loadHumanRegistry ?? noHumanRegistry)();
   if (!registry.ok) return true;
   return resolveRegisteredHumanAddress(destination, registry.entities) !== null;
 }

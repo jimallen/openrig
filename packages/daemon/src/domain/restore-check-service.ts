@@ -1471,7 +1471,7 @@ export class RestoreCheckService {
         };
       }
       const settingsPath = join(node.cwd, ".claude", "settings.local.json");
-      const relayPath = claudeActivityRelayPath(this.deps.stateDir);
+      const relayPath = claudeActivityRelayPath(this.deps.stateDir ?? getOpenRigHome());
       const events = this.deps.getClaudeActivityHookEvents?.() ?? [];
       if (events.length === 0) {
         return {

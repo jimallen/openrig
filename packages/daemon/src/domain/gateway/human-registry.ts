@@ -18,7 +18,6 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
-import { getOpenRigHome } from "../../openrig-compat.js";
 import { DispatchBuffer } from "./dispatch-buffer.js";
 import { parseSessionName } from "../session-name.js";
 
@@ -204,10 +203,10 @@ export function validateHumanFragment(raw: unknown): ValidateResult {
 }
 
 // ── Paths (under getOpenRigHome(); `home` injectable for hermetic tests) ──
-export function humansDir(home: string = getOpenRigHome()): string {
+export function humansDir(home: string): string {
   return join(home, "gateway", "humans");
 }
-export function projectionPath(home: string = getOpenRigHome()): string {
+export function projectionPath(home: string): string {
   return join(home, "gateway", "humans.generated.yaml");
 }
 
@@ -258,7 +257,7 @@ export type ProjectResult =
  *  used by both the write path and the drift/load check). Load-time validation is the
  *  SAME validateHumanFragment as add-time; the filename must equal <entityId>.yaml
  *  (collision-free key). Entities are sorted by entityId for a stable, diffable body. */
-export function projectHumans(home: string = getOpenRigHome()): ProjectResult {
+export function projectHumans(home: string): ProjectResult {
   const dir = humansDir(home);
   const entities: HumanFragment[] = [];
   if (existsSync(dir)) {
@@ -334,7 +333,7 @@ function atomicWrite(path: string, body: string): { ok: true } | { ok: false; er
 }
 
 /** (Re)write the generated projection from the current fragments. Atomic. */
-export function writeProjection(home: string = getOpenRigHome()): { ok: true; path: string } | { ok: false; error: string } {
+export function writeProjection(home: string): { ok: true; path: string } | { ok: false; error: string } {
   const proj = projectHumans(home);
   if (!proj.ok) return { ok: false, error: proj.error };
   const path = projectionPath(home);
@@ -353,7 +352,7 @@ export type AddHumanResult =
  *  a human's data (managed-config data-safety class). */
 export function addHumanFragment(
   raw: unknown,
-  home: string = getOpenRigHome(),
+  home: string,
   opts: { replace?: boolean } = {},
 ): AddHumanResult {
   const v = validateHumanFragment(raw);
@@ -498,7 +497,7 @@ function unknownHumanError(entityId: string, home: string): string {
   return `no human "${entityId}" is registered — known humans: ${known.length ? known.join(", ") : "(none)"}`;
 }
 
-export function listHumans(home: string = getOpenRigHome()): ListHumansResult {
+export function listHumans(home: string): ListHumansResult {
   const proj = projectHumans(home);
   if (!proj.ok) return { ok: false, error: proj.error };
   const humans: HumanSummary[] = proj.entities.map((e) => {
@@ -537,7 +536,7 @@ function readFragment(entityId: string, home: string):
   return { ok: true, raw: raw as Record<string, unknown>, fragment: v.fragment, path };
 }
 
-export function showHuman(entityId: string, home: string = getOpenRigHome()): ShowHumanResult {
+export function showHuman(entityId: string, home: string): ShowHumanResult {
   const f = readFragment(entityId, home);
   if (!f.ok) return f;
   const rawPrefs = isObj(f.raw.prefs) ? (f.raw.prefs as Record<string, unknown>) : {};
@@ -587,7 +586,7 @@ export function setHumanField(
   entityId: string,
   field: string,
   value: string,
-  home: string = getOpenRigHome(),
+  home: string,
 ): SetHumanFieldResult {
   const f = readFragment(entityId, home);
   if (!f.ok) return f;
@@ -644,7 +643,7 @@ export function setHumanField(
 export function removeHumanFragment(
   entityId: string,
   opts: { force?: boolean; inflight: InflightItem[] },
-  home: string = getOpenRigHome(),
+  home: string,
 ): RemoveHumanResult {
   const path = fragmentPathFor(entityId, home);
   if (!existsSync(path)) return { ok: false, error: unknownHumanError(entityId, home) };
@@ -693,7 +692,7 @@ export function removeHumanFragment(
 /** The dispatch-buffer half of the remove guard: un-Acked outbound decisions bound to this
  *  entity are open conversations. Match rule (documented, not guessed): entityBindingRef equal
  *  to the entityId, equal to its registered address, or prefixed "<entityId>:". */
-export function pendingConversationsFor(entityId: string, home: string = getOpenRigHome()): InflightItem[] {
+export function pendingConversationsFor(entityId: string, home: string): InflightItem[] {
   const address = `${entityId}@${ADDRESS_DOMAIN}`;
   return new DispatchBuffer(home)
     .pending()
@@ -713,6 +712,10 @@ export type LoadResult =
   | { ok: true; entities: HumanFragment[] }
   /** `noHumans`: refused because nobody is registered yet (no fragments, nothing projected), not a broken registry. */
   | { ok: false; error: string; noHumans?: true };
+
+/** The answer of a registry nobody has registered a human in, stated by the domain: what a service that was handed no loader reads, so it never
+ *  reaches for a home of its own (workspaces-egy6.1.1). The composition root hands in the loader for the instance's home. */
+export const noHumanRegistry = (): LoadResult => ({ ok: false, error: NO_HUMAN_CONFIGURED, noHumans: true });
 
 /** Recognize only projection bytes an adopted generator could have emitted. The
  * parsed snapshot is validation evidence, never identity input; current fragments
@@ -782,7 +785,7 @@ function canonicalProjectionSnapshot(body: string, expectedEntityBody: string): 
  *  the fragments are truth, so identities always come from a fresh fragment projection.
  *  A canonical snapshot from an adopted projection format is compatible and is
  *  rewritten atomically; malformed/non-canonical bytes remain a loud error. */
-export function loadHumanRegistry(home: string = getOpenRigHome(), opts: { readOnly?: boolean } = {}): LoadResult {
+export function loadHumanRegistry(home: string, opts: { readOnly?: boolean } = {}): LoadResult {
   const proj = projectHumans(home);
   if (!proj.ok) return { ok: false, error: proj.error };
   const path = projectionPath(home);
