@@ -25,7 +25,7 @@ import type { SettingsStore } from "../domain/user-settings/settings-store.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
-import type { SeatStructuralActivityService } from "../domain/seat-structural-activity-service.js";
+import "./seat-structural-activity-context.js";
 import { confirmResumeProvenByPrompt } from "../domain/resume-proof.js";
 
 // ── S19 A4 — the ingest half of the adapter seam: hook events reach the ONE oracle ──
@@ -670,7 +670,7 @@ activityRoutes.get("/parked", (c) => {
   }
 
   const { diagnoseSeatParked, diagnoseRigParked, PARKED_OBLIGATION_LIMIT } = parkedQuery;
-  const structural = c.get("seatStructuralActivityService" as never) as SeatStructuralActivityService | undefined;
+  const structural = c.get("seatStructuralActivityService");
   const deps = {
     getSeatState: (id: NodeId) => oracle.getSeatState(id),
     getStructuralActivity: (session: SessionName) => structural?.getStructuralActivity(session) ?? null,

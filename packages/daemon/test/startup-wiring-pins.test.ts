@@ -24,6 +24,9 @@ import type { ContextMonitor } from "../src/domain/context-monitor.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
+import { PARKED_OWNER_POLICY_NAME } from "../src/domain/policies/parked-owner-consumer.js";
+import type { PolicyJob } from "../src/domain/policies/types.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 let db: Database.Database;
 let deps: AppDeps;
@@ -286,6 +289,37 @@ describe("OF-279 — the host's operator login folder and a Pi seat's models-lin
       expect(lookup(SESSION), `${name}: the declaring seat`).toBe(true);
       expect(lookup("verify-sec@of279wire"), `${name}: a seat without it`).toBe(false);
       expect(lookup("nobody@of279wire"), `${name}: an unknown session`).toBe(false);
+    }
+  });
+});
+
+describe("workspaces-cit5 — the parked-owner consumer's diagnosis reads the real structural activity (composed createDaemon)", () => {
+  it("evaluating the composed parked-owner policy reads each running seat's structural observation from seatStructuralActivityService", async () => {
+    const SESSION = "dev-impl@cit5wire";
+    const rigRepo = new RigRepository(db);
+    const registry = new SessionRegistry(db);
+    const rig = rigRepo.createRig("cit5wire");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
+    registry.registerSession(node.id, mintSessionName(SESSION));
+    db.prepare("UPDATE sessions SET status = 'running' WHERE session_name = ?").run(SESSION);
+    // The diagnosis reads the structural observation only for a seat the oracle has a state for: give it one (idle at the prompt).
+    const seat = { seatNodeId: node.id, sessionName: mintSessionName(SESSION) };
+    deps.seatActivityService!.declareRungInventory(seat, {
+      adapterId: "claude-code-adapter", runtime: "claude-code",
+      rungs: [{ rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" }],
+    });
+    deps.seatActivityService!.reportEvidence({
+      ...seat, rung: "lifecycle-hooks", sourceId: "claude-code:hooks", seq: 1, observedAt: new Date().toISOString(), activity: "idle-at-prompt",
+    });
+    expect(deps.seatActivityService!.getSeatState(node.id), "the seeded seat has an arbitrated state").not.toBeNull();
+    const spy = vi.spyOn(deps.seatStructuralActivityService!, "getStructuralActivity");
+    try {
+      const policy = deps.watchdogPolicyEngine!.resolvePolicy(PARKED_OWNER_POLICY_NAME);
+      expect(policy, "startup must register the parked-owner consumer").toBeDefined();
+      await policy!.evaluate(stubOf<PolicyJob>({ jobId: "cit5-wire-job", policy: PARKED_OWNER_POLICY_NAME, target: { session: `${PARKED_OWNER_POLICY_NAME}@cit5wire` } }));
+      expect(spy).toHaveBeenCalledWith(SESSION);
+    } finally {
+      spy.mockRestore();
     }
   });
 });
