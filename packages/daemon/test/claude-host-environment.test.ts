@@ -1,7 +1,8 @@
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeOwnedTemp, removeOwnedTemp } from "../src/adapters/owned-temp.js";
 import { daemonHomeForClaudeConfigDir } from "../src/domain/claude-config-dir.js";
 import { nativeClaudeFlag, NATIVE_CLAUDE_ENV } from "../src/domain/native-claude-setting.js";
 import { claudeAuthReaderEnv, claudeAuthStatusReader } from "../src/domain/provider/claude-auth-status-reader.js";
@@ -40,11 +41,24 @@ import { existsSync, readFileSync } from "node:fs";
  * workspaces-ilu0, slice 2 (HEX-005): the three Claude files of the domain ask the host for the environment. They read no `process.env` of their own.
  * Every row sets the PROCESS environment to a value that differs from the HOST's, so a read of the wrong one shows.
  */
-afterEach(() => { vi.unstubAllEnvs(); });
+// binWithClaude() makes a fake-bin directory holding one file, `claude`, inside a root of its own for the test. The test removes exactly
+// that file and then the empty directory (unlink and rmdir, never a recursive delete), and the afterEach fails on any entry of the root
+// that was not removed. The root is the one directory makeOwnedTemp made, and removeOwnedTemp takes only that (workspaces-hubk).
+let tmpRoot = "";
+const fakeBins: string[] = [];
+beforeEach(() => { tmpRoot = makeOwnedTemp(nodePath.join(tmpdir(), "hubk-claude-host-")); });
+afterEach(() => {
+  vi.unstubAllEnvs();
+  try {
+    for (const bin of fakeBins.splice(0)) { unlinkSync(nodePath.join(bin, "claude")); rmdirSync(bin); }
+    expect(readdirSync(tmpRoot), "binWithClaude left a fake-bin directory behind").toEqual([]);
+  } finally { removeOwnedTemp(tmpRoot); }
+});
 
 describe("the Claude auth status reader's child environment is the host's", () => {
   function binWithClaude(): string {
-    const bin = mkdtempSync(nodePath.join(tmpdir(), "ilu0b-bin-"));
+    const bin = mkdtempSync(nodePath.join(tmpRoot, "ilu0b-bin-"));
+    fakeBins.push(bin);
     const claude = nodePath.join(bin, "claude");
     writeFileSync(claude, "#!/bin/sh\n");
     chmodSync(claude, 0o755);
