@@ -7,6 +7,30 @@ import { nativeClaudeFlag, NATIVE_CLAUDE_ENV } from "../src/domain/native-claude
 import { claudeAuthReaderEnv, claudeAuthStatusReader } from "../src/domain/provider/claude-auth-status-reader.js";
 import type { ClaudeAuthStatusRequest, RunClaudeAuthStatus } from "../src/domain/provider/claude-auth-status-run.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { PodRepository } from "../src/domain/pod-repository.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
+import { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { TmuxAdapter } from "../src/adapters/tmux.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
+import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
+import { createFullTestDb } from "./helpers/test-app.js";
+import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
+import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
+import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
+import { existsSync, readFileSync } from "node:fs";
 
 /**
  * workspaces-ilu0, slice 2 (HEX-005): the three Claude files of the domain ask the host for the environment. They read no `process.env` of their own.
@@ -46,11 +70,13 @@ describe("the Claude auth status reader's child environment is the host's", () =
 
   it("the host is asked at each read, not once at creation", async () => {
     const bin = binWithClaude();
-    const environment: Record<string, string | undefined> = { PATH: "/nowhere-ilu0b" };
+    let path = "/nowhere-ilu0b";
     const run: RunClaudeAuthStatus = () => Promise.resolve({ code: 0, stdout: loggedIn, timedOut: false });
-    const read = claudeAuthStatusReader(run, fixedHostEnvironment({ environment }), { now: () => "t" });
+    // A new object at each answer, so a reader that kept the first one would show.
+    const host = { ...fixedHostEnvironment(), environment: () => ({ PATH: path }) };
+    const read = claudeAuthStatusReader(run, host, { now: () => "t" });
     expect((await read()).ok).toBe(false);
-    environment.PATH = bin;
+    path = bin;
     expect((await read()).ok).toBe(true);
   });
 
@@ -81,5 +107,35 @@ describe("the native Claude flag reads the host's override", () => {
     environment[NATIVE_CLAUDE_ENV] = "false";
     flag();
     expect(reads.n).toBe(2);
+  });
+});
+
+describe("the instantiator expands a member's ~/ Claude home against the host's HOME", () => {
+  it("createMemberNode stores the home under the host's HOME, whatever the process HOME is", () => {
+    vi.stubEnv("HOME", "/process/home");
+    const db = createFullTestDb();
+    try {
+      const rigRepo = new RigRepository(db);
+      const sessionRegistry = new SessionRegistry(db);
+      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const tmux = new TmuxAdapter(() => Promise.resolve(""));
+      const host = fixedHostEnvironment({ homeDir: "/h", environment: { HOME: "/host/home" } });
+      const inst = new PodRigInstantiator({
+        catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: {}, host, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
+        specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
+        db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus,
+        nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host, credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: tmux }),
+        startupOrchestrator: new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host, guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: tmux }),
+        fsOps: lexicalAgentFs({ readFile: (p: string) => readFileSync(p, "utf-8"), exists: (p: string) => existsSync(p) }),
+        adapters: {},
+      });
+      const rig = rigRepo.createRig("ilu0b-rig");
+      const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev");
+      const { node } = db.transaction(() => inst.createMemberNode({
+        rigId: rig.id, qualifiedId: mintLogicalId("dev.impl"), podId: pod.id, rigRoot: "/tmp",
+        member: { id: "impl", agentRef: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: "/tmp", claudeConfigDir: "~/.claude-cel" },
+      }))();
+      expect(rigRepo.getNodeClaudeConfigDir(node.id)).toBe("/host/home/.claude-cel");
+    } finally { db.close(); }
   });
 });
