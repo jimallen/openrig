@@ -18,11 +18,10 @@
 // health); the divergence is orch-marshal-accepted per cont.43-followup.
 
 import { setOff } from "../active-occupant.js";
-import * as fs from "node:fs";
 import * as path from "node:path";
 import { decodeAllowlist } from "../files/path-safety.js";
 import { resolveNodeFile, resolveNotesFile, withSpecFirst } from "../scope/node-file.js";
-import type { PathFacts } from "../files/files-ports.js";
+import { decodeUtf8, type FileReader, type Unreadable } from "../files/files-ports.js";
 
 export type CheckStatus = "ok" | "warn" | "fail";
 
@@ -37,6 +36,8 @@ export interface DoctorCheck {
 export type WorkspaceRootSource = "env" | "file" | "default";
 
 export interface CheckWorkspaceRootInput {
+  /** What the check reads the disk through (the files context's port). */
+  reader: FileReader;
   workspaceRoot: string;
   source: WorkspaceRootSource;
 }
@@ -67,23 +68,20 @@ function fixHintForSource(source: WorkspaceRootSource): string {
  * the operator gets the right remediation channel.
  */
 export function checkWorkspaceRootReachable(opts: CheckWorkspaceRootInput): DoctorCheck {
-  const { workspaceRoot, source } = opts;
-  let stat: fs.Stats;
-  try {
-    stat = fs.statSync(workspaceRoot);
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
+  const { reader, workspaceRoot, source } = opts;
+  const stat = reader.facts(workspaceRoot);
+  if (stat.kind === "unreadable") {
     return {
       check: "workspace_root_reachable",
       status: "fail",
-      message: code === "ENOENT"
+      message: stat.absent
         ? `workspace root '${workspaceRoot}' does not exist (resolved from ${source})`
-        : `workspace root '${workspaceRoot}' is not reachable: ${(err as Error).message}`,
+        : `workspace root '${workspaceRoot}' is not reachable: ${stat.message}`,
       fixHint: fixHintForSource(source),
-      evidence: { workspaceRoot, source, errorCode: code ?? "unknown" },
+      evidence: { workspaceRoot, source, errorCode: stat.code ?? "unknown" },
     };
   }
-  if (!stat.isDirectory()) {
+  if (stat.kind !== "directory") {
     return {
       check: "workspace_root_reachable",
       status: "fail",
@@ -101,6 +99,7 @@ export function checkWorkspaceRootReachable(opts: CheckWorkspaceRootInput): Doct
 }
 
 export interface CheckMissionsFolderInput {
+  reader: FileReader;
   workspaceRoot: string;
   /** Resolved `workspace.slicesRoot` per ConfigStore (defaults to
    *  `<workspaceRoot>/missions`). Operators who customized
@@ -119,26 +118,23 @@ export interface CheckMissionsFolderInput {
  * folder for Project UI projection.
  */
 export function checkMissionsFolder(opts: CheckMissionsFolderInput): DoctorCheck {
-  const { workspaceRoot, slicesRoot } = opts;
-  let stat: fs.Stats;
-  try {
-    stat = fs.statSync(slicesRoot);
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
+  const { reader, workspaceRoot, slicesRoot } = opts;
+  const stat = reader.facts(slicesRoot);
+  if (stat.kind === "unreadable") {
     return {
       check: "missions_folder_present",
       status: "fail",
-      message: code === "ENOENT"
+      message: stat.absent
         ? `missions folder '${slicesRoot}' does not exist`
-        : `missions folder '${slicesRoot}' is not reachable: ${(err as Error).message}`,
+        : `missions folder '${slicesRoot}' is not reachable: ${stat.message}`,
       fixHint:
         slicesRoot === path.join(workspaceRoot, "missions")
           ? "run `rig config init-workspace` to scaffold the default missions/ folder"
           : "create the configured missions folder or unset workspace.slices_root to use the default `<workspaceRoot>/missions/`",
-      evidence: { slicesRoot, workspaceRoot, errorCode: code ?? "unknown" },
+      evidence: { slicesRoot, workspaceRoot, errorCode: stat.code ?? "unknown" },
     };
   }
-  if (!stat.isDirectory()) {
+  if (stat.kind !== "directory") {
     return {
       check: "missions_folder_present",
       status: "fail",
@@ -171,6 +167,7 @@ export interface AllowlistEntry {
 }
 
 export interface CheckFileAllowlistInput {
+  reader: FileReader;
   workspaceRoot: string;
   /** Raw `files.allowlist` value resolved via ConfigStore
    *  (comma-separated `name:/abs/path` pairs, or empty string). */
@@ -205,14 +202,10 @@ export interface CheckFileAllowlistInput {
  * behavior — `workspace:.` or `workspace:relative-root` evaluates
  * to zero usable entries here, mirroring the file API's silent skip.
  */
-// workspaces-egy6.1 S2a interim: this module still reads the file system itself (S2b gives it a port and removes this decode, so the one
-// decode lives at the composition root); path-safety stays free of node:fs by being handed the realpath this module already had.
-const fsRealPath = { realPath: (p: string): string | undefined => { try { return fs.realpathSync(p); } catch { return undefined; } } };
-
 export function checkFileAllowlist(opts: CheckFileAllowlistInput): DoctorCheck {
-  const { workspaceRoot, allowlistValue, allowlistSource } = opts;
+  const { reader, workspaceRoot, allowlistValue, allowlistSource } = opts;
   const entries: AllowlistEntry[] = opts.parsedEntries
-    ?? decodeAllowlist(allowlistValue, fsRealPath).map((r) => ({ name: r.name, path: r.canonicalPath }));
+    ?? decodeAllowlist(allowlistValue, reader).map((r) => ({ name: r.name, path: r.canonicalPath }));
   if (entries.length === 0) {
     return {
       check: "file_allowlist_sane",
@@ -223,7 +216,7 @@ export function checkFileAllowlist(opts: CheckFileAllowlistInput): DoctorCheck {
       evidence: { allowlistValue, allowlistSource, entryCount: 0 },
     };
   }
-  const covers = entries.some((e) => allowlistPathCoversRoot(e.path, workspaceRoot));
+  const covers = entries.some((e) => allowlistPathCoversRoot(reader, e.path, workspaceRoot));
   if (!covers) {
     return {
       check: "file_allowlist_sane",
@@ -248,19 +241,14 @@ export function checkFileAllowlist(opts: CheckFileAllowlistInput): DoctorCheck {
   };
 }
 
-function allowlistPathCoversRoot(allowlistPath: string, workspaceRoot: string): boolean {
+function allowlistPathCoversRoot(reader: FileReader, allowlistPath: string, workspaceRoot: string): boolean {
   // Canonical entry paths from decodeAllowlist are already absolute
   // + realpath-resolved. workspaceRoot we resolve + try-to-realpath
   // here so callers can pass an un-canonical workspace path and
   // coverage still matches when the entry was realpath'd through a
   // symlink (e.g. macOS `/var/folders/...` → `/private/var/...`).
   const normEntry = allowlistPath;
-  let normRoot: string;
-  try {
-    normRoot = fs.realpathSync(workspaceRoot);
-  } catch {
-    normRoot = path.resolve(workspaceRoot);
-  }
+  const normRoot = reader.realPath(workspaceRoot) ?? path.resolve(workspaceRoot);
   if (normEntry === normRoot) return true;
   const rel = path.relative(normEntry, normRoot);
   return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
@@ -306,6 +294,7 @@ export function checkDaemonWorkspace(opts: CheckDaemonWorkspaceInput): DoctorChe
 }
 
 export interface CheckDaemonReloadInput {
+  reader: FileReader;
   /** Path to the ConfigStore config file on disk. */
   configFilePath: string;
   /** Daemon process start time as a Date. Callers typically capture
@@ -327,13 +316,10 @@ export interface CheckDaemonReloadInput {
  * reload.
  */
 export function checkDaemonReload(opts: CheckDaemonReloadInput): DoctorCheck {
-  const { configFilePath, daemonStartTime } = opts;
-  let stat: fs.Stats;
-  try {
-    stat = fs.statSync(configFilePath);
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code === "ENOENT") {
+  const { reader, configFilePath, daemonStartTime } = opts;
+  const stat = reader.facts(configFilePath);
+  if (stat.kind === "unreadable") {
+    if (stat.absent) {
       return {
         check: "daemon_reload_needed",
         status: "ok",
@@ -344,22 +330,23 @@ export function checkDaemonReload(opts: CheckDaemonReloadInput): DoctorCheck {
     return {
       check: "daemon_reload_needed",
       status: "warn",
-      message: `cannot stat config file '${configFilePath}': ${(err as Error).message}`,
+      message: `cannot stat config file '${configFilePath}': ${stat.message}`,
       fixHint: "verify file permissions on the config file path so the daemon can detect freshness",
-      evidence: { configFilePath, errorCode: code ?? "unknown" },
+      evidence: { configFilePath, errorCode: stat.code ?? "unknown" },
     };
   }
-  const mtimeMs = stat.mtime.getTime();
+  const mtime = new Date(stat.mtime);
+  const mtimeMs = mtime.getTime();
   const startMs = daemonStartTime.getTime();
   if (mtimeMs > startMs) {
     return {
       check: "daemon_reload_needed",
       status: "warn",
-      message: `config file mtime ${stat.mtime.toISOString()} is newer than daemon start ${daemonStartTime.toISOString()}`,
+      message: `config file mtime ${mtime.toISOString()} is newer than daemon start ${daemonStartTime.toISOString()}`,
       fixHint: "ask the operator to restart the daemon (a seat does not restart it) to pick up the latest config",
       evidence: {
         configFilePath,
-        configMtime: stat.mtime.toISOString(),
+        configMtime: mtime.toISOString(),
         daemonStartTime: daemonStartTime.toISOString(),
         staleMs: mtimeMs - startMs,
       },
@@ -368,20 +355,28 @@ export function checkDaemonReload(opts: CheckDaemonReloadInput): DoctorCheck {
   return {
     check: "daemon_reload_needed",
     status: "ok",
-    message: `config file mtime ${stat.mtime.toISOString()} is older than daemon start ${daemonStartTime.toISOString()}`,
+    message: `config file mtime ${mtime.toISOString()} is older than daemon start ${daemonStartTime.toISOString()}`,
     evidence: {
       configFilePath,
-      configMtime: stat.mtime.toISOString(),
+      configMtime: mtime.toISOString(),
       daemonStartTime: daemonStartTime.toISOString(),
     },
   };
 }
 
 export interface CheckSliceDocsInput {
+  reader: FileReader;
   /** Resolved missions folder root. The check walks each
    *  `<missionsRoot>/<mission>/slices/<slice>/` and verifies it has
    *  SPEC.md or a readable legacy node file. */
   missionsRoot: string;
+}
+
+/** The names of the directories one level under `root`, or the refusal. A link lists as `other`, so it is not a directory here (as with a Dirent). */
+function directoryNames(reader: FileReader, root: string): { names: string[] } | Unreadable {
+  const listing = reader.readDirectory(root);
+  if (listing.kind === "unreadable") return listing;
+  return { names: listing.entries.filter((e) => e.kind === "directory").map((e) => e.name) };
 }
 
 const SLICE_DOC_FILES = withSpecFirst(["README.md", "IMPLEMENTATION-PRD.md", "IMPL-PRD.md"]);
@@ -402,38 +397,29 @@ interface BareSlice {
  * level; we don't recurse into slice subdirs.
  */
 export function checkOptionalSliceDocs(opts: CheckSliceDocsInput): DoctorCheck {
-  const { missionsRoot } = opts;
-  let missions: string[];
-  try {
-    missions = fs.readdirSync(missionsRoot, { withFileTypes: true })
-      .filter((d) => d.isDirectory())
-      .map((d) => d.name);
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
+  const { reader, missionsRoot } = opts;
+  const top = directoryNames(reader, missionsRoot);
+  if (!("names" in top)) {
     return {
       check: "optional_slice_docs",
       status: "warn",
-      message: code === "ENOENT"
+      message: top.absent
         ? `missions root '${missionsRoot}' does not exist; no slice docs to check`
-        : `cannot read missions root '${missionsRoot}': ${(err as Error).message}`,
-      evidence: { missionsRoot, errorCode: code ?? "unknown" },
+        : `cannot read missions root '${missionsRoot}': ${top.message}`,
+      evidence: { missionsRoot, errorCode: top.code ?? "unknown" },
     };
   }
+  const missions = top.names;
 
   const bareSlices: BareSlice[] = [];
   for (const mission of missions) {
     const slicesDir = path.join(missionsRoot, mission, "slices");
-    let slices: string[];
-    try {
-      slices = fs.readdirSync(slicesDir, { withFileTypes: true })
-        .filter((d) => d.isDirectory())
-        .map((d) => d.name);
-    } catch {
-      continue; // no slices subdir is fine — mission may not be slice-organized
-    }
+    const inner = directoryNames(reader, slicesDir);
+    if (!("names" in inner)) continue; // no slices subdir is fine — mission may not be slice-organized
+    const slices = inner.names;
     for (const slice of slices) {
       const slicePath = path.join(slicesDir, slice);
-      const hasDoc = SLICE_DOC_FILES.some((f) => fs.existsSync(path.join(slicePath, f)));
+      const hasDoc = SLICE_DOC_FILES.some((f) => reader.exists(path.join(slicePath, f)));
       if (!hasDoc) {
         bareSlices.push({ mission, slice, path: slicePath });
       }
@@ -480,45 +466,33 @@ interface SliceMissingSections {
  * concern, not double-reported here.
  */
 export function checkSdlcConventionSections(opts: CheckSliceDocsInput): DoctorCheck {
-  const { missionsRoot } = opts;
-  let missions: string[];
-  try {
-    missions = fs.readdirSync(missionsRoot, { withFileTypes: true })
-      .filter((d) => d.isDirectory())
-      .map((d) => d.name);
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
+  const { reader, missionsRoot } = opts;
+  const top = directoryNames(reader, missionsRoot);
+  if (!("names" in top)) {
     return {
       check: "sdlc_convention_sections",
       status: "warn",
-      message: code === "ENOENT"
+      message: top.absent
         ? `missions root '${missionsRoot}' does not exist; no slice sections to check`
-        : `cannot read missions root '${missionsRoot}': ${(err as Error).message}`,
-      evidence: { missionsRoot, errorCode: code ?? "unknown" },
+        : `cannot read missions root '${missionsRoot}': ${top.message}`,
+      evidence: { missionsRoot, errorCode: top.code ?? "unknown" },
     };
   }
+  const missions = top.names;
 
   const offenders: SliceMissingSections[] = [];
   let slicesChecked = 0;
   for (const mission of missions) {
     const slicesDir = path.join(missionsRoot, mission, "slices");
-    let slices: string[];
-    try {
-      slices = fs.readdirSync(slicesDir, { withFileTypes: true })
-        .filter((d) => d.isDirectory())
-        .map((d) => d.name);
-    } catch {
-      continue; // no slices subdir is fine — mission may not be slice-organized
-    }
+    const inner = directoryNames(reader, slicesDir);
+    if (!("names" in inner)) continue; // no slices subdir is fine — mission may not be slice-organized
+    const slices = inner.names;
     for (const slice of slices) {
       const slicePath = path.join(slicesDir, slice);
-      const readmePath = resolveNodeFile({ exists: fs.existsSync }, slicePath);
-      let readme: string;
-      try {
-        readme = fs.readFileSync(readmePath ?? path.join(slicePath, "SPEC.md"), "utf-8");
-      } catch {
-        continue; // no work-node file = check #6's finding, not a section finding
-      }
+      const readmePath = resolveNodeFile(reader, slicePath);
+      const read = reader.readBytes(readmePath ?? path.join(slicePath, "SPEC.md"));
+      if (read.kind === "unreadable") continue; // no work-node file = check #6's finding, not a section finding
+      const readme = decodeUtf8(read.bytes);
       slicesChecked++;
       const missing = SDLC_CONVENTION_SECTIONS.filter(
         (section) => !new RegExp(`^${section.replace("## ", "##\\s+")}\\s*$`, "m").test(readme),
@@ -548,6 +522,7 @@ export function checkSdlcConventionSections(opts: CheckSliceDocsInput): DoctorCh
 }
 
 export interface CheckMissionNotesInput {
+  reader: FileReader;
   missionsRoot: string;
 }
 
@@ -563,28 +538,24 @@ interface MissionWithoutNotes {
  * `MISSION_NOTES.md`. Warn-only because legacy missions can predate both.
  */
 export function checkMissionNotesPresence(opts: CheckMissionNotesInput): DoctorCheck {
-  const { missionsRoot } = opts;
-  let missions: string[];
-  try {
-    missions = fs.readdirSync(missionsRoot, { withFileTypes: true })
-      .filter((d) => d.isDirectory())
-      .map((d) => d.name);
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
+  const { reader, missionsRoot } = opts;
+  const top = directoryNames(reader, missionsRoot);
+  if (!("names" in top)) {
     return {
       check: "mission_notes_presence",
       status: "warn",
-      message: code === "ENOENT"
+      message: top.absent
         ? `missions root '${missionsRoot}' does not exist; no mission notes to check`
-        : `cannot read missions root '${missionsRoot}': ${(err as Error).message}`,
-      evidence: { missionsRoot, errorCode: code ?? "unknown" },
+        : `cannot read missions root '${missionsRoot}': ${top.message}`,
+      evidence: { missionsRoot, errorCode: top.code ?? "unknown" },
     };
   }
+  const missions = top.names;
 
   const missing: MissionWithoutNotes[] = [];
   for (const mission of missions) {
     const missionDir = path.join(missionsRoot, mission);
-    if (resolveNotesFile({ facts: (p) => fsFacts(p), isReadable: (p) => fsReadable(p) }, missionDir) === null) {
+    if (resolveNotesFile(reader, missionDir) === null) {
       missing.push({ mission, path: missionDir });
     }
   }
@@ -608,6 +579,7 @@ export function checkMissionNotesPresence(opts: CheckMissionNotesInput): DoctorC
 }
 
 export interface RunDoctorInput {
+  reader: FileReader;
   /** Workspace root under check (caller's --workspace override or
    *  daemon-resolved default). */
   workspaceRoot: string;
@@ -649,14 +621,17 @@ export interface DoctorReport {
 export function runWorkspaceDoctor(input: RunDoctorInput): DoctorReport {
   const checks: DoctorCheck[] = [
     checkWorkspaceRootReachable({
+      reader: input.reader,
       workspaceRoot: input.workspaceRoot,
       source: input.workspaceRootSource,
     }),
     checkMissionsFolder({
+      reader: input.reader,
       workspaceRoot: input.workspaceRoot,
       slicesRoot: input.slicesRoot,
     }),
     checkFileAllowlist({
+      reader: input.reader,
       workspaceRoot: input.workspaceRoot,
       allowlistValue: input.allowlistValue,
       allowlistSource: input.allowlistSource,
@@ -666,17 +641,21 @@ export function runWorkspaceDoctor(input: RunDoctorInput): DoctorReport {
       expectedRoot: input.workspaceRoot,
     }),
     checkDaemonReload({
+      reader: input.reader,
       configFilePath: input.configFilePath,
       daemonStartTime: input.daemonStartTime,
     }),
     checkOptionalSliceDocs({
+      reader: input.reader,
       missionsRoot: input.slicesRoot,
     }),
     checkMissionNotesPresence({
+      reader: input.reader,
       missionsRoot: input.slicesRoot,
     }),
     // OPR.0.4.4.23 — check #8: SDLC convention sections (advisory warn).
     checkSdlcConventionSections({
+      reader: input.reader,
       missionsRoot: input.slicesRoot,
     }),
   ];
@@ -688,15 +667,4 @@ export function runWorkspaceDoctor(input: RunDoctorInput): DoctorReport {
     summary,
     daemonResolvedAt: new Date().toISOString(),
   };
-}
-
-// Interim, until the doctor itself moves onto the files ports (workspaces-egy6.1 S2b, doctor last): the two reads resolveNotesFile asks for.
-function fsFacts(p: string): PathFacts {
-  try {
-    const stat = fs.statSync(p);
-    return { kind: stat.isFile() ? "file" : stat.isDirectory() ? "directory" : "other", mtime: stat.mtime.toISOString(), size: stat.size, mode: stat.mode };
-  } catch (err) { return { kind: "unreadable", message: err instanceof Error ? err.message : String(err) }; }
-}
-function fsReadable(p: string): boolean {
-  try { fs.accessSync(p, fs.constants.R_OK); return true; } catch { return false; }
 }

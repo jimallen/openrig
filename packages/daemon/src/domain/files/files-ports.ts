@@ -15,10 +15,14 @@
 
 export type FileKind = "file" | "directory" | "other";
 
+/** A read the platform refused: its own message (published in error text), whether the path is simply not there, and the platform's short reason
+ *  code for a report that publishes it (the domain passes `code` through and never compares it). */
+export interface Unreadable { kind: "unreadable"; message: string; absent: boolean; code?: string }
+
 /** What a stat answers, in the domain's values: the modification time as an ISO string, never an fs.Stats. */
 export type PathFacts =
   | { kind: FileKind; mtime: string; size: number; mode: number }
-  | { kind: "unreadable"; message: string };
+  | Unreadable;
 
 /** What path-safety needs to judge containment: where a path really is, and what it is. */
 export interface PathResolution {
@@ -41,11 +45,11 @@ export interface FileSnapshot {
 
 export type FileSnapshotResult = { kind: "read"; snapshot: FileSnapshot } | { kind: "unreadable"; message: string };
 
-export type ReadBytesResult = { kind: "read"; bytes: Uint8Array } | { kind: "unreadable"; message: string };
+export type ReadBytesResult = { kind: "read"; bytes: Uint8Array } | Unreadable;
 
 /** One name in a directory and what it is. Like a directory listing with file types, it does not follow links: a link is `other`. */
 export interface DirectoryEntry { name: string; kind: FileKind }
-export type ReadDirectoryResult = { kind: "listed"; entries: DirectoryEntry[] } | { kind: "unreadable"; message: string };
+export type ReadDirectoryResult = { kind: "listed"; entries: DirectoryEntry[] } | Unreadable;
 
 export interface FileReader extends PathResolution {
   exists(path: string): boolean;

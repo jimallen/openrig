@@ -33,13 +33,14 @@ export class FakeFileIo implements FileIo {
     realPath: (p) => this.links.get(p) ?? (this.entries.has(p) ? p : undefined),
     facts: (p): PathFacts => {
       const entry = this.entries.get(this.links.get(p) ?? p);
-      if (!entry) return { kind: "unreadable", message: `ENOENT: no such file or directory, stat '${p}'` };
+      if (!entry) return { kind: "unreadable", message: `ENOENT: no such file or directory, stat '${p}'`, absent: true, code: "ENOENT" };
       return { kind: entry.kind, mtime: entry.mtime, size: entry.bytes.byteLength, mode: entry.mode };
     },
     exists: (p) => this.entries.has(this.links.get(p) ?? p),
     isReadable: (p) => this.entries.has(this.links.get(p) ?? p) && !this.unreadable.has(p),
     readDirectory: (p): ReadDirectoryResult => {
-      if (!this.directories.has(p)) return { kind: "unreadable", message: `ENOENT: no such file or directory, scandir '${p}'` };
+      if (this.entries.has(p) && !this.directories.has(p)) return { kind: "unreadable", message: `ENOTDIR: not a directory, scandir '${p}'`, absent: false, code: "ENOTDIR" };
+      if (!this.directories.has(p)) return { kind: "unreadable", message: `ENOENT: no such file or directory, scandir '${p}'`, absent: true, code: "ENOENT" };
       const prefix = p.endsWith("/") ? p : `${p}/`;
       const seen = new Map<string, "file" | "directory">();
       for (const [path, entry] of this.entries) {
@@ -58,7 +59,7 @@ export class FakeFileIo implements FileIo {
     },
     readBytes: (p): ReadBytesResult => {
       const entry = this.entries.get(this.links.get(p) ?? p);
-      return entry ? { kind: "read", bytes: entry.bytes } : { kind: "unreadable", message: `ENOENT: no such file or directory, open '${p}'` };
+      return entry ? { kind: "read", bytes: entry.bytes } : { kind: "unreadable", message: `ENOENT: no such file or directory, open '${p}'`, absent: true, code: "ENOENT" };
     },
     snapshot: (p) => {
       const entry = this.entries.get(this.links.get(p) ?? p);

@@ -24,7 +24,7 @@ const fsResolution: PathResolution = {
     try {
       const s = statSync(p);
       return { kind: s.isFile() ? "file" : s.isDirectory() ? "directory" : "other", mtime: s.mtime.toISOString(), size: s.size, mode: s.mode };
-    } catch (err) { return { kind: "unreadable", message: err instanceof Error ? err.message : String(err) }; }
+    } catch (err) { return { kind: "unreadable", message: err instanceof Error ? err.message : String(err), absent: (err as NodeJS.ErrnoException).code === "ENOENT" }; }
   },
 };
 

@@ -93,6 +93,17 @@ describe.each([["node adapter", realHarness], ["in-memory fake", fakeHarness]] a
     expect(gone.kind === "unreadable" && gone.message.length > 0).toBe(true);
   });
 
+  it("every unreadable answer for a missing path says so: `absent` and the platform's reason code, for facts, readDirectory and readBytes", () => {
+    h.seed("a.md", "x");
+    const missing = `${h.dir}/missing`;
+    for (const answer of [h.io.reader.facts(missing), h.io.reader.readDirectory(missing), h.io.reader.readBytes(`${missing}.md`)]) {
+      expect(answer).toMatchObject({ kind: "unreadable", absent: true, code: "ENOENT" });
+    }
+    // a path that is there is not "absent" when it is merely not a directory
+    const notDirectory = h.io.reader.readDirectory(`${h.dir}/a.md`);
+    expect(notDirectory.kind === "unreadable" && notDirectory.absent).toBe(false);
+  });
+
   it("isReadable is true for a readable file, false for a missing path and for a file this process may not read", () => {
     const ok = h.seed("ok.md", "x");
     const denied = h.seed("denied.md", "y");

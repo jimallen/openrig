@@ -145,6 +145,7 @@ export function workspaceRoutes(): Hono {
       const daemonStartTime = new Date(Date.now() - process.uptime() * 1000);
 
       const report = runWorkspaceDoctor({
+        reader: fileIoOf(c).reader,
         workspaceRoot: workspaceUnderCheck,
         workspaceRootSource,
         slicesRoot,

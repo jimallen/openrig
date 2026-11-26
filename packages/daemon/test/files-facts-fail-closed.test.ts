@@ -35,6 +35,8 @@ const rejectsOnPositiveKind = (v: string): RegExp => new RegExp(`if\\s*\\(\\s*${
 export const failsClosed = (window: string): boolean => {
   // An answer used in place must demand a positive kind: `.facts(p).kind === "directory"` cannot be satisfied by an unreadable answer.
   if (/^[^\n]*\.facts\([^)]*\)\.kind\s*===\s*"(directory|file)"/.test(window)) return true;
+  // The same demand as an exclusion guard: `if (r.facts(p).kind !== "file") continue;` lets only a file through.
+  if (/^\s*if \([^\n]*\.facts\([^)]*\)\.kind\s*!==\s*"file"\)\s*(continue|return)/.test(window)) return true;
   const bound = /^\s*(?:const|let)\s+(\w+)\s*=\s*[^;\n]*\.(?:facts|snapshot)\(/.exec(window);
   if (!bound) return false;
   const v = bound[1] ?? "";
@@ -68,6 +70,8 @@ describe("a facts() answer of `unreadable` is never read as `exists` (workspaces
     expect(failsClosed('r.facts(p);\nif (f.kind === "unreadable") throw new Error();')).toBe(false);
     expect(failsClosed('return r.facts(c).kind === "directory" ? c : null;')).toBe(true);
     expect(failsClosed('return r.facts(c).kind !== "directory" ? c : null;')).toBe(false);
+    expect(failsClosed('if (r.facts(c).kind !== "file") continue;')).toBe(true);
+    expect(failsClosed('if (r.facts(c).kind !== "directory") continue;')).toBe(false);
     expect(failsClosed('const f = ok ? r.facts(p) : undefined;\nif (f === undefined || f.kind === "unreadable") return;')).toBe(true);
   });
 

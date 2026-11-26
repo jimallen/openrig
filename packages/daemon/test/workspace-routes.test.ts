@@ -132,7 +132,7 @@ describe("workspace doctor HTTP route (slice-21 FR-5)", () => {
 
     doctorApp = new Hono();
     doctorApp.use("*", async (c, next) => {
-      c.set("settingsStore" as never, stubStore as never);
+      for (const [key, value] of Object.entries({ settingsStore: stubStore, fileIo: createNodeFileIo() })) c.set(key as never, value as never);
       await next();
     });
     doctorApp.route("/api/workspace", workspaceRoutes());

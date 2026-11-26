@@ -4,10 +4,16 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type {
-  AppendResult, CreateResult, FileIdentity, FileIo, FileKind, FileReader, FileSnapshot, FileSnapshotResult, FileWriter, PathFacts, ReadBytesResult, CopyTreeResult, MakeDirectoryResult, OverwriteResult, ReadDirectoryResult, ReplaceResult,
+  AppendResult, CreateResult, FileIdentity, FileIo, FileKind, FileReader, FileSnapshot, FileSnapshotResult, FileWriter, PathFacts, ReadBytesResult, Unreadable, CopyTreeResult, MakeDirectoryResult, OverwriteResult, ReadDirectoryResult, ReplaceResult,
 } from "../domain/files/files-ports.js";
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+/** The refusal in the port's words: the platform's message, whether the path is just absent, and the platform's reason code. */
+function unreadable(err: unknown): Unreadable {
+  const code = (err as NodeJS.ErrnoException | undefined)?.code;
+  return { kind: "unreadable", message: messageOf(err), absent: code === "ENOENT", ...(typeof code === "string" ? { code } : {}) };
+}
 
 function kindOf(stat: fs.Stats): FileKind {
   if (stat.isFile()) return "file";
@@ -65,7 +71,7 @@ export class NodeFileReader implements FileReader {
       const stat = fs.statSync(target);
       return { kind: kindOf(stat), mtime: stat.mtime.toISOString(), size: stat.size, mode: stat.mode };
     } catch (err) {
-      return { kind: "unreadable", message: messageOf(err) };
+      return unreadable(err);
     }
   }
 
@@ -107,7 +113,7 @@ export class NodeFileReader implements FileReader {
       }));
       return { kind: "listed", entries };
     } catch (err) {
-      return { kind: "unreadable", message: messageOf(err) };
+      return unreadable(err);
     }
   }
 
@@ -115,7 +121,7 @@ export class NodeFileReader implements FileReader {
     try {
       return { kind: "read", bytes: fs.readFileSync(target) };
     } catch (err) {
-      return { kind: "unreadable", message: messageOf(err) };
+      return unreadable(err);
     }
   }
 }
