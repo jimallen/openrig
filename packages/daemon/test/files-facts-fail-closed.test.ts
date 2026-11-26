@@ -26,14 +26,18 @@ export function factsCalls(text: string): { line: number; window: string }[] {
   return found;
 }
 
+// `if (v.kind === "file") throw ...` rejects the one kind and lets `unreadable` through as "fine" (verify-sec2 F001, mutant M1): a positive kind
+// counts only where it accepts, so a rejecting use is cut out of the window before the match.
+const rejectsOnPositiveKind = (v: string): RegExp => new RegExp(`if\\s*\\(\\s*${v}\\.kind\\s*===\\s*"(directory|file)"\\s*\\)\\s*(\\{\\s*)?(throw|return null|continue)`, "g");
+
 // The check must be on the variable the facts() answer is bound to (another answer's `.kind` in the same window, such as a readBytes result's, does not count).
 // A call whose answer is not bound to a `const` is reported by name, never passed.
 export const failsClosed = (window: string): boolean => {
   const bound = /^\s*(?:const|let)\s+(\w+)\s*=\s*[\w.]*\.facts\(/.exec(window);
   if (!bound) return false;
-  const v = bound[1];
+  const v = bound[1] ?? "";
   return new RegExp(`\\b${v}\\.kind\\s*(===|!==)\\s*"unreadable"`).test(window)
-    || new RegExp(`\\b${v}\\.kind\\s*===\\s*"(directory|file)"`).test(window)
+    || new RegExp(`\\b${v}\\.kind\\s*===\\s*"(directory|file)"`).test(window.replace(rejectsOnPositiveKind(v), ""))
     || new RegExp(`\\b${v}\\.kind\\s*!==\\s*"file"`).test(window);
 };
 
@@ -52,6 +56,9 @@ describe("a facts() answer of `unreadable` is never read as `exists` (workspaces
   it("its matcher accepts a refusal and rejects a bare negative", () => {
     expect(failsClosed('const f = r.facts(p);\nif (f.kind === "unreadable") throw new Error();')).toBe(true);
     expect(failsClosed('const f = r.facts(p);\nreturn f.kind === "directory" ? p : null;')).toBe(true);
+    // the M1 shape: only one kind is rejected, so an unreadable answer is accepted
+    expect(failsClosed('const f = r.facts(p);\nif (f.kind === "file") throw new Error("not a directory");\nreturn p;')).toBe(false);
+    expect(failsClosed('const f = r.facts(p);\nif (f.kind === "directory") { throw new Error("not a file"); }\nreturn p;')).toBe(false);
     expect(failsClosed('const f = r.facts(p);\nif (f.kind !== "directory") return null; use(f);')).toBe(false);
     // another answer's kind check in the same window does not count (the mutation that first survived)
     expect(failsClosed('const f = r.facts(p);\nconst read = r.readBytes(p);\nif (read.kind === "unreadable") throw new Error();')).toBe(false);

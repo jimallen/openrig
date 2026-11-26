@@ -11,6 +11,7 @@
 //
 // Pure unit tests — no Hono app, no daemon wiring.
 
+import type { PathResolution } from "../src/domain/files/files-ports.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -159,5 +160,21 @@ describe("UI Enhancement Pack v0 — resolveAllowedFile / resolveAllowedDirector
 
   it("resolveAllowedDirectory on a file rejects with 'not_a_directory'", () => {
     expect(() => resolveAllowedDirectory(allowlist, reader, "ws", "real.md")).toThrow(expect.objectContaining({ code: "not_a_directory" }));
+  });
+});
+
+// verify-sec2 F001: the behaviour the static pin stands for. A path whose facts are unreadable is refused as stat_failed, never accepted
+// as a file or a directory, by both convenience resolvers.
+describe("an unreadable path is refused as stat_failed by resolveAllowedFile and resolveAllowedDirectory", () => {
+  const allowlist = [{ name: "ws", canonicalPath: "/ws" }];
+  const unreadableResolution: PathResolution = {
+    realPath: (p) => p,
+    facts: () => ({ kind: "unreadable", message: "EACCES: permission denied" }),
+  };
+  it.each([
+    ["file", () => resolveAllowedFile(allowlist, unreadableResolution, "ws", "a.md")],
+    ["directory", () => resolveAllowedDirectory(allowlist, unreadableResolution, "ws", "sub")],
+  ])("a %s", (_kind, resolve) => {
+    expect(resolve).toThrowError(expect.objectContaining({ code: "stat_failed" }));
   });
 });
