@@ -62,18 +62,28 @@ describe("workspaces-ulss: seat verbs on terminal-guarded routes send the daemon
     expect(d.seen[0]!.status).not.toBe(401);
   });
 
-  // verify-sec nit: the token goes only where it is required. /api/seat takes none, so these verbs send none.
+  // verify-sec nit: the token goes only where it is required. A read on /api/seat takes none, so it sends none.
+  it("rig seat held-messages, a read on a route that takes no token, sends none", async () => {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
+    quiet();
+    const d = daemon();
+    await seatCommand(d.deps).parseAsync(["node", "seat", "held-messages", "dev@my-rig"]);
+    expect(d.seen).toHaveLength(1);
+    expect(d.seen[0]).toMatchObject({ path: "/api/seat/held-messages/dev%40my-rig", authorized: false });
+  });
+
+  // workspaces-annq review F1: beyond loopback every write needs a token the daemon holds (the global write gate), so a write on
+  // /api/seat, though its route takes no token of its own, carries the home's terminal token.
   it.each([
-    ["held-messages", ["seat", "held-messages", "dev@my-rig"], "/api/seat/held-messages/dev%40my-rig"],
     ["set-typing-guard", ["seat", "set-typing-guard", "dev@my-rig", "--enabled", "true", "--reason", "drafting"], "/api/seat/set-typing-guard/dev%40my-rig"],
     ["retire-held-message", ["seat", "retire-held-message", "dev@my-rig", "h1", "--reason", "read"], "/api/seat/retire-held-message/dev%40my-rig/h1"],
-  ])("rig seat %s, on a route that takes no token, sends none", async (_verb, argv, path) => {
+  ])("rig seat %s, a write, carries the terminal token for the tailnet write gate", async (_verb, argv, path) => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     quiet();
     const d = daemon();
     await seatCommand(d.deps).parseAsync(["node", ...argv]);
     expect(d.seen).toHaveLength(1);
-    expect(d.seen[0]).toMatchObject({ path, authorized: false });
+    expect(d.seen[0]).toMatchObject({ path, authorized: true });
   });
 
   it("rig ask carries the token and passes the guard", async () => {

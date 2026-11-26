@@ -12,9 +12,9 @@ afterEach(() => { vi.unstubAllEnvs(); });
 
 function recording(): { seen: Array<{ method: string; authorization: string | null }>; fetchImpl: typeof fetch } {
   const seen: Array<{ method: string; authorization: string | null }> = [];
-  const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+  const fetchImpl = ((_url: string | URL | Request, init?: RequestInit) => {
     seen.push({ method: init?.method ?? "GET", authorization: new Headers(init?.headers).get("authorization") });
-    return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+    return Promise.resolve(new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));
   }) as typeof fetch;
   return { seen, fetchImpl };
 }

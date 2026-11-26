@@ -361,7 +361,7 @@ export class DaemonClient {
     // request that names no Authorization of its own, so a CLI that reaches its daemon on the tailnet keeps working.
     const method = (init.method ?? "GET").toUpperCase();
     if (!this.remoteTarget && method !== "GET" && method !== "HEAD" && !hasAuthorizationHeader(init.headers)) {
-      init = { ...init, headers: { ...(init.headers as Record<string, string> ?? {}), ...terminalAuthHeaders() } };
+      init = { ...init, headers: { ...(init.headers ?? {}), ...terminalAuthHeaders() } };
     }
     // P18 sender-provenance: stamp the seat-derived identity header LAST, so the transport — never a
     // caller-supplied header or a request body — decides the caller identity the channel of record records.

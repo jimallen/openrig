@@ -348,7 +348,7 @@ describe("daemon startServer", () => {
       const { createFullTestDb, createTestApp } = await import("./helpers/test-app.js");
       const db = createFullTestDb();
       closeDb = () => db.close();
-      createDaemonMock.mockImplementation(async (opts: { terminalBearerToken: string | null; bearerToken: string | null }) => ({
+      createDaemonMock.mockImplementation((opts: { terminalBearerToken: string | null; bearerToken: string | null }) => Promise.resolve({
         app: createTestApp(db, { terminalBearerToken: opts.terminalBearerToken, missionControlBearerToken: opts.bearerToken }).app,
         contextMonitor: { start: vi.fn(), stop: vi.fn() },
         deps: {},
