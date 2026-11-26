@@ -62,6 +62,15 @@ describe("TmuxAdapter.readPanePid", () => {
       ["stderr says more", execFailed(`${clean}; no server running`)],
     ] as const) await expect(tmuxWith(() => Promise.reject(error)).readPanePid("a@r"), name).resolves.toEqual({ state: "unknown" });
   });
+  it("reads unknown when a clean not-found line comes with another line that is not (every line must be the not-found answer)", async () => {
+    const clean = "can't find session: worker@fixture";
+    for (const [name, error] of [
+      ["stderr: failure after", execFailed(`${clean}\nno server running on /tmp/tmux-1000/default`)],
+      ["stderr: failure before", execFailed(`error connecting to /tmp/tmux-1000/default (Connection refused)\n${clean}`)],
+      ["message only: failure after", new Error(`Command failed: tmux display-message\n${clean}\nrequest timed out`)],
+      ["message only: failure before", new Error(`permission denied\n${clean}`)],
+    ] as const) await expect(tmuxWith(() => Promise.reject(error)).readPanePid("a@r"), name).resolves.toEqual({ state: "unknown" });
+  });
   it("reads gone for tmux's clean not-found, plain or as a real exec failure", async () => {
     for (const [name, error] of [
       ["plain", new Error("can't find session: worker@fixture")],
