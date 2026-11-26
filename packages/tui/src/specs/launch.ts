@@ -1,20 +1,7 @@
 import { spawn } from "node:child_process";
-import { isAbsolute } from "node:path";
+import { launchArgs, type SpecLaunch } from "./launch-command.js";
 import type { CopyTerminal } from "../print-for-copy.js";
 import { ALT_SCREEN_OFF, ALT_SCREEN_ON, MOUSE_DISABLE, MOUSE_ENABLE, PASTE_DISABLE, PASTE_ENABLE } from "../input.js";
-
-export interface SpecLaunch { source: string; folder: string; host: string }
-
-export function launchArgs(launch: SpecLaunch): string[] {
-  if (!launch.folder || !isAbsolute(launch.folder)) throw new Error("Choose an absolute working folder with launch-folder /path first.");
-  // Name-form input deliberately retains rig up's library/existing-rig collision handling.
-  // No --yes, --existing, fresh, provider adaptation or retry is introduced here.
-  return ["up", "--cwd", launch.folder, ...(launch.host && launch.host !== "local" ? ["--host", launch.host] : []), "--", launch.source];
-}
-
-export function launchCommand(launch: SpecLaunch): string {
-  return (launch.host === "local" ? "OPENRIG_HOST_SELECTED=local " : "") + ["rig", ...launchArgs(launch)].map(s => /^[\w/.:=-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`).join(" ");
-}
 
 export interface LaunchProcess { executable: string; args: string[]; env: NodeJS.ProcessEnv }
 export function launchProcess(launch: SpecLaunch, endpoint: string, env: NodeJS.ProcessEnv, executable: string, prefix: string[] = []): LaunchProcess {

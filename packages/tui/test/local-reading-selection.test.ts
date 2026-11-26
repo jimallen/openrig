@@ -2,7 +2,8 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { LocalReadingController, localLines, type LocalRequest, type LocalResult } from "../src/local-reading.js";
+import { LocalReadingController } from "../src/local-reading.js";
+import { localLines, type LocalRequest, type LocalResult } from "../src/local-reading-lines.js";
 
 const scratch: string[] = [];
 afterEach(() => { for (const path of scratch.splice(0)) rmSync(path, { recursive: true, force: true }); });

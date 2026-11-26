@@ -5,7 +5,8 @@
 // reading a fake daemon on its routes.
 import { describe, expect, it } from "vitest";
 import { DaemonClient } from "../src/daemon-client.js";
-import { StartupController, startupLines, type StartupSeat } from "../src/startup.js";
+import { StartupController } from "../src/startup.js";
+import { startupLines, type StartupSeat } from "../src/startup-lines.js";
 import { createViewState, emptySnapshot } from "../src/state.js";
 import { renderScreen } from "../src/render.js";
 import { stripAnsi } from "../src/theme.js";

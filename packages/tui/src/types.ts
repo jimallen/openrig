@@ -603,7 +603,7 @@ export interface SectionDef {
 }
 
 export interface ViewState {
-  specLaunch?: import("./specs/launch.js").SpecLaunch | null;
+  specLaunch?: import("./specs/launch-command.js").SpecLaunch | null;
   terminalResult?: { view: string; message: string };
   terminalView?: string | null;
   terminalPage?: number;

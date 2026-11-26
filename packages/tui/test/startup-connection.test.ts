@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { DaemonClient } from "../src/daemon-client.js";
-import { StartupController, startupLines } from "../src/startup.js";
+import { StartupController } from "../src/startup.js";
+import { startupLines } from "../src/startup-lines.js";
 
 afterEach(() => vi.useRealTimers());
 const unavailable = JSON.stringify({ state: "unverified", evidence: { pidState: "alive", probeResult: "timeout", failedSignal: "700ms recovery probe" } });

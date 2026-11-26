@@ -5,7 +5,8 @@ import { renderScreen } from "../src/render.js";
 import { resolveKeyAction } from "../src/input.js";
 import { specGraph } from "../src/specs/graph.js";
 import { renderGraphStyle } from "../src/topology/render-graph.js";
-import { launchArgs, launchCommand, launchProcess, runSpecLaunch } from "../src/specs/launch.js";
+import { launchArgs, launchCommand } from "../src/specs/launch-command.js";
+import { launchProcess, runSpecLaunch } from "../src/specs/launch.js";
 import type { SpecEntry } from "../src/types.js";
 
 const spec: SpecEntry = { name: "custom-team", kind: "rig", graph: {

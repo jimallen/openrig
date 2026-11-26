@@ -4,7 +4,8 @@
 // that is the rejection built here. The details must name the address read and the error in words, never "{}".
 import { describe, expect, it, vi } from "vitest";
 import { DaemonClient } from "../src/daemon-client.js";
-import { StartupController, startupLines } from "../src/startup.js";
+import { StartupController } from "../src/startup.js";
+import { startupLines } from "../src/startup-lines.js";
 import { PageRead } from "../src/page-read.js";
 
 const TARGET = "http://127.0.0.1:17433";

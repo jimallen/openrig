@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { StartupController, startupLines } from "../src/startup.js";
+import { StartupController } from "../src/startup.js";
+import { startupLines } from "../src/startup-lines.js";
 import { DaemonClient } from "../src/daemon-client.js";
 import { LocalReadingController } from "../src/local-reading.js";
 import { renderScreen } from "../src/render.js";

@@ -1,28 +1,10 @@
 import { DaemonClient, StartupRequestError } from "./daemon-client.js";
 import { probeCrashCart, type CrashCartRenderOpts } from "./crash-cart/from-emit.js";
-import { LocalReadingController, localLines, type LocalReadingState, type LocalRequest, type LocalResult } from "./local-reading.js";
-import type { Action } from "./types.js";
-import { plainWords } from "./words.js";
+import { LocalReadingController } from "./local-reading.js";
+import type { LocalRequest, LocalResult } from "./local-reading-lines.js";
+import type { StartupRig, StartupSeat, StartupState } from "./startup-lines.js";
 import { DaemonUnreachableError } from "./network-words.js";
 
-export interface StartupSeat {
-  logicalId: string; nodeId: string; runtime: string; model: string | null;
-  revision: string; hasHistory: boolean; intendedAction: string; reason?: string;
-  freshRequired: boolean; tokenState: string;
-  freshAllowed?: boolean; prerequisite?: string; contextPending?: boolean;
-  observed: { state: string; detail: string; sessionName: string };
-}
-interface StartupRig { rigId: string; rigName: string; seats: StartupSeat[] }
-export interface StartupState {
-  connection: "probing" | "up" | "down" | "unverified";
-  local?: LocalReadingState;
-  open: boolean; busy: boolean; page: "probe" | "down" | "unavailable" | "rigs" | "seats" | "kernel" | "confirm";
-  target: string; home: string; notice: string; detail: string; expanded: boolean;
-  selected: number; scroll: number; rigs: Array<{ id: string; name: string }>;
-  rig?: StartupRig; probe?: CrashCartRenderOpts; freshBlocked?: string;
-  prerequisites?: { codex: string; claudeCode: string };
-  consent?: { rigId: string; seat: StartupSeat };
-}
 export interface StartupDeps {
   client: DaemonClient;
   home: string;
@@ -251,24 +233,6 @@ export class StartupController {
   }
 }
 
-/** workspaces-0q2g: a seat's observed startup state (routes/startup.ts observeSeat: running, stopped, unverified,
- * transport_unavailable, attention_required) in words. A seat that needs a person reads "needs you", as on every other screen. */
-function seatStateWord(state: string): string {
-  return state === "attention_required" ? "needs you" : plainWords(state);
-}
-
-const INTENDED_ACTION_WORDS: Readonly<Record<string, string>> = {
-  "resume-original": "ready to resume",
-  "fresh-primed": "fresh start",
-  "awaiting-decision": "will ask before fresh",
-};
-
-/** workspaces-0q2g review N1: what startup intends for a seat with history (restore-plan-preview.ts intendedAction), in the
- * words `rig start` uses for the same plan (cli start.ts). An action the daemon adds later reads with spaces. */
-function intendedActionWords(action: string): string {
-  return INTENDED_ACTION_WORDS[action] ?? action.replaceAll("-", " ");
-}
-
 /** workspaces-yl3: why the startup read failed, in words: the read's error (it names the address and the cause) and the
  * crash cart's verdict. An absent verdict is said, never printed as "{}". */
 function unreachableDetail(readError: string, probe: CrashCartRenderOpts): string {
@@ -279,54 +243,4 @@ function unreachableDetail(readError: string, probe: CrashCartRenderOpts): strin
       ? `Crash cart: the daemon could not be verified · pid ${evidence.pidState} · probe ${evidence.probeResult} · signal ${evidence.failedSignal}`
       : "Crash cart: the daemon answered its recovery probe.";
   return [readError, verdict].join("\n");
-}
-
-export function startupLines(s: StartupState, timeZone?: string): Array<{ text: string; action?: Action }> {
-  const button = (text: string, key: string) => ({ text, action: { type: "startup" as const, key } });
-  const lines: Array<{ text: string; action?: Action }> = [
-    { text: "OpenRig · Start and return" }, { text: `Daemon: ${s.target}` }, { text: "" }, { text: s.notice }, { text: "" },
-  ];
-  lines.push(button("?  Help", "?"), button("w  Skip startup · ordinary views", "w"));
-  lines.push(button("L  Local reading · Specs and intent", "L"));
-  if (s.page === "down" || s.page === "unavailable") lines.push({ text: "In your terminal: rig doctor · rig doctor --help" });
-  if (s.local) return localLines(s.local, timeZone);
-  if (s.busy) return [...lines, { text: "Working… repeated input will not start another operation." }, { text: "Esc Back / skip · q Quit; an accepted operation continues." }];
-  if (s.page === "down") lines.push(button("Enter / s  Start daemon; choose seats next", "s"));
-  if (s.page === "rigs") {
-    s.rigs.forEach((r, i) => lines.push(button(`${i === s.selected ? "▶" : " "} ${r.name}${r.name === "kernel" ? " · recommended first" : ""}`, `select:${i}`)));
-    if (!s.rigs.some((r) => r.name === "kernel")) lines.push(button("k  Set up kernel (operator recommended)", "k"));
-    if (s.rigs.length) lines.push(button("Enter  Choose seats in selected rig", "enter"));
-  }
-  if (s.page === "kernel") {
-    lines.push({ text: "Choose the runtime for this new kernel. No model or credential will be changed." });
-    lines.push(button(`c  Codex · ${s.prerequisites?.codex ?? "unavailable"}`, "c"), button(`l  Claude Code · ${s.prerequisites?.claudeCode ?? "unavailable"}`, "l"));
-    lines.push({ text: "Unavailable means installation/authentication needs repair before setup." });
-  }
-  if (s.page === "seats" && s.rig) {
-    lines.push({ text: `${s.rig.rigName} · choose one seat; unselected seats remain unchanged` });
-    s.rig.seats.forEach((seat, i) => lines.push(button(`${i === s.selected ? "▶" : " "} ${seat.logicalId} · ${seatStateWord(seat.observed.state)} · ${seat.hasHistory ? intendedActionWords(seat.intendedAction) : "new seat"}`, `select:${i}`)));
-    if (s.rig.seats.some((seat) => seat.observed.state === "transport_unavailable")) lines.push(button("t  Start terminal service (no seats); then inspect recovery choices", "t"));
-    const seat = s.rig.seats[s.selected];
-    if (seat) {
-      lines.push({ text: "" }, { text: `${seat.logicalId} · ${seat.runtime} · model ${seat.model ?? "configured default"}` },
-        { text: seat.prerequisite ?? (seat.observed.state === "running" && seat.contextPending
-          ? "This fresh conversation is waiting for its configured context. Press c to finish that delivery."
-          : ["running", "attention_required", "unverified"].includes(seat.observed.state) ? seat.observed.detail : seat.reason ?? seat.observed.detail) },
-        button(seat.observed.state === "running" ? "Enter  Open live work" : seat.observed.state === "attention_required" ? "Enter  Inspect this existing runtime" : `Enter  ${seat.hasHistory ? "Resume previous conversation" : "Start this new seat"}`, "enter"));
-      if (["running", "attention_required"].includes(seat.observed.state)) lines.push(button("o  Open native terminal here · detach to return (default Ctrl-b, d)", "o"));
-      if (seat.contextPending) lines.push(button("c  Finish configured context after resolving the native prerequisite", "c"));
-      if (seat.hasHistory && seat.freshAllowed !== false && !s.freshBlocked) lines.push(button("f  Consider a fresh conversation…", "f"));
-    }
-  }
-  if (s.page === "confirm" && s.consent) {
-    lines.push({ text: `Start a NEW conversation for ${s.consent.seat.logicalId}?` },
-      { text: "It will not contain the old conversation. The old history is retained; configured context and durable duties will be re-primed." },
-      { text: "This decision applies only to this seat and the state just inspected." },
-      button("y  Confirm this fresh start", "y"), button("Esc  Decline; leave stopped", "escape"));
-  }
-  lines.push(button("r  Refresh actual state", "r"), button("d  Diagnostic details", "d"), button("Esc  Back / decline", "escape"), { text: "↑↓ choose · q quit · S opens startup from ordinary work" });
-  // workspaces-yl3 review N1: one screen line per line of the details, never a line with newlines inside it
-  if (s.expanded) lines.push({ text: "" }, { text: `Instance: ${s.home}` },
-    ...(s.detail || (s.rig?.seats[s.selected] ?? s.probe ? JSON.stringify(s.rig?.seats[s.selected] ?? s.probe) : "No diagnostic details were served.")).split("\n").map((text) => ({ text })));
-  return lines;
 }

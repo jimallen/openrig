@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { composeHumanUpdates, attentionLines } from "../src/attention/attention-model.js";
-import { localLines } from "../src/local-reading.js";
+import { localLines } from "../src/local-reading-lines.js";
 import { parseCommand } from "../src/grammar.js";
 import { renderScreen } from "../src/render.js";
 import { createViewState } from "../src/state.js";
