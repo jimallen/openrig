@@ -31,17 +31,17 @@ class FakeApp implements AppPort {
     const spaces = this.answers.length > 1 ? this.answers.shift()! : this.answers[0]!;
     return { spaces: spaces.map((s) => ({ id: s.id, name: s.name, tabs: s.tabs.map((t) => ({ id: t.id, name: t.name, terminals: t.terminals.map((terminal) => ({ terminal, pane: `p-${terminal}` })) })) })) };
   }
-  private async act(call: string, args: Record<string, unknown>): Promise<void> {
+  private act(call: string, args: Record<string, unknown>): Promise<void> {
     this.calls.push([call, args]);
-    if (this.doError) throw this.doError;
+    return this.doError ? Promise.reject(this.doError) : Promise.resolve();
   }
-  async renameSpace(space: string, name: string): Promise<void> { await this.act("renameSpace", { id: space, name }); }
-  async renameTab(tab: string, name: string): Promise<void> { await this.act("renameTab", { id: tab, name }); }
-  async openSpace(): Promise<never> { throw new Error("not used by placement names"); }
-  async openTab(): Promise<never> { throw new Error("not used by placement names"); }
-  async splitPane(): Promise<never> { throw new Error("not used by placement names"); }
-  async selectTab(): Promise<never> { throw new Error("not used by placement names"); }
-  async parkTerminal(): Promise<never> { throw new Error("not used by placement names"); }
+  renameSpace(space: string, name: string): Promise<void> { return this.act("renameSpace", { id: space, name }); }
+  renameTab(tab: string, name: string): Promise<void> { return this.act("renameTab", { id: tab, name }); }
+  openSpace(): Promise<never> { return Promise.reject(new Error("not used by placement names")); }
+  openTab(): Promise<never> { return Promise.reject(new Error("not used by placement names")); }
+  splitPane(): Promise<never> { return Promise.reject(new Error("not used by placement names")); }
+  selectTab(): Promise<never> { return Promise.reject(new Error("not used by placement names")); }
+  parkTerminal(): Promise<never> { return Promise.reject(new Error("not used by placement names")); }
   renames() { return this.calls.filter(([c]) => c !== "ls"); }
 }
 

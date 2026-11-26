@@ -8758,7 +8758,7 @@
   },
   "packages/daemon/test/hc-placement-names.test.ts": {
     "@typescript-eslint/require-await": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/daemon/test/hc-placement-scheme.test.ts": {
@@ -8782,7 +8782,7 @@
   },
   "packages/daemon/test/hc-placement.test.ts": {
     "@typescript-eslint/require-await": {
-      "count": 3
+      "count": 2
     }
   },
   "packages/daemon/test/hc-presence-decisions.test.ts": {
@@ -8837,7 +8837,7 @@
       "count": 2
     },
     "@typescript-eslint/require-await": {
-      "count": 4
+      "count": 3
     }
   },
   "packages/daemon/test/hc-seat-terminal-status.test.ts": {
@@ -9255,14 +9255,11 @@
     }
   },
   "packages/daemon/test/herdr-app-provider.test.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 2
     },
     "@typescript-eslint/require-await": {
-      "count": 7
+      "count": 6
     }
   },
   "packages/daemon/test/hermetic-hc-core.test.ts": {
@@ -12897,7 +12894,7 @@
   },
   "packages/daemon/test/s08-open-rig-herdr.test.ts": {
     "@typescript-eslint/require-await": {
-      "count": 4
+      "count": 2
     }
   },
   "packages/daemon/test/s23-silent-erasure.test.ts": {
@@ -16275,7 +16272,7 @@
       "count": 2
     },
     "@typescript-eslint/require-await": {
-      "count": 4
+      "count": 2
     }
   },
   "packages/tui/test/terminal-open-auth.test.ts": {

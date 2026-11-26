@@ -36,9 +36,9 @@ describe("terminal open request budget", () => {
       openTab: async (spec) => addTab("openTab", spec.space, ""),
       splitPane: async () => { commands.push("splitPane"); await slow(); return { pane: `pn${++seq}` }; },
       selectTab: async () => { commands.push("selectTab"); await slow(); },
-      renameSpace: async () => { throw new Error("not used"); },
-      renameTab: async () => { throw new Error("not used"); },
-      parkTerminal: async () => { throw new Error("not used"); },
+      renameSpace: () => Promise.reject(new Error("not used")),
+      renameTab: () => Promise.reject(new Error("not used")),
+      parkTerminal: () => Promise.reject(new Error("not used")),
     };
     const provider = new HerdrAppProvider(appPort);
     const view = composeView("rig:owned-rig", Array.from({ length: 17 }, (_, index) => ({

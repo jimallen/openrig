@@ -22,12 +22,12 @@ class LabelStrippingApp implements AppPort {
     this.done.push(["parkTerminal", { terminal }]);
     await this.client.call("terminal.label", { terminal, labels: { "herdr.space": "", "herdr.tab": "" } });
   }
-  async renameSpace(space: string, name: string): Promise<void> { this.done.push(["renameSpace", { id: space, name }]); }
-  async renameTab(tab: string, name: string): Promise<void> { this.done.push(["renameTab", { id: tab, name }]); }
-  async openSpace(): Promise<never> { throw new Error("not used here"); }
-  async openTab(): Promise<never> { throw new Error("not used here"); }
-  async splitPane(): Promise<never> { throw new Error("not used here"); }
-  async selectTab(): Promise<never> { throw new Error("not used here"); }
+  renameSpace(space: string, name: string): Promise<void> { this.done.push(["renameSpace", { id: space, name }]); return Promise.resolve(); }
+  renameTab(tab: string, name: string): Promise<void> { this.done.push(["renameTab", { id: tab, name }]); return Promise.resolve(); }
+  openSpace(): Promise<never> { return Promise.reject(new Error("not used here")); }
+  openTab(): Promise<never> { return Promise.reject(new Error("not used here")); }
+  splitPane(): Promise<never> { return Promise.reject(new Error("not used here")); }
+  selectTab(): Promise<never> { return Promise.reject(new Error("not used here")); }
 }
 
 /** A private core only: own HOME, HC_SESSION and XDG paths. No app, so no window and no adoption. */

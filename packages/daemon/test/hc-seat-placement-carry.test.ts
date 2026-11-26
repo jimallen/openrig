@@ -253,13 +253,13 @@ class AppAfterRelaunch implements AppPort {
     const run = this.core.records[this.core.records.length - 1];
     return { spaces: run ? [{ id: this.ids.space, name: "cel-identity", tabs: [{ id: this.ids.tab, name: "1", terminals: [{ terminal: run.address, pane: "p1" }] }] }] : [] };
   }
-  async renameSpace(space: string, name: string): Promise<void> { this.calls.push(["renameSpace", { id: space, name }]); }
-  async renameTab(tab: string, name: string): Promise<void> { this.calls.push(["renameTab", { id: tab, name }]); }
-  async openSpace(): Promise<never> { throw new Error("not used here"); }
-  async openTab(): Promise<never> { throw new Error("not used here"); }
-  async splitPane(): Promise<never> { throw new Error("not used here"); }
-  async selectTab(): Promise<never> { throw new Error("not used here"); }
-  async parkTerminal(): Promise<never> { throw new Error("not used here"); }
+  renameSpace(space: string, name: string): Promise<void> { this.calls.push(["renameSpace", { id: space, name }]); return Promise.resolve(); }
+  renameTab(tab: string, name: string): Promise<void> { this.calls.push(["renameTab", { id: tab, name }]); return Promise.resolve(); }
+  openSpace(): Promise<never> { return Promise.reject(new Error("not used here")); }
+  openTab(): Promise<never> { return Promise.reject(new Error("not used here")); }
+  splitPane(): Promise<never> { return Promise.reject(new Error("not used here")); }
+  selectTab(): Promise<never> { return Promise.reject(new Error("not used here")); }
+  parkTerminal(): Promise<never> { return Promise.reject(new Error("not used here")); }
   renames() { return this.calls.filter(([c]) => c !== "ls"); }
 }
 const WHERE = "rig:cel-identity / cos";

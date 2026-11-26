@@ -30,13 +30,13 @@ function appFake(): { app: AppPort; commands: Array<{ command: string; args: Rec
     commands,
     app: {
       ls: async () => ({ spaces: structuredClone(spaces) }),
-      openSpace: async (spec) => addTab("openSpace", { ...spec }, undefined, spec.name, spec.firstTabName),
-      openTab: async (spec) => addTab("openTab", { ...spec }, spec.space, "", spec.name),
-      splitPane: async (spec) => { commands.push({ command: "splitPane", args: { ...spec } }); return { pane: `pn${++seq}` }; },
-      selectTab: async (tab) => { commands.push({ command: "selectTab", args: { tab } }); },
-      renameSpace: async () => { throw new Error("not used"); },
-      renameTab: async () => { throw new Error("not used"); },
-      parkTerminal: async () => { throw new Error("not used"); },
+      openSpace: (spec) => Promise.resolve(addTab("openSpace", { ...spec }, undefined, spec.name, spec.firstTabName)),
+      openTab: (spec) => Promise.resolve(addTab("openTab", { ...spec }, spec.space, "", spec.name)),
+      splitPane: (spec) => { commands.push({ command: "splitPane", args: { ...spec } }); return Promise.resolve({ pane: `pn${++seq}` }); },
+      selectTab: (tab) => { commands.push({ command: "selectTab", args: { tab } }); return Promise.resolve(); },
+      renameSpace: () => Promise.reject(new Error("not used")),
+      renameTab: () => Promise.reject(new Error("not used")),
+      parkTerminal: () => Promise.reject(new Error("not used")),
     },
   };
 }

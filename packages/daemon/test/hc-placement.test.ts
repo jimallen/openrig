@@ -74,17 +74,18 @@ class FakeApp implements AppPort {
 
   async ls(): Promise<AppLs> { return this.tree; }
 
-  async parkTerminal(terminal: string): Promise<void> {
+  parkTerminal(terminal: string): Promise<void> {
     this.done.push(["parkTerminal", { terminal }]);
-    if (this.failPark) throw new Error("window gone");
+    if (this.failPark) return Promise.reject(new Error("window gone"));
     this.core.stripAfter.set(terminal, this.stripAfterReads);
+    return Promise.resolve();
   }
-  async renameSpace(space: string, name: string): Promise<void> { this.done.push(["renameSpace", { id: space, name }]); }
-  async renameTab(tab: string, name: string): Promise<void> { this.done.push(["renameTab", { id: tab, name }]); }
-  async openSpace(): Promise<never> { throw new Error("not used here"); }
-  async openTab(): Promise<never> { throw new Error("not used here"); }
-  async splitPane(): Promise<never> { throw new Error("not used here"); }
-  async selectTab(): Promise<never> { throw new Error("not used here"); }
+  renameSpace(space: string, name: string): Promise<void> { this.done.push(["renameSpace", { id: space, name }]); return Promise.resolve(); }
+  renameTab(tab: string, name: string): Promise<void> { this.done.push(["renameTab", { id: tab, name }]); return Promise.resolve(); }
+  openSpace(): Promise<never> { return Promise.reject(new Error("not used here")); }
+  openTab(): Promise<never> { return Promise.reject(new Error("not used here")); }
+  splitPane(): Promise<never> { return Promise.reject(new Error("not used here")); }
+  selectTab(): Promise<never> { return Promise.reject(new Error("not used here")); }
 }
 
 const noSleep = async (): Promise<void> => {};

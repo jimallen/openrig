@@ -42,6 +42,9 @@ const view = (pages: ComposedPane[][], extra: Partial<ComposedView> = {}): Compo
   id: "demo", opened: pages.flat(), absent: [], degraded: [], pages, ...extra,
 });
 
+// A call that throws becomes a rejected promise, as an app that refuses does.
+const settle = <T,>(run: () => T): Promise<T> => new Promise((resolve) => { resolve(run()); });
+
 /** An AppPort that behaves like the app for the operations the provider uses, and records every call under the port's own method name. */
 function fakeApp(opts: { down?: boolean; failDo?: (command: string, args: Record<string, unknown>, n: number) => boolean } = {}) {
   const calls: Array<{ command: string; args: Record<string, unknown> }> = [];
@@ -67,13 +70,13 @@ function fakeApp(opts: { down?: boolean; failDo?: (command: string, args: Record
       if (opts.down) throw new HerdrAppUnavailableError("the Herdr app is not running (herdr-app ls found no window)");
       return { spaces: structuredClone(spaces) };
     },
-    async openSpace(spec) { return addTab(act("openSpace", { ...spec }), "", spec.name, spec.firstTabName); },
-    async openTab(spec) { return addTab(act("openTab", { ...spec }), spec.space, "", spec.name); },
-    async splitPane(spec) { const id = act("splitPane", { ...spec }); return { pane: `pn${id}` }; },
-    async selectTab(tab) { act("selectTab", { tab }); },
-    async renameSpace() { throw new Error("not used by the provider"); },
-    async renameTab() { throw new Error("not used by the provider"); },
-    async parkTerminal() { throw new Error("not used by the provider"); },
+    openSpace: (spec) => settle(() => addTab(act("openSpace", { ...spec }), "", spec.name, spec.firstTabName)),
+    openTab: (spec) => settle(() => addTab(act("openTab", { ...spec }), spec.space, "", spec.name)),
+    splitPane: (spec) => settle(() => ({ pane: `pn${act("splitPane", { ...spec })}` })),
+    selectTab: (tab) => settle(() => { act("selectTab", { tab }); }),
+    renameSpace: () => Promise.reject(new Error("not used by the provider")),
+    renameTab: () => Promise.reject(new Error("not used by the provider")),
+    parkTerminal: () => Promise.reject(new Error("not used by the provider")),
   };
   return { app, calls, spaces };
 }

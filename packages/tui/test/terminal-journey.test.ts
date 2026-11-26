@@ -19,14 +19,21 @@ let effects: Array<{ method: string; params: any }>, requests: string[], alive: 
 beforeEach(() => {
   effects = []; requests = []; alive = true; providerAlive = true; failPage = false;
   let seq = 0;
+  const opened = (method: string, params: unknown) => {
+    effects.push({ method, params });
+    if (failPage) throw new Error("fixture layout refused");
+    const id = ++seq;
+    return { space: "own-fixture", tab: `tb${id}`, terminal: `t${id}` };
+  };
   const provider = new HerdrAppProvider({
     ls: async () => { if (!providerAlive) throw new Error("the Herdr app is not running"); return { spaces: [{ id: "sp", name: "s", tabs: [{ id: "tb", name: "t", terminals: Array.from({ length: 60 }, (_, i) => ({ terminal: `t${i + 1}`, pane: `p${i + 1}` })) }] }] }; },
-    do: async (command, params) => {
-      effects.push({ method: command, params });
-      if (failPage && (command === "space.new" || command === "tab.new")) throw new Error("fixture layout refused");
-      const id = ++seq;
-      return { space: "own-fixture", tab: `tb${id}`, terminal: `t${id}`, pane: `p${id}` };
-    },
+    openSpace: (params) => new Promise((resolve) => { resolve(opened("openSpace", params)); }),
+    openTab: (params) => new Promise((resolve) => { resolve(opened("openTab", params)); }),
+    splitPane: (params) => { effects.push({ method: "splitPane", params }); return Promise.resolve({ pane: `p${++seq}` }); },
+    selectTab: (tab) => { effects.push({ method: "selectTab", params: { tab } }); return Promise.resolve(); },
+    renameSpace: () => Promise.reject(new Error("not used")),
+    renameTab: () => Promise.reject(new Error("not used")),
+    parkTerminal: () => Promise.reject(new Error("not used")),
   });
   const saved = { id: "fixture", name: "Reading room", members: [
     ...Array.from({ length: 19 }, (_, i) => ({ seat: `member-${i + 1}`, tmuxSession: `member-${i + 1}`, readOnly: i === 0 })),
@@ -89,7 +96,7 @@ describe("terminal browser → preview → explicit Open", () => {
     expect(result.opened).toEqual(preview.composed.opened.map(m => m.seat));
     expect(result.absent).toHaveLength(1); expect(result.degraded).toHaveLength(1);
     const pageSizes = preview.composed.pages.map(p => p.length);
-    expect(effects.map(e => e.method)).toEqual(["space.new", ...Array(pageSizes[0]! - 1).fill("pane.split"), "tab.new", ...Array(pageSizes[1]! - 1).fill("pane.split"), "tab.select"]);
+    expect(effects.map(e => e.method)).toEqual(["openSpace", ...Array(pageSizes[0]! - 1).fill("splitPane"), "openTab", ...Array(pageSizes[1]! - 1).fill("splitPane"), "selectTab"]);
     view.dispatch({ type: "back" }); await refresh();
     expect(view.get().terminalView).toBe(before.terminalView);
     expect(view.get().selection).toBe(before.selection);
@@ -126,7 +133,8 @@ describe("terminal browser → preview → explicit Open", () => {
   it("keeps the selected daemon explicit in desktop guidance for remote members", async () => {
     providerAlive = false;
     const remote = { id: "remote view", name: "Remote", members: [{ seat: "quoted-seat", tmuxSession: "seat with spaces", host: "remote", readOnly: true }] };
-    const provider = new HerdrAppProvider({ ls: async () => { throw new Error("must remain passive: no window"); }, do: async () => { throw new Error("must remain passive"); } });
+    const passive = (): Promise<never> => Promise.reject(new Error("must remain passive"));
+    const provider = new HerdrAppProvider({ ls: async () => { throw new Error("must remain passive: no window"); }, openSpace: passive, openTab: passive, splitPane: passive, selectTab: passive, renameSpace: passive, renameTab: passive, parkTerminal: passive });
     service = new TerminalService({ resolveProvider: () => provider, viewsStore: { get: () => remote, list: () => [remote] }, listRigNames: () => [], listRigSeats: () => null, listPodSeats: () => null, listScopeSeats: () => null, resolveHost: () => ({ id: "remote", transport: "ssh", target: "other.example", user: "viewer" }) as any, hasSession: () => { throw new Error("remote is not a local session"); } });
     client = new DaemonClient({ baseUrl: "http://selected.example:7654", fetchImpl: (async (url, init) => {
       const u = new URL(String(url));
@@ -150,7 +158,7 @@ describe("terminal browser → preview → explicit Open", () => {
   it("preserves a failed Open as failure, without a success notice", async () => {
     const p = await client.previewTerminal("saved:fixture"); failPage = true;
     await expect(client.openTerminal(p.view, p.planId)).rejects.toThrow("fixture layout refused");
-    expect(effects.filter(e => e.method === "space.new")).toHaveLength(2);
+    expect(effects.filter(e => e.method === "openSpace")).toHaveLength(2);
   });
 
   it("keeps wrapped partial/failure receipts readable across layout and refresh", async () => {
