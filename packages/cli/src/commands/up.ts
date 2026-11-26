@@ -223,6 +223,7 @@ release rather than from the repository.
           existing: opts.existing,
           freshLogicalIds: opts.fresh,
           ...startupFromBody,
+          ...versionCheckBody,
         };
         const behaviour = /\.rigbundle$/i.test(source) && !opts.existing
           ? await showBundleBehaviourBeforeAction(async () => {

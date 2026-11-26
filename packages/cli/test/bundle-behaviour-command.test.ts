@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { bundleCommand } from "../src/commands/bundle.js";
 import { upCommand } from "../src/commands/up.js";
+import { getCliVersion } from "../src/commands/bundle.js";
 import { runRemoteHttpOp } from "../src/remote-host-ops.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
@@ -107,6 +108,19 @@ describe("bundle view at the real CLI command boundary", () => {
     expect(output).toHaveBeenCalledTimes(1);
     expect(JSON.parse(String(output.mock.calls[0]?.[0]))).toMatchObject({ ok: true, data: { retained: true } });
     expect(deps.forbidden).not.toHaveBeenCalled();
+  });
+
+  // workspaces-egy6.10 (re-review F1): the remote body is built apart from the local ones; the daemon judges min_cli_version against the version sent.
+  it.each([[[], false], [["--skip-version-check"], true]] as const)("rig up --host %j sends the CLI version and skipVersionCheck=%s on the /api/up call", async (flags, skip) => {
+    vi.mocked(runRemoteHttpOp).mockClear();
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(runRemoteHttpOp).mockImplementation((_host, _method, url) => Promise.resolve(
+      url === "/api/bundles/inspect" ? { ok: false, failedStep: "remote-daemon-unreachable", error: "inspection unavailable" } : { ok: true, failedStep: "none", data: {} }));
+    const program = new Command().exitOverride().addCommand(upCommand(runningDeps(new DaemonClient("http://127.0.0.1:8123"))));
+    await program.parseAsync(["node", "rig", "up", "./remote.rigbundle", "--host", "selected", "--json", ...flags]);
+    const up = vi.mocked(runRemoteHttpOp).mock.calls.find((call) => call[2] === "/api/up");
+    expect(up?.[3]).toMatchObject({ sourceRef: "./remote.rigbundle", cliVersion: getCliVersion(), skipVersionCheck: skip });
   });
 
   it.each(["/tmp/rig.yaml", "existing-rig"])("does not inspect or print a bundle header for %s", async source => {
