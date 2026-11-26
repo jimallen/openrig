@@ -253,12 +253,18 @@ class AppAfterRelaunch implements AppPort {
     const run = this.core.records[this.core.records.length - 1];
     return { spaces: run ? [{ id: this.ids.space, name: "cel-identity", tabs: [{ id: this.ids.tab, name: "1", terminals: [{ terminal: run.address, pane: "p1" }] }] }] : [] };
   }
-  async do(command: string, args: Record<string, unknown>): Promise<Record<string, unknown>> { this.calls.push([command, args]); return { ok: true }; }
+  async renameSpace(space: string, name: string): Promise<void> { this.calls.push(["renameSpace", { id: space, name }]); }
+  async renameTab(tab: string, name: string): Promise<void> { this.calls.push(["renameTab", { id: tab, name }]); }
+  async openSpace(): Promise<never> { throw new Error("not used here"); }
+  async openTab(): Promise<never> { throw new Error("not used here"); }
+  async splitPane(): Promise<never> { throw new Error("not used here"); }
+  async selectTab(): Promise<never> { throw new Error("not used here"); }
+  async parkTerminal(): Promise<never> { throw new Error("not used here"); }
   renames() { return this.calls.filter(([c]) => c !== "ls"); }
 }
 const WHERE = "rig:cel-identity / cos";
 const placedWithNames = (core: FakeCore, seat = SEAT, where: string | null = WHERE) => core.place(seat, where === null ? PLACED : { ...PLACED, where });
-const RENAMES = [["space.rename", { id: "rig:cel-identity", name: "rig:cel-identity" }], ["tab.rename", { id: "rig:cel-identity/cos", name: "cos" }]];
+const RENAMES = [["renameSpace", { id: "rig:cel-identity", name: "rig:cel-identity" }], ["renameTab", { id: "rig:cel-identity/cos", name: "cos" }]];
 
 describe("a relaunched seat gets its Herdr space and tab names back (OF-281)", () => {
   const hostWith = (core: FakeCore, restorer: PlacementNameRestorer | undefined) => new HcHost(core, { daemonEnv: { SHELL: "/bin/sh" }, ...(restorer ? { placementNames: restorer } : {}) });

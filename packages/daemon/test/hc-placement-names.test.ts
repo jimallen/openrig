@@ -31,11 +31,17 @@ class FakeApp implements AppPort {
     const spaces = this.answers.length > 1 ? this.answers.shift()! : this.answers[0]!;
     return { spaces: spaces.map((s) => ({ id: s.id, name: s.name, tabs: s.tabs.map((t) => ({ id: t.id, name: t.name, terminals: t.terminals.map((terminal) => ({ terminal, pane: `p-${terminal}` })) })) })) };
   }
-  async do(command: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
-    this.calls.push([command, args]);
+  private async act(call: string, args: Record<string, unknown>): Promise<void> {
+    this.calls.push([call, args]);
     if (this.doError) throw this.doError;
-    return { ok: true };
   }
+  async renameSpace(space: string, name: string): Promise<void> { await this.act("renameSpace", { id: space, name }); }
+  async renameTab(tab: string, name: string): Promise<void> { await this.act("renameTab", { id: tab, name }); }
+  async openSpace(): Promise<never> { throw new Error("not used by placement names"); }
+  async openTab(): Promise<never> { throw new Error("not used by placement names"); }
+  async splitPane(): Promise<never> { throw new Error("not used by placement names"); }
+  async selectTab(): Promise<never> { throw new Error("not used by placement names"); }
+  async parkTerminal(): Promise<never> { throw new Error("not used by placement names"); }
   renames() { return this.calls.filter(([c]) => c !== "ls"); }
 }
 
@@ -48,13 +54,13 @@ describe("restorePlacementNames (OF-281)", () => {
   it("names the space and the tab the app made again, by id, with the old names", async () => {
     const app = new FakeApp([madeAgain()]);
     await expect(restorePlacementNames(app, ADDRESS, NAMES)).resolves.toEqual({ kind: "renamed", renamed: ["space", "tab"] });
-    expect(app.renames()).toEqual([["space.rename", { id: "rig:eztrack", name: "rig:eztrack" }], ["tab.rename", { id: "rig:eztrack/cos", name: "cos" }]]);
+    expect(app.renames()).toEqual([["renameSpace", { id: "rig:eztrack", name: "rig:eztrack" }], ["renameTab", { id: "rig:eztrack/cos", name: "cos" }]]);
   });
 
   it("finds the terminal by its address, not by the id the label carried", async () => {
     const app = new FakeApp([[{ id: "sp-opaque", name: "x", tabs: [{ id: "tb-opaque", name: "2", terminals: [ADDRESS] }] }]]);
     await restorePlacementNames(app, ADDRESS, NAMES);
-    expect(app.renames()).toEqual([["space.rename", { id: "sp-opaque", name: "rig:eztrack" }], ["tab.rename", { id: "tb-opaque", name: "cos" }]]);
+    expect(app.renames()).toEqual([["renameSpace", { id: "sp-opaque", name: "rig:eztrack" }], ["renameTab", { id: "tb-opaque", name: "cos" }]]);
   });
 
   it("waits for the app to show the terminal (it applies a label asynchronously), then renames", async () => {
@@ -67,22 +73,22 @@ describe("restorePlacementNames (OF-281)", () => {
     it("a tab whose name is not a position is not renamed (a person's name, or the placer's)", async () => {
       const app = new FakeApp([madeAgain({ tab: "fix login" })]);
       await restorePlacementNames(app, ADDRESS, NAMES);
-      expect(app.renames()).toEqual([["space.rename", { id: "rig:eztrack", name: "rig:eztrack" }]]);
+      expect(app.renames()).toEqual([["renameSpace", { id: "rig:eztrack", name: "rig:eztrack" }]]);
     });
     it("a position that merely STARTS with digits is a name, not a position", async () => {
       const app = new FakeApp([madeAgain({ tab: "2fa" })]);
       await restorePlacementNames(app, ADDRESS, NAMES);
-      expect(app.renames().map(([c]) => c)).toEqual(["space.rename"]);
+      expect(app.renames().map(([c]) => c)).toEqual(["renameSpace"]);
     });
     it("a space that holds another tab is not renamed (it was not made by this launch)", async () => {
       const app = new FakeApp([madeAgain({ space: "rig:eztrack-old", extraTabs: [{ id: "rig:eztrack/team", name: "team", terminals: ["t1", "t2"] }] })]);
       await restorePlacementNames(app, ADDRESS, NAMES);
-      expect(app.renames()).toEqual([["tab.rename", { id: "rig:eztrack/cos", name: "cos" }]]);
+      expect(app.renames()).toEqual([["renameTab", { id: "rig:eztrack/cos", name: "cos" }]]);
     });
     it("a space whose one tab holds another terminal too is not renamed", async () => {
       const app = new FakeApp([madeAgain({ space: "mine", others: ["t5"] })]);
       await restorePlacementNames(app, ADDRESS, NAMES);
-      expect(app.renames().map(([c]) => c)).toEqual(["tab.rename"]);
+      expect(app.renames().map(([c]) => c)).toEqual(["renameTab"]);
     });
     it("names that already read as wanted are not renamed again", async () => {
       const app = new FakeApp([madeAgain({ space: "rig:eztrack", tab: "cos" })]);
@@ -92,7 +98,7 @@ describe("restorePlacementNames (OF-281)", () => {
     it("a wanted tab name that is itself a position is not written (the app names it that already)", async () => {
       const app = new FakeApp([madeAgain({ tab: "3" })]);
       await restorePlacementNames(app, ADDRESS, { space: "rig:eztrack", tab: "3" });
-      expect(app.renames().map(([c]) => c)).toEqual(["space.rename"]);
+      expect(app.renames().map(([c]) => c)).toEqual(["renameSpace"]);
     });
   });
 
@@ -130,13 +136,13 @@ describe("restorePlacementNames (OF-281)", () => {
       const app = new FakeApp([madeAgain()]);
       let release!: () => void;
       const hung = new Promise<void>((resolve) => { release = resolve; });
-      const realDo = app.do.bind(app);
-      app.do = async (command, args) => { if (command === "space.rename") await hung; return realDo(command, args); };
+      const realRename = app.renameSpace.bind(app);
+      app.renameSpace = async (space, name) => { await hung; return realRename(space, name); };
       const outcome = await restorePlacementNames(app, ADDRESS, NAMES, { timeoutMs: 50 });
       expect(outcome).toEqual({ kind: "failed", reason: "timed out after 50 ms" });
       release();
       await new Promise((r) => setTimeout(r, 30));
-      expect(app.renames().map(([c]) => c)).toEqual(["space.rename"]);  // the space rename was already on its way; the tab's was never sent
+      expect(app.renames().map(([c]) => c)).toEqual(["renameSpace"]);  // the space rename was already on its way; the tab's was never sent
     });
   });
 });

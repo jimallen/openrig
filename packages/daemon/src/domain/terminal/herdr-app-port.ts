@@ -1,13 +1,45 @@
-// workspaces-pocg.3: the Herdr app, as the domain asks of it (what `herdr-app ls` answers and the commands `herdr-app do` takes). The domain declares the port; the hc
-// placement adapter and the app provider use it, and the real CLI-backed one is wired at startup. Both names stay importable from adapters/hc-placement.ts.
+// workspaces-pocg.3, workspaces-egy6.4 (F006, HEX-002): the Herdr app, as the terminal context asks of it. The domain declares the port in its own words (the
+// operations a placed or opened terminal view needs, with typed answers); the hc placement adapter and the app provider use it, and the CLI-backed adapter
+// (adapters/herdr-app-cli.ts) owns what the tool is called and what its verbs are. Both names stay importable from adapters/hc-placement.ts.
 
-/** What `herdr-app ls` answers (rig-here reads exactly these fields; herdr-app 0.1.10). */
+/** What the app shows: its spaces, their tabs, and the terminals in each tab with the pane that holds them. */
 export interface AppLs {
   spaces: { id: string; name: string; tabs: { id: string; name: string; terminals: { terminal: string; pane: string }[] }[] }[];
 }
 
-/** The app, injected. The real one is `herdr-app do <command> <json>` and `herdr-app ls`; tests never run it. */
+/** A new tab's ids as the app answered them. A field the app left out is null: the caller decides what an incomplete answer means. */
+export interface AppOpenedTab {
+  space: string | null;
+  tab: string | null;
+  terminal: string | null;
+}
+
+/** The pane a split made, null when the app's answer named none. */
+export interface AppSplitPane {
+  pane: string | null;
+}
+
+export type AppSplitDirection = "right" | "down";
+
+/** What a new terminal runs: the program and its arguments, exactly as written (no shell is added). */
+export interface AppCommand {
+  argv: string[];
+}
+
+/** The app, injected. The real one is the `herdr-app` program; tests never run it. */
 export interface AppPort {
+  /** What the app shows now. Fails when no window answers (the app is never started to find out). */
   ls(): Promise<AppLs>;
-  do(command: string, args: Record<string, unknown>): Promise<Record<string, unknown>>;
+  /** A new space holding one tab whose first terminal runs `argv`. */
+  openSpace(spec: { name: string; firstTabName: string } & AppCommand): Promise<AppOpenedTab>;
+  /** A new tab in `space` whose first terminal runs `argv`. */
+  openTab(spec: { space: string; name: string } & AppCommand): Promise<AppOpenedTab>;
+  /** Split `pane` and run `argv` in the new half. */
+  splitPane(spec: { pane: string; direction: AppSplitDirection } & AppCommand): Promise<AppSplitPane>;
+  /** Bring a tab to the front. */
+  selectTab(tab: string): Promise<void>;
+  renameSpace(space: string, name: string): Promise<void>;
+  renameTab(tab: string, name: string): Promise<void>;
+  /** Park a terminal: the app drops its own labels from it, the terminal keeps running. */
+  parkTerminal(terminal: string): Promise<void>;
 }

@@ -68,12 +68,12 @@ export async function restorePlacementNames(app: AppPort, address: string, names
           const { space, tab } = shown;
           if (space.tabs.length === 1 && tab.terminals.length === 1 && space.name !== names.space) {
             if (expired) return { kind: "failed", reason: "expired" };
-            await app.do("space.rename", { id: space.id, name: names.space });
+            await app.renameSpace(space.id, names.space);
             renamed.push("space");
           }
           if (AUTOMATIC_TAB_NAME.test(tab.name) && tab.name !== names.tab) {
             if (expired) return { kind: "failed", reason: "expired" };
-            await app.do("tab.rename", { id: tab.id, name: names.tab });
+            await app.renameTab(tab.id, names.tab);
             renamed.push("tab");
           }
           return renamed.length > 0 ? { kind: "renamed", renamed } : { kind: "unchanged" };

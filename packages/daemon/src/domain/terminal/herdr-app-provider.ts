@@ -20,7 +20,7 @@
 // as `argv` and runs it as written. The old adapter passed the same shape to the old multiplexer; rig-here passes a plain
 // argv. The proof here is a fake `herdr-app` that records the calls, and a private hc core that runs the recorded argv.
 
-import type { AppPort } from "./herdr-app-port.js";
+import type { AppOpenedTab, AppPort } from "./herdr-app-port.js";
 import type {
   AbsentSeat, ComposedPane, ComposedView, DegradedSeat, OpenViewResult, ProviderLiveness, ProviderStatus, TerminalProvider,
 } from "./terminal-provider.js";
@@ -59,8 +59,6 @@ export class HerdrAppUnavailableError extends Error {
 /** `herdr-app do <command>` answered an error, or something that is not JSON. */
 export class HerdrAppCommandError extends Error {}
 
-const text = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
-
 export class HerdrAppProvider implements TerminalProvider {
   readonly name = "herdr";
   readonly panesPerPage = HERDR_APP_PANES_PER_PAGE;
@@ -69,7 +67,7 @@ export class HerdrAppProvider implements TerminalProvider {
 
   async status(): Promise<ProviderStatus> {
     const live = await this.liveness();
-    return { provider: this.name, available: live.alive, capabilities: { app: live.alive, "space.new": live.alive, "pane.split": live.alive } };
+    return { provider: this.name, available: live.alive, capabilities: { app: live.alive, openSpace: live.alive, splitPane: live.alive } };
   }
 
   /** Alive means a window answers `herdr-app ls`; the app is never started to find out. */
@@ -112,7 +110,7 @@ export class HerdrAppProvider implements TerminalProvider {
     }
     // A new tab takes the focus (rig-here, measured), so land on the first page's tab once all exist.
     if (space !== null && tabs.length > 1) {
-      try { await this.app.do("tab.select", { id: tabs[0] }); }
+      try { await this.app.selectTab(tabs[0]!); }
       catch (err) { notes.push(`the app did not focus the first tab: ${err instanceof Error ? err.message : String(err)}`); }
     }
     // Splits make panes out of reading order; the result lists seats in the composed view's order, as every provider did.
@@ -136,18 +134,18 @@ export class HerdrAppProvider implements TerminalProvider {
     const argvOf = (pane: ComposedPane): string[] => ["sh", "-c", pane.paneCommand];
     const lead = page[0];
     if (!lead) return null;
-    let made: Record<string, unknown>;
+    let made: AppOpenedTab;
     try {
       made = space === null
-        ? await this.app.do("space.new", { name: spaceName, tab: tabName, argv: argvOf(lead) })
-        : await this.app.do("tab.new", { name: tabName, space, argv: argvOf(lead) });
+        ? await this.app.openSpace({ name: spaceName, firstTabName: tabName, argv: argvOf(lead) })
+        : await this.app.openTab({ space, name: tabName, argv: argvOf(lead) });
     } catch (err) {
       for (const pane of page) fail(pane, err);
       return null;
     }
-    const madeSpace = text(made["space"]) ?? space;
-    const tab = text(made["tab"]);
-    const terminal = text(made["terminal"]);
+    const madeSpace = made.space ?? space;
+    const tab = made.tab;
+    const terminal = made.terminal;
     if (madeSpace === null || tab === null || terminal === null) {
       for (const pane of page) fail(pane, new Error("the app's answer named no space, tab and terminal"));
       return null;
@@ -168,8 +166,7 @@ export class HerdrAppProvider implements TerminalProvider {
         const from = panes.get(split.pane);
         if (from === undefined) { fail(target, new Error("the pane to split was not made")); continue; }
         try {
-          const answered = await this.app.do("pane.split", { direction: split.direction, pane: from, argv: argvOf(target) });
-          const pane = text(answered["pane"]);
+          const pane = (await this.app.splitPane({ pane: from, direction: split.direction, argv: argvOf(target) })).pane;
           if (pane === null) throw new Error("the app's answer named no pane");
           panes.set(split.new, pane);
           opened.push(target.seat);

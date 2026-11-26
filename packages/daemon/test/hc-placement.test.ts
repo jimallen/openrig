@@ -74,14 +74,17 @@ class FakeApp implements AppPort {
 
   async ls(): Promise<AppLs> { return this.tree; }
 
-  async do(command: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
-    this.done.push([command, args]);
-    if (command === "terminal.park") {
-      if (this.failPark) throw new Error("window gone");
-      this.core.stripAfter.set(String(args.terminal), this.stripAfterReads);
-    }
-    return {};
+  async parkTerminal(terminal: string): Promise<void> {
+    this.done.push(["parkTerminal", { terminal }]);
+    if (this.failPark) throw new Error("window gone");
+    this.core.stripAfter.set(terminal, this.stripAfterReads);
   }
+  async renameSpace(space: string, name: string): Promise<void> { this.done.push(["renameSpace", { id: space, name }]); }
+  async renameTab(tab: string, name: string): Promise<void> { this.done.push(["renameTab", { id: tab, name }]); }
+  async openSpace(): Promise<never> { throw new Error("not used here"); }
+  async openTab(): Promise<never> { throw new Error("not used here"); }
+  async splitPane(): Promise<never> { throw new Error("not used here"); }
+  async selectTab(): Promise<never> { throw new Error("not used here"); }
 }
 
 const noSleep = async (): Promise<void> => {};
@@ -216,7 +219,7 @@ describe("park", () => {
     const { core, app, placement } = setup(2);
     core.add("qa@r", withSeat("qa@r", "r", "team"), "t9");
     await expect(placement.park("qa@r")).resolves.toEqual({ seat: "qa@r", outcome: "parked" });
-    expect(app.done).toEqual([["terminal.park", { terminal: "t9" }]]);
+    expect(app.done).toEqual([["parkTerminal", { terminal: "t9" }]]);
     expect(core.terminals.get(hcTerminalName("qa@r"))?.state).toBe("live");
   });
   it("does not call a park done while the app's labels are still on", async () => {
@@ -311,7 +314,7 @@ describe("nameShown", () => {
     core.add("exec-cos@r", {}, "t1");
     app.tree = tree("tmp", "1");
     await expect(placement.nameShown("r", planRigTabs("r", ["exec-cos@r"]))).resolves.toEqual(["space:s5", "tab:tb3"]);
-    expect(app.done).toEqual([["space.rename", { id: "s5", name: "rig:r" }], ["tab.rename", { id: "tb3", name: "cos" }]]);
+    expect(app.done).toEqual([["renameSpace", { id: "s5", name: "rig:r" }], ["renameTab", { id: "tb3", name: "cos" }]]);
   });
   it("renames nothing that is already named", async () => {
     const { core, app, placement } = setup();

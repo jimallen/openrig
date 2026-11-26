@@ -3,7 +3,7 @@
 // two errors it raises are the domain's, so the provider and the placement adapter can recognise them.
 import { execFile } from "node:child_process";
 import { HerdrAppCommandError, HerdrAppUnavailableError } from "../domain/terminal/herdr-app-provider.js";
-import type { AppLs, AppPort } from "../domain/terminal/herdr-app-port.js";
+import type { AppLs, AppOpenedTab, AppPort, AppSplitPane } from "../domain/terminal/herdr-app-port.js";
 
 const FIX_NOT_INSTALLED = "Install the Herdr app on the daemon's host and open it, or, from a terminal on that host, attach to a seat with its `hc attach` command.";
 const FIX_NOT_RUNNING = "Open the Herdr app on that machine's desktop, then run this again; with no desktop session, attach to a seat from a terminal on that host with its `hc attach` command.";
@@ -23,10 +23,24 @@ const nodeExec: HerdrAppExec = (file, args, timeoutMs) => new Promise((resolve) 
 
 const APP_TIMEOUT_MS = 30_000;
 
-/** The real `AppPort`: `herdr-app ls` and `herdr-app do <command> <json>`. The binary is the daemon's own resolution of
- *  `herdr-app` (an absolute path), or a bare name left to PATH. Never starts the app: `ls` exits non-zero when no window is open.
- *  `timeoutMs` bounds each call (default 30 s; the seat host passes 2 s, OF-281). */
+const text = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
+
+/** The real `AppPort`: `herdr-app ls` and `herdr-app do <verb> <json>`. This adapter owns the tool's verbs and argument names; the domain
+ *  asks in its own words. The binary is the daemon's own resolution of `herdr-app` (an absolute path), or a bare name left to PATH. Never
+ *  starts the app: `ls` exits non-zero when no window is open. `timeoutMs` bounds each call (default 30 s; the seat host passes 2 s, OF-281). */
 export function createHerdrAppCli(binary = "herdr-app", exec: HerdrAppExec = nodeExec, timeoutMs: number = APP_TIMEOUT_MS): AppPort {
+  async function run(verb: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const out = await exec(binary, ["do", verb, JSON.stringify(args)], timeoutMs);
+    if (out.missing) throw new HerdrAppUnavailableError("herdr-app is not installed", FIX_NOT_INSTALLED);
+    let body: unknown = {};
+    try { body = JSON.parse(out.stdout); } catch { /* an error answer need not be JSON */ }
+    const error = body !== null && typeof body === "object" ? (body as { error?: unknown }).error : undefined;
+    if (out.code !== 0 || body === null || typeof body !== "object" || Array.isArray(body) || error) {
+      throw new HerdrAppCommandError(`herdr-app do ${verb} failed: ${(typeof error === "string" ? error : `${out.stdout}${out.stderr}`).trim().slice(0, 200)}`);
+    }
+    return body as Record<string, unknown>;
+  }
+  const opened = (made: Record<string, unknown>): AppOpenedTab => ({ space: text(made["space"]), tab: text(made["tab"]), terminal: text(made["terminal"]) });
   return {
     async ls(): Promise<AppLs> {
       const out = await exec(binary, ["ls"], timeoutMs);
@@ -38,16 +52,18 @@ export function createHerdrAppCli(binary = "herdr-app", exec: HerdrAppExec = nod
       } catch { /* falls through */ }
       throw new HerdrAppCommandError("herdr-app ls answered something unreadable");
     },
-    async do(command, args): Promise<Record<string, unknown>> {
-      const out = await exec(binary, ["do", command, JSON.stringify(args)], timeoutMs);
-      if (out.missing) throw new HerdrAppUnavailableError("herdr-app is not installed", FIX_NOT_INSTALLED);
-      let body: unknown = {};
-      try { body = JSON.parse(out.stdout); } catch { /* an error answer need not be JSON */ }
-      const error = body !== null && typeof body === "object" ? (body as { error?: unknown }).error : undefined;
-      if (out.code !== 0 || body === null || typeof body !== "object" || Array.isArray(body) || error) {
-        throw new HerdrAppCommandError(`herdr-app do ${command} failed: ${(typeof error === "string" ? error : `${out.stdout}${out.stderr}`).trim().slice(0, 200)}`);
-      }
-      return body as Record<string, unknown>;
+    async openSpace(spec): Promise<AppOpenedTab> {
+      return opened(await run("space.new", { name: spec.name, tab: spec.firstTabName, argv: spec.argv }));
     },
+    async openTab(spec): Promise<AppOpenedTab> {
+      return opened(await run("tab.new", { name: spec.name, space: spec.space, argv: spec.argv }));
+    },
+    async splitPane(spec): Promise<AppSplitPane> {
+      return { pane: text((await run("pane.split", { direction: spec.direction, pane: spec.pane, argv: spec.argv }))["pane"]) };
+    },
+    async selectTab(tab): Promise<void> { await run("tab.select", { id: tab }); },
+    async renameSpace(space, name): Promise<void> { await run("space.rename", { id: space, name }); },
+    async renameTab(tab, name): Promise<void> { await run("tab.rename", { id: tab, name }); },
+    async parkTerminal(terminal): Promise<void> { await run("terminal.park", { terminal }); },
   };
 }

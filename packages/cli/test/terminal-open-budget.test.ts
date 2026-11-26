@@ -21,20 +21,24 @@ describe("terminal open request budget", () => {
     const spaces: AppLs["spaces"] = [];
     let seq = 0;
     const slow = () => new Promise<void>(resolve => setTimeout(resolve, 450));
+    const addTab = async (command: string, spaceId: string | undefined, spaceName: string) => {
+      commands.push(command);
+      await slow();
+      const id = ++seq;
+      let space = spaces.find(s => s.id === spaceId);
+      if (!space) { space = { id: `sp${id}`, name: spaceName, tabs: [] }; spaces.push(space); }
+      space.tabs.push({ id: `tb${id}`, name: "t", terminals: [{ terminal: `t${id}`, pane: `pn${id}` }] });
+      return { space: space.id, tab: `tb${id}`, terminal: `t${id}` };
+    };
     const appPort: AppPort = {
       ls: async () => ({ spaces: structuredClone(spaces) }),
-      do: async (command, args) => {
-        commands.push(command);
-        await slow();
-        const id = ++seq;
-        if (command === "space.new" || command === "tab.new") {
-          let space = spaces.find(s => s.id === args["space"]);
-          if (!space) { space = { id: `sp${id}`, name: String(args["name"]), tabs: [] }; spaces.push(space); }
-          space.tabs.push({ id: `tb${id}`, name: "t", terminals: [{ terminal: `t${id}`, pane: `pn${id}` }] });
-          return { space: space.id, tab: `tb${id}`, terminal: `t${id}` };
-        }
-        return { pane: `pn${id}` };
-      },
+      openSpace: async (spec) => addTab("openSpace", undefined, spec.name),
+      openTab: async (spec) => addTab("openTab", spec.space, ""),
+      splitPane: async () => { commands.push("splitPane"); await slow(); return { pane: `pn${++seq}` }; },
+      selectTab: async () => { commands.push("selectTab"); await slow(); },
+      renameSpace: async () => { throw new Error("not used"); },
+      renameTab: async () => { throw new Error("not used"); },
+      parkTerminal: async () => { throw new Error("not used"); },
     };
     const provider = new HerdrAppProvider(appPort);
     const view = composeView("rig:owned-rig", Array.from({ length: 17 }, (_, index) => ({
@@ -76,8 +80,8 @@ describe("terminal open request budget", () => {
       const result = JSON.parse(String(log.mock.calls[0]?.[0]));
       expect(result.opened).toHaveLength(17);
       expect(result.pages).toBe(2);
-      expect(commands.filter(c => c === "space.new")).toHaveLength(1);
-      expect(commands.filter(c => c === "tab.new")).toHaveLength(1);
+      expect(commands.filter(c => c === "openSpace")).toHaveLength(1);
+      expect(commands.filter(c => c === "openTab")).toHaveLength(1);
       expect(elapsed, "longer than the client's 5 s read default, or the budget is not what is tested").toBeGreaterThan(5_000);
     } finally {
       process.exitCode = originalExit;

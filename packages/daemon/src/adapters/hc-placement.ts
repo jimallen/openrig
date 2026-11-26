@@ -231,7 +231,7 @@ export class HcPlacement {
       if (terminal.state !== "live") return { seat, outcome: "finished" };
       if (!isPlaced(terminal)) return { seat, outcome: "already_parked" };
       try {
-        await this.app.do("terminal.park", { terminal: terminal.address });
+        await this.app.parkTerminal(terminal.address);
       } catch {
         return { seat, outcome: "app_failed" };
       }
@@ -281,11 +281,11 @@ export class HcPlacement {
         for (const tab of space.tabs) {
           if (!tab.terminals.some((t) => t.terminal === address)) continue;
           if (space.name !== rigSpaceId(rig) && !done.includes(`space:${space.id}`)) {
-            await this.app.do("space.rename", { id: space.id, name: rigSpaceId(rig) });
+            await this.app.renameSpace(space.id, rigSpaceId(rig));
             done.push(`space:${space.id}`);
           }
           if (tab.name !== planned.name) {
-            await this.app.do("tab.rename", { id: tab.id, name: planned.name });
+            await this.app.renameTab(tab.id, planned.name);
             done.push(`tab:${tab.id}`);
           }
         }

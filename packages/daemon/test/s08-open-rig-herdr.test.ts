@@ -18,21 +18,25 @@ function appFake(): { app: AppPort; commands: Array<{ command: string; args: Rec
   const commands: Array<{ command: string; args: Record<string, unknown> }> = [];
   const spaces: AppLs["spaces"] = [];
   let seq = 0;
+  const addTab = (command: string, args: Record<string, unknown>, spaceId: string | undefined, spaceName: string, tabName: string) => {
+    commands.push({ command, args });
+    const id = ++seq;
+    let space = spaces.find((s) => s.id === spaceId);
+    if (!space) { space = { id: `sp${id}`, name: spaceName, tabs: [] }; spaces.push(space); }
+    space.tabs.push({ id: `tb${id}`, name: tabName, terminals: [{ terminal: `t${id}`, pane: `pn${id}` }] });
+    return { space: space.id, tab: `tb${id}`, terminal: `t${id}` };
+  };
   return {
     commands,
     app: {
       ls: async () => ({ spaces: structuredClone(spaces) }),
-      do: async (command, args) => {
-        commands.push({ command, args });
-        const id = ++seq;
-        if (command === "space.new" || command === "tab.new") {
-          let space = spaces.find((s) => s.id === args["space"]);
-          if (!space) { space = { id: `sp${id}`, name: String(args["name"]), tabs: [] }; spaces.push(space); }
-          space.tabs.push({ id: `tb${id}`, name: String(args["tab"] ?? args["name"]), terminals: [{ terminal: `t${id}`, pane: `pn${id}` }] });
-          return { space: space.id, tab: `tb${id}`, terminal: `t${id}` };
-        }
-        return { pane: `pn${id}` };
-      },
+      openSpace: async (spec) => addTab("openSpace", { ...spec }, undefined, spec.name, spec.firstTabName),
+      openTab: async (spec) => addTab("openTab", { ...spec }, spec.space, "", spec.name),
+      splitPane: async (spec) => { commands.push({ command: "splitPane", args: { ...spec } }); return { pane: `pn${++seq}` }; },
+      selectTab: async (tab) => { commands.push({ command: "selectTab", args: { tab } }); },
+      renameSpace: async () => { throw new Error("not used"); },
+      renameTab: async () => { throw new Error("not used"); },
+      parkTerminal: async () => { throw new Error("not used"); },
     },
   };
 }
@@ -54,9 +58,9 @@ describe("S08 — the rig opens as one Herdr space, 16 cells per tab", () => {
     expect(result).toMatchObject({ ok: true, pages: 2, absent: [], degraded: [] });
     expect([...result.opened].sort()).toEqual(rows.map((r) => r.canonicalSessionName).sort());
     const count = (c: string) => f.commands.filter((x) => x.command === c).length;
-    expect([count("space.new"), count("tab.new"), count("pane.split"), count("tab.select")]).toEqual([1, 1, 15, 1]);
-    expect(f.commands.at(-1)!.command).toBe("tab.select");
-    const attached = f.commands.filter((c) => c.command !== "tab.select").map((c) => (c.args["argv"] as string[])[2]!.match(/'(s-[0-9a-f]{24})'$/)![1]);
+    expect([count("openSpace"), count("openTab"), count("splitPane"), count("selectTab")]).toEqual([1, 1, 15, 1]);
+    expect(f.commands.at(-1)!.command).toBe("selectTab");
+    const attached = f.commands.filter((c) => c.command !== "selectTab").map((c) => (c.args["argv"] as string[])[2]!.match(/'(s-[0-9a-f]{24})'$/)![1]);
     expect(new Set(attached).size).toBe(17);
   });
 
@@ -65,7 +69,7 @@ describe("S08 — the rig opens as one Herdr space, 16 cells per tab", () => {
     const svc = service(new HerdrAppProvider(f.app), rows.slice(0, 2));
     await svc.openView({ view: RIG });
     await svc.openView({ view: RIG });
-    expect(f.commands.filter((c) => c.command === "space.new")).toHaveLength(2);
+    expect(f.commands.filter((c) => c.command === "openSpace")).toHaveLength(2);
   });
 });
 
@@ -105,7 +109,7 @@ describe("S08 — the composer default page size", () => {
 
 describe("desktop Herdr app", () => {
   it.each([false, true])("status reports available=%s from whether a window answers", async (windowOpen) => {
-    const app: AppPort = { ls: async () => { if (!windowOpen) throw new Error("no window"); return { spaces: [] }; }, do: async () => ({}) };
+    const app: AppPort = { ...appFake().app, ls: async () => { if (!windowOpen) throw new Error("no window"); return { spaces: [] }; } };
     expect(await new HerdrAppProvider(app).status()).toMatchObject({ provider: "herdr", available: windowOpen });
   });
 });
