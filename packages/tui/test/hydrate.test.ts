@@ -5,7 +5,7 @@ import { DaemonClient } from "../src/daemon-client.js";
 import { hydrateSnapshot, readStreamTail } from "../src/hydrate.js";
 import { renderScreen } from "../src/render.js";
 import { createViewState } from "../src/state.js";
-import { served, servedGraphData, servedNodes } from "./helpers/served-seat-status.js";
+import { servedGraphData, servedNodes } from "./helpers/served-seat-status.js";
 
 // Fixtures mirror the SERVED shapes traced firsthand at 5f3b5bd4 (Phase-2
 // endpoint-shape survey): real field names, real enum values, real evidence
