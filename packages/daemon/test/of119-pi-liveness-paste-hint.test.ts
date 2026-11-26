@@ -200,7 +200,7 @@ describe("OF-119 adapter and transport: a sidecar that stopped ticking is no ans
     const omp = new OmpRuntimeAdapter(deps);
     const map: Record<string, RuntimeAdapter> = { "claude-code": { runtime: "claude-code" } as RuntimeAdapter, pi, omp };
     const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, rigRepo: new RigRepository(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db, new SessionRegistry(db)), tmuxAdapter: tmux,
+      db, rigRepo: new RigRepository(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db), tmuxAdapter: tmux,
       agentActivityStore: new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)) }), eventBus: new EventBus(db, new SqliteRigEventLog(db)), waitForIdlePollMs: 1,
       now: () => new Date(NOW), runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });

@@ -116,7 +116,7 @@ export function createRestoreHarness(): RestoreHarness {
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const snapshotRepo = new SqliteSnapshotRepository(db);
   const checkpointStore = new SqliteCheckpointStore(db);
-  const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo, checkpointStore });
+  const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore });
   const alive = new Set<string>();
   const panes = new Map<string, string>();
   // a2: session options live with the session, as in tmux: a new (or recreated) session starts with none.
@@ -170,20 +170,20 @@ export function createRestoreHarness(): RestoreHarness {
     launchHarness: async () => ({ ok: true, resumeToken: "native-uuid", resumeType: "claude_session_id" }),
     checkReady: async () => ({ ready: true }),
   };
-  const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: tmux });
-  const startupOrchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
+  const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+  const startupOrchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
   const specSourceTrust: SpecSourceTrust = { ...FIXTURE_SPEC_SOURCE_TRUST };
   const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),
     catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     specSourceTrust,
-    db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, nodeLauncher, startupOrchestrator,
+    db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator,
     fsOps: { ...guardedAgentRefFsOps, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
     adapters: { "claude-code": adapter },
     tmuxAdapter: tmux,
     onboardingEnabledResolver: () => false,
   } as never);
   const restore = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-    db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
+    db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
     claudeResume: { canResume: () => false, resume: vi.fn() } as never,
     codexResume: { canResume: () => false, resume: vi.fn() } as never,
     listProcesses: async () => [],
@@ -203,7 +203,7 @@ export function createRestoreHarness(): RestoreHarness {
       return { rigId: outcome.result.rigId, nodeId: node.id, sessionName: "dev-impl@team" };
     },
     async down(rigId) {
-      const result = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus }).teardown(mintRigId(rigId));
+      const result = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus }).teardown(mintRigId(rigId));
       if (!result.snapshotId) throw new Error(`teardown wrote no snapshot: ${JSON.stringify(result)}`);
       delivered.length = 0;
       return result.snapshotId;

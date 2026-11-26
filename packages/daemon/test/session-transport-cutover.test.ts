@@ -36,7 +36,7 @@ describe.each(["capture", "send"] as const)("%s absence observation", verb => {
         let now = start + 100;
         let started = false;
         const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-          db, rigRepo: new RigRepository(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db, new SessionRegistry(db)), now: () => new Date(now),
+          db, rigRepo: new RigRepository(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db), now: () => new Date(now),
           tmuxAdapter: new TmuxAdapter(async () => {
             started = true;
             await pendingProbe;
@@ -98,7 +98,7 @@ describe("absence observation with no registered pane", () => {
       }
       const registry = new SessionRegistry(db);
       const transport = new SessionTransport({ seatWriter: new RecordingWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-        db, rigRepo: new RigRepository(db), sessionRecords: new SqliteSessionRecords(registry.db, registry),
+        db, rigRepo: new RigRepository(db), sessionRecords: new SqliteSessionRecords(registry.db),
         tmuxAdapter: new TmuxAdapter(() => Promise.reject(new Error("can't find session: " + name))),
       });
       expect(await transport.send(name, "hello")).toMatchObject({ ok: false, reason: "session_missing" });

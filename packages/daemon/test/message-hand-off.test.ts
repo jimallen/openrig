@@ -76,7 +76,7 @@ describe("SessionTransport and the pump", () => {
     });
     tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
     activityStore = new AgentActivityStore({ db, eventBus });
-    transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), agentActivityStore: activityStore, eventBus, tmuxAdapter, sleep: async () => undefined, ...(extra.now ? { now: extra.now } : {}), ...(extra.seatTerminalStatus ? { seatTerminalStatus: extra.seatTerminalStatus } : {}) });
+    transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: activityStore, eventBus, tmuxAdapter, sleep: async () => undefined, ...(extra.now ? { now: extra.now } : {}), ...(extra.seatTerminalStatus ? { seatTerminalStatus: extra.seatTerminalStatus } : {}) });
     return { store, pump, tmuxAdapter };
   }
 

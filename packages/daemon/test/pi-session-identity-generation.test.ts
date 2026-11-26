@@ -43,7 +43,7 @@ function fixture() {
   const registry = new SessionRegistry(db);
   const store = new AgentActivityStore({ db, eventBus });
   const app = new Hono();
-  app.use("*", sessionRecordsContext(new SqliteSessionRecords(db, registry)));
+  app.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
   app.use("*", async (c, next) => {
     c.set("agentActivityStore" as never, store as never);
     c.set("sessionRegistry" as never, registry as never);

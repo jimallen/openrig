@@ -96,7 +96,7 @@ describe.skipIf(!HC)("an unconfirmed send is a row, so a core restart that loses
     sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT });
     const delivery = new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 1_000 }));
     const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, hcDelivery: delivery,
+      db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, hcDelivery: delivery,
       sleep: async () => undefined,
       tmuxAdapter: tmuxStub({
         hasSession: async () => true, probeSession: async () => ({ state: "present" as const }),

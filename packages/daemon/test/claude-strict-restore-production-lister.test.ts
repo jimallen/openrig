@@ -80,7 +80,7 @@ async function strictRestore(processRows: Row[], panePid = 100, paths: Record<nu
     getPanePid: vi.fn(async () => panePid),
     getPaneCommand: vi.fn(async () => "claude"),
   };
-  const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, node.id), db, sessionRecords: new SqliteSessionRecords(registry.db, registry), tmux, nodeId: node.id,
+  const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, node.id), db, sessionRecords: new SqliteSessionRecords(registry.db), tmux, nodeId: node.id,
     sessionName: name, runtime: "claude-code", expectedResumeToken: "review-token", requireExactResumeLineage: true,
     listProcesses: nativeProcessListerOf(createNodeProcessTable()) });
   return { ok: result.ok, observedPid: new SeatIdentityStore(db).getForNode(node.id)?.evidence.observedPid };

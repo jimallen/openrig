@@ -36,7 +36,7 @@ function world(): World {
   };
   ins("a1", a, "seat-a"); ins("a2", a, "seat-a"); ins("b1", b, "seat-b"); ins("f1", forked, "seat-f"); ins("o1", old, "seat-o");
   const registry = new SessionRegistry(db);
-  return { db, registry, records: new SqliteSessionRecords(db, registry), a, b, forked, old };
+  return { db, registry, records: new SqliteSessionRecords(db), a, b, forked, old };
 }
 
 const put = (w: World, id: string, cols: Record<string, string | null>): void => {

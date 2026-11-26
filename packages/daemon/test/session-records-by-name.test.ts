@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { findLatestSessionNameMatch } from "../src/domain/latest-session-name-match.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -30,7 +29,7 @@ function world() {
   ins("z9", oldSeat, "shared"); // the archived predecessor's row has the LARGER id
   ins("z8", oldSeat, "only-old");
   ins("z7", oldSeat, "only-old");
-  return { db, live, old, liveSeat, oldSeat, records: new SqliteSessionRecords(db, new SessionRegistry(db)) };
+  return { db, live, old, liveSeat, oldSeat, records: new SqliteSessionRecords(db) };
 }
 
 describe("sessionByName", () => {

@@ -164,7 +164,7 @@ describe("restore of a pda token: the D4 binding warning, and the legacy pda res
     const outcomes = [{ ok: true }, { ok: false, code: "attention_required", message: "pda has no such agent", evidence: "EXITED code=3" }, { ok: false, code: "resume_failed", message: "timed out" }];
     const pdaResume = { canResume: (t: string | null, tok: string | null) => t === "pda_agent" && !!tok, resume: vi.fn(async () => outcomes.shift()) };
     const restore = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), outboxPorts: testOutboxPorts(h.db), host: fixedHostEnvironment(),
-      db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, sessionRecords: new SqliteSessionRecords(h.sessionRegistry.db, h.sessionRegistry), eventBus: new EventBus(h.db, new SqliteRigEventLog(h.db)), snapshotRepo: h.snapshotRepo,
+      db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, sessionRecords: new SqliteSessionRecords(h.sessionRegistry.db), eventBus: new EventBus(h.db, new SqliteRigEventLog(h.db)), snapshotRepo: h.snapshotRepo,
       snapshotCapture: h.snapshotCapture, checkpointStore: new SqliteCheckpointStore(h.db), nodeLauncher: { db: h.db }, tmuxAdapter: h.tmux,
       claudeResume: { canResume: () => false, resume: vi.fn() }, codexResume: { canResume: () => false, resume: vi.fn() },
       pdaResume,

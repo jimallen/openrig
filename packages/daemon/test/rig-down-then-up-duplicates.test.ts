@@ -59,7 +59,7 @@ describe("rig up --existing after rig down, for a seat with more than one live r
   }
   /** `rig down`, then the restore `rig up --existing` runs (routes/up.ts selection). */
   async function downThenUp(rigId: string) {
-    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(h.db, h.sessionRegistry), db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.rigRepo), tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db, new SqliteRigEventLog(h.db)) }).teardown(mintRigId(rigId));
+    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(h.db), db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.rigRepo), tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db, new SqliteRigEventLog(h.db)) }).teardown(mintRigId(rigId));
     const afterDown = new Map((h.db.prepare("SELECT id, status, intentionally_stopped AS stopped FROM sessions").all() as Array<{ id: string; status: string; stopped: number }>).map((r) => [r.id, { status: r.status, stopped: r.stopped }]));
     const rig = h.rigRepo.getRig(mintRigId(rigId))!;
     const downSnap = h.snapshotRepo.getSnapshot(down.snapshotId!)!;
@@ -132,7 +132,7 @@ describe("rig up --existing after rig down, for a seat with more than one live r
     await h.tmux.createSession(seat.sessionName); // the person's adopted session, still running
 
     const eventBus = new EventBus(h.db, new SqliteRigEventLog(h.db));
-    const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(h.db, h.sessionRegistry), host: fixedHostEnvironment(),
+    const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(h.db), host: fixedHostEnvironment(),
       db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.rigRepo), rigDirectory: new SqliteRigDirectory(h.db), sessionRegistry: h.sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(h.db),
       eventBus, queueRepo: new QueueRepository(h.db, eventBus, sqliteQueuePorts(h.db)), tmuxAdapter: h.tmux,
     } as never);
@@ -158,9 +158,9 @@ describe("rig up --existing after rig down, for a seat with more than one live r
     expect(node.error).toContain(`rig seat launch 'dev.impl@team' --fresh --reason "<why>"`);
 
     const eventBus = new EventBus(h.db, new SqliteRigEventLog(h.db));
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), launchGenerations: testLaunchGenerations(h.db, h.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, sessionRecords: new SqliteSessionRecords(h.sessionRegistry.db, h.sessionRegistry), eventBus, tmuxAdapter: h.tmux });
-    const startupOrchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), outboxPorts: testOutboxPorts(h.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: h.db, sessionRecords: new SqliteSessionRecords(h.sessionRegistry.db, h.sessionRegistry), eventBus, tmuxAdapter: h.tmux, sleep: async () => undefined });
-    const service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), sessionRecords: new SqliteSessionRecords(h.db, h.sessionRegistry),
+    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), launchGenerations: testLaunchGenerations(h.db, h.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, sessionRecords: new SqliteSessionRecords(h.sessionRegistry.db), eventBus, tmuxAdapter: h.tmux });
+    const startupOrchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), outboxPorts: testOutboxPorts(h.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: h.db, sessionRecords: new SqliteSessionRecords(h.sessionRegistry.db), eventBus, tmuxAdapter: h.tmux, sleep: async () => undefined });
+    const service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), sessionRecords: new SqliteSessionRecords(h.db),
       db: h.db, inventory: inventoryOver(h.db), rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, eventBus, tmuxAdapter: h.tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { "claude-code": h.adapter }, listProcesses: async () => [], seatStartupSource: h.inst,
     } as never);

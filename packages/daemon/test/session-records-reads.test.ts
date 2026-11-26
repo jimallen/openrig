@@ -51,7 +51,7 @@ function world(db: Database.Database): World {
   open.push(db);
   const rigRepo = new RigRepository(db);
   const registry = new SessionRegistry(db);
-  const records = new SqliteSessionRecords(db, registry);
+  const records = new SqliteSessionRecords(db);
   const rigA = rigRepo.createRig("rig-a").id;
   const rigB = rigRepo.createRig("rig-b").id;
   const seat: Record<string, NodeId> = {};
@@ -189,7 +189,7 @@ describe("session reads: the port and the registry's copy answer alike, and both
     const bare = createDb();
     open.push(bare);
     bare.exec("CREATE TABLE nodes (id TEXT PRIMARY KEY, rig_id TEXT, logical_id TEXT, runtime TEXT, cwd TEXT); CREATE TABLE sessions (id TEXT PRIMARY KEY, node_id TEXT, session_name TEXT, status TEXT, created_at TEXT)");
-    const records = new SqliteSessionRecords(bare, new SessionRegistry(bare));
+    const records = new SqliteSessionRecords(bare);
     expect(records.latestSessionWasIntentionallyStopped("n" as NodeId)).toBe(false);
   });
 
@@ -215,8 +215,7 @@ describe("session reads: the port and the registry's copy answer alike, and both
     const db = createDb();
     migrate(db, ALL_MIGRATIONS.filter((m) => m.name < "129"));
     open.push(db);
-    const registry = new SessionRegistry(db);
-    const records = new SqliteSessionRecords(db, registry);
+    const records = new SqliteSessionRecords(db);
     expect(records.launchedCodeModeOf("n" as NodeId, "x")).toBe(false);
     expect(records.launchedClaudeHomeOf("n" as NodeId, "x")).toBeNull();
   });

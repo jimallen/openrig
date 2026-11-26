@@ -76,7 +76,7 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
     sendKeys: vi.fn(async (_: string, k: string[]) => { keys.push(k); return { ok: true }; }),
   };
   const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-    db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db, registry), tmuxAdapter: tmux,
+    db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter: tmux,
     sleep: async ms => { clock += ms; }, now: () => new Date(clock), waitForIdlePollMs: 5,
   });
   // Physical input and native activity are offline boundaries. SQL metadata,
@@ -91,7 +91,7 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
     sleep: async ms => { clock += ms; await onSleep?.(); },
     resolveOccupantGeneration: s => primaryMiss ? null : registry.currentOccupantGenerationForSession(s),
   });
-  const claim = new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, registry), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db, registry),
+  const claim = new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, registry), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db),
     eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux });
   const app = new Hono();
   app.use("*", async (c, next) => {

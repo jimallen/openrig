@@ -171,7 +171,7 @@ describe("RestoreOrchestrator", () => {
     db = setupDb();
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    sessionRecords = new SqliteSessionRecords(sessionRegistry.db, sessionRegistry);
+    sessionRecords = new SqliteSessionRecords(sessionRegistry.db);
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
     checkpointStore = new SqliteCheckpointStore(db);
@@ -567,7 +567,7 @@ describe("RestoreOrchestrator", () => {
 
     expect(() => new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
       db, rigRepo: otherRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
-      checkpointStore, nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(otherDb, new SessionRegistry(otherDb)), launchGenerations: testLaunchGenerations(otherDb, new SessionRegistry(otherDb)), credentialFiles: TMP_CREDENTIAL_FILES, db: otherDb, rigRepo: otherRepo, sessionRegistry: new SessionRegistry(otherDb), sessionRecords: new SqliteSessionRecords(new SessionRegistry(otherDb).db, new SessionRegistry(otherDb)), eventBus: new EventBus(otherDb, new SqliteRigEventLog(otherDb)), tmuxAdapter: tmux, host: hostOfAdapter(tmux) }),
+      checkpointStore, nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(otherDb, new SessionRegistry(otherDb)), launchGenerations: testLaunchGenerations(otherDb, new SessionRegistry(otherDb)), credentialFiles: TMP_CREDENTIAL_FILES, db: otherDb, rigRepo: otherRepo, sessionRegistry: new SessionRegistry(otherDb), sessionRecords: new SqliteSessionRecords(new SessionRegistry(otherDb).db), eventBus: new EventBus(otherDb, new SqliteRigEventLog(otherDb)), tmuxAdapter: tmux, host: hostOfAdapter(tmux) }),
       tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
     })).toThrow(/same db handle/);
 
@@ -600,7 +600,7 @@ describe("RestoreOrchestrator", () => {
     const otherDb = setupDb();
     const tmux = mockTmux();
     expect(() => new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRecords: new SqliteSessionRecords(otherDb, new SessionRegistry(otherDb)), eventBus, snapshotRepo, snapshotCapture,
+      db, rigRepo, sessionRecords: new SqliteSessionRecords(otherDb), eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux }),
       tmuxAdapter: tmux, claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
     })).toThrow("RestoreOrchestrator: sessionRecords must share the same db handle");
@@ -615,7 +615,7 @@ describe("RestoreOrchestrator", () => {
     const otherSnapshotRepo2 = new SqliteSnapshotRepository(otherDb);
     const otherCheckpointStore = new SqliteCheckpointStore(otherDb);
     const otherSnapshotCapture = new SnapshotCapture({
-      db: otherDb, rigRepo: otherRigRepo, sessionRegistry: otherSessionRegistry, sessionRecords: new SqliteSessionRecords(otherSessionRegistry.db, otherSessionRegistry),
+      db: otherDb, rigRepo: otherRigRepo, sessionRegistry: otherSessionRegistry, sessionRecords: new SqliteSessionRecords(otherSessionRegistry.db),
       eventBus: otherEventBus, snapshotRepo: otherSnapshotRepo2, checkpointStore: otherCheckpointStore,
     });
     const tmux = mockTmux();
@@ -636,7 +636,7 @@ describe("RestoreOrchestrator", () => {
     const otherEventBus = new EventBus(otherDb, new SqliteRigEventLog(otherDb));
     const tmux = mockTmux();
     const otherLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(otherDb, otherSessionRegistry), launchGenerations: testLaunchGenerations(otherDb, otherSessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES,
-      db: otherDb, rigRepo: otherRigRepo, sessionRegistry: otherSessionRegistry, sessionRecords: new SqliteSessionRecords(otherSessionRegistry.db, otherSessionRegistry),
+      db: otherDb, rigRepo: otherRigRepo, sessionRegistry: otherSessionRegistry, sessionRecords: new SqliteSessionRecords(otherSessionRegistry.db),
       eventBus: otherEventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
     });
 
@@ -2955,7 +2955,7 @@ describe("RestoreOrchestrator", () => {
       migrate(db, ALL_MIGRATIONS);
       rigRepo = new RigRepository(db);
       sessionRegistry = new SessionRegistry(db);
-      sessionRecords = new SqliteSessionRecords(sessionRegistry.db, sessionRegistry);
+      sessionRecords = new SqliteSessionRecords(sessionRegistry.db);
       eventBus = new EventBus(db, new SqliteRigEventLog(db));
       snapshotRepo = new SqliteSnapshotRepository(db);
       checkpointStore = new SqliteCheckpointStore(db);

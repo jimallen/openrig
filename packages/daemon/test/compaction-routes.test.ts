@@ -133,7 +133,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
       host: fixedHostEnvironment(),
       db,
       rigRepo,
-      sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
+      sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       tmuxAdapter: idleTmux(async (_t, text) => {
         sentTexts.push(text);
         const marker = text.match(/<!-- openrig-compaction-complete .*? -->/)?.[0];

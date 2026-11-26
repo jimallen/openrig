@@ -87,7 +87,7 @@ function side(opts: { gated: boolean; pumpOff?: boolean; far?: FarDaemons; sende
     sendText: async () => { throw new Error("no write outside the pump"); }, sendKeys: async () => { throw new Error("no write outside the pump"); },
   });
   if (!opts.pumpOff) tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
-  const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, tmuxAdapter, sleep: async () => undefined });
+  const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, tmuxAdapter, sleep: async () => undefined });
   const app = new Hono();
   app.use("*", async (c, next) => { c.set("sessionTransport" as never, transport as never); c.set("outboxHandler" as never, new OutboxHandler(db) as never); await next(); });
   // typed variable, so the lane port adds no cast to this file

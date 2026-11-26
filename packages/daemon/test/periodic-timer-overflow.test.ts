@@ -24,7 +24,7 @@ it("does not snapshot a monthly schedule immediately through native timer overfl
   const db = createDb(); migrate(db, ALL_MIGRATIONS);
   const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db);
   const snapshotRepo = new SqliteSnapshotRepository(db);
-  const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus: new EventBus(db, new SqliteRigEventLog(db)), snapshotRepo, checkpointStore: new SqliteCheckpointStore(db) });
+  const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), snapshotRepo, checkpointStore: new SqliteCheckpointStore(db) });
   const scheduler = new PeriodicSnapshotScheduler({ db, snapshotCapture, snapshotRepo });
   try {
     const store = openSettingsStore(path.join(temp, "config.json"));
@@ -49,7 +49,7 @@ it("honors complete timer chunks, remainders, restart and ordinary cadence", asy
   const db = createDb(); migrate(db, ALL_MIGRATIONS);
   const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db);
   const snapshotRepo = new SqliteSnapshotRepository(db);
-  const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus: new EventBus(db, new SqliteRigEventLog(db)), snapshotRepo, checkpointStore: new SqliteCheckpointStore(db) });
+  const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), snapshotRepo, checkpointStore: new SqliteCheckpointStore(db) });
   const scheduler = new PeriodicSnapshotScheduler({ db, snapshotCapture, snapshotRepo });
   vi.useFakeTimers();
   try {

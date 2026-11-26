@@ -95,7 +95,7 @@ describe.skipIf(!HC)("a broadcast to seats that start no run, on a private hc co
     for (const seat of SEATS) await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: hcTerminalName(seat) })).text, (t) => t.includes("READY"), `${seat} first paint`);
     const delivery = new HcDelivery(core.client, new HcInput(core.client, attach));
     const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, hcDelivery: delivery, sleep: async () => undefined,
+      db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, hcDelivery: delivery, sleep: async () => undefined,
       tmuxAdapter: tmuxStub({
         hasSession: async () => true, probeSession: async () => ({ state: "present" as const }),
         capturePaneContent: async () => "idle\n❯ ", listSessions: async () => [], listWindows: async () => [], listPanes: async () => [],

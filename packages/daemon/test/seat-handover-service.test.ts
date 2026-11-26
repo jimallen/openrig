@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync }
 import { tmpdir } from "node:os";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SessionRegistry, type WatchdogRegistrationObserver } from "../src/domain/session-registry.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import type { DiscoveryRepository } from "../src/domain/discovery-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -67,8 +67,11 @@ describe("SeatHandoverService", () => {
   let getDefaultShell: ReturnType<typeof vi.fn>;
   let getPaneCommand: ReturnType<typeof vi.fn>;
   let service: SeatHandoverService;
+  // Handed to every SqliteSessionRecords below as a thunk, as the composition root does (workspaces-pocg.9.7.4, commit 1).
+  let watchdogObserver: WatchdogRegistrationObserver | undefined;
 
   beforeEach(() => {
+    watchdogObserver = undefined;
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
@@ -121,7 +124,7 @@ describe("SeatHandoverService", () => {
 
   function newService(adapter: TmuxAdapter = tmux(), occupantInvalidator: OccupantInvalidator = { invalidateRetiringOccupant }, seatCwdFault: () => SeatCwdFault | null = () => null,
     extra: Record<string, unknown> = {}): SeatHandoverService {
-    return new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES,
+    return new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), credentialFiles: TMP_CREDENTIAL_FILES,
       ...extra,
       db, inventory: inventoryOver(db),
       rigRepo,
@@ -444,6 +447,7 @@ describe("SeatHandoverService", () => {
         } as never,
       });
       sessionRegistry.setWatchdogRegistrationObserver(autoRegistration);
+      watchdogObserver = autoRegistration;
 
       const { node } = seedSeat();
       const retiredSession = "dev-impl@seat-rig";
@@ -515,7 +519,7 @@ describe("SeatHandoverService", () => {
     const now = new Date("2026-04-24T18:30:00.000Z");
     db.exec(watchdogHistorySchema.sql);
     const jobsRepo = new WatchdogJobsRepository(db, () => now);
-    sessionRegistry.setWatchdogRegistrationObserver(new WatchdogAutoRegistration({
+    watchdogObserver = new WatchdogAutoRegistration({
       db,
       jobsRepo,
       settingsStore: {
@@ -526,7 +530,8 @@ describe("SeatHandoverService", () => {
           return { value: key.endsWith("active_wake_interval_seconds") ? 900 : 60 };
         },
       } as never,
-    }));
+    });
+    sessionRegistry.setWatchdogRegistrationObserver(watchdogObserver);
 
     seedSeat();
     const retiredSession = "dev-impl@seat-rig";
@@ -876,7 +881,7 @@ describe("SeatHandoverService", () => {
     afterEach(() => { rmSync(claudeHome, { recursive: true, force: true }); });
 
     function claudeService(): SeatHandoverService {
-      return new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
+      return new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
         db, inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: tmux(),
         now: () => new Date("2026-04-24T18:30:00.000Z"),
@@ -922,7 +927,7 @@ describe("SeatHandoverService", () => {
     const home = mkdtempSync(`${tmpdir()}/sh-shim-home-`);
     try {
       seedSeat({ runtime: "claude-code", model: "opus" });
-      const service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
+      const service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
         db, inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: tmux(),
         now: () => new Date("2026-04-24T18:30:00.000Z"),
@@ -1038,7 +1043,7 @@ describe("SeatHandoverService", () => {
     sendText.mockImplementation(async () => { orderedCalls.push("send_text"); return { ok: true }; });
     sendKeys.mockImplementation(async () => { orderedCalls.push("submit"); return { ok: true }; });
     const sleepSpy = async (ms: number) => { sleeps.push(ms); if (orderedCalls[orderedCalls.length - 1] === "send_text") orderedCalls.push(`sleep(${ms})`); };
-    service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
+    service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       db, inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
       tmuxAdapter: tmux(),
       now: () => new Date("2026-04-24T18:30:00.000Z"),

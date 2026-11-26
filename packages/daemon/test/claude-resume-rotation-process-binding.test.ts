@@ -51,7 +51,7 @@ describe("resume launch marker binds the reporting process", () => {
       const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
       const activity = new AgentActivityStore({ db, eventBus });
       const app = new Hono();
-      app.use("*", sessionRecordsContext(new SqliteSessionRecords(db, registry)));
+      app.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
       app.use("*", async (c, next) => {
         c.set("agentActivityStore" as never, activity as never);
         c.set("activityHookToken" as never, "fixture" as never);
@@ -99,13 +99,13 @@ describe("resume launch marker binds the reporting process", () => {
       // Exercise the public recovery route from its own recorded mismatch,
       // rather than erase that attention class with the preceding polling probe.
       new SeededSeatIdentityStore(db).upsert({ nodeId: node.id, sessionName: name, verdict: "mismatch", evidenceSource: "pane_process", reason: "process_identity_mismatch", observedAt: new Date().toISOString(), evidence: { registeredPane: "%1", observedPid: 100, observedCommand: "bash", matchedLayer: null } });
-      const clear = new SeatAttentionReconciler({ seatWriter: new SqliteSeatWriter(db, registry), db, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db, registry), eventBus, agentActivityStore: activity, tmux, listProcesses, sendVerify: async () => { throw new Error("unexpected input"); } });
+      const clear = new SeatAttentionReconciler({ seatWriter: new SqliteSeatWriter(db, registry), db, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus, agentActivityStore: activity, tmux, listProcesses, sendVerify: async () => { throw new Error("unexpected input"); } });
       const admin = new Hono();
       admin.use("*", async (c,next) => { c.set("seatAttentionReconciler" as never, clear as never); c.set("terminalBearerToken" as never, "fixture" as never); await next(); });
       admin.route("/api/sessions", sessionAdminRoutes);
       const cleared = await admin.request(`/api/sessions/${encodeURIComponent(name)}/clear-attention`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer fixture" }, body: "{}" });
       const clearBody = await cleared.json();
-      const sent = await new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db, registry), eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} }).send(name, "offline review");
+      const sent = await new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db), eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} }).send(name, "offline review");
       const stored = db.prepare("SELECT resume_token, resume_launch_token, resume_rotated_from, startup_status FROM sessions WHERE id = ?").get(session.id);
       expect.soft(stored).toMatchObject({ resume_rotated_from: null });
       expect.soft(identity?.verdict).toBe("mismatch");

@@ -68,7 +68,7 @@ function forkedThenEnded() {
   const next = registry.registerSession(node.id, mintSessionName("impl@mo3k"));
   forceSessionStatus(registry, next.id, "running");
   const orchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-    guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(registry.db, registry), eventBus: new EventBus(db, new SqliteRigEventLog(db)),
+    guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)),
     tmuxAdapter: tmuxStub({
       sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
       sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),

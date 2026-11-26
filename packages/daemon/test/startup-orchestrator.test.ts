@@ -129,7 +129,7 @@ describe("StartupOrchestrator", () => {
     const otherDb = createFullTestDb();
     try {
       expect(() => new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-        db, sessionRecords: new SqliteSessionRecords(otherDb, new SessionRegistry(otherDb)), eventBus, tmuxAdapter: tmux,
+        db, sessionRecords: new SqliteSessionRecords(otherDb), eventBus, tmuxAdapter: tmux,
       })).toThrow("StartupOrchestrator: sessionRecords must share the same db handle");
     } finally { otherDb.close(); }
   });
@@ -142,7 +142,7 @@ describe("StartupOrchestrator", () => {
       : (opts ?? {});
     return new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db,
-      sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
+      sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       eventBus,
       tmuxAdapter: normalized.tmux ?? tmux,
       readFile: normalized.readFile,

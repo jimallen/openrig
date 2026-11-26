@@ -81,7 +81,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
       { pid: 121, ppid: 120, pgid: 115, tpgid: 101, executableName: "sh", command: "/bin/sh -c node relay.cjs", startedAt: hookStartedAt },
       { pid: 122, ppid: 121, pgid: 115, tpgid: 101, executableName: "node", command: "node relay.cjs", startedAt: hookStartedAt },
     ];
-    app.use("*", sessionRecordsContext(new SqliteSessionRecords(db, registry)));
+    app.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
     app.use("*", async (c, next) => {
       c.set("tmuxAdapter" as never, { getPanePid: async () => 100 } as never);
       c.set("listProcesses" as never, (() => hookRows) as never);
@@ -184,7 +184,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
       return mode === "changed-process" && reads === 2
         ? rows.map(row => row.pid === 102 ? { ...row, startedAt: "replacement" } : row) : rows;
     };
-    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db, registry), eventBus,
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db), eventBus,
       tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
     const send = vi.spyOn(transport, "send"); // Call through the actual delivery path for every consumer.
     if (consumer === "send") await transport.send(name, "isolated rotation message");

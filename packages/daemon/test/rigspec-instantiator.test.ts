@@ -85,9 +85,9 @@ describe("RigInstantiator", () => {
 
   function createInstantiator(opts?: { tmux?: TmuxAdapter }) {
     const tmux = opts?.tmux ?? mockTmux();
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: tmux });
+    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
     const preflight = new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo, tmuxAdapter: tmux, exec: async () => "" });
-    return new RigInstantiator({ db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, nodeLauncher, preflight });
+    return new RigInstantiator({ db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, preflight });
   }
 
   it("valid spec -> rig created with correct name", async () => {
@@ -265,8 +265,8 @@ describe("RigInstantiator", () => {
     const otherRepo = new RigRepository(otherDb);
     const tmux = mockTmux();
     expect(() => new RigInstantiator({
-      db, inventory: inventoryOver(db), rigRepo: otherRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus,
-      nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: tmux }),
+      db, inventory: inventoryOver(db), rigRepo: otherRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
+      nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
       preflight: new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo, tmuxAdapter: tmux, exec: async () => "" }),
     })).toThrow(/same db handle/);
     otherDb.close();
@@ -278,8 +278,8 @@ describe("RigInstantiator", () => {
     const tmux = mockTmux();
     const otherPreflight = new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo: otherRepo, tmuxAdapter: tmux, exec: async () => "" });
     expect(() => new RigInstantiator({
-      db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus,
-      nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: tmux }),
+      db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
+      nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
       preflight: otherPreflight,
     })).toThrow(/preflight.*same db handle/);
     otherDb.close();
@@ -539,7 +539,7 @@ describe("RigInstantiator", () => {
   it("launch warnings propagate into InstantiateResult.warnings", async () => {
     const tmux = mockTmux();
     // Mock launchNode to return warnings via NodeLauncher transcript integration
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: tmux });
+    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
     // Override launchNode to simulate transcript warning
     const originalLaunch = nodeLauncher.launchNode.bind(nodeLauncher);
     vi.spyOn(nodeLauncher, "launchNode").mockImplementation(async (...args) => {
@@ -551,7 +551,7 @@ describe("RigInstantiator", () => {
     });
 
     const preflight = new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo, tmuxAdapter: tmux, exec: async () => "" });
-    const inst = new RigInstantiator({ db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, nodeLauncher, preflight });
+    const inst = new RigInstantiator({ db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, preflight });
     const result = await inst.instantiate(validSpec());
 
     expect(result.ok).toBe(true);

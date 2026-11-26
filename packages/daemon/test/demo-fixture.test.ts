@@ -137,7 +137,7 @@ describe("Demo fixture validation", () => {
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);
-    const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo, checkpointStore });
+    const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore });
 
     // Create a rig with a session (simulating demo state)
     const rig = rigRepo.createRig("demo-rig");
@@ -156,7 +156,7 @@ describe("Demo fixture validation", () => {
       listPanes: async () => [],
     } as any;
 
-    const teardown = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, sessionRegistry), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus });
+    const teardown = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus });
     const result = await teardown.teardown(rig.id);
 
     expect(result.sessionsKilled).toBe(1);

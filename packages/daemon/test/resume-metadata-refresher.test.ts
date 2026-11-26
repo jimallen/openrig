@@ -74,7 +74,7 @@ describe("ResumeMetadataRefresher", () => {
     const db = createFullTestDb();
     try {
       const registry = new SessionRegistry(db);
-      const records = new SqliteSessionRecords(registry.db, registry);
+      const records = new SqliteSessionRecords(registry.db);
       const markSpy = vi.spyOn(records, "markResumeProbeResult");
       const tmux = mockTmux();
       const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(), sessionRecords: records, tmuxAdapter: tmux, sleep: async () => {} });
@@ -428,7 +428,7 @@ describe("ResumeMetadataRefresher", () => {
       expect(registry.updateResumeToken(holder.id, "claude_id", held, "hook")).toBe(true);
       const warn = vi.fn();
       const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
-        sessionRecords: new SqliteSessionRecords(registry.db, registry),
+        sessionRecords: new SqliteSessionRecords(registry.db),
         tmuxAdapter: mockTmux(),
         contextUsageStore: { readSidecar: () => ({ ok: true as const, data: { session_id: held } }) },
         warn,

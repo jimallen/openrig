@@ -152,7 +152,7 @@ describe("parity with the registry's own ledger (transitional copy until U12c-6)
   it("applyHeldLaunchIdentity and consume answer the same on both: the held id is written once, the entry is consumed, a repeat and a stale generation write nothing", () => {
     const db = createFullTestDb();
     const { sessionRegistry: registry, rigRepo } = createTestApp(db);
-    const records = new SqliteSessionRecords(db, registry);
+    const records = new SqliteSessionRecords(db);
     const rig = rigRepo.createRig("parity-apply-rig").id;
     const regSeat = rigRepo.addNode(rig, mintLogicalId("dev.reg"), { runtime: "codex" }).id;
     const newSeat = rigRepo.addNode(rig, mintLogicalId("dev.new"), { runtime: "codex" }).id;

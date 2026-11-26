@@ -150,7 +150,7 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
     const eventBus2 = new EventBus(db2, new SqliteRigEventLog(db2));
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
     const checkpointStore2 = new SqliteCheckpointStore(db2);
-    const snapshotCapture2 = new SnapshotCapture({ db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db, sessionRegistry2), eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2 });
+    const snapshotCapture2 = new SnapshotCapture({ db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2 });
     const tmux = mockTmux();
     const claudeResume = stubOf<ClaudeResumeAdapter>({
       canResume: vi.fn((t: string | null) => t === "claude_id" || t === "claude_name"),
@@ -160,9 +160,9 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
       })),
     });
     const orch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
-      db: db2, rigRepo: rigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db, sessionRegistry2), eventBus: eventBus2,
+      db: db2, rigRepo: rigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2,
       snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
-      nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db, sessionRegistry2), eventBus: eventBus2, tmuxAdapter: tmux }),
+      nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2, tmuxAdapter: tmux }),
       tmuxAdapter: tmux,
       claudeResume,
       codexResume: stubOf<CodexResumeAdapter>({ canResume: vi.fn(() => false), resume: vi.fn() }),
@@ -299,16 +299,16 @@ describe("F3 — unreadable custom content at restore uses the PERSISTED posture
     const eventBus2 = new EventBus(db2, new SqliteRigEventLog(db2));
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
     const checkpointStore2 = new SqliteCheckpointStore(db2);
-    const snapshotCapture2 = new SnapshotCapture({ db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db, sessionRegistry2), eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2 });
+    const snapshotCapture2 = new SnapshotCapture({ db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2 });
     const tmux = mockTmux();
     const claudeResume = stubOf<ClaudeResumeAdapter>({
       canResume: vi.fn((t: string | null) => t === "claude_id" || t === "claude_name"),
       resume: vi.fn(async (): Promise<ResumeResult> => ({ ok: true })),
     });
     const orch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
-      db: db2, rigRepo: rigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db, sessionRegistry2), eventBus: eventBus2,
+      db: db2, rigRepo: rigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2,
       snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
-      nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db, sessionRegistry2), eventBus: eventBus2, tmuxAdapter: tmux }),
+      nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2, tmuxAdapter: tmux }),
       tmuxAdapter: tmux,
       claudeResume,
       codexResume: stubOf<CodexResumeAdapter>({ canResume: vi.fn(() => false), resume: vi.fn() }),
@@ -446,16 +446,16 @@ describe("GF1 — READABLE but malformed/unusable custom content uses the PERSIS
     const eventBus2 = new EventBus(db2, new SqliteRigEventLog(db2));
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
     const checkpointStore2 = new SqliteCheckpointStore(db2);
-    const snapshotCapture2 = new SnapshotCapture({ db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db, sessionRegistry2), eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2 });
+    const snapshotCapture2 = new SnapshotCapture({ db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2 });
     const tmux = mockTmux();
     const claudeResume = stubOf<ClaudeResumeAdapter>({
       canResume: vi.fn((t: string | null) => t === "claude_id"),
       resume: vi.fn(async (): Promise<ResumeResult> => ({ ok: true })),
     });
     const orch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
-      db: db2, rigRepo: rigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db, sessionRegistry2), eventBus: eventBus2,
+      db: db2, rigRepo: rigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2,
       snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
-      nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db, sessionRegistry2), eventBus: eventBus2, tmuxAdapter: tmux }),
+      nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2, tmuxAdapter: tmux }),
       tmuxAdapter: tmux,
       claudeResume,
       codexResume: stubOf<CodexResumeAdapter>({ canResume: vi.fn(() => false), resume: vi.fn() }),
@@ -522,7 +522,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
       const eventBus2 = new EventBus(db2, new SqliteRigEventLog(db2));
       const snapshotRepo2 = new SqliteSnapshotRepository(db2);
       const checkpointStore2 = new SqliteCheckpointStore(db2);
-      const snapshotCapture2 = new SnapshotCapture({ db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db, sessionRegistry2), eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2 });
+      const snapshotCapture2 = new SnapshotCapture({ db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2 });
       const tmux = mockTmux();
       // The old seat is gone; the newly created seat must be live for real readiness.
       vi.mocked(tmux.hasSession).mockImplementation(async () => vi.mocked(tmux.createSession).mock.calls.length > 0);
@@ -537,12 +537,12 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
         return { readFile: (p: string) => { if (p in store) return store[p]!; throw new Error("nf"); }, writeFile: (p: string, c: string) => { store[p] = c; }, exists: (p: string) => p in store, mkdirp: () => {}, copyFile: () => {}, listFiles: () => [] } as ClaudeAdapterFsOps;
       })(), sessionIdFactory: () => "11111111-1111-4111-8111-111111111111" });
       const orch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
-        db: db2, rigRepo: rigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db, sessionRegistry2), eventBus: eventBus2,
+        db: db2, rigRepo: rigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2,
         snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
         listProcesses: async () => [
           { pid: 1234, ppid: 1, command: "claude --resume tok-pod" },
         ],
-        nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db, sessionRegistry2), eventBus: eventBus2, tmuxAdapter: tmux }),
+        nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2, tmuxAdapter: tmux }),
         tmuxAdapter: tmux,
         claudeResume: stubOf<ClaudeResumeAdapter>({ canResume: vi.fn(() => false), resume: vi.fn() }),
         codexResume: stubOf<CodexResumeAdapter>({ canResume: vi.fn(() => false), resume: vi.fn() }),
@@ -687,16 +687,16 @@ describe("ABSENCE = locked floor at every lifecycle surface (R2 HIGH at 954d97a0
       const eventBus2 = new EventBus(db2, new SqliteRigEventLog(db2));
       const snapshotRepo2 = new SqliteSnapshotRepository(db2);
       const checkpointStore2 = new SqliteCheckpointStore(db2);
-      const snapshotCapture2 = new SnapshotCapture({ db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db, sessionRegistry2), eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2 });
+      const snapshotCapture2 = new SnapshotCapture({ db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2 });
       const tmux = mockTmux();
       const claudeResume = stubOf<ClaudeResumeAdapter>({
         canResume: vi.fn((t: string | null) => t === "claude_id"),
         resume: vi.fn(async (): Promise<ResumeResult> => ({ ok: true })),
       });
       const orch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
-        db: db2, rigRepo: rigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db, sessionRegistry2), eventBus: eventBus2,
+        db: db2, rigRepo: rigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2,
         snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
-        nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db, sessionRegistry2), eventBus: eventBus2, tmuxAdapter: tmux }),
+        nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2, tmuxAdapter: tmux }),
         tmuxAdapter: tmux,
         claudeResume,
         codexResume: stubOf<CodexResumeAdapter>({ canResume: vi.fn(() => false), resume: vi.fn() }),

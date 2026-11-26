@@ -49,7 +49,7 @@ describe("(a) a refused shared Codex login stops the launch: no session is creat
     rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
     const tmux = new CountingTmux();
     const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), launchGenerations: testLaunchGenerations(db, new SessionRegistry(db)), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry: new SessionRegistry(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db, new SessionRegistry(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
+      db, rigRepo, sessionRegistry: new SessionRegistry(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
       sessionEnv: { OPENRIG_HOME: nodePath.join(dir, "openrig"), CODEX_HOME: codex }, credentialFiles: nodeCredentialFileReader,
     });
     const result = await launcher.launchNode(rig.id, mintLogicalId("verify-qa"));
@@ -76,7 +76,7 @@ describe("Jim's edge (CoS 17:47Z): the shared CODEX_HOME/auth.json is judged its
     rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
     const tmux = new CountingTmux();
     const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), launchGenerations: testLaunchGenerations(db, new SessionRegistry(db)), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry: new SessionRegistry(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db, new SessionRegistry(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
+      db, rigRepo, sessionRegistry: new SessionRegistry(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
       sessionEnv: { OPENRIG_HOME: openrigHome, CODEX_HOME: codex }, credentialFiles: nodeCredentialFileReader,
     });
     const result = await launcher.launchNode(rig.id, mintLogicalId("verify-qa"));

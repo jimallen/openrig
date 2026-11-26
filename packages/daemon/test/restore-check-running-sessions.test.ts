@@ -213,7 +213,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
     const snapshotId = (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-pre-down") as { id: string }).id;
     await row.tmux(seat);
 
-    const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), h.tmux, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db, h.sessionRegistry) });
+    const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), h.tmux, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
     const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true } as never);
     const pre = result.checks.find((c) => c.check === "rig.team.restore-preconditions")!;
     const out: any = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
@@ -250,7 +250,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       row.pre?.(seat);
       const snapshotId = (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-pre-down") as { id: string }).id;
       await row.tmux(seat);
-      const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), h.tmux, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db, h.sessionRegistry) });
+      const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), h.tmux, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
       const before = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true } as never);
       const reason = before.recovery.blocked.map((r) => r.reason).join(" ");
       expect(reason, "the advice names the rig commands that end the row").toContain(`rig down team ends ${seat.sessionName}`);
@@ -288,7 +288,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       row.pre?.(seat);
       const snapshotId = (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-pre-down") as { id: string }).id;
       await row.tmux(seat);
-      const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(h.db, h.sessionRegistry), db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.rigRepo), tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db, new SqliteRigEventLog(h.db)) }).teardown(mintRigId(seat.rigId));
+      const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(h.db), db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.rigRepo), tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db, new SqliteRigEventLog(h.db)) }).teardown(mintRigId(seat.rigId));
       // The tmux double reads a fixed table, so teardown's kill is mirrored into it (as the advice test does after its kill).
       expect(down, "teardown killed the one live older session and reported no error").toMatchObject({ sessionsKilled: 1, errors: [] });
       expect(h.db.prepare("SELECT COUNT(*) AS c FROM sessions WHERE status = 'running'").get(), "no DB-running row is left").toEqual({ c: 0 });
@@ -320,7 +320,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-pre-down");
       await h.tmux.killSession(seat.sessionName);
       tmuxSays({});
-      const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), h.tmux, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db, h.sessionRegistry) });
+      const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), h.tmux, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
       (service as unknown as { deps: { classifyRunningSessions: unknown } }).deps.classifyRunningSessions = classify;
       return service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true } as never);
     }

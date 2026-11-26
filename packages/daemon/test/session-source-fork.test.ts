@@ -781,7 +781,7 @@ describe("StartupOrchestrator forkSource integration", () => {
 
   function createOrch(): StartupOrchestrator {
     return new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-      db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus,
+      db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
       tmuxAdapter: mockOrchTmux(),
       sleep: async () => {},
     });

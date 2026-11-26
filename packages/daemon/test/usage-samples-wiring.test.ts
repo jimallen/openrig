@@ -50,7 +50,7 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
 
     monitor = new ContextMonitor(
       db,
-      store, new SqliteSessionRecords(db, new SessionRegistry(db)),
+      store, new SqliteSessionRecords(db),
       {
         ensureContextCollector: vi.fn(),
         checkReady: vi.fn(async (): Promise<ReadinessResult> => ({ ready: true })),
@@ -136,7 +136,7 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
     };
     const m2 = new ContextMonitor(
       db,
-      store, new SqliteSessionRecords(db, new SessionRegistry(db)),
+      store, new SqliteSessionRecords(db),
       { ensureContextCollector: vi.fn(), checkReady: vi.fn(async (): Promise<ReadinessResult> => ({ ready: true })) },
       undefined,
       undefined,

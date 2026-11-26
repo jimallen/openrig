@@ -61,7 +61,7 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
       { pid: 901, ppid: 900, pgid: 901, tpgid: 901, executableName: "claude", command: `claude --session-id ${CLAUDE_ID} --name ${NAME}`, startedAt },
     ];
     const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
-      sessionRecords: new SqliteSessionRecords(registry.db, registry),
+      sessionRecords: new SqliteSessionRecords(registry.db),
       tmuxAdapter: stubOf<TmuxAdapter>({ getPanePid: vi.fn(() => Promise.resolve(900)) }),
       homeDir: root, claudeConfigDir: configDir, listClaudeProcesses: vi.fn(() => Promise.resolve(rows)), probeClaudeResume: probe,
     });
@@ -71,7 +71,7 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
   it("the periodic tick: a sidecar naming the stored id leaves an unproven id unproven", async () => {
     expect(registry.markResumeUnproven(sessionId)).toBe(true);
     const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
-      sessionRecords: new SqliteSessionRecords(registry.db, registry), tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: sidecarNaming(CLAUDE_ID) });
+      sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: sidecarNaming(CLAUDE_ID) });
     await refresher.refresh([session()], { fillNullOnly: true });
     expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "unproven", neverVerified: 1 });
   });
@@ -93,10 +93,10 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
   });
 
   it("control: equal-value evidence still re-verifies a stale (not_resumable) id", async () => {
-    new SqliteSessionRecords(registry.db, registry).markResumeProbeResult(sessionId, "not_resumable");
+    new SqliteSessionRecords(registry.db).markResumeProbeResult(sessionId, "not_resumable");
     db.prepare("UPDATE sessions SET resume_last_verified = NULL WHERE id = ?").run(sessionId);
     const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
-      sessionRecords: new SqliteSessionRecords(registry.db, registry), tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: sidecarNaming(CLAUDE_ID) });
+      sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: sidecarNaming(CLAUDE_ID) });
     await refresher.refresh([session()], { fillNullOnly: true });
     expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "resumable", neverVerified: 0 });
   });
@@ -104,13 +104,13 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
   it("control: a sidecar naming a different id writes nothing", async () => {
     expect(registry.markResumeUnproven(sessionId)).toBe(true);
     const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
-      sessionRecords: new SqliteSessionRecords(registry.db, registry), tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: sidecarNaming("44444444-4444-4444-8444-444444444444") });
+      sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: sidecarNaming("44444444-4444-4444-8444-444444444444") });
     await refresher.refresh([session()], { fillNullOnly: true });
     expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "unproven", neverVerified: 1 });
   });
 
   it("restampResumeFreshness: refuses over unproven, re-verifies a stale id, and is false for a missing row", () => {
-    const records = new SqliteSessionRecords(registry.db, registry);
+    const records = new SqliteSessionRecords(registry.db);
     expect(registry.markResumeUnproven(sessionId)).toBe(true);
     expect(records.restampResumeFreshness(sessionId, "claude_id", CLAUDE_ID)).toBe(false);
     expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "unproven", neverVerified: 1 });
@@ -124,7 +124,7 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
   // workspaces-gwp2 Q001: the re-stamp is check-then-act across the refresher's await, so it compares the id the evidence named
   // with the id stored, inside its own transaction.
   it("gwp2: restampResumeFreshness stamps only the id the evidence named", () => {
-    const records = new SqliteSessionRecords(registry.db, registry);
+    const records = new SqliteSessionRecords(registry.db);
     records.markResumeProbeResult(sessionId, "not_resumable");
     expect(records.restampResumeFreshness(sessionId, "claude_id", "44444444-4444-4444-8444-444444444444")).toBe(false);
     expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "not_resumable", neverVerified: 0 });
@@ -133,7 +133,7 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
   });
 
   it("gwp2 control: the teardown path's live session file re-verifies a stale id it names, without a probe", async () => {
-    new SqliteSessionRecords(registry.db, registry).markResumeProbeResult(sessionId, "not_resumable");
+    new SqliteSessionRecords(registry.db).markResumeProbeResult(sessionId, "not_resumable");
     db.prepare("UPDATE sessions SET resume_last_verified = NULL WHERE id = ?").run(sessionId);
     const { refresher, probe } = teardownRefresher(CLAUDE_ID);
     await refresher.refresh([session()]);
@@ -143,7 +143,7 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
 
   it("gwp2: an id that rotated while the tick read its evidence is not certified by evidence for the old one", async () => {
     const ROTATED = "55555555-5555-4555-8555-555555555555";
-    const records = new SqliteSessionRecords(registry.db, registry);
+    const records = new SqliteSessionRecords(registry.db);
     // The sidecar still names the old id; the row moves to a new id, probed not resumable, before the tick acts on what it read.
     const racing = { readSidecar: () => {
       registry.updateResumeToken(sessionId, "claude_id", ROTATED, "hook");
@@ -159,7 +159,7 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
   // workspaces-gwp2 F001 (verify-sec2): the durable resume identity is the pair (resume_type, resume_token), so the re-stamp compares
   // the type the evidence came from as well as the id text.
   it("gwp2 F001: restampResumeFreshness refuses the same id text stored under another resume type", () => {
-    const records = new SqliteSessionRecords(registry.db, registry);
+    const records = new SqliteSessionRecords(registry.db);
     records.markResumeProbeResult(sessionId, "not_resumable");
     db.prepare("UPDATE sessions SET resume_type = 'codex_id' WHERE id = ?").run(sessionId);
     expect(records.restampResumeFreshness(sessionId, "claude_id", CLAUDE_ID)).toBe(false);
@@ -169,7 +169,7 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
   });
 
   it("gwp2 F001: a row whose resume type changed while the tick read its evidence is not certified by evidence of the old type", async () => {
-    const records = new SqliteSessionRecords(registry.db, registry);
+    const records = new SqliteSessionRecords(registry.db);
     // The Claude sidecar names the stored id; the row moves to another resume type with the same id text, probed not resumable, before the
     // tick acts on what it read.
     const racing = { readSidecar: () => {

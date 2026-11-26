@@ -378,7 +378,7 @@ describe("finding 4: a session records the mode its conversation was launched in
     const onNode = rigRepo.addNode(rig.id, mintLogicalId("dev.on"), { runtime: "claude-code", codeMode: true });
     const on = sessions.registerSession(onNode.id, mintSessionName("dev-on@r"));
     const off = sessions.registerSession(rigRepo.addNode(rig.id, mintLogicalId("dev.off"), { runtime: "claude-code" }).id, mintSessionName("dev-off@r"));
-    const records = new SqliteSessionRecords(db, sessions);
+    const records = new SqliteSessionRecords(db);
     expect(records.sessionCodeModeOf(on.id)).toBe(true);
     expect(records.sessionCodeModeOf(off.id)).toBe(false);
     rigRepo.setNodeCodeMode(onNode.id, false);
@@ -399,7 +399,7 @@ describe("finding 4: a session records the mode its conversation was launched in
     rigRepo.setNodeCodeMode(node.id, false);
     const restoring = sessions.registerSession(node.id, mintSessionName("dev-cm@r"));
     db.prepare("UPDATE sessions SET resume_token = 'conv-1' WHERE id = ?").run(restoring.id); // the restore row already carries the id
-    const records = new SqliteSessionRecords(db, sessions);
+    const records = new SqliteSessionRecords(db);
     expect(records.sessionCodeModeOf(restoring.id)).toBe(false); // recorded from the withdrawn seat at registration
     expect(records.conversationCodeModeOf("conv-1", restoring.id)).toBe(true); // ...but the conversation it continues is Code Mode
     expect(records.conversationCodeModeOf("conv-1")).toBe(false); // without excluding itself, the newest row (its own) answers
@@ -441,7 +441,7 @@ describe("the refresher hands the probe the session's code_mode only when its co
   it.each([[true], [false]])("declared=%s", async (declared) => {
     const db = createFullTestDb();
     const probe = vi.fn(async (_n: string, _t: string, _c?: string | null, _h?: string | null, _m?: boolean) => "resumable" as const);
-    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(), sessionRecords: new SqliteSessionRecords(db, new SessionRegistry(db)), tmuxAdapter: tmuxStub({}), probeClaudeResume: probe,
+    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(), sessionRecords: new SqliteSessionRecords(db), tmuxAdapter: tmuxStub({}), probeClaudeResume: probe,
       sleep: async () => {}, sessionCodeMode: () => declared });
     await refresher.refresh([session]);
     // An undeclared seat's call is exactly the four arguments it always was; a declared one adds `true`.

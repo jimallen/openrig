@@ -68,7 +68,7 @@ function app(root = stateRoot) {
     fsOps: { readFile: (p) => fs.readFileSync(p, "utf8"), exists: (p) => fs.existsSync(p), lstat: () => null },
   });
   const hono = new Hono();
-  hono.use("*", sessionRecordsContext(new SqliteSessionRecords(db, new SessionRegistry(db))));
+  hono.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
   hono.use("*", async (c, next) => {
     c.set("sessionRegistry" as never, new SessionRegistry(db) as never);
     c.set("rigRepo" as never, new RigRepository(db) as never);

@@ -115,7 +115,7 @@ describe("SessionTransport stage timing", () => {
     return new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db,
       rigRepo,
-      sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
+      sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       tmuxAdapter: tmux,
       sleep: async () => {},
       slowOpRecorder: timer,

@@ -88,7 +88,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a launch swallowed b
       checkReady: async () => ({ ready: false, reason: "harness not interactive" }),
     };
     const orch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(database, sessionRegistry), outboxPorts: testOutboxPorts(database), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-      db: database, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus: new EventBus(database, new SqliteRigEventLog(database)), tmuxAdapter,
+      db: database, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus: new EventBus(database, new SqliteRigEventLog(database)), tmuxAdapter,
       sleep: async () => {}, listProcesses: async () => [],
     });
     const result = await orch.startNode({

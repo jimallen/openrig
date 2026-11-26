@@ -43,7 +43,7 @@ describe("rig down and the periodic capture skip a seat whose saved startup cont
     const seat = await h.launchRig();
     h.db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run(NOT_JSON, seat.nodeId);
 
-    const result = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(h.db, h.sessionRegistry), db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.rigRepo), tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db, new SqliteRigEventLog(h.db)) })
+    const result = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(h.db), db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.rigRepo), tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db, new SqliteRigEventLog(h.db)) })
       .teardown(mintRigId(seat.rigId)).catch((err: Error) => ({ thrown: err.message }) as never);
 
     expect(result.snapshotId, JSON.stringify(result)).toBeTruthy();

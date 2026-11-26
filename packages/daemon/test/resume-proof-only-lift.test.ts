@@ -21,7 +21,7 @@ function unprovenSeat() {
   db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at, resume_type, resume_token, resume_last_probe_status) VALUES ('s1', ?, 'dev-impl@r', 'running', '2020-01-01 00:00:01', 'claude_id', 'tok', 'unproven')").run(node);
   const registry = new SessionRegistry(db);
   const status = (): unknown => db.prepare("SELECT resume_last_probe_status AS s, resume_last_verified IS NULL AS never FROM sessions WHERE id = 's1'").get();
-  return { registry, records: new SqliteSessionRecords(db, registry), status };
+  return { registry, records: new SqliteSessionRecords(db), status };
 }
 
 /** Call a store's lift with a value the type system would refuse: what a caller outside the rule could try at run time. */

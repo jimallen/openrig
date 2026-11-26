@@ -101,7 +101,7 @@ function fakeSessionRegistry(db: Database.Database, statuses: string[]): Session
 }
 /** The port over the reduced-schema fixture database: the real adapter, except the two reads and the one write the bootstrap path makes of the sessions table the fixture does not have. */
 function fakeSessionRecords(db: Database.Database, registry: SessionRegistry, statuses: string[]): SessionRecords {
-  return Object.assign(new SqliteSessionRecords(db, registry), {
+  return Object.assign(new SqliteSessionRecords(db), {
     currentTenureOf: () => null,
     transitionStartup: (_id: string, state: string) => { statuses.push(state); return { ok: true as const }; },
   });

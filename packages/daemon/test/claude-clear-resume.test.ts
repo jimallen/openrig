@@ -44,7 +44,7 @@ describe("Claude current conversation at shutdown", () => {
     registry = new SessionRegistry(db);
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
-    capture = new SnapshotCapture({ db, rigRepo, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db, registry), eventBus, snapshotRepo, checkpointStore: new SqliteCheckpointStore(db) });
+    capture = new SnapshotCapture({ db, rigRepo, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus, snapshotRepo, checkpointStore: new SqliteCheckpointStore(db) });
   });
 
   afterEach(() => {
@@ -71,7 +71,7 @@ describe("Claude current conversation at shutdown", () => {
       killSession: vi.fn(async () => ({ ok: true })),
     } as unknown as TmuxAdapter;
     const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
-      sessionRecords: new SqliteSessionRecords(registry.db, registry), tmuxAdapter: tmux, homeDir: root,
+      sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter: tmux, homeDir: root,
       claudeConfigDir: configDir, listClaudeProcesses, probeClaudeResume: probe,
       ...(seatHome ? { seatClaudeConfigDir: (s: { sessionId: string }) => (s.sessionId === session.id ? seatHome : null) } : {}),
     });
@@ -80,7 +80,7 @@ describe("Claude current conversation at shutdown", () => {
     fs.writeFileSync(file, JSON.stringify({ name, sessionId: newId }));
     // Deterministic current-process timestamp, independent of the test machine's date.
     fs.utimesSync(file, new Date("2020-01-01T02:00:00Z"), new Date("2020-01-01T02:00:00Z"));
-    const teardown = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db, registry), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), eventBus, snapshotCapture: capture, tmuxAdapter: tmux, resumeMetadataRefresher: refresher });
+    const teardown = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), eventBus, snapshotCapture: capture, tmuxAdapter: tmux, resumeMetadataRefresher: refresher });
     return { rig, session, name, rows, file, tmux, probe, listClaudeProcesses, refresher, teardown };
   }
 

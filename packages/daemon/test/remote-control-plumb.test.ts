@@ -150,7 +150,7 @@ describe("remote_control: persistence on the node (rig repository)", () => {
     const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev", {});
     rigRepo.addNode(rig.id, mintLogicalId("dev.cos"), { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default", cwd: "/w", remoteControl: true });
     rigRepo.addNode(rig.id, mintLogicalId("dev.plain"), { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default", cwd: "/w" });
-    const spec = new RigSpecExporter({ rigRepo, sessionRegistry: new SessionRegistry(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db, new SessionRegistry(db)), podRepo: new PodRepository(db) }).exportRig(rig.id) as unknown as RigSpec;
+    const spec = new RigSpecExporter({ rigRepo, sessionRegistry: new SessionRegistry(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db), podRepo: new PodRepository(db) }).exportRig(rig.id) as unknown as RigSpec;
     const members = spec.pods.flatMap((p) => p.members);
     expect(members.find((m) => m.id === "cos")!.remoteControl).toBe(true);
     expect(members.find((m) => m.id === "plain")!.remoteControl).toBeUndefined();

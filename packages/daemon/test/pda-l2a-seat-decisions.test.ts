@@ -73,7 +73,7 @@ describe("D4: the startup orchestrator withholds startup content from a withhold
       hasSession: vi.fn(async () => true), capturePaneContent: vi.fn(async () => "❯ \n"), listPanes: vi.fn(async () => []),
     } as unknown as TmuxAdapter;
     const orch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-      db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: tmux, sleep: async () => {},
+      db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, sleep: async () => {},
       readinessSettings: { resolveOne: () => ({ value: 30, source: "default", defaultValue: 30 }) } as never,
     });
     const binding: NodeBinding = { id: "b1", nodeId: node.id, tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." };
@@ -156,7 +156,7 @@ describe("A4: --fresh is refused at the one shared fresh decision", () => {
       h = createRestoreHarness();
       const seat = await h.launchRig();
       const snapshotId = await h.down(seat.rigId);
-      const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: { "claude-code": adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db, h.sessionRegistry) });
+      const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: { "claude-code": adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
       const check = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, freshLogicalIds: ["dev.impl"] } as never);
       const pre = check.checks.find((c) => c.check === "rig.team.restore-preconditions")!;
       const launchesBefore = (h.tmux.createSession as unknown as ReturnType<typeof vi.fn>).mock.calls.length;
@@ -238,7 +238,7 @@ describe("census row 15: a seat whose runtime has no fresh start has no handover
     const tmuxCalls: string[] = [];
     const tmux = new Proxy({}, { get: (_t, name) => async () => { tmuxCalls.push(String(name)); return { ok: true }; } }) as TmuxAdapter;
     const service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-      db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db, sessionRegistry), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
+      db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
       runtimeAdapters: { pda: withholding(), codex: { runtime: "codex" } as unknown as RuntimeAdapter }, sleep: async () => {},
     });
     const rig = rigRepo.createRig("seat-rig");

@@ -499,7 +499,7 @@ describe("W2c watchdog auto-registration — mint altitude", () => {
       const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
         db,
         rigRepo,
-        sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
+        sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, () => observer),
         eventBus: new EventBus(db, new SqliteRigEventLog(db)),
         tmuxAdapter: mockTmuxAdapter(),
       });

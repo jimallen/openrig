@@ -49,7 +49,7 @@ describe("OF-177 archived rigs keep no running session rows for gone hosts", () 
   });
   afterEach(() => db.close());
 
-  const reconciler = (adapter: TmuxAdapter) => new Reconciler({ db, sessionRecords: new SqliteSessionRecords(sessions.db, sessions), eventBus, tmuxAdapter: adapter });
+  const reconciler = (adapter: TmuxAdapter) => new Reconciler({ db, sessionRecords: new SqliteSessionRecords(sessions.db), eventBus, tmuxAdapter: adapter });
 
   function seed(rigName: string, seats: { name: string; status: string }[], archived: boolean) {
     const rig = rigRepo.createRig(rigName);

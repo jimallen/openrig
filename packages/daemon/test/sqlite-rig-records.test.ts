@@ -13,7 +13,6 @@ import { PodRepository } from "../src/domain/pod-repository.js";
 import { RigEdgeService } from "../src/domain/rig-edge-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
-import { SessionRegistry } from "../src/domain/session-registry.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
@@ -288,7 +287,7 @@ describe("shrinkPod tells subscribers of the committed pod.deleted (U12a-2)", ()
   it("one pod.deleted notification, with the stored sequence, after the pod is gone", async () => {
     const { db, rigRepo, records } = fresh();
     const bus = new EventBus(db, new SqliteRigEventLog(db));
-    const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db, new SessionRegistry(db)), 
+    const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db), 
       host: fixedHostEnvironment(), db, rigRepo, rigRecords: records, rigDirectory: new SqliteRigDirectory(db), eventBus: bus,
       discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, bus, sqliteQueuePorts(db)),
     });
@@ -309,7 +308,7 @@ describe("removeNode tells subscribers of every committed event, in storage orde
   it("one notification per stored event (session.detached, node.removed, roster), each with its stored sequence, after the node is gone", async () => {
     const { db, rigRepo, records } = fresh();
     const bus = new EventBus(db, new SqliteRigEventLog(db));
-    const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db, new SessionRegistry(db)), 
+    const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db), 
       host: fixedHostEnvironment(), db, rigRepo, rigRecords: records, rigDirectory: new SqliteRigDirectory(db), eventBus: bus,
       discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, bus, sqliteQueuePorts(db)),
     });
@@ -347,7 +346,7 @@ describe("RigLifecycleService: the same-connection guard on rigRecords", () => {
     const one = fresh();
     const other = fresh();
     const bus = new EventBus(one.db, new SqliteRigEventLog(one.db));
-    const build = (rigRecords: SqliteRigRecords) => () => new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(one.db, new SessionRegistry(one.db)), 
+    const build = (rigRecords: SqliteRigRecords) => () => new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(one.db), 
       host: fixedHostEnvironment(), db: one.db, rigRepo: one.rigRepo, rigRecords, rigDirectory: new SqliteRigDirectory(one.db), eventBus: bus,
       discoveryRepo: new SqliteDiscoveryRepository(one.db), queueRepo: new QueueRepository(one.db, bus, sqliteQueuePorts(one.db)),
     });

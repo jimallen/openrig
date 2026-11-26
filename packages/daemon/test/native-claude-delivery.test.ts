@@ -133,7 +133,7 @@ it.each(modes)("selector and ordinary transport: %s", async (mode) => {
     } as unknown as TmuxAdapter;
     const observation = await verifyClaudePaneProcess({ target: "%1", tmux, listProcesses, expectedToken: token });
     reads = 0; // Each consumer starts its own observation sequence.
-    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
     const sent = await transport.send(name, "harmless fixture message");
     const expectedSend = [
       "npm-name", "versioned", "pane-command-unavailable", "unknown-both", "versioned-direct-pane",

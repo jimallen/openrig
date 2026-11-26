@@ -55,7 +55,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     migrate(db, ALL_MIGRATIONS);
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    sessionRecords = new SqliteSessionRecords(db, sessionRegistry);
+    sessionRecords = new SqliteSessionRecords(db);
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     mockTmux = tmuxStub({
       setSessionOption: vi.fn(async () => ({ ok: true as const })),
@@ -381,9 +381,8 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
   it("refuses a sessionRecords handle on another db connection", () => {
     const otherDb = createDb();
     migrate(otherDb, ALL_MIGRATIONS);
-    const otherRegistry = new SessionRegistry(otherDb);
     expect(() => new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRecords: new SqliteSessionRecords(otherDb, otherRegistry), eventBus, tmuxAdapter: mockTmux,
+      db, rigRepo, sessionRecords: new SqliteSessionRecords(otherDb), eventBus, tmuxAdapter: mockTmux,
     })).toThrow(/sessionRecords must share the same db handle/);
     otherDb.close();
   });

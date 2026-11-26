@@ -89,7 +89,7 @@ describe("contained Claude restore activity resources", () => {
       ...(opts.resumeToken ? { resumeToken: opts.resumeToken, resumeType: "claude_id" } : {}) }));
     rigs = new RigRepository(db); registry = new SessionRegistry(db); events = new EventBus(db, new SqliteRigEventLog(db));
     snapshots = new SqliteSnapshotRepository(db); checkpoints = new SqliteCheckpointStore(db);
-    capture = new SnapshotCapture({ db, rigRepo: rigs, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db, registry), eventBus: events,
+    capture = new SnapshotCapture({ db, rigRepo: rigs, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: events,
       snapshotRepo: snapshots, checkpointStore: checkpoints });
   });
 
@@ -135,8 +135,8 @@ describe("contained Claude restore activity resources", () => {
   }
   function restore(f: ReturnType<typeof seed>, runtimeAdapter: RuntimeAdapter = adapter, beforeResume = () => {}) {
     const claude = { canResume: () => true, resume: vi.fn(async () => { beforeResume(); return { ok: true }; }) } as unknown as ClaudeResumeAdapter;
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, registry), launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo: rigs, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db, registry), eventBus: events, tmuxAdapter: tmux });
-    const orch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: rigs, sessionRecords: new SqliteSessionRecords(registry.db, registry), eventBus: events,
+    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, registry), launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo: rigs, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: events, tmuxAdapter: tmux });
+    const orch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: rigs, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: events,
       snapshotRepo: snapshots, snapshotCapture: capture, checkpointStore: checkpoints, nodeLauncher, tmuxAdapter: tmux,
       claudeResume: claude, codexResume: { canResume: () => true, resume: async () => ({ ok: true }) } as unknown as CodexResumeAdapter });
     return orch.restore(f.snap.id, { adapters: { [runtimeAdapter.runtime]: runtimeAdapter }, fsOps: { exists: fs.existsSync } });
@@ -163,7 +163,7 @@ describe("contained Claude restore activity resources", () => {
     expect(fs.existsSync(path.join(cwd, "CLAUDE.md"))).toBe(false);
     if (pod) expect(adapter.launchHarness).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ resumeToken: token }));
     const beforePoll = owned(); const writeCount = writes.filter(w => w.file === settingsPath).length;
-    const monitor = new ContextMonitor(db, new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: path.join(root, "state"), codexHome: path.join(root, "codex") }), new SqliteSessionRecords(db, new SessionRegistry(db)), adapter);
+    const monitor = new ContextMonitor(db, new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: path.join(root, "state"), codexHome: path.join(root, "codex") }), new SqliteSessionRecords(db), adapter);
     await monitor.pollOnce(); monitor.stop();
     expect(writes.filter(w => w.file === settingsPath).length).toBeGreaterThan(writeCount);
     expect(owned()).toEqual(beforePoll);

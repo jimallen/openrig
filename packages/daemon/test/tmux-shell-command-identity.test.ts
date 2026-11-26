@@ -61,7 +61,7 @@ async function fixture() {
     unlink: async path => { files.delete(path); },
   });
   const guard = new SeatDeliveryGuard(db, name => resolveGuardTarget(db, name)); tmux.deliveryGuard = guard;
-  const deps = { seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db, sessionRegistry), eventBus, tmuxAdapter: tmux };
+  const deps = { seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux };
   expect(await new Reconciler(deps).reconcile(rig.id)).toMatchObject({ detached: 2, errors: [] });
   const retained = () => ({
     nodes: db.prepare("SELECT * FROM nodes ORDER BY id").all(),

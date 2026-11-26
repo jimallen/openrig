@@ -50,7 +50,7 @@ describe("RigSpecExporter", () => {
     db = setupDb();
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    exporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry) });
+    exporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db) });
   });
 
   afterEach(() => {
@@ -256,7 +256,7 @@ describe("RigSpecExporter", () => {
     const otherDb = setupDb();
     const otherRepo = new RigRepository(otherDb);
 
-    expect(() => new RigSpecExporter({ rigRepo: otherRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry) }))
+    expect(() => new RigSpecExporter({ rigRepo: otherRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db) }))
       .toThrow(/same db handle/);
 
     otherDb.close();
@@ -275,7 +275,7 @@ describe("RigSpecExporter (pod-aware)", () => {
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
     podRepo = new PodRepository(db);
-    exporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), podRepo });
+    exporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), podRepo });
   });
 
   afterEach(() => { db.close(); });

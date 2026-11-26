@@ -140,7 +140,7 @@ describe("the node keeps the overrides; a launch reads them back", () => {
     const pod = new PodRepository(db).createPod(rig.id, "verify", "Verify", {});
     r.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "pi", podId: pod.id, agentRef: "local:agents/qa", profile: "default", cwd: "/w", modelOverrides: LUNA });
     r.addNode(rig.id, mintLogicalId("verify.sec"), { runtime: "pi", podId: pod.id, agentRef: "local:agents/sec", profile: "default", cwd: "/w" });
-    const exported = new RigSpecExporter({ rigRepo: r, sessionRegistry: new SessionRegistry(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db, new SessionRegistry(db)), podRepo: new PodRepository(db) }).exportRig(rig.id);
+    const exported = new RigSpecExporter({ rigRepo: r, sessionRegistry: new SessionRegistry(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db).db), podRepo: new PodRepository(db) }).exportRig(rig.id);
     expect(exported).toMatchObject({ pods: [{ members: expect.arrayContaining([expect.objectContaining({ id: "qa", modelOverrides: LUNA })]) }] });
     expect(JSON.stringify(exported)).not.toMatch(/"id":"sec"[^}]*modelOverrides/);
   });

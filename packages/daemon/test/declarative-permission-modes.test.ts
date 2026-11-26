@@ -415,7 +415,7 @@ edges: []
     const node1 = rigRepo.addNode(rig.id, mintLogicalId("agent1"), { runtime: "claude-code", permissionPolicy: "builtin:locked", podId: pod.id });
     const node2 = rigRepo.addNode(rig.id, mintLogicalId("agent2"), { runtime: "claude-code", podId: pod.id });
 
-    const exporter = new RigSpecExporter({ rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry) });
+    const exporter = new RigSpecExporter({ rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db) });
     const exported = exporter.exportRig(rig.id) as RigSpec;
     expect(exported.permissionPolicy).toBe("builtin:auto");
     expect(exported.pods[0]?.members.find(m => m.id === "agent1")?.permissionPolicy).toBe("builtin:locked");
@@ -451,7 +451,7 @@ describe("StartupOrchestrator Declarative Integration", () => {
 
     const orchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db,
-      sessionRecords: new SqliteSessionRecords(registry.db, registry),
+      sessionRecords: new SqliteSessionRecords(registry.db),
       eventBus,
       tmuxAdapter: {} as TmuxAdapter,
     });
@@ -499,7 +499,7 @@ describe("Restore & Handover Continuity", () => {
       db,
       rigRepo,
       sessionRegistry: registry,
-      sessionRecords: new SqliteSessionRecords(registry.db, registry),
+      sessionRecords: new SqliteSessionRecords(registry.db),
       appliedLaunchStore: new AppliedLaunchObservationStore(db),
       claudeResume: { canResume: () => true, resume },
       codexResume: { canResume: () => false, resume },
@@ -569,7 +569,7 @@ description: Custom member policy
           db,
           rigRepo,
           sessionRegistry: registry,
-          sessionRecords: new SqliteSessionRecords(registry.db, registry),
+          sessionRecords: new SqliteSessionRecords(registry.db),
           appliedLaunchStore: new AppliedLaunchObservationStore(db),
           claudeResume: { canResume: () => true, resume },
           codexResume: { canResume: () => false, resume },
@@ -654,7 +654,7 @@ description: Custom member policy
           db,
           rigRepo,
           sessionRegistry: registry,
-          sessionRecords: new SqliteSessionRecords(registry.db, registry),
+          sessionRecords: new SqliteSessionRecords(registry.db),
           appliedLaunchStore: new AppliedLaunchObservationStore(db),
           claudeResume: { canResume: () => true, resume },
           codexResume: { canResume: () => false, resume },
@@ -742,7 +742,7 @@ description: Custom rig policy
           db,
           rigRepo,
           sessionRegistry: registry,
-          sessionRecords: new SqliteSessionRecords(registry.db, registry),
+          sessionRecords: new SqliteSessionRecords(registry.db),
           appliedLaunchStore: new AppliedLaunchObservationStore(db),
           claudeResume: { canResume: () => true, resume },
           codexResume: { canResume: () => false, resume },
@@ -827,7 +827,7 @@ description: Custom member policy
           db,
           rigRepo,
           sessionRegistry: registry,
-          sessionRecords: new SqliteSessionRecords(registry.db, registry),
+          sessionRecords: new SqliteSessionRecords(registry.db),
           appliedLaunchStore: new AppliedLaunchObservationStore(db),
         };
 
@@ -860,7 +860,7 @@ description: Custom member policy
 
         const startupOrch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
           db,
-          sessionRecords: new SqliteSessionRecords(registry.db, registry),
+          sessionRecords: new SqliteSessionRecords(registry.db),
           eventBus,
           tmuxAdapter: {} as TmuxAdapter,
         });
@@ -925,7 +925,7 @@ description: Custom member policy
           db,
           rigRepo,
           sessionRegistry: registry,
-          sessionRecords: new SqliteSessionRecords(registry.db, registry),
+          sessionRecords: new SqliteSessionRecords(registry.db),
           appliedLaunchStore: new AppliedLaunchObservationStore(db),
         };
 
@@ -958,7 +958,7 @@ description: Custom member policy
 
         const startupOrch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
           db,
-          sessionRecords: new SqliteSessionRecords(registry.db, registry),
+          sessionRecords: new SqliteSessionRecords(registry.db),
           eventBus,
           tmuxAdapter: {} as TmuxAdapter,
         });
@@ -1026,7 +1026,7 @@ description: Custom rig policy
           db,
           rigRepo,
           sessionRegistry: registry,
-          sessionRecords: new SqliteSessionRecords(registry.db, registry),
+          sessionRecords: new SqliteSessionRecords(registry.db),
           appliedLaunchStore: new AppliedLaunchObservationStore(db),
         };
 
@@ -1058,7 +1058,7 @@ description: Custom rig policy
 
         const startupOrch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
           db,
-          sessionRecords: new SqliteSessionRecords(registry.db, registry),
+          sessionRecords: new SqliteSessionRecords(registry.db),
           eventBus,
           tmuxAdapter: {} as TmuxAdapter,
         });
@@ -1121,7 +1121,7 @@ description: Custom rig policy
       db, inventory: inventoryOver(db),
       rigRepo,
       sessionRegistry: registry,
-      sessionRecords: new SqliteSessionRecords(db, registry),
+      sessionRecords: new SqliteSessionRecords(db),
       discoveryRepo,
       eventBus,
       successorLauncher: { createSuccessor } as any,

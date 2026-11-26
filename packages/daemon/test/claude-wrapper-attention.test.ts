@@ -52,7 +52,7 @@ function fixture(token: string | null = null) {
   };
   const listProcesses = vi.fn(async (): Promise<NativeProcessRow[]> => [root, child]);
   const sendVerify = vi.fn(async () => { throw new Error("no input allowed"); });
-  const deps = { seatWriter: new SqliteSeatWriter(db, registry), db, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(db, registry), eventBus: bus, agentActivityStore: activity, tmux, listProcesses, sendVerify };
+  const deps = { seatWriter: new SqliteSeatWriter(db, registry), db, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(db), eventBus: bus, agentActivityStore: activity, tmux, listProcesses, sendVerify };
   const clear = new SeatAttentionReconciler(deps);
   const poll = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db)), host: fixedHostEnvironment(), db, tmux, listProcesses });
   const app = new Hono();
@@ -64,7 +64,7 @@ function fixture(token: string | null = null) {
     });
     return { status: response.status, body: await response.json() };
   };
-  const verify = (strict = false) => rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, node.id), db, sessionRecords: new SqliteSessionRecords(registry.db, registry), tmux, nodeId: node.id,
+  const verify = (strict = false) => rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, node.id), db, sessionRecords: new SqliteSessionRecords(registry.db), tmux, nodeId: node.id,
     sessionName: name, runtime: "claude-code", expectedResumeToken: token, requireExactResumeLineage: strict, listProcesses });
   const startup = () => (db.prepare("SELECT startup_status FROM sessions WHERE id = ?").get(session.id) as { startup_status: string }).startup_status;
   return { db, registry, bus, rig, node, session, name, pane, tmux, listProcesses, sendVerify, clear, poll, store, post, verify, startup };

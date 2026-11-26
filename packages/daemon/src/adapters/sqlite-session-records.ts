@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import type { NodeId } from "../domain/node-id.js";
 import { MAX_CLAIMED_SESSION_NAME_LENGTH, validateClaimedSessionName, validateSessionName, type SessionName } from "../domain/session-name.js";
 import type { MintTenureOptions, OwnerLookup, RegisterClaimedOptions, RegisterSessionOptions, SessionOwner, SessionRecords } from "../domain/session-records.js";
-import type { LatestLiveSession, LatestNodeSession, OccupantKind, OccupantTenure, SessionRegistry, StatusTransitionResult } from "../domain/session-registry.js";
+import type { LatestLiveSession, LatestNodeSession, OccupantKind, OccupantTenure, StatusTransitionResult, WatchdogRegistrationObserver } from "../domain/session-registry.js";
 import type { RigId } from "../domain/rig-id.js";
 import { INACTIVE_SESSION_STATUSES, LIVE_SESSION_STATUSES, canTransition, isSessionStatus, sqlStatusList, type SessionStatus } from "../domain/session-status.js";
 import { canTransitionStartup, isStartupStatus, type StartupStatus } from "../domain/startup-status.js";
@@ -18,6 +18,7 @@ import { hasTerminalAddress } from "../domain/binding-pane.js";
 import type { Binding, BindingFields, Session } from "../domain/types.js";
 import type { ClaudeLaunchedProcess } from "../domain/native-process-lineage.js";
 import { CLAUDE_RESUME_ROTATION_COLUMNS, claudeResumeRotation } from "../domain/session-registry.js";
+import { observeWatchdogRegistration } from "../domain/watchdog-registration-observation.js";
 import { UNPROVEN_RESUME_STATUS, decideResumeAttempt, decideResumeTokenWrite, equalValueRestampPermitted, resumeAttemptTarget, type ResumeTokenWrite, type ResumeWriteProvenance, type StoredResume, type StoredResumeFact } from "../domain/resume-token-policy.js";
 import type { ResumeIdentityQuery, ResumeIdentityRecordFacts, ResumeLaunchPlan, TenureFact } from "../domain/resume-identity.js";
 import type { Instant } from "../domain/time-values.js";
@@ -148,9 +149,9 @@ function liveSessionOf(r: LiveSessionRow): LatestLiveSession {
 }
 
 export class SqliteSessionRecords implements SessionRecords {
-  constructor(private readonly db: Database.Database, private readonly registry: SessionRegistry) {
-    if (registry.db !== db) throw new Error("SqliteSessionRecords: the session registry must share the adapter's db handle");
-  }
+  /** `watchdogObserver` is read at each registration, not once: the composition root builds the observer after these records (it needs them for its
+   *  jobs repository), so it hands a thunk that answers undefined until the observer exists. */
+  constructor(private readonly db: Database.Database, private readonly watchdogObserver: () => WatchdogRegistrationObserver | undefined = () => undefined) {}
 
   ownerOtherThan(sessionName: string, seat: NodeId, opts?: OwnerLookup): SessionOwner | null {
     const live = opts?.ignoreArchived ? " AND r.archived_at IS NULL" : "";
@@ -281,9 +282,8 @@ export class SqliteSessionRecords implements SessionRecords {
     this.recordLaunchedClaudeHome(id, seat);
     this.recordLaunchedCodeMode(id, seat);
     this.mintTenureBestEffort(seat, kind, reservedGeneration, continuesConversation);
-    // TRANSITIONAL (U12c-6b-1): the watchdog auto-registration observer is still set on the SessionRegistry (startup.ts), so a port caller fires it through
-    // the registry's one implementation; U12c-6b-4 moves the observer to this adapter with the registry's copy's deletion.
-    this.registry.observeWatchdogRegistration(seat, sessionName, kind);
+    // The watchdog auto-registration observer is told through the one domain function (watchdog-registration-observation.ts); the composition root hands it in.
+    observeWatchdogRegistration(this.watchdogObserver(), seat, sessionName, kind);
     return rowToSession(this.db.prepare("SELECT * FROM sessions WHERE id = ?").get(id) as SessionRow);
   }
 
@@ -314,9 +314,8 @@ export class SqliteSessionRecords implements SessionRecords {
       this.db.prepare("UPDATE sessions SET code_mode = 1 WHERE id = ?").run(id);
     }
     this.mintTenureBestEffort(seat, kind, reservedGeneration);
-    // TRANSITIONAL (U12c-6b-1): the watchdog auto-registration observer is still set on the SessionRegistry (startup.ts), so a port caller fires it through
-    // the registry's one implementation; U12c-6b-4 moves the observer to this adapter with the registry's copy's deletion.
-    this.registry.observeWatchdogRegistration(seat, sessionName, kind);
+    // The watchdog auto-registration observer is told through the one domain function (watchdog-registration-observation.ts); the composition root hands it in.
+    observeWatchdogRegistration(this.watchdogObserver(), seat, sessionName, kind);
     return rowToSession(this.db.prepare("SELECT * FROM sessions WHERE id = ?").get(id) as SessionRow);
   }
 

@@ -103,9 +103,9 @@ describe("OF-94: a restore whose snapshot token differs from the live sessions r
   const restoreOnce = async (snapshotId: string, adapter: PdaRuntimeAdapter) => {
     const eventBus = new EventBus(h.db, new SqliteRigEventLog(h.db));
     const restore = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), outboxPorts: testOutboxPorts(h.db), host: fixedHostEnvironment(),
-      db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, sessionRecords: new SqliteSessionRecords(h.sessionRegistry.db, h.sessionRegistry), eventBus, snapshotRepo: h.snapshotRepo,
+      db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, sessionRecords: new SqliteSessionRecords(h.sessionRegistry.db), eventBus, snapshotRepo: h.snapshotRepo,
       snapshotCapture: h.snapshotCapture, checkpointStore: new SqliteCheckpointStore(h.db),
-      nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), launchGenerations: testLaunchGenerations(h.db, h.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, sessionRecords: new SqliteSessionRecords(h.sessionRegistry.db, h.sessionRegistry), eventBus, tmuxAdapter: h.tmux }),
+      nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), launchGenerations: testLaunchGenerations(h.db, h.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, sessionRecords: new SqliteSessionRecords(h.sessionRegistry.db), eventBus, tmuxAdapter: h.tmux }),
       tmuxAdapter: h.tmux,
       claudeResume: { canResume: () => false, resume: vi.fn() } as never, codexResume: { canResume: () => false, resume: vi.fn() } as never,
       pdaResume: new PdaResumeAdapter(adapter), listProcesses: async () => [],

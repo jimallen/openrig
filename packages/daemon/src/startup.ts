@@ -482,7 +482,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const sessionRegistry = new SessionRegistry(db);
   // The seat context's one writer (workspaces-pocg.10.5.6): every class that records seat state through the port is handed this instance.
   const seatWriter = new SqliteSeatWriter(db, sessionRegistry);
-  const sessionRecords = new SqliteSessionRecords(db, sessionRegistry);
+  // The observer is built further down (its jobs repository reads these records), so the records are handed a thunk that answers undefined until then.
+  const watchdogSlot: { observer?: WatchdogAutoRegistration } = {};
+  const sessionRecords = new SqliteSessionRecords(db, () => watchdogSlot.observer);
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   // The rig record's atomic writes (workspaces-pocg.9 U12a-1a): built here, on the connection the repository holds, and refused otherwise.
   const rigRecords = new SqliteRigRecords(db, rigRepo);
@@ -608,6 +610,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     warn: (message) => console.warn(message),
   });
   sessionRegistry.setWatchdogRegistrationObserver(watchdogAutoRegistration);
+  watchdogSlot.observer = watchdogAutoRegistration;
   // Existing sessions predate the structural mint hook. Audit them at every
   // boot without creating jobs: additive coverage stays loud, core boot stays live.
   watchdogAutoRegistration.assertLiveSeatCoverage();

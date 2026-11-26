@@ -79,7 +79,7 @@ function seat(rigName: string, logicalId: string, sessionName: string, binding: 
 /** POST /api/sessions/:name/resume-token, the operator door (P1), against the real route and the real registry. */
 function operatorSets(sessionName: string, token: string) {
   const hono = new Hono();
-  hono.use("*", sessionRecordsContext(new SqliteSessionRecords(db, sessions)));
+  hono.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
   hono.use("*", async (c, next) => {
     c.set("sessionRegistry" as never, sessions);
     c.set("rigRepo" as never, repo);
@@ -246,7 +246,7 @@ describe("OF-92: the re-check is against the agent the seat will actually drive"
     const tokens = () => JSON.stringify(db.prepare("SELECT id, resume_type, resume_token, resume_provenance FROM sessions ORDER BY id").all());
     const before = tokens();
     const hono = new Hono();
-    hono.use("*", sessionRecordsContext(new SqliteSessionRecords(db, sessions)));
+    hono.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
     hono.use("*", async (c, next) => {
       c.set("sessionRegistry" as never, sessions);
       c.set("rigRepo" as never, repo);

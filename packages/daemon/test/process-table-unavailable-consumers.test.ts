@@ -70,7 +70,7 @@ describe("o9o.72 B: a resume hook on an unreadable process table keeps the armed
     forceSessionStatus(registry, session.id, "running");
     registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
     const app = new Hono();
-    app.use("*", sessionRecordsContext(new SqliteSessionRecords(db, registry)));
+    app.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
     app.use("*", async (c, next) => {
       c.set("tmuxAdapter" as never, { getPanePid: async () => 100 });
       c.set("listProcesses" as never, listProcesses);

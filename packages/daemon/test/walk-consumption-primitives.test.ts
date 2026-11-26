@@ -97,7 +97,7 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   afterEach(() => db.close());
 
   const makeTransport = (tmux: TmuxAdapter) =>
-    new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), tmuxAdapter: tmux, agentActivityStore, eventBus });
+    new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux, agentActivityStore, eventBus });
 
   const STAGED_PIECE = "# World from primitives\n\nThe seat learns the world by composing…";
 
@@ -413,7 +413,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     const generationCensus = new ProcessCensus({ freshnessMs: 0 });
     const generationThreadIds = new CodexThreadIdResolver({ host: fixedHostEnvironment() });
     app = new Hono<GenerationEnv>();
-    app.use("*", sessionRecordsContext(new SqliteSessionRecords(registry.db, registry)));
+    app.use("*", sessionRecordsContext(new SqliteSessionRecords(registry.db)));
     app.use("*", async (c, next) => {
       c.set("contextUsageStore" as never, store as never);
       c.set("sessionRegistry" as never, registry as never);

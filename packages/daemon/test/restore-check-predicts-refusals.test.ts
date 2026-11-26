@@ -48,7 +48,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
   };
 
   async function runCheck(opts: { listed: boolean; startupFrom?: StartupFrom; noAdapters?: boolean }) {
-    const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: opts.noAdapters ? {} : { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db, h.sessionRegistry) });
+    const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: opts.noAdapters ? {} : { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
     const result = await service.checkWithLiveness({
       rig: "team", noQueue: true, noHooks: true,
       ...(opts.listed ? { freshLogicalIds: [SEAT] } : {}),
@@ -203,7 +203,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
     const seat = await h.launchRig();
     await h.down(seat.rigId);
     const exploding = { readSeatStartupFromSpec: async () => { throw new Error("spec reader exploded (injected)"); } };
-    const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: { "claude-code": h.adapter }, specReader: exploding, sessionRecords: new SqliteSessionRecords(h.rigRepo.db, h.sessionRegistry) });
+    const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: { "claude-code": h.adapter }, specReader: exploding, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
 
     const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, freshLogicalIds: [mintLogicalId(SEAT)] });
 

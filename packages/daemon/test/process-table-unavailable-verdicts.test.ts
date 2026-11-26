@@ -105,7 +105,7 @@ describe("o9o.67 review: the attention rebind records unavailable, never mismatc
     registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%67" });
     const tmux = { listSessions: vi.fn(async () => [{ name }] as never), listPanes: vi.fn(async () => [{ id: "%67" }] as never),
       getPanePid: vi.fn(async () => 4242), getPaneCommand: vi.fn(async () => command) };
-    const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, node.id), db, sessionRecords: new SqliteSessionRecords(registry.db, registry), tmux, nodeId: node.id, sessionName: name, runtime,
+    const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, node.id), db, sessionRecords: new SqliteSessionRecords(registry.db), tmux, nodeId: node.id, sessionName: name, runtime,
       expectedResumeToken: "conv-1", ...(strict ? { requireExactResumeLineage: true } : {}) });
     return { result, verdict: new SeatIdentityStore(db).getForNode(node.id) };
   }

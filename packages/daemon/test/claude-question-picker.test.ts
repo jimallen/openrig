@@ -158,7 +158,7 @@ describe("ordinary transport under current and historical questions", () => {
           getPaneCommand: async () => "claude", getPanePid: async () => null, listPanes: async () => [],
           hasSessionEnv: async () => false, capturePaneContent: capture, get sendMessage() { return senderAlias(this, "sendText"); }, sendText: paste, get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: enter,
         } as unknown as TmuxAdapter;
-        const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: repo, sessionRecords: new SqliteSessionRecords(registry.db, registry), tmuxAdapter: adapter,
+        const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: repo, sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter: adapter,
           agentActivityStore: store, now: () => now, sleep: async () => undefined, activityEndpointFile: () => null });
         const result = await transport.send(name, "Ordinary synthetic peer message");
 

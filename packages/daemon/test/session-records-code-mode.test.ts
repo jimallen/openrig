@@ -8,7 +8,6 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import type { NodeId } from "../src/domain/node-id.js";
@@ -23,7 +22,7 @@ function world(db: Database.Database): World {
   const rigRepo = new RigRepository(db);
   const rig = rigRepo.createRig("rig-cm").id;
   const seat = rigRepo.addNode(rig, mintLogicalId("s1")).id;
-  return { db, records: new SqliteSessionRecords(db, new SessionRegistry(db)), seat };
+  return { db, records: new SqliteSessionRecords(db), seat };
 }
 
 /** Rows of one conversation `conv-1` (token on c1, c2, c3; c2 newest by rowid but Code Mode off), another conversation `conv-2`, and an unrelated Code Mode row. */

@@ -114,7 +114,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
         },
         async checkReady() { return { ready: true }; },
       };
-      const service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES,
+      const service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES,
         db, inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: adapter(), host: hostOfAdapter(adapter()), runtimeAdapters: { codex: marker as any },
         readinessTimeoutMs: 3000, sleep,
@@ -172,7 +172,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
         },
         async checkReady() { return { ready: true }; },
       };
-      const service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES,
+      const service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES,
         db, inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: adapter(), host: hostOfAdapter(adapter()), runtimeAdapters: { codex: marker as any },
         // Production-shaped resolver: DECLARES addresses; the service existence-
@@ -242,7 +242,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       },
       async checkReady() { return ready; },
     };
-    const service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES,
+    const service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES,
       db, inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
       tmuxAdapter: adapter(), host: hostOfAdapter(adapter()), runtimeAdapters: { codex: marker as any },
       readinessTimeoutMs: 1500, sleep,
@@ -278,7 +278,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       const shellPid = live.pid!;
       let nativeAnswer: string | undefined;
       const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
-        sessionRecords: new SqliteSessionRecords(w.sessionRegistry.db, w.sessionRegistry), tmuxAdapter: adapter(),
+        sessionRecords: new SqliteSessionRecords(w.sessionRegistry.db), tmuxAdapter: adapter(),
         listProcesses: () => [{ pid: 999_001, ppid: shellPid, command: "codex fork parent-thread-0001" }],
         readCodexThreadIdByPid: () => nativeAnswer, sleep: async () => {},
       });

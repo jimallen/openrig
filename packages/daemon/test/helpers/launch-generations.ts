@@ -10,5 +10,5 @@ export function newLaunchLedger(): InMemoryLaunchLedger {
 }
 
 export function testLaunchGenerations(db: Database.Database, registry: SessionRegistry, ids: LaunchIdSource = { next: () => randomUUID() }): LaunchGenerations {
-  return new LaunchGenerations({ records: new SqliteSessionRecords(db, registry), ledger: newLaunchLedger(), ids });
+  return new LaunchGenerations({ records: new SqliteSessionRecords(db), ledger: newLaunchLedger(), ids });
 }

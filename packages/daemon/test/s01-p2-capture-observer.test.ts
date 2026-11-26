@@ -80,7 +80,7 @@ describe("S01/S02 P2 capture observer", () => {
   }
 
   function transport(adapter: TmuxAdapter, captureObserver?: CaptureObserverSink) {
-    return new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessions.db, sessions), tmuxAdapter: adapter, now, sleep: async () => {}, captureObserver });
+    return new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessions.db), tmuxAdapter: adapter, now, sleep: async () => {}, captureObserver });
   }
 
   async function drainAll(o: CaptureObserver): Promise<Observation[]> {

@@ -26,7 +26,7 @@ function fixture(db: Database.Database): Fixture {
   open.push(db);
   const rigRepo = new RigRepository(db);
   const registry = new SessionRegistry(db);
-  const records = new SqliteSessionRecords(db, registry);
+  const records = new SqliteSessionRecords(db);
   let n = 0;
   const rig = rigRepo.createRig("rig");
   return { db, rigRepo, registry, records, seat: () => rigRepo.addNode(rig.id, mintLogicalId(`seat${++n}`)).id };

@@ -259,7 +259,7 @@ function world(options: WorldOptions = {}) {
   };
 
   const service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
-    db, inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db, sessionRegistry), eventBus, tmuxAdapter: tmux,
+    db, inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux,
     runtimeAdapters: { codex: codex as never },
     ...(options.productionLister ? {} : { listProcesses: () => {
       if (tableUnavailable) throw new ProcessTableUnavailableError("fixture", new Error("ps exited 1"));

@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 const ulid = mintSessionRowId;
 import type { Session, Binding, BindingFields } from "./types.js";
 import { validateSessionName, validateClaimedSessionName, MAX_CLAIMED_SESSION_NAME_LENGTH, type SessionName } from "./session-name.js";
-import { formatWatchdogRegistrationError } from "./watchdog-auto-registration.js";
+import { observeWatchdogRegistration } from "./watchdog-registration-observation.js";
 import { canTransitionStartup, isStartupStatus, type StartupStatus } from "./startup-status.js";
 import { canTransition, isSessionStatus, sqlStatusList, type SessionStatus, LIVE_SESSION_STATUSES } from "./session-status.js";
 
@@ -394,42 +394,10 @@ export class SessionRegistry {
   }
   private static tenureMintWarned = false;
 
-  /** Public for SqliteSessionRecords's register verbs (TRANSITIONAL until U12c-6b-4 moves the observer to the adapter). */
-  observeWatchdogRegistration(nodeId: NodeId, sessionName: string, kind: OccupantKind): void {
-    const observer = this.watchdogRegistrationObserver;
-    if (!observer) return;
-    if (observer.isEligibleSessionName?.(sessionName) === false) {
-      if (kind === "handover" && observer.reconcileHandover) {
-        this.runWatchdogEnsure(nodeId, sessionName, () => observer.reconcileHandover!(nodeId, sessionName));
-      }
-      return;
-    }
-    this.runWatchdogEnsure(nodeId, sessionName, () => observer.ensure(nodeId, sessionName));
-    try {
-      observer.assertCoverage(nodeId, sessionName);
-    } catch (error) {
-      console.warn(
-        `[session-registry] watchdog coverage FAILED for node_id="${nodeId}" ` +
-        `session="${sessionName}": ${formatWatchdogRegistrationError(error)}`,
-      );
-    }
+  /** The registry's own registration copies tell the observer set on this registry (the adapter's are told the one it was handed). */
+  private observeWatchdogRegistration(nodeId: NodeId, sessionName: string, kind: OccupantKind): void {
+    observeWatchdogRegistration(this.watchdogRegistrationObserver, nodeId, sessionName, kind);
   }
-
-  private runWatchdogEnsure(nodeId: NodeId, sessionName: string, ensure: () => unknown): void {
-    try {
-      ensure();
-    } catch (error) {
-      if (!SessionRegistry.watchdogEnsureWarned) {
-        SessionRegistry.watchdogEnsureWarned = true;
-        console.warn(
-          `[session-registry] watchdog auto-registration FAILED for node_id="${nodeId}" ` +
-          `session="${sessionName}": ${formatWatchdogRegistrationError(error)} ` +
-          `(further ensure failures suppressed this process)`,
-        );
-      }
-    }
-  }
-  private static watchdogEnsureWarned = false;
 
   /** Reserve the generation that a managed process will carry before it starts. The capability probe
    * is read-only: a failed/missing ledger yields null and launch continues without fabricating state.

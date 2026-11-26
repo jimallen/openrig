@@ -57,7 +57,7 @@ describe("workspaces-sl1: a launch's own conversation id, reported while it laun
       launchHarness: (): Promise<Launched> => { const launch = onLaunch; onLaunch = () => Promise.resolve(LAUNCHED); return launch(); },
       checkReady: () => Promise.resolve({ ready: true }),
     });
-    return new SeatHandoverService({ launchGenerations: built.launchGenerations, sessionRecords: new SqliteSessionRecords(db, built.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
+    return new SeatHandoverService({ launchGenerations: built.launchGenerations, sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       db, inventory: inventoryOver(db), rigRepo: built.rigRepo, sessionRegistry: built.sessionRegistry, discoveryRepo: built.discoveryRepo, eventBus: built.eventBus,
       tmuxAdapter, now: () => new Date("2026-04-24T18:30:00.000Z"), newSuccessorId: () => "01SUCCID0", seatCwdFault: () => null,
       runtimeAdapters: { codex },
@@ -180,7 +180,7 @@ describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launc
   beforeEach(() => {
     db = createFullTestDb();
     built = createTestApp(db, { activityHookToken: "tok" });
-    records = new SqliteSessionRecords(db, built.sessionRegistry);
+    records = new SqliteSessionRecords(db);
     onLaunch = () => Promise.resolve(LAUNCHED);
   });
   afterEach(() => { vi.restoreAllMocks(); db.close(); });
@@ -360,7 +360,7 @@ describe("workspaces-sl1: node-launcher holds its launch's id the same way", () 
     if (fail === "tmux option defaults") {
       vi.spyOn(tmuxOptionDefaults, "applyToFreshSession").mockImplementation(() => Promise.reject(new Error("synthetic tmux option defaults exception")));
     }
-    const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, box.built.sessionRegistry), launchGenerations: box.built.launchGenerations, host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo: box.built.rigRepo, sessionRegistry: box.built.sessionRegistry, sessionRecords: new SqliteSessionRecords(box.built.sessionRegistry.db, box.built.sessionRegistry),
+    const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, box.built.sessionRegistry), launchGenerations: box.built.launchGenerations, host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo: box.built.rigRepo, sessionRegistry: box.built.sessionRegistry, sessionRecords: new SqliteSessionRecords(box.built.sessionRegistry.db),
       eventBus: box.built.eventBus, tmuxAdapter: tmux, tmuxOptionDefaults });
     const rig = box.built.rigRepo.createRig("nl-rig");
     const node = box.built.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: tmpdir() });

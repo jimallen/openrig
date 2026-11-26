@@ -159,8 +159,8 @@ function wire(db: ReturnType<typeof createDb>, home: string) {
   const sessionRegistry = new SessionRegistry(db);
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const tmux = mockTmux();
-  const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: tmux });
-  const startupOrchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: tmux });
+  const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+  const startupOrchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
   const claude = new ClaudeCodeAdapter({ tmux, fsOps: realFs(home), sleep: async () => {} });
   const resolverFs: AgentResolverFsOps = {
     readFile: (p) => fs.readFileSync(p, "utf-8"),
@@ -168,7 +168,7 @@ function wire(db: ReturnType<typeof createDb>, home: string) {
   };
   const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),
     catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
-    db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, nodeLauncher, startupOrchestrator,
+    db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator,
     fsOps: resolverFs, tmuxAdapter: tmux,
     adapters: { "claude-code": claude, codex: noopAdapter("codex"), terminal: noopAdapter("terminal") },
   } as never);
@@ -341,7 +341,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
     if (!withResumeToken) f.db.prepare("UPDATE sessions SET resume_type = NULL, resume_token = NULL WHERE node_id = ?").run(node.id);
     const snapshotRepo = new SqliteSnapshotRepository(f.db);
     const checkpointStore = new SqliteCheckpointStore(f.db);
-    const snap = new SnapshotCapture({ db: f.db, rigRepo: f.rigRepo, sessionRegistry: f.sessionRegistry, sessionRecords: new SqliteSessionRecords(f.sessionRegistry.db, f.sessionRegistry), eventBus: f.eventBus, snapshotRepo, checkpointStore })
+    const snap = new SnapshotCapture({ db: f.db, rigRepo: f.rigRepo, sessionRegistry: f.sessionRegistry, sessionRecords: new SqliteSessionRecords(f.sessionRegistry.db), eventBus: f.eventBus, snapshotRepo, checkpointStore })
       .captureSnapshot(mintRigId(rigId), "manual");
     forceSessionStatus(f.sessionRegistry, session.id, "exited"); // the rig is down before restore
     f.db.close();
@@ -352,9 +352,9 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
     const checkpointStore2 = new SqliteCheckpointStore(db2);
     const orch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db2, s2.sessionRegistry), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
-      db: db2, rigRepo: s2.rigRepo, sessionRecords: new SqliteSessionRecords(s2.sessionRegistry.db, s2.sessionRegistry), eventBus: s2.eventBus,
+      db: db2, rigRepo: s2.rigRepo, sessionRecords: new SqliteSessionRecords(s2.sessionRegistry.db), eventBus: s2.eventBus,
       snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2,
-      snapshotCapture: new SnapshotCapture({ db: db2, rigRepo: s2.rigRepo, sessionRegistry: s2.sessionRegistry, sessionRecords: new SqliteSessionRecords(s2.sessionRegistry.db, s2.sessionRegistry), eventBus: s2.eventBus, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2 }),
+      snapshotCapture: new SnapshotCapture({ db: db2, rigRepo: s2.rigRepo, sessionRegistry: s2.sessionRegistry, sessionRecords: new SqliteSessionRecords(s2.sessionRegistry.db), eventBus: s2.eventBus, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2 }),
       nodeLauncher: s2.nodeLauncher, tmuxAdapter: s2.tmux,
       claudeResume: { canResume: vi.fn(() => false), resume: vi.fn() },
       codexResume: { canResume: vi.fn(() => false), resume: vi.fn() },
@@ -424,7 +424,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
   it("export → YAML → import round trip keeps the selection (and the default exports nothing)", async () => {
     const f = fixture(LOCAL);
     const rigId = await launched(f);
-    const exported = new RigSpecExporter({ rigRepo: f.rigRepo, sessionRegistry: f.sessionRegistry, sessionRecords: new SqliteSessionRecords(f.sessionRegistry.db, f.sessionRegistry), podRepo: f.podRepo }).exportRig(mintRigId(rigId));
+    const exported = new RigSpecExporter({ rigRepo: f.rigRepo, sessionRegistry: f.sessionRegistry, sessionRecords: new SqliteSessionRecords(f.sessionRegistry.db), podRepo: f.podRepo }).exportRig(mintRigId(rigId));
     const yaml = RigSpecCodec.serialize(exported as never);
     expect(yaml).toContain("managed_blocks:\n  claude-code: CLAUDE.local.md");
     const reparsed = RigSpecSchema.normalize(RigSpecCodec.parse(yaml) as Record<string, unknown>);
@@ -432,7 +432,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
 
     const g = fixture("");
     const defaultRig = await launched(g);
-    const defaultYaml = RigSpecCodec.serialize(new RigSpecExporter({ rigRepo: g.rigRepo, sessionRegistry: g.sessionRegistry, sessionRecords: new SqliteSessionRecords(g.sessionRegistry.db, g.sessionRegistry), podRepo: g.podRepo }).exportRig(mintRigId(defaultRig)) as never);
+    const defaultYaml = RigSpecCodec.serialize(new RigSpecExporter({ rigRepo: g.rigRepo, sessionRegistry: g.sessionRegistry, sessionRecords: new SqliteSessionRecords(g.sessionRegistry.db), podRepo: g.podRepo }).exportRig(mintRigId(defaultRig)) as never);
     expect(defaultYaml).not.toContain("managed_blocks");
     f.db.close();
     g.db.close();
@@ -449,7 +449,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
 
 describe("#25 teardown — cleans the selected file only", () => {
   function teardown(f: ReturnType<typeof fixture>) {
-    return new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(f.db, f.sessionRegistry), 
+    return new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(f.db), 
       db: f.db, rigRepo: f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.rigRepo), tmuxAdapter: f.tmux, eventBus: f.eventBus,
       snapshotCapture: { db: f.db, captureSnapshot: vi.fn(() => ({ id: "snap" })) } as never,
     });

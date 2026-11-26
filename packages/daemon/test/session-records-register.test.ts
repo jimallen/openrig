@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SessionRegistry, type WatchdogRegistrationObserver } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import type { NodeId } from "../src/domain/node-id.js";
@@ -23,7 +23,9 @@ function world() {
   const a = rigRepo.addNode(rig, mintLogicalId("a")).id;
   const b = rigRepo.addNode(rig, mintLogicalId("b")).id;
   const registry = new SessionRegistry(db);
-  return { db, a, b, registry, records: new SqliteSessionRecords(db, registry) };
+  // The observer is handed to the records adapter as a thunk, as the composition root does (workspaces-pocg.9.7.4, commit 1).
+  const slot: { observer?: WatchdogRegistrationObserver } = {};
+  return { db, a, b, registry, slot, records: new SqliteSessionRecords(db, () => slot.observer) };
 }
 type World = ReturnType<typeof world>;
 
@@ -180,13 +182,13 @@ describe("session row ids rise across the registry and the port", () => {
   });
 });
 
-describe("the watchdog auto-registration observer (set on the registry) fires for port registrations (U12c-6b-1)", () => {
+describe("the watchdog auto-registration observer (handed to the records) fires for port registrations (U12c-6b-1)", () => {
   const observer = () => ({ ensure: vi.fn(), assertCoverage: vi.fn(), reconcileHandover: vi.fn(), eligible: true, isEligibleSessionName(): boolean { return this.eligible; } });
 
   it("registerSession and registerClaimedSession each ensure and assert coverage of the seat's new session name, exactly as the registry's own calls do", () => {
     const w = world();
     const o = observer();
-    w.registry.setWatchdogRegistrationObserver(o);
+    w.slot.observer = o;
     w.records.registerSession(w.a, "dev-impl@rig-r" as SessionName);
     w.records.registerClaimedSession(w.b, "dev-other@rig-r");
     expect(o.ensure.mock.calls).toEqual([[w.a, "dev-impl@rig-r"], [w.b, "dev-other@rig-r"]]);
@@ -198,7 +200,7 @@ describe("the watchdog auto-registration observer (set on the registry) fires fo
     const w = world();
     const o = observer();
     o.eligible = false;
-    w.registry.setWatchdogRegistrationObserver(o);
+    w.slot.observer = o;
     w.records.registerClaimedSession(w.a, "dev-successor@rig-r", { kind: "handover" });
     expect(o.reconcileHandover.mock.calls).toEqual([[w.a, "dev-successor@rig-r"]]);
     expect(o.ensure).not.toHaveBeenCalled();

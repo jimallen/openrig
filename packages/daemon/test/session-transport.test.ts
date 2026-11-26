@@ -553,7 +553,7 @@ describe("SessionTransport", () => {
     return new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db,
       rigRepo,
-      sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
+      sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       tmuxAdapter: tmux ?? mockTmux(),
       ...overrides,
     });
@@ -2888,7 +2888,7 @@ describe("wait-for-idle outside the seat delivery lease (review cases)", () => {
       listPanes: async () => [],
     };
     transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), tmuxAdapter: tmux as unknown as TmuxAdapter,
+      db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux as unknown as TmuxAdapter,
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
       waitForIdlePollMs: 5,
     });

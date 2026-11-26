@@ -53,7 +53,7 @@ describe("SnapshotCapture", () => {
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
     checkpointStore = new SqliteCheckpointStore(db);
-    capture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo, checkpointStore });
+    capture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore });
   });
 
   afterEach(() => {
@@ -300,7 +300,7 @@ describe("SnapshotCapture", () => {
       new SnapshotCapture({
         db,
         rigRepo: otherRepo,
-        sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry),
+        sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
         eventBus,
         snapshotRepo,
         checkpointStore,
@@ -314,14 +314,14 @@ describe("SnapshotCapture", () => {
   // writes through another handle: a snapshot written through it would not be inside this capture's transaction.
   it("constructor throws on a snapshotRepo that writes through another handle", () => {
     const otherDb = setupDb();
-    expect(() => new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo: new SqliteSnapshotRepository(otherDb), checkpointStore }))
+    expect(() => new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo: new SqliteSnapshotRepository(otherDb), checkpointStore }))
       .toThrow("SnapshotCapture: snapshotRepo must share the same db handle");
     otherDb.close();
   });
 
   it("constructor throws on a checkpointStore that writes through another handle", () => {
     const otherDb = setupDb();
-    expect(() => new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, snapshotRepo, checkpointStore: new SqliteCheckpointStore(otherDb) }))
+    expect(() => new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore: new SqliteCheckpointStore(otherDb) }))
       .toThrow("SnapshotCapture: checkpointStore must share the same db handle");
     otherDb.close();
   });

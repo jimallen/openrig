@@ -67,7 +67,7 @@ describe("Reconciler", () => {
   });
 
   function createReconciler(tmux: TmuxAdapter) {
-    return new Reconciler({ db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), eventBus, tmuxAdapter: tmux });
+    return new Reconciler({ db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
   }
 
   function seedRigWithSessions(statuses: { logicalId: string; sessionName: string; status: string }[]) {
@@ -232,7 +232,7 @@ describe("Reconciler", () => {
       () =>
         new Reconciler({
           db,
-          sessionRecords: new SqliteSessionRecords(otherRegistry.db, otherRegistry),
+          sessionRecords: new SqliteSessionRecords(otherRegistry.db),
           eventBus,
           tmuxAdapter: mockTmuxAdapter({}),
         })

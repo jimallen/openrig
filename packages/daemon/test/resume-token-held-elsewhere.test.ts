@@ -304,7 +304,7 @@ describe("restore: a snapshot whose seats would resume one shared token is refus
   function captured(seed: (w: ReturnType<typeof world>) => void) {
     const w = world();
     seed(w);
-    const capture = new SnapshotCapture({ db: w.db, rigRepo: w.rigs, sessionRegistry: w.reg, sessionRecords: new SqliteSessionRecords(w.reg.db, w.reg), eventBus: new EventBus(w.db, new SqliteRigEventLog(w.db)),
+    const capture = new SnapshotCapture({ db: w.db, rigRepo: w.rigs, sessionRegistry: w.reg, sessionRecords: new SqliteSessionRecords(w.reg.db), eventBus: new EventBus(w.db, new SqliteRigEventLog(w.db)),
       snapshotRepo: new SqliteSnapshotRepository(w.db), checkpointStore: new SqliteCheckpointStore(w.db) });
     return { w, data: capture.captureSnapshot(w.one.id, "manual").data };
   }

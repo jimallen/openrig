@@ -86,7 +86,7 @@ describe("SessionTransport.send to an hc seat", () => {
 
   const bindAs = (attachmentType: "hc" | "tmux") => sessionRegistry.updateBinding(mintNodeId(nodeId), { attachmentType, tmuxSession: SEAT });
   const transport = (tmux: TmuxAdapter, hc?: HcSeatDelivery) => new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-    db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), tmuxAdapter: tmux, agentActivityStore, eventBus,
+    db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux, agentActivityStore, eventBus,
     sleep: async (ms) => { sleeps.push(ms); },
     ...(hc ? { hcDelivery: hc } : {}),
   });
@@ -184,7 +184,7 @@ describe("SessionTransport.send to an hc seat", () => {
       bindAs("hc");
       const hc = hcDelivery(delivered());
       const observer = new CaptureObserver();
-      const t = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), tmuxAdapter: mockTmux().tmux, agentActivityStore, eventBus, sleep: async () => {}, hcDelivery: hc, captureObserver: observer });
+      const t = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: mockTmux().tmux, agentActivityStore, eventBus, sleep: async () => {}, hcDelivery: hc, captureObserver: observer });
       await t.send(SEAT, "hello", { verify: true, deliveryId: "wake-7" });
       const seen: Observation[] = [];
       while (observer.stats().queued > 0) await observer.drain((batch) => { seen.push(...batch); });

@@ -231,7 +231,7 @@ describe("Rigspec wiring", () => {
     const db2 = createFullTestDb();
     const otherRepo = new RigRepoClass(db2);
     const otherRegistry = new SessionRegistry(db2);
-    const badExporter = new RigSpecExporterClass({ rigRepo: otherRepo, sessionRegistry: otherRegistry, sessionRecords: new SqliteSessionRecords(otherRegistry.db, otherRegistry) });
+    const badExporter = new RigSpecExporterClass({ rigRepo: otherRepo, sessionRegistry: otherRegistry, sessionRecords: new SqliteSessionRecords(otherRegistry.db) });
 
     expect(() => createTestApp(db1, { appDeps: { rigSpecExporter: badExporter } })).toThrow(/rigSpecExporter.*same db handle/);
     db1.close();

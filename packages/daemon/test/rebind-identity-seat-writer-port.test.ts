@@ -50,7 +50,7 @@ describe("rebindAndVerifyPaneIdentity writes through the SeatWriter port", () =>
     };
     const w = recordingWriter();
     const run = () => rebindAndVerifyPaneIdentity({
-      seatWriter: w.writer, seat: seatId(rig.id, mintLogicalId("dev.worker")), db, sessionRecords: new SqliteSessionRecords(registry.db, registry), tmux, nodeId: node.id,
+      seatWriter: w.writer, seat: seatId(rig.id, mintLogicalId("dev.worker")), db, sessionRecords: new SqliteSessionRecords(registry.db), tmux, nodeId: node.id,
       sessionName: name, runtime: "claude-code", now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()),
     });
     return { db, node, rigId: rig.id, run, ...w };

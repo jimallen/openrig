@@ -250,7 +250,7 @@ describe("ContextMonitor polls hc seats", () => {
     mkdirSync(join(dir, "codex-home", ".codex"), { recursive: true });
     store = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: dir, codexHomeDir: join(dir, "codex-home") });
     checkReady = vi.fn(async (): Promise<ReadinessResult> => ({ ready: false, reason: "not_ready", code: "awaiting_runtime" }));
-    monitor = new ContextMonitor(db, store, new SqliteSessionRecords(db, new SessionRegistry(db)), { ensureContextCollector: vi.fn(), checkReady });
+    monitor = new ContextMonitor(db, store, new SqliteSessionRecords(db), { ensureContextCollector: vi.fn(), checkReady });
   });
   afterEach(() => {
     monitor.stop();

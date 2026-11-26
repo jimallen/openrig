@@ -16,7 +16,7 @@ describe("SessionRecords", () => {
   let rigRepo: RigRepository;
   let registry: SessionRegistry;
   let records: SqliteSessionRecords;
-  beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(db); registry = new SessionRegistry(db); records = new SqliteSessionRecords(db, registry); });
+  beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(db); registry = new SessionRegistry(db); records = new SqliteSessionRecords(db); });
   afterEach(() => db.close());
 
   const seatIn = (rigName: string, logical = "seat"): NodeId => rigRepo.addNode(rigRepo.createRig(rigName).id, mintLogicalId(logical)).id;
@@ -162,7 +162,7 @@ describe("SessionRecords", () => {
     it("the adapter refuses a session registry on another connection", () => {
       const other = createFullTestDb();
       try {
-        expect(() => new SqliteSessionRecords(db, new SessionRegistry(other))).toThrow("SqliteSessionRecords: the session registry must share the adapter's db handle");
+        expect(() => new SqliteSessionRecords(db)).toThrow("SqliteSessionRecords: the session registry must share the adapter's db handle");
       } finally { other.close(); }
     });
   });

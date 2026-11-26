@@ -41,7 +41,7 @@ function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: str
   const identities = new SeededSeatIdentityStore(db);
   if (kind === 'identity') identities.upsert({nodeId:node.id,verdict:'mismatch',evidenceSource:'pane_process',reason:'process_identity_mismatch',evidence:{registeredPane:'%991',observedPid:991,observedCommand:'bash',matchedLayer:null},sessionName:name,observedAt:new Date().toISOString()});
   const sendVerify=vi.fn(async (): Promise<{ok:boolean; verified?:boolean}> => ({ok:false}));
-  const clear = new SeatAttentionReconciler({ seatWriter: new SqliteSeatWriter(db, registry),db,sessionRegistry:registry, sessionRecords: new SqliteSessionRecords(registry.db, registry),eventBus:bus,agentActivityStore:new AgentActivityStore({db,eventBus:bus}),sendVerify});
+  const clear = new SeatAttentionReconciler({ seatWriter: new SqliteSeatWriter(db, registry),db,sessionRegistry:registry, sessionRecords: new SqliteSessionRecords(registry.db),eventBus:bus,agentActivityStore:new AgentActivityStore({db,eventBus:bus}),sendVerify});
   const app = new Hono();
   app.use('*',async(c,next)=>{c.set('seatAttentionReconciler' as never,clear as never);c.set('terminalBearerToken' as never,null as never);await next();});
   app.route('/api/sessions',sessionAdminRoutes);

@@ -61,7 +61,7 @@ describe.skipIf(!findHc())("exact seat names on a private hc core", () => {
       const missing = registry.registerSession(missingNode.id, mintSessionName("worker@demo"));
       const live = registry.registerSession(liveNode.id, mintSessionName("worker@demo2"));
       forceSessionStatus(registry, missing.id, "running"); forceSessionStatus(registry, live.id, "running");
-      const reconciler = new Reconciler({ db, sessionRecords: new SqliteSessionRecords(registry.db, registry), eventBus, tmuxAdapter: adapter });
+      const reconciler = new Reconciler({ db, sessionRecords: new SqliteSessionRecords(registry.db), eventBus, tmuxAdapter: adapter });
       expect(await reconciler.reconcile(rig.id)).toEqual({ checked: 1, detached: 1, errors: [] });
       expect(registry.getSessionsForRig(rig.id)[0]!.status).toBe("detached");
       expect(registry.getSessionsForRig(neighborRig.id)[0]!.status).toBe("running");

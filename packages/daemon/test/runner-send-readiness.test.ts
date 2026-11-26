@@ -94,7 +94,7 @@ describe("pda L0: runner send readiness at the SessionTransport seam", () => {
     // `runtimes`, not for a function (battery R5 survived while this re-wrapped every source as pda-only).
     const runnerSendReadiness = dep === undefined ? undefined : "runtimes" in dep ? dep : source(dep);
     return new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), tmuxAdapter: adapter, agentActivityStore, eventBus,
+      db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: adapter, agentActivityStore, eventBus,
       waitForIdlePollMs: 1,
       ...(runnerSendReadiness ? { runnerSendReadiness } : {}),
     });

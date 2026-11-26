@@ -62,7 +62,7 @@ describe("OF-89: a held report is display evidence, not send or wake authority",
     } as unknown as TmuxAdapter;
     const ask = async () => null; // the runner gives no answer: sidecar not ready, exited, or past its alive window
     const runnerSendReadiness = Object.assign(ask, { runtimes: new Set(["pda"]), ask }) as unknown as RunnerSendReadinessSource;
-    const t = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db, sessionRegistry), tmuxAdapter: adapter, agentActivityStore: store, eventBus,
+    const t = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: adapter, agentActivityStore: store, eventBus,
       waitForIdlePollMs: 1, now: () => NOW, runnerSendReadiness } as never);
     return { t, sendText };
   }

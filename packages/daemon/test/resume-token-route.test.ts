@@ -179,7 +179,7 @@ describe("POST /api/sessions/:sessionName/resume-token", () => {
     sessionRegistry.registerSession(mintNodeId("node-1"), mintSessionName("dev1-impl@test-rig"));
 
     const authApp = new Hono();
-    authApp.use("*", sessionRecordsContext(new SqliteSessionRecords(sessionRegistry.db, sessionRegistry)));
+    authApp.use("*", sessionRecordsContext(new SqliteSessionRecords(sessionRegistry.db)));
     authApp.use("*", async (c, next) => {
       c.set("terminalBearerToken" as never, "secret-terminal-token");
       c.set("sessionRegistry" as never, sessionRegistry);

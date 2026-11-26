@@ -46,7 +46,7 @@ describe("ContextMonitor readiness write reservation", () => {
     return (db.prepare("SELECT startup_status FROM sessions WHERE id = ?").get(sessionId) as { startup_status: string }).startup_status;
   }
   function monitor(checkReady: () => Promise<ReadinessResult>) {
-    return new ContextMonitor(db, new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSessionRecords(db, new SessionRegistry(db)),
+    return new ContextMonitor(db, new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSessionRecords(db),
       undefined, undefined, { codex: { checkReady } });
   }
   const result = (ready: boolean): ReadinessResult => ready ? { ready: true } : { ready: false, code: "trust_gate" };

@@ -299,7 +299,7 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
       listPanes: async () => [], getPanePid: async () => null,
       sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys,
     } as unknown as TmuxAdapter;
-    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: repo, sessionRecords: new SqliteSessionRecords(registry.db, registry),
+    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: repo, sessionRecords: new SqliteSessionRecords(registry.db),
       tmuxAdapter: tmux, agentActivityStore: store, now: () => now, sleep: async () => undefined, waitForIdlePollMs: 1 });
     return { transport, store, name, sendText, sendKeys };
   }
