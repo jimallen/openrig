@@ -5101,11 +5101,6 @@
       "count": 1
     }
   },
-  "packages/daemon/src/domain/ps-projection.ts": {
-    "@typescript-eslint/no-redundant-type-constituents": {
-      "count": 1
-    }
-  },
   "packages/daemon/src/domain/queue-repository.ts": {
     "@typescript-eslint/no-empty-object-type": {
       "count": 1

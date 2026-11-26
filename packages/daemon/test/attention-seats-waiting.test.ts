@@ -381,6 +381,52 @@ describe("GET /api/attention: seats waiting on input", () => {
     expect(ps.find((e) => e.name === "acme-team")!.attentionCount).toBe(feed);
   });
 
+  // workspaces-yt0e: the rig attention count is the Feed's own predicate (seat-status.ts seatAttentionKind), so the census classes where the count's
+  // old boolean said yes and the Feed (and the table) said no now agree. One row per class; each would read [0, 1] at the base.
+  const countAndFeed = async (): Promise<[number, number]> => [seatItems(await app()()).length,
+    new PsProjectionService({ db, inventory: inventoryOver(db), agentActivity: store }).getEntries().find((e) => e.name === "acme-team")!.attentionCount];
+  const failLaunch = (s: { rigId: string; nodeId: string }): void => {
+    db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.startup_failed', ?)").run(s.rigId, s.nodeId, JSON.stringify({ type: "node.startup_failed", error: "spawn failed" }));
+  };
+
+  it("yt0e class A: a seat stopped on purpose after a failed launch, its hook still at a prompt, is counted by neither the Feed nor the rig count", async () => {
+    const s = seat("acme-team", "lab.research", "exited", "stub", "failed");
+    db.prepare("UPDATE sessions SET intentionally_stopped = 1 WHERE node_id = ?").run(s.nodeId);
+    failLaunch(s);
+    hook(s, "needs_input", "permission_prompt");
+    const node = inventoryOver(db).ofRig(mintRigId(s.rigId)).find((n) => n.nodeId === s.nodeId);
+    expect([node?.intentionallyStopped, node?.startupStatus, node?.latestError], "premise: stopped, failed launch, error recorded").toEqual([true, "failed", "spawn failed"]);
+    expect(await countAndFeed()).toEqual([0, 0]);
+  });
+
+  it("yt0e class B: a failed launch whose session is confirmed missing (detached, not held), its hook still at a prompt, is counted by neither", async () => {
+    const s = seat("acme-team", "lab.research", "running", "stub", "failed");
+    verdict(s, "pane_missing", "session_missing");
+    hook(s, "needs_input", "permission_prompt");
+    const node = inventoryOver(db).ofRig(mintRigId(s.rigId)).find((n) => n.nodeId === s.nodeId);
+    expect([node?.sessionStatus, node?.startupStatus, node?.heldReason], "premise: detached, failed launch, not held").toEqual(["detached", "failed", null]);
+    expect(await countAndFeed()).toEqual([0, 0]);
+  });
+
+  it("yt0e class C: a pending launch that carries an earlier recorded launch error, and nothing else, is counted by neither", async () => {
+    const s = seat("acme-team", "lab.research", "running", "stub", "pending");
+    failLaunch(s);
+    const node = inventoryOver(db).ofRig(mintRigId(s.rigId)).find((n) => n.nodeId === s.nodeId);
+    expect([node?.startupStatus, node?.latestError, node?.heldReason], "premise: pending launch, error recorded, not held").toEqual(["pending", "spawn failed", null]);
+    expect(await countAndFeed()).toEqual([0, 0]);
+  });
+
+  it("yt0e: a held seat with no session name is counted, though the Feed has no address to list it under (the stated difference)", async () => {
+    seat("acme-team", "verify.qa", "exited");
+    // A seat that never got a session row has no session name (sessions.session_name is NOT NULL).
+    const s = { rigId: "rig-acme-team", nodeId: "node-acme-team-lab.research" };
+    db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES (?, ?, ?, 'stub')").run(s.nodeId, s.rigId, "lab.research");
+    hold(s, "waiting for operator");
+    const node = inventoryOver(db).ofRig(mintRigId(s.rigId)).find((n) => n.nodeId === s.nodeId);
+    expect([node?.canonicalSessionName ?? null, node?.heldReason], "premise: unnamed and held").toEqual([null, "waiting for operator"]);
+    expect(await countAndFeed()).toEqual([0, 1]);
+  });
+
   it("icgv: a running Pi seat looping on model errors (OF-286) is listed as model-error with its line, the row the count had but the Feed dropped", async () => {
     const s = seat("acme-team", "verify.qa", "running", "pi");
     const loop = { count: 3, total: 11, since: new Date(Date.now() - 52 * 60_000).toISOString(), lastAt: new Date(Date.now() - 3 * 60_000).toISOString(), lastError: "terminated" };

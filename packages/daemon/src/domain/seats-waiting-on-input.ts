@@ -5,7 +5,7 @@
 // carries one action per seat. Which seats qualify is decided by THE rule the rig attention count already uses
 // (`seatWaitsOnInput` in ps-projection): the arbitrated answer first, the hook store's fresh needs_input when the
 // arbitrated answer is null. Pure: the caller supplies the seats and the two activity readers.
-import { deriveSeatStatus, type SeatStatusName } from "./seat-status.js";
+import { seatAttention, type SeatAttentionKind } from "./seat-status.js";
 import type { NodeInventoryEntry } from "./types.js";
 import type { AgentActivity } from "./agent-activity.js";
 import type { ArbitratedSeatState } from "./activity-taxonomy.js";
@@ -22,7 +22,7 @@ export interface SeatWaitingOnInput {
    *  "held" (a non-running seat the daemon deliberately held, `heldReason` from a node.held event, workspaces-5pis — the rig
    *  attention count already counts it, seatNeedsAttention, so the Feed must list it too), "model-error" (a running Pi/OMP seat
    *  whose model requests keep failing, OF-286/workspaces-icgv — also counted by seatNeedsAttention, so also listed; above needs-input). */
-  kind: "needs-input" | "failed" | "launch-blocked" | "attention-required" | "held" | "model-error";
+  kind: SeatAttentionKind;
   /** The daemon's latest launch error, verbatim (cause and fix); null when none was recorded or the kind is needs-input. */
   latestError: string | null;
   nodeId: NodeId;
@@ -55,27 +55,26 @@ export function seatsWaitingOnInput(seats: readonly NodeInventoryEntry[], reader
     const session = seat.canonicalSessionName;
     if (!session) continue;
     const base = { nodeId: seat.nodeId, rigId: seat.rigId, rigName: seat.rigName, logicalId: seat.logicalId, sessionName: session, runtime: seat.runtime, attach: seat.tmuxAttachCommand ?? null };
-    // workspaces-0yz3: the order above needs-input is the seat's served status (seat-status.ts), the one rule the rig table also reads.
-    // The model-error loop is read fresh here, with the same running guard the rule applies.
+    // workspaces-yt0e: which seats are listed, and as what, is seatAttention (seat-status.ts), the one rule the rig attention count also calls.
+    // The model-error loop is read fresh here, with the same running guard the status applies; the input readers only when no status above
+    // needs-input decides.
     const loop = seat.sessionStatus === "running" ? readers.modelErrorLoop?.(session, seat.runtime, now) ?? null : null;
-    const ranked = deriveSeatStatus(seat, { modelErrorLoop: loop });
-    const kind = FEED_KIND[ranked.status];
-    // A seat the daemon holds is never dropped (the human must act on it: workspaces-5pis), whatever its session or launch reads: where the status has its
-    // own Feed kind that kind is used, otherwise the seat is listed as held with its held reason. The one exception is a seat stopped on purpose (the
-    // table's order, as at the base). The held guard of the table's status (seat-status.ts) is unchanged: it decides the table, not the Feed's list.
-    if (seat.heldReason != null && ranked.status !== "stopped" && (kind === undefined || kind === "not-listed")) {
-      waiting.push({ ...base, kind: "held", latestError: seat.latestError, question: false, reason: seat.heldReason, since: null, decidedBy: "the seat's held reason (a node.held event)" });
+    // Read once, and only when asked: the needs-input row below reuses what the rule read.
+    let read: { arbitrated: ReturnType<NonNullable<SeatInputReaders["arbitrated"]>>; signal: boolean | null; hook: AgentActivity | null } | null = null;
+    const inputs = () => {
+      if (!read) {
+        const arbitrated = readers.arbitrated?.(session) ?? null;
+        read = { arbitrated, signal: arbitratedNeedsInputSignal(arbitrated), hook: readers.hook?.(session, now) ?? null };
+      }
+      return read;
+    };
+    const attention = seatAttention(seat, { modelErrorLoop: loop, waitsOnInput: () => seatWaitsOnInput(inputs().signal, inputs().hook) });
+    if (!attention) continue;
+    if (attention.kind !== "needs-input") {
+      waiting.push({ ...base, kind: attention.kind, latestError: attention.kind === "model-error" ? null : seat.latestError, question: false, reason: attention.reason, since: null, decidedBy: attention.decidedBy });
       continue;
     }
-    if (kind === "not-listed") continue;
-    if (kind) {
-      waiting.push({ ...base, kind, latestError: kind === "model-error" ? null : seat.latestError, question: false, reason: ranked.reason, since: null, decidedBy: ranked.decidedBy });
-      continue;
-    }
-    const arbitrated = readers.arbitrated?.(session) ?? null;
-    const signal = arbitratedNeedsInputSignal(arbitrated);
-    const hook = readers.hook?.(session, now) ?? null;
-    if (!seatWaitsOnInput(signal, hook)) continue;
+    const { arbitrated, signal, hook } = inputs();
     if (signal === true && arbitrated) {
       waiting.push({ ...base, kind: "needs-input", latestError: null, question: false, reason: arbitrated.needsInput.reason ?? "input required; no reason recorded", since: arbitrated.changedAt,
         decidedBy: `arbitrated seat state (${arbitrated.decidedBy ?? "no rung named"})` });
@@ -86,9 +85,3 @@ export function seatsWaitingOnInput(seats: readonly NodeInventoryEntry[], reader
   }
   return waiting;
 }
-
-/** The statuses the Feed lists above needs-input, as its kinds; a status absent here is decided below (needs-input) or not a Feed row. */
-const FEED_KIND: Partial<Record<SeatStatusName, SeatWaitingOnInput["kind"] | "not-listed">> = {
-  stopped: "not-listed", detached: "not-listed",
-  failed: "failed", launch_blocked: "launch-blocked", attention_required: "attention-required", held: "held", model_error: "model-error",
-};

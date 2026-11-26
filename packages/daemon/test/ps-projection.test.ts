@@ -525,8 +525,11 @@ describe("PsProjectionService", () => {
     it("counts a held seat", () => {
       expect(seatNeedsAttention(baseEntry({ heldReason: "held: staged launch" }), null)).toBe(true);
     });
-    it("counts a recorded startup error as an ADDITIONAL signal", () => {
-      expect(seatNeedsAttention(baseEntry({ latestError: "boom" }), null)).toBe(true);
+    // workspaces-yt0e (CoS ruling 2026-11-26 03:20Z): the count is the Feed's rule, where a recorded launch error alone is not attention; a
+    // failed or blocked launch is its own signal (the rows above). Before yt0e this row asserted true.
+    it("does not count a recorded startup error alone; a failed launch with the same error still counts", () => {
+      expect(seatNeedsAttention(baseEntry({ startupStatus: "pending", latestError: "boom" }), null)).toBe(false);
+      expect(seatNeedsAttention(baseEntry({ startupStatus: "failed", latestError: "boom" }), null)).toBe(true);
     });
     it("healthy seat with running/idle/unknown activity does NOT count (unknown is not attention)", () => {
       expect(seatNeedsAttention(baseEntry(), null)).toBe(false);

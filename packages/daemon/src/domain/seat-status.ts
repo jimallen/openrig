@@ -74,3 +74,47 @@ export function deriveSeatStatus(seat: SeatStatusFields, input: SeatStatusInput 
   }
   return of("not_running", `its session is ${seat.sessionStatus ?? "unknown"}`, "the seat's session status");
 }
+
+/** The kinds of a seat that needs a person: the Feed's seat rows (GET /api/attention) and the rig attention count (ps-projection). */
+export type SeatAttentionKind = "needs-input" | "failed" | "launch-blocked" | "attention-required" | "held" | "model-error";
+
+/** A kind decided by the served status carries its reason and deciding fact; needs-input carries none, since its evidence (the arbitrated
+ *  state or the hook) is the caller's. */
+export type SeatAttention =
+  | { kind: Exclude<SeatAttentionKind, "needs-input">; reason: string; decidedBy: string }
+  | { kind: "needs-input" };
+
+export interface SeatAttentionFacts {
+  /** The model-error-loop flag, read with the same running guard the status applies; null when none. */
+  modelErrorLoop: { line: string } | null;
+  /** Whether the seat is stopped waiting on a person (ps-projection seatWaitsOnInput). Read only when no status above needs-input decides. */
+  waitsOnInput: () => boolean;
+}
+
+/** The statuses ranked above needs-input that need a person, as their kinds; "not-listed" statuses never do, whatever else the seat carries. */
+const ATTENTION_KIND: Partial<Record<SeatStatusName, Exclude<SeatAttentionKind, "needs-input"> | "not-listed">> = {
+  stopped: "not-listed", detached: "not-listed",
+  failed: "failed", launch_blocked: "launch-blocked", attention_required: "attention-required", held: "held", model_error: "model-error",
+};
+
+/**
+ * workspaces-yt0e: THE rule for "this seat needs a person", one function the Feed's seat rows and the rig attention count both call, so the
+ * count is the Feed's rows by construction (the Feed alone also needs a session name to address a row). It reads the served status above:
+ * - a status ranked above needs-input that needs a person is that kind;
+ * - a seat the daemon holds is held whatever else it reads (workspaces-5pis: a held seat whose status reads detached is still held), except one
+ *   stopped on purpose; the held guard of the status itself is unchanged, it decides the table;
+ * - a seat stopped on purpose or confirmed missing (detached) needs no one, whatever its launch, input or error record says;
+ * - otherwise it needs a person only when it waits on input.
+ * A recorded launch error alone is not attention: it is served only while the launch is not ready, and a failed or blocked launch is already
+ * its own kind.
+ */
+export function seatAttention(seat: SeatStatusFields, facts: SeatAttentionFacts): SeatAttention | null {
+  const ranked = deriveSeatStatus(seat, { modelErrorLoop: facts.modelErrorLoop });
+  const kind = ATTENTION_KIND[ranked.status];
+  if (seat.heldReason != null && ranked.status !== "stopped" && (kind === undefined || kind === "not-listed")) {
+    return { kind: "held", reason: seat.heldReason, decidedBy: "the seat's held reason (a node.held event)" };
+  }
+  if (kind === "not-listed") return null;
+  if (kind) return { kind, reason: ranked.reason, decidedBy: ranked.decidedBy };
+  return facts.waitsOnInput() ? { kind: "needs-input" } : null;
+}

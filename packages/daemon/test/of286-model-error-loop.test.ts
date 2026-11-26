@@ -668,7 +668,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
     const { db, rig } = world();
     const qa = inventoryOver(db).ofRig(rig.id).find((e) => e.logicalId === "verify.qa")!;
     expect(seatNeedsAttention(qa, null, null)).toBe(false);
-    expect(seatNeedsAttention(qa, null, null, flag())).toBe(true);
+    expect(seatNeedsAttention(qa, null, null, { ...flag(), line: "looping on model errors" })).toBe(true);
     db.close();
   });
 

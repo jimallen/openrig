@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import type { NodeInventoryEntry, NodeLifecycleState, RigLifecycleState } from "./types.js";
 import type { AgentActivity } from "./agent-activity.js";
 import { identityVerdictConfirmsSessionMissing } from "./types.js";
+import { seatAttention } from "./seat-status.js";
 import {
   countAssignedWorkForEntry,
   type AssignedWorkCounts,
@@ -68,44 +69,30 @@ export interface PsEntry {
   /**
    * OPR.0.4.4.21 — count of seats needing attention (additive field; the
    * consolidated default's ATTENTION flag and the host rollup's "K need
-   * attention" both read it). A seat counts ONCE when ANY signal in
-   * `seatNeedsAttention` fires. Folded inside the same per-rig inventory
+   * attention" both read it). A seat counts ONCE when `seatNeedsAttention`
+   * (the Feed's rule, seatAttention) says it needs a person. Folded inside the same per-rig inventory
    * pass as `lifecycleState` — no extra probes.
    */
   attentionCount: number;
 }
 
 /**
- * OPR.0.4.4.21 — THE rig-rollup attention predicate (one predicate, one
- * count; mirrors + extends the CLI's per-node `needsAttention`). A seat
- * needs attention iff ANY of:
- *   - lifecycle `attention_required`
- *   - startup `attention_required`/`failed` — counted DIRECTLY from
- *     startupStatus; `latestError` may legitimately be null here
- *   - `needs_input`: the ARBITRATED seat state is the first answer when it has one
- *     (`arbitratedNeedsInput` — the same oracle the per-seat row renders, pane chrome
- *     included), and the hook store's live `needs_input` is the fallback when the
- *     arbitrated signal is `null` (stale hooks arrive as `unknown` and contribute
- *     nothing — never guessed). The rig total and the seat row must not disagree
- *     about the same seat.
- *   - a held seat (`heldReason` present)
- *   - a recorded startup error (`latestError` present)
- *   - OF-286: a Pi or OMP seat flagged as looping on model errors (`modelErrorLoop`). It only marks the seat: the seat is still working through
- *     its retries, and neither its activity, its readiness nor send gating reads this count.
+ * OPR.0.4.4.21 — the rig-rollup attention predicate: a seat counts once when it needs a person. Since workspaces-yt0e this is seatAttention
+ * (seat-status.ts), the one rule the Feed's seat rows (seats-waiting-on-input.ts) also call, so the rig count is the Feed's rows; the only
+ * difference is a seat with no session name, which the count includes and the Feed has no address for. The rule reads the seat's served
+ * status: a failed or blocked launch, attention required, held (a held seat counts whatever else it reads, unless stopped on purpose), or a
+ * Pi/OMP seat looping on model errors (OF-286; it only marks the seat, and neither readiness nor send gating reads this count). A seat
+ * stopped on purpose or confirmed missing counts for nothing else, and neither does a recorded launch error alone. Below those, a seat counts
+ * when it waits on input (seatWaitsOnInput: the ARBITRATED seat state first, the hook store's live needs_input when the arbitrated signal is
+ * null; a stale hook reads `unknown` and counts nothing), so the rig total and the seat row agree about the same seat.
  */
 export function seatNeedsAttention(
   entry: NodeInventoryEntry,
   activity: AgentActivity | null,
   arbitratedNeedsInput: boolean | null = null,
-  modelErrorLoop: unknown | null = null,
+  modelErrorLoop: { line: string } | null = null,
 ): boolean {
-  return entry.lifecycleState === "attention_required"
-    || entry.startupStatus === "attention_required"
-    || entry.startupStatus === "failed"
-    || seatWaitsOnInput(arbitratedNeedsInput, activity)
-    || entry.heldReason != null
-    || entry.latestError != null
-    || modelErrorLoop != null;
+  return seatAttention(entry, { modelErrorLoop, waitsOnInput: () => seatWaitsOnInput(arbitratedNeedsInput, activity) }) !== null;
 }
 
 /**
