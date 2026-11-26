@@ -78,6 +78,27 @@ export function decodeAllowlist(raw: string): AllowlistRoot[] {
 }
 
 /**
+ * The realpath of `candidate`, or, when it does not exist yet, the realpath of its nearest existing ancestor with the missing tail put back
+ * (workspaces-vhux). A missing path is never judged by its unresolved text: a missing leaf under a directory symlink that points outside the
+ * root resolves outside it, and the containment check sees that. Only a path whose every ancestor is unresolvable (none exists) is answered
+ * unchanged; the caller's later stat or open then fails on its own.
+ */
+function realpathOfNearestAncestor(candidate: string): string {
+  const missing: string[] = [];
+  let existing = candidate;
+  for (;;) {
+    try {
+      return missing.length === 0 ? fs.realpathSync(existing) : path.join(fs.realpathSync(existing), ...missing);
+    } catch {
+      const parent = path.dirname(existing);
+      if (parent === existing) return candidate;
+      missing.unshift(path.basename(existing));
+      existing = parent;
+    }
+  }
+}
+
+/**
  * Resolves a relative path against an allowlist root. Throws
  * FilePathSafetyError on any unsafe condition. Returns the
  * canonical absolute path on success. Caller is expected to stat
@@ -131,15 +152,7 @@ export function resolveAllowedPath(
     );
   }
   const candidate = path.resolve(root.canonicalPath, relativePath);
-  let realpath: string;
-  try {
-    realpath = fs.realpathSync(candidate);
-  } catch {
-    // If the candidate doesn't exist on disk yet, fall back to the
-    // unresolved candidate. Subsequent stat will surface the absence
-    // with a more specific error code.
-    realpath = candidate;
-  }
+  const realpath = realpathOfNearestAncestor(candidate);
   // Containment check with path.sep boundary to avoid the
   // /foo/bar matching /foo/bar-other false-positive.
   const rootWithSep = root.canonicalPath.endsWith(path.sep)
