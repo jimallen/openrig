@@ -14,6 +14,22 @@ import { rigArchiveSchema } from "../src/db/migrations/042_rig_archive.js";
 import { resolveLaunchCwd } from "../src/domain/cwd-resolution.js";
 import { resolveNodeConfig, type ResolutionContext } from "../src/domain/profile-resolver.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
+import { PodRepository } from "../src/domain/pod-repository.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
+import { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
+import { TmuxAdapter } from "../src/adapters/tmux.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
+import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
+import { createFullTestDb } from "./helpers/test-app.js";
+import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
+import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import type { SessionLifecycle } from "../src/domain/seat-terminal.js";
 import { RigSpecPreflight, rigPreflight } from "../src/domain/rigspec-preflight.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
@@ -130,5 +146,47 @@ describe("a $VAR in an authored cwd names the host's environment, whatever the p
     const unnamed = (await run({})).errors.filter((e: string) => e.includes("cwd"));
     expect(named).toEqual([]);
     expect(unnamed.length).toBeGreaterThan(0);
+  });
+
+  // M8: the instantiator hands the profile resolver the host's environment (resolveMemberConfig in rigspec-instantiator.ts).
+  it("the instantiator resolves a member's profile cwd from the host's environment", () => {
+    vi.stubEnv(VAR, "/process/only/nowhere");
+    const db = createFullTestDb();
+    try {
+      const rigRepo = new RigRepository(db);
+      const sessionRegistry = new SessionRegistry(db);
+      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const tmux = new TmuxAdapter(() => Promise.resolve(""));
+      const instHost = fixedHostEnvironment({ homeDir: "/h", environment: { [VAR]: hostTarget } });
+      const inst = new PodRigInstantiator({
+        catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: {}, host: instHost, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
+        specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
+        db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus,
+        nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: instHost, credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
+        startupOrchestrator: new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: instHost, guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux }),
+        fsOps: lexicalAgentFs({ readFile: (p: string) => readFileSync(p, "utf-8"), exists: (p: string) => existsSync(p) }),
+        adapters: {},
+      });
+      const member: RigSpecPodMember = { id: "impl", agentRef: "local:agents/test", profile: "default", runtime: "claude-code", cwd: `$${VAR}/app` };
+      const pod = { id: "dev", label: "Dev", members: [member], edges: [] };
+      const result = inst.resolveMemberConfig({
+        resolveResult: {
+          ok: true,
+          resolved: {
+            spec: {
+              version: "1.0.0", name: "test-agent", imports: [], startup: { files: [], actions: [] },
+              resources: { skills: [], guidance: [], subagents: [], plugins: [], runtimeResources: [] },
+              profiles: { default: { uses: { skills: [], guidance: [], subagents: [], plugins: [], runtimeResources: [] } } },
+            },
+            sourcePath: nodePath.join(root, "agent"), hash: "h",
+          },
+          imports: [], collisions: [],
+        },
+        rigSpec: { version: "0.2", name: "test-rig", pods: [pod], edges: [] },
+        rigRoot: root, pod, member,
+      });
+      if (!result.ok) throw new Error(JSON.stringify(result));
+      expect(result.config.cwd).toBe(nodePath.join(hostTarget, "app"));
+    } finally { db.close(); }
   });
 });
