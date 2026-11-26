@@ -66,7 +66,16 @@ describe("the domain is free of the HTTP framework", () => {
     const stem = base.replace(/\.(js|mjs|cjs)$/, "");
     return [`${stem}.ts`, `${stem}.tsx`, base, `${base}.ts`, `${base}/index.ts`].find((candidate) => read(candidate) !== undefined);
   };
-  const reachesHttp = (entry: string, read: (file: string) => string | undefined): string[] => {
+  // A workspace self-import (`@openrig/daemon/<surface>`) is a local file too: its package export names dist/<x>.js, whose source is src/<x>.ts.
+  // One that maps to no source, or names no export, fails closed like an unresolved relative import (workspaces-7dm9).
+  const SELF = "@openrig/daemon";
+  const isSelfImport = (specifier: string): boolean => specifier === SELF || specifier.startsWith(`${SELF}/`);
+  const resolveSelfImport = (specifier: string, exportsMap: Record<string, string>, read: (file: string) => string | undefined): string | undefined => {
+    const target = exportsMap[specifier === SELF ? "." : `.${specifier.slice(SELF.length)}`];
+    const source = target?.replace(/^\.\/dist\//, "src/").replace(/\.js$/, ".ts");
+    return source !== undefined && read(source) !== undefined ? source : undefined;
+  };
+  const reachesHttp = (entry: string, read: (file: string) => string | undefined, exportsMap: Record<string, string> = daemonExports): string[] => {
     const hits: string[] = [];
     const seen = new Set<string>();
     const walk = (file: string, via: string): void => {
@@ -78,6 +87,12 @@ describe("the domain is free of the HTTP framework", () => {
       for (const u of unresolved) hits.push(`${via} -> ${file}:${u.line} ${u.form} with a non-literal target (${u.text})`);
       for (const edge of edges) {
         if (HTTP_FRAMEWORKS(edge.specifier) || BOOTS_THE_APP(edge.specifier)) { hits.push(`${via} -> ${file}:${edge.line} ${edge.specifier}`); continue; }
+        if (isSelfImport(edge.specifier)) {
+          const source = resolveSelfImport(edge.specifier, exportsMap, read);
+          if (source === undefined) hits.push(`${via} -> ${file}:${edge.line} ${edge.specifier} names no export that resolves to a source file`);
+          else walk(source, via);
+          continue;
+        }
         if (!edge.specifier.startsWith(".")) continue; // a package or a node: builtin; the framework and server names were matched above
         if (/\.(json|css|md|txt|sql|yaml|yml)$/.test(edge.specifier)) continue;
         const resolved = resolveLocal(file, edge.specifier, read);
@@ -88,6 +103,11 @@ describe("the domain is free of the HTTP framework", () => {
     walk(entry, entry);
     return hits;
   };
+  // The package's own export map, flattened to subpath -> import target, read from package.json at its real place.
+  const daemonExports: Record<string, string> = Object.fromEntries(
+    Object.entries((JSON.parse(readFileSync(path.join(DAEMON_ROOT, "package.json"), "utf8")) as { exports: Record<string, string | { import?: string }> }).exports)
+      .flatMap(([key, value]) => { const target = typeof value === "string" ? value : value.import; return target === undefined ? [] : [[key, target] as const]; }),
+  );
   const readDisk = (file: string): string | undefined => {
     try { return readFileSync(path.join(DAEMON_ROOT, file), "utf8"); } catch { return undefined; }
   };
@@ -107,6 +127,16 @@ describe("the domain is free of the HTTP framework", () => {
     for (const spec of ["@hono/node-server", "@hono/node-server/conninfo", "@hono/node-ws", "@hono/zod-validator", "hono/types"]) {
       expect(reachesHttp("test/a.test.ts", tree({ "test/a.test.ts": 'import "./helpers/h.js";', "test/helpers/h.ts": `import { x } from "${spec}"; export const y = x;` })).length, spec).toBe(1);
     }
+    // a workspace self-import is followed through the export map to its source (workspaces-7dm9): into Hono, through a second hop, and failing closed when it maps nowhere
+    const exportsMap = { "./surf": "./dist/surf-surface.js", "./gone": "./dist/gone-surface.js", ".": "./dist/root.js" };
+    const selfTree = (files: Record<string, string>) => tree({ "test/a.test.ts": 'import "./helpers/h.js";', ...files });
+    expect(reachesHttp("test/a.test.ts", selfTree({ "test/helpers/h.ts": 'import { x } from "@openrig/daemon/surf";', "src/surf-surface.ts": 'import { Hono } from "hono"; export const x = Hono;' }), exportsMap).length).toBe(1);
+    expect(reachesHttp("test/a.test.ts", selfTree({ "test/helpers/h.ts": 'import { x } from "@openrig/daemon/surf";', "src/surf-surface.ts": 'export { x } from "./deep.js";', "src/deep.ts": 'import "node:http"; export const x = 1;' }), exportsMap).length).toBe(1);
+    expect(reachesHttp("test/a.test.ts", selfTree({ "test/helpers/h.ts": 'import "@openrig/daemon";', "src/root.ts": 'import "@hono/node-server";' }), exportsMap)).toEqual(["test/a.test.ts -> src/root.ts:1 @hono/node-server"]);
+    expect(reachesHttp("test/a.test.ts", selfTree({ "test/helpers/h.ts": 'import "@openrig/daemon/surf";', "src/surf-surface.ts": "export const x = 1;" }), exportsMap)).toEqual([]);
+    expect(reachesHttp("test/a.test.ts", selfTree({ "test/helpers/h.ts": 'import "@openrig/daemon/nope";' }), exportsMap)).toEqual(["test/a.test.ts -> test/helpers/h.ts:1 @openrig/daemon/nope names no export that resolves to a source file"]);
+    expect(reachesHttp("test/a.test.ts", selfTree({ "test/helpers/h.ts": 'import "@openrig/daemon/gone";' }), exportsMap)).toEqual(["test/a.test.ts -> test/helpers/h.ts:1 @openrig/daemon/gone names no export that resolves to a source file"]);
+    expect(isSelfImport("@openrig/daemonx")).toBe(false);
     expect(HTTP_FRAMEWORKS("@honojs/other")).toBe(false);
     expect(HTTP_FRAMEWORKS("honorable")).toBe(false);
     expect(reachesHttp("test/gone.test.ts", tree({}))).toEqual(["test/gone.test.ts: test/gone.test.ts cannot be read"]);
