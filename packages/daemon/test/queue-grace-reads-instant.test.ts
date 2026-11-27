@@ -149,7 +149,22 @@ describe("workspaces-j4r2: queue grace decisions read the stored time's Instant"
     expect(findings[0]!.body).toContain('its grace start "not a time" is unparseable');
   });
 
-  it("control: a row created 10 minutes ago in ISO text is inside its grace under the moment prefilter", async () => {
+  // verify-qa F001 at 716caec1a: SQLite reads more spellings than the mint does. Each row here is one SQLite reads (julianday is not
+  // null) and the mint does not (at is null), and each reads as a moment AFTER the cutoff, so a time-based SQL prefilter would drop it
+  // before the domain's null branch saw it. The domain decides the grace; the prefilter must hand it every pending, unclaimed row.
+  for (const text of ["2026-11-26T11:50:00Z", "2026-11-26T11:50", "2026-11-26 11:50:00.000", "2026-11-26T11:50:00+00:00", "now"]) {
+    it(`a creation time SQLite reads and the mint does not (${JSON.stringify(text)}): the sweep surfaces it by name (verify-qa F001)`, async () => {
+      expect(storedTimeOf(text).at).toBeNull();
+      const { j } = db.prepare("SELECT julianday(?) AS j FROM (SELECT 1)").get(text) as { j: number | null };
+      expect(j).not.toBeNull();
+      const row = await createdAt(text);
+      const findings = await unclaimedFindings(row.qitemId);
+      expect(findings).toHaveLength(1);
+      expect(findings[0]!.body).toContain(`its grace start ${JSON.stringify(text)} is unparseable`);
+    });
+  }
+
+  it("control: a row created 10 minutes ago in ISO text is inside its grace", async () => {
     const row = await createdAt("2026-11-26T11:50:00.000Z");
     expect(await unclaimedFindings(row.qitemId)).toEqual([]);
   });
