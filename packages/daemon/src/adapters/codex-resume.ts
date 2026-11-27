@@ -18,6 +18,7 @@ import { codexHcPreflight, type CodexVersionDetector } from "./hc-runtime-requir
 import { codexNetworkDefaultArg, type CodexNetworkDefaultReader } from "../domain/codex-network-default.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import type { SessionName } from "../domain/session-name.js";
+import { CODEX_HC_TITLE_ARG, codexHcTitleCommand } from "./codex-hc-title.js";
 
 const CODEX_TYPES = new Set(["codex_id", "codex_last"]);
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh"]);
@@ -125,7 +126,7 @@ export class CodexResumeAdapter implements CodexSeatResume {
     const profileArg = codexConfigProfile ? ` -p ${shellQuote(codexConfigProfile)}` : "";
     const posture = codexPostureArg(profileArg, process.env, resolvedPosture);
     const appliedLaunch = observeCodexSandbox(posture);
-    const postureArg = posture + operationalLaunchArg("codex", { kernelAuthority, teamPermissionDefault, nonInterruptive, launchPosture: resolvedPosture });
+    const postureArg = posture + operationalLaunchArg("codex", { kernelAuthority, teamPermissionDefault, nonInterruptive, launchPosture: resolvedPosture }) + (this.tmux.hostKind === "hc" ? CODEX_HC_TITLE_ARG : "");
     const networkArg = await codexNetworkDefaultArg(this.options.readNetworkDefault, appliedLaunch, cwd, tmuxSessionName);
     const existing = this.options.existingMcpServerNames;
     const mcp = prepareSeatMcpLaunchArgs(mcpServers, cwd, shellQuote, appliedLaunch.state === "observed" ? appliedLaunch.value : null,
@@ -155,9 +156,10 @@ export class CodexResumeAdapter implements CodexSeatResume {
       console.error(`[openrig] ${tmuxSessionName}: seat gate not reconciled: ${err instanceof Error ? err.message : String(err)}`);
     }
     const launchEnv = [this.options.launchPath ? `PATH=${shellQuote(this.options.launchPath)}` : "", this.options.codexHome ? `CODEX_HOME=${shellQuote(this.options.codexHome)}` : ""].filter(Boolean);
-    const textResult = await this.tmux.sendShellCommand(tmuxSessionName, this.options.seatLaunchEnvironment
+    const command = this.options.seatLaunchEnvironment
       ? await this.options.seatLaunchEnvironment.command(tmuxSessionName, cmd, { codexCwd: cwd, runtime: "codex" })
-      : launchEnv.length ? `env ${launchEnv.join(" ")} ${cmd}` : cmd, undefined, { asTerminalProgram: true });
+      : launchEnv.length ? `env ${launchEnv.join(" ")} ${cmd}` : cmd;
+    const textResult = await this.tmux.sendShellCommand(tmuxSessionName, this.tmux.hostKind === "hc" ? codexHcTitleCommand(tmuxSessionName, command) : command, undefined, { asTerminalProgram: true });
     if (!textResult.ok) {
       return { ok: false, code: "resume_failed", message: textResult.message };
     }

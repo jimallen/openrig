@@ -89,6 +89,13 @@ describe("codexHcPreflight", () => {
 
 for (const path of PATHS) {
   describe(`${path} under the hc host`, () => {
+    it("launches with the canonical seat title and title override", async () => {
+      const r = await run(path, "hc", { version: okVersion, support: supported });
+      expect(r.commands).toHaveLength(1);
+      expect(r.commands[0]).toContain("tui.terminal_title=[]");
+      const name = path === "restore" ? "r01-qa" : "dev-qa@test-rig";
+      expect(r.commands[0]).toContain(`\u001b]2;${name}\u001b\\`);
+    });
     it("launches a Codex at the floor that supports --no-daemon, and asks each probe once", async () => {
       const r = await run(path, "hc", { version: okVersion, support: supported });
       expect(r.commands).toHaveLength(1);  // a fork's own thread-id capture is not what is under test, so the command is the proof
@@ -121,6 +128,8 @@ for (const path of PATHS) {
       for (const version of [oldVersion, unknownVersion]) {
         const r = await run(path, "tmux", { version, support: supported });
         expect(r.commands).toHaveLength(1);
+        expect(r.commands[0]).not.toContain("tui.terminal_title=[]");
+        expect(r.commands[0]).not.toContain("openrig-title");
         expect(r.detectVersion).not.toHaveBeenCalled();
       }
       const legacyOnTmux = await run(path, "tmux", { version: oldVersion, support: legacy });

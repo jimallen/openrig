@@ -12,6 +12,7 @@ import path from "node:path";
 import { CODEX_NETWORK_DEFAULT_OVERRIDE, codexNetworkDefaultArg } from "../src/domain/codex-network-default.js";
 import { codexQueueStateRoot, codexTeamWorkspaceArg, prepareCodexTeamWorkspace } from "../src/domain/codex-team-workspace.js";
 import { observeCodexSandbox } from "../src/domain/permission-drift.js";
+import { CODEX_HC_TITLE_ARG, codexHcTitleCommand } from "../src/adapters/codex-hc-title.js";
 
 /** The words a POSIX shell reads from `segment`, one per line (printf prints each argument it is given). */
 function shellWords(segment: string): string[] {
@@ -20,6 +21,26 @@ function shellWords(segment: string): string[] {
 }
 
 const HOSTILE = ["x; touch /tmp/w4-owned", "$(touch /tmp/w4-owned)", "`touch /tmp/w4-owned`", "a b", "it's", 'q"q', "-x", "--add-dir", "a\nb", "=ls", "*"];
+
+describe("Codex HC title launch", () => {
+  it("passes the title override as one fixed shell word", () => {
+    expect(shellWords(CODEX_HC_TITLE_ARG)).toEqual(["-c", "tui.terminal_title=[]"]);
+  });
+  it("sets the canonical title and a fake turn leaves it unchanged", () => {
+    const fake = `node -e 'if (!process.argv.includes("tui.terminal_title=[]")) process.stdout.write("\\x1b]2;task activity\\x1b\\\\");' --${CODEX_HC_TITLE_ARG}`;
+    const output = execFileSync("/bin/sh", ["-c", codexHcTitleCommand("build-impl@openrig", fake)], { encoding: "utf8" });
+    expect(output).toBe("\u001b]2;build-impl@openrig\u001b\\");
+    const control = execFileSync("/bin/sh", ["-c", codexHcTitleCommand("build-impl@openrig", fake.replace(CODEX_HC_TITLE_ARG, ""))], { encoding: "utf8" });
+    expect(control).toContain("task activity");
+  });
+  it.each(HOSTILE.filter((name) => !name.includes("\n")))("quotes title %j without executing it", (title) => {
+    const output = execFileSync("/bin/sh", ["-c", codexHcTitleCommand(title, "true")], { encoding: "utf8" });
+    expect(output).toBe(`\u001b]2;${title}\u001b\\`);
+  });
+  it("refuses a control byte in a title", () => {
+    expect(() => codexHcTitleCommand("seat\u001b]2;other", "true")).toThrow();
+  });
+});
 
 describe("codexNetworkDefaultArg: the segment is a constant whatever the seat name and cwd are", () => {
   const floor = observeCodexSandbox(" -s workspace-write");

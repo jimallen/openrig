@@ -48,6 +48,7 @@ import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import type { NodeId } from "../domain/node-id.js";
 import { OPENRIG_ACTIVITY_HOOKS_BEGIN, OPENRIG_ACTIVITY_HOOKS_END, OPENRIG_ACTIVITY_HOOK_EVENTS, codexActivityHookTrustRecords, lineStartsAtDocumentLevel, upsertVerifiedCodexHookTrust } from "../domain/codex-hook-trust.js";
 import { type RunningCodexLaunch } from "../domain/running-codex-launch.js";
+import { CODEX_HC_TITLE_ARG, codexHcTitleCommand } from "./codex-hc-title.js";
 import type { SessionName } from "../domain/session-name.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
 export { type RunningCodexLaunch } from "../domain/running-codex-launch.js";
@@ -499,7 +500,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       // -s workspace-write floor flag.
       // 0.5.2-07 A2-3: the FORK path threads the SPEC model too (fork-instantiate reverted it before).
       const cmd = `codex${daemonArg}${postureArg}${networkArg}${mcpArg}${modelArg}${effortArg} fork${queueStateDirArg} ${shellQuote(parentId)}`;
-      const textResult = await this.tmux.sendShellCommand(binding.tmuxSession, await this.seatCommand(binding, cmd), undefined, { asTerminalProgram: true });
+      const textResult = await this.tmux.sendShellCommand(binding.tmuxSession, await this.seatCommand(binding, cmd, opts.name), undefined, { asTerminalProgram: true });
       if (!textResult.ok) {
         return { ok: false, error: `Failed to send launch command: ${textResult.message}` };
       }
@@ -533,7 +534,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     // On every launch, a fresh one too: the process before it may have died holding a recorded prompt (M5). With no thread, a record's own
     // rollout path is still searched.
     this.settleSeatGate(binding.tmuxSession, opts.resumeToken ?? null);
-    const textResult = await this.tmux.sendShellCommand(binding.tmuxSession, await this.seatCommand(binding, cmd), undefined, { asTerminalProgram: true });
+    const textResult = await this.tmux.sendShellCommand(binding.tmuxSession, await this.seatCommand(binding, cmd, opts.name), undefined, { asTerminalProgram: true });
     if (!textResult.ok) {
       return { ok: false, error: `Failed to send launch command: ${textResult.message}` };
     }
@@ -566,7 +567,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     const prepared = await this.prepareLaunch(binding, opts.name, opts.running);
     if (!prepared.ok) return prepared;
     const core = this.resumeCore(prepared, opts.resumeToken, binding);
-    return { ok: true, command: await this.seatCommand(binding, core), core, appliedLaunch: prepared.appliedLaunch };
+    return { ok: true, command: await this.seatCommand(binding, core, opts.name), core, appliedLaunch: prepared.appliedLaunch };
   }
 
   /** Type a command buildResumeCommand built into the pane's shell, then verify the resume as launchHarness
@@ -608,7 +609,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     const profileArg = profile ? ` -p ${shellQuote(profile)}` : "";
     const posture = codexPostureArg(profileArg, process.env, binding.launchPosture);
     const appliedLaunch = observeCodexSandbox(posture);
-    const postureArg = posture + operationalLaunchArg(this.runtime, binding);
+    const postureArg = posture + operationalLaunchArg(this.runtime, binding) + (this.tmux.hostKind === "hc" ? CODEX_HC_TITLE_ARG : "");
     // Per-seat Codex MCP servers: the seat's own saved choice, decided per launch like the posture.
     const existing = this.existingMcpServerNames;
     const mcp = prepareSeatMcpLaunchArgs(this.readSeatMcpServers?.(binding.nodeId), binding.cwd, shellQuote,
@@ -677,10 +678,11 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     return buildCodexResumeCore(resumeToken, profile, false, queueStateDirArg.trim() || undefined, binding.launchPosture, model, `${postureArg}${networkArg}${mcpArg}`, daemonOptOut, effort);
   }
 
-  private async seatCommand(binding: NodeBinding, cmd: string): Promise<string> {
-    return this.seatLaunchEnvironment
+  private async seatCommand(binding: NodeBinding, cmd: string, name: SessionName): Promise<string> {
+    const command = this.seatLaunchEnvironment
       ? await this.seatLaunchEnvironment.command(binding.tmuxSession!, cmd, { codexCwd: binding.cwd, nodeId: binding.nodeId, generation: binding.launchGeneration, runtime: this.runtime })
       : this.launchCommand(cmd);
+    return this.tmux.hostKind === "hc" ? codexHcTitleCommand(name, command) : command;
   }
 
   private buildQueueStateAddDirArg(sessionName: string): string {
