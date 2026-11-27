@@ -12,6 +12,7 @@ import { QueueRepository, type QueueItem } from "../src/domain/queue-repository.
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { derivePickup, type PickupFacts } from "../src/domain/queue-pickup.js";
 
 const NOW = "2026-11-26T12:00:00.000Z"; // mid-day UTC: every stored time below is on the same UTC day
 
@@ -78,6 +79,35 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
       db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ? AND transition_note = 'closure-overdue'").run("2026-11-26 10:40:00", row.qitemId);
       expect(repo.recordClosureOverdue(row.qitemId, { now: "2026-11-26T12:10:00.000Z" })).not.toBeNull();
       expect(overdueNotes(row.qitemId)).toBe(2);
+    });
+  });
+
+  describe("S5 pickup (queue-pickup derivePickup, fed raw text by lastMeaningfulOf and the row)", () => {
+    const facts = (over: Partial<PickupFacts>): PickupFacts =>
+      ({ state: "in-progress", claimedAt: null, lastHeartbeat: null, postClaimMotionCount: 0, now: new Date(NOW), thresholdMinutes: 60, ...over });
+
+    it("S5: a claim five hours ago, stored as SQLite text, with no motion since, is stalled", () => {
+      expect(derivePickup(facts({ claimedAt: "2026-11-26 07:00:00" })).state).toBe("stalled-after-claim");
+    });
+
+    it("S5: a last meaningful change four and a half hours ago, stored as SQLite text, does not keep the claim working", () => {
+      expect(derivePickup(facts({ claimedAt: "2026-11-26T07:00:00.000Z", lastMeaningfulAt: "2026-11-26 07:30:00" })).state)
+        .toBe("stalled-after-claim");
+    });
+
+    it("S5: a heartbeat before the claim, stored as SQLite text, is not motion after it", () => {
+      expect(derivePickup(facts({ claimedAt: "2026-11-26T09:00:00.000Z", lastHeartbeat: "2026-11-26 07:30:00" })).state)
+        .toBe("stalled-after-claim");
+    });
+
+    it("S5 control: a claim ten minutes ago, stored as SQLite text, is working", () => {
+      expect(derivePickup(facts({ claimedAt: "2026-11-26 11:50:00" })).state).toBe("working");
+    });
+
+    it("S5: a claim time the mint cannot read is stalled, and the evidence names the stored text", () => {
+      const receipt = derivePickup(facts({ claimedAt: "2026-11-26T11:50:00Z" }));
+      expect(receipt).toMatchObject({ state: "stalled-after-claim" });
+      expect(receipt.evidence).toContain("2026-11-26T11:50:00Z");
     });
   });
 });
