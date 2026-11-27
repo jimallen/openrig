@@ -59,6 +59,7 @@ function wrapNudgeEnvelope(sender: string | undefined, recipient: string, body: 
 }
 
 import { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState, type QueueState } from "./queue-states.js";
+import { storedTimeOf } from "./time-values.js";
 // The state vocabulary and the terminal set live in queue-states.ts (workspaces-xmly); this module re-exports them for its importers.
 export { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState };
 export type { QueueState };
@@ -582,6 +583,19 @@ export type CompactQueueItem = Omit<QueueItem, (typeof COMPACT_ELIDED_FIELDS)[nu
  *  sweep, which names the row and moves on); the default "refuse" throws UnreadableRowError for the first damaged row. */
 type FindOverdueOptions = { now?: string; rig?: string; limit?: number; compact?: boolean; damage?: "refuse" | "mark" };
 type FindUndeliveredOptions = { rig?: string; limit?: number; compact?: boolean; damage?: "refuse" | "mark" };
+
+/** The moment a stored queue time names, in ms, read through the one mint (storedTimeOf); null when the mint cannot read it (workspaces-8vpk). */
+function instantMsOf(text: string | null | undefined): number | null {
+  if (!text) return null;
+  const at = storedTimeOf(text).at;
+  return at === null ? null : Date.parse(at);
+}
+
+/** A stored closure deadline at or before `cutoffMs`, as its moment in ms; null when it is later or unreadable, so it is never judged overdue (workspaces-8vpk S1, S2). */
+function overdueDeadlineMs(closureRequiredAt: string | null | undefined, cutoffMs: number): number | null {
+  const due = instantMsOf(closureRequiredAt);
+  return due !== null && due <= cutoffMs ? due : null;
+}
 
 function compactRow(item: QueueItem): CompactQueueItem {
   const row: Record<string, unknown> = { ...item, fieldsElided: [...COMPACT_ELIDED_FIELDS] };
@@ -3731,21 +3745,24 @@ export class QueueRepository {
   findOverdue(opts?: FindOverdueOptions & { compact?: false }): QueueItem[];
   findOverdue(opts?: FindOverdueOptions): Array<QueueItem | CompactQueueItem>;
   findOverdue(opts?: FindOverdueOptions): Array<QueueItem | CompactQueueItem> {
-    const cutoff = opts?.now ?? new Date().toISOString();
-    const conditions = ["state = 'in-progress'", "closure_required_at IS NOT NULL", "closure_required_at <= ?"];
-    const params: unknown[] = [cutoff];
+    const cutoffMs = Date.parse(opts?.now ?? new Date().toISOString());
+    // workspaces-8vpk S1: the deadline decision reads the stored time's Instant in the domain, not SQL text (a SQLite-text deadline
+    // sorts before every ISO time on its day). SQL selects by state only; the order and the limit apply after the decision.
+    const conditions = ["state = 'in-progress'", "closure_required_at IS NOT NULL"];
+    const params: unknown[] = [];
     if (opts?.rig) {
       const escaped = opts.rig.replace(/%/g, "\\%").replace(/_/g, "\\_");
       conditions.push("(destination_session LIKE ? ESCAPE '\\' OR source_session LIKE ? ESCAPE '\\')");
       params.push(`%@${escaped}`, `%@${escaped}`);
     }
     const columns = opts?.compact ? this.compactColumns() : "*";
-    let sql = `SELECT ${columns} FROM queue_items WHERE ${conditions.join(" AND ")} ORDER BY closure_required_at ASC`;
-    if (opts?.limit !== undefined) {
-      sql += " LIMIT ?";
-      params.push(opts.limit);
-    }
-    const rows = this.db.prepare(sql).all(...params) as QueueItemRow[];
+    const sql = `SELECT ${columns} FROM queue_items WHERE ${conditions.join(" AND ")}`;
+    const rows = (this.db.prepare(sql).all(...params) as QueueItemRow[])
+      .map((r) => ({ r, due: overdueDeadlineMs(r.closure_required_at, cutoffMs) }))
+      .filter((d): d is { r: QueueItemRow; due: number } => d.due !== null)
+      .sort((a, b) => a.due - b.due)
+      .slice(0, opts?.limit ?? Number.POSITIVE_INFINITY)
+      .map((d) => d.r);
     const items = rows.map((r) => this.rowToItem(r, !opts?.compact, opts?.damage ?? "refuse"));
     return opts?.compact ? items.map(compactRow) : items;
   }
@@ -3760,20 +3777,18 @@ export class QueueRepository {
   recordClosureOverdue(qitemId: QitemId, opts?: { now?: string }): PersistedEvent | null {
     const qitem = this.getById(qitemId);
     if (!qitem || qitem.state !== "in-progress" || !qitem.closureRequiredAt) return null;
-    const cutoff = opts?.now ?? new Date().toISOString();
-    if (qitem.closureRequiredAt > cutoff) return null;
+    // workspaces-8vpk S2: the deadline decision reads the stored time's Instant (an unreadable deadline is never judged overdue).
+    if (overdueDeadlineMs(qitem.closureRequiredAt, Date.parse(opts?.now ?? new Date().toISOString())) === null) return null;
     const claimSince = qitem.claimedAt ?? qitem.tsCreated;
     if (this.hasQueueTransitionsTable) {
-      const alreadyRecorded = this.db.prepare(
-        `SELECT 1 FROM queue_transitions WHERE qitem_id = ? AND transition_note = 'closure-overdue' AND ts >= ? LIMIT 1`,
-      ).get(qitemId, claimSince);
-      if (alreadyRecorded) return null;
-      if (detectTable(this.db, "queue_transitions_archive")) {
-        const alreadyRecordedArchive = this.db.prepare(
-          `SELECT 1 FROM queue_transitions_archive WHERE qitem_id = ? AND transition_note = 'closure-overdue' AND ts >= ? LIMIT 1`,
-        ).get(qitemId, claimSince);
-        if (alreadyRecordedArchive) return null;
-      }
+      // workspaces-8vpk S3: "recorded since the claim" compares Instants. A recorded note whose time or claim the mint cannot read
+      // counts as RECORDED, so the dedupe stays closed rather than emitting a second notice on a guess (the OF-136 rule below).
+      const claimMs = instantMsOf(claimSince);
+      const recordedSince = (table: string): boolean =>
+        (this.db.prepare(`SELECT ts FROM ${table} WHERE qitem_id = ? AND transition_note = 'closure-overdue'`).all(qitemId) as Array<{ ts: string }>)
+          .some(({ ts }) => { const at = instantMsOf(ts); return claimMs === null || at === null || at >= claimMs; });
+      if (recordedSince("queue_transitions")) return null;
+      if (detectTable(this.db, "queue_transitions_archive") && recordedSince("queue_transitions_archive")) return null;
     } else {
       const alreadyRecorded = this.db.prepare(
         // OF-136: one damaged payload must not throw for every overdue row (json_extract raises on malformed JSON). A damaged
