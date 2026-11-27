@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { validateContextPackManifestForInstall } from "../src/lib/context-install.js";
 import { parseManifest } from "../../daemon/src/domain/context-packs/manifest-parser.js";
+import { createNodeContextPackShelf } from "../../daemon/src/adapters/node-context-pack-shelf.js";
 import { ContextPackLibraryService } from "../../daemon/src/domain/context-packs/context-pack-library-service.js";
 
 describe("install and serving agree on context-pack text assets", () => {
@@ -46,7 +47,7 @@ describe("context file dots are names unless a whole segment traverses", () => {
       writeFileSync(manifestPath, raw);
       expect(() => validateContextPackManifestForInstall(manifestPath)).not.toThrow();
       expect(parseManifest(raw, manifestPath).files[0]!.path).toBe(relativePath);
-      const service = new ContextPackLibraryService({ roots: [{ path: libraryRoot, sourceType: "user_file" }] });
+      const service = new ContextPackLibraryService({ shelf: createNodeContextPackShelf(), roots: [{ path: libraryRoot, sourceType: "user_file" }] });
       expect(service.scan()).toEqual({ count: 1, errors: [] });
       const entry = service.getByRef("pack")!;
       expect(entry.files[0]!.bytes).toBe(Buffer.byteLength(text));
@@ -62,7 +63,7 @@ describe("context file dots are names unless a whole segment traverses", () => {
       writeFileSync(manifestPath, raw);
       expect(() => validateContextPackManifestForInstall(manifestPath)).toThrow(/relative path inside the pack/);
       expect(() => parseManifest(raw, manifestPath)).toThrow(/relative path inside the pack/);
-      const service = new ContextPackLibraryService({ roots: [] });
+      const service = new ContextPackLibraryService({ shelf: createNodeContextPackShelf(), roots: [] });
       expect(() => service.resolveFileWithinPack({ id: "context-pack:owned", sourcePath: root } as never, relativePath)).toThrow(/inside the pack/);
     } finally { rmSync(root, { recursive: true, force: true }); }
   });

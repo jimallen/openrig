@@ -8,6 +8,14 @@ import { createNodeArtifactPoolSource, createNodeWatchedFileMeter } from "../src
 import { scanArtifactPools } from "../src/domain/policies/artifact-pool-helpers.js";
 import { transcriptByteSource } from "../src/domain/policies/context-usage-threshold.js";
 import type { ArtifactPoolSource } from "../src/domain/policies/policy-ports.js";
+import type { PolicyJob } from "../src/domain/policies/types.js";
+
+const watchedJob = (watchedFilePath: string): PolicyJob => ({
+  jobId: "job-1", policy: "context-usage-threshold", target: { session: "a@rig" }, intervalSeconds: 60, activeWakeIntervalSeconds: null,
+  scanIntervalSeconds: null, lastEvaluationAt: null, lastFireAt: null, registeredBySession: "ops@kernel", registeredAt: "2026-05-03T07:00:00.000Z",
+  context: {}, watchedFilePath, thresholdBytes: null, requiresJobId: null, lastFiredGeneration: null, occupantGeneration: null,
+  currentGenerationTranscriptPending: false, requiredReceiptSatisfied: false, requiredReceiptDeferred: false,
+});
 
 /** A whole in-memory pool: path -> text. Directories are implied by the path. */
 function fakePoolSource(files: Record<string, string>, unreadable: readonly string[] = []): ArtifactPoolSource {
@@ -82,7 +90,7 @@ describe("the context-usage condition source measures through the meter port", (
   it("passes the job's watched path to the meter and returns its size", () => {
     const seen: string[] = [];
     const source = transcriptByteSource({ sizeOf: (p) => { seen.push(p); return 42; } });
-    expect(source.measure({ watchedFilePath: "/w/t.jsonl" } as never)).toBe(42);
+    expect(source.measure(watchedJob("/w/t.jsonl"))).toBe(42);
     expect(seen).toEqual(["/w/t.jsonl"]);
   });
 

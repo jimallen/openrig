@@ -14,6 +14,9 @@ const distUrl = (p) => pathToFileURL(join(REPO, "packages/daemon/dist/domain/con
 const { parseManifest } = await import(distUrl("manifest-parser.js"));
 const { ContextPackLibraryService } = await import(distUrl("context-pack-library-service.js"));
 const { assembleBundle } = await import(distUrl("bundle-assembler.js"));
+const { createNodeContextPackShelf } = await import(pathToFileURL(join(REPO, "packages/daemon/dist/adapters/node-context-pack-shelf.js")).href);
+const nodeShelf = createNodeContextPackShelf();
+const nodeReadFile = (p) => nodeShelf.readFileText(p);
 const { EXCLUDES } = await import(pathToFileURL(join(HERE, "mirror-skills.mjs")).href);
 const REAL_SKILLS = join(REPO, "packages/daemon/specs/agents/shared/skills");
 const REAL_PLUGIN_SKILLS = join(REPO, "packages/daemon/assets/plugins/openrig-core/skills");
@@ -211,11 +214,11 @@ test("REAL CANON: referenced helpers are DELIVERED in the served bundle (packed-
   const out = mkdtempSync(join(tmpdir(), "s07-serve-"));
   try {
     run(REAL_SKILLS, out);
-    const lib = new ContextPackLibraryService({ roots: [{ path: out, sourceType: "builtin" }] });
+    const lib = new ContextPackLibraryService({ shelf: nodeShelf, roots: [{ path: out, sourceType: "builtin" }] });
     lib.scan();
     const entry = lib.getByRef("skills/process/systematic-debugging");
     assert.ok(entry, "systematic-debugging must be served from the builtin root");
-    const bundle = assembleBundle({ packEntry: entry });
+    const bundle = assembleBundle({ packEntry: entry, readFile: nodeReadFile });
     assert.equal(bundle.missingFiles.length, 0, "no dangling files — the referenced helpers are present");
     // the helper the prose points at must be in the served bundle, header AND content:
     assert.match(bundle.text, /find-polluter\.sh/, "helper .sh path must be in the served bundle");
@@ -244,13 +247,13 @@ test("PRODUCTION PUBLIC PLUGIN-ONLY: mission-slice-sop catalogs once and helper 
     assert.equal(manifest.files[0].path, "SKILL.md");
     assert.equal(manifest.files[0].role, "instruction");
 
-    const lib = new ContextPackLibraryService({ roots: [{ path: out, sourceType: "builtin" }] });
+    const lib = new ContextPackLibraryService({ shelf: nodeShelf, roots: [{ path: out, sourceType: "builtin" }] });
     const scan = lib.scan();
     assert.deepEqual(scan.errors, []);
     assert.equal(lib.list().filter((entry) => entry.relativePath === ref).length, 1, "the public skill ref must be unique");
     const entry = lib.getByRef(ref);
     assert.ok(entry, "the plugin-only public skill must be retrievable from the catalog");
-    const bundle = assembleBundle({ packEntry: entry });
+    const bundle = assembleBundle({ packEntry: entry, readFile: nodeReadFile });
     assert.deepEqual(bundle.missingFiles, []);
     assert.match(bundle.text, /mission-slice-sop/);
 
@@ -577,7 +580,7 @@ async function addressRouteOver(packsRoot) {
   const { ContextPackLibraryService } = await import(
     pathToFileURL(join(DIST, "domain/context-packs/context-pack-library-service.js")).href
   );
-  const lib = new ContextPackLibraryService({ roots: [{ path: packsRoot, sourceType: "builtin" }] });
+  const lib = new ContextPackLibraryService({ shelf: nodeShelf, roots: [{ path: packsRoot, sourceType: "builtin" }] });
   lib.scan();
   const app = new Hono();
   app.use("*", async (c, next) => {

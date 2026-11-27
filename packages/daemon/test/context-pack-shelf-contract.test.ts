@@ -76,7 +76,10 @@ describe("ContextPackLibraryService on the in-memory shelf", () => {
     expect(shelf.files.get("/lib/packs/new/source-0001.md")).toBe("A");
     expect(() => lib.composeFromFiles({ outRef: "packs/new", sources: [{ path: "/src/a.md", label: "a.md" }] })).toThrow(expect.objectContaining({ code: "pack_exists" }));
     shelf.failPlaceWith = new Error("fixture disk full");
-    expect(() => lib.composeFromFiles({ outRef: "packs/other", sources: [{ path: "/src/a.md", label: "a.md" }] })).toThrow(expect.objectContaining({ code: "pack_write_failed", message: expect.stringContaining("fixture disk full") }));
+    let failure: unknown;
+    try { lib.composeFromFiles({ outRef: "packs/other", sources: [{ path: "/src/a.md", label: "a.md" }] }); } catch (err) { failure = err; }
+    expect(failure).toMatchObject({ code: "pack_write_failed" });
+    expect((failure as Error).message).toContain("fixture disk full");
     expect(lib.getByRef("packs/other")).toBeNull();
   });
 

@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSyn
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { contextCommand } from "../src/commands/context.js";
+import { createNodeContextPackShelf } from "../../daemon/src/adapters/node-context-pack-shelf.js";
 import { ContextPackLibraryService } from "../../daemon/src/domain/context-packs/context-pack-library-service.js";
 import { STATE_FILE } from "../src/daemon-lifecycle.js";
 const failure = vi.hoisted(() => ({ enabled: false, observe: undefined as (() => void) | undefined }));
@@ -35,7 +36,7 @@ it("does not retain a partial local pack or sync it and allows a clean retry", a
     clientFactory: () => ({ post }) as never };
   vi.spyOn(console, "log").mockImplementation(() => {});
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
-  const discovery = new ContextPackLibraryService({ roots: [{ path: library, sourceType: "user_file" }] });
+  const discovery = new ContextPackLibraryService({ shelf: createNodeContextPackShelf(), roots: [{ path: library, sourceType: "user_file" }] });
   const visibleDuringCopy: string[] = [];
   const errorsDuringCopy: Array<{ source: string; error: string }> = [];
   failure.observe = () => { errorsDuringCopy.push(...discovery.scan().errors); visibleDuringCopy.push(...discovery.list().map((pack) => pack.id)); };
