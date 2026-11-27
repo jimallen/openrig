@@ -37,7 +37,7 @@ describe("Codex HC title launch", () => {
     const output = execFileSync("/bin/sh", ["-c", codexHcTitleCommand(title, "true")], { encoding: "utf8" });
     expect(output).toBe(`\u001b]2;${title}\u001b\\`);
   });
-  it.each(["seat\u001b]2;other", "a".repeat(129)])("refuses an unsafe title while retaining the launch", (title) => {
+  it.each(["seat\u001b]2;other", `p-${"a".repeat(125)}@r`])("refuses an unsafe title while retaining the launch", (title) => {
     const output = execFileSync("/bin/sh", ["-c", codexHcTitleCommand(title, "printf launched")], { encoding: "utf8" });
     expect(output).toBe("launched");
   });
