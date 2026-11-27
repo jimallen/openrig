@@ -52,6 +52,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
+import { testHostRegistryPath } from "./helpers/host-environment.js";
 
 const SPEC = `workflow:
   id: fr3-arming
@@ -110,7 +111,7 @@ describe("FR-3: keepalive auto-arm in-txn + disarm", () => {
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db));
     watchdogRepo = new WatchdogJobsRepository(db);
-    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES,
+    runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" },
       db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db),
       eventBus: bus,
@@ -287,7 +288,7 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db));
     watchdogRepo = new WatchdogJobsRepository(db);
-    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES,
+    runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" },
       db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db),
       eventBus: bus,

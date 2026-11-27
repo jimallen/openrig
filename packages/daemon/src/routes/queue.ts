@@ -30,6 +30,7 @@ import { queryLimit } from "./query-limit.js";
 import { UnreadableRowError } from "../domain/unreadable-row.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import type { UnmatchedDestinationSeat } from "../domain/seat-destination.js";
+import { getDefaultOpenRigPath } from "../openrig-compat.js";
 
 /**
  * Coordination L3 — Queue HTTP routes (PL-004 Phase A).
@@ -278,7 +279,7 @@ export function queueRoutes(): Hono {
   > {
     const registryLoader =
       (c.get("hostRegistryLoader" as never) as (() => ReturnType<typeof loadHostRegistry>) | undefined) ??
-      (() => loadHostRegistry(nodeCredentialFileReader));
+      (() => loadHostRegistry(nodeCredentialFileReader, getDefaultOpenRigPath("hosts.yaml")));
     const fetchImpl = c.get("remoteFetchImpl" as never) as typeof fetch | undefined;
     const fail = (detail: string, failureClass: string, remoteStatus?: number, outcome?: "indeterminate"): { ok: false; response: Response } => ({
       ok: false,
@@ -906,7 +907,7 @@ export function queueRoutes(): Hono {
     // Same DI style as every other context dep — tests/QA inject a loader;
     // production falls back to the shared S11 reader over the operator's
     // real hosts.yaml.
-    const registryLoader = (c.get("hostRegistryLoader" as never) as (() => ReturnType<typeof loadHostRegistry>) | undefined) ?? (() => loadHostRegistry(nodeCredentialFileReader));
+    const registryLoader = (c.get("hostRegistryLoader" as never) as (() => ReturnType<typeof loadHostRegistry>) | undefined) ?? (() => loadHostRegistry(nodeCredentialFileReader, getDefaultOpenRigPath("hosts.yaml")));
     const payload = await aggregateAttention({
       // The SAME repo query the /list attention path runs, same open-state
       // default — invoked, not duplicated.

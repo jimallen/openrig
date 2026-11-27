@@ -1,4 +1,8 @@
 import os from "node:os";
+import { getDefaultOpenRigPath } from "../../src/openrig-compat.js";
+
+/** Where a test's hosts.yaml is: the default the daemon used before the path became a parameter (the OpenRig home, read per call), so a test that points OPENRIG_HOME at a scratch folder still reads that folder. */
+export const testHostRegistryPath = (): string => getDefaultOpenRigPath("hosts.yaml");
 import type { HostEnvironment, HostKind } from "../../src/domain/host-environment.js";
 
 /** A HostEnvironment for a test: each answer is fixed, and no test silently reads the real host's home. The home and the account's home answer fixture folders

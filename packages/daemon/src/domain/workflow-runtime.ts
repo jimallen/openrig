@@ -93,6 +93,8 @@ export interface WorkflowRuntimeDeps {
   workspaceRepository?: WorkspaceRepository;
   /** workspaces-o9o.151: reads hosts.yaml and bearer files under the credential rule (required: wired in startup.ts). */
   credentialFiles: CredentialFileReader;
+  /** Where hosts.yaml is: the host's answer, named by the composition root (hostRegistryPath). */
+  hostRegistryPath: () => string;
   /** workspaces-pocg.9 U9a: the stores of the instance and of its step trail (required: wired in startup.ts). Each must be the store of `db` (checked at construction). */
   workflowInstances: WorkflowInstances;
   workflowStepTrails: WorkflowStepTrails;
@@ -196,6 +198,7 @@ export class WorkflowRuntime {
   private readonly watchdogJobsRepo: WatchdogJobsRepository | undefined;
   private readonly exceptionDial?: WorkflowRuntimeDeps["exceptionDial"];
   private readonly credentialFiles: CredentialFileReader;
+  private readonly hostRegistryPath: () => string;
 
   constructor(deps: WorkflowRuntimeDeps) {
     this.guidanceLibrary = deps.guidanceLibrary;
@@ -209,6 +212,7 @@ export class WorkflowRuntime {
     this.watchdogJobsRepo = deps.watchdogJobsRepo;
     this.exceptionDial = deps.exceptionDial;
     this.credentialFiles = deps.credentialFiles;
+    this.hostRegistryPath = deps.hostRegistryPath;
     // The spec store reads workflow_instances (which versions unfinished work pins) beside workflow_specs: it must be this runtime's connection.
     if (!deps.workflowSpecs.sharesConnectionWith(deps.db)) {
       throw new Error("WorkflowRuntime: workflowSpecs must read the same database connection as db (the spec cache reads workflow_instances to see which versions unfinished work pins)");
@@ -396,7 +400,7 @@ export class WorkflowRuntime {
    * validator's host_not_registered issue, never a silent pass).
    */
   private hostRegistryLookup: HostRegistryLookupFn = (hostId: string) => {
-    const loaded = loadHostRegistry(this.credentialFiles);
+    const loaded = loadHostRegistry(this.credentialFiles, this.hostRegistryPath());
     if (!loaded.ok) return { registered: false, registeredIds: [] };
     const ids = loaded.registry.hosts.map((h) => h.id);
     return { registered: ids.includes(hostId), registeredIds: ids };

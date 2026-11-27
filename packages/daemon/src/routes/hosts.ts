@@ -42,13 +42,14 @@ import { connect } from "node:net";
 import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
 import { getOpenRigHome } from "../openrig-compat.js";
 import { addHostEntry } from "../domain/hosts/hosts-registry-writer.js";
-import { defaultHostRegistryPath, loadHostRegistry, validateHostRegistry, type HostEntry } from "../domain/hosts/hosts-registry-reader.js";
+import { loadHostRegistry, validateHostRegistry, type HostEntry } from "../domain/hosts/hosts-registry-reader.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import type { SettingsStore } from "../domain/user-settings/settings-store.js";
 import type { QueueRepository } from "../domain/queue-repository.js";
 import { existsSync } from "node:fs";
 import { loadHumanRegistry, type LoadResult } from "../domain/gateway/human-registry.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
+import { getDefaultOpenRigPath } from "../openrig-compat.js";
 
 const PAIR_TTL_MS = 10 * 60 * 1000;
 const PAIR_PRUNE_GRACE_MS = 60 * 60 * 1000;
@@ -131,7 +132,7 @@ export function hostsRoutes(opts?: { bearerToken?: string | null; humanRegistry?
     const store = c.get("settingsStore" as never) as SettingsStore | undefined;
     const selected = (store?.resolveOne("host.selected").value as string | undefined) ?? "local";
     const ownName = (store?.resolveOne("host.name").value as string | undefined) ?? "localhost";
-    const registryPath = defaultHostRegistryPath();
+    const registryPath = getDefaultOpenRigPath("hosts.yaml");
     if (!existsSync(registryPath)) {
       return c.json({ ownName, selected, hosts: [] });
     }
@@ -254,7 +255,7 @@ export function hostsRoutes(opts?: { bearerToken?: string | null; humanRegistry?
         message: `field '${secretField}' looks like a secret VALUE — hosts.yaml carries bearer POINTERS only (bearer_env / bearer_file). Nothing was written.`,
       }, 400);
     }
-    const res = addHostEntry(nodeCredentialFileReader, body);
+    const res = addHostEntry(nodeCredentialFileReader, body, getDefaultOpenRigPath("hosts.yaml"));
     if (!res.ok) {
       return c.json({ error: "invalid_host_entry", message: res.error }, 400);
     }
@@ -282,7 +283,7 @@ export function hostsRoutes(opts?: { bearerToken?: string | null; humanRegistry?
     const hostId = (body.id ?? "").trim() || deriveHostId(target);
     const tokenPath = join(getOpenRigHome(), "secrets", `host-${hostId}.token`);
     {
-      const registryPath = defaultHostRegistryPath();
+      const registryPath = getDefaultOpenRigPath("hosts.yaml");
       let existing: HostEntry[] = [];
       if (existsSync(registryPath)) {
         const loaded = loadHostRegistry(nodeCredentialFileReader, registryPath);
@@ -417,7 +418,7 @@ export function hostsRoutes(opts?: { bearerToken?: string | null; humanRegistry?
       url: rec.url,
       bearer_file: tokenPath,
       notes: `paired ${new Date().toISOString().slice(0, 10)}`,
-    });
+    }, getDefaultOpenRigPath("hosts.yaml"));
     if (!added.ok) {
       rmSync(tokenPath, { force: true });
       clientPairs.delete(c.req.param("pairId"));

@@ -62,6 +62,8 @@ export interface FarDaemonsDeps {
   loadRegistry?: () => HostRegistryLoadResult;
   /** workspaces-o9o.151: reads hosts.yaml and bearer files under the credential rule (required: wired in startup.ts). */
   credentialFiles: CredentialFileReader;
+  /** Where hosts.yaml is: the host's answer, named by the composition root (hostRegistryPath). */
+  hostRegistryPath: () => string;
   /** workspaces-o9o.161: the far daemons, through the domain's port. */
   remoteDaemons: RemoteDaemonClient;
   clock?: () => number;
@@ -82,7 +84,7 @@ export class FarDaemons {
   get selfHost(): string | null { return this.deps.selfHost(); }
 
   private httpHost(hostId: string): HttpHostEntry | null {
-    const registry = (this.deps.loadRegistry ?? (() => loadHostRegistry(this.deps.credentialFiles)))();
+    const registry = (this.deps.loadRegistry ?? (() => loadHostRegistry(this.deps.credentialFiles, this.deps.hostRegistryPath())))();
     if (!registry.ok) return null;
     const resolved = resolveHost(registry.registry, hostId);
     return resolved.ok && resolved.host.transport === "http" ? resolved.host : null;

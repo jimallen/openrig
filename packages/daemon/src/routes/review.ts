@@ -24,10 +24,11 @@ import type { AllowlistRoot } from "../domain/files/path-safety.js";
 import { freezeSliceExport, resolveAllowlisted } from "../domain/review/freeze.js";
 import { applyBriefSpine } from "../domain/review/brief-spine.js";
 import { composeFleet } from "../domain/review/fleet-compose.js";
-import { defaultHostRegistryPath, loadHostRegistry } from "../domain/hosts/hosts-registry-reader.js";
+import { loadHostRegistry } from "../domain/hosts/hosts-registry-reader.js";
 import type { HostRegistryLoadResult } from "../domain/hosts/hosts-registry-reader.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import { nodeRemoteDaemonClient } from "../adapters/remote-daemon-http.js";
+import { getDefaultOpenRigPath } from "../openrig-compat.js";
 
 function getGatherer(c: { get(key: string): unknown }): ReviewGatherer | null {
   return (c.get("reviewGatherer") as ReviewGatherer | undefined) ?? null;
@@ -85,8 +86,8 @@ export function reviewRoutes(): Hono {
   app.get("/fleet", async (c) => {
     const gatherer = getGatherer(c);
     if (!gatherer) return c.json({ error: "review_composer_unavailable" }, 503);
-    const registryLoader = (c.get("hostRegistryLoader" as never) as (() => HostRegistryLoadResult) | undefined) ?? (() => loadHostRegistry(nodeCredentialFileReader));
-    const registryProbe = (c.get("hostRegistryExists" as never) as (() => boolean) | undefined) ?? (() => fs.existsSync(defaultHostRegistryPath()));
+    const registryLoader = (c.get("hostRegistryLoader" as never) as (() => HostRegistryLoadResult) | undefined) ?? (() => loadHostRegistry(nodeCredentialFileReader, getDefaultOpenRigPath("hosts.yaml")));
+    const registryProbe = (c.get("hostRegistryExists" as never) as (() => boolean) | undefined) ?? (() => fs.existsSync(getDefaultOpenRigPath("hosts.yaml")));
     const fleet = await composeFleet({
       composeLocalRig: () => gatherer.composeRig(),
       loadRegistry: registryLoader,

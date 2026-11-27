@@ -9776,9 +9776,6 @@
     }
   },
   "packages/daemon/test/of117-unreadable-readers.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 2
     },

@@ -12,6 +12,7 @@ import { runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { testHostRegistryPath } from "./helpers/host-environment.js";
 
 describe("recorded legacy cross-host custody", () => {
   const databases: ReturnType<typeof createDb>[] = [];
@@ -36,7 +37,7 @@ describe("recorded legacy cross-host custody", () => {
       await next();
     });
     app.route("/api/queue", queueRoutes());
-    const sweep = () => runStuckSweep({ credentialFiles: NO_CREDENTIAL_FILES, db, queueRepo: repo, resolveOrchestrator: () => null,
+    const sweep = () => runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, queueRepo: repo, resolveOrchestrator: () => null,
       isRegisteredHost: () => true, unclaimedAgeMinutes: 60, log: () => {} });
     return { repo, app, sweep };
   }

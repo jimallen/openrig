@@ -12,6 +12,7 @@ import {
   type UsageHostsDeps,
 } from "../domain/provider/usage-across-hosts.js";
 import { isVendor, VENDORS } from "../domain/runtime.js";
+import { getDefaultOpenRigPath } from "../openrig-compat.js";
 
 // Slice-04 (OPR.0.5.0.4) seam B — the `/api/provider` routes (packet 3ffa3c22 §3). Thin handlers
 // over ONE service read model (filtered projections cannot diverge). Edge validation -> 400; an
@@ -110,7 +111,7 @@ export function providerRoutes(opts: ProviderRoutesOptions = {}): Hono {
     message: `${what} needs usage windows on this daemon. Turn them on with: rig config set provider.usage_windows true`,
   });
   const hostsDeps = (c: Context, only: string[] | undefined): UsageHostsDeps => ({
-    loadRegistry: (c.get("hostRegistryLoader" as never) as (() => ReturnType<typeof loadHostRegistry>) | undefined) ?? (() => loadHostRegistry(nodeCredentialFileReader)),
+    loadRegistry: (c.get("hostRegistryLoader" as never) as (() => ReturnType<typeof loadHostRegistry>) | undefined) ?? (() => loadHostRegistry(nodeCredentialFileReader, getDefaultOpenRigPath("hosts.yaml"))),
     credentialFiles: nodeCredentialFileReader,
     env: process.env,
     selfHostId: getSelfHostId(),

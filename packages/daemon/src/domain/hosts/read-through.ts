@@ -131,6 +131,8 @@ export type ReadThroughResult =
 export interface ReadThroughForwardDeps {
   /** Reads hosts.yaml under the credential rule (workspaces-o9o.151). */
   credentialFiles: CredentialFileReader;
+  /** Where hosts.yaml is: the host's answer, named by the composition root (hostRegistryPath). */
+  hostRegistryPath: () => string;
   /** The registry loader (tests swap it; production reads the registry). */
   registryLoader?: () => ReturnType<typeof loadHostRegistry>;
   /** The port to the origin daemon (workspaces-o9o.161); the adapter side decides its transport. */
@@ -144,7 +146,7 @@ export async function forwardReadThrough(hostId: string, req: Pick<ReadThroughRe
 
   // Arch P2 leg 1: registry-validated BEFORE any dial — an unknown id is a
   // structured error, never a blind network attempt.
-  const reg = (deps.registryLoader ?? (() => loadHostRegistry(deps.credentialFiles)))();
+  const reg = (deps.registryLoader ?? (() => loadHostRegistry(deps.credentialFiles, deps.hostRegistryPath())))();
   if (!reg.ok) return fail(reg.error, "registry");
   const resolved = resolveHost(reg.registry, hostId);
   if (!resolved.ok) return fail(resolved.error, "unknown-host");

@@ -12,6 +12,7 @@ import { findQueueRecovery, recoveryTag } from "../src/domain/queue-recovery.js"
 import { createStuckSweepStatus, runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { testHostRegistryPath } from "./helpers/host-environment.js";
 
 const INDEX = "idx_queue_items_recovery_tags";
 // The pre-099 statement, kept here as the reference the new one must agree with.
@@ -63,7 +64,7 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
     db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = 'stuck'").run(new Date(Date.now() - 3 * 3_600_000).toISOString());
     const prepare = db.prepare.bind(db); const seen: string[] = [];
     vi.spyOn(db, "prepare").mockImplementation((sql: string) => { if (sql.includes("tags LIKE ?") && sql.includes("ts_created DESC")) seen.push(sql); return prepare(sql); });
-    await runStuckSweep({ credentialFiles: NO_CREDENTIAL_FILES, db, queueRepo: repo, status: createStuckSweepStatus(), resolveOrchestrator: () => null,
+    await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, queueRepo: repo, status: createStuckSweepStatus(), resolveOrchestrator: () => null,
       isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => {} });
     vi.restoreAllMocks();
     expect(seen.length).toBeGreaterThan(0);

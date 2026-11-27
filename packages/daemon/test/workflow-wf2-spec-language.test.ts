@@ -44,6 +44,7 @@ import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-c
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { testHostRegistryPath } from "./helpers/host-environment.js";
 
 // ── spec fixtures ────────────────────────────────────────────────────
 
@@ -216,7 +217,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db));
     tmp = mkdtempSync(join(tmpdir(), "wf2-lang-"));
-    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: TMP_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: TMP_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
   });
 
   afterEach(() => {

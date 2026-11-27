@@ -34,6 +34,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { instanceStoreOf } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { testHostRegistryPath } from "./helpers/host-environment.js";
 
 const SPEC = `workflow:
   id: a3-census
@@ -64,7 +65,7 @@ describe("workflow-reconciliation recoverGraphOperation (the operation-key idemp
     bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, transport: { send: async () => ({ ok: true, verified: true }) } });
-    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: new WatchdogJobsRepository(db) });
+    runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: new WatchdogJobsRepository(db) });
     tmp = mkdtempSync(join(tmpdir(), "a3-census-"));
     specPath = join(tmp, "spec.yaml");
     writeFileSync(specPath, SPEC);

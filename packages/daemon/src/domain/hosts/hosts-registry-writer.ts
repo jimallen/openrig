@@ -25,7 +25,6 @@ import { existsSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { stringify as stringifyYaml } from "yaml";
 import {
-  defaultHostRegistryPath,
   loadHostRegistry,
   validateHostRegistry,
   type HostEntry,
@@ -36,7 +35,7 @@ export type AddHostResult =
   | { ok: false; error: string };
 
 /** `credentialFiles` (workspaces-o9o.151) reads the existing registry under the credential rule. */
-export function addHostEntry(credentialFiles: CredentialFileReader, rawEntry: Record<string, unknown>, path: string = defaultHostRegistryPath()): AddHostResult {
+export function addHostEntry(credentialFiles: CredentialFileReader, rawEntry: Record<string, unknown>, path: string): AddHostResult {
   // Load what exists; a MISSING file is a valid starting point for `add`
   // (the verb exists so operators never hand-create the YAML), but a present-
   // but-invalid file is a loud error — never silently clobber operator state.

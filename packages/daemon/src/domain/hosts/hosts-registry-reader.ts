@@ -14,9 +14,10 @@
 // the scope-audit CLI/daemon twins.
 
 import { parse as parseYaml } from "yaml";
-import { getDefaultOpenRigPath } from "../../openrig-compat.js";
 import { VIRTUAL_DOMAIN_TOKENS } from "../session-name.js";
 import { HOSTS_REGISTRY_POLICY, type CredentialFileReader } from "../credential-file.js";
+import type { HostEnvironment } from "../host-environment.js";
+import nodePath from "node:path";
 
 export interface SshHostEntry {
   id: string;
@@ -69,15 +70,16 @@ export const RESERVED_HOST_IDS = new Set(["kernel", "host", "local", ...VIRTUAL_
 
 const KNOWN_TRANSPORTS = new Set(["ssh", "http"]);
 
-export function defaultHostRegistryPath(): string {
-  return getDefaultOpenRigPath("hosts.yaml");
+/** The operator's hosts registry: `hosts.yaml` under the OpenRig home the host reports. Every reader names it explicitly; the domain keeps no default. */
+export function hostRegistryPath(host: Pick<HostEnvironment, "openrigHome">): string {
+  return nodePath.join(host.openrigHome(), "hosts.yaml");
 }
 
 /** Load + validate the operator's hosts registry (read-only). Mirrors the CLI
  *  loader's error surfaces so operators see one vocabulary everywhere. */
 /** `credentialFiles` (workspaces-o9o.151) reads the registry under the credential rule; it comes first and is required, so every
  *  caller is wired explicitly. */
-export function loadHostRegistry(credentialFiles: CredentialFileReader, path: string = defaultHostRegistryPath()): HostRegistryLoadResult {
+export function loadHostRegistry(credentialFiles: CredentialFileReader, path: string): HostRegistryLoadResult {
   // workspaces-o9o.151: under the registry rule (a plain file of ours that nobody else can change, capped).
   const read = credentialFiles.read(path, HOSTS_REGISTRY_POLICY);
   if (!read.ok && read.problem === "missing") {

@@ -43,6 +43,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { testHostRegistryPath } from "./helpers/host-environment.js";
 
 const ladderMod = () => import("../src/domain/queue-wake-ladder.js");
 
@@ -585,7 +586,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const baton = await mkBaton();
     setNudgeResult(baton.qitemId, "failed:tmux session not found", 10);
     await tick(); // one attempt marker → live ladder
-    await runStuckSweep({ credentialFiles: NO_CREDENTIAL_FILES,
+    await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       db,
       queueRepo: repo,
       status: createStuckSweepStatus(),
@@ -614,7 +615,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     ageMarkers(baton.qitemId, 30);
     await tick(); // operator rung + exhausted
     const sweep = () =>
-      runStuckSweep({ credentialFiles: NO_CREDENTIAL_FILES,
+      runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
         db,
         queueRepo: repo,
         status: createStuckSweepStatus(),

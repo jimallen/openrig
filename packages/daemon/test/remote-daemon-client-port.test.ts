@@ -13,6 +13,7 @@ import { remoteUpLeaf } from "../src/domain/topology/remote-up-leaf.js";
 import { FarDaemons } from "../src/domain/seat-messaging/far-daemon.js";
 import { aggregateAttention } from "../src/domain/feed/attention-aggregator.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
+import { testHostRegistryPath } from "./helpers/host-environment.js";
 
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 /** The callers moved onto the port; everything under domain/hosts is scanned as well. */
@@ -69,7 +70,7 @@ describe("workspaces-o9o.161: the domain reaches another daemon only through its
 
   it("far daemons: the capability read is GET /healthz through the port", async () => {
     const remote = fakeRemote(() => ({ ok: true, status: 200, payload: { ok: true } }));
-    const far = new FarDaemons({ selfHost: () => "near", credentialFiles: NO_CREDENTIAL_FILES, remoteDaemons: remote.client,
+    const far = new FarDaemons({ selfHost: () => "near", hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, remoteDaemons: remote.client,
       loadRegistry: () => ({ ok: true, registry: { hosts: [HOST] } }) });
     await far.capability("vps-b");
     expect(remote.calls.map((c) => [c.hostId, c.path, c.request.method])).toEqual([["vps-b", "/healthz", "GET"]]);

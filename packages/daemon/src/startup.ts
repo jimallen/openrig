@@ -160,6 +160,7 @@ import { instantOf, mintBootEpoch } from "./domain/time-values.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { getSelfHostId, setSelfHostId, setSelfHostIdSource } from "./domain/hosts/fanout-contract.js";
 import { FarDaemons, OriginPollsSenderReturn, FarSeatDirectory, withFarSeats } from "./domain/seat-messaging/far-daemon.js";
+import { hostRegistryPath } from "./domain/hosts/hosts-registry-reader.js";
 import { UpCommandRouter } from "./domain/up-command-router.js";
 import { RigTeardownOrchestrator } from "./domain/rig-teardown.js";
 import { ResumeMetadataRefresher } from "./domain/resume-metadata-refresher.js";
@@ -1531,7 +1532,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       },
     },
   }) : NO_SEAT_MESSAGING_PORTS);
-  const farDaemons = new FarDaemons({ selfHost: getSelfHostId, credentialFiles: nodeCredentialFileReader, remoteDaemons: nodeRemoteDaemonClient() });
+  const farDaemons = new FarDaemons({ selfHost: getSelfHostId, credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => hostRegistryPath(hostEnvironment), remoteDaemons: nodeRemoteDaemonClient() });
   const realSeatMessagingPorts = withFarSeats(localSeatMessagingPorts, farDaemons, (id) => seatMessages.senderOf(id));
   const seatMessagingPorts = opts?.wrapSeatMessagingPorts?.(realSeatMessagingPorts) ?? realSeatMessagingPorts;
   const heldMessages = new GuardHeldMessages(deliveryGuard);
@@ -2160,7 +2161,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     | undefined;
   if (queueRepoForWorkflow) {
     workflowRuntime = new WorkflowRuntime({ workspaceRepository, inventory: seatInventory,
-      credentialFiles: nodeCredentialFileReader,
+      credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => hostRegistryPath(hostEnvironment),
       guidanceLibrary: contextPackLibrary,
       // The process environment, read once here and handed to the workflow domain (workspaces-egy6.13).
       ambient: { openrigHome: process.env.OPENRIG_HOME, txnHoldMs: Number(process.env.OPENRIG_TEST_WF_TXN_HOLD_MS ?? 0) },
@@ -2572,7 +2573,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       },
       listRigNames: () => rigRepo.listRigs().map((r) => r.name),
       resolveHost: (id) => {
-        const res = loadHostRegistry(nodeCredentialFileReader);
+        const res = loadHostRegistry(nodeCredentialFileReader, hostRegistryPath(hostEnvironment));
         if (!res.ok) return null;
         const r = resolveHostInRegistry(res.registry, id);
         return r.ok ? r.host : null;

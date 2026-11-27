@@ -14,7 +14,7 @@ export class RegistryHostDirectory implements HostDirectory {
   constructor(private readonly paths: { registry?: string; bindings?: string } = {}) {}
 
   nameFor(hostId: string): string | null {
-    const loaded = loadHostRegistry(nodeCredentialFileReader, this.paths.registry);
+    const loaded = loadHostRegistry(nodeCredentialFileReader, this.paths.registry ?? getDefaultOpenRigPath("hosts.yaml"));
     if (!loaded.ok) return null;
     const hosts = loaded.registry.hosts;
     const learned = learnedSelfIds(this.paths.bindings ?? getDefaultOpenRigPath("host-bindings.json"));

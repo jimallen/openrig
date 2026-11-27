@@ -10,7 +10,7 @@ import { enableRealSimctlIfAllowed } from "./domain/simulator-lifecycle.js";
 import { nodeSimctlExec } from "./adapters/node-simctl.js";
 import { pathToFileURL } from "node:url";
 import { closeHttpServer, createDaemonShutdown, DAEMON_SHUTDOWN_RECEIPT, trackHttpServerResponses } from "./daemon-shutdown.js";
-import { readOpenRigEnv, OPENRIG_HOME, getOpenRigHome } from "./openrig-compat.js";
+import { readOpenRigEnv, OPENRIG_HOME, getOpenRigHome, getDefaultOpenRigPath } from "./openrig-compat.js";
 import { loadHumanRegistry } from "./domain/gateway/human-registry.js";
 import { makeOperatorDeliveryEngine } from "./domain/gateway/operator-delivery-engine.js";
 import { resolveDaemonDbPath } from "./daemon-db-path.js";
@@ -182,7 +182,7 @@ export function startStuckSweepScheduler(deps: {
   const runOnce = (): void => {
     // runStuckSweep never throws (failure is recorded loudly on the status surface);
     // the catch is the never-crash-the-daemon belt for the promise chain itself.
-    void runStuckSweep({ db, queueRepo, status, credentialFiles: nodeCredentialFileReader, settings: openSettingsStore() }).catch((err: unknown) => {
+    void runStuckSweep({ db, queueRepo, status, credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => getDefaultOpenRigPath("hosts.yaml"), settings: openSettingsStore() }).catch((err: unknown) => {
       console.error(`[stuck-sweep] scheduler error: ${err instanceof Error ? err.message : String(err)}`);
     });
   };

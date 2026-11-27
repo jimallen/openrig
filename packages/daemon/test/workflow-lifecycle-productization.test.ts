@@ -24,6 +24,7 @@ import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { testHostRegistryPath } from "./helpers/host-environment.js";
 
 const PARALLEL_SPEC = `workflow:
   id: lifecycle-parallel
@@ -164,7 +165,7 @@ describe("S06 lifecycle productization", () => {
     });
     queueRepo.attachOutbox(new OutboxHandler(db));
     watchdogRepo = new WatchdogJobsRepository(db);
-    runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: watchdogRepo });
+    runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: watchdogRepo });
     dir = mkdtempSync(join(tmpdir(), "workflow-lifecycle-"));
   });
 
@@ -256,7 +257,7 @@ describe("S06 lifecycle productization", () => {
     expect([left.replayed, right.replayed].sort()).toEqual([false, true]);
     const before = mutationCounts();
 
-    const restarted = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), queueRepo });
+    const restarted = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), queueRepo });
     const replay = await restarted.instantiate(input);
     expect(replay.replayed).toBe(true);
     expect(replay.instance.instanceId).toBe(left.instance.instanceId);

@@ -52,6 +52,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { testHostRegistryPath } from "./helpers/host-environment.js";
 
 const opened: Database.Database[] = [];
 function fresh() {
@@ -215,7 +216,7 @@ describe("SeatInventory: the same-connection guards (F1, the review's missing ch
     const a = createFullTestDb(); const b = createFullTestDb(); opened.push(a, b);
     const bus = new EventBus(a, new SqliteRigEventLog(a));
     const queueRepo = new QueueRepository(a, bus, sqliteQueuePorts(a), { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
-    const deps = { credentialFiles: NO_CREDENTIAL_FILES, db: a, eventBus: bus, queueRepo, workflowSpecs: new SqliteWorkflowSpecs(a), workflowInstances: new SqliteWorkflowInstances(a), workflowStepTrails: new SqliteWorkflowStepTrails(a) };
+    const deps = { hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db: a, eventBus: bus, queueRepo, workflowSpecs: new SqliteWorkflowSpecs(a), workflowInstances: new SqliteWorkflowInstances(a), workflowStepTrails: new SqliteWorkflowStepTrails(a) };
     return { a, b, bus, queueRepo, deps };
   };
 

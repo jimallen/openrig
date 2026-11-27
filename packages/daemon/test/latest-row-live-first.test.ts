@@ -41,6 +41,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { testHostRegistryPath } from "./helpers/host-environment.js";
 
 const NAME = "dev-impl@alpha";
 
@@ -140,7 +141,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
     // Live seat has exited; the archived predecessor is (stale) 'running'.
     db.prepare("UPDATE sessions SET status = 'exited' WHERE id = ?").run(live.sessionId);
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus, queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true }) });
+    const runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus, queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true }) });
     const probe = (runtime as unknown as { seatLivenessCheck(ref: string): { alive: boolean; reason?: string } }).seatLivenessCheck;
     expect(probe(NAME)).toEqual({ alive: false, reason: "session_status_exited" });
   });

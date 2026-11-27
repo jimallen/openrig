@@ -34,6 +34,7 @@ import type { MissionControlNotificationDispatcher } from "../domain/mission-con
 import { resolveActorWithDeferral, resolveRecordedProvenance } from "./require-sender-identity.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { listDestinations, type MissionControlDestinationSources } from "../domain/mission-control/destinations.js";
+import { getDefaultOpenRigPath } from "../openrig-compat.js";
 
 /**
  * Mission Control HTTP routes (PL-005 Phase A). Backs the integrated
@@ -230,7 +231,7 @@ export function missionControlRoutes(opts?: MissionControlRoutesOpts): Hono {
       // own route). NOTHING is written to the LOCAL mission_control_actions
       // here — the origin host's audit row + this structured passthrough
       // are THE record (R15-3; local outbound audit log DROPPED by arch).
-      const registryLoader = (c.get("hostRegistryLoader" as never) as (() => ReturnType<typeof loadHostRegistry>) | undefined) ?? (() => loadHostRegistry(nodeCredentialFileReader));
+      const registryLoader = (c.get("hostRegistryLoader" as never) as (() => ReturnType<typeof loadHostRegistry>) | undefined) ?? (() => loadHostRegistry(nodeCredentialFileReader, getDefaultOpenRigPath("hosts.yaml")));
       const fetchImpl = c.get("remoteFetchImpl" as never) as typeof fetch | undefined;
       const hostId = body.hostId;
       const fail = (detail: string, failureClass: string, remoteStatus?: number) =>

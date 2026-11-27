@@ -253,7 +253,6 @@ describe("no domain file imports openrig-compat (workspaces-egy6.1.1)", () => {
   // Slice 2 (the path helpers) removes these; until then the list may only shrink. A file that is not here and imports the module fails the row below, and
   // a file listed here that no longer imports it fails the row after, so the list cannot go stale.
   const PENDING_SLICE_2 = [
-    "domain/hosts/hosts-registry-reader.ts",
     "domain/recorded-spec-source-judge.ts",
     "domain/restore-check-service.ts",
     "domain/transcript-store.ts",

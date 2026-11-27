@@ -31,6 +31,7 @@ import { setOff } from "../domain/running-name-guard.js";
 import { shellWord } from "../domain/active-occupant.js";
 import { LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
 import { RigId } from "../domain/rig-id.js";
+import { getDefaultOpenRigPath } from "../openrig-compat.js";
 
 export const upRoutes = new Hono();
 
@@ -400,7 +401,7 @@ upRoutes.post("/", async (c) => {
       // refs resolve on the REMOTE daemon's filesystem — the shipped
       // remote-up semantics, unchanged.
       launchRemote: (source, host) => remoteUpLeaf({ sourceRef: source, autoApprove, nonInterruptive }, host as HttpHostEntry, { remoteDaemons: nodeRemoteDaemonClient() }),
-      loadRegistry: () => loadHostRegistry(nodeCredentialFileReader),
+      loadRegistry: () => loadHostRegistry(nodeCredentialFileReader, getDefaultOpenRigPath("hosts.yaml")),
     });
 
     const aggregate = await launcher.launch(manifestRes.manifest);

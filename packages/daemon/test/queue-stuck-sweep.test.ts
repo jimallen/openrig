@@ -30,6 +30,7 @@ import { archiveAgedTerminalTransitions } from "../src/domain/queue-retention.js
 import type { HumanFragment } from "../src/domain/gateway/human-registry.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { testHostRegistryPath } from "./helpers/host-environment.js";
 
 const sweepMod = () => import("../src/domain/queue-stuck-sweep.js");
 
@@ -80,7 +81,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
   async function runSweep(overrides: Record<string, unknown> = {}) {
     const mod = await sweepMod();
     const status = mod.createStuckSweepStatus();
-    const result = await mod.runStuckSweep({ credentialFiles: NO_CREDENTIAL_FILES,
+    const result = await mod.runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       db,
       queueRepo: repo,
       status,
@@ -637,7 +638,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     const mod = await sweepMod();
     const status = mod.createStuckSweepStatus();
     const loud: string[] = [];
-    const result = await mod.runStuckSweep({ credentialFiles: NO_CREDENTIAL_FILES,
+    const result = await mod.runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       db: brokenDb,
       queueRepo: repo, // the repo works; the sweep's db leg is what breaks
       status,
@@ -1014,7 +1015,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
   async function runSweep(overrides: Record<string, unknown> = {}) {
     const mod = await sweepMod();
     const status = mod.createStuckSweepStatus();
-    const result = await mod.runStuckSweep({ credentialFiles: NO_CREDENTIAL_FILES,
+    const result = await mod.runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       db,
       queueRepo: repo,
       status,
@@ -1524,7 +1525,7 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
   }
   async function sweep() {
     const mod = await sweepMod();
-    return mod.runStuckSweep({ credentialFiles: NO_CREDENTIAL_FILES, db, queueRepo: repo, status: mod.createStuckSweepStatus(), resolveOrchestrator: () => null,
+    return mod.runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, queueRepo: repo, status: mod.createStuckSweepStatus(), resolveOrchestrator: () => null,
       unclaimedAgeMinutes: 60, log: () => {}, isRegisteredHost: () => false });
   }
   async function findingsFor(qitemId: string): Promise<QueueItem[]> {

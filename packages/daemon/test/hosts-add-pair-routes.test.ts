@@ -541,7 +541,7 @@ describe("local pair-client seam — POST /pair + GET /pair/:id (the browser's w
     const tokenPath = join(secretsDir, "host-vps-paired.token");
     mkdirSync(secretsDir, { recursive: true, mode: 0o700 });
     writeFileSync(tokenPath, "live-credential\n", { mode: 0o600 });
-    expect(daemonAddHostEntry(nodeCredentialFileReader, { id: "vps-paired", transport: "http", url: "http://old-target:7433", bearer_file: tokenPath }).ok).toBe(true);
+    expect(daemonAddHostEntry(nodeCredentialFileReader, { id: "vps-paired", transport: "http", url: "http://old-target:7433", bearer_file: tokenPath }, join(home, "hosts.yaml")).ok).toBe(true);
     const yamlBefore = readFileSync(join(home, "hosts.yaml"), "utf8");
 
     const res = await app.request("/api/hosts/pair", {
@@ -629,7 +629,7 @@ describe("local pair-client seam — POST /pair + GET /pair/:id (the browser's w
 
     // The TOCTOU window preflight cannot close: a conflicting entry lands
     // during the approval wait. addHostEntry stays authoritative.
-    expect(daemonAddHostEntry(nodeCredentialFileReader, { id: "vps-race", transport: "http", url: "http://racer:7433", bearer_env: "RACER_TOKEN" }).ok).toBe(true);
+    expect(daemonAddHostEntry(nodeCredentialFileReader, { id: "vps-race", transport: "http", url: "http://racer:7433", bearer_env: "RACER_TOKEN" }, join(home, "hosts.yaml")).ok).toBe(true);
     const yamlBefore = readFileSync(join(home, "hosts.yaml"), "utf8");
 
     targetState = { status: "approved", token: "issued-bearer" };

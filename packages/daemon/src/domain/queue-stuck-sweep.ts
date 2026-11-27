@@ -150,6 +150,8 @@ export interface StuckSweepDeps {
   isRegisteredHost?: (hostId: string) => boolean;
   /** workspaces-o9o.151: reads hosts.yaml and bearer files under the credential rule (required: wired in startup.ts). */
   credentialFiles: CredentialFileReader;
+  /** Where hosts.yaml is: the host's answer, named by the composition root (hostRegistryPath). */
+  hostRegistryPath: () => string;
 }
 
 export interface StuckSweepFindingAction {
@@ -210,11 +212,11 @@ function custodyVerifiedTargets(db: Database.Database, qitemId: QitemId): Set<st
 /** Default registry view for the proof-at-write arm: the operator's hosts.yaml, read
  *  lazily once per sweep pass. Registry unavailable → NO host is registered → every
  *  host-qualified target stays verification-required (honest degradation, logged once). */
-function defaultIsRegisteredHost(log: (line: string) => void, credentialFiles: CredentialFileReader): (hostId: string) => boolean {
+function defaultIsRegisteredHost(log: (line: string) => void, credentialFiles: CredentialFileReader, hostRegistryPath: () => string): (hostId: string) => boolean {
   let known: Set<string> | null | undefined;
   return (hostId: string) => {
     if (known === undefined) {
-      const loaded = loadHostRegistry(credentialFiles);
+      const loaded = loadHostRegistry(credentialFiles, hostRegistryPath());
       if (loaded.ok) {
         known = new Set<string>();
         for (const host of loaded.registry.hosts) {
@@ -389,7 +391,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     const ageMinutes = deps.unclaimedAgeMinutes ?? resolveStuckSweepUnclaimedAgeMinutes(settings);
     const resolveOrch =
       deps.resolveOrchestrator ?? ((session: string) => defaultResolveOrchestrator(deps.db, session));
-    const isRegisteredHost = deps.isRegisteredHost ?? defaultIsRegisteredHost(log, deps.credentialFiles);
+    const isRegisteredHost = deps.isRegisteredHost ?? defaultIsRegisteredHost(log, deps.credentialFiles, deps.hostRegistryPath);
     const candidates: Candidate[] = [];
 
     // Half 1 — claimed-never-closed. The claimant holds the obligation; the finding

@@ -24,6 +24,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { testHostRegistryPath } from "./helpers/host-environment.js";
 
 // workspaces-egy6.13 (review N1): the runtime's own guidance read is observed through a pass-through spy on the reader.
 vi.mock("../src/domain/workflow-guidance.js", async (importOriginal) => {
@@ -91,7 +92,7 @@ describe("workflow step advance honours the injected transaction hold", () => {
   async function advanceOnce(ambient?: { txnHoldMs?: number }): Promise<void> {
     const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db));
-    const runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, ...(ambient ? { ambient } : {}) });
+    const runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, ...(ambient ? { ambient } : {}) });
     const inst = await runtime.instantiate({ specPath, rootObjective: "hold", createdBySession: "orchestrator@rig-orch" });
     await runtime.project({ instanceId: inst.instance.instanceId, currentPacketId: inst.entryQitemId, exit: "handoff", actorSession: "discovery@rig-discovery", resultNote: "n" });
   }
@@ -113,7 +114,7 @@ describe("workflow step advance honours the injected transaction hold", () => {
   async function runtimeWith(ambient?: { openrigHome?: string }): Promise<{ runtime: WorkflowRuntime; instanceId: string }> {
     const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db));
-    const runtime = new WorkflowRuntime({ ...workflowStores(db), credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, ...(ambient ? { ambient } : {}) });
+    const runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, ...(ambient ? { ambient } : {}) });
     const inst = await runtime.instantiate({ specPath, rootObjective: "guidance", createdBySession: "orchestrator@rig-orch" });
     return { runtime, instanceId: inst.instance.instanceId };
   }
