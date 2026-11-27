@@ -487,6 +487,7 @@
     "daemon/test/pod-bundle-assembler.test.ts": 3,
     "daemon/test/pod-bundle-readonly-staging.test.ts": 1,
     "daemon/test/pod-rigspec-instantiator.test.ts": 8,
+    "daemon/test/policy-sources-contract.test.ts": 1,
     "daemon/test/post-restart-startup-wiring.test.ts": 1,
     "daemon/test/precompact-hook.test.ts": 3,
     "daemon/test/predecessor-recap-resolver.test.ts": 1,

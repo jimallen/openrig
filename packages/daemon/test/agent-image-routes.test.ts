@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { AgentImageLibraryService } from "../src/domain/agent-images/agent-image-library-service.js";
 import { agentImagesRoutes } from "../src/routes/agent-images.js";
 import type { SnapshotCapturer } from "../src/domain/agent-images/snapshot-capturer.js";
+import { nodeImageShelf, nodeSpecLibrary } from "./helpers/agent-image-shelves.js";
 
 function writeImage(root: string, name: string, manifest: string, files: Record<string, string> = {}) {
   const dir = join(root, name);
@@ -31,7 +32,7 @@ describe("agent-images routes (PL-016)", () => {
     specRoot = join(tmp, "specs");
     mkdirSync(libRoot, { recursive: true });
     mkdirSync(specRoot, { recursive: true });
-    lib = new AgentImageLibraryService({
+    lib = new AgentImageLibraryService({ shelf: nodeImageShelf,
       roots: [{ path: libRoot, sourceType: "user_file" }],
     });
     capturer = { capture: vi.fn() };
@@ -45,7 +46,7 @@ describe("agent-images routes (PL-016)", () => {
       c.set("snapshotCapturer" as never, capturer as unknown as SnapshotCapturer);
       await next();
     });
-    app.route("/api/agent-images", agentImagesRoutes({
+    app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary,
       specRoots: () => [specRoot],
     }));
     return app;
@@ -308,7 +309,7 @@ pods:
 
   it("503 when library service is missing", async () => {
     const app = new Hono();
-    app.route("/api/agent-images", agentImagesRoutes({ specRoots: () => [] }));
+    app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary, specRoots: () => [] }));
     const res = await app.request("/api/agent-images/library");
     expect(res.status).toBe(503);
   });

@@ -26,6 +26,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { agentImagesRoutes } from "../src/routes/agent-images.js";
 import type { PodRigInstantiator } from "../src/domain/pod-rigspec-instantiator.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeSpecLibrary } from "./helpers/agent-image-shelves.js";
 
 function rigWith(member: Partial<RigSpecPodMember> & { id: string }): RigSpec {
   return {
@@ -186,7 +187,7 @@ describe("OPR.0.5.6.23 member (b) — fork-ingress memberFragment forwards every
       c.set("podInstantiator" as never, podInstantiator);
       await next();
     });
-    app.route("/api/agent-images", agentImagesRoutes({ specRoots: () => [specRoot] }));
+    app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary, specRoots: () => [specRoot] }));
 
     const res = await app.request("/api/agent-images/fork", {
       method: "POST",

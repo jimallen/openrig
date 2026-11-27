@@ -21,6 +21,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { resolverIo, bundleIo } from "./helpers/bundle-io.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+import { nodeImageShelf } from "./helpers/agent-image-shelves.js";
 const reader = createNodeFileIo().reader;
 
 
@@ -2992,7 +2993,7 @@ files: []
         // AgentImageLibraryService against the routed root + assert the
         // image is visible by name+version.
         const { AgentImageLibraryService } = await import("../src/domain/agent-images/agent-image-library-service.js");
-        const consumer = new AgentImageLibraryService({
+        const consumer = new AgentImageLibraryService({ shelf: nodeImageShelf,
           roots: [{ path: path.join(auditHome, "agent-images"), sourceType: "user_file" }],
         });
         const scanResult = consumer.scan();

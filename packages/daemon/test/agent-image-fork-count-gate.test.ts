@@ -38,6 +38,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { nodeImageShelf } from "./helpers/agent-image-shelves.js";
 
 function mockTmux(): TmuxAdapter {
   return {
@@ -123,7 +124,7 @@ function makeStubLibrary(): AgentImageLibraryService {
   // Construct a real instance backed by an empty roots[] (no scan
   // walks the filesystem); inject a fake entry into its internal
   // map directly via type-cast.
-  const lib = new AgentImageLibraryService({ roots: [] });
+  const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [] });
   const entry: AgentImageEntry = {
     id: "agent-image:test-image:1",
     kind: "agent-image",

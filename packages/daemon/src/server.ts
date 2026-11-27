@@ -414,6 +414,8 @@ export interface AppDeps {
   /** PL-016 evidence-guard spec-roots (lazy supplier — recomputed
    *  per scan so newly-installed specs get picked up). */
   agentImageSpecRoots?: () => readonly string[];
+  /** Where the agent-image evidence guard reads the spec library; absent, no spec file is read. */
+  agentImageSpecLibrary?: import("./domain/agent-images/agent-image-ports.js").SpecLibrarySource;
   whoamiService?: WhoamiService;
   /** W3 single-seat, read-only runtime-policy observer. */
   permissionDriftObserver?: PermissionDriftReader;
@@ -938,6 +940,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.route("/api/context-packs", contextPacksRoutes());
   app.route("/api/agent-images", agentImagesRoutes({
     specRoots: deps.agentImageSpecRoots ?? (() => []),
+    specLibrary: deps.agentImageSpecLibrary ?? { yamlFiles: () => [] },
   }));
   app.route("/api/whoami", whoamiRoutes());
   // Slice-04 OPR.0.5.0.4: registered so the endpoints exist and 503 honestly; the providerService

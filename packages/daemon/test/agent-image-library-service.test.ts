@@ -11,6 +11,7 @@ import {
   estimateTokensFromBytes,
 } from "../src/domain/agent-images/agent-image-library-service.js";
 import type { AgentImageManifest } from "../src/domain/agent-images/agent-image-types.js";
+import { nodeImageShelf } from "./helpers/agent-image-shelves.js";
 
 function writeImage(root: string, name: string, manifest: string, files: Record<string, string>) {
   const dir = join(root, name);
@@ -45,7 +46,7 @@ source_session_id: sid
 source_resume_token: tok
 files: []
 `, {});
-    const lib = new AgentImageLibraryService({
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
     });
     const result = lib.scan();
@@ -61,7 +62,7 @@ files: []
 
   it("captures parse errors instead of throwing them out of scan", () => {
     writeImage(userRoot, "broken", "{not valid yaml", {});
-    const lib = new AgentImageLibraryService({
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
     });
     const result = lib.scan();
@@ -80,7 +81,7 @@ source_session_id: s
 source_resume_token: t
 files: []
 `, {});
-    const lib = new AgentImageLibraryService({
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
     });
     lib.scan();
@@ -109,7 +110,7 @@ source_session_id: s
 source_resume_token: t
 files: []
 `, {});
-    const lib = new AgentImageLibraryService({
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
     });
     lib.scan();
@@ -146,7 +147,7 @@ source_session_id: s
 source_resume_token: t
 files: []
 `, {});
-    const lib = new AgentImageLibraryService({
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
     });
     lib.scan();
@@ -170,7 +171,7 @@ source_session_id: s
 source_resume_token: t
 files: []
 `, {});
-    const lib = new AgentImageLibraryService({
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
     });
     lib.scan();
@@ -184,7 +185,7 @@ files: []
   });
 
   it("install writes manifest + stats + supplementary files", () => {
-    const lib = new AgentImageLibraryService({
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
     });
     const manifest: AgentImageManifest = {
@@ -210,7 +211,7 @@ files: []
   });
 
   it("install rejects duplicate name", () => {
-    const lib = new AgentImageLibraryService({
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
     });
     const manifest: AgentImageManifest = {
@@ -234,7 +235,7 @@ files: []
 `;
     writeImage(userRoot, "collision", sameManifest, {});
     writeImage(workspaceRoot, "collision", sameManifest, {});
-    const lib = new AgentImageLibraryService({
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf,
       roots: [
         { path: userRoot, sourceType: "user_file" },
         { path: workspaceRoot, sourceType: "workspace" },

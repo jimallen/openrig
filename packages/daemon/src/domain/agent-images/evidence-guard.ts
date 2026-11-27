@@ -15,10 +15,9 @@
 //
 // The guard fails CLOSED. Operator may pass --force to override.
 
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import type { AgentImageEntry } from "./agent-image-types.js";
+import type { SpecLibrarySource } from "./agent-image-ports.js";
 
 export type ProtectionReason =
   | "pinned"
@@ -43,6 +42,8 @@ export interface EvidenceGuardOpts {
   /** Spec-library directories to walk for active references. Each is
    *  walked recursively for `*.yaml` / `*.yml` files. */
   specRoots: readonly string[];
+  /** Where the spec library's YAML files are read; the composition root wires the node adapter. */
+  specLibrary: SpecLibrarySource;
 }
 
 /**
@@ -51,7 +52,7 @@ export interface EvidenceGuardOpts {
  * skip unless --force is supplied.
  */
 export function evaluateProtection(opts: EvidenceGuardOpts): ImageProtectionStatus[] {
-  const referencedNames = scanSpecRootsForReferences(opts.specRoots);
+  const referencedNames = scanSpecRootsForReferences(opts.specLibrary, opts.specRoots);
 
   // Pass 1: compute direct protection (pinned + referenced).
   const statuses = new Map<string, ImageProtectionStatus>();
@@ -120,51 +121,24 @@ export function evaluateProtection(opts: EvidenceGuardOpts): ImageProtectionStat
  *  `value: <name>` field is treated as a reference. False positives are
  *  acceptable (over-protection); false negatives would cause
  *  catastrophic data loss. */
-function scanSpecRootsForReferences(roots: readonly string[]): Map<string, string[]> {
+function scanSpecRootsForReferences(specLibrary: SpecLibrarySource, roots: readonly string[]): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const root of roots) {
-    if (!existsSync(root)) continue;
-    walkYaml(root, (absPath) => {
-      let raw: string;
-      try { raw = readFileSync(absPath, "utf-8"); } catch { return; }
-      if (!raw.includes("agent_image")) return;
+    for (const file of specLibrary.yamlFiles(root)) {
+      const raw = file.text;
+      if (raw === null) continue;
+      if (!raw.includes("agent_image")) continue;
       let parsed: unknown;
-      try { parsed = parseYaml(raw); } catch { return; }
+      try { parsed = parseYaml(raw); } catch { continue; }
       const refs = collectImageRefs(parsed);
       for (const name of refs) {
         const existing = out.get(name) ?? [];
-        existing.push(absPath);
+        existing.push(file.path);
         out.set(name, existing);
       }
-    });
+    }
   }
   return out;
-}
-
-function walkYaml(root: string, visit: (absPath: string) => void): void {
-  const stack = [root];
-  while (stack.length > 0) {
-    const current = stack.pop()!;
-    let entries: import("node:fs").Dirent[];
-    try {
-      entries = readdirSync(current, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const entry of entries) {
-      const abs = join(current, entry.name);
-      if (entry.isDirectory()) {
-        stack.push(abs);
-      } else if (entry.isFile() && (entry.name.endsWith(".yaml") || entry.name.endsWith(".yml"))) {
-        try {
-          if (statSync(abs).size > 5_000_000) continue; // skip suspiciously large YAML files
-        } catch {
-          continue;
-        }
-        visit(abs);
-      }
-    }
-  }
 }
 
 /** Recursively walk a parsed YAML tree and collect the `value` of any

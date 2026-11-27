@@ -42,6 +42,7 @@ import { NodeLauncher } from "./domain/node-launcher.js";
 import { InMemoryLaunchLedger, LaunchGenerations } from "./domain/launch-ledger.js";
 import { seatRestartEnv } from "./domain/seat-restart-env.js";
 import { createNodeFileIo } from "./adapters/node-file-io.js";
+import { createNodeAgentImageShelf, createNodeSpecLibrarySource } from "./adapters/node-agent-image-shelf.js";
 import { createNodeArtifactPoolSource, createNodeWatchedFileMeter } from "./adapters/node-policy-sources.js";
 import { createNodeHostEnvironment } from "./adapters/node-host-environment.js";
 import { createNodeProcessTable } from "./adapters/node-process-table.js";
@@ -1308,7 +1309,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   };
   const agentImageLibrary = (() => {
     const { roots } = agentImageRootBuilder();
-    const lib = new AgentImageLibraryService({ roots });
+    const lib = new AgentImageLibraryService({ roots, shelf: createNodeAgentImageShelf() });
     lib.scan();
     return lib;
   })();
@@ -2095,6 +2096,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // (typed primitive on the shared db handle; HG-5: no parallel store).
     rigModeStore,
     operatingPosture,
+    agentImageSpecLibrary: createNodeSpecLibrarySource(),
     agentImageSpecRoots: () => {
       // Spec-library roots scanned by the evidence guard. v0: user
       // specs under ~/.openrig/specs + workspace-local specs root

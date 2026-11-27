@@ -23,6 +23,7 @@ import type Database from "better-sqlite3";
 import type { AgentImageLibraryService } from "../domain/agent-images/agent-image-library-service.js";
 import type { SnapshotCapturer } from "../domain/agent-images/snapshot-capturer.js";
 import { evaluateProtection } from "../domain/agent-images/evidence-guard.js";
+import type { SpecLibrarySource } from "../domain/agent-images/agent-image-ports.js";
 import { discoverResumeToken } from "../domain/agent-images/resume-token-discovery.js";
 import { convergeOp } from "../domain/topology-converge.js";
 import type { PodRigInstantiator } from "../domain/rigspec-instantiator.js";
@@ -111,6 +112,8 @@ export interface AgentImageRoutesDeps {
   /** Spec-library roots scanned by the evidence guard. v0 includes
    *  the canonical user spec directory + workspace specs root. */
   specRoots: () => readonly string[];
+  /** Where the evidence guard reads the spec library's YAML files. */
+  specLibrary: SpecLibrarySource;
 }
 
 export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
@@ -312,6 +315,7 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     const protections = evaluateProtection({
       images,
       specRoots: deps.specRoots(),
+      specLibrary: deps.specLibrary,
     });
     const protectedImages = protections.filter((p) => p.protected);
     const evictable = protections.filter((p) => !p.protected);
@@ -423,6 +427,7 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
       const protections = evaluateProtection({
         images: lib.list(),
         specRoots: deps.specRoots(),
+        specLibrary: deps.specLibrary,
       });
       const status = protections.find((p) => p.imageId === id);
       if (status && status.protected) {

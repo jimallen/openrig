@@ -13,8 +13,8 @@
 // Storage filesystem-canonical at ~/.openrig/agent-images/<name>/ +
 // workspace-local .openrig/agent-images/<name>/. NO new SQLite tables.
 
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, unlinkSync, rmSync } from "node:fs";
-import { join, relative, dirname } from "node:path";
+import { join, relative } from "node:path";
+import type { AgentImageShelf } from "./agent-image-ports.js";
 import { parseAgentImageManifest } from "./manifest-parser.js";
 import {
   AgentImageError,
@@ -33,6 +33,8 @@ export interface AgentImageLibraryRoot {
 
 export interface AgentImageLibraryOpts {
   roots: AgentImageLibraryRoot[];
+  /** Where the images are stored; the composition root wires the node adapter. */
+  shelf: AgentImageShelf;
 }
 
 /** Stable id format: agent-image:<name>:<version> (parallel to context-pack:). */
@@ -52,7 +54,6 @@ export function estimateTokensFromBytes(bytes: number): number {
   return Math.ceil(bytes / 4);
 }
 
-const PINNED_SENTINEL = ".pinned";
 const STATS_FILENAME = "stats.json";
 
 const DEFAULT_STATS: AgentImageStats = {
@@ -65,9 +66,11 @@ const DEFAULT_STATS: AgentImageStats = {
 export class AgentImageLibraryService {
   private entries = new Map<string, AgentImageEntry>();
   private readonly roots: AgentImageLibraryRoot[];
+  private readonly shelf: AgentImageShelf;
 
   constructor(opts: AgentImageLibraryOpts) {
     this.roots = opts.roots;
+    this.shelf = opts.shelf;
   }
 
   getRoots(): readonly AgentImageLibraryRoot[] {
@@ -78,21 +81,11 @@ export class AgentImageLibraryService {
     const next = new Map<string, AgentImageEntry>();
     const errors: Array<{ source: string; error: string }> = [];
     for (const root of this.roots) {
-      let dirents: import("node:fs").Dirent[];
-      try {
-        dirents = existsSync(root.path)
-          ? readdirSync(root.path, { withFileTypes: true })
-          : [];
-      } catch {
-        continue;
-      }
-      for (const dirent of dirents) {
-        if (!dirent.isDirectory()) continue;
-        const imageDir = join(root.path, dirent.name);
-        const manifestPath = join(imageDir, "manifest.yaml");
-        if (!existsSync(manifestPath)) continue;
+      for (const name of this.shelf.imageDirectoryNames(root.path)) {
+        const imageDir = join(root.path, name);
+        if (!this.shelf.hasManifest(imageDir)) continue;
         try {
-          const entry = this.readImageEntry(imageDir, manifestPath, root);
+          const entry = this.readImageEntry(imageDir, join(imageDir, "manifest.yaml"), root);
           // Last-wins on collision (workspace > user_file > builtin in
           // discovery order configured at startup).
           next.set(entry.id, entry);
@@ -160,8 +153,8 @@ export class AgentImageLibraryService {
     const statsPath = join(entry.sourcePath, STATS_FILENAME);
     let current: AgentImageStats = { ...entry.stats };
     try {
-      if (existsSync(statsPath)) {
-        const raw = readFileSync(statsPath, "utf-8");
+      const raw = this.shelf.readStatsText(entry.sourcePath);
+      if (raw !== null) {
         const parsed = JSON.parse(raw) as Partial<AgentImageStats>;
         current = { ...current, ...parsed };
       }
@@ -175,7 +168,7 @@ export class AgentImageLibraryService {
       lineage: current.lineage ?? entry.stats.lineage,
     };
     try {
-      writeFileSync(statsPath, JSON.stringify(next, null, 2) + "\n", "utf-8");
+      this.shelf.writeStatsText(entry.sourcePath, JSON.stringify(next, null, 2) + "\n");
     } catch (err) {
       throw new AgentImageError(
         "stats_write_failed",
@@ -192,8 +185,7 @@ export class AgentImageLibraryService {
   pin(id: string): void {
     const entry = this.entries.get(id);
     if (!entry) throw new AgentImageError("image_not_found", `agent image '${id}' not found`);
-    const sentinelPath = join(entry.sourcePath, PINNED_SENTINEL);
-    writeFileSync(sentinelPath, new Date().toISOString() + "\n", "utf-8");
+    this.shelf.pin(entry.sourcePath, new Date().toISOString() + "\n");
     entry.pinned = true;
   }
 
@@ -201,12 +193,7 @@ export class AgentImageLibraryService {
   unpin(id: string): void {
     const entry = this.entries.get(id);
     if (!entry) throw new AgentImageError("image_not_found", `agent image '${id}' not found`);
-    const sentinelPath = join(entry.sourcePath, PINNED_SENTINEL);
-    try {
-      unlinkSync(sentinelPath);
-    } catch {
-      // Already absent — no-op.
-    }
+    this.shelf.unpin(entry.sourcePath);
     entry.pinned = false;
   }
 
@@ -215,28 +202,26 @@ export class AgentImageLibraryService {
     manifestPath: string,
     root: AgentImageLibraryRoot,
   ): AgentImageEntry {
-    const raw = readFileSync(manifestPath, "utf-8");
+    const raw = this.shelf.readManifestText(imageDir);
     const manifest = parseAgentImageManifest(raw, manifestPath);
 
     let mostRecentMtime = 0;
     let totalBytes = 0;
-    try {
-      const st = statSync(manifestPath);
-      mostRecentMtime = st.mtimeMs;
-      totalBytes += st.size;
-    } catch { /* unreadable — fall through */ }
+    const manifestFacts = this.shelf.factsOf(manifestPath);
+    if (manifestFacts) {
+      mostRecentMtime = manifestFacts.modifiedMs;
+      totalBytes += manifestFacts.sizeBytes;
+    }
 
     const files: AgentImageEntryFile[] = manifest.files.map((mf) => {
       const abs = join(imageDir, mf.path);
       let bytes: number | null = null;
       let mtime = 0;
-      try {
-        const st = statSync(abs);
-        bytes = st.size;
-        mtime = st.mtimeMs;
+      const facts = this.shelf.factsOf(abs);
+      if (facts) {
+        bytes = facts.sizeBytes;
+        mtime = facts.modifiedMs;
         totalBytes += bytes;
-      } catch {
-        bytes = null;
       }
       if (mtime > mostRecentMtime) mostRecentMtime = mtime;
       return {
@@ -253,9 +238,9 @@ export class AgentImageLibraryService {
     // Read stats.json if present; default to empty stats.
     const statsPath = join(imageDir, STATS_FILENAME);
     let stats: AgentImageStats = { ...DEFAULT_STATS };
-    if (existsSync(statsPath)) {
+    const statRaw = this.shelf.readStatsText(imageDir);
+    if (statRaw !== null) {
       try {
-        const statRaw = readFileSync(statsPath, "utf-8");
         const parsed = JSON.parse(statRaw) as Partial<AgentImageStats>;
         stats = {
           forkCount: typeof parsed.forkCount === "number" ? parsed.forkCount : 0,
@@ -263,8 +248,9 @@ export class AgentImageLibraryService {
           estimatedSizeBytes: typeof parsed.estimatedSizeBytes === "number" ? parsed.estimatedSizeBytes : totalBytes,
           lineage: Array.isArray(parsed.lineage) ? parsed.lineage.filter((l): l is string => typeof l === "string") : [],
         };
-        const statStat = statSync(statsPath).mtimeMs;
-        if (statStat > mostRecentMtime) mostRecentMtime = statStat;
+        const statsFacts = this.shelf.factsOf(statsPath);
+        if (!statsFacts) throw new Error("stats unreadable");
+        if (statsFacts.modifiedMs > mostRecentMtime) mostRecentMtime = statsFacts.modifiedMs;
       } catch {
         // Malformed stats — surface zero values; the daemon refresh
         // overwrites on next consumption.
@@ -273,7 +259,7 @@ export class AgentImageLibraryService {
     if (stats.estimatedSizeBytes === 0) stats.estimatedSizeBytes = totalBytes;
     if (stats.lineage.length === 0 && manifest.lineage) stats.lineage = [...manifest.lineage];
 
-    const pinned = existsSync(join(imageDir, PINNED_SENTINEL));
+    const pinned = this.shelf.isPinned(imageDir);
 
     return {
       id: agentImageId(manifest.name, manifest.version),
@@ -309,7 +295,7 @@ export class AgentImageLibraryService {
     fileContents: Map<string, string>,
   ): string {
     const targetDir = join(targetRootPath, manifest.name);
-    if (existsSync(targetDir)) {
+    if (this.shelf.hasImageDirectory(targetDir)) {
       throw new AgentImageError(
         "image_referenced",
         `agent image directory already exists at ${targetDir}; choose a different name or remove the existing dir`,
@@ -324,70 +310,57 @@ export class AgentImageLibraryService {
         );
       }
     }
-    mkdirSync(dirname(targetDir), { recursive: true });
-    // Exclusively create the target so failure cleanup owns only this attempt.
-    try { mkdirSync(targetDir); }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    // Emit manifest as YAML — write camelCase keys mapped to snake_case
+    // for forward-compat with operator hand-edits.
+    const yamlLines = [
+      `name: ${quoteYamlString(manifest.name)}`,
+      `version: ${quoteYamlString(manifest.version)}`,
+      `runtime: ${quoteYamlString(manifest.runtime)}`,
+      `source_seat: ${quoteYamlString(manifest.sourceSeat)}`,
+      `source_session_id: ${quoteYamlString(manifest.sourceSessionId)}`,
+      `source_resume_token: ${quoteYamlString(manifest.sourceResumeToken)}`,
+      `created_at: ${quoteYamlString(manifest.createdAt)}`,
+    ];
+    // Persist sourceCwd to manifest YAML so the
+    // Use-as-starter snippet can emit `cwd: <source_cwd>` from the
+    // library entry. Omitted when capture-time cwd was unknown.
+    if (manifest.sourceCwd) {
+      yamlLines.push(`source_cwd: ${quoteYamlString(manifest.sourceCwd)}`);
+    }
+    if (manifest.notes !== undefined) {
+      yamlLines.push(`notes: ${quoteYamlString(manifest.notes)}`);
+    }
+    if (typeof manifest.estimatedTokens === "number") yamlLines.push(`estimated_tokens: ${manifest.estimatedTokens}`);
+    if (manifest.lineage && manifest.lineage.length > 0) {
+      yamlLines.push("lineage:");
+      for (const l of manifest.lineage) yamlLines.push(`  - ${quoteYamlString(l)}`);
+    }
+    yamlLines.push("files:");
+    for (const f of manifest.files) {
+      yamlLines.push(`  - path: ${quoteYamlString(f.path)}`);
+      yamlLines.push(`    role: ${quoteYamlString(f.role)}`);
+      if (f.summary) yamlLines.push(`    summary: ${quoteYamlString(f.summary)}`);
+    }
+    // Empty stats — fork count starts at 0; lineage from manifest.
+    const stats: AgentImageStats = {
+      forkCount: 0,
+      lastUsedAt: null,
+      estimatedSizeBytes: 0,
+      lineage: manifest.lineage ? [...manifest.lineage] : [],
+    };
+    const result = this.shelf.install(targetDir, {
+      statsText: JSON.stringify(stats, null, 2) + "\n",
+      members: Array.from(fileContents, ([relativePath, content]) => ({ relativePath, content })),
+      // The scanner's discovery marker is published only after every member.
+      manifestText: yamlLines.join("\n") + "\n",
+    });
+    if (result.kind === "exists") {
       throw new AgentImageError("image_referenced",
         `agent image directory already exists at ${targetDir}; choose a different name or remove the existing dir`,
         { name: manifest.name, targetDir });
     }
-    let installed = false;
-    try {
-      // Emit manifest as YAML — write camelCase keys mapped to snake_case
-      // for forward-compat with operator hand-edits.
-      const yamlLines = [
-        `name: ${quoteYamlString(manifest.name)}`,
-        `version: ${quoteYamlString(manifest.version)}`,
-        `runtime: ${quoteYamlString(manifest.runtime)}`,
-        `source_seat: ${quoteYamlString(manifest.sourceSeat)}`,
-        `source_session_id: ${quoteYamlString(manifest.sourceSessionId)}`,
-        `source_resume_token: ${quoteYamlString(manifest.sourceResumeToken)}`,
-        `created_at: ${quoteYamlString(manifest.createdAt)}`,
-      ];
-      // Persist sourceCwd to manifest YAML so the
-      // Use-as-starter snippet can emit `cwd: <source_cwd>` from the
-      // library entry. Omitted when capture-time cwd was unknown.
-      if (manifest.sourceCwd) {
-        yamlLines.push(`source_cwd: ${quoteYamlString(manifest.sourceCwd)}`);
-      }
-      if (manifest.notes !== undefined) {
-        yamlLines.push(`notes: ${quoteYamlString(manifest.notes)}`);
-      }
-      if (typeof manifest.estimatedTokens === "number") yamlLines.push(`estimated_tokens: ${manifest.estimatedTokens}`);
-      if (manifest.lineage && manifest.lineage.length > 0) {
-        yamlLines.push("lineage:");
-        for (const l of manifest.lineage) yamlLines.push(`  - ${quoteYamlString(l)}`);
-      }
-      yamlLines.push("files:");
-      for (const f of manifest.files) {
-        yamlLines.push(`  - path: ${quoteYamlString(f.path)}`);
-        yamlLines.push(`    role: ${quoteYamlString(f.role)}`);
-        if (f.summary) yamlLines.push(`    summary: ${quoteYamlString(f.summary)}`);
-      }
-      // Empty stats — fork count starts at 0; lineage from manifest.
-      const stats: AgentImageStats = {
-        forkCount: 0,
-        lastUsedAt: null,
-        estimatedSizeBytes: 0,
-        lineage: manifest.lineage ? [...manifest.lineage] : [],
-      };
-      writeFileSync(join(targetDir, STATS_FILENAME), JSON.stringify(stats, null, 2) + "\n", "utf-8");
-      for (const [relPath, content] of fileContents) {
-        const abs = join(targetDir, relPath);
-        mkdirSync(join(abs, ".."), { recursive: true });
-        writeFileSync(abs, content, "utf-8");
-      }
-      // The scanner's discovery marker is published only after every member.
-      writeFileSync(join(targetDir, "manifest.yaml"), yamlLines.join("\n") + "\n", "utf-8");
-      installed = true;
-      return targetDir;
-    } finally {
-      if (!installed) {
-        try { rmSync(targetDir, { recursive: true, force: true }); } catch { /* preserve the write error */ }
-      }
-    }
+    if (result.kind === "failed") throw result.error;
+    return targetDir;
   }
 }
 

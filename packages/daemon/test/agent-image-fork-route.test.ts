@@ -22,6 +22,7 @@ import type { SnapshotCapturer } from "../src/domain/agent-images/snapshot-captu
 import type { PodRigInstantiator, AddMemberOutcome } from "../src/domain/rigspec-instantiator.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeImageShelf, nodeSpecLibrary } from "./helpers/agent-image-shelves.js";
 
 
 const NATIVE_SECRET = "NATIVE-RESUME-ID-MUST-STAY-DAEMON-LOCAL";
@@ -97,7 +98,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     });
     // Expose the spy for assertions.
     (app as unknown as { _addMember: unknown })._addMember = podInstantiator.addMemberToPod;
-    app.route("/api/agent-images", agentImagesRoutes({ specRoots: () => [specRoot] }));
+    app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary, specRoots: () => [specRoot] }));
     return app;
   }
 
@@ -180,7 +181,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
 
   it("--keep-image → durable image is created, PINNED, and evidence-guard-protected AFTER pinning (driver note 3)", async () => {
     seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
-    const lib = new AgentImageLibraryService({ roots: [{ path: libRoot, sourceType: "user_file" }] });
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
     // capturer stub installs a real image dir (as the real capturer would) so
     // the route's lib.pin + a subsequent evaluateProtection operate on a real entry.
     const capturer = {
@@ -207,7 +208,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     // The image is pinned in the live library...
     expect(lib.get("agent-image:kept:1")!.pinned).toBe(true);
     // ...and — asserted AFTER pinning — the evidence guard now protects it.
-    const protections = evaluateProtection({ images: lib.list(), specRoots: [specRoot] });
+    const protections = evaluateProtection({ specLibrary: nodeSpecLibrary, images: lib.list(), specRoots: [specRoot] });
     const kept = protections.find((p) => p.imageId === "agent-image:kept:1")!;
     expect(kept.protected).toBe(true);
     expect(kept.reasons).toContain("pinned");

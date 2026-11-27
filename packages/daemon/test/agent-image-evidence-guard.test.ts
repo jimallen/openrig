@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { evaluateProtection } from "../src/domain/agent-images/evidence-guard.js";
 import type { AgentImageEntry } from "../src/domain/agent-images/agent-image-types.js";
+import { nodeSpecLibrary } from "./helpers/agent-image-shelves.js";
 
 function makeImage(opts: {
   name: string;
@@ -63,7 +64,7 @@ describe("evaluateProtection (PL-016 Item 6)", () => {
   afterEach(() => rmSync(tmp, { recursive: true, force: true }));
 
   it("protects pinned images", () => {
-    const result = evaluateProtection({
+    const result = evaluateProtection({ specLibrary: nodeSpecLibrary,
       images: [makeImage({ name: "pinned", pinned: true })],
       specRoots: [],
     });
@@ -82,7 +83,7 @@ session_source:
     kind: image_name
     value: critical-image
 `);
-    const result = evaluateProtection({
+    const result = evaluateProtection({ specLibrary: nodeSpecLibrary,
       images: [makeImage({ name: "critical-image" }), makeImage({ name: "evictable" })],
       specRoots: [specRoot],
     });
@@ -107,7 +108,7 @@ pods:
             kind: image_name
             value: rig-referenced
 `);
-    const result = evaluateProtection({
+    const result = evaluateProtection({ specLibrary: nodeSpecLibrary,
       images: [makeImage({ name: "rig-referenced" })],
       specRoots: [specRoot],
     });
@@ -116,7 +117,7 @@ pods:
   });
 
   it("transitively protects lineage descendants of protected images", () => {
-    const result = evaluateProtection({
+    const result = evaluateProtection({ specLibrary: nodeSpecLibrary,
       images: [
         makeImage({ name: "ancestor", pinned: true }),
         makeImage({ name: "child", lineage: ["ancestor"] }),
@@ -135,7 +136,7 @@ pods:
   });
 
   it("handles missing/inaccessible spec roots gracefully (returns no references)", () => {
-    const result = evaluateProtection({
+    const result = evaluateProtection({ specLibrary: nodeSpecLibrary,
       images: [makeImage({ name: "x" })],
       specRoots: ["/nonexistent/path"],
     });
@@ -151,7 +152,7 @@ pods:
       - id: impl
         runtime: claude-code
 `);
-    const result = evaluateProtection({
+    const result = evaluateProtection({ specLibrary: nodeSpecLibrary,
       images: [makeImage({ name: "x" })],
       specRoots: [specRoot],
     });
@@ -159,7 +160,7 @@ pods:
   });
 
   it("evictable image surfaces no reasons + empty references", () => {
-    const result = evaluateProtection({
+    const result = evaluateProtection({ specLibrary: nodeSpecLibrary,
       images: [makeImage({ name: "lonely" })],
       specRoots: [specRoot],
     });

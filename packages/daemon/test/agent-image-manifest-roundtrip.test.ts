@@ -5,11 +5,12 @@ import { tmpdir } from "node:os";
 import { AgentImageLibraryService } from "../src/domain/agent-images/agent-image-library-service.js";
 import { parseAgentImageManifest } from "../src/domain/agent-images/manifest-parser.js";
 import type { AgentImageManifest } from "../src/domain/agent-images/agent-image-types.js";
+import { nodeImageShelf } from "./helpers/agent-image-shelves.js";
 let root: string | undefined;
 afterEach(() => { if (root) rmSync(root, { recursive: true, force: true }); root = undefined; });
 it.each(["true", "123", "null", "model: fast", "#notes", "normal-name"])("round-trips the operator's image name %s and string metadata", (name) => {
   root = mkdtempSync(join(tmpdir(), "openrig-image-roundtrip-"));
-  const library = new AgentImageLibraryService({ roots: [{ path: root, sourceType: "user_file" }] });
+  const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: root, sourceType: "user_file" }] });
   const manifest: AgentImageManifest = {
     name, version: "01", runtime: "claude-code", sourceSeat: "dev@fixture", sourceSessionId: "conversation",
     sourceResumeToken: "conversation", sourceCwd: "/tmp/fixture", createdAt: new Date().toISOString(), lineage: ["ancestor"],
@@ -23,7 +24,7 @@ it.each(["true", "123", "null", "model: fast", "#notes", "normal-name"])("round-
 });
 it("preserves YAML-like strings in captured metadata and supplementary descriptors", () => {
   root = mkdtempSync(join(tmpdir(), "openrig-image-roundtrip-"));
-  const library = new AgentImageLibraryService({ roots: [{ path: root, sourceType: "user_file" }] });
+  const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: root, sourceType: "user_file" }] });
   const manifest: AgentImageManifest = { name: "metadata", version: "1", runtime: "codex",
     sourceSeat: "true", sourceSessionId: "123", sourceResumeToken: "false", sourceCwd: "null",
     createdAt: new Date().toISOString(), lineage: ["null", "123"],
@@ -34,7 +35,7 @@ it("preserves YAML-like strings in captured metadata and supplementary descripto
 
 it.each(["  indented first\noutdented second", "no trailing newline", "multiple trailing\n\n", "windows\r\nnotes\r\n", ""])("preserves notes exactly: %j", (notes) => {
   root = mkdtempSync(join(tmpdir(), "openrig-image-notes-"));
-  const library = new AgentImageLibraryService({ roots: [{ path: root, sourceType: "user_file" }] });
+  const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: root, sourceType: "user_file" }] });
   const manifest: AgentImageManifest = { name: "notes", version: "1", runtime: "codex",
     sourceSeat: "dev@fixture", sourceSessionId: "session", sourceResumeToken: "session",
     createdAt: new Date().toISOString(), notes, files: [] };

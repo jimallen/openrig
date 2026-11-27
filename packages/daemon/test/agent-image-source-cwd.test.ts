@@ -41,6 +41,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { ulid } from "ulid";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeImageShelf, nodeSpecLibrary } from "./helpers/agent-image-shelves.js";
 
 let tmp: string;
 let userRoot: string;
@@ -101,7 +102,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
     ).run(sessionId, node.id, "dev-impl@test-rig", new Date().toISOString());
     db.prepare(`UPDATE sessions SET resume_token = ?, resume_type = 'claude_id' WHERE id = ?`).run("NATIVE-RESUME-TOKEN", sessionId);
 
-    const library = new AgentImageLibraryService({ roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
     const capturer = new SnapshotCapturer({
       db, rigRepo, sessionRegistry, agentImageLibrary: library,
       targetRoot: userRoot,
@@ -143,7 +144,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
       ) VALUES (?, ?, ?, 'known', 'claude_statusline_json', ?)
     `).run(node.id, "LIVE-CLAUDE-TRANSCRIPT-ID", "dev-impl@test-rig", new Date().toISOString());
 
-    const library = new AgentImageLibraryService({ roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
     const capturer = new SnapshotCapturer({
       db, rigRepo, sessionRegistry, agentImageLibrary: library,
       targetRoot: userRoot,
@@ -176,7 +177,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
     db.prepare(`UPDATE sessions SET resume_token = ?, resume_type = 'codex_id' WHERE id = ?`)
       .run("LIVE-CODEX-THREAD-ID", sessionId);
 
-    const library = new AgentImageLibraryService({ roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
     const capturer = new SnapshotCapturer({
       db, rigRepo, sessionRegistry, agentImageLibrary: library,
       targetRoot: userRoot,
@@ -209,7 +210,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
     ).run(sessionId, node.id, "dev-impl@legacy-rig", new Date().toISOString());
     db.prepare(`UPDATE sessions SET resume_token = ?, resume_type = 'claude_id' WHERE id = ?`).run("TOKEN", sessionId);
 
-    const library = new AgentImageLibraryService({ roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
     const capturer = new SnapshotCapturer({
       db, rigRepo, sessionRegistry, agentImageLibrary: library,
       targetRoot: userRoot,
@@ -239,7 +240,7 @@ describe("agent image source_cwd — snippet generator emits cwd", () => {
       c.set("agentImageLibrary" as never, library);
       await next();
     });
-    app.route("/api/agent-images", agentImagesRoutes({ specRoots: () => [] }));
+    app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary, specRoots: () => [] }));
     return app;
   }
 
@@ -254,7 +255,7 @@ source_resume_token: TOK
 source_cwd: /Users/op/code/projects/openrig
 files: []
 `);
-    const lib = new AgentImageLibraryService({ roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
     lib.scan();
     const app = buildApp(lib);
 
@@ -281,7 +282,7 @@ source_session_id: SID
 source_resume_token: TOK
 files: []
 `);
-    const lib = new AgentImageLibraryService({ roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
     lib.scan();
     const app = buildApp(lib);
 
@@ -313,7 +314,7 @@ source_session_id: SID
 source_resume_token: TOK
 files: []
 `);
-    const lib = new AgentImageLibraryService({ roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
     lib.scan();
     const app = buildApp(lib);
 
