@@ -133,11 +133,13 @@ export interface ArchiveBatchResult {
  * workflow frontier (P2 below). A superset, never the decision (workspaces-hxz2 S20): a stored time's text starts with its UTC day in both
  * stored forms, so MAX(ts) as text has the newest Instant's day, and a qitem whose newest Instant predates the cutoff always passes. The
  * MAX(ts) rides idx_queue_transitions_qitem as one seek per terminal qitem, and the frontier test runs only for qitems that passed it.
- * Parameters, in order: the terminal states, then storedDayCeiling(cutoff).
+ * Each candidate carries its trail (every transition id and stored time, as JSON) from the same index, so the decision reads no other
+ * statement. Parameters, in order: the terminal states, then storedDayCeiling(cutoff).
  */
 function archiveCandidatesSql(terminalStateCount: number): string {
   const placeholders = Array.from({ length: terminalStateCount }, () => "?").join(", ");
-  return `SELECT q.qitem_id AS qitemId
+  return `SELECT q.qitem_id AS qitemId,
+              (SELECT json_group_array(json_array(t.transition_id, t.ts)) FROM queue_transitions t WHERE t.qitem_id = q.qitem_id) AS trail
          FROM queue_items q
         WHERE q.state IN (${placeholders})
           AND (
@@ -157,27 +159,34 @@ interface ArchivableQitem {
 }
 
 /**
- * The qitems the archive pass may move, in candidate order, up to `limit` (workspaces-hxz2 S20): a candidate whose every transition time
- * the mint reads and whose newest Instant is before the cutoff. A transition time the mint cannot read keeps its qitem: the pass cannot
- * show the qitem has aged out, and a move is not undone by a later read. ONE function behind the sweep and RSI D15's would-archive count
- * (countArchivableTransitions), so the count cannot drift from the sweep.
+ * The age rule (workspaces-hxz2 S20), pure: a trail has aged out when it is not empty, the mint reads every transition time in it, and every
+ * Instant is before the cutoff. A transition time the mint cannot read keeps its qitem: the pass cannot show the qitem has aged out, and a
+ * move is not undone by a later read. Returns the trail with its Instants when it has aged out, else null.
+ */
+function agedOutTrail(trail: ReadonlyArray<{ transitionId: number; ts: string }>, cutoffMs: number): ArchivableQitem["transitions"] | null {
+  const aged: ArchivableQitem["transitions"] = [];
+  for (const row of trail) {
+    const at = storedInstantMs(row.ts);
+    if (at === null || at >= cutoffMs) return null;
+    aged.push({ ...row, at });
+  }
+  return aged.length > 0 ? aged : null;
+}
+
+/**
+ * The qitems the archive pass may move, in candidate order, up to `limit`: the candidates whose trail agedOutTrail finds aged out. ONE
+ * function behind the sweep and RSI D15's would-archive count (countArchivableTransitions), so the count cannot drift from the sweep.
  */
 function archivableQitems(db: Database.Database, terminalStates: readonly string[], cutoff: Instant, limit: number): ArchivableQitem[] {
   const cutoffMs = Date.parse(cutoff);
-  const transitionsOf = db.prepare("SELECT transition_id AS transitionId, ts FROM queue_transitions WHERE qitem_id = ?");
   const candidates = db.prepare(archiveCandidatesSql(terminalStates.length));
   const archivable: ArchivableQitem[] = [];
   if (limit < 1) return archivable;
   // Leaving the loop early releases the statement (better-sqlite3 closes the iterator).
-  for (const { qitemId } of candidates.iterate(...terminalStates, storedDayCeiling(cutoff)) as Iterable<{ qitemId: QitemId }>) {
-    const transitions: ArchivableQitem["transitions"] = [];
-    let aged = true;
-    for (const row of transitionsOf.all(qitemId) as Array<{ transitionId: number; ts: string }>) {
-      const at = storedInstantMs(row.ts);
-      if (at === null || at >= cutoffMs) { aged = false; break; }
-      transitions.push({ ...row, at });
-    }
-    if (!aged || transitions.length === 0) continue;
+  for (const { qitemId, trail } of candidates.iterate(...terminalStates, storedDayCeiling(cutoff)) as Iterable<{ qitemId: QitemId; trail: string }>) {
+    const rows = (JSON.parse(trail) as Array<[number, string]>).map(([transitionId, ts]) => ({ transitionId, ts }));
+    const transitions = agedOutTrail(rows, cutoffMs);
+    if (transitions === null) continue;
     archivable.push({ qitemId, transitions });
     if (archivable.length >= limit) break;
   }

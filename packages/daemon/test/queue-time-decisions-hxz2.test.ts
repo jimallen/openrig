@@ -286,10 +286,16 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
       expect(first).not.toBe(second);
     });
 
-    it("S19: a transition whose time the mint cannot read is outside the window", async () => {
+    it("S19: a transition whose time the mint cannot read is admitted by its text, and outside the window when its text is", async () => {
       const id = await rowAt("2026-11-26 12:00:00 garbage");
       expect(log().listForQitemWindow(id, START, END, 100)).toHaveLength(0);
       expect(log().touchedQitemsInWindow(START, END, 100).map((t) => t.qitemId)).not.toContain(id);
+    });
+
+    it("S19: a transition whose time the mint cannot read, its text inside the window, still lists with no Instant (pocg.9.10, b7px)", async () => {
+      const id = await rowAt("2026-11-26T12:00:00.000");
+      expect(log().listForQitemWindow(id, START, END, 100).map((t) => [t.ts, t.tsText])).toEqual([[null, "2026-11-26T12:00:00.000"]]);
+      expect(log().touchedQitemsInWindow(START, END, 100).map((t) => t.qitemId)).toContain(id);
     });
 
     it("S19 control: a transition at noon, stored as ISO, is inside every window", async () => {

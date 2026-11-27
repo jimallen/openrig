@@ -204,11 +204,12 @@ export function storedTransitionInstant(text: string): Instant | null {
   return storedInstantOf(text);
 }
 
-/** Whether a transition's Instant falls in a window, both ends inclusive (workspaces-hxz2 S19). The window queries decide on this, never on
- *  the stored text: SQLite's UTC datetime text sorts before any ISO time on its day. A transition whose time the mint cannot read is
- *  outside every window. */
-export function inTransitionWindow(at: Instant | null, startedAt: Instant, endedAt: Instant): boolean {
-  if (at === null) return false;
+/** Whether a transition falls in a window, both ends inclusive (workspaces-hxz2 S19). A transition with an Instant is decided on it, never on
+ *  the stored text: SQLite's UTC datetime text sorts before any ISO time on its day. A transition whose time the mint cannot read has no
+ *  Instant to decide on; it keeps the lexical admission it always had (`text` between the window's ends as text), so a damaged row inside a
+ *  window still lists with `ts: null` and its reader can say its time is unavailable (workspaces-pocg.9.10, b7px). */
+export function inTransitionWindow(at: Instant | null, text: string, startedAt: Instant, endedAt: Instant): boolean {
+  if (at === null) return text >= startedAt && text <= endedAt;
   const ms = Date.parse(at);
   return ms >= Date.parse(startedAt) && ms <= Date.parse(endedAt);
 }
@@ -232,7 +233,7 @@ export interface QueueTransitions {
    * `blocked` transitions, never an earlier park's plan.
    */
   currentParkContinuation(qitemId: QitemId): string | null;
-  /** Bounded source adapter: apply the time window and limit before materializing rows. */
+  /** Bounded source adapter: SQL narrows to the window's days, inTransitionWindow decides, and the limit counts only the rows it admits. */
   listForQitemWindow(qitemId: QitemId, startedAt: Instant, endedAt: Instant, limit: number): QueueTransition[];
   /** Follow declared handoffs only. Bound the family before materializing its transitions; overflow refuses explicitly. */
   listForHandoffWindow(qitemId: QitemId, startedAt: Instant, endedAt: Instant, limit: number): QueueTransition[];

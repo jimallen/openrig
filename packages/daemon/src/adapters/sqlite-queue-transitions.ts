@@ -156,7 +156,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
     // Leaving the loop early releases the statement (better-sqlite3 closes the iterator).
     for (const row of rows) {
       const transition = this.rowToTransition(row);
-      if (!inTransitionWindow(transition.ts, startedAt, endedAt)) continue;
+      if (!inTransitionWindow(transition.ts, transition.tsText, startedAt, endedAt)) continue;
       taken.push(transition);
       if (taken.length >= limit) break;
     }
@@ -316,7 +316,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
     const touched: TouchedQitem[] = [];
     // Leaving the loop early releases the statement (better-sqlite3 closes the iterator).
     for (const row of statement.iterate(storedDayFloor(startedAt), storedDayCeiling(endedAt)) as Iterable<{ id: QitemId; ts: string }>) {
-      if (!inTransitionWindow(storedTransitionInstant(row.ts), startedAt, endedAt)) continue;
+      if (!inTransitionWindow(storedTransitionInstant(row.ts), row.ts, startedAt, endedAt)) continue;
       const last = touched.at(-1);
       if (last?.qitemId === row.id) { last.count += 1; continue; }
       if (touched.length >= limit) break;
