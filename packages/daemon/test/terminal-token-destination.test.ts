@@ -6,7 +6,7 @@ import { homeTokenMaySendTo, type HomeDaemonAddresses } from "../src/domain/term
 import { isTailnetAddress, tailnetAddressAmong } from "../src/domain/tailnet-address.js";
 import { findTailscaleIpInInterfaces, isTailscaleBind } from "../src/middleware/auth-bearer-token.js";
 
-const none: HomeDaemonAddresses = { tailnetAddress: null, recordedHost: null };
+const none: HomeDaemonAddresses = { tailnetAddress: null, recordedHost: null, port: null };
 
 describe("homeTokenMaySendTo: only an address this home's daemon serves", () => {
   it("loopback, in every form the daemon's loopback rule accepts", () => {
@@ -16,21 +16,43 @@ describe("homeTokenMaySendTo: only an address this home's daemon serves", () => 
   });
 
   it("this host's tailnet address, IPv4 or IPv6 (brackets and case aside)", () => {
-    expect(homeTokenMaySendTo("http://100.64.7.8:7433", { ...none, tailnetAddress: "100.64.7.8" })).toBe(true);
-    expect(homeTokenMaySendTo("http://[FD7A:115C:A1E0::7]:7433", { ...none, tailnetAddress: "fd7a:115c:a1e0::7" })).toBe(true);
+    expect(homeTokenMaySendTo("http://100.64.7.8:7433", { ...none, tailnetAddress: "100.64.7.8", port: 7433 })).toBe(true);
+    expect(homeTokenMaySendTo("http://[FD7A:115C:A1E0::7]:7433", { ...none, tailnetAddress: "fd7a:115c:a1e0::7", port: 7433 })).toBe(true);
   });
 
   it("the host this home's daemon.json records (an explicit bind)", () => {
-    expect(homeTokenMaySendTo("http://192.0.2.4:7444", { ...none, recordedHost: "192.0.2.4" })).toBe(true);
-    expect(homeTokenMaySendTo("http://0.0.0.0:7444", { ...none, recordedHost: "0.0.0.0" })).toBe(true);
+    expect(homeTokenMaySendTo("http://192.0.2.4:7444", { ...none, recordedHost: "192.0.2.4", port: 7444 })).toBe(true);
+    expect(homeTokenMaySendTo("http://0.0.0.0:7444", { ...none, recordedHost: "0.0.0.0", port: 7444 })).toBe(true);
   });
 
   it("any other host gets no token: another tailnet host, a LAN or public address, a hostname, the other daemon's tailnet", () => {
-    const home: HomeDaemonAddresses = { tailnetAddress: "100.64.7.8", recordedHost: "192.0.2.4" };
+    const home: HomeDaemonAddresses = { tailnetAddress: "100.64.7.8", recordedHost: "192.0.2.4", port: 7433 };
     for (const url of ["http://100.64.9.9:7433", "http://[fd7a:115c:a1e0::9]:7433", "http://192.0.2.5:7433", "http://203.0.113.9:7433",
       "http://daemon.example.org:7433", "http://100.64.7.8.example.org:7433", "http://127.0.0.1.example.org:7433", "http://0.0.0.0:7433"]) {
       expect(homeTokenMaySendTo(url, home), url).toBe(false);
     }
+  });
+
+  // verify-sec annq r2 P1 (2026-11-27): a host match alone sent the token to another service on a home host. Every listener of this
+  // home's daemon shares the one port its daemon.json records, over plain http, so a home host is matched with that port and scheme.
+  it("a home host at another port, or over https, gets no token: the served endpoint is the host and the recorded port", () => {
+    const home: HomeDaemonAddresses = { tailnetAddress: "100.64.7.8", recordedHost: "192.0.2.4", port: 7444 };
+    for (const url of ["http://100.64.7.8:7434", "http://100.64.7.8:7433", "http://100.64.7.8", "https://100.64.7.8:7444",
+      "http://192.0.2.4:7445", "http://192.0.2.4", "https://192.0.2.4:7444", "http://[fd7a:115c:a1e0::7]:7445"]) {
+      expect(homeTokenMaySendTo(url, home), url).toBe(false);
+    }
+    expect(homeTokenMaySendTo("http://100.64.7.8:7444", home)).toBe(true);
+    expect(homeTokenMaySendTo("http://192.0.2.4:7444", home)).toBe(true);
+    expect(homeTokenMaySendTo("http://192.0.2.4:80", { ...home, port: 80 })).toBe(true); // the default port, written or implied
+    expect(homeTokenMaySendTo("http://192.0.2.4", { ...home, port: 80 })).toBe(true);
+  });
+
+  it("with no recorded port (no daemon.json), no home host matches; loopback still does, at any port", () => {
+    const unrecorded: HomeDaemonAddresses = { tailnetAddress: "100.64.7.8", recordedHost: "192.0.2.4", port: null };
+    expect(homeTokenMaySendTo("http://100.64.7.8:7433", unrecorded)).toBe(false);
+    expect(homeTokenMaySendTo("http://192.0.2.4:7433", unrecorded)).toBe(false);
+    expect(homeTokenMaySendTo("http://127.0.0.1:7433", unrecorded)).toBe(true);
+    expect(homeTokenMaySendTo("http://127.0.0.1:9", { ...unrecorded, port: 7433 })).toBe(true);
   });
 
   it("with no tailnet address and nothing recorded, only loopback", () => {

@@ -40,7 +40,7 @@ function daemon() {
     const response = await app.request(new Request(href(url), init));
     seen.push({ path: new URL(href(url)).pathname, status: response.status, authorized: new Headers(init?.headers).has("Authorization") });
     return response;
-  }, homeAddresses: { tailnetAddress: null, recordedHost: "fixture" } }); // the daemon this home records
+  }, homeAddresses: { tailnetAddress: null, recordedHost: "fixture", port: 80 } }); // the daemon this home records (http://fixture: port 80)
   const deps: StatusDeps = { lifecycleDeps: {} as StatusDeps["lifecycleDeps"], clientFactory: () => client };
   return { client, seen, deps };
 }

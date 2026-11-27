@@ -201,19 +201,24 @@ interface DaemonClientOptions {
   homeAddresses?: HomeDaemonAddresses;
 }
 
-/** The addresses this home's daemon serves beyond loopback: this host's tailnet address and the host its daemon.json records. */
+/** The endpoints this home's daemon serves beyond loopback: this host's tailnet address and the host its daemon.json records, on the port
+ *  daemon.json records (every listener shares it). */
 export function homeDaemonAddresses(): HomeDaemonAddresses {
   const tailnetAddress = tailnetAddressAmong(Object.values(networkInterfaces()).flatMap((addrs) => addrs ?? []));
   const recorded = localDaemonUrl();
   let recordedHost: string | null = null;
+  let port: number | null = null;
   if (recorded) {
     try {
-      recordedHost = new URL(recorded).hostname || null;
+      const url = new URL(recorded);
+      recordedHost = url.hostname || null;
+      port = url.port ? Number(url.port) : url.protocol === "http:" ? 80 : null; // the URL parser drops a default port
     } catch {
       recordedHost = null;
+      port = null;
     }
   }
-  return { tailnetAddress, recordedHost };
+  return { tailnetAddress, recordedHost, port };
 }
 
 /** Routing state published by daemon start, not a health check or sibling-home discovery. */
