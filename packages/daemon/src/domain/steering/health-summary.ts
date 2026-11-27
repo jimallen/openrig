@@ -16,6 +16,7 @@
 import type Database from "better-sqlite3";
 import type { RigRepository } from "../rig-repository.js";
 import type { SeatInventory } from "../node-inventory.js";
+import { contextUrgency } from "../context-urgency.js";
 
 export interface NodeHealthSummary {
   /** Total nodes across all rigs. */
@@ -42,8 +43,6 @@ export interface ContextHealthSummary {
 }
 
 const FRESHNESS_THRESHOLD_S = 300;
-const URGENCY_CRITICAL_PCT = 80;
-const URGENCY_WARNING_PCT = 60;
 
 export function computeNodeHealthSummary(deps: { db: Database.Database; rigRepo: RigRepository; inventory: SeatInventory }): NodeHealthSummary {
   const rigs = deps.rigRepo.listRigs();
@@ -90,11 +89,9 @@ export function computeContextHealthSummary(deps: { db: Database.Database }): Co
   const now = Date.now();
   for (const sample of samples) {
     const used = sample.usedPercentage;
-    let urgencyKey: keyof typeof byUrgency;
-    if (used == null) urgencyKey = "unknown";
-    else if (used >= URGENCY_CRITICAL_PCT) { urgencyKey = "critical"; critical++; }
-    else if (used >= URGENCY_WARNING_PCT) { urgencyKey = "warning"; warning++; }
-    else urgencyKey = "low";
+    const urgencyKey = contextUrgency(used);
+    if (urgencyKey === "critical") critical++;
+    else if (urgencyKey === "warning") warning++;
     byUrgency[urgencyKey] = (byUrgency[urgencyKey] ?? 0) + 1;
 
     let freshnessKey: keyof typeof byFreshness;

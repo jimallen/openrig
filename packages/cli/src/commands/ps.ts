@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { contextUrgency } from "@openrig/daemon/context-urgency";
 import { missingSessionAdvice } from "../fresh-seat-advice.js";
 import stringWidth from "string-width";
 import { resolveEffectiveHost } from "../host-selection.js";
@@ -398,15 +399,6 @@ function parseFilter(filter: string): ParsedFilter | { error: string } {
   return { key, value, op };
 }
 
-// PL-012: derive a context-usage tier from a numeric percent. Lockstep
-// with daemon-side computeContextHealthSummary thresholds.
-function deriveContextUsageState(percent: number | null | undefined): "critical" | "warning" | "low" | "unknown" {
-  if (typeof percent !== "number") return "unknown";
-  if (percent >= 80) return "critical";
-  if (percent >= 60) return "warning";
-  return "low";
-}
-
 // C9a: validate --fields against a per-level allow-list. Mirrors parseFilter's
 // shape: rejects with a sorted-supported-list error message including the
 // unknown key(s) quoted. The level-aware "Hint" fires when an operator types
@@ -537,7 +529,7 @@ function applyNodeFilter(entries: NodeEntry[], filter: ParsedFilter): NodeEntry[
       }
     }
     if (filter.key === "contextUsage.state") {
-      const derived = n.contextUsage?.state ?? deriveContextUsageState(n.contextUsage?.usedPercentage ?? null);
+      const derived = n.contextUsage?.state ?? contextUrgency(n.contextUsage?.usedPercentage ?? null);
       return derived === filter.value;
     }
     return true;
