@@ -37,12 +37,12 @@ function shelfHolding(memberText: string, manifestText: string = MANIFEST): Cont
   };
 }
 
-function appOver(shelf: ContextPackShelf): Hono {
+function appOver(shelf: ContextPackShelf): Hono<{ Variables: { contextPackLibrary: ContextPackLibraryService } }> {
   const library = new ContextPackLibraryService({ roots: [{ path: ROOT, sourceType: "user_file" }], shelf });
   library.scan();
-  const app = new Hono();
+  const app = new Hono<{ Variables: { contextPackLibrary: ContextPackLibraryService } }>();
   app.use("*", async (c, next) => {
-    c.set("contextPackLibrary" as never, library);
+    c.set("contextPackLibrary", library);
     await next();
   });
   app.route("/api/context-packs", contextPacksRoutes());
