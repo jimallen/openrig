@@ -186,6 +186,17 @@ describe("workspaces-j4r2: queue grace decisions read the stored time's Instant"
     expect(await unclaimedFindings(row.qitemId)).toHaveLength(1);
   });
 
+  // verify-qa N001 at 054305852: the creation check skips only a creation strictly after the cutoff. A creation exactly at the cutoff
+  // (11:00Z, sweep 12:00Z, grace 60) has used its whole grace, so it goes on to the grace decision and gets its finding.
+  it("a creation exactly at the cutoff, with a return before it, gets its finding (verify-qa N001)", async () => {
+    const row = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work" });
+    repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
+    repo.unclaim(row.qitemId, "worker@r", "handing back for pickup");
+    db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run("2026-11-26T11:00:00.000Z", row.qitemId);
+    db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run("2026-11-26T10:30:00.000Z", row.qitemId);
+    expect(await unclaimedFindings(row.qitemId)).toHaveLength(1);
+  });
+
   it("control: a row created 10 minutes ago in ISO text is inside its grace", async () => {
     const row = await createdAt("2026-11-26T11:50:00.000Z");
     expect(await unclaimedFindings(row.qitemId)).toEqual([]);
