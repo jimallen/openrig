@@ -4590,11 +4590,6 @@
       "count": 4
     }
   },
-  "packages/daemon/src/domain/context-packs/seat-recap-store.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/daemon/src/domain/context-usage-store.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 1

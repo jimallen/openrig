@@ -19,11 +19,11 @@
 // (a profile that copies project, seat or mission content into the library is a defect —
 // Q2-Amendment 1(c)).
 
-import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, normalize, relative, sep } from "node:path";
 import type { SourceKind } from "./profile-composer.js";
 import { parseAddress } from "../markdown-address.js";
 import { RECAP_FILENAME } from "./seat-recap-store.js";
+import type { ProfileSourceShelf, SourceRead } from "./profile-source-ports.js";
 
 export class SourceResolutionError extends Error {
   constructor(message: string) {
@@ -123,6 +123,7 @@ export interface SourceReadRecord {
  *  symlink is its own named failure (a realistic corpus state, not a generic
  *  unreadable). Each successful read reports byte provenance via onRead. */
 export function makeProfileReadFile(opts: {
+  shelf: ProfileSourceShelf;
   packDir: string;
   roots: ProfileSourceRoots;
   readLibraryFile: (path: string) => string;
@@ -144,68 +145,55 @@ export function makeProfileReadFile(opts: {
       base = configured;
     }
     const abs = normalize(join(base, rel));
-    let text: string;
-    try {
-      text = kind === "library" ? opts.readLibraryFile(abs) : readFileSync(abs, "utf-8");
-    } catch (err) {
+    // Library bytes come from the library's own shelf (S3 F001); tree kinds from the profile source shelf.
+    // A library read that fails is classified by the profile shelf (interim, until N1 moves it to the library shelf).
+    let result = kind === "library" ? readThroughLibrary(opts.readLibraryFile, abs) : opts.shelf.read(abs, base);
+    if (result.kind === "failed" && kind === "library") result = classifyLibraryFailure(opts.shelf, abs, base, result.message);
+    if (result.kind === "failed") {
       // Name the dangling-symlink state precisely: the path EXISTS as a link
       // but its target does not — a generic "unreadable" would send an author
       // hunting for a file that is right there in their listing.
-      let dangling = false;
-      let absent = false;
-      try {
-        const stat = lstatSync(abs);
-        const code = (err as NodeJS.ErrnoException).code;
-        dangling = stat.isSymbolicLink() && (code === "ENOENT" || code === "ENOTDIR");
-      } catch (lstatErr) {
-        // Genuinely absent only under a root that exists: a missing seat
-        // directory is a wrong or unprovisioned root, never an absent file.
-        absent = (lstatErr as NodeJS.ErrnoException).code === "ENOENT" && isDirectory(base);
-      }
-      const message = dangling
-        ? `source ref '${ref}' (${kind}) is a DANGLING symlink: ${abs} exists but its target does not — ${(err as Error).message}`
-        : `source ref '${ref}' (${kind}) did not resolve: ${abs} is unreadable — ${(err as Error).message}`;
-      throw absent ? new SourceAbsentError(message) : new SourceResolutionError(message);
+      const message = result.entry === "dangling-link"
+        ? `source ref '${ref}' (${kind}) is a DANGLING symlink: ${abs} exists but its target does not — ${result.message}`
+        : `source ref '${ref}' (${kind}) did not resolve: ${abs} is unreadable — ${result.message}`;
+      // Genuinely absent only under a root that exists: a missing seat
+      // directory is a wrong or unprovisioned root, never an absent file.
+      throw result.entry === "missing" && result.rootIsDirectory ? new SourceAbsentError(message) : new SourceResolutionError(message);
     }
+    const text = result.text;
     // Provenance AFTER the successful read (r1: realpath on a missing file
     // throws, and that throw must never garble the honest read error above).
     if (opts.onRead) {
-      let realPath = abs;
-      try {
-        realPath = realpathSync(abs);
-      } catch {
-        /* raced away post-read; nominal stands as the best truth available */
-      }
-      let realBase = base;
-      try {
-        realBase = realpathSync(base);
-      } catch {
-        /* root itself unresolvable; compare against the nominal base */
-      }
+      // A path that raced away post-read keeps its nominal location as the best truth available.
+      const realPath = opts.shelf.realLocation(abs) ?? abs;
+      const realBase = opts.shelf.realLocation(base) ?? base;
       const relFromBase = relative(realBase, realPath);
       // SEGMENT comparison, never a prefix test on a path-shaped string (r1
       // round-3 F1: a file legitimately NAMED '..hidden-notes.md' inside the
       // root satisfied startsWith('..') — the identical class as
       // startsWith(base) saying /seat-evil is inside /seat, one level in).
       const escapesRoot = relFromBase === ".." || relFromBase.startsWith(`..${sep}`) || isAbsolute(relFromBase);
-      let writtenAt: string | undefined;
-      try {
-        writtenAt = statSync(realPath).mtime.toISOString();
-      } catch {
-        /* raced away post-read; the read itself stands */
-      }
+      const writtenAt = opts.shelf.modifiedAt(realPath);
       opts.onRead({ ref, kind, base, nominalPath: abs, realPath, escapesRoot, ...(writtenAt !== undefined ? { writtenAt } : {}) });
     }
     return text;
   };
 }
 
-function isDirectory(path: string): boolean {
+function readThroughLibrary(readLibraryFile: (path: string) => string, abs: string): SourceRead {
   try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
+    return { kind: "text", text: readLibraryFile(abs) };
+  } catch (err) {
+    return { kind: "failed", entry: "unreadable", rootIsDirectory: false, message: (err as Error).message };
   }
+}
+
+/** The library's own error wording, with the dangling/missing classification of the same path. */
+function classifyLibraryFailure(shelf: ProfileSourceShelf, abs: string, base: string, message: string): SourceRead {
+  const probe = shelf.read(abs, base);
+  return probe.kind === "failed"
+    ? { ...probe, message }
+    : { kind: "failed", entry: "unreadable", rootIsDirectory: false, message };
 }
 
 /** The composer's per-piece source label (Q2-Amendment 1: every assembled piece

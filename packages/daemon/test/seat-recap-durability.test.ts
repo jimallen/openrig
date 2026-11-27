@@ -40,7 +40,12 @@ vi.mock("node:fs", async () => {
     },
   };
 });
-import { listRecapChain, writeSeatRecap } from "../src/domain/context-packs/seat-recap-store.js";
+import { createNodeSeatRecapShelf } from "../src/adapters/node-seat-recap-shelf.js";
+import { listRecapChain as listChain, writeSeatRecap as writeRecap } from "../src/domain/context-packs/seat-recap-store.js";
+
+const shelf = createNodeSeatRecapShelf();
+const writeSeatRecap = (opts: Parameters<typeof writeRecap>[1]) => writeRecap(shelf, opts);
+const listRecapChain = (dir: string) => listChain(shelf, dir);
 
 let seatDir: string | undefined;
 afterEach(() => { fault.phase = ""; fault.linkCode = ""; if (seatDir) rmSync(seatDir, { recursive: true, force: true }); });

@@ -25,6 +25,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { resolveAuthoredRecapPointer } from "../domain/context-packs/seat-recap-store.js";
 import { buildRebuildPrimingChain } from "../domain/rebuild-priming-chain.js";
+import type { RestorePendingMarkerSource, SeatRecapShelf } from "../domain/context-packs/seat-recap-ports.js";
 import { OPENRIG_HOME } from "../openrig-compat.js";
 import { openSettingsStore } from "../adapters/node-settings-file.js";
 import { presentsHeldBearer, transportSenderSession } from "./require-sender-identity.js";
@@ -220,17 +221,24 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
     // the path tried (a seat-id/directory mapping gap surfaces loudly at the
     // door drive instead of silently).
     authoredRecapResolver: (seatRef: string) => {
+      const shelf = c.get("seatRecapShelf" as never) as SeatRecapShelf | undefined;
+      if (!shelf) return { absentReason: "seat recap shelf is not wired in this daemon — authored recap not resolved" };
       const topologyRoot = String(openSettingsStore().resolveOne("topology.root").value);
-      return resolveAuthoredRecapPointer(seatRef, topologyRoot);
+      return resolveAuthoredRecapPointer(shelf, seatRef, topologyRoot);
     },
     // OPR.0.5.5.5 (fix B3) — the ONE production rebuild priming chain builder
     // (rebuild-priming-chain.ts): RECAP.md, LEARNED.md, latest restore packet
     // when the seat's restore-pending marker names one, superseded recaps
     // newest-first. Declares only; the service existence-filters (named gaps).
-    rebuildPrimingResolver: (seatRef: string) => buildRebuildPrimingChain(seatRef, {
-      topologyRoot: String(openSettingsStore().resolveOne("topology.root").value),
-      openrigHome: OPENRIG_HOME,
-    }),
+    rebuildPrimingResolver: (seatRef: string) => {
+      const shelf = c.get("seatRecapShelf" as never) as SeatRecapShelf | undefined;
+      const markers = c.get("restorePendingMarkers" as never) as RestorePendingMarkerSource | undefined;
+      if (!shelf || !markers) return { emptyReason: "seat recap shelf is not wired in this daemon — no durable chain resolved" };
+      return buildRebuildPrimingChain({ shelf, markers }, seatRef, {
+        topologyRoot: String(openSettingsStore().resolveOne("topology.root").value),
+        openrigHome: OPENRIG_HOME,
+      });
+    },
     // OPR.0.4.6.PI1 FR-6 — the Pi adapter in the runtime-adapter map exposes
     // the pi-runner sidecar reader; reuse it structurally (no new context var).
     piRunnerStateStore: (() => {

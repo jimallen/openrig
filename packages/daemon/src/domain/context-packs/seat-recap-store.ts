@@ -21,9 +21,8 @@
 //   contract's semantic halves (temporal order, derived-values-as-commands)
 //   are not mechanically checkable and are NOT pretended at.
 
-import { closeSync, copyFileSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, writeFileSync, existsSync, unlinkSync } from "node:fs";
-import { randomUUID } from "node:crypto";
 import { join } from "node:path";
+import type { SeatRecapShelf } from "./seat-recap-ports.js";
 import { validateMarkdownAddressability, parseMarkdownSections } from "../markdown-address.js";
 import { parseSessionName } from "../session-name.js";
 
@@ -46,9 +45,14 @@ export interface RecapChainEntry {
   sequence: number;
 }
 
+/** The archive file name for a superseded recap: the ONE definition the writer hands the shelf and the chain reader parses back. */
+export function archiveName(stamp: string, counter: number): string {
+  return `RECAP-${stamp}${counter === 1 ? "" : `-${counter}`}.md`;
+}
+
 /** Write the seat's current recap, superseding any existing one into the
  *  chain. The gate is ADDRESSABILITY only — never prose shape. */
-export function writeSeatRecap(opts: { seatDir: string; content: string; now?: () => number }): void {
+export function writeSeatRecap(shelf: SeatRecapShelf, opts: { seatDir: string; content: string; now?: () => number }): void {
   const findings = validateMarkdownAddressability(opts.content);
   if (findings.length > 0) {
     throw new RecapWriteError(
@@ -58,78 +62,22 @@ export function writeSeatRecap(opts: { seatDir: string; content: string; now?: (
     );
   }
   const now = opts.now ?? Date.now;
-  const current = join(opts.seatDir, RECAP_FILENAME);
-  // Write complete replacement bytes before touching current continuity.
-  const staged = join(opts.seatDir, `.RECAP-${randomUUID()}.tmp`);
-  let stagedOwned = false;
-  let archiveStage: string | undefined;
-  let archived: string | undefined;
-  let published = false;
-  try {
-    const stagedFd = openSync(staged, "wx");
-    stagedOwned = true;
-    closeSync(stagedFd);
-    writeFileSync(staged, opts.content);
-    if (existsSync(current)) {
-      const chainDir = join(opts.seatDir, CHAIN_DIRNAME);
-      mkdirSync(chainDir, { recursive: true });
-      const candidate = join(chainDir, `.RECAP-${randomUUID()}.tmp`);
-      const archiveFd = openSync(candidate, "wx");
-      archiveStage = candidate;
-      closeSync(archiveFd);
-      // The reserved staging file belongs to this attempt even if copying fails.
-      // No existing archive is touched until complete bytes can be linked.
-      copyFileSync(current, archiveStage);
-      const stamp = String(now()).padStart(15, "0");
-      for (let counter = 1; ; counter++) {
-        const suffix = counter === 1 ? "" : `-${counter}`;
-        const target = join(chainDir, `RECAP-${stamp}${suffix}.md`);
-        try {
-          // Linking publishes complete archive bytes without replacing a collision.
-          try {
-            linkSync(archiveStage, target);
-          } catch (err) {
-            if (!["EOPNOTSUPP", "ENOTSUP", "EPERM", "EXDEV"].includes((err as NodeJS.ErrnoException).code ?? "")) throw err;
-            // Reserve the fallback exclusively: collisions still advance the suffix.
-            // Track ownership before copying so a partial copy is also cleaned up.
-            const archiveFd = openSync(target, "wx");
-            archived = target;
-            closeSync(archiveFd);
-            copyFileSync(archiveStage, target);
-          }
-          archived = target;
-          break;
-        } catch (err) {
-          if ((err as NodeJS.ErrnoException).code === "EEXIST") continue;
-          throw err;
-        }
-      }
-    }
-    renameSync(staged, current);
-    published = true;
-  } finally {
-    if (stagedOwned) {
-      try { unlinkSync(staged); } catch { /* absent after publication, or best-effort cleanup */ }
-    }
-    if (archiveStage) {
-      try { unlinkSync(archiveStage); } catch { /* preserve the primary error */ }
-    }
-    if (!published && archived) {
-      try { unlinkSync(archived); } catch { /* failed attempts do not supersede the current recap */ }
-    }
-  }
+  // The clock is read once, and only when a recap is actually superseded.
+  let stamp: string | undefined;
+  shelf.publishCurrent(opts.seatDir, opts.content, {
+    currentName: RECAP_FILENAME,
+    chainDirName: CHAIN_DIRNAME,
+    archiveNameFor: (attempt) => {
+      stamp ??= String(now()).padStart(15, "0");
+      return archiveName(stamp, attempt);
+    },
+  });
 }
 
 /** The superseded chain, oldest first. Empty when no recap was ever superseded. */
-export function listRecapChain(seatDir: string): RecapChainEntry[] {
+export function listRecapChain(shelf: SeatRecapShelf, seatDir: string): RecapChainEntry[] {
   const chainDir = join(seatDir, CHAIN_DIRNAME);
-  let names: string[];
-  try {
-    names = readdirSync(chainDir);
-  } catch {
-    return [];
-  }
-  return names
+  return shelf.chainFileNames(seatDir, CHAIN_DIRNAME)
     .map((name) => {
       const m = name.match(/^RECAP-(\d+)(?:-(\d+))?\.md$/);
       return m
@@ -173,6 +121,7 @@ export function validateRecapContract(content: string): RecapContractFinding[] {
  *  a successor a DIFFERENT occupant's decisions, which is strictly worse than
  *  honest absence. */
 export function resolveAuthoredRecapPointer(
+  shelf: SeatRecapShelf,
   seatRef: string,
   topologyRoot: string,
 ): { address: string; chainLength: number } | { absentReason: string } {
@@ -181,8 +130,8 @@ export function resolveAuthoredRecapPointer(
     return { absentReason: `seat ref '${seatRef}' did not parse as canonical <seat>@<rig> (parse verdict: ${parsed.kind}) — authored recap not resolved, never guessed` };
   }
   const seatDir = join(topologyRoot, "rigs", parsed.rig, "seats", parsed.member);
-  if (!existsSync(join(seatDir, RECAP_FILENAME))) {
+  if (!shelf.hasCurrent(seatDir, RECAP_FILENAME)) {
     return { absentReason: `no ${RECAP_FILENAME} on the seat tree (${seatDir}) — the predecessor never wrote one` };
   }
-  return { address: `seat:${RECAP_FILENAME}`, chainLength: listRecapChain(seatDir).length };
+  return { address: `seat:${RECAP_FILENAME}`, chainLength: listRecapChain(shelf, seatDir).length };
 }

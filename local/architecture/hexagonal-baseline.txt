@@ -28,8 +28,6 @@ src/domain/codex-team-workspace.ts node:fs value upstream
 src/domain/codex-thread-id.ts better-sqlite3 value upstream
 src/domain/codex-thread-id.ts node:fs value upstream
 src/domain/context-monitor.ts better-sqlite3 type upstream
-src/domain/context-packs/profile-source-resolver.ts node:fs value upstream
-src/domain/context-packs/seat-recap-store.ts node:fs value upstream
 src/domain/context-usage-store.ts better-sqlite3 value upstream
 src/domain/context-usage-store.ts node:fs value upstream
 src/domain/continuity-policy-materializer.ts node:fs value upstream
@@ -102,7 +100,6 @@ src/domain/queue-retention.ts better-sqlite3 type upstream
 src/domain/queue-stuck-sweep.ts better-sqlite3 type upstream
 src/domain/queue-wait-backoff.ts better-sqlite3 type upstream
 src/domain/queue-wake-ladder.ts better-sqlite3 type upstream
-src/domain/rebuild-priming-chain.ts node:fs value upstream
 src/domain/reconciler.ts better-sqlite3 type upstream
 src/domain/rehydrate-eligibility.ts better-sqlite3 type upstream
 src/domain/restore-check-service.ts node:fs value upstream

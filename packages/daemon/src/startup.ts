@@ -240,6 +240,8 @@ import { scanVendoredPluginFolders } from "./adapters/vendored-plugin-folders.js
 // Slice 28 Checkpoint C-3 — skill-library discovery (SC-29 #11 cumulative).
 import { SkillLibraryDiscoveryService } from "./domain/skill-library-discovery.js";
 import { createNodeContextPackShelf } from "./adapters/node-context-pack-shelf.js";
+import { createNodeProfileSourceShelf } from "./adapters/node-profile-source-shelf.js";
+import { createNodeRestorePendingMarkerSource, createNodeSeatRecapShelf } from "./adapters/node-seat-recap-shelf.js";
 import { ContextPackLibraryService } from "./domain/context-packs/context-pack-library-service.js";
 import { openRigContextLibraryRoots } from "./domain/instance-initialization.js";
 import { resolveSystemWorld } from "./domain/system-world.js";
@@ -2120,6 +2122,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     rigModeStore,
     operatingPosture,
     agentImageSpecLibrary: createNodeSpecLibrarySource(),
+    seatRecapShelf: createNodeSeatRecapShelf(),
+    restorePendingMarkers: createNodeRestorePendingMarkerSource(),
+    profileSourceShelf: createNodeProfileSourceShelf(),
     agentImageSpecRoots: () => {
       // Spec-library roots scanned by the evidence guard. v0: user
       // specs under ~/.openrig/specs + workspace-local specs root

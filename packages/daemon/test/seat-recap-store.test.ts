@@ -12,7 +12,12 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { writeSeatRecap, listRecapChain, validateRecapContract } from "../src/domain/context-packs/seat-recap-store.js";
+import { createNodeSeatRecapShelf } from "../src/adapters/node-seat-recap-shelf.js";
+import { writeSeatRecap as writeRecap, listRecapChain as listChain, validateRecapContract } from "../src/domain/context-packs/seat-recap-store.js";
+
+const shelf = createNodeSeatRecapShelf();
+const writeSeatRecap = (opts: Parameters<typeof writeRecap>[1]) => writeRecap(shelf, opts);
+const listRecapChain = (dir: string) => listChain(shelf, dir);
 
 const GOOD_RECAP = [
   "## Recent Decisions",
@@ -138,7 +143,7 @@ describe("resolveAuthoredRecapPointer — one-home seat-ref parsing (canonical p
     const { mkdirSync: mkd, writeFileSync: wf } = await import("node:fs");
     mkd(join(seatDir, "rigs", "r1", "seats", "s1"), { recursive: true });
     wf(join(seatDir, "rigs", "r1", "seats", "s1", "RECAP.md"), "## Recent Decisions\nx");
-    const res = resolveAuthoredRecapPointer("s1@r1", seatDir);
+    const res = resolveAuthoredRecapPointer(shelf, "s1@r1", seatDir);
     expect(res).toEqual({ address: "seat:RECAP.md", chainLength: 0 });
   });
 
@@ -148,7 +153,7 @@ describe("resolveAuthoredRecapPointer — one-home seat-ref parsing (canonical p
     // Either way no directory exists — but the labeled path must reflect the
     // CANONICAL parse so the absence text points at the true shape.
     const { resolveAuthoredRecapPointer } = await import("../src/domain/context-packs/seat-recap-store.js");
-    const res = resolveAuthoredRecapPointer("s1@r1@host-x", seatDir);
+    const res = resolveAuthoredRecapPointer(shelf, "s1@r1@host-x", seatDir);
     expect("absentReason" in res).toBe(true);
     const reason = (res as { absentReason: string }).absentReason;
     expect(reason).toContain(join("rigs", "r1@host-x", "seats", "s1"));
@@ -157,7 +162,7 @@ describe("resolveAuthoredRecapPointer — one-home seat-ref parsing (canonical p
   it("a malformed ref is a LABELED absence naming the parse verdict — never a throw, never a guess", async () => {
     const { resolveAuthoredRecapPointer } = await import("../src/domain/context-packs/seat-recap-store.js");
     for (const bad of ["noatsign", "@r1", "s1@"]) {
-      const res = resolveAuthoredRecapPointer(bad, seatDir);
+      const res = resolveAuthoredRecapPointer(shelf, bad, seatDir);
       expect("absentReason" in res).toBe(true);
       expect((res as { absentReason: string }).absentReason).toContain(bad);
     }

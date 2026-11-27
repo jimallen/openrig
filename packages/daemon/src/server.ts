@@ -419,6 +419,12 @@ export interface AppDeps {
   agentImageSpecRoots?: () => readonly string[];
   /** Where the agent-image evidence guard reads the spec library; absent, no spec file is read. */
   agentImageSpecLibrary?: import("./domain/agent-images/agent-image-ports.js").SpecLibrarySource;
+  /** Where seat recaps are read and published; absent, the seat routes name the recap as unresolved. */
+  seatRecapShelf?: import("./domain/context-packs/seat-recap-ports.js").SeatRecapShelf;
+  /** The compaction seam's restore-pending markers; absent, no rebuild priming chain is resolved. */
+  restorePendingMarkers?: import("./domain/context-packs/seat-recap-ports.js").RestorePendingMarkerSource;
+  /** Where profile sources are read; absent, a profile compose is refused as unavailable. */
+  profileSourceShelf?: import("./domain/context-packs/profile-source-ports.js").ProfileSourceShelf;
   whoamiService?: WhoamiService;
   /** W3 single-seat, read-only runtime-policy observer. */
   permissionDriftObserver?: PermissionDriftReader;
@@ -755,6 +761,9 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("whoamiService" as never, deps.whoamiService);
     c.set("permissionDriftObserver" as never, permissionDriftObserver);
     c.set("contextUsageStore" as never, deps.contextUsageStore);
+    c.set("seatRecapShelf" as never, deps.seatRecapShelf);
+    c.set("restorePendingMarkers" as never, deps.restorePendingMarkers);
+    c.set("profileSourceShelf" as never, deps.profileSourceShelf);
     c.set("mcpTrust" as never, deps.mcpTrust);
     c.set("pathJudgeIo", deps.pathJudgeIo);
     c.set("seatLeases" as never, deps.seatLeases);

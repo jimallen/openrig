@@ -27,6 +27,9 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { createNodeRestorePendingMarkerSource, createNodeSeatRecapShelf } from "../src/adapters/node-seat-recap-shelf.js";
+
+const nodePorts = { shelf: createNodeSeatRecapShelf(), markers: createNodeRestorePendingMarkerSource() };
 
 // OPR.0.5.5.5 (05-handover-sources-real) — fork/rebuild handover sources EXECUTE
 // the plan they print. The v0 B3 refusal (`source_not_supported`) is replaced by
@@ -533,7 +536,7 @@ describe("buildRebuildPrimingChain (production resolver, OPR.0.5.5.5 fix B3)", (
   }
 
   function chain(): Array<{ address: string; label: string }> {
-    const result = buildRebuildPrimingChain(SEAT, { topologyRoot, openrigHome });
+    const result = buildRebuildPrimingChain(nodePorts, SEAT, { topologyRoot, openrigHome });
     if (!("artifacts" in result)) throw new Error(`expected artifacts, got: ${JSON.stringify(result)}`);
     return result.artifacts;
   }
@@ -599,7 +602,7 @@ describe("buildRebuildPrimingChain (production resolver, OPR.0.5.5.5 fix B3)", (
   });
 
   it("an unparseable seat ref is a NAMED empty chain, never a guess", () => {
-    const result = buildRebuildPrimingChain("not a canonical ref", { topologyRoot, openrigHome });
+    const result = buildRebuildPrimingChain(nodePorts, "not a canonical ref", { topologyRoot, openrigHome });
     expect(result).toMatchObject({ emptyReason: expect.stringContaining("did not parse as canonical") });
   });
 });

@@ -1,7 +1,7 @@
 import { join } from "node:path";
-import { existsSync, readFileSync } from "node:fs";
 import { listRecapChain, RECAP_FILENAME } from "./context-packs/seat-recap-store.js";
 import { parseSessionName } from "./session-name.js";
+import type { RestorePendingMarkerSource, SeatRecapShelf } from "./context-packs/seat-recap-ports.js";
 
 /**
  * OPR.0.5.5.5 (fix round B3) — THE production rebuild priming chain, extracted
@@ -20,6 +20,7 @@ import { parseSessionName } from "./session-name.js";
  * guess.
  */
 export function buildRebuildPrimingChain(
+  ports: { shelf: SeatRecapShelf; markers: RestorePendingMarkerSource },
   seatRef: string,
   opts: { topologyRoot: string; openrigHome: string },
 ): { artifacts: Array<{ address: string; label: string }> } | { emptyReason: string } {
@@ -31,8 +32,8 @@ export function buildRebuildPrimingChain(
   const artifacts = [
     { address: join(seatDir, RECAP_FILENAME), label: "authored seat recap (highest trust)" },
     { address: join(seatDir, "LEARNED.md"), label: "seat lineage lessons" },
-    ...restorePacketLeg(seatRef, opts.openrigHome),
-    ...listRecapChain(seatDir).reverse().map((entry, index) => ({
+    ...restorePacketLeg(ports.markers, seatRef, opts.openrigHome),
+    ...listRecapChain(ports.shelf, seatDir).reverse().map((entry, index) => ({
       address: entry.path,
       label: `superseded recap (${index + 1} generation${index === 0 ? "" : "s"} back)`,
     })),
@@ -53,14 +54,15 @@ export function buildRebuildPrimingChain(
  *   declared with an honest invalid label — named, never fabricated;
  * - no marker → no packet leg (the rest of the chain stands alone).
  */
-function restorePacketLeg(seatRef: string, openrigHome: string): Array<{ address: string; label: string }> {
+function restorePacketLeg(markers: RestorePendingMarkerSource, seatRef: string, openrigHome: string): Array<{ address: string; label: string }> {
   // Same sanitization the precompact hook applies when writing the marker key.
   const key = seatRef.replace(/[^a-zA-Z0-9_.@-]/g, "_");
   const markerPath = join(openrigHome, "compaction", "restore-pending", `${key}.json`);
-  if (!existsSync(markerPath)) return [];
+  const markerText = markers.read(markerPath);
+  if (markerText === null) return [];
   let marker: { outputDir?: unknown; createdAt?: unknown };
   try {
-    marker = JSON.parse(readFileSync(markerPath, "utf8"));
+    marker = JSON.parse(markerText);
   } catch {
     return [{ address: markerPath, label: "restore-pending marker present but INVALID (unparseable) — packet address unavailable; inspect the marker itself" }];
   }

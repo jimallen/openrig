@@ -22,6 +22,7 @@ import { assembleBundle, assemblePlainFiles } from "../domain/context-packs/bund
 import { ContextPackError, type ContextPackAtom, type ContextPackEntry } from "../domain/context-packs/context-pack-types.js";
 import { parseManifest } from "../domain/context-packs/manifest-parser.js";
 import { composeNamedProfile, composeProfile, ProfileComposeError, type ComposeInput, type ComposeRuntime, type ComposeSituation } from "../domain/context-packs/profile-composer.js";
+import type { ProfileSourceShelf } from "../domain/context-packs/profile-source-ports.js";
 import { isSeatRecapAddress, makeProfileReadFile, sourceKindForAddress, SourceResolutionError, type ProfileSourceRoots, type SourceReadRecord } from "../domain/context-packs/profile-source-resolver.js";
 import { AddressResolutionError, parseAddress, resolveAddress } from "../domain/markdown-address.js";
 import { openSettingsStore } from "../adapters/node-settings-file.js";
@@ -602,6 +603,9 @@ export function contextPacksRoutes(): Hono {
       }
     }
 
+    const profileShelf = c.get("profileSourceShelf" as never) as ProfileSourceShelf | undefined;
+    if (!profileShelf) return c.json({ error: "profile_source_shelf_unavailable" }, 503);
+
     try {
       // Byte provenance per read (r1 rider 1): the source label must be
       // CHECKABLE. Keyed by ref — every piece with that ref shares the read.
@@ -612,6 +616,7 @@ export function contextPacksRoutes(): Hono {
         runtime: runtime as ComposeRuntime,
         ...(budgetTokens !== undefined ? { budgetTokens } : {}),
         readFile: makeProfileReadFile({
+          shelf: profileShelf,
           packDir: entry.sourcePath,
           roots,
           readLibraryFile: (path) => lib.readPackFileText(path),

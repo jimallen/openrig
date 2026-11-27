@@ -10,22 +10,17 @@ import { DAEMON_ROOT, listDomainFiles, scanImports } from "./helpers/fork-hexago
 const FILE_IO = (specifier: string): boolean => ["node:fs", "fs", "node:fs/promises", "fs/promises", "tar"].includes(specifier);
 const ERRNO = /ErrnoException|["'](ENOENT|EEXIST|ENOTDIR|EACCES|ELOOP)["']/;
 
-// Interim list (exec-cos ruling 2026-11-27 05:38Z): the two path-safety-adjacent context-packs files move in S3b (verify-sec). It only shrinks:
-// an entry that no longer imports node:fs must be deleted from here, and no file may be added.
-const INTERIM_UNTIL_S3B = [
-  "src/domain/context-packs/seat-recap-store.ts",
-  "src/domain/context-packs/profile-source-resolver.ts",
-] as const;
-
 const CONTEXTS = [
   { folder: "src/domain/context-packs/", minFiles: 8, anchor: "src/domain/context-packs/seat-recap-store.ts" },
   { folder: "src/domain/agent-images/", minFiles: 5, anchor: "src/domain/agent-images/evidence-guard.ts" },
   { folder: "src/domain/policies/", minFiles: 9, anchor: "src/domain/policies/artifact-pool-helpers.ts" },
+  // S3b: the seat recap chain builder sits beside the context-packs context and reads the same shelf; it is one file, so the prefix is its path.
+  { folder: "src/domain/rebuild-priming-chain.ts", minFiles: 1, anchor: "src/domain/rebuild-priming-chain.ts" },
 ] as const;
 
 describe.each(CONTEXTS)("the $folder context performs no file-system I/O itself", ({ folder, minFiles, anchor }) => {
   const all = listDomainFiles().filter((file) => file.startsWith(folder));
-  const files = all.filter((file) => !(INTERIM_UNTIL_S3B as readonly string[]).includes(file));
+  const files = all;
 
   it("positive control: the census read the whole folder", () => {
     expect(all.length).toBeGreaterThanOrEqual(minFiles);
@@ -45,15 +40,6 @@ describe.each(CONTEXTS)("the $folder context performs no file-system I/O itself"
       readFileSync(path.join(DAEMON_ROOT, file), "utf8").split("\n").flatMap((line, i) =>
         !/^\s*(\/\/|\*|\/\*)/.test(line) && ERRNO.test(line) ? [`${file}:${i + 1}`] : []));
     expect(hits).toEqual([]);
-  });
-});
-
-describe("the interim list only shrinks", () => {
-  const all = listDomainFiles();
-  it.each(INTERIM_UNTIL_S3B)("%s still imports node:fs (delete the entry once it does not)", (file) => {
-    expect(all).toContain(file);
-    const specs = scanImports(file, readFileSync(path.join(DAEMON_ROOT, file), "utf8")).edges.map((edge) => edge.specifier);
-    expect(specs.some(FILE_IO)).toBe(true);
   });
 });
 

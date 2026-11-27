@@ -2,12 +2,21 @@
 // recap-write verb (the outgoing occupant's boundary write) consumes the ONE
 // store through this export so supersession + the addressability gate have a
 // single home. Same pattern as the other subpath surfaces beside it.
-export {
-  writeSeatRecap,
-  listRecapChain,
-  validateRecapContract,
-  RECAP_FILENAME,
-  RecapWriteError,
-  type RecapChainEntry,
-  type RecapContractFinding,
-} from "./domain/context-packs/seat-recap-store.js";
+//
+// workspaces-egy6.1 S3b: the store's functions take their disk shelf as an
+// explicit first parameter. This surface is composition-side: it binds them over
+// the node adapter as plain functions (no installed default, no setter), so the
+// CLI's call sites stay as they were. The daemon's own callers get the shelf from startup.ts.
+import { createNodeSeatRecapShelf } from "./adapters/node-seat-recap-shelf.js";
+import { listRecapChain as listChain, writeSeatRecap as writeRecap } from "./domain/context-packs/seat-recap-store.js";
+
+export { validateRecapContract, RECAP_FILENAME, RecapWriteError } from "./domain/context-packs/seat-recap-store.js";
+export type { RecapChainEntry, RecapContractFinding } from "./domain/context-packs/seat-recap-store.js";
+
+export function writeSeatRecap(opts: { seatDir: string; content: string; now?: () => number }): void {
+  writeRecap(createNodeSeatRecapShelf(), opts);
+}
+
+export function listRecapChain(seatDir: string): ReturnType<typeof listChain> {
+  return listChain(createNodeSeatRecapShelf(), seatDir);
+}
