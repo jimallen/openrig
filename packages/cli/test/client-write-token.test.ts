@@ -5,9 +5,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DaemonClient, remoteDaemonClient } from "../src/client.js";
+import { DaemonClient, homeDaemonAddresses, remoteDaemonClient } from "../src/client.js";
+import { tailnetAddressAmong } from "@openrig/daemon/terminal-token-destination";
 
 const TOKEN = "synthetic-annq-terminal-test-value";
+/** This home's daemon serves 100.64.7.8 (this host's tailnet address, for these rows). */
+const HOME_TAILNET = { tailnetAddress: "100.64.7.8", recordedHost: null };
 afterEach(() => { vi.unstubAllEnvs(); });
 
 function recording(): { seen: Array<{ method: string; authorization: string | null }>; fetchImpl: typeof fetch } {
@@ -23,7 +26,7 @@ describe("workspaces-annq F1: the home's client sends its terminal token on writ
   it("POST, PUT and DELETE carry the terminal token; GET does not", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     const { seen, fetchImpl } = recording();
-    const client = new DaemonClient("http://100.64.7.8:7433", { fetchImpl });
+    const client = new DaemonClient("http://100.64.7.8:7433", { fetchImpl, homeAddresses: HOME_TAILNET });
     await client.post("/api/queue/create", {});
     await client.put("/api/rig-mode/bindings/rig/x", {});
     await client.delete("/api/rigs/r1");
@@ -39,7 +42,7 @@ describe("workspaces-annq F1: the home's client sends its terminal token on writ
   it("never replaces an Authorization the caller set (the operator bearer)", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     const { seen, fetchImpl } = recording();
-    const client = new DaemonClient("http://100.64.7.8:7433", { fetchImpl });
+    const client = new DaemonClient("http://100.64.7.8:7433", { fetchImpl, homeAddresses: HOME_TAILNET });
     await client.post("/api/mission-control/action", {}, { headers: { authorization: "Bearer operator-value" } });
     expect(seen).toEqual([{ method: "POST", authorization: "Bearer operator-value" }]);
   });
@@ -58,8 +61,71 @@ describe("workspaces-annq F1: the home's client sends its terminal token on writ
       vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "");
       vi.stubEnv("OPENRIG_HOME", home);
       const { seen, fetchImpl } = recording();
-      await new DaemonClient("http://100.64.7.8:7433", { fetchImpl }).post("/api/queue/create", {});
+      await new DaemonClient("http://100.64.7.8:7433", { fetchImpl, homeAddresses: HOME_TAILNET }).post("/api/queue/create", {});
       expect(seen).toEqual([{ method: "POST", authorization: null }]);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+// workspaces-annq (CoS ruling, 2026-11-27): the home's terminal token goes only to an address this home's daemon serves: loopback, this
+// host's tailnet address, or the host its daemon.json records. A direct OPENRIG_URL or an explicit DaemonClient(url) naming any other host
+// gets no token, so it never leaves the box; a write there gets that daemon's 401, which points at hosts.yaml target credentials.
+describe("workspaces-annq: the home's terminal token goes only to an address this home's daemon serves", () => {
+  const home = { tailnetAddress: "100.64.7.8", recordedHost: null };
+  async function sent(url: string, homeAddresses: { tailnetAddress: string | null; recordedHost: string | null } = home): Promise<string | null> {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
+    const { seen, fetchImpl } = recording();
+    await new DaemonClient(url, { fetchImpl, homeAddresses }).post("/api/queue/create", {});
+    return seen[0]!.authorization;
+  }
+
+  it("an unrelated host named directly (OPENRIG_URL) gets no token", async () => {
+    vi.stubEnv("OPENRIG_URL", "http://203.0.113.9:7433");
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
+    const { seen, fetchImpl } = recording();
+    await new DaemonClient(undefined, { fetchImpl, homeAddresses: home }).post("/api/queue/create", {});
+    expect(seen).toEqual([{ method: "POST", authorization: null }]);
+  });
+
+  it("an unrelated host by name, or another tailnet host, gets no token", async () => {
+    expect(await sent("http://daemon.example.org:7433")).toBeNull();
+    expect(await sent("http://100.64.9.9:7433")).toBeNull();
+    expect(await sent("http://[fd7a:115c:a1e0::9]:7433")).toBeNull();
+  });
+
+  it("loopback gets it: 127.0.0.0/8, ::1 and localhost", async () => {
+    expect(await sent("http://127.0.0.1:7433")).toBe(`Bearer ${TOKEN}`);
+    expect(await sent("http://127.8.0.1:7433")).toBe(`Bearer ${TOKEN}`);
+    expect(await sent("http://[::1]:7433")).toBe(`Bearer ${TOKEN}`);
+    expect(await sent("http://localhost:7433")).toBe(`Bearer ${TOKEN}`);
+  });
+
+  it("this host's tailnet address gets it; with no tailnet address, no tailnet host does", async () => {
+    expect(await sent("http://100.64.7.8:7433")).toBe(`Bearer ${TOKEN}`);
+    expect(await sent("http://100.64.7.8:7433", { tailnetAddress: null, recordedHost: null })).toBeNull();
+    expect(await sent("http://[fd7a:115c:a1e0::7]:7433", { tailnetAddress: "fd7a:115c:a1e0::7", recordedHost: null })).toBe(`Bearer ${TOKEN}`);
+  });
+
+  it("the host this home's daemon.json records gets it (an explicit bind)", async () => {
+    expect(await sent("http://192.0.2.4:7433", { tailnetAddress: null, recordedHost: "192.0.2.4" })).toBe(`Bearer ${TOKEN}`);
+    expect(await sent("http://192.0.2.5:7433", { tailnetAddress: null, recordedHost: "192.0.2.4" })).toBeNull();
+  });
+});
+
+describe("workspaces-annq: the production reader of this home's addresses", () => {
+  it("reads the host this home's daemon.json records, and this host's tailnet address from its interfaces", () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "annq-home-addresses-"));
+    try {
+      fs.writeFileSync(path.join(home, "daemon.json"), JSON.stringify({ pid: 4242, port: 7444, host: "192.0.2.4", db: "x", startedAt: "t" }), { mode: 0o600 });
+      vi.stubEnv("OPENRIG_HOME", home);
+      expect(homeDaemonAddresses()).toEqual({
+        tailnetAddress: tailnetAddressAmong(Object.values(os.networkInterfaces()).flatMap((a) => a ?? [])),
+        recordedHost: "192.0.2.4",
+      });
+      fs.writeFileSync(path.join(home, "daemon.json"), JSON.stringify({ pid: 4242, port: 7444, db: "x", startedAt: "t" }), { mode: 0o600 });
+      expect(homeDaemonAddresses().recordedHost).toBe("127.0.0.1"); // a default bind records no host: the client reads loopback
     } finally {
       fs.rmSync(home, { recursive: true, force: true });
     }

@@ -1,10 +1,12 @@
 import fs from "node:fs";
+import { networkInterfaces } from "node:os";
 import path from "node:path";
 import { getOpenRigHome, readOpenRigEnv } from "./openrig-compat.js";
 import { fetchWithTimeout, FetchTimeoutError } from "./fetch-with-timeout.js";
 import { readLocalOrigin } from "./local-origin.js";
 import { DAEMON_STATE_POLICY, readCredentialFile, readOwnFile, TERMINAL_TOKEN_POLICY } from "@openrig/daemon/credential-file";
 import { READ_ONLY_POST_ROUTES } from "@openrig/daemon/read-only-post-routes";
+import { homeTokenMaySendTo, tailnetAddressAmong, type HomeDaemonAddresses } from "@openrig/daemon/terminal-token-destination";
 import { homeWithoutDaemonAddress, NO_HOME_DAEMON_ACTION, NO_HOME_DAEMON_URL, resolveHomeDaemon } from "./home-daemon-address.js";
 
 export function terminalAuthHeaders(): Record<string, string> {
@@ -194,6 +196,24 @@ interface DaemonRequestOptions {
 interface DaemonClientOptions {
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  /** The addresses this home's daemon serves beyond loopback (a test passes them; production reads this host's interfaces and this
+   *  home's daemon.json: homeDaemonAddresses). */
+  homeAddresses?: HomeDaemonAddresses;
+}
+
+/** The addresses this home's daemon serves beyond loopback: this host's tailnet address and the host its daemon.json records. */
+export function homeDaemonAddresses(): HomeDaemonAddresses {
+  const tailnetAddress = tailnetAddressAmong(Object.values(networkInterfaces()).flatMap((addrs) => addrs ?? []));
+  const recorded = localDaemonUrl();
+  let recordedHost: string | null = null;
+  if (recorded) {
+    try {
+      recordedHost = new URL(recorded).hostname || null;
+    } catch {
+      recordedHost = null;
+    }
+  }
+  return { tailnetAddress, recordedHost };
 }
 
 /** Routing state published by daemon start, not a health check or sibling-home discovery. */
@@ -234,6 +254,15 @@ export class DaemonClient {
   remoteTarget = false;
   private identity?: Promise<Record<string, string>>;
   private originUnknown = false;
+  private homeAddresses?: HomeDaemonAddresses;
+  private homeTokenAllowed?: boolean;
+
+  /** workspaces-annq (CoS ruling 2026-11-27): whether this client's address is one this home's daemon serves, so the home's terminal
+   *  token may go there (homeTokenMaySendTo). Decided once per client. */
+  private mayCarryHomeToken(): boolean {
+    this.homeTokenAllowed ??= homeTokenMaySendTo(this.baseUrl, this.homeAddresses ?? homeDaemonAddresses());
+    return this.homeTokenAllowed;
+  }
 
   private async identityHeaders(): Promise<Record<string, string>> {
     const localHeaders = senderIdentityHeaders();
@@ -280,6 +309,7 @@ export class DaemonClient {
 
     this.fetchImpl = options?.fetchImpl ?? fetch;
     this.timeoutMs = options?.timeoutMs ?? 5_000;
+    this.homeAddresses = options?.homeAddresses;
   }
 
   async get<T = unknown>(path: string, options?: DaemonRequestOptions): Promise<DaemonResponse<T>> {
@@ -346,9 +376,10 @@ export class DaemonClient {
     }
     // workspaces-annq review F1: beyond loopback the daemon refuses any request but GET and HEAD that carries no token it holds. A
     // client of this home's daemon (not a hosts.yaml remote, whose bearer its caller sets) sends the home's terminal token on each such
-    // request that names no Authorization of its own, so a CLI that reaches its daemon on the tailnet keeps working.
+    // request that names no Authorization of its own, so a CLI that reaches its daemon on the tailnet keeps working. Only to an address
+    // this home's daemon serves (CoS ruling 2026-11-27): a direct OPENRIG_URL or an explicit address naming another host gets no token.
     const method = (init.method ?? "GET").toUpperCase();
-    if (!this.remoteTarget && method !== "GET" && method !== "HEAD" && !hasAuthorizationHeader(init.headers)) {
+    if (!this.remoteTarget && method !== "GET" && method !== "HEAD" && !hasAuthorizationHeader(init.headers) && this.mayCarryHomeToken()) {
       init = { ...init, headers: { ...(init.headers ?? {}), ...terminalAuthHeaders() } };
     }
     // P18 sender-provenance: stamp the seat-derived identity header LAST, so the transport — never a

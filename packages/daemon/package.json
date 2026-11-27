@@ -114,6 +114,10 @@
       "types": "./dist/read-only-post-routes-surface.d.ts",
       "import": "./dist/read-only-post-routes-surface.js"
     },
+    "./terminal-token-destination": {
+      "types": "./dist/terminal-token-destination-surface.d.ts",
+      "import": "./dist/terminal-token-destination-surface.js"
+    },
     "./worktree-removal": {
       "types": "./dist/worktree-removal-surface.d.ts",
       "import": "./dist/worktree-removal-surface.js"

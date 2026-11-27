@@ -62,3 +62,36 @@ export function listenerTokenProblem(listenedAddress: string, terminalToken: str
     ? null
     : `The daemon is listening on ${listenedAddress}, beyond loopback, with no terminal token: terminal-class routes would be open to that network. Stopping.`;
 }
+
+/** The addresses this home's own daemon serves beyond loopback, as the client knows them. */
+export interface HomeDaemonAddresses {
+  /** This host's tailnet address (the one a default bind opens its tailnet listener on), or null when it has none. */
+  tailnetAddress: string | null;
+  /** The host this home's daemon.json records (an explicit bind), or null when it records none. */
+  recordedHost: string | null;
+}
+
+/** An address as a host compares: brackets off, lower case, an IPv4-mapped IPv6 unwrapped. */
+function hostKey(host: string): string {
+  const h = host.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  return h.startsWith("::ffff:") && /^::ffff:\d{1,3}(\.\d{1,3}){3}$/.test(h) ? h.slice("::ffff:".length) : h;
+}
+
+/**
+ * workspaces-annq (CoS ruling, 2026-11-27: "fail closed"): whether this home's client may send the home's terminal token to `targetUrl`.
+ * Only to an address this home's daemon serves: loopback, this host's tailnet address, or the host its daemon.json records. Any other
+ * host (another tailnet host, a LAN or public address, any hostname but localhost, an unparseable URL) gets no token, so a direct
+ * OPENRIG_URL or an explicit client address naming another machine never carries it off the box; a write there gets that daemon's 401.
+ */
+export function homeTokenMaySendTo(targetUrl: string, home: HomeDaemonAddresses): boolean {
+  let host: string;
+  try {
+    host = new URL(targetUrl).hostname;
+  } catch {
+    return false;
+  }
+  if (!host) return false;
+  if (isLoopbackAddress(host)) return true;
+  const key = hostKey(host);
+  return [home.tailnetAddress, home.recordedHost].some((own) => own !== null && own.trim() !== "" && hostKey(own) === key);
+}

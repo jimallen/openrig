@@ -22,6 +22,7 @@
 // integrity, not view confidentiality).
 
 import { isLoopbackAddress } from "../domain/terminal-token-policy.js";
+import { isTailnetAddress, tailnetAddressAmong } from "../domain/tailnet-address.js";
 import { writeVerdict, type PresentedBearer, type RequestAction, type RequestPeer } from "../domain/remote-write-policy.js";
 import { HOSTS_MOUNT, PAIR_REQUEST_ROUTE } from "../routes/hosts-paths.js";
 import { readOnlyPostRoute } from "../domain/read-only-post-routes.js";
@@ -253,18 +254,8 @@ export function isLoopbackBind(host: string | undefined | null): boolean {
  * 100.128.x.x are NOT tailnet.
  */
 export function isTailscaleBind(host: string | undefined | null): boolean {
-  if (!host) return false;
-  const trimmed = host.trim().toLowerCase();
-  const ipv4Match = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(trimmed);
-  if (ipv4Match) {
-    const first = parseInt(ipv4Match[1]!, 10);
-    const second = parseInt(ipv4Match[2]!, 10);
-    if (first === 100 && second >= 64 && second <= 127) return true;
-    return false;
-  }
-  const cleaned = trimmed.replace(/^\[|\]$/g, "");
-  if (cleaned.startsWith("fd7a:115c:a1e0:")) return true;
-  return false;
+  // workspaces-annq: ONE tailnet predicate, the domain's, which the CLI also reads to decide where this home's terminal token may go.
+  return isTailnetAddress(host);
 }
 
 /**
@@ -277,14 +268,7 @@ export function isTailscaleBind(host: string | undefined | null): boolean {
 export function findTailscaleIpInInterfaces(
   interfaces: NodeJS.Dict<NetworkInterfaceInfo[]>,
 ): string | null {
-  for (const addrs of Object.values(interfaces)) {
-    if (!addrs) continue;
-    for (const addr of addrs) {
-      if (addr.internal) continue;
-      if (isTailscaleBind(addr.address)) return addr.address;
-    }
-  }
-  return null;
+  return tailnetAddressAmong(Object.values(interfaces).flatMap((addrs) => addrs ?? []));
 }
 
 /**

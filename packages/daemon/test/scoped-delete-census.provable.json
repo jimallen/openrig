@@ -19,7 +19,7 @@
     "cli/test/bundle.test.ts": 4,
     "cli/test/chatroom-hc-core.real.test.ts": 1,
     "cli/test/client-endpoint.test.ts": 1,
-    "cli/test/client-write-token.test.ts": 1,
+    "cli/test/client-write-token.test.ts": 2,
     "cli/test/codex-auth-command.test.ts": 1,
     "cli/test/codex-auth-credential.test.ts": 1,
     "cli/test/codex-auth-leakhunt.test.ts": 9,
