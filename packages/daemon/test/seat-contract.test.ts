@@ -138,11 +138,28 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
       h.seed(seatOf(DEV, [session(2, "running")]));
       expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "answered", paneBound: false });
     });
-    it("SEAT-INV-NAME: an archived seat answers when no live one does", () => {
+    it("SEAT-INV-NAME: an archived seat answers by composition when no live one does (its rig is named r1, so dev-impl@r1 composes to it)", () => {
       h.rig(ARCHIVED, { name: "r1", archived: true });
       h.seed(seatOf(seatId(ARCHIVED, DEV.logicalId), [session(1, "exited")], PANE));
       h.seed(seatOf(QA, [session(11, "running", { sessionName: sessionName("dev-qa@r1") })]));
       expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "answered", paneBound: true });
+    });
+    // egy6.14 r2 N1 (verify-screen X9): the session-row fallback alone. The archived rig is named "old", so dev-impl@r1 composes to no seat and
+    // only the archived seat's session row can answer.
+    it("SEAT-INV-NAME: with no live session row of the name, an archived seat's session row answers (the name composes to no seat)", () => {
+      h.rig(ARCHIVED, { name: "old", archived: true });
+      h.seed(seatOf(seatId(ARCHIVED, DEV.logicalId), [session(1, "exited")], PANE));
+      h.seed(seatOf(QA, [session(11, "running", { sessionName: sessionName("dev-qa@r1") })]));
+      expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "answered", paneBound: true });
+    });
+    // egy6.14 r2 N1 (verify-screen X11, its D3): composition adds to a session match rather than standing in for one. The session row is an
+    // archived pane seat's; the live paneless seat holds no row of the name and answers only by composition, and the live seat decides.
+    it("SEAT-INV-NAME: a live seat that answers only by composition decides over an archived seat's session row of the name", () => {
+      const LIVE_R1 = rigId("RIG-R1");
+      h.rig(ARCHIVED, { name: "old", archived: true }); h.rig(LIVE_R1, { name: "r1", archived: false });
+      h.seed(seatOf(seatId(ARCHIVED, DEV.logicalId), [session(1, "exited")], PANE));
+      h.seed(seatOf(seatId(LIVE_R1, DEV.logicalId), [session(2, "running", { sessionName: sessionName("other-2@x") })]));
+      expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "answered", paneBound: false });
     });
     it("SEAT-INV-NAME: the newest session row of the name answers, not every seat that ever held it", () => {
       h.seed(seatOf(QA, [session(1, "exited")], PANE));
