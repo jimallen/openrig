@@ -4,8 +4,9 @@
 // openrig-compat, in every domain file), not a list of the files that did, so a new importer is caught without a table edit. The population total is
 // asserted, so a wrong directory or a wrong pattern cannot read as a clean zero.
 
-import { describe, expect, it } from "vitest";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { afterAll, describe, expect, it } from "vitest";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 
 const SRC = join(import.meta.dirname, "..", "src");
@@ -67,9 +68,85 @@ function unresolvedRelative(file: string, text: string): string[] {
   return miss;
 }
 
-function namesOpenrigCompat(specifier: string): boolean {
-  const last = specifier.split("/").pop() ?? "";
-  return last === "openrig-compat" || last === "openrig-compat.js" || last === "openrig-compat.ts";
+// A specifier is judged by the FILE it resolves to, never by its name: a package alias (`@openrig/daemon/compat` through the daemon's `exports` map) lands on the same
+// module as `../openrig-compat.js`. The workspace is the repository root holding packages/*/package.json; a bare specifier of a package outside it is out of scope.
+const REAL_WORKSPACE = join(import.meta.dirname, "..", "..", "..");
+const compatFileOf = (workspace: string): string => join(workspace, "packages", "daemon", "src", "openrig-compat.ts");
+
+function workspacePackage(workspace: string, name: string): { dir: string; exports: unknown } | null {
+  const packages = join(workspace, "packages");
+  if (!existsSync(packages)) return null;
+  for (const entry of readdirSync(packages, { withFileTypes: true })) {
+    const manifest = join(packages, entry.name, "package.json");
+    if (!entry.isDirectory() || !existsSync(manifest)) continue;
+    const json = JSON.parse(readFileSync(manifest, "utf8")) as { name?: string; exports?: unknown };
+    if (json.name === name) return { dir: join(packages, entry.name), exports: json.exports };
+  }
+  return null;
+}
+
+/** The file an exports entry names: a string, the first usable of an array, or a conditions object (import, default, require, node; never `types`). */
+function exportTarget(entry: unknown): string | null {
+  if (typeof entry === "string") return entry;
+  if (Array.isArray(entry)) { for (const e of entry) { const t = exportTarget(e); if (t) return t; } return null; }
+  if (entry && typeof entry === "object") {
+    for (const key of ["import", "default", "require", "node"]) { if (key in entry) { const t = exportTarget((entry as Record<string, unknown>)[key]); if (t) return t; } }
+  }
+  return null;
+}
+
+/** The exports entry for a subpath ("." or "./x"): an exact key, else a `*` pattern key. */
+function subpathTarget(exportsField: unknown, subpath: string): string | null {
+  if (typeof exportsField === "string" || Array.isArray(exportsField)) return subpath === "." ? exportTarget(exportsField) : null;
+  if (!exportsField || typeof exportsField !== "object") return null;
+  const map = exportsField as Record<string, unknown>;
+  if (!Object.keys(map).some((k) => k.startsWith("."))) return subpath === "." ? exportTarget(map) : null; // a bare conditions object
+  if (subpath in map) return exportTarget(map[subpath]);
+  for (const [key, entry] of Object.entries(map)) {
+    const star = key.indexOf("*");
+    if (star < 0) continue;
+    const [prefix, suffix] = [key.slice(0, star), key.slice(star + 1)];
+    if (subpath.startsWith(prefix) && subpath.endsWith(suffix) && subpath.length >= key.length - 1) {
+      const target = exportTarget(entry);
+      return target ? target.replace("*", subpath.slice(prefix.length, subpath.length - suffix.length)) : null;
+    }
+  }
+  return null;
+}
+
+/** The source file of a built target: `./dist/x.js` is `src/x` with a TypeScript extension (rootDir src, outDir dist). */
+function sourceOfTarget(packageDir: string, target: string): string | null {
+  const relativeTarget = target.replace(/^\.\//, "");
+  const inSrc = relativeTarget.startsWith("dist/") ? "src/" + relativeTarget.slice("dist/".length) : relativeTarget;
+  const stem = join(packageDir, inSrc).replace(/\.(js|mjs|cjs)$/, "");
+  const found = [join(packageDir, inSrc), ...SOURCE_EXTENSIONS.map((e) => stem + e), ...SOURCE_EXTENSIONS.map((e) => join(stem, "index" + e))].find((t) => existsSync(t) && statSync(t).isFile());
+  return found ?? null;
+}
+
+/** The file a literal specifier resolves to: a relative one by the compiler's rule, an `@openrig/*` one through that workspace package's exports map. Null: it resolves
+ *  to nothing, or it names a package outside the workspace (out of scope). */
+function resolveSpecifier(spec: string, file: string, workspace: string): string | null {
+  if (spec.startsWith(".")) {
+    const base = join(dirname(file), spec);
+    const stem = base.replace(/\.(js|mjs|cjs)$/, "");
+    return [base, ...SOURCE_EXTENSIONS.map((e) => stem + e), ...SOURCE_EXTENSIONS.map((e) => join(base, "index" + e))].find((t) => existsSync(t) && statSync(t).isFile()) ?? null;
+  }
+  const match = /^(@openrig\/[^/]+)(\/.*)?$/.exec(spec);
+  if (!match) return null;
+  const pkg = workspacePackage(workspace, match[1] as string);
+  if (!pkg) return null;
+  const target = subpathTarget(pkg.exports, match[2] ? "." + match[2] : ".");
+  return target ? sourceOfTarget(pkg.dir, target) : null;
+}
+
+/** The specifiers of a file that land on openrig-compat, by resolved file. */
+function reachesCompat(file: string, text: string, workspace: string): string[] {
+  return specifiers(text).filter((spec) => resolveSpecifier(spec, file, workspace) === compatFileOf(workspace));
+}
+
+/** `@openrig/*` specifiers that resolve to no file: the census cannot judge them, so they fail (a bare specifier of another package stays out of scope). */
+function unresolvedWorkspace(file: string, text: string, workspace: string): string[] {
+  return specifiers(text).filter((spec) => spec.startsWith("@openrig/") && resolveSpecifier(spec, file, workspace) === null);
 }
 
 describe("no domain file imports openrig-compat (workspaces-egy6.1.1)", () => {
@@ -115,10 +192,62 @@ describe("no domain file imports openrig-compat (workspaces-egy6.1.1)", () => {
   });
 
   it("positive control: the predicate finds the import in a file outside the domain that is known to have it", () => {
-    const outside = readFileSync(join(SRC, "routes", "hosts.ts"), "utf8");
-    expect(specifiers(outside).some(namesOpenrigCompat)).toBe(true);
-    expect(specifiers('import { x } from "../../openrig-compat.js";\nconst m = await import("../openrig-compat.js");').filter(namesOpenrigCompat)).toHaveLength(2);
-    expect(specifiers('// import { x } from "../openrig-compat.js";\n/* from "./openrig-compat.js" */').filter(namesOpenrigCompat)).toHaveLength(0);
+    const outsideFile = join(SRC, "routes", "hosts.ts");
+    expect(reachesCompat(outsideFile, readFileSync(outsideFile, "utf8"), REAL_WORKSPACE).length).toBeGreaterThan(0);
+    const inDomain = join(DOMAIN, "x.ts");
+    expect(reachesCompat(inDomain, 'import { x } from "../openrig-compat.js";\nconst m = await import("../openrig-compat.js");', REAL_WORKSPACE)).toHaveLength(2);
+    expect(reachesCompat(inDomain, '// import { x } from "../openrig-compat.js";\n/* from "./openrig-compat.js" */', REAL_WORKSPACE)).toHaveLength(0);
+    // Judged by file: another module that merely ends in the same name is not the compat module.
+    expect(reachesCompat(inDomain, 'import { x } from "./host-environment.js";', REAL_WORKSPACE)).toHaveLength(0);
+  });
+
+  it("every @openrig/* specifier in the domain resolves to a file (the census cannot judge one that does not)", () => {
+    const all = files.flatMap((f) => specifiers(readFileSync(f, "utf8")).filter((spec) => spec.startsWith("@openrig/")));
+    const bad = files.flatMap((f) => unresolvedWorkspace(f, readFileSync(f, "utf8"), REAL_WORKSPACE).map((l) => `${relative(SRC, f)}: ${l}`));
+    expect(bad, `${all.length} @openrig/* specifiers in ${files.length} domain files`).toEqual([]);
+  });
+
+  describe("a package alias that resolves to openrig-compat is caught by the file it lands on (fixture workspace, not the real package.json)", () => {
+    const fixture = mkdtempSync(join(tmpdir(), "compat-census-"));
+    const daemon = join(fixture, "packages", "daemon");
+    mkdirSync(join(daemon, "src", "domain"), { recursive: true });
+    mkdirSync(join(fixture, "packages", "other"), { recursive: true });
+    writeFileSync(join(daemon, "package.json"), JSON.stringify({ name: "@openrig/daemon", exports: {
+      "./compat": { types: "./dist/openrig-compat.d.ts", import: "./dist/openrig-compat.js" },
+      "./compat-string": "./dist/openrig-compat.js",
+      "./compat-array": [{ types: "./x.d.ts" }, "./dist/openrig-compat.js"],
+      "./pattern/*": "./dist/*.js",
+      "./benign": "./dist/benign.js",
+    } }));
+    writeFileSync(join(daemon, "src", "openrig-compat.ts"), "export const x = 1;\n");
+    writeFileSync(join(daemon, "src", "benign.ts"), "export const y = 1;\n");
+    writeFileSync(join(fixture, "packages", "other", "package.json"), JSON.stringify({ name: "@openrig/other", exports: { ".": "./dist/index.js" } }));
+    const file = join(daemon, "src", "domain", "x.ts");
+    const reaches = (text: string) => reachesCompat(file, text, fixture);
+    afterAll(() => rmSync(fixture, { recursive: true, force: true }));
+
+    it("a static import, a dynamic import and a re-export through each exports form land on the compat module", () => {
+      expect(reaches('import { a } from "@openrig/daemon/compat";')).toHaveLength(1);
+      expect(reaches('const m = await import("@openrig/daemon/compat");')).toHaveLength(1);
+      expect(reaches('export * from "@openrig/daemon/compat-string";')).toHaveLength(1);
+      expect(reaches('import { a } from "@openrig/daemon/compat-array";')).toHaveLength(1);
+      expect(reaches('import { a } from "@openrig/daemon/pattern/openrig-compat";')).toHaveLength(1);
+      expect(reaches('const r = require("@openrig/daemon/compat");')).toHaveLength(1);
+    });
+
+    it("control: a different export, a module of another package, an unrelated bare package and a comment all stay quiet", () => {
+      expect(reaches('import { a } from "@openrig/daemon/benign";')).toEqual([]);
+      expect(reaches('import { a } from "@openrig/daemon/pattern/benign";')).toEqual([]);
+      expect(reaches('import { a } from "@openrig/other";')).toEqual([]);
+      expect(reaches('import { a } from "lodash";')).toEqual([]);
+      expect(reaches('// import { a } from "@openrig/daemon/compat";')).toEqual([]);
+    });
+
+    it("an @openrig/* specifier that resolves to nothing is reported, and one of another package outside the workspace is not", () => {
+      expect(unresolvedWorkspace(file, 'import { a } from "@openrig/daemon/nope";', fixture)).toEqual(["@openrig/daemon/nope"]);
+      expect(unresolvedWorkspace(file, 'import { a } from "@openrig/missing-package";', fixture)).toEqual(["@openrig/missing-package"]);
+      expect(unresolvedWorkspace(file, 'import { a } from "lodash"; import { b } from "@openrig/daemon/benign";', fixture)).toEqual([]);
+    });
   });
 
   // Slice 2 (the path helpers) removes these; until then the list may only shrink. A file that is not here and imports the module fails the row below, and
@@ -130,7 +259,7 @@ describe("no domain file imports openrig-compat (workspaces-egy6.1.1)", () => {
     "domain/transcript-store.ts",
     "domain/user-settings/settings-store.ts",
   ];
-  const importers = files.filter((f) => specifiers(readFileSync(f, "utf8")).some(namesOpenrigCompat)).map((f) => relative(SRC, f)).sort();
+  const importers = files.filter((f) => reachesCompat(f, readFileSync(f, "utf8"), REAL_WORKSPACE).length > 0).map((f) => relative(SRC, f)).sort();
 
   it("no src/domain file outside the pending slice imports openrig-compat", () => {
     const unexpected = importers.filter((f) => !PENDING_SLICE_2.includes(f));
