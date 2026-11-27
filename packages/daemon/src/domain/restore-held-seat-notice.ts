@@ -3,7 +3,7 @@
 // line, nobody was told for hours). The judgement is this pure core; the daemon files what it decides as queue items from `daemon@kernel`, the OF-286
 // notice path again (idle-seat-alert-notice.ts), with deterministic ids so a repeat of the same restore files nothing twice.
 import type { RestoreNodeResult, RestoreResult } from "./restore-result.js";
-import { NON_RUNNING_LAUNCH_STATUSES } from "./restore-orchestrator.js";
+import { NON_RUNNING_LAUNCH_STATUSES } from "./launch-status.js";
 import { rigChiefOfStaff, type TopologyDb } from "./rig-chief-of-staff.js";
 import type { QueueCreateInput } from "./queue-repository.js";
 import type { RigId } from "./rig-id.js";

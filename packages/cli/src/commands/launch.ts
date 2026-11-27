@@ -7,6 +7,7 @@ import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-life
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
+import { launchStatusIsRunning } from "@openrig/daemon/launch-status";
 import { answerShowsAction, isPlanAnswer, notAPlanMessage, planSupportRefusal } from "../launch-plan-guard.js";
 
 type LaunchResponse = {
@@ -30,14 +31,6 @@ type LaunchResponse = {
   // despite a failed tmux liveness probe). Surfaced as human output WITHOUT a non-zero exit.
   warnings?: string[];
 };
-
-// OPR.0.4.3.20 FR-7 — a launched-entry status that means NO session is running (the
-// operator must act). These are NOT successful launches — never print "Launched" for
-// them; exit non-zero. Mirrors the daemon's NON_RUNNING_LAUNCH_STATUSES.
-const NON_RUNNING_LAUNCH_STATUSES = new Set(["awaiting-decision", "attention_required", "failed"]);
-function launchStatusRunning(status: string): boolean {
-  return !NON_RUNNING_LAUNCH_STATUSES.has(status);
-}
 
 // workspaces-z79g: the daemon's launch routes answer only after the restore has run, and a restore takes longer than the client's
 // 5 s default deadline (measured about 10 s on Sparky and stu), so every seat relaunch used to print "did not respond in time ... outcome
@@ -304,8 +297,8 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
         // launched (no session running) — print it honestly + exit non-zero.
         const launchedAll = res.data.launched ?? [];
         printSnapshotSelection(res.data.snapshotSelection);
-        const running = launchedAll.filter((n) => launchStatusRunning(n.status));
-        const needsDecision = launchedAll.filter((n) => !launchStatusRunning(n.status));
+        const running = launchedAll.filter((n) => launchStatusIsRunning(n.status));
+        const needsDecision = launchedAll.filter((n) => !launchStatusIsRunning(n.status));
         const heldIds = (res.data.held ?? []).map((n) => `${n.logicalId} (${n.reason})`).join(", ");
         if (running.length) console.log(`Launched: ${running.map((n) => n.logicalId).join(", ")}`);
         if (heldIds) console.log(`Held: ${heldIds}`);

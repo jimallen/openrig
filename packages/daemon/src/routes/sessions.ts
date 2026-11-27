@@ -27,7 +27,7 @@ import type { SessionReconciler } from "../domain/session-reconciler.js";
 import type { PodRigInstantiator } from "../domain/rigspec-instantiator.js";
 import { convergeOp } from "../domain/topology-converge.js";
 import type { RestoreOrchestrator } from "../domain/restore-orchestrator.js";
-import { launchStatusIsRunning } from "../domain/restore-orchestrator.js";
+import { launchStatusIsRunning } from "../domain/launch-status.js";
 import { terminalAuthGuard } from "../middleware/terminal-auth-guard.js";
 import type { EventBus } from "../domain/event-bus.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";

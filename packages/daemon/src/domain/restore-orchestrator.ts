@@ -126,21 +126,6 @@ export function rollupRestoreRigResult(nodes: RestoreNodeResult[]): RestoreRigRe
   return "fully_restored";
 }
 
-/** OPR.0.4.3.20 FR-7 — restore/launch statuses that mean NO session is running and
- *  the operator must act. The launch API + CLI must NOT report these as a successful
- *  launch (a subset/single launch that lands `awaiting-decision` is not "Launched"). */
-export const NON_RUNNING_LAUNCH_STATUSES: ReadonlySet<string> = new Set([
-  "awaiting-decision",
-  "attention_required",
-  "failed",
-]);
-
-/** True when a restore/launch status means a session is actually running (a real
- *  successful launch): resumed / rebuilt / fresh / fresh-primed / operator_recovered. */
-export function launchStatusIsRunning(status: string): boolean {
-  return !NON_RUNNING_LAUNCH_STATUSES.has(status);
-}
-
 /** What `rig launch` does for this node from this snapshot without --fresh, read as the restore path reads it: the
  *  occupant, then the pre-launch stop-and-ask check, then the resume decision (restoreNodeWithCompensation and the
  *  resume step after it). An exited agent's message offers stop-then-launch as a resume only when this says so. */
