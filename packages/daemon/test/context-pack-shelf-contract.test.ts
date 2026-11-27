@@ -83,6 +83,16 @@ describe("ContextPackLibraryService on the in-memory shelf", () => {
     expect(lib.getByRef("packs/other")).toBeNull();
   });
 
+  it("reports a creation race lost at placement (free when asked, taken when placed) as pack_exists, not a write failure", () => {
+    const shelf = new FakeShelf();
+    shelf.files.set("/src/a.md", "A");
+    shelf.placePack = () => ({ kind: "exists" });
+    const lib = new ContextPackLibraryService({ roots, shelf });
+    let failure: unknown;
+    try { lib.composeFromFiles({ outRef: "packs/race", sources: [{ path: "/src/a.md", label: "a.md" }] }); } catch (err) { failure = err; }
+    expect(failure).toMatchObject({ code: "pack_exists" });
+  });
+
   it("refuses a missing source, an unreadable source and a link in the namespace before placing anything", () => {
     const shelf = new FakeShelf();
     shelf.links.add("/lib/linked");
@@ -146,6 +156,13 @@ describe("the node shelf keeps the port's promises", () => {
     const result = failing.placePack(bad, { members: [{ relativePath: "a", content: Buffer.from("a") }], manifestText: "m" });
     expect(result).toMatchObject({ kind: "failed" });
     expect(readdirSync(join(root, "lib", "packs"))).toEqual(["one"]);
+  });
+
+  it("publishes members in order and the manifest strictly last", () => {
+    const order: string[] = [];
+    const recording = createNodeContextPackShelf({ writeFile: (path, data) => { order.push(path.slice(root.length + 1)); writeFileSync(path, data); } });
+    recording.placePack(join(root, "lib", "packs", "ordered"), { members: [{ relativePath: "m1", content: Buffer.from("1") }, { relativePath: "m2", content: Buffer.from("2") }], manifestText: "m" });
+    expect(order).toEqual(["lib/packs/ordered/m1", "lib/packs/ordered/m2", "lib/packs/ordered/manifest.yaml"]);
   });
 
   it("answers placement and namespace facts, links included", () => {
