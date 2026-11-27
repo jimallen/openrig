@@ -9,9 +9,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-// The daemon's PROGRESS indexer is the UI data source. It only depends
-// on node:fs/node:path, so it imports as a standalone pure reader.
+// The daemon's PROGRESS indexer is the UI data source.
 import { ProgressIndexer } from "../../daemon/src/domain/progress/progress-indexer.js";
+import { createNodeFileIo } from "../../daemon/src/adapters/node-file-io.js";
 import { renderMissionProgressTemplate, renderSliceProgressTemplate } from "../src/lib/scope/templates.js";
 import { addProgressRow, setProgressRow } from "../src/lib/scope/progress-edit.js";
 
@@ -20,7 +20,7 @@ beforeEach(() => { root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 
 afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
 function indexerFor(): ProgressIndexer {
-  return new ProgressIndexer({ roots: [{ name: "test", canonicalPath: root }], maxDepth: 8 });
+  return new ProgressIndexer({ reader: createNodeFileIo().reader, roots: [{ name: "test", canonicalPath: root }], maxDepth: 8 });
 }
 
 describe("FR-4 — scaffold output parses into the expected UI tree", () => {

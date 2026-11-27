@@ -24,6 +24,7 @@ import {
 } from "../src/lib/scope/templates.js";
 import { MISSION_TEMPLATE_KINDS, SLICE_TEMPLATE_KINDS } from "../src/lib/scope/types.js";
 import { validateWorkspaceFrontmatter } from "../../daemon/src/domain/workspace/frontmatter-validator.js";
+import { createNodeFileIo } from "../../daemon/src/adapters/node-file-io.js";
 import { renderMissionTemplate } from "../src/lib/scope/templates.js";
 
 const CONVENTION_SECTIONS = ["## Intent", "## Mini-requirements", "## Proof contract"] as const;
@@ -252,7 +253,7 @@ describe("scope create — the mode-neutral SPEC/NOTES convention lands on disk"
     const missionPath = JSON.parse(r.stdout).mission.path as string;
 
     expect(readFrontmatter(path.join(missionPath, "NOTES.md"))).toMatchObject({ name: title });
-    expect(validateWorkspaceFrontmatter({ root: missionPath }).gaps).toEqual([]);
+    expect(validateWorkspaceFrontmatter({ reader: createNodeFileIo().reader, root: missionPath }).gaps).toEqual([]);
   });
 
   const literalValues = [
