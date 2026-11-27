@@ -1,6 +1,8 @@
 import type Database from "better-sqlite3";
 import { TERMINAL_QUEUE_STATES } from "./queue-repository.js";
 import type { QitemId } from "./qitem-id.js";
+import { instantOf, storedInstantMs, type Instant } from "./time-values.js";
+import { storedDayCeiling } from "./sqlite-time.js";
 
 /**
  * OPR.0.4.6 FS-1 (daemon read-path hardening) — W2 retention/prune runner.
@@ -104,12 +106,12 @@ export interface RetentionOptions {
 
 /** ISO cutoff = now minus `days`. Pure; derived from the injected `nowIso` so
  *  the same seed always yields the same boundary (no ambient Date). */
-function cutoffIso(nowIso: string, days: number): string {
+function cutoffIso(nowIso: string, days: number): Instant {
   const now = new Date(nowIso);
   if (Number.isNaN(now.getTime())) {
     throw new Error(`queue-retention: invalid nowIso ${JSON.stringify(nowIso)}`);
   }
-  return new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
+  return instantOf(new Date(now.getTime() - days * 24 * 60 * 60 * 1000));
 }
 
 /** Cooperative yield between bounded batches so a large prune cannot starve the
@@ -127,14 +129,13 @@ export interface ArchiveBatchResult {
 }
 
 /**
- * The qitems the archive pass may move: terminal, newest transition older than the cutoff, and not
- * on a live workflow frontier (P2 below). ONE statement text shared by the sweep (which appends
- * LIMIT) and by RSI D15's would-archive count (countArchivableTransitions), so the count cannot
- * drift from the sweep. Parameters, in order: the terminal states, then the cutoff.
- * The MAX(ts) rides idx_queue_transitions_qitem as one seek per terminal qitem, and the frontier
- * test runs only for qitems that already passed the age test.
+ * The CANDIDATES for the archive pass: terminal, newest stored transition text before the day after the cutoff, and not on a live
+ * workflow frontier (P2 below). A superset, never the decision (workspaces-hxz2 S20): a stored time's text starts with its UTC day in both
+ * stored forms, so MAX(ts) as text has the newest Instant's day, and a qitem whose newest Instant predates the cutoff always passes. The
+ * MAX(ts) rides idx_queue_transitions_qitem as one seek per terminal qitem, and the frontier test runs only for qitems that passed it.
+ * Parameters, in order: the terminal states, then storedDayCeiling(cutoff).
  */
-export function archivableQitemsSql(terminalStateCount: number): string {
+function archiveCandidatesSql(terminalStateCount: number): string {
   const placeholders = Array.from({ length: terminalStateCount }, () => "?").join(", ");
   return `SELECT q.qitem_id AS qitemId
          FROM queue_items q
@@ -147,6 +148,40 @@ export function archivableQitemsSql(terminalStateCount: number): string {
              WHERE wi.status IN ('active','waiting')
                AND wi.current_frontier_json LIKE '%"' || q.qitem_id || '"%'
           )`;
+}
+
+/** One archivable qitem and its transitions, as the count reads them. */
+interface ArchivableQitem {
+  qitemId: QitemId;
+  transitions: Array<{ transitionId: number; ts: string; at: number }>;
+}
+
+/**
+ * The qitems the archive pass may move, in candidate order, up to `limit` (workspaces-hxz2 S20): a candidate whose every transition time
+ * the mint reads and whose newest Instant is before the cutoff. A transition time the mint cannot read keeps its qitem: the pass cannot
+ * show the qitem has aged out, and a move is not undone by a later read. ONE function behind the sweep and RSI D15's would-archive count
+ * (countArchivableTransitions), so the count cannot drift from the sweep.
+ */
+function archivableQitems(db: Database.Database, terminalStates: readonly string[], cutoff: Instant, limit: number): ArchivableQitem[] {
+  const cutoffMs = Date.parse(cutoff);
+  const transitionsOf = db.prepare("SELECT transition_id AS transitionId, ts FROM queue_transitions WHERE qitem_id = ?");
+  const candidates = db.prepare(archiveCandidatesSql(terminalStates.length));
+  const archivable: ArchivableQitem[] = [];
+  if (limit < 1) return archivable;
+  // Leaving the loop early releases the statement (better-sqlite3 closes the iterator).
+  for (const { qitemId } of candidates.iterate(...terminalStates, storedDayCeiling(cutoff)) as Iterable<{ qitemId: QitemId }>) {
+    const transitions: ArchivableQitem["transitions"] = [];
+    let aged = true;
+    for (const row of transitionsOf.all(qitemId) as Array<{ transitionId: number; ts: string }>) {
+      const at = storedInstantMs(row.ts);
+      if (at === null || at >= cutoffMs) { aged = false; break; }
+      transitions.push({ ...row, at });
+    }
+    if (!aged || transitions.length === 0) continue;
+    archivable.push({ qitemId, transitions });
+    if (archivable.length >= limit) break;
+  }
+  return archivable;
 }
 
 export interface ArchivableTransitionCount {
@@ -169,13 +204,21 @@ export interface ArchivableTransitionCount {
 export function countArchivableTransitions(db: Database.Database, opts: RetentionOptions): ArchivableTransitionCount {
   const terminalStates = opts.terminalStates ?? DEFAULT_TERMINAL_STATES;
   const cutoff = cutoffIso(opts.nowIso, opts.transitionsRetentionDays ?? RETENTION_DEFAULTS.transitionsRetentionDays);
-  const row = db.prepare(
-    `SELECT (SELECT count(*) FROM queue_transitions) AS total, count(*) AS stale,
-            min(t.transition_id) AS firstId, max(t.transition_id) AS lastId, min(t.ts) AS firstSeen, max(t.ts) AS lastSeen
-       FROM queue_transitions t
-      WHERE t.qitem_id IN (${archivableQitemsSql(terminalStates.length)})`,
-  ).get(...terminalStates, cutoff) as ArchivableTransitionCount;
-  return row;
+  const { total } = db.prepare("SELECT count(*) AS total FROM queue_transitions").get() as { total: number };
+  const count: ArchivableTransitionCount = { total, stale: 0, firstId: null, lastId: null, firstSeen: null, lastSeen: null };
+  let first = Infinity;
+  let last = -Infinity;
+  for (const { transitions } of archivableQitems(db, terminalStates, cutoff, Infinity)) {
+    for (const t of transitions) {
+      count.stale += 1;
+      count.firstId = count.firstId === null ? t.transitionId : Math.min(count.firstId, t.transitionId);
+      count.lastId = count.lastId === null ? t.transitionId : Math.max(count.lastId, t.transitionId);
+      // The earliest and latest by Instant, shown as stored.
+      if (t.at < first) { first = t.at; count.firstSeen = t.ts; }
+      if (t.at > last) { last = t.at; count.lastSeen = t.ts; }
+    }
+  }
+  return count;
 }
 
 /**
@@ -196,9 +239,8 @@ export function archiveAgedTerminalTransitions(
     opts.transitionsRetentionDays ?? RETENTION_DEFAULTS.transitionsRetentionDays,
   );
 
-  // Eligible = terminal qitems whose newest transition predates the cutoff.
-  // Driven off queue_items (terminal filter) with a correlated MAX(ts) that
-  // rides idx_queue_transitions_qitem (qitem_id, ts). LIMIT bounds the batch.
+  // Eligible = terminal qitems whose newest transition Instant predates the cutoff (archivableQitems: SQL candidates driven off
+  // queue_items with a correlated MAX(ts) on idx_queue_transitions_qitem, decided on the Instants, bounded by batchSize).
   //
   // P2 (arch, frontier-liveness exclusion): the AND NOT EXISTS below NEVER
   // archives a terminal qitem still referenced by a LIVE (active/waiting)
@@ -211,9 +253,8 @@ export function archiveAgedTerminalTransitions(
   // predicate). It now protects packet-addressed parallel frontiers as well as
   // the legacy serial case. `workflow_instances` is a core
   // migrated table (always present when the tick runs post-migration).
-  const eligible = db
-    .prepare(`${archivableQitemsSql(terminalStates.length)} LIMIT ?`)
-    .all(...terminalStates, cutoff, batchSize) as Array<{ qitemId: QitemId }>;
+  // workspaces-hxz2 S20: SQL selects the candidates; archivableQitems decides on the Instants and bounds the batch.
+  const eligible = archivableQitems(db, terminalStates, cutoff, batchSize);
 
   if (eligible.length === 0) {
     return { archivedQitems: 0, archivedRows: 0 };

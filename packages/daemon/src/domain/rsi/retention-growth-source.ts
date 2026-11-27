@@ -17,7 +17,7 @@ import { RsiFindingSource, partitionText, type FindingSpec, type RsiFindingSourc
  * age-delete contract, and `queue_transitions`, whose sweep ARCHIVES (moves, never deletes) the
  * transitions of terminal qitems past the window that are not on a live workflow frontier. For
  * that table the stale count is countArchivableTransitions (queue-retention.ts), which shares the
- * sweep's own eligibility statement, so the terminal-state and frontier rules cannot drift.
+ * sweep's own eligibility decision (archivableQitems), so the terminal-state, age and frontier rules cannot drift.
  */
 
 /**
