@@ -5,6 +5,7 @@
  */
 import { messageId, type LastHop, type MessageId, type SeatGate, type SeatMessageClass } from "./ports.js";
 import type { NodeId } from "../node-id.js";
+import type { Instant } from "../time-values.js";
 
 /** Which seats the pump may serve (design: migration note 6). A seat with no gate is left as it is, and shows on health. */
 export interface SeatMessagingPorts {
@@ -20,7 +21,8 @@ export const NO_SEAT_MESSAGING_PORTS: SeatMessagingPorts = { gateFor: () => null
 export type SeatFate =
   /** `occupantGeneration` is minted at every launch (lifecycle text is bound to it); `conversation` is the agent's, which a launch that resumes does not change
    *  (ordinary text is bound to it). Absent: the same as the generation. */
-  | { readonly kind: "live"; readonly occupantGeneration: string | null; readonly conversation?: string | null }
+  | { readonly kind: "live"; readonly occupantGeneration: string | null; readonly conversation?: string | null; readonly nodeId?: NodeId }
+  | { readonly kind: "removed"; readonly reason: string }
   | { readonly kind: "successor"; readonly seat: string }
   /** No seat answers to the name now, but its rig is live (OF-209: `rig remove` took the node out). A successor can still be added at the same
    *  address, and until the rig is archived the message waits for it: it is neither attempted nor returned. */
@@ -28,8 +30,12 @@ export type SeatFate =
   | { readonly kind: "gone"; readonly reason: string }
   | { readonly kind: "unknown" };
 
+export interface GenerationNodeLookup {
+  nodeOfGeneration(generation: string): NodeId | null;
+}
+
 export interface SeatDirectory {
-  fate(seat: string): SeatFate;
+  fate(seat: string, target?: { readonly generation: string | null; readonly acceptedAt: Instant | null }): SeatFate;
 }
 
 /** The identity a typing guard captured when it held a message. */

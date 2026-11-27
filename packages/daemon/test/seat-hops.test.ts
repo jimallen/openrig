@@ -170,6 +170,17 @@ describe("the hops", () => {
   });
 
   describe("Claude", () => {
+    it.each([["the selected node", "n", true], ["a replacement node", "replacement", false]])("checks %s before the socket writes", async (_label, actualNode, allowed) => {
+      const guardedTarget: HopGuard = { ...guard, target: () => ({ nodeId: mintNodeId(actualNode), session: SEAT, occupant: null, pane: null }) };
+      const hop = new ClaudeSeatHop({
+        rows: store, guard: guardedTarget, client, input, now: () => now,
+        eligibility: (): Promise<NativeEligibility> => Promise.resolve({ ok: true, nodeId: mintNodeId(actualNode), endpoint }),
+        writeToSeat: (_e, sender, body) => { writes.push({ sender, text: body }); return Promise.resolve("all" as const); },
+      });
+      const result = await hop.attempt({ ...message, expectedNodeId: mintNodeId("n") });
+      expect(result.kind).toBe(allowed ? "sent" : "paused");
+      expect(writes.length).toBe(allowed ? 1 : 0);
+    });
     it("takes the socket when eligible, marked, under the sender's name, with no paste", async () => {
       await expect(claude().attempt(message)).resolves.toEqual({ kind: "sent" });
       expect(writes).toEqual([{ sender: "lead@r", text: text() }]);

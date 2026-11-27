@@ -6,25 +6,35 @@
 // (hexagonal-boundary.md), which an adapter may depend on. Constructed at the composition root (startup.ts) and in the
 // seat-messaging tests.
 import type Database from "better-sqlite3";
+import { storedInstantOf, type Instant } from "../domain/time-values.js";
+import { targetNodeWasRemoved } from "../domain/seat-messaging/target-node.js";
 import { seatRows } from "../domain/seat-messaging/seat-occupant.js";
 import { liveRigsNamedBy, rigHadSeat } from "../domain/seat-messaging/seat-history.js";
-import type { SeatDirectory, SeatFate } from "../domain/seat-messaging/pump-ports.js";
+import type { GenerationNodeLookup, SeatDirectory, SeatFate } from "../domain/seat-messaging/pump-ports.js";
 
 /**
  * A seat's fate, read from the rig records. Unarchived wins: a rig recreated under the same names is the seat's successor at the same
- * address, so it reads `live` and a message simply goes there. This build keeps no record of a successor under a different name, so
+ * address. A target-aware lookup first identifies messages bound to a removed node or, for unbound messages, sent before that node existed. This build keeps no record of a successor under a different name, so
  * `successor` is never returned from here; the port carries it for when one exists.
  * With no live row, the seat's rig decides (OF-209, Jim 2026-11-01): a live rig of that name that had the seat (its own event history, seat-history.ts) means
- * it was removed (`rig remove`), so the seat is `vacant` and its messages wait for a successor; a live rig that never had it makes the seat `gone` with
+ * it was removed (`rig remove`), so the seat is `vacant`; unbound messages wait for a successor; a live rig that never had it makes the seat `gone` with
  * "no seat ... in rig ...". Only when no live rig carries the name does an archived rig of that name make it `gone` as "archived".
  */
 export class DbSeatDirectory implements SeatDirectory {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: Database.Database, private readonly generations: GenerationNodeLookup) {}
 
-  fate(seat: string): SeatFate {
+  fate(seat: string, target?: { readonly generation: string | null; readonly acceptedAt: Instant | null }): SeatFate {
     const rows = seatRows(this.db, seat);
     const live = rows.filter((row) => row.archivedAt === null);
-    if (live.length === 1) return { kind: "live", occupantGeneration: live[0]!.occupant, conversation: live[0]!.conversation };
+    if (target) {
+      const currentNode = live.length === 1 ? live[0]!.nodeId : null;
+      const generationNode = target.generation === null ? null : this.generations.nodeOfGeneration(target.generation);
+      const node = currentNode === null ? undefined : this.db.prepare("SELECT created_at AS createdAt FROM nodes WHERE id = ?").get(currentNode) as { createdAt: string } | undefined;
+      if (targetNodeWasRemoved({ generation: target.generation, generationNode, currentNode, acceptedAt: target.acceptedAt, currentNodeCreatedAt: node ? storedInstantOf(node.createdAt) : null })) {
+        return { kind: "removed", reason: `the node for ${seat} was removed` };
+      }
+    }
+    if (live.length === 1) return { kind: "live", occupantGeneration: live[0]!.occupant, conversation: live[0]!.conversation, ...(target ? { nodeId: live[0]!.nodeId } : {}) };
     if (live.length > 1) return { kind: "unknown" };
     const liveRigs = liveRigsNamedBy(this.db, seat);
     if (liveRigs.length > 0) {

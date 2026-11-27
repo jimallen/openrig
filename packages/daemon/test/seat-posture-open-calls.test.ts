@@ -327,7 +327,7 @@ describe("the open-call set through the production paths (workspaces-o9o.4)", ()
     const hop: LastHop = { attempt: async () => ({ kind: "sent" }) };
     const ports = { gateFor: () => gate, hopFor: () => hop };
     const store = new MessageStore(db);
-    const pump = new MessagePump({ store, ports, directory: new DbSeatDirectory(db), held: { status: () => "held" }, senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) } });
+    const pump = new MessagePump({ store, ports, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" }, senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) } });
     const tmuxAdapter = tmuxStub({
       hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), capturePaneContent: async () => "idle\n❯ ",
       listSessions: async () => [], listWindows: async () => [], listPanes: async () => [], getPanePid: async () => null, getPaneCommand: async () => null,

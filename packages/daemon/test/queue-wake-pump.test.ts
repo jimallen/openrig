@@ -83,7 +83,7 @@ describe("a wake on a seat the pump serves", () => {
     const obligations = new MessageObligations();
     pump = new MessagePump({
       store, ports, obligations, clock: () => nowMs,
-      directory: { fate: (seat) => (gone ? { kind: "gone", reason: "the rig is archived" } : new DbSeatDirectory(db).fate(seat)) },
+      directory: { fate: (seat) => (gone ? { kind: "gone", reason: "the rig is archived" } : new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(seat)) },
       held: { status: () => "held" }, senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("returned-item") }) },
       timing: { backoffMs: [0], pauseRecheckMs: 0 }, log: () => undefined,
     });

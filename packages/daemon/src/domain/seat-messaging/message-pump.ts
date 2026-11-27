@@ -1,3 +1,4 @@
+import type { NodeId } from "../node-id.js";
 import { partId } from "./long-message.js";
 import { PREVIOUS_OCCUPANT_LABEL } from "./message-label.js";
 import { messageId, type GateLookup, type LastHopResult, type MessageId, type SeatGate, type SeatMessage } from "./ports.js";
@@ -8,7 +9,7 @@ import type { HeldMessages, MessageObligations, SeatDirectory, SeatMessagingPort
  * The pump (census-delivery-guarantees-20261101, part 2): the one retry owner. One timer; per seat, only the oldest open message, one
  * attempt at a time; every decision read from the row, so a restart resumes where the database says. An attempt is free because the
  * gate drops a repeat, so nothing here works out what happened to a send, and nothing here ever needs a person: a row leaves only on a
- * gate record, or when its seat is gone for good (Jim, 2026-11-01: it goes to a successor if there is one, labelled; it is returned only after the rig is archived, or when no live rig ever had the seat, with a true reason).
+ * gate record, or when its target node is removed or its seat is gone for good. A same-node occupant change keeps the labelled successor behavior.
  *
  * The values are the design's, to be tuned on M7.
  */
@@ -142,14 +143,13 @@ export class MessagePump {
   }
 
   /** No message stays held waiting for a person: it leaves the guard when the guard lifts, and at once when its seat is gone for good (its rig is archived,
-   *  or no live rig ever had the seat; Jim, 2026-11-01). A VACANT seat (removed from a live rig, no successor yet) is not gone: its held copies wait with the
-   *  rest, and rejoin the pump, labelled, once a successor exists.
+   *  or no live rig ever had the seat; Jim, 2026-11-01). A held message with a removed target node rejoins immediately so it can return to its sender. An unbound vacant seat still waits.
    *  A seat with no gate keeps its held rows while it lives, as it keeps everything else. */
   private rejoinHeld(): void {
     const at = new Date(this.clock()).toISOString();
     for (const held of this.deps.store.listHeld()) {
-      const gone = this.deps.directory.fate(held.seat).kind === "gone";
-      if (gone) { this.deps.store.adoptHeld(held.id, at, null); continue; }
+      const fate = this.deps.directory.fate(held.seat, held.binding?.occupant ? { generation: held.binding.occupant, acceptedAt: null } : undefined);
+      if (fate.kind === "gone" || fate.kind === "removed") { this.deps.store.adoptHeld(held.id, at, fate.kind === "removed" ? held.binding?.occupant ?? null : null); continue; }
       if (!this.deps.ports.gateFor(held.seat)) continue;
       const status = this.deps.held.status(held.binding, held.seat);
       if (status === "occupant_changed") this.deps.store.adoptHeld(held.id, at, held.binding?.occupant ?? "unknown");
@@ -202,8 +202,8 @@ export class MessagePump {
     if (!gate) {
       // A row the pump took whose seat has no gate now: the seat's rig was archived, or never had the seat (Jim, 2026-11-01). Any other row on a gateless seat is
       // not the pump's, in any fate: nothing here can know what reached it. It stays as it is, and shows on health.
-      const fate = message.pumpOwned ? this.deps.directory.fate(message.seat) : null;
-      return fate?.kind === "gone" ? this.end(message, fate.reason) : "stop";
+      const fate = message.pumpOwned ? this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt }) : null;
+      return fate?.kind === "gone" || fate?.kind === "removed" ? this.end(message, fate.reason) : "stop";
     }
     const lookup = await this.readGate(gate, message);
     // First, ahead of the seat's fate: a record means the message arrived, whatever became of the seat since.
@@ -217,7 +217,8 @@ export class MessagePump {
       return "next";
     }
     if (this.endIfNoLongerWanted(message)) return "next";
-    const fate = this.deps.directory.fate(message.seat);
+    const fate = this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt });
+    if (fate.kind === "removed") return this.end(message, fate.reason);
     // A vacant seat (its node was removed from a live rig) has nobody to type to and is not gone: the message waits for a successor.
     // This line comes before the lifecycle ends below, on purpose: lifecycle-class text and a previous-occupant copy for a vacant seat also WAIT (they are
     // returned once a successor exists, as an ended occupant's text is, or once the rig is archived), rather than going back at once as they did when a
@@ -259,7 +260,7 @@ export class MessagePump {
       if (message.attempts > 1) await this.tidyAfterReceived([message], lookup.nextPart - 1);
       return this.deps.store.recordPartsDone(message, lookup.nextPart - 1) ? "next" : "stop";
     }
-    return this.attempt(gate, message, lookup.nextPart, asked);
+    return this.attempt(gate, message, lookup.nextPart, asked, fate.kind === "live" ? fate.nodeId : undefined);
   }
 
   /** The message's own id, then, for a long message, each of its numbered parts. All of them seen is the message seen. */
@@ -318,12 +319,17 @@ export class MessagePump {
         return null;
       }
       if (lookup.kind === "seen") this.deps.store.recordReceived(lookup.record, gate.version);
-      else if (!this.endIfNoLongerWanted(member)) rows.push(member);
+      else {
+        const fate = this.deps.directory.fate(member.seat, { generation: member.occupantGeneration, acceptedAt: member.acceptedAt });
+        if (fate.kind === "removed") {
+          if (await this.end(member, fate.reason, false) === "stop") return null;
+        } else if (!this.endIfNoLongerWanted(member)) rows.push(member);
+      }
     }
     return rows;
   }
 
-  private async attempt(gate: SeatGate, message: StoredMessage, part: number | undefined, asked: boolean): Promise<Visit> {
+  private async attempt(gate: SeatGate, message: StoredMessage, part: number | undefined, asked: boolean, expectedNodeId: NodeId | undefined): Promise<Visit> {
     const hop = this.deps.ports.hopFor(message.seat);
     if (!hop) return "stop";
     const now = this.clock();
@@ -333,7 +339,7 @@ export class MessagePump {
     if (!this.deps.store.claimAttempts(rows, now + nextAttemptDelayMs(message.attempts + 1, this.timing.backoffMs))) return "stop";
     let result: LastHopResult;
     try {
-      result = await hop.attempt({ ...this.seatMessage(rows), ...(part === undefined ? {} : { part }) });
+      result = await hop.attempt({ ...this.seatMessage(rows), ...(expectedNodeId === undefined ? {} : { expectedNodeId }), ...(part === undefined ? {} : { part }) });
     } catch (error) {
       result = { kind: "refused", reason: `the hop threw: ${(error as Error).message}` };
     }
@@ -379,7 +385,7 @@ export class MessagePump {
     }
   }
 
-  private async end(message: StoredMessage, reason: string): Promise<Visit> {
+  private async end(message: StoredMessage, reason: string, clearSpool = true): Promise<Visit> {
     let returned;
     try {
       returned = await this.deps.senders.returnToSender(message, reason);
@@ -391,7 +397,7 @@ export class MessagePump {
     const closed = returned.kind === "returned"
       ? this.deps.store.recordUndeliverable(message.id, reason, returned.qitemId, at)
       : this.deps.store.recordUndeliverable(message.id, `${reason}; not returned: ${returned.reason}`, null, at);
-    if (closed) this.forgetText(message.seat);
+    if (closed && clearSpool) this.forgetText(message.seat);
     return closed ? "next" : "stop";
   }
 }

@@ -147,7 +147,7 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
     hop = new RecordingHop();
     now = Date.parse("2026-11-15T23:06:00.000Z");
     pump = new MessagePump({
-      store, directory: new DbSeatDirectory(db), held: { status: () => "held" },
+      store, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" },
       senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) },
       clock: () => now, log: () => undefined, ports: { gateFor: () => gate, hopFor: () => hop },
     });
@@ -495,7 +495,7 @@ describe("o9o.7 review finding 2: a carried blocker wake stays wanted while its 
       .get(item.qitemId) as { transition_id: number };
     const store = new MessageStore(db);
     const pump = new MessagePump({
-      store, directory: new DbSeatDirectory(db), held: { status: () => "held" },
+      store, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" },
       senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) },
       clock: () => Date.now(), log: () => undefined, ports: { gateFor: () => null, hopFor: () => null },
     });

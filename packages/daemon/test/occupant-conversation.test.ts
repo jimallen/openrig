@@ -74,11 +74,11 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
 
   const tenures = (nodeId: string) => db.prepare("SELECT generation_uuid AS generation, kind FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal").all(nodeId) as Array<{ generation: string; kind: string }>;
   const conversationOf = (seat: string): string | null => {
-    const fate = new DbSeatDirectory(db).fate(seat);
+    const fate = new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(seat);
     return fate.kind === "live" ? (fate.conversation ?? null) : null;
   };
   const generationOf = (seat: string): string | null => {
-    const fate = new DbSeatDirectory(db).fate(seat);
+    const fate = new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(seat);
     return fate.kind === "live" ? fate.occupantGeneration : null;
   };
 
@@ -155,7 +155,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
       hop = new StubHop();
       now = 7_000_000;
       pump = new MessagePump({
-        store, directory: new DbSeatDirectory(db), held: { status: () => "held" }, senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) },
+        store, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" }, senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) },
         clock: () => now, log: () => undefined, ports: { gateFor: () => new StubGate(), hopFor: () => hop },
       });
     });

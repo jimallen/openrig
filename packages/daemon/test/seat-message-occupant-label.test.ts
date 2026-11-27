@@ -80,7 +80,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
     store = new MessageStore(db);
     now = T0; gate = new StubGate(); hop = new StubHop(); returned = []; returnResult = { kind: "returned", qitemId: mintQitemId("qitem-back") };
     pump = new MessagePump({
-      store, directory: new DbSeatDirectory(db), held, senders, clock: () => now, log: () => undefined,
+      store, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held, senders, clock: () => now, log: () => undefined,
       ports: { gateFor: () => gate, hopFor: () => hop },
     });
   });
@@ -122,7 +122,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       const other = new RigRepository(db).addNode(mintRigId(db.prepare("SELECT id FROM rigs WHERE name = 'r'").pluck().get() as string), mintLogicalId("other.node"), { runtime });
       registry.mintOccupantTenure(other.id, "initial", "native-Z");
       registry.updateBinding(other.id, { tmuxSession: SEAT });
-      expect(new DbSeatDirectory(db).fate(SEAT).kind).toBe("unknown");
+      expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(SEAT).kind).toBe("unknown");
       store.accept({ id: messageId("two1"), seat: SEAT, sender: "lead@r", body: "x" });
       expect(row(db, "two1").occupant_generation).toBeNull();
     });
@@ -190,7 +190,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
     it("held by the typing guard, and the guard lifts on the successor", async () => {
       new OutboxHandler(db).retain({ outboxId: "h1", senderSession: "lead@r", destinationSession: SEAT, body: "body of h1" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
       const changed: HeldMessages = { status: () => "occupant_changed" };
-      const heldPump = new MessagePump({ store, directory: new DbSeatDirectory(db), held: changed, senders, clock: () => now, log: () => undefined, ports: { gateFor: () => gate, hopFor: () => hop } });
+      const heldPump = new MessagePump({ store, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: changed, senders, clock: () => now, log: () => undefined, ports: { gateFor: () => gate, hopFor: () => hop } });
       newOccupant();
       await heldPump.tick();
       await heldPump.tick();
@@ -207,7 +207,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
     });
     it("a far seat's row on this daemon: not stopped by the missing local occupant, and not labelled here", async () => {
       store.accept({ id: messageId("f1"), seat: "far:h2:dev-impl@r", sender: "lead@r", body: "body of f1" });
-      const farPump = new MessagePump({ store, directory: new FarSeatDirectory(new DbSeatDirectory(db)), held, senders, clock: () => now, log: () => undefined, ports: { gateFor: () => gate, hopFor: () => hop } });
+      const farPump = new MessagePump({ store, directory: new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), held, senders, clock: () => now, log: () => undefined, ports: { gateFor: () => gate, hopFor: () => hop } });
       await farPump.tick();
       newOccupant();
       now += 2 * MIN;

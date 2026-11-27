@@ -148,7 +148,7 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
     gate = new RecordingGate(store);
     const hop = landingHop;
     pump = new MessagePump({
-      store, directory: new DbSeatDirectory(db), held: { status: () => "held" },
+      store, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" },
       senders: { returnToSender: () => Promise.resolve({ kind: "returned" as const, qitemId: mintQitemId("q") }) },
       clock: () => now, log: () => undefined, ports: { gateFor: () => gate, hopFor: () => hop },
     });

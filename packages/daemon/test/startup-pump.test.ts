@@ -97,7 +97,7 @@ describe("startup text through the pump", () => {
     const ports = { gateFor: () => (gated ? gate : null), hopFor: () => (gated ? hop : null) };
     startPump = (tickMs) => {
       pump = new MessagePump({
-        store, ports, directory: new DbSeatDirectory(db), held: { status: () => "held" },
+        store, ports, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" },
         senders: { returnToSender: async () => ({ kind: "no_return_path", reason: "none in this test" }) },
         timing: { tickMs, pauseRecheckMs: 20, backoffMs: [100_000] }, log: () => undefined,
       });

@@ -77,7 +77,7 @@ function side(opts: { gated: boolean; pumpOff?: boolean; far?: FarDaemons; sende
   const own: SeatMessagingPorts = opts.gated ? { gateFor: () => gate, hopFor: () => hop } : NO_SEAT_MESSAGING_PORTS;
   const ports = opts.far ? withFarSeats(own, opts.far, (id) => store.senderOf(id)) : own;
   // The real directory, as the daemon builds it: a row is bound to the occupant the database names, and the pump reads the same one.
-  const inner = new DbSeatDirectory(db);
+  const inner = new DbSeatDirectory(db, new SqliteSessionRecords(db));
   const pump = new MessagePump({
     store, ports, directory: opts.far ? new FarSeatDirectory(inner) : inner, held: { status: () => "held" },
     senders: opts.senders ?? { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) }, timing: FAST,

@@ -2736,7 +2736,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // Started at boot and driven by the database. It serves seats with a gate; SessionTransport hands it their messages.
     if (messagePumpEnabled) {
       const messagePump = new MessagePump({
-        store: seatMessages, ports: seatMessagingPorts, directory: new FarSeatDirectory(new DbSeatDirectory(db)), held: heldMessages,
+        store: seatMessages, ports: seatMessagingPorts, directory: new FarSeatDirectory(new DbSeatDirectory(db, sessionRecords)), held: heldMessages,
         senders: new OriginPollsSenderReturn(new QueueSenderReturn(queueRepoInstance), () => farDaemons.selfHost), obligations: messageObligations, timing: opts?.messagePumpTiming,
       });
       // Before the first pass and before any route: from here no SessionTransport sends a message to a gated seat itself.

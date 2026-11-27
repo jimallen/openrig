@@ -202,8 +202,8 @@ export function withFarSeats(ports: SeatMessagingPorts, far: FarDaemons, senderO
 export class FarSeatDirectory implements SeatDirectory {
   constructor(private readonly inner: SeatDirectory) {}
 
-  fate(seat: string): SeatFate {
-    return parseFarSeat(seat) ? { kind: "live", occupantGeneration: null } : this.inner.fate(seat);
+  fate(seat: string, target?: Parameters<SeatDirectory["fate"]>[1]): SeatFate {
+    return parseFarSeat(seat) ? { kind: "live", occupantGeneration: null } : this.inner.fate(seat, target);
   }
 }
 

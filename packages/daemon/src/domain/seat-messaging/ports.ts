@@ -1,3 +1,4 @@
+import type { NodeId } from "../node-id.js";
 /**
  * Seat Messaging's two anti-corruption ports (design: census-delivery-guarantees-20261101, part 2). The `Message` aggregate
  * talks to a seat only through these. hc, the Claude socket and the runners stay behind them: nothing here names a turn, a
@@ -59,6 +60,7 @@ export interface SeatMessage {
   /** Absent reads as routine. */
   readonly urgency?: SeatMessageUrgency;
   readonly occupantGeneration?: string | null;
+  readonly expectedNodeId?: NodeId;
   /** A long message goes one numbered part per turn: the first (from 1) still to arrive. Absent: the first. */
   readonly part?: number;
 }

@@ -47,13 +47,13 @@ describe("the fleet, as the pump reads it", () => {
       tenure(s.nodeId, 10, "g1");
       tenure(s.nodeId, 11, "g2");
       // Each tenure is its own conversation unless its launch resumed the one before (occupant-conversation.test.ts).
-      expect(new DbSeatDirectory(db).fate(s.name)).toEqual({ kind: "live", occupantGeneration: "g2", conversation: "g2" });
+      expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(s.name)).toEqual({ kind: "live", occupantGeneration: "g2", conversation: "g2" });
     });
 
     it("an archived rig's seat is gone for good, and the reason names the rig", () => {
       const s = seat("r1");
       archive(s.rigId);
-      expect(new DbSeatDirectory(db).fate(s.name)).toEqual({ kind: "gone", reason: "rig r1 is archived" });
+      expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(s.name)).toEqual({ kind: "gone", reason: "rig r1 is archived" });
     });
 
     it("a rig recreated under the same name is that seat's successor at the same address, so the seat reads live", () => {
@@ -63,11 +63,11 @@ describe("the fleet, as the pump reads it", () => {
       const rig = rigs.createRig("r1b");
       const node = rigs.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
       new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: old.name });
-      expect(new DbSeatDirectory(db).fate(old.name).kind).toBe("live");
+      expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(old.name).kind).toBe("live");
     });
 
     it("a seat no record names is gone: a deleted rig can never be archived", () => {
-      expect(new DbSeatDirectory(db).fate("ghost@none")).toEqual({ kind: "gone", reason: "no seat ghost@none exists" });
+      expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate("ghost@none")).toEqual({ kind: "gone", reason: "no seat ghost@none exists" });
     });
 
     it("two live seats under one name prove nothing", () => {
@@ -75,7 +75,7 @@ describe("the fleet, as the pump reads it", () => {
       const rig = rigs.createRig("r2");
       const node = rigs.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
       new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: a.name });
-      expect(new DbSeatDirectory(db).fate(a.name)).toEqual({ kind: "unknown" });
+      expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(a.name)).toEqual({ kind: "unknown" });
     });
   });
 

@@ -77,7 +77,7 @@ describe("handover packets through the pump", () => {
     const ports = { gateFor: () => (gated ? gate : null), hopFor: () => (gated ? hop : null) };
     startPump = (backoffMs) => {
       pump = new MessagePump({
-        store, ports, directory: new DbSeatDirectory(db), held: { status: () => "held" },
+        store, ports, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" },
         senders: { returnToSender: async () => ({ kind: "no_return_path", reason: "none in this test" }) },
         timing: { tickMs: 5, pauseRecheckMs: 60_000, backoffMs: [backoffMs] }, log: () => undefined,
       });
