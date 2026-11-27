@@ -53,7 +53,7 @@ function makeFixture(withWorkspaceMigration: boolean): void {
   migrate(db, migs);
   rigRepo = new RigRepository(db);
   const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-  const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), enabled: false, baseDir: "/tmp" });
+  const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), enabled: false, transcriptsRoot: "/tmp" });
   whoami = new WhoamiService({ env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
 }
 

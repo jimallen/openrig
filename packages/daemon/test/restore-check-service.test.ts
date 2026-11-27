@@ -800,6 +800,20 @@ describe("RestoreCheckService", () => {
     }
   });
 
+  // workspaces-egy6.1.1 slice 2c, N1: ${OPENRIG_HOME}/... evidence paths resolve against the host's state folder (host.statePath("")), not the host's home. The two differ here.
+  it("a ${OPENRIG_HOME}/ evidence path resolves against the host's state folder, not its home", () => {
+    const asked: string[] = [];
+    const host = { openrigHome: () => "/host-home/.openrig", statePath: (name: string) => path.join("/host-state", name) };
+    const service = new RestoreCheckService(mockDeps({
+      host,
+      exists: (p: string) => { asked.push(p); return true; },
+      readFile: () => v2HostInfraDeclaration({ daemonEvidencePaths: ["${OPENRIG_HOME}/daemon/launchd.plist"] }),
+    }));
+    service.check({ noQueue: true, noHooks: true });
+    expect(asked).toContain("/host-state/daemon/launchd.plist");
+    expect(asked.filter((p) => p.startsWith("/host-home"))).toEqual([]);
+  });
+
   it("schemaVersion 2 evidence path checks are read-only", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "restore-check-host-infra-v2-readonly-"));
     const daemonDir = path.join(tmpDir, "daemon");
