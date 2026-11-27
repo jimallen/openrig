@@ -24,6 +24,7 @@ import { DEFAULT_SETTINGS } from "../src/domain/user-settings/settings-store.js"
 import { instantOf, sqliteUtcOf } from "../src/domain/time-values.js";
 import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS, evaluateStepDeadline, type DeadlinePacketView } from "../src/domain/workflow-deadline.js";
 import { findQueueRecovery, recoveryTag } from "../src/domain/queue-recovery.js";
+import { qitemId as toQitemId } from "../src/domain/qitem-id.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 
@@ -152,7 +153,7 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
   describe("S7-S11 wake ladder tick (queue-wake-ladder runWakeLadderTick), now fixed at NOW", () => {
     const ISO_HOUR_AGO = "2026-11-26T11:00:00.000Z";
     let calls: string[];
-    const attemptWake = async (qitemId: string): Promise<string> => { calls.push(qitemId); return "failed:tmux session not found"; };
+    const attemptWake = (qitemId: string): Promise<string> => { calls.push(qitemId); return Promise.resolve("failed:tmux session not found"); };
     beforeEach(() => { calls = []; });
     const tick = () => runWakeLadderTick({
       db, queueRepo: repo, attemptWake, resolveOrchestrator: () => "orch@r", retryIntervalSeconds: 300, retryCap: 3,
@@ -272,7 +273,7 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
         .run(opts.created, opts.result, opts.attempt, created.qitemId);
       return created.qitemId;
     }
-    const dueAt = (id: string): number => Date.parse(readWakeLadderBackstop(db, repo.transitionLog, id as never)!.dueAt!);
+    const dueAt = (id: string): number => Date.parse(readWakeLadderBackstop(db, repo.transitionLog, toQitemId(id))!.dueAt!);
 
     it("S12: the next retry of a failed wake is one interval after its last attempt, stored as SQLite text", async () => {
       const last = ago(2);
@@ -304,7 +305,7 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
       status: createStuckSweepStatus(), resolveOrchestrator: () => null, now: new Date(NOW), log: () => {}, isRegisteredHost: () => false });
     const findings = (kind: "undelivered-wake" | "dangling-closure", qitemId: string): number =>
       repo.list({ limit: 500 }).filter((i) => (i.tags ?? []).includes(STUCK_SWEEP_FINDING_TAG)
-        && (i.tags ?? []).includes(findingDedupTag(kind, qitemId as never))).length;
+        && (i.tags ?? []).includes(findingDedupTag(kind, toQitemId(qitemId)))).length;
 
     /** A pending row whose wake failed, swept once to file its finding, the finding then closed at `closedAt`; the row's own evidence
      *  times are then set to `updatedAt` and `attemptAt`, and the sweep runs again. Returns how many findings the row has. */
@@ -365,8 +366,8 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
     /** SQLite's UTC text for `hours` before NOW. */
     const before = (hours: number): string => sqliteUtcOf(instantOf(new Date(Date.parse(NOW) - hours * 3_600_000)));
     const verdict = (packet: Partial<DeadlinePacketView>): string => evaluateStepDeadline(
-      { instanceId: "wf-1", status: "active", currentFrontier: ["qitem-1" as never], currentStepId: "s" } as never,
-      [{ qitemId: "qitem-1" as never, state: "in-progress", destinationSession: "w@r", tsCreated: NOW, claimedAt: null, closureRequiredAt: null, ...packet }],
+      { instanceId: "wf-1", status: "active", currentFrontier: ["qitem-1"], currentStepId: "s" },
+      [{ qitemId: toQitemId("qitem-1"), state: "in-progress", destinationSession: "w@r", tsCreated: NOW, claimedAt: null, closureRequiredAt: null, ...packet }],
       new Date(NOW),
     ).state;
 
@@ -400,11 +401,11 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
       const ins = db.prepare(`INSERT INTO queue_items(qitem_id, ts_created, ts_updated, source_session, destination_session, state, tags, body,
         last_nudge_result, last_nudge_attempt) VALUES (?, '2026-11-26T09:00:00.000Z', ?, 'sender@r', 'worker@r', ?, ?, 'b', ?, ?)`);
       ins.run("source", "2026-11-26T09:00:00.000Z", "pending", "[]", failedAt ? "failed:x" : null, failedAt);
-      ins.run("disposition", closedAt, "done", JSON.stringify([recoveryTag("source" as never)]), null, null);
+      ins.run("disposition", closedAt, "done", JSON.stringify([recoveryTag(toQitemId("source"))]), null, null);
       const t = db.prepare("INSERT INTO queue_transitions(qitem_id, ts, state, actor_session, transition_note) VALUES (?, ?, 'pending', 'owner@r', 'owner change')");
       t.run("source", changedAt);
       t.run("disposition", closedAt);
-      return findQueueRecovery(db, sqliteQueuePorts(db).transitions, "source" as never)?.qitemId ?? null;
+      return findQueueRecovery(db, sqliteQueuePorts(db).transitions, toQitemId("source"))?.qitemId ?? null;
     }
 
     it("S16: an original changed after a disposition closed at a time stored as SQLite text is no longer covered by it", () => {
