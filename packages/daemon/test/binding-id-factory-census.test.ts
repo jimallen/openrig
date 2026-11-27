@@ -20,7 +20,7 @@ function tsFiles(dir: string): string[] {
 }
 
 /** Matched on the TABLE NAME, not the statement shape: any `INTO bindings` writes a row, whether it is INSERT, INSERT OR <conflict>, REPLACE INTO, or an upsert (INSERT ... ON CONFLICT). A qualified (`main.bindings`) or quoted name is the same table. */
-const INSERTS_BINDING = /\bINTO\s+(?:["`\[]?\w+["`\]]?\.)?["`\[]?bindings["`\]]?(?![\w])/i;
+const INSERTS_BINDING = /\bINTO\s+(?:["`[]?\w+["`\]]?\.)?["`[]?bindings["`\]]?(?![\w])/i;
 const SHARED = /import\s*\{[^}]*\bmintSessionRowId\b[^}]*\}\s*from\s*["'][^"']*session-row-id\.js["']/;
 /** A factory of the file's own: an import of the `ulid` package, or a call that builds one. */
 const OWN_FACTORY = /from\s*["']ulid["']|\bmonotonicFactory\s*\(/;
