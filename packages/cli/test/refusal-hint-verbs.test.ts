@@ -1,8 +1,9 @@
 // workspaces-cmkn: a terminal-class verb whose request the daemon refuses (401) printed only the body's `error`
 // ("unauthorized") in human output, while the body carries `what_to_do`, the hosts.yaml credentials hint; --json showed it.
 // After annq and glpc the home token is withheld from an address this home's daemon does not serve, so this refusal is what
-// a user sees there. Each row runs the verb through the real DaemonClient into the daemon's real auth middleware, holding a
-// token the daemon does not accept, so the body is the producer's own, and asserts the hint follows the verb's own line.
+// a user sees there. Each row runs the verb through the real DaemonClient into the daemon's real auth middleware, the CLI holding a
+// home token that glpc withholds from this fixture address (not one this home's daemon serves), so the daemon sees no Authorization
+// header and the body is the producer's own; each row asserts the hint follows the verb's own line.
 // Scope (CoS, 2026-11-27, option B): the terminal-class verbs; the operator-class paths are a follow-up bead.
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
@@ -47,11 +48,12 @@ function daemon() {
   return { app, seen, deps };
 }
 
-/** The hint line the daemon's own 401 body produces, read from the producer rather than copied into the test. */
+/** The hint line the daemon's own 401 body produces, read from the producer rather than copied into the test. The request carries no
+ *  Authorization header because that is what the CLI sends here: glpc withholds the home token from a non-home address. */
 let HINT = "";
 let BODY: Record<string, unknown> = {};
 beforeAll(async () => {
-  const response = await daemon().app.request(new Request("http://fixture/api/transport/send", { method: "POST", headers: { Authorization: `Bearer ${CLI_TOKEN}` } }));
+  const response = await daemon().app.request(new Request("http://fixture/api/transport/send", { method: "POST" }));
   BODY = await response.json() as Record<string, unknown>;
   expect(response.status).toBe(401);
   expect(typeof BODY["what_to_do"]).toBe("string");
