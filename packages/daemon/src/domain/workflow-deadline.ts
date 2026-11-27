@@ -120,6 +120,11 @@ export interface WorkflowDeadlineVerdict {
   evidence: WorkflowStepDeadlineEvidence | null;
 }
 
+/** A stored Instant plus an offset; null stays null (an unreadable time has no deadline). */
+function plusMs(ms: number | null, offsetMs: number): number | null {
+  return ms === null ? null : ms + offsetMs;
+}
+
 /**
  * Evaluate one instance's frontier against the deadline model. Pure:
  * (instance, packets, now) -> verdict. `packets` are the queue rows
@@ -130,10 +135,6 @@ export interface WorkflowDeadlineVerdict {
  * Only `active` and `waiting` instances can be overdue; terminal
  * instances are always healthy (nothing to nudge).
  */
-function plusMs(ms: number | null, offsetMs: number): number | null {
-  return ms === null ? null : ms + offsetMs;
-}
-
 export function evaluateStepDeadline(
   instance: DeadlineInstanceView,
   packets: Array<DeadlinePacketView | null | undefined>,

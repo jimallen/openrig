@@ -249,7 +249,7 @@ export interface QueueTransitions {
    * window starts here, falling back to the item's creation.
    */
   lastReturnToPendingOf(qitemId: QitemId): StoredTime | null;
-  /** How many transitions a qitem logged after `claimedAt`, not counting the claim itself; 0 when the log does not exist. A log that cannot be read throws. */
+  /** How many transitions a qitem logged after `claimedAt`, not counting the claim itself, compared as Instants (a transition whose time cannot be read is not counted); 0 when the log does not exist. A log that cannot be read throws. */
   motionAfterClaim(qitemId: QitemId, claimedAt: string): number;
   /** Every transition of the named qitems in time then id order (a slice's story); empty when the log does not exist. A log that cannot be read throws. */
   listForStory(qitemIds: readonly QitemId[]): StoryTransition[];
