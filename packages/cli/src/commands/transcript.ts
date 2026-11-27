@@ -1,6 +1,7 @@
 import { Command } from "commander";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient } from "../client.js";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -101,6 +102,7 @@ OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN=0 — relaunch it to restore scrollback.
       if (res.status >= 400) {
         const error = (res.data as Record<string, unknown>)["error"] as string | undefined;
         console.error(error ?? `Transcript request failed (HTTP ${res.status})`);
+        printRefusalHint(res.data);
         // MH-4 §4 loud-failure hint: 3-part-shaped target, unregistered suffix.
         if (crossHostHint) console.error(`hint: ${crossHostHint}`);
         process.exitCode = 1;

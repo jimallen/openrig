@@ -1,4 +1,5 @@
 import type { CrossHostResult } from "./cross-host-executor.js";
+import { printRefusalHint } from "./daemon-refusal.js";
 
 /**
  * Shared CLI-side helpers for commands that gate on `--host`. Centralizes
@@ -33,6 +34,8 @@ export function emitRemoteHttpFailure(
     }));
   } else {
     console.error(`cross-host (host=${hostId}, ${target}): http ${result.failedStep}: ${detail}`);
+    // workspaces-x29a: the remote daemon's refusal names the next step (a 401 names the hosts.yaml bearer_file).
+    printRefusalHint(result.data);
     if (hint) console.error(`hint: ${hint}`);
   }
   process.exitCode = 1;

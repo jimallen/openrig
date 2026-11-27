@@ -196,11 +196,14 @@ describe("workspaces-cmkn: refusalHintLine reads the body's what_to_do and nothi
   });
 });
 
-describe("workspaces-cmkn census: every CLI and TUI src file that sends the terminal token prints the hint, or says why not", () => {
-  // The positional predicate: a file that sends the terminal token calls a terminal-guarded route, so it can be refused with the
-  // body this unit reads. It names the token helpers as they are at release-7 and after workspaces-glpc (homeTerminalHeaders,
-  // homeTerminalHeaderSource), so the census holds across that merge.
-  const SENDS_TOKEN = /\b(terminalAuthHeaders|homeTerminalHeaders|homeTerminalHeaderSource)\b/;
+describe("workspaces-cmkn/x29a census: every CLI and TUI src file that can be refused by the auth middleware prints the hint, or says why not", () => {
+  // The positional predicate (widened by workspaces-x29a): a file that sends the terminal token, by a token helper as named at
+  // release-7 and after workspaces-glpc (homeTerminalHeaders, homeTerminalHeaderSource) or by send.ts's exported wrapper
+  // transportBroadcastOptions (how rig broadcast sends it; cmkn's census missed it), OR that names the path of a route behind
+  // the auth middleware (the producer of what_to_do): the terminal-guarded and operator-guarded routes of daemon/src/routes at
+  // release-7 (hosts pair-request is deliberately open, so /api/hosts/pair matches only exactly).
+  const SENDS_TOKEN = /\b(terminalAuthHeaders|homeTerminalHeaders|homeTerminalHeaderSource|transportBroadcastOptions)\b/;
+  const CALLS_GUARDED = /\/api\/(ask|host-readiness|terminal\/open|transcripts|transport|messages|compaction|startup)\b|\/api\/hosts\/(add|pair)(?![-.\w])|\/api\/mission-control\/(action|notifications\/test)\b|\/api\/rig-mode\/bindings\b|\/(spec-source|reconcile|clear-attention|pda-release|resume-token|generation-record)(?![-.\w])|\/nodes\/[^"'`\n]*\/preview\b/;
   const EXEMPT: Record<string, string> = {
     "packages/cli/src/client.ts": "defines the token helpers; it prints nothing",
     "packages/cli/src/commands/doctor.ts": "its host check's 401 is mapped by host-readiness.ts daemonHostRows to its own fix text",
@@ -208,17 +211,25 @@ describe("workspaces-cmkn census: every CLI and TUI src file that sends the term
     "packages/cli/src/commands/terminal.ts": "a refused open has no opened list, so human output prints the whole body (what_to_do included)",
     "packages/cli/src/mcp-server.ts": "a refused call returns the whole body to the agent as the tool result; no human stderr",
     "packages/tui/src/main.ts": "the TUI's startup read shows its own unavailable/unauthorized state; no stderr refusal line",
+    "packages/tui/src/daemon-client.ts": "the TUI's client: a refusal becomes the TUI's own state, never a stderr line",
+    "packages/cli/src/commands/queue.ts": "queue resolve (mission-control action) prints the whole body (printResult), what_to_do included",
+    "packages/cli/src/commands/rig-mode.ts": "set prints its own 401 fix (pass --bearer or OPENRIG_AUTH_BEARER_TOKEN); remove prints the whole body",
+    "packages/cli/src/commands/spec-source.ts": "set prints its own 401 fix (pass --bearer or OPENRIG_AUTH_BEARER_TOKEN)",
+    "packages/cli/src/commands/restore-packet.ts": "a refused fetch throws with the whole body in its message (what_to_do included)",
   };
-  it("classifies every file that names a token helper (the population is printed)", () => {
+  it("classifies every file that sends the token or names a guarded route (the population is printed)", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
     const files = execFileSync("git", ["ls-files", "--", "packages/cli/src", "packages/tui/src"], { cwd: root, encoding: "utf8" })
       .split("\n").filter((f) => /\.(ts|tsx)$/.test(f));
-    const senders = files.filter((f) => SENDS_TOKEN.test(fs.readFileSync(path.join(root, f), "utf8")));
-    const adopted = senders.filter((f) => !(f in EXEMPT));
-    const unprinted = adopted.filter((f) => !/\bprintRefusalHint\(/.test(fs.readFileSync(path.join(root, f), "utf8")));
-    console.log(`cmkn census: ${files.length} cli+tui src files, ${senders.length} name a token helper: adopted ${adopted.length}, exempt ${senders.length - adopted.length}`);
+    const text = (f: string) => fs.readFileSync(path.join(root, f), "utf8");
+    const reached = files.filter((f) => SENDS_TOKEN.test(text(f)) || CALLS_GUARDED.test(text(f)));
+    const adopted = reached.filter((f) => !(f in EXEMPT));
+    const unprinted = adopted.filter((f) => !/\bprintRefusalHint\(/.test(text(f)));
+    const staleExempt = Object.keys(EXEMPT).filter((f) => !reached.includes(f));
+    console.log(`cmkn/x29a census: ${files.length} cli+tui src files, ${reached.length} send the token or name a guarded route: adopted ${adopted.length}, exempt ${reached.length - adopted.length}`);
     expect(files.length).toBeGreaterThan(100);
-    expect(senders.length).toBeGreaterThan(Object.keys(EXEMPT).length);
+    expect(reached.length).toBeGreaterThan(Object.keys(EXEMPT).length);
+    expect(staleExempt).toEqual([]);
     expect(unprinted).toEqual([]);
   });
 });
