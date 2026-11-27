@@ -96,7 +96,7 @@ describe("one attempt", () => {
     await expect(h.hop.attempt(message(SHORT))).resolves.toEqual({ kind: "paused", reason: "draft" });
     expect(h.calls).toEqual([]);
   });
-  it.each([["blocked", "blocked"], ["working", "busy"], [null, "busy"]])("status %s pauses as %s, before any input", async (status, reason) => {
+  it.each([["blocked", "blocked"], ["working", "busy"], [null, "busy"], ["starting", "busy"]])("status %s pauses as %s, before any input", async (status, reason) => {
     const h = hop({ status, composer: `› x\n  ${MARKER}` });
     await expect(h.hop.attempt(message(SHORT))).resolves.toEqual({ kind: "paused", reason });
     expect(h.calls).toEqual([]);
@@ -109,5 +109,38 @@ describe("one attempt", () => {
   it("hc's own refusal on a dialog pauses, any other is refused", async () => {
     await expect(hop({ sent: { ok: false, code: "seat_blocked", message: "m" } }).hop.attempt(message(SHORT))).resolves.toEqual({ kind: "paused", reason: "blocked" });
     await expect(hop({ sent: { ok: false, code: "other", message: "m" } }).hop.attempt(message(SHORT))).resolves.toEqual({ kind: "refused", reason: "other" });
+  });
+});
+
+// workspaces-b0jr: a Codex turn that a content-safety block ended reports hc status `error` (hc 0.1.22: a turn ends done, blocked or error) and
+// leaves the seat at its prompt. Read as busy, every queued message waited behind it for hours (verify-qa@eztrack, 2026-11-27).
+describe("b0jr: a turn that ended in an error leaves the seat at rest", () => {
+  function recorded(composer?: string, wholeScreen?: string) {
+    const typed: Array<{ length: number; ifStatus: string | undefined }> = [];
+    const client = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
+      ? { state: "live", status: { state: "error" } }
+      : { text: wholeScreen ?? (composer === undefined ? EMPTY : screen(composer)) }) as T) };
+    const hopped = new CodexPasteHop(client, {
+      submitText: (_seat, text, options) => { typed.push({ length: text.length, ifStatus: options?.ifStatus }); return Promise.resolve({ ok: true as const }); },
+      sendKeys: () => Promise.resolve({ ok: true as const }),
+    });
+    return { typed, hopped };
+  }
+  it("E1: a routine message goes to an empty composer, pasted with Enter, on no status condition", async () => {
+    const h = recorded();
+    await expect(h.hopped.attempt(message(SHORT))).resolves.toEqual({ kind: "sent" });
+    expect(h.typed).toEqual([{ length: SHORT.length, ifStatus: undefined }]);
+  });
+  it("E2: an urgent message goes the same way: the seat is not working, so there is no turn to steer into", async () => {
+    const h = recorded();
+    await expect(h.hopped.attempt({ ...message(SHORT), urgency: "urgent" })).resolves.toEqual({ kind: "sent" });
+    expect(h.typed).toEqual([{ length: SHORT.length, ifStatus: undefined }]);
+  });
+  it("E3: the draft and unreadable guards still hold", async () => {
+    const draft = recorded("› half a thought");
+    await expect(draft.hopped.attempt(message(SHORT))).resolves.toEqual({ kind: "paused", reason: "draft" });
+    const unreadable = recorded(undefined, "Welcome to Codex\n");
+    await expect(unreadable.hopped.attempt(message(SHORT))).resolves.toEqual({ kind: "paused", reason: "screen_unreadable" });
+    expect([...draft.typed, ...unreadable.typed]).toEqual([]);
   });
 });

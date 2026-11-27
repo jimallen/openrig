@@ -22,7 +22,10 @@ import type { LastHop, LastHopResult, SeatMessage } from "../domain/seat-messagi
 const PROMPT_LINE = /^\s*› ?(.*)$/;
 /** Codex's empty composer (0.166.0, s0 M4). */
 const EMPTY_COMPOSER = "Ask Codex to do anything";
-const AT_REST = new Set(["idle", "done"]);
+/** hc statuses of a seat at its prompt, no turn running. `error` is a turn that ended in an error, for example a Codex content-safety block:
+ *  the seat is back at its prompt and takes input (workspaces-b0jr: read as busy, it held a seat's messages for 4.5 h). The composer checks
+ *  below still decide what may be typed. hc-delivery's own at-rest set leaves `error` out on purpose: it proves a send was lost. */
+const AT_REST = new Set(["idle", "done", "error"]);
 
 export type ComposerRead =
   | { kind: "empty" }
