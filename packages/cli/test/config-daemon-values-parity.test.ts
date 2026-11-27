@@ -81,7 +81,7 @@ describe("rig config and the daemon's settings store agree on every key (workspa
       for (const value of FILE_VALUES) {
         const doc: Record<string, unknown> = {};
         let cur = doc;
-        const parts = KEY_TO_PATH[key]!;
+        const parts = KEY_TO_PATH[key];
         parts.forEach((part, i) => { if (i === parts.length - 1) cur[part] = value; else { const next: Record<string, unknown> = {}; cur[part] = next; cur = next; } });
         const text = JSON.stringify(doc);
         writeFileSync(join(dir, "config.json"), text);

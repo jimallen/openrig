@@ -3,8 +3,7 @@ import { SETTINGS_ENV_MAP, SETTINGS_KEY_TO_PATH, SETTINGS_VALID_KEYS, type Setti
 import { coerceAndValidateSetting, settingsDefaultValue, validateTypedSettingFileValue } from "@openrig/daemon/settings-validation";
 import { mkdirSync, unlinkSync, existsSync } from "node:fs";
 import { writeTextAtomically } from "./atomic-text-write.js";
-import { join, dirname, resolve, isAbsolute, sep } from "node:path";
-import { homedir } from "node:os";
+import { join, dirname } from "node:path";
 import {
   getDefaultOpenRigPath,
   getOpenRigHome,
