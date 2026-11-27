@@ -196,7 +196,7 @@ export function contextPacksRoutes(): Hono {
     if ("error" in resolved) return c.json(resolved.error.body, resolved.error.status);
     const entry = resolved.entry;
     try {
-      const bundle = assembleBundle({ packEntry: entry, readFile: (path) => readFileSync(path, "utf-8") });
+      const bundle = assembleBundle({ packEntry: entry, readFile: (path) => lib.readPackFileText(path) });
       return c.json({
         id: entry.id,
         name: entry.name,
@@ -229,7 +229,7 @@ export function contextPacksRoutes(): Hono {
       }
       try {
         const absolutePath = lib.resolveFileWithinPack(entry, file.path);
-        pieces.push({ path: file.path, role: file.role, content: readFileSync(absolutePath, "utf-8") });
+        pieces.push({ path: file.path, role: file.role, content: lib.readPackFileText(absolutePath) });
       } catch {
         missingFiles.push({ path: file.path, role: file.role });
       }
@@ -296,7 +296,7 @@ export function contextPacksRoutes(): Hono {
     }
     let fileText: string;
     try {
-      fileText = readFileSync(lib.resolveFileWithinPack(entry, filePath), "utf-8");
+      fileText = lib.readPackFileText(lib.resolveFileWithinPack(entry, filePath));
     } catch (err) {
       return c.json({ error: "file_unreadable", message: `pack '${entry.relativePath}' file '${filePath}': ${(err as Error).message}` }, 422);
     }
@@ -354,7 +354,7 @@ export function contextPacksRoutes(): Hono {
 
     let manifest;
     try {
-      manifest = parseManifest(readFileSync(join(entry.sourcePath, "manifest.yaml"), "utf-8"), entry.sourcePath);
+      manifest = parseManifest(lib.readPackManifestText(entry), entry.sourcePath);
     } catch (err) {
       return c.json({ error: "manifest_unreadable", message: (err as Error).message }, 422);
     }

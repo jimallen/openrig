@@ -370,6 +370,16 @@ export class ContextPackLibraryService {
     return { ref: opts.outRef, entry, ...assembled };
   }
 
+  /** A pack file's text, read through the shelf; thrown when it cannot be read. */
+  readPackFileText(path: string): string {
+    return this.shelf.readFileText(path);
+  }
+
+  /** The pack's manifest text, read through the shelf; thrown when it cannot be read. */
+  readPackManifestText(packEntry: ContextPackEntry): string {
+    return this.shelf.readManifestText(packEntry.sourcePath);
+  }
+
   /** Resolve the absolute file path for a pack entry's file, with a
    *  containment check that prevents path-traversal escaping the pack
    *  directory. */
