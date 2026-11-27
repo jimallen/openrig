@@ -10,7 +10,6 @@
 // One coherent paste, NOT N separate sends — matches PRD § Item 5: "the
 // seat receives the pack as a single coherent priming injection."
 
-import { readFileSync } from "node:fs";
 import { ContextPackError, type ContextPackEntry } from "./context-pack-types.js";
 import { estimateTokensFromBytes } from "./token-estimate.js";
 
@@ -31,8 +30,8 @@ export interface AssembledBundle {
 
 export interface AssembleOpts {
   packEntry: ContextPackEntry;
-  /** Defaults to readFileSync; injected for tests. */
-  readFile?: (absPath: string) => string;
+  /** Reads one pack file's text; supplied by the caller (the composition root wires the node reader). */
+  readFile: (absPath: string) => string;
 }
 
 /** Atom 3's deliberately dumb composition separator. Source bytes are
@@ -107,7 +106,7 @@ const FILE_HEADER_PREFIX = "## File:";
  */
 export function assembleBundle(opts: AssembleOpts): AssembledBundle {
   const { packEntry } = opts;
-  const reader = opts.readFile ?? ((p: string) => readFileSync(p, "utf-8"));
+  const reader = opts.readFile;
 
   const sections: string[] = [];
   sections.push(`${PACK_HEADER_PREFIX} ${packEntry.name} v${packEntry.version}`);

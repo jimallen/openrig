@@ -14,6 +14,8 @@ import { parse as parseYaml } from "yaml";
 import { assemblePlainFiles, PLAIN_COMPOSE_SEPARATOR } from "../src/domain/context-packs/bundle-assembler.js";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import { ContextPackError } from "../src/domain/context-packs/context-pack-types.js";
+import { createNodeContextPackShelf } from "../src/adapters/node-context-pack-shelf.js";
+import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 
 function writePack(root: string, ref: string, name = "existing"): void {
   const dir = join(root, ref);
@@ -78,7 +80,7 @@ describe("ATOM 3 — durable compose into the Atom-2 ref store", () => {
   afterEach(() => rmSync(tmp, { recursive: true, force: true }));
 
   function service(extra?: Record<string, unknown>): ContextPackLibraryService {
-    return new ContextPackLibraryService({
+    return new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
       ...extra,
     });
@@ -181,7 +183,7 @@ describe("ATOM 3 — durable compose into the Atom-2 ref store", () => {
     const workspaceRoot = join(tmp, "workspace-store");
     writePack(workspaceRoot, "packs/taken", "workspace-pack");
     const a = source("a.md", "A");
-    const lib = new ContextPackLibraryService({
+    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: [
         { path: userRoot, sourceType: "user_file" },
         { path: workspaceRoot, sourceType: "workspace" },
@@ -201,7 +203,7 @@ describe("ATOM 3 — durable compose into the Atom-2 ref store", () => {
     writePack(workspaceRoot, "packs/taken", "workspace-pack");
     const existingManifest = readFileSync(join(workspaceRoot, "packs", "taken", "manifest.yaml"));
     const missing = join(sourceRoot, "absent.md");
-    const lib = new ContextPackLibraryService({
+    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: [
         { path: userRoot, sourceType: "user_file" },
         { path: workspaceRoot, sourceType: "workspace" },
@@ -271,11 +273,13 @@ describe("ATOM 3 — durable compose into the Atom-2 ref store", () => {
     const b = source("b.md", "B");
     let writes = 0;
     const lib = service({
-      writeFile: (path: string, data: string | Buffer) => {
-        writes += 1;
-        if (writes === 2) throw new Error("injected write failure");
-        writeFileSync(path, data);
-      },
+      shelf: createNodeContextPackShelf({
+        writeFile: (path: string, data: string | Buffer) => {
+          writes += 1;
+          if (writes === 2) throw new Error("injected write failure");
+          writeFileSync(path, data);
+        },
+      }),
     });
     const err = captureError(() => lib.composeFromFiles({
       outRef: "packs/write-fails",

@@ -28,9 +28,6 @@ src/domain/codex-team-workspace.ts node:fs value upstream
 src/domain/codex-thread-id.ts better-sqlite3 value upstream
 src/domain/codex-thread-id.ts node:fs value upstream
 src/domain/context-monitor.ts better-sqlite3 type upstream
-src/domain/context-packs/bundle-assembler.ts node:fs value upstream
-src/domain/context-packs/context-pack-library-service.ts node:fs type upstream
-src/domain/context-packs/context-pack-library-service.ts node:fs value upstream
 src/domain/context-packs/profile-source-resolver.ts node:fs value upstream
 src/domain/context-packs/seat-recap-store.ts node:fs value upstream
 src/domain/context-usage-store.ts better-sqlite3 value upstream

@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import { contextPacksRoutes } from "../src/routes/context-packs.js";
+import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 
 const WALK = [
   "## Welcome",
@@ -39,7 +40,7 @@ describe("GET /library/resolve-address — file-level span serving (Atom 4c)", (
     writeFileSync(join(packDir, "walk.md"), WALK);
     mkdirSync(join(packDir, "sub"), { recursive: true });
     writeFileSync(join(packDir, "sub", "notes.md"), "## Notes\nnote body");
-    const lib = new ContextPackLibraryService({ roots: [{ path: libRoot, sourceType: "user_file" }] });
+    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
     lib.scan();
     app = new Hono();
     app.use("*", async (c, next) => {
@@ -119,7 +120,7 @@ describe("GET /library/resolve-address — file-level span serving (Atom 4c)", (
     mkdirSync(inner, { recursive: true });
     writeFileSync(join(inner, "manifest.yaml"), 'name: nested\nversion: "1"\ntaxonomy: world\nfiles:\n  - { path: n.md, role: x }\n');
     writeFileSync(join(inner, "n.md"), "## N\nnested pack body");
-    const lib2 = new ContextPackLibraryService({ roots: [{ path: libRoot, sourceType: "user_file" }] });
+    const lib2 = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
     lib2.scan();
     const refs = lib2.list().map((e) => e.relativePath);
     expect(refs).toContain("packs/world");

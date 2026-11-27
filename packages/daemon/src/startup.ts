@@ -236,6 +236,7 @@ import { PluginDiscoveryService } from "./domain/plugin-discovery-service.js";
 import { scanVendoredPluginFolders } from "./adapters/vendored-plugin-folders.js";
 // Slice 28 Checkpoint C-3 — skill-library discovery (SC-29 #11 cumulative).
 import { SkillLibraryDiscoveryService } from "./domain/skill-library-discovery.js";
+import { createNodeContextPackShelf } from "./adapters/node-context-pack-shelf.js";
 import { ContextPackLibraryService } from "./domain/context-packs/context-pack-library-service.js";
 import { openRigContextLibraryRoots } from "./domain/instance-initialization.js";
 import { resolveSystemWorld } from "./domain/system-world.js";
@@ -1282,7 +1283,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     if (fs.existsSync(builtinPacksRoot)) {
       roots.unshift({ path: builtinPacksRoot, sourceType: "builtin" });
     }
-    const lib = new ContextPackLibraryService({ roots });
+    const lib = new ContextPackLibraryService({ roots, shelf: createNodeContextPackShelf() });
     lib.scan();
     return lib;
   })();

@@ -196,7 +196,7 @@ export function contextPacksRoutes(): Hono {
     if ("error" in resolved) return c.json(resolved.error.body, resolved.error.status);
     const entry = resolved.entry;
     try {
-      const bundle = assembleBundle({ packEntry: entry });
+      const bundle = assembleBundle({ packEntry: entry, readFile: (path) => readFileSync(path, "utf-8") });
       return c.json({
         id: entry.id,
         name: entry.name,

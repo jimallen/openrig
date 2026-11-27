@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import { ContextPackError } from "../src/domain/context-packs/context-pack-types.js";
+import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 
 function writePack(root: string, ref: string, name = ref.split("/").at(-1)!): void {
   const dir = join(root, ref);
@@ -43,7 +44,7 @@ describe("ATOM 4 — removeByRef (rm over path-like refs)", () => {
   afterEach(() => rmSync(tmp, { recursive: true, force: true }));
 
   function service(roots?: Array<{ path: string; sourceType: "builtin" | "user_file" | "workspace" }>): ContextPackLibraryService {
-    return new ContextPackLibraryService({
+    return new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: roots ?? [{ path: userRoot, sourceType: "user_file" }],
     });
   }

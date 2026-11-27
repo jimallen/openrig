@@ -7,20 +7,10 @@
 // reconciliation: the operator's filesystem edit always wins on next
 // scan() (matches PL-004 Phase D's contract for workflow_specs).
 
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { dirname, extname, join, relative, resolve, sep } from "node:path";
+import { extname, join, relative, resolve, sep } from "node:path";
 import { stringify as stringifyYaml } from "yaml";
 import { assemblePlainFiles, type PlainFileAssembly } from "./bundle-assembler.js";
+import type { ContextPackShelf } from "./context-pack-ports.js";
 import { assertSafePackRef } from "./ref-safety.js";
 import { parseManifest } from "./manifest-parser.js";
 import { estimateTokensFromBytes } from "./token-estimate.js";
@@ -42,8 +32,8 @@ export interface ContextPackLibraryRoot {
 
 export interface ContextPackLibraryOpts {
   roots: ContextPackLibraryRoot[];
-  /** Narrow test seam for Atom 3's cleanup-on-write-failure contract. */
-  writeFile?: (path: string, data: string | Buffer) => void;
+  /** Where packs live on disk (workspaces-egy6.1 S3): the only way this service reaches the file system. */
+  shelf: ContextPackShelf;
 }
 
 export interface ComposeContextPackSource {
@@ -78,11 +68,11 @@ export class ContextPackLibraryService {
    *  manifest name/version are independent entries by construction. */
   private entriesByRef = new Map<string, ContextPackEntry>();
   private readonly roots: ContextPackLibraryRoot[];
-  private readonly writeFile: (path: string, data: string | Buffer) => void;
+  private readonly shelf: ContextPackShelf;
 
   constructor(opts: ContextPackLibraryOpts) {
     this.roots = opts.roots;
-    this.writeFile = opts.writeFile ?? ((path, data) => writeFileSync(path, data));
+    this.shelf = opts.shelf;
   }
 
   /** Slice-03 Atom 2 — recursive path-addressed discovery: walk a root and
@@ -95,26 +85,19 @@ export class ContextPackLibraryService {
   private discoverPackDirs(rootPath: string): Array<{ packDir: string; ref: string }> {
     const found: Array<{ packDir: string; ref: string }> = [];
     const walk = (dir: string): void => {
-      let dirents: import("node:fs").Dirent[];
-      try {
-        dirents = readdirSync(dir, { withFileTypes: true });
-      } catch {
-        return;
-      }
-      for (const dirent of dirents) {
-        if (!dirent.isDirectory()) continue;
+      for (const name of this.shelf.subdirectoryNames(dir)) {
         // Installer staging stays on the library filesystem for atomic rename.
         // This reserved prefix cannot be a valid pack ref; never scan its partial tree.
-        if (dirent.name.startsWith(".tmp-add-")) continue;
-        const child = join(dir, dirent.name);
-        if (existsSync(join(child, "manifest.yaml"))) {
+        if (name.startsWith(".tmp-add-")) continue;
+        const child = join(dir, name);
+        if (this.shelf.hasManifest(child)) {
           found.push({ packDir: child, ref: relative(rootPath, child).split(sep).join("/") });
         } else {
           walk(child);
         }
       }
     };
-    if (existsSync(rootPath)) walk(rootPath);
+    if (this.shelf.rootExists(rootPath)) walk(rootPath);
     return found;
   }
 
@@ -129,13 +112,8 @@ export class ContextPackLibraryService {
         // Overlapping roots share one address space. The first configured root
         // owns each physical pack, so a nested root cannot give that pack a
         // second ref or shadow a different pack already using that ref.
-        let physicalPackDir = resolve(packDir);
-        try {
-          physicalPackDir = realpathSync(packDir);
-        } catch {
-          // Keep the ordinary read/error path below if a discovered pack
-          // disappears or becomes unreadable while this scan is running.
-        }
+        // A pack that disappears or becomes unreadable mid-scan keeps its plain path and meets the ordinary read/error path below.
+        const physicalPackDir = this.shelf.physicalLocation(packDir) ?? resolve(packDir);
         if (claimedPackDirs.has(physicalPackDir)) continue;
         claimedPackDirs.add(physicalPackDir);
         // DISCOVERY trust boundary (Atom 2): every discovered ref passes the
@@ -206,7 +184,7 @@ export class ContextPackLibraryService {
       );
     }
     const removedPath = entry.sourcePath;
-    rmSync(removedPath, { recursive: true, force: true });
+    this.shelf.removePack(removedPath);
     this.scan();
     return { removed: true, ref, removedPath };
   }
@@ -249,7 +227,7 @@ export class ContextPackLibraryService {
 
     // Complete source preflight precedes every output/store conflict check.
     const missingFiles = opts.sources
-      .filter((source) => !existsSync(source.path))
+      .filter((source) => !this.shelf.sourceExists(source.path))
       .map((source) => source.path);
     if (missingFiles.length > 0) {
       throw new ContextPackError(
@@ -261,17 +239,15 @@ export class ContextPackLibraryService {
 
     const allowedSuffixes = new Set([".md", ".markdown", ".yaml", ".yml", ".txt"]);
     const members = opts.sources.map((source, index) => {
-      let content: Buffer;
-      try {
-        if (!statSync(source.path).isFile()) throw new Error("source is not a regular file");
-        content = readFileSync(source.path);
-      } catch (err) {
+      const read = this.shelf.readSource(source.path);
+      if (read.kind === "failed") {
         throw new ContextPackError(
           "file_read_failed",
-          `failed to read composition source ${source.path}: ${(err as Error).message}`,
+          `failed to read composition source ${source.path}: ${read.message}`,
           { path: source.path },
         );
       }
+      const content = read.content;
       const candidateSuffix = extname(source.label).toLowerCase();
       const suffix = allowedSuffixes.has(candidateSuffix) ? candidateSuffix : ".txt";
       return {
@@ -302,21 +278,14 @@ export class ContextPackLibraryService {
 
     const segments = opts.outRef.split("/");
     const targetDir = join(writeRoot.path, ...segments);
-    // lstat sees dangling symlinks too; any physical exact target is a
+    // The shelf sees dangling symlinks too; any physical exact target is a
     // conflict and is never overwritten or merged.
-    try {
-      lstatSync(targetDir);
+    if (this.shelf.placementOf(targetDir) === "taken") {
       throw new ContextPackError(
         "pack_exists",
         `context pack target '${targetDir}' already exists`,
         { ref: opts.outRef, targetDir },
       );
-    } catch (err) {
-      if (err instanceof ContextPackError) throw err;
-      const code = (err as NodeJS.ErrnoException).code;
-      // ENOTDIR means an ancestor is a file; the namespace walk below turns
-      // that into the structured unsafe_ref_namespace contract.
-      if (code !== "ENOENT" && code !== "ENOTDIR") throw err;
     }
 
     // Atom-2 treats manifest-bearing dirs as leaves. Reject an undiscoverable
@@ -325,21 +294,16 @@ export class ContextPackLibraryService {
     let cursor = writeRoot.path;
     for (const segment of segments.slice(0, -1)) {
       cursor = join(cursor, segment);
-      let stat: ReturnType<typeof lstatSync>;
-      try {
-        stat = lstatSync(cursor);
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === "ENOENT") break;
-        throw err;
-      }
-      if (stat.isSymbolicLink() || !stat.isDirectory()) {
+      const segmentKind = this.shelf.namespaceSegment(cursor);
+      if (segmentKind === "absent") break;
+      if (segmentKind === "link-or-other") {
         throw new ContextPackError(
           "unsafe_ref_namespace",
           `context pack ref '${opts.outRef}' crosses a symlink or non-directory namespace segment '${cursor}'`,
           { ref: opts.outRef, segmentPath: cursor },
         );
       }
-      if (existsSync(join(cursor, "manifest.yaml"))) {
+      if (this.shelf.hasManifest(cursor)) {
         throw new ContextPackError(
           "pack_ref_below_pack",
           `context pack ref '${opts.outRef}' is below existing pack leaf '${cursor}'`,
@@ -366,33 +330,21 @@ export class ContextPackLibraryService {
       })),
     });
 
-    let createdTarget = false;
-    try {
-      mkdirSync(dirname(targetDir), { recursive: true });
-      try {
-        mkdirSync(targetDir);
-        createdTarget = true;
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === "EEXIST") {
-          throw new ContextPackError(
-            "pack_exists",
-            `context pack target '${targetDir}' already exists`,
-            { ref: opts.outRef, targetDir },
-          );
-        }
-        throw err;
-      }
-      for (const member of members) {
-        this.writeFile(join(targetDir, member.path), member.content);
-      }
-      // Manifest last: only complete packs become discoverable.
-      this.writeFile(join(targetDir, "manifest.yaml"), manifest);
-    } catch (err) {
-      if (createdTarget) rmSync(targetDir, { recursive: true, force: true });
-      if (err instanceof ContextPackError) throw err;
+    const placed = this.shelf.placePack(targetDir, {
+      members: members.map((member) => ({ relativePath: member.path, content: member.content })),
+      manifestText: manifest,
+    });
+    if (placed.kind === "exists") {
+      throw new ContextPackError(
+        "pack_exists",
+        `context pack target '${targetDir}' already exists`,
+        { ref: opts.outRef, targetDir },
+      );
+    }
+    if (placed.kind === "failed") {
       throw new ContextPackError(
         "pack_write_failed",
-        `failed to write context pack '${opts.outRef}': ${(err as Error).message}`,
+        `failed to write context pack '${opts.outRef}': ${placed.error.message}`,
         { ref: opts.outRef, targetDir },
       );
     }
@@ -400,7 +352,7 @@ export class ContextPackLibraryService {
     this.scan();
     const entry = this.entriesByRef.get(opts.outRef);
     if (!entry || entry.sourcePath !== targetDir) {
-      rmSync(targetDir, { recursive: true, force: true });
+      this.shelf.removePack(targetDir);
       this.scan();
       throw new ContextPackError(
         "pack_write_failed",
@@ -446,25 +398,17 @@ export class ContextPackLibraryService {
     root: ContextPackLibraryRoot,
     ref: string,
   ): ContextPackEntry {
-    const raw = readFileSync(manifestPath, "utf-8");
+    const raw = this.shelf.readManifestText(packDir);
     const manifest = parseManifest(raw, manifestPath);
 
-    let mostRecentMtime = 0;
-    try {
-      mostRecentMtime = statSync(manifestPath).mtimeMs;
-    } catch { /* unreadable manifest stat → fall back to 0 */ }
+    // An unreadable manifest stat falls back to 0.
+    let mostRecentMtime = this.shelf.factsOf(manifestPath)?.modifiedMs ?? 0;
 
     const files: ContextPackEntryFile[] = manifest.files.map((mf) => {
       const abs = join(packDir, mf.path);
-      let bytes: number | null = null;
-      let mtime = 0;
-      try {
-        const st = statSync(abs);
-        bytes = st.size;
-        mtime = st.mtimeMs;
-      } catch {
-        bytes = null;
-      }
+      const facts = this.shelf.factsOf(abs);
+      const bytes = facts?.sizeBytes ?? null;
+      const mtime = facts?.modifiedMs ?? 0;
       if (mtime > mostRecentMtime) mostRecentMtime = mtime;
       return {
         path: mf.path,

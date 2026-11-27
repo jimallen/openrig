@@ -22,6 +22,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { resolverIo, bundleIo } from "./helpers/bundle-io.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { nodeImageShelf } from "./helpers/agent-image-shelves.js";
+import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 const reader = createNodeFileIo().reader;
 
 
@@ -2731,7 +2732,7 @@ files:
         // CONSUMER-SCAN REACHABILITY PROOF: instantiate the real consumer
         // against the routed target root + assert the pack is visible.
         const { ContextPackLibraryService } = await import("../src/domain/context-packs/context-pack-library-service.js");
-        const consumer = new ContextPackLibraryService({
+        const consumer = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
           roots: [{ path: configuredContextRoot, sourceType: "user_file" }],
         });
         const scanResult = consumer.scan();

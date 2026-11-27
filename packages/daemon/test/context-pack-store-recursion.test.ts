@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import { ContextPackError } from "../src/domain/context-packs/context-pack-types.js";
 import { openRigContextLibraryRoots } from "../src/domain/instance-initialization.js";
+import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 
 function writePackAt(root: string, refPath: string, name: string, version = "1") {
   const dir = join(root, refPath);
@@ -41,7 +42,7 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
     rmSync(tmp, { recursive: true, force: true });
   });
 
-  const lib = () => new ContextPackLibraryService({ roots: [{ path: root, sourceType: "user_file" }] });
+  const lib = () => new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: root, sourceType: "user_file" }] });
 
   it("discovers the spec's OWN example refs — 2-level `packs/compaction-restore` and `as-built/queue-internals` (RED: one-level scan misses them)", () => {
     writePackAt(root, "packs/compaction-restore", "compaction-restore");
@@ -64,7 +65,7 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
 
   it("assigns one identity to a System World pack through the actual overlapping startup roots", () => {
     writePackAt(root, "system/baseline", "system-baseline");
-    const service = new ContextPackLibraryService({
+    const service = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: openRigContextLibraryRoots(root).map((path) => ({ path, sourceType: "user_file" })),
     });
 
@@ -78,7 +79,7 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
   it("keeps same-name top-level and System World packs distinct through the actual startup roots", () => {
     writePackAt(root, "baseline", "operator-baseline");
     writePackAt(root, "system/baseline", "system-baseline");
-    const service = new ContextPackLibraryService({
+    const service = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: openRigContextLibraryRoots(root).map((path) => ({ path, sourceType: "user_file" })),
     });
 
@@ -94,7 +95,7 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
     if (collision) writePackAt(root, "baseline", "operator-baseline");
     const alias = join(tmp, "system-alias");
     symlinkSync(join(root, "system"), alias, "dir");
-    const service = new ContextPackLibraryService({
+    const service = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: [
         { path: root, sourceType: "user_file" },
         { path: alias, sourceType: "workspace" },
@@ -196,7 +197,7 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
     mkdirSync(rootB, { recursive: true });
     writePackAt(root, "packs/dup", "first", "1");
     writePackAt(rootB, "packs/dup", "second", "2");
-    const service = new ContextPackLibraryService({
+    const service = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: [
         { path: root, sourceType: "builtin" },
         { path: rootB, sourceType: "user_file" },
@@ -215,7 +216,7 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
     mkdirSync(rootB, { recursive: true });
     writePackAt(root, "packs/dup", "dup", "1");
     writePackAt(rootB, "packs/dup", "dup", "2");
-    const service = new ContextPackLibraryService({
+    const service = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: [
         { path: root, sourceType: "builtin" },
         { path: rootB, sourceType: "user_file" },
@@ -236,7 +237,7 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
     writePackAt(root, "packs/a", "same", "1");
     writePackAt(root, "packs/b", "same", "1");
     writePackAt(rootB, "packs/a", "same", "1");
-    const service = new ContextPackLibraryService({
+    const service = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: [
         { path: root, sourceType: "builtin" },
         { path: rootB, sourceType: "user_file" },

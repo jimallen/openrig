@@ -5,6 +5,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import { contextPacksRoutes } from "../src/routes/context-packs.js";
+import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 
 const MANIFEST = `
 name: world-install
@@ -114,7 +115,7 @@ missions:
     process.env["OPENRIG_WORKSPACE_SLICES_ROOT"] = join(workspace, "missions");
     process.env["OPENRIG_TOPOLOGY_ROOT"] = join(tmp, "topology");
 
-    const lib = new ContextPackLibraryService({ roots: [{ path: libRoot, sourceType: "user_file" }] });
+    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
     lib.scan();
     app = new Hono();
     app.use("*", async (c, next) => {
@@ -232,7 +233,7 @@ missions:
     ].join("\n"), "");
     const manifestPath = join(tmp, "lib", "world", "install", "manifest.yaml");
     writeFileSync(manifestPath, negative);
-    const lib = new ContextPackLibraryService({ roots: [{ path: join(tmp, "lib"), sourceType: "user_file" }] });
+    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: join(tmp, "lib"), sourceType: "user_file" }] });
     lib.scan();
     const negativeApp = new Hono();
     negativeApp.use("*", async (c, next) => {

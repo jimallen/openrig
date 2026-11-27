@@ -1,0 +1,177 @@
+// workspaces-egy6.1 S3: the context-packs context's shelf port (domain/context-packs/context-pack-ports.ts).
+// The library service is driven through an in-memory shelf alone; the node adapter then keeps the same promises on a real directory.
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { createNodeContextPackShelf } from "../src/adapters/node-context-pack-shelf.js";
+import { assembleBundle } from "../src/domain/context-packs/bundle-assembler.js";
+import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
+import type {
+  ContextPackShelf, NamespaceSegment, PackFileFacts, PackPlacement, PackPlacementResult, PackPlan, PackSourceRead,
+} from "../src/domain/context-packs/context-pack-ports.js";
+
+/** In-memory shelf: absolute path -> content, directories implied by their files and `dirs`. */
+class FakeShelf implements ContextPackShelf {
+  readonly files = new Map<string, string>();
+  readonly dirs = new Set<string>();
+  readonly links = new Set<string>();
+  failPlaceWith: Error | null = null;
+  removed: string[] = [];
+  private isDir(p: string): boolean { return this.dirs.has(p) || [...this.files.keys()].some((f) => f.startsWith(`${p}/`)); }
+  rootExists(rootPath: string): boolean { return this.isDir(rootPath); }
+  subdirectoryNames(dir: string): string[] {
+    const names = new Set<string>();
+    for (const p of [...this.dirs, ...this.files.keys()]) {
+      if (!p.startsWith(`${dir}/`)) continue;
+      const rest = p.slice(dir.length + 1);
+      const head = rest.split("/")[0]!;
+      if (rest.includes("/") || this.dirs.has(p)) names.add(head);
+    }
+    return [...names].filter((n) => !this.links.has(`${dir}/${n}`));
+  }
+  hasManifest(dir: string): boolean { return this.files.has(`${dir}/manifest.yaml`); }
+  physicalLocation(dir: string): string | null { return this.isDir(dir) ? dir : null; }
+  readManifestText(packDir: string): string { return this.readFileText(`${packDir}/manifest.yaml`); }
+  readFileText(path: string): string { const t = this.files.get(path); if (t === undefined) throw new Error(`no such file ${path}`); return t; }
+  factsOf(path: string): PackFileFacts | null { const t = this.files.get(path); return t === undefined ? null : { sizeBytes: t.length, modifiedMs: 5000 }; }
+  removePack(dir: string): void { this.removed.push(dir); for (const k of [...this.files.keys()]) if (k.startsWith(`${dir}/`)) this.files.delete(k); this.dirs.delete(dir); }
+  sourceExists(path: string): boolean { return this.files.has(path); }
+  readSource(path: string): PackSourceRead { const t = this.files.get(path); return t === undefined ? { kind: "failed", message: "source is not a regular file" } : { kind: "read", content: Buffer.from(t) }; }
+  placementOf(path: string): PackPlacement { return this.isDir(path) || this.files.has(path) || this.links.has(path) ? "taken" : "free"; }
+  namespaceSegment(path: string): NamespaceSegment { return this.links.has(path) || this.files.has(path) ? "link-or-other" : this.isDir(path) ? "directory" : "absent"; }
+  placePack(dir: string, plan: PackPlan): PackPlacementResult {
+    if (this.isDir(dir)) return { kind: "exists" };
+    if (this.failPlaceWith) { const error = this.failPlaceWith; this.failPlaceWith = null; return { kind: "failed", error }; }
+    this.dirs.add(dir);
+    for (const m of plan.members) this.files.set(`${dir}/${m.relativePath}`, m.content.toString());
+    this.files.set(`${dir}/manifest.yaml`, plan.manifestText);
+    return { kind: "placed" };
+  }
+}
+
+const MANIFEST = "name: alpha\nversion: 1\ntaxonomy: mission\nfiles:\n  - path: a.md\n    role: source\n";
+
+describe("ContextPackLibraryService on the in-memory shelf", () => {
+  const roots = [{ path: "/lib", sourceType: "user_file" as const }];
+
+  it("scans nested packs as leaves, skips the staging prefix, and reads sizes and mtimes through the shelf", () => {
+    const shelf = new FakeShelf();
+    shelf.files.set("/lib/packs/alpha/manifest.yaml", MANIFEST);
+    shelf.files.set("/lib/packs/alpha/a.md", "12345678");
+    shelf.files.set("/lib/packs/alpha/inner/manifest.yaml", MANIFEST);
+    shelf.files.set("/lib/.tmp-add-x/manifest.yaml", MANIFEST);
+    const lib = new ContextPackLibraryService({ roots, shelf });
+    expect(lib.scan()).toEqual({ count: 1, errors: [] });
+    expect(lib.getByRef("packs/alpha")).toMatchObject({ id: "context-pack:packs/alpha", sourcePath: "/lib/packs/alpha", files: [{ path: "a.md", bytes: 8, absolutePath: "/lib/packs/alpha/a.md" }] });
+    expect(lib.getByRef("packs/alpha")?.updatedAt).toBe(new Date(5000).toISOString());
+  });
+
+  it("composes through placePack (members, manifest), refuses an existing ref, and reports a failed placement as pack_write_failed", () => {
+    const shelf = new FakeShelf();
+    shelf.files.set("/src/a.md", "A");
+    const lib = new ContextPackLibraryService({ roots, shelf });
+    const made = lib.composeFromFiles({ outRef: "packs/new", sources: [{ path: "/src/a.md", label: "a.md" }] });
+    expect(made.entry.sourcePath).toBe("/lib/packs/new");
+    expect(shelf.files.get("/lib/packs/new/source-0001.md")).toBe("A");
+    expect(() => lib.composeFromFiles({ outRef: "packs/new", sources: [{ path: "/src/a.md", label: "a.md" }] })).toThrow(expect.objectContaining({ code: "pack_exists" }));
+    shelf.failPlaceWith = new Error("fixture disk full");
+    expect(() => lib.composeFromFiles({ outRef: "packs/other", sources: [{ path: "/src/a.md", label: "a.md" }] })).toThrow(expect.objectContaining({ code: "pack_write_failed", message: expect.stringContaining("fixture disk full") }));
+    expect(lib.getByRef("packs/other")).toBeNull();
+  });
+
+  it("refuses a missing source, an unreadable source and a link in the namespace before placing anything", () => {
+    const shelf = new FakeShelf();
+    shelf.links.add("/lib/linked");
+    const lib = new ContextPackLibraryService({ roots, shelf });
+    expect(() => lib.composeFromFiles({ outRef: "packs/x", sources: [{ path: "/src/none.md", label: "n.md" }] })).toThrow(expect.objectContaining({ code: "missing_files" }));
+    shelf.files.set("/src/a.md", "A");
+    expect(() => lib.composeFromFiles({ outRef: "linked/x", sources: [{ path: "/src/a.md", label: "a.md" }] })).toThrow(expect.objectContaining({ code: "unsafe_ref_namespace" }));
+    expect(shelf.dirs.size).toBe(0);
+  });
+
+  it("removes a user pack through removePack and refuses a builtin one", () => {
+    const shelf = new FakeShelf();
+    shelf.files.set("/lib/packs/alpha/manifest.yaml", MANIFEST);
+    shelf.files.set("/b/packs/beta/manifest.yaml", MANIFEST);
+    const lib = new ContextPackLibraryService({ roots: [{ path: "/b", sourceType: "builtin" }, ...roots], shelf });
+    lib.scan();
+    expect(lib.removeByRef("packs/alpha")).toMatchObject({ removed: true, removedPath: "/lib/packs/alpha" });
+    expect(shelf.removed).toEqual(["/lib/packs/alpha"]);
+    expect(() => lib.removeByRef("packs/beta")).toThrow(expect.objectContaining({ code: "pack_not_removable" }));
+  });
+
+  it("assembleBundle reads only through the reader it is given", () => {
+    const shelf = new FakeShelf();
+    shelf.files.set("/lib/packs/alpha/manifest.yaml", MANIFEST);
+    shelf.files.set("/lib/packs/alpha/a.md", "BODY");
+    const lib = new ContextPackLibraryService({ roots, shelf });
+    lib.scan();
+    const bundle = assembleBundle({ packEntry: lib.getByRef("packs/alpha")!, readFile: (p) => shelf.readFileText(p) });
+    expect(bundle.text).toContain("BODY");
+  });
+});
+
+describe("the node shelf keeps the port's promises", () => {
+  const root = mkdtempSync(join(tmpdir(), "s3-context-pack-shelf-"));
+  afterAll(() => { rmSync(root, { recursive: true, force: true }); });
+  const shelf = createNodeContextPackShelf();
+
+  it("lists real directories only (a symlinked one is not), and none for an unlistable path", () => {
+    mkdirSync(join(root, "lib", "real"), { recursive: true });
+    mkdirSync(join(root, "elsewhere"), { recursive: true });
+    symlinkSync(join(root, "elsewhere"), join(root, "lib", "link"));
+    writeFileSync(join(root, "lib", "file.txt"), "x");
+    expect(shelf.subdirectoryNames(join(root, "lib"))).toEqual(["real"]);
+    expect(shelf.subdirectoryNames(join(root, "absent"))).toEqual([]);
+    expect(shelf.rootExists(join(root, "lib"))).toBe(true);
+    expect(shelf.physicalLocation(join(root, "lib", "link"))).toBe(join(root, "elsewhere"));
+    expect(shelf.physicalLocation(join(root, "absent"))).toBeNull();
+  });
+
+  it("places members first and the manifest last, answers exists without touching the other creator, and cleans its own partial directory", () => {
+    const dir = join(root, "lib", "packs", "one");
+    const plan = { members: [{ relativePath: "s.md", content: Buffer.from("S") }], manifestText: "m\n" };
+    expect(shelf.placePack(dir, plan)).toEqual({ kind: "placed" });
+    expect(readdirSync(dir).sort()).toEqual(["manifest.yaml", "s.md"]);
+    writeFileSync(join(dir, "foreign"), "theirs");
+    expect(shelf.placePack(dir, plan)).toEqual({ kind: "exists" });
+    expect(readFileSync(join(dir, "foreign"), "utf-8")).toBe("theirs");
+    const writes: string[] = [];
+    const failing = createNodeContextPackShelf({ writeFile: (path, data) => { writes.push(path); if (writes.length === 2) throw new Error("fixture write failure"); writeFileSync(path, data); } });
+    const bad = join(root, "lib", "packs", "two");
+    const result = failing.placePack(bad, { members: [{ relativePath: "a", content: Buffer.from("a") }], manifestText: "m" });
+    expect(result).toMatchObject({ kind: "failed" });
+    expect(readdirSync(join(root, "lib", "packs"))).toEqual(["one"]);
+  });
+
+  it("answers placement and namespace facts, links included", () => {
+    expect(shelf.placementOf(join(root, "lib", "real"))).toBe("taken");
+    expect(shelf.placementOf(join(root, "lib", "link"))).toBe("taken");
+    expect(shelf.placementOf(join(root, "lib", "nope"))).toBe("free");
+    expect(shelf.placementOf(join(root, "lib", "file.txt", "below"))).toBe("free");
+    expect(shelf.namespaceSegment(join(root, "lib", "real"))).toBe("directory");
+    expect(shelf.namespaceSegment(join(root, "lib", "link"))).toBe("link-or-other");
+    expect(shelf.namespaceSegment(join(root, "lib", "file.txt"))).toBe("link-or-other");
+    expect(shelf.namespaceSegment(join(root, "lib", "nope"))).toBe("absent");
+  });
+
+  it("reads sources and facts: a regular file reads, a directory fails with the port's wording, a missing path has no facts", () => {
+    const f = join(root, "lib", "file.txt");
+    expect(shelf.readSource(f)).toEqual({ kind: "read", content: Buffer.from("x") });
+    expect(shelf.readSource(join(root, "lib", "real"))).toEqual({ kind: "failed", message: "source is not a regular file" });
+    expect(shelf.factsOf(f)).toMatchObject({ sizeBytes: 1 });
+    expect(shelf.factsOf(join(root, "none"))).toBeNull();
+    expect(shelf.sourceExists(f)).toBe(true);
+    expect(shelf.hasManifest(join(root, "lib", "packs", "one"))).toBe(true);
+    expect(shelf.readManifestText(join(root, "lib", "packs", "one"))).toBe("m\n");
+    expect(() => shelf.readFileText(join(root, "none"))).toThrow();
+  });
+
+  it("removePack deletes the directory and tolerates an absent one", () => {
+    const dir = join(root, "lib", "packs", "one");
+    shelf.removePack(dir);
+    shelf.removePack(dir);
+    expect(shelf.sourceExists(dir)).toBe(false);
+  });
+});

@@ -21,6 +21,7 @@ import { assembleBundle } from "../src/domain/context-packs/bundle-assembler.js"
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import { parseManifest } from "../src/domain/context-packs/manifest-parser.js";
 import { composeProfile } from "../src/domain/context-packs/profile-composer.js";
+import { nodeContextPackShelf, nodeReadFile } from "./helpers/context-pack-shelves.js";
 
 const DAEMON_ROOT = resolve(import.meta.dirname, "..");
 const STATIC_ROOT = resolve(DAEMON_ROOT, "context-packs-src");
@@ -155,7 +156,7 @@ function writeRigFixture(options: {
   const fixturePath = mkdtempSync(join(tmpdir(), "public-world-rig-"));
   temporaryRoots.push(fixturePath);
   const installState = join(fixturePath, "installed-ref");
-  const library = new ContextPackLibraryService({ roots: [{ path: STATIC_ROOT, sourceType: "builtin" }] });
+  const library = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: STATIC_ROOT, sourceType: "builtin" }] });
   library.scan();
   const publicEntry = library.getByRef("world-public")!;
   const exampleEntry = library.getByRef("world-example")!;
@@ -181,7 +182,7 @@ function writeRigFixture(options: {
     : `'${options.configRoot}'`;
   writeFileSync(
     join(fixturePath, "world-public-get.txt"),
-    options.publicGet ?? assembleBundle({ packEntry: publicEntry }).text,
+    options.publicGet ?? assembleBundle({ packEntry: publicEntry, readFile: nodeReadFile }).text,
   );
   writeFileSync(join(fixturePath, "world-public-profile.json"), options.profileJson ?? JSON.stringify(profile));
   writeFileSync(
@@ -190,7 +191,7 @@ function writeRigFixture(options: {
   );
   writeFileSync(
     join(fixturePath, "world-example-get.txt"),
-    options.exampleGet ?? assembleBundle({ packEntry: exampleEntry }).text,
+    options.exampleGet ?? assembleBundle({ packEntry: exampleEntry, readFile: nodeReadFile }).text,
   );
   writeFileSync(join(fixturePath, "world-public-show.json"), showJson);
   writeFileSync(join(fixturePath, "context-list.json"), listJson);

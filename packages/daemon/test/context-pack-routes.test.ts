@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import { contextPacksRoutes } from "../src/routes/context-packs.js";
+import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 
 interface FakeSendResult {
   ok: boolean;
@@ -44,7 +45,7 @@ describe("context-packs routes (PL-014)", () => {
     tmp = mkdtempSync(join(tmpdir(), "context-pack-routes-"));
     libRoot = join(tmp, "lib");
     mkdirSync(libRoot, { recursive: true });
-    lib = new ContextPackLibraryService({
+    lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: [{ path: libRoot, sourceType: "user_file" }],
     });
     transport = new FakeSessionTransport();
@@ -377,7 +378,7 @@ files:
   - path: notes.md
     role: notes
 `, { "notes.md": "x" });
-    const builtinLib = new ContextPackLibraryService({ roots: [{ path: builtinRoot, sourceType: "builtin" }] });
+    const builtinLib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: builtinRoot, sourceType: "builtin" }] });
     builtinLib.scan();
     const app = new Hono();
     app.use("*", async (c, next) => { c.set("contextPackLibrary" as never, builtinLib); await next(); });

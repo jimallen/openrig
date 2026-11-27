@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { parseManifest } from "../src/domain/context-packs/manifest-parser.js";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import { ATOM_TAXONOMIES, ContextPackError } from "../src/domain/context-packs/context-pack-types.js";
+import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 
 const manifestWith = (taxonomyLine: string) => `
 name: probe-pack
@@ -128,7 +129,7 @@ files:
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, "manifest.yaml"), pack("taxonomy: lore"));
       writeFileSync(join(dir, "notes.md"), "# notes\n");
-      const lib = new ContextPackLibraryService({ roots: [{ path: tmp, sourceType: "user_file" }] });
+      const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: tmp, sourceType: "user_file" }] });
       const result = lib.scan();
       expect(result.errors).toEqual([]);
       expect(lib.list()[0]!.taxonomy).toBe("lore");
@@ -144,7 +145,7 @@ files:
       writeFileSync(src, "# brief\n");
       const root = join(tmp, "root");
       mkdirSync(root, { recursive: true });
-      const lib = new ContextPackLibraryService({ roots: [{ path: root, sourceType: "user_file" }] });
+      const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: root, sourceType: "user_file" }] });
       lib.scan();
       const result = lib.composeFromFiles({
         outRef: "packs/probe-brief",
@@ -163,7 +164,7 @@ files:
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, "manifest.yaml"), pack(""));
       writeFileSync(join(dir, "notes.md"), "# notes\n");
-      const lib = new ContextPackLibraryService({ roots: [{ path: tmp, sourceType: "user_file" }] });
+      const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: tmp, sourceType: "user_file" }] });
       const result = lib.scan();
       expect(result.count).toBe(0);
       expect(result.errors).toHaveLength(1);

@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import { contextPacksRoutes } from "../src/routes/context-packs.js";
+import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 
 const MANIFEST = `
 name: world-install
@@ -56,7 +57,7 @@ describe("GET /library/by-ref/profile — situation-composed delivery (Atom 4b)"
     mkdirSync(seatDir, { recursive: true });
     writeFileSync(join(seatDir, "RECAP.md"), "## Recent Decisions\nwe chose X because Y");
     process.env["OPENRIG_TOPOLOGY_ROOT"] = join(tmp, "topology");
-    const lib = new ContextPackLibraryService({ roots: [{ path: libRoot, sourceType: "user_file" }] });
+    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
     lib.scan();
     app = new Hono();
     app.use("*", async (c, next) => {
@@ -626,7 +627,7 @@ describe("synthetic world graph — the seat RECAP composes through the real rou
       mkdirSync(join(tmp, "topology", "rigs", "r1", "seats", "s1"), { recursive: true });
     }
     process.env["OPENRIG_TOPOLOGY_ROOT"] = join(tmp, "topology");
-    const lib = new ContextPackLibraryService({ roots: [{ path: libRoot, sourceType: "builtin" }] });
+    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: libRoot, sourceType: "builtin" }] });
     lib.scan();
     app = new Hono();
     app.use("*", async (c, next) => {

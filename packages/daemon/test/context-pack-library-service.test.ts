@@ -10,6 +10,7 @@ import {
   contextPackId,
   estimateTokensFromBytes,
 } from "../src/domain/context-packs/context-pack-library-service.js";
+import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 
 function writePack(root: string, name: string, manifest: string, files: Record<string, string>) {
   const dir = join(root, name);
@@ -48,7 +49,7 @@ files:
     summary: Smoke notes
 `, { "notes.md": "# Smoke\n\nHello world." });
 
-    const lib = new ContextPackLibraryService({
+    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
     });
     const result = lib.scan();
@@ -78,7 +79,7 @@ files:
   - path: absent.md
     role: r
 `, { "present.md": "data" });
-    const lib = new ContextPackLibraryService({
+    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
     });
     lib.scan();
@@ -102,7 +103,7 @@ files:
 `;
     writePack(userRoot, "collision", sameManifest, { "notes.md": "user content" });
     writePack(workspaceRoot, "collision", sameManifest, { "notes.md": "workspace content" });
-    const lib = new ContextPackLibraryService({
+    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: [
         { path: userRoot, sourceType: "user_file" },
         { path: workspaceRoot, sourceType: "workspace" },
@@ -130,7 +131,7 @@ files:
 `;
     writePack(userRoot, "packs/a", sameManifest, { "notes.md": "A" });
     writePack(userRoot, "packs/b", sameManifest, { "notes.md": "B" });
-    const lib = new ContextPackLibraryService({
+    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
     });
     lib.scan();
@@ -145,7 +146,7 @@ files:
 
   it("captures parse errors instead of throwing them out of scan", () => {
     writePack(userRoot, "broken", "{not valid yaml", { "notes.md": "x" });
-    const lib = new ContextPackLibraryService({
+    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
     });
     const result = lib.scan();
@@ -156,7 +157,7 @@ files:
 
   it("ignores directories without manifest.yaml", () => {
     mkdirSync(join(userRoot, "not-a-pack"));
-    const lib = new ContextPackLibraryService({
+    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
     });
     const result = lib.scan();
@@ -172,7 +173,7 @@ files:
   - path: a.md
     role: r
 `, { "a.md": "initial" });
-    const lib = new ContextPackLibraryService({
+    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
     });
     lib.scan();
@@ -201,7 +202,7 @@ files:
   - path: notes.md
     role: r
 `, { "notes.md": "x" });
-    const lib = new ContextPackLibraryService({
+    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
     });
     lib.scan();
@@ -247,7 +248,7 @@ describe("ContextPackLibraryService — forged versions rejected live during sca
   it("indexes neither a colon-bearing nor an overlong version — both surface as scan errors", () => {
     writePack(userRoot, "colonver", "name: colonver\nversion: '1:0:0'\nfiles: []", {});
     writePack(userRoot, "longver", `name: longver\nversion: '${"a".repeat(300)}'\nfiles: []`, {});
-    const lib = new ContextPackLibraryService({ roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
     const result = lib.scan();
     expect(result.count).toBe(0);
     expect(result.errors).toHaveLength(2);
