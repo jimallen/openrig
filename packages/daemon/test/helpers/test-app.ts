@@ -85,6 +85,7 @@ import { scopedOperatingPostureSchema } from "../../src/db/migrations/080_scoped
 import { humanNotificationIntentSchema } from "../../src/db/migrations/081_human_notification_intent.js";
 import { nodeAuthStatusCommand } from "../../src/adapters/node-auth-status-command.js";
 import { fixedHostEnvironment } from "./host-environment.js";
+import { createNodeHostEnvironment } from "../../src/adapters/node-host-environment.js";
 import type { HostEnvironment } from "../../src/domain/host-environment.js";
 import { reviewReadIndexesSchema } from "../../src/db/migrations/083_review_read_indexes.js";
 import { inventoryEventIndexesSchema } from "../../src/db/migrations/084_inventory_event_indexes.js";
@@ -435,7 +436,8 @@ export function createTestApp(
     adapters,
   });
 
-  const bootstrapOrchestrator = new BootstrapOrchestrator({ daemonVersion: opts?.daemonVersion ?? getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
+  const bootstrapOrchestrator = new BootstrapOrchestrator({ daemonVersion: opts?.daemonVersion ?? getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: { ...fixedHostEnvironment(), openrigHome: () => createNodeHostEnvironment(() => "tmux").openrigHome() }, // the OpenRig home as OPENRIG_HOME names it at each call: bundle routing lands under it, and tests point it at a scratch folder
+    settings: openSettingsStore(),
     db, inventory: inventoryOver(db), bootstrapRepo, runtimeVerifier, probeRegistry,
     installPlanner: externalInstallPlanner, installExecutor: externalInstallExecutor,
     packageInstallService, rigInstantiator, fsOps: {

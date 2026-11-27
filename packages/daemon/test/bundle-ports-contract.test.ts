@@ -293,7 +293,7 @@ describe("materialize: a root that vanishes between the backup and the removal i
     const fake = new VanishingAfterBackup();
     fake.seed("/ex/a.txt", "new");
     fake.seed("/t/a.txt", "old");
-    expect(() => new PodBundleInstaller({ reader: fake, writer: fake }).materialize("/ex", "/t", true)).toThrow(/Bundle files may have been written to \/t/);
+    expect(() => new PodBundleInstaller({ host: { openrigHome: () => "/oh" }, reader: fake, writer: fake }).materialize("/ex", "/t", true)).toThrow(/Bundle files may have been written to \/t/);
   });
 });
 

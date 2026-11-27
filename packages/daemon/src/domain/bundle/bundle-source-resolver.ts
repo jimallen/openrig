@@ -7,7 +7,6 @@ import { parseLegacyBundleManifest as parseBundleManifest, validateLegacyBundleM
 import { resolvePackage } from "../package-resolve-helper.js";
 import { isPathInsideRoot } from "../cwd-resolution.js";
 import type { ResolvedPackage, FsOps } from "../package-resolver.js";
-import { getDefaultOpenRigPath } from "../../openrig-compat.js";
 
 /** Result of resolving a bundle for bootstrap consumption */
 export interface BundleResolvedSource {
@@ -267,10 +266,12 @@ export class PodBundleSourceResolver {
  * paths in the instance before writing the offered bundle. Other files stay put.
  */
 export class PodBundleInstaller {
+  private readonly host: Pick<HostEnvironment, "openrigHome">;
   private readonly reader: BundleFileReader;
   private readonly writer: BundleFileWriter;
 
-  constructor(deps: { reader: BundleFileReader; writer: BundleFileWriter }) {
+  constructor(deps: { host: Pick<HostEnvironment, "openrigHome">; reader: BundleFileReader; writer: BundleFileWriter }) {
+    this.host = deps.host;
     this.reader = deps.reader;
     this.writer = deps.writer;
   }
@@ -326,7 +327,7 @@ export class PodBundleInstaller {
     let roots: string[] = [];
     if (conflicts.size > 0) {
       roots = [...conflicts].filter(rel => ![...conflicts].some(parent => rel.startsWith(parent + nodePath.sep)));
-      const backupRoot = getDefaultOpenRigPath("bundle-backups");
+      const backupRoot = nodePath.join(this.host.openrigHome(), "bundle-backups");
       writer.ensureDirectory(backupRoot);
       backupPath = writer.makeUniqueDirectory(backupRoot, "reinstall-");
       // A parent conflict owns all its descendants. Preserve the path itself,

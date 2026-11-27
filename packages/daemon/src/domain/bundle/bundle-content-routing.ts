@@ -3,7 +3,6 @@ import nodePath from "node:path";
 import type { BundleArchive } from "./bundle-archive.js";
 import type { BundleFileReader, BundleFileWriter, BundleRouterFiles } from "./bundle-ports.js";
 import { parsePodBundleManifest } from "./bundle-types.js";
-import { getDefaultOpenRigPath } from "../../openrig-compat.js";
 import { routeSkills, type RouteSkillsResult } from "./bundle-skills-router.js";
 import { routePlugins, type RoutePluginsResult, type PluginRoutingInput } from "./bundle-plugins-router.js";
 import { routeWorkflowSpecs, type RouteWorkflowSpecsResult } from "./bundle-workflow-specs-router.js";
@@ -37,8 +36,8 @@ export interface BundleContentRouting {
 }
 
 export interface BundleContentRoutingOptions {
-  /** Where the bundle is unpacked to read its manifest: the host's temp directory. */
-  host: Pick<HostEnvironment, "tempDir">;
+  /** Where the bundle is unpacked to read its manifest (the host's temp directory), and the OpenRig home its skills, plugins and agent images are routed under. */
+  host: Pick<HostEnvironment, "tempDir" | "openrigHome">;
   /** The archive the bundle is unpacked with, and the files it is read and removed through (built by the composition root). */
   archive: BundleArchive;
   reader: BundleFileReader;
@@ -126,7 +125,7 @@ export async function routeBundleContents(
       const declaredSkills = stringEntries(manifest["skills"]);
       if (declaredSkills.length > 0) {
         routing.skillsRouting = attempt("skills", () => routeSkills(
-          { bundleRoot, declaredSkills, targetSkillsDir: getDefaultOpenRigPath("packages"), targetPrefixToStrip: "packages/" },
+          { bundleRoot, declaredSkills, targetSkillsDir: nodePath.join(opts.host.openrigHome(), "packages"), targetPrefixToStrip: "packages/" },
           opts.routerFiles.skills,
         ));
       }
@@ -134,7 +133,7 @@ export async function routeBundleContents(
       const declaredPlugins = pluginEntries(manifest["plugins"]);
       if (declaredPlugins.length > 0) {
         routing.pluginsRouting = attempt("plugins", () => routePlugins(
-          { bundleRoot, declaredPlugins, targetPluginsDir: getDefaultOpenRigPath("plugins") },
+          { bundleRoot, declaredPlugins, targetPluginsDir: nodePath.join(opts.host.openrigHome(), "plugins") },
           opts.routerFiles.plugins,
         ));
       }
@@ -210,7 +209,7 @@ export async function routeBundleContents(
       const declaredAgentImages = stringEntries(manifest["agent_images"]);
       if (declaredAgentImages.length > 0) {
         routing.agentImagesRouting = attempt("agentImages", () => routeAgentImages(
-          { bundleRoot, declaredAgentImages, targetAgentImagesDir: getDefaultOpenRigPath("agent-images") },
+          { bundleRoot, declaredAgentImages, targetAgentImagesDir: nodePath.join(opts.host.openrigHome(), "agent-images") },
           opts.routerFiles.agentImages,
         ));
       }

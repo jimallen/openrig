@@ -1105,7 +1105,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     },
   };
   // The bundle context's file and archive I/O is built here, once (workspaces-egy6.1).
-  const bundleIo = createNodeBundleIo();
+  const bundleIo = createNodeBundleIo(hostEnvironment);
   const bundleSourceResolver = new BundleSourceResolver({ fsOps: resolverFsOps, host: hostEnvironment, archive: bundleIo.archive, reader: bundleIo.reader, writer: bundleIo.writer });
   // Pod-aware instantiator (AgentSpec reboot)
   const { PodRigInstantiator } = await import("./domain/rigspec-instantiator.js");
@@ -2527,7 +2527,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     deps.terminalService = new TerminalService({
       resolveProvider: (name) => providerMap[name] ?? null,
       resolveLocalHc: () => resolveOnPath("hc", process.env.PATH),
-      viewsStore: new TerminalViewsStore(),
+      viewsStore: new TerminalViewsStore(nodePath.join(hostEnvironment.openrigHome(), "terminal-views.yaml")),
       listRigSeatsBatch: (names) => {
         const rigs = rigRepo.listRigs();
         // Match listRigSeats' first-name resolution, including duplicate names.

@@ -18,7 +18,6 @@
 
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
-import { getDefaultOpenRigPath } from "../../openrig-compat.js";
 import type { ViewMemberInput } from "./view-composer.js";
 import type { LogicalId } from "../logical-id.js";
 import type { SessionName } from "../session-name.js";
@@ -74,7 +73,7 @@ function serialize(file: TerminalViewsFile): string {
 }
 
 export class TerminalViewsStore {
-  constructor(private readonly path: string = getDefaultOpenRigPath("terminal-views.yaml")) {}
+  constructor(private readonly path: string) {}
 
   /** The resolved on-disk path (useful for tests / diagnostics). */
   getPath(): string {
