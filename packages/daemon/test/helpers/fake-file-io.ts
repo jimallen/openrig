@@ -94,7 +94,7 @@ export class FakeFileIo implements FileIo {
       this.put(target, content, options.mode);
       return { kind: "written" };
     },
-    createExclusively: (target, content): CreateResult => {
+    createExclusively: (target, content, options): CreateResult => {
       const tempPath = this.newTemp(target);
       if (this.fail.tempWrite !== undefined) {
         const message = this.fail.tempWrite; this.fail = {}; this.entries.delete(tempPath);
@@ -106,7 +106,7 @@ export class FakeFileIo implements FileIo {
         const message = this.fail.replace; this.fail = {};
         return { kind: "failed", step: "create", message, tempPath };
       }
-      this.put(target, content, 0o644);
+      this.put(target, content, options?.mode ?? 0o644);
       return { kind: "created" };
     },
     makeDirectory: (target): MakeDirectoryResult => {

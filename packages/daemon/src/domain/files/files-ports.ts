@@ -80,8 +80,8 @@ export type AppendResult = { kind: "appended" } | { kind: "failed"; message: str
 export interface FileWriter {
   /** Replace the target only when its current snapshot still matches; temp write + fsync + rename keeps readers from seeing partial content. */
   replaceAtomically(target: string, content: string, options: { mode: number; expected: FileSnapshot }): ReplaceResult;
-  /** Create the target with `content` only if it does not exist: write and sync a temp file, link it to the target, remove the temp file. */
-  createExclusively(target: string, content: string): CreateResult;
+  /** Create only if missing, using an explicit mode when supplied: write and sync a temp file, link it to the target, remove the temp file. */
+  createExclusively(target: string, content: string, options?: { mode: number }): CreateResult;
   /** Write `content` over an existing file in place (no temp file, no rename), keeping its mode and identity. For a caller that restores a prior text on failure. */
   overwriteInPlace(target: string, content: string): OverwriteResult;
   /** Make a directory and any missing parents; an existing directory is not an error. */

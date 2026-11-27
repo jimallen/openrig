@@ -1,6 +1,6 @@
 import nodePath from "node:path";
 import { Document, isMap, isScalar, isSeq, parse as parseYaml, parseDocument, type YAMLMap, type YAMLSeq } from "yaml";
-import { decodeUtf8, type FileIo, type FileReader } from "../files/files-ports.js";
+import { decodeUtf8, type FileIo, type FileReader, type FileSnapshot } from "../files/files-ports.js";
 import { projectManifestId } from "../bundle/bundle-carried-project.js";
 
 /**
@@ -57,14 +57,16 @@ export interface ProjectRegistrationResult {
 
 const CATALOG_HEADER = "schema: openrig.workspace/v0alpha1\n";
 
-/** Replace the catalog in one step: a reader sees the old file or the new one, never a partial write. */
-function writeCatalog(fileIo: FileIo, catalogPath: string, text: string): void {
-  // Replace the file a symlinked catalog points at, so the link survives.
-  const target = fileIo.reader.exists(catalogPath) ? fileIo.reader.realPath(catalogPath) ?? catalogPath : catalogPath;
-  // Keep an existing catalog's permission bits (ownership is the writing user's, as with any edit); a new one is 0644.
-  const existing = fileIo.reader.facts(target);
-  const mode = existing.kind === "unreadable" ? 0o644 : existing.mode & 0o7777;
-  const written = fileIo.writer.replaceAtomically(target, text, { mode });
+/** Create a missing catalog exclusively or replace the exact version read for the edit. */
+function writeCatalog(fileIo: FileIo, target: string, text: string, expected: FileSnapshot | undefined): void {
+  if (expected === undefined) {
+    const created = fileIo.writer.createExclusively(target, text, { mode: 0o644 });
+    if (created.kind === "exists") throw new Error(`catalog changed while registering: ${target}`);
+    if (created.kind === "failed") throw new Error(created.message);
+    return;
+  }
+  const written = fileIo.writer.replaceAtomically(target, text, { mode: expected.mode & 0o7777, expected });
+  if (written.kind === "changed") throw new Error(`catalog changed while registering: ${target}`);
   if (written.kind === "failed") throw new Error(written.message);
 }
 
@@ -207,10 +209,15 @@ export function registerBundleProject(input: ProjectRegistrationInput): ProjectR
 
   let doc: Document;
   let existingText: string | undefined;
+  let catalogSnapshot: FileSnapshot | undefined;
+  let catalogTarget = input.catalogPath;
   if (input.fileIo.reader.exists(input.catalogPath)) {
-    const catalogRead = input.fileIo.reader.readBytes(input.catalogPath);
+    // Resolve a symlink once, so the snapshot and replacement address the same file.
+    catalogTarget = input.fileIo.reader.realPath(input.catalogPath) ?? input.catalogPath;
+    const catalogRead = input.fileIo.reader.snapshot(catalogTarget);
     if (catalogRead.kind !== "read") throw new Error(catalogRead.message);
-    existingText = decodeUtf8(catalogRead.bytes);
+    catalogSnapshot = catalogRead.snapshot;
+    existingText = decodeUtf8(catalogSnapshot.content);
     doc = parseDocument(existingText);
     if (doc.errors.length > 0) {
       return { ...base, status: "conflict", detail: `${input.catalogPath} does not parse (${doc.errors[0]!.message}); nothing was changed. Fix the file, then install the bundle again` };
@@ -282,7 +289,7 @@ export function registerBundleProject(input: ProjectRegistrationInput): ProjectR
       };
     }
     const placed = placeFolder();
-    writeCatalog(input.fileIo, input.catalogPath, edited);
+    writeCatalog(input.fileIo, catalogTarget, edited, catalogSnapshot);
     return { ...base, ...placed, projectId: targetId!, status: "associated" };
   }
 
@@ -296,13 +303,13 @@ export function registerBundleProject(input: ProjectRegistrationInput): ProjectR
       };
     }
     const placed = placeFolder();
-    writeCatalog(input.fileIo, input.catalogPath, appended);
+    writeCatalog(input.fileIo, catalogTarget, appended, catalogSnapshot);
     return { ...base, ...placed, status: "registered" };
   }
   (projects as YAMLSeq).add(doc.createNode(entry));
   const placed = placeFolder();
   const catalogDirMade = input.fileIo.writer.makeDirectory(catalogDir);
   if (catalogDirMade.kind === "failed") throw new Error(catalogDirMade.message);
-  writeCatalog(input.fileIo, input.catalogPath, doc.toString());
+  writeCatalog(input.fileIo, catalogTarget, doc.toString(), catalogSnapshot);
   return { ...base, ...placed, status: "registered" };
 }

@@ -174,9 +174,9 @@ export class NodeFileWriter implements FileWriter {
     return { kind: "written" };
   }
 
-  createExclusively(target: string, content: string): CreateResult {
+  createExclusively(target: string, content: string, options?: { mode: number }): CreateResult {
     const tempPath = this.temporaryPathFor(target);
-    const wrote = writeTemp(tempPath, content, undefined);
+    const wrote = writeTemp(tempPath, content, options?.mode);
     if (!wrote.ok) return { kind: "failed", step: "temp_write", message: wrote.message, tempPath };
     try {
       // linkSync fails if the target appeared meanwhile: a true exclusive create.

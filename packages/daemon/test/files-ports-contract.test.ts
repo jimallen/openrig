@@ -162,6 +162,14 @@ describe.each([["node adapter", realHarness], ["in-memory fake", fakeHarness]] a
     expect(h.survivingTemps()).toEqual([]);
   });
 
+  it("createExclusively honors an explicit mode", () => {
+    const p = `${h.dir}/explicit-mode`;
+    expect(h.io.writer.createExclusively(p, "body", { mode: 0o640 })).toEqual({ kind: "created" });
+    const facts = h.io.reader.facts(p);
+    expect(facts.kind).toBe("file");
+    if (facts.kind !== "unreadable") expect(facts.mode & 0o777).toBe(0o640);
+  });
+
   it("createExclusively never overwrites: an existing target answers `exists` and stays byte-identical, with no temp file", () => {
     const p = h.seed("a.md", "keep");
     const r = h.io.writer.createExclusively(p, "clobber");

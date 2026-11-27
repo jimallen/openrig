@@ -21,7 +21,7 @@ export function factsCalls(text: string): { line: number; window: string }[] {
   const lines = text.split("\n");
   const found: { line: number; window: string }[] = [];
   lines.forEach((l, i) => {
-    if (/\.(facts|snapshot)\(/.test(l)) found.push({ line: i + 1, window: lines.slice(i, i + 8).join("\n") });
+    if (/\.facts\(/.test(l) || /\breader\.snapshot\(/.test(l)) found.push({ line: i + 1, window: lines.slice(i, i + 8).join("\n") });
   });
   return found;
 }
@@ -40,7 +40,8 @@ export const failsClosed = (window: string): boolean => {
   const bound = /^\s*(?:const|let)\s+(\w+)\s*=\s*[^;\n]*\.(?:facts|snapshot)\(/.exec(window);
   if (!bound) return false;
   const v = bound[1] ?? "";
-  return new RegExp(`\\b${v}\\.kind\\s*(===|!==)\\s*"unreadable"`).test(window)
+  return (/\.snapshot\(/.test(window.split("\n")[0] ?? "") && new RegExp(`\\b${v}\\.kind\\s*!==\\s*"read"`).test(window))
+    || new RegExp(`\\b${v}\\.kind\\s*(===|!==)\\s*"unreadable"`).test(window)
     || new RegExp(`\\b${v}\\.kind\\s*===\\s*"(directory|file)"`).test(window.replace(rejectsOnPositiveKind(v), ""))
     || new RegExp(`\\b${v}\\.kind\\s*!==\\s*"file"`).test(window);
 };
@@ -60,6 +61,7 @@ describe("a facts() answer of `unreadable` is never read as `exists` (workspaces
   it("its matcher accepts a refusal and rejects a bare negative", () => {
     expect(failsClosed('const f = r.facts(p);\nif (f.kind === "unreadable") throw new Error();')).toBe(true);
     expect(failsClosed('const s = r.snapshot(p);\nif (s.kind === "unreadable") throw new Error();')).toBe(true);
+    expect(failsClosed('const s = r.snapshot(p);\nif (s.kind !== "read") throw new Error();')).toBe(true);
     expect(failsClosed('const f = r.facts(p);\nreturn f.kind === "directory" ? p : null;')).toBe(true);
     // the M1 shape: only one kind is rejected, so an unreadable answer is accepted
     expect(failsClosed('const f = r.facts(p);\nif (f.kind === "file") throw new Error("not a directory");\nreturn p;')).toBe(false);

@@ -67,6 +67,32 @@ describe("registerBundleProject", () => {
     expect(fs.readFileSync(path.join(projectsRoot, "openrig", "SPEC.md"), "utf-8")).toBe("# Contributing to OpenRig\n");
   });
 
+  it("does not overwrite a catalog created by another writer during registration", () => {
+    fs.mkdirSync(workspace, { recursive: true });
+    const io = createNodeFileIo();
+    const create = io.writer.createExclusively.bind(io.writer);
+    io.writer.createExclusively = (target, text, options) => {
+      fs.writeFileSync(target, USER_CATALOG);
+      return create(target, text, options);
+    };
+    expect(() => registerBundleProject({ fileIo: io, bundleProjectDir: bundleProject, projectId: "openrig", rigName: "openrig-dev", projectsRoot, catalogPath, workspaceRoot: workspace })).toThrow(/catalog.*changed/i);
+    expect(fs.readFileSync(catalogPath, "utf-8")).toBe(USER_CATALOG);
+  });
+
+  it("does not overwrite a catalog changed after registration read it", () => {
+    fs.mkdirSync(workspace, { recursive: true });
+    fs.writeFileSync(catalogPath, USER_CATALOG);
+    const concurrent = `${USER_CATALOG}# concurrent edit\n`;
+    const io = createNodeFileIo();
+    const copy = io.writer.copyTree.bind(io.writer);
+    io.writer.copyTree = (source, target) => {
+      fs.writeFileSync(catalogPath, concurrent);
+      return copy(source, target);
+    };
+    expect(() => registerBundleProject({ fileIo: io, bundleProjectDir: bundleProject, projectId: "openrig", rigName: "openrig-dev", projectsRoot, catalogPath, workspaceRoot: workspace })).toThrow(/catalog.*changed/i);
+    expect(fs.readFileSync(catalogPath, "utf-8")).toBe(concurrent);
+  });
+
   it("replaces the catalog in one step, leaving no temporary file beside it", () => {
     fs.mkdirSync(workspace, { recursive: true });
     fs.writeFileSync(catalogPath, USER_CATALOG);
@@ -128,6 +154,16 @@ describe("registerBundleProject", () => {
     fs.chmodSync(catalogPath, 0o640);
     register();
     expect(fs.statSync(catalogPath).mode & 0o777).toBe(0o640);
+  });
+
+  it("creates a new catalog with mode 0644 even under a restrictive umask", () => {
+    const prior = process.umask(0o077);
+    try {
+      expect(register().status).toBe("registered");
+      expect(fs.statSync(catalogPath).mode & 0o777).toBe(0o644);
+    } finally {
+      process.umask(prior);
+    }
   });
 
   it("quotes values YAML would read as something other than a string", () => {
