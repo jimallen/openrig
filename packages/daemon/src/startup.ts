@@ -1336,7 +1336,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     db, inventory: seatInventory, rigRepo, podRepo,
     // OF-103: a recorded spec source is judged again at every fresh-launch read, against the same roots as MCP (lazy:
     // the spec library roots are captured further down, before the library initializer runs).
-    specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => mcpTrust.specRoots(), io: pathJudgeIo, runningInstall: () => mcpTrust.runningInstall() }),
+    specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => mcpTrust.specRoots(), io: pathJudgeIo, runningInstall: () => mcpTrust.runningInstall() }, () => hostEnvironment.sharedDocsRigsRoot()),
     sessionRegistry, sessionRecords, eventBus, nodeLauncher, startupOrchestrator,
     fsOps: { ...guardedAgentRefFsOps, agentsReleaseRoot: deployedAgentsReleaseRoot(), pathJudgeIo, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
     adapters: { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "omp": ompAdapter, "pda": pdaAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() },
@@ -1758,13 +1758,14 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const mcpTrust = {
     specRoots: () => mcpSpecRoots({ home: daemonHome, specLibraryRoots: [userSpecLibraryRoot, compatibleSpecLibraryRoot, runningSpecs] }),
     runningInstall: () => nodePath.dirname(runningSpecs),
+    exactDepthRoot: () => hostEnvironment.sharedDocsRigsRoot(),
     io: pathJudgeIo,
   };
   // workspaces-o9o.11: `rig doctor`'s host rows. The probe terminal is the metadata probe's door (a seat-shaped login shell);
   // spec folders are judged against the same trust a fresh launch applies to a recorded spec source.
   const hostReadiness = new HostReadinessService({
     terminal: tmuxAdapter,
-    specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => mcpTrust.specRoots(), io: pathJudgeIo, runningInstall: () => mcpTrust.runningInstall() }),
+    specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => mcpTrust.specRoots(), io: pathJudgeIo, runningInstall: () => mcpTrust.runningInstall() }, () => hostEnvironment.sharedDocsRigsRoot()),
     catalogRoot: () => String(openSettingsStore().resolveOne("skills.root").value),
     openrigHome: OPENRIG_HOME,
     pathJudgeIo,
@@ -2426,6 +2427,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // S27 (OPR.0.5.6.27) — wire the execution view once the slices root is
     // resolved; the thunk re-reads nothing (path resolution stays startup's).
     viewProjectorInstance.setExecutionDeps({
+      rigsRoot: () => hostEnvironment.sharedDocsRigsRoot(),
       settings: daemonSettings,
       repository: workspaceRepository,
       db,

@@ -32,7 +32,7 @@ import type { ChildProcess } from "node:child_process";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
-import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { fixedHostEnvironment, testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
@@ -778,7 +778,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
 
     it("an instantiator that trusts no root refuses a recorded source: it never fails open (workspaces-c2w: trust is required; no roots is the old absent default)", async () => {
       const seat = await launchRig();
-      (inst as unknown as { deps: { specSourceTrust?: unknown } }).deps.specSourceTrust = specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO });
+      (inst as unknown as { deps: { specSourceTrust?: unknown } }).deps.specSourceTrust = specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot);
       const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "no trust wired" });
       expect(result).toMatchObject({ ok: false, code: "startup_source_untrusted" });
       expect(delivered).toEqual([]);

@@ -25,7 +25,7 @@ import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
-import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { fixedHostEnvironment, testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
@@ -72,7 +72,7 @@ describe("the instantiator's cwd sites expand a $VAR from its host", () => {
     const host = fixedHostEnvironment({ homeDir: "/h", environment: { [VAR]: hostTarget } });
     const inst = new PodRigInstantiator({
       catalogPathJudgeIo: io, env: {}, host, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
-      specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io, specRoots: () => specRoots }),
+      specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io, specRoots: () => specRoots }, testSharedDocsRigsRoot),
       db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
       nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host, credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
       startupOrchestrator: new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host, guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),

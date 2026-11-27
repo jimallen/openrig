@@ -8,6 +8,7 @@
 // The prefix is built on the real filesystem (identity is dev:ino, and the git-tree rule looks for a real .git) in a trusted
 // base outside temp, since the judge refuses every temp location; modes are set the way Homebrew installs them.
 import { nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
+import { testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import { chmodSync, copyFileSync, mkdirSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -52,7 +53,7 @@ function scaffold(opts: { prefixGit?: boolean } = {}) {
   if (opts.prefixGit !== false) mkdirSync(join(prefix, ".git"));
   const inst = install(prefix);
   homebrewModes(base);
-  const trust = specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => [inst.specs], runningInstall: () => inst.daemon, io: NODE_PATH_JUDGE_IO });
+  const trust = specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => [inst.specs], runningInstall: () => inst.daemon, io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot);
   return { base, prefix, ...inst, trust };
 }
 
@@ -85,7 +86,7 @@ describe("o9o.91: the waiver opens nothing else (negative controls)", () => {
     mkdirSync(join(repo, "specs"));
     writeFileSync(join(repo, "specs", "rig.yaml"), "name: kernel\npods: []\n");
     homebrewModes(repo);
-    const trust = specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => [join(repo, "specs")], runningInstall: () => s.daemon, io: NODE_PATH_JUDGE_IO });
+    const trust = specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => [join(repo, "specs")], runningInstall: () => s.daemon, io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot);
     const r = judgeSpecSource({ specSource: join(repo, "specs", "rig.yaml"), use: "read", rigName: "kernel", seatFolders: [], trust });
     expect(r).toMatchObject({ ok: false, code: "spec_untrusted" });
     expect(!r.ok && r.message).toContain(`lies inside the git work tree ${repo}`);
@@ -117,7 +118,7 @@ describe("o9o.91: the waiver opens nothing else (negative controls)", () => {
 
   it("with no running install named, the git-tree rule applies to the install as before", () => {
     const s = scaffold();
-    const trust = specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => [s.specs], io: NODE_PATH_JUDGE_IO });
+    const trust = specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => [s.specs], io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot);
     const r = judgeSpecSource({ specSource: s.kernel, use: "read", rigName: "kernel", seatFolders: [], trust });
     expect(r).toMatchObject({ ok: false, code: "spec_untrusted" });
   });
@@ -177,7 +178,7 @@ describe("o9o.91 (verify-sec): a link at ANY level of the typed path forfeits th
     mkdirSync(join(repo, ".git"), { recursive: true });
     symlinkSync(join(s.daemon, ".."), join(repo, "install-link"));
     homebrewModes(repo);
-    const read = readTrustedSeatSpec({
+    const read = readTrustedSeatSpec({ recordedExactDepthRoot: testSharedDocsRigsRoot,
       specSource: null, operatorSpecFile: join(repo, "install-link", "daemon", "specs", KERNEL), rigName: "kernel",
       node: { logicalId: mintLogicalId("operator.agent"), cwd: null }, purpose: "MCP servers", trustedSpecRoots: [s.specs], io: NODE_PATH_JUDGE_IO,
       runningInstall: () => s.daemon,
@@ -194,7 +195,7 @@ describe("o9o.91 (verify-sec): a link at ANY level of the typed path forfeits th
 describe("o9o.91: set-mcp's operator-named spec carries the install through readTrustedSeatSpec", () => {
   it("a spec named with --spec inside the running install is not refused as untrusted", () => {
     const s = scaffold();
-    const read = (runningInstall?: () => string | null) => readTrustedSeatSpec({
+    const read = (runningInstall?: () => string | null) => readTrustedSeatSpec({ recordedExactDepthRoot: testSharedDocsRigsRoot,
       specSource: null, operatorSpecFile: s.kernel, rigName: "kernel", node: { logicalId: mintLogicalId("operator.agent"), cwd: null },
       purpose: "MCP servers", trustedSpecRoots: [s.specs], io: NODE_PATH_JUDGE_IO, ...(runningInstall ? { runningInstall } : {}),
     });

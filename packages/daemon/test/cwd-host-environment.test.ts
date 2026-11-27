@@ -35,7 +35,7 @@ import type { SessionLifecycle } from "../src/domain/seat-terminal.js";
 import { RigSpecPreflight, rigPreflight } from "../src/domain/rigspec-preflight.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import type { RigSpecPodMember } from "../src/domain/types.js";
-import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { fixedHostEnvironment, testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 
 /**
@@ -161,7 +161,7 @@ describe("a $VAR in an authored cwd names the host's environment, whatever the p
       const instHost = fixedHostEnvironment({ homeDir: "/h", environment: { [VAR]: hostTarget } });
       const inst = new PodRigInstantiator({
         catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: {}, host: instHost, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
-        specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
+        specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
         db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
         nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: instHost, credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
         startupOrchestrator: new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: instHost, guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),

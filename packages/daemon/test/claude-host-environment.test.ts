@@ -7,7 +7,7 @@ import { daemonHomeForClaudeConfigDir } from "../src/domain/claude-config-dir.js
 import { nativeClaudeFlag, NATIVE_CLAUDE_ENV } from "../src/domain/native-claude-setting.js";
 import { claudeAuthReaderEnv, claudeAuthStatusReader } from "../src/domain/provider/claude-auth-status-reader.js";
 import type { ClaudeAuthStatusRequest, RunClaudeAuthStatus } from "../src/domain/provider/claude-auth-status-run.js";
-import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { fixedHostEnvironment, testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import { PodRepository } from "../src/domain/pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -140,7 +140,7 @@ describe("the instantiator expands a member's ~/ Claude home against the host's 
       const host = fixedHostEnvironment({ homeDir: "/h", environment: { HOME: "/host/home" } });
       const inst = new PodRigInstantiator({
         catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: {}, host, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
-        specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }),
+        specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
         db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
         nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host, credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
         startupOrchestrator: new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host, guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),

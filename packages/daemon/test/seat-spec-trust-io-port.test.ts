@@ -2,6 +2,7 @@
 // Its realpaths and the guarded read of the spec's bytes come from the io; the module imports no node:fs and holds no module-level
 // file system, so an io that cannot read refuses and nothing falls back to the real disk.
 import fs from "node:fs";
+import { testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -35,7 +36,7 @@ describe("workspaces-pocg.10.3: seat-spec trust reads through the io port", () =
   afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
   const specAt = (): string => { const p = path.join(fs.realpathSync(root), "good", "rig.yaml"); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, SPEC); return p; };
-  const read = (specSource: string, io: PathJudgeIo) => readTrustedSeatSpec({
+  const read = (specSource: string, io: PathJudgeIo) => readTrustedSeatSpec({ recordedExactDepthRoot: testSharedDocsRigsRoot,
     specSource, rigName: "team", node: { logicalId: mintLogicalId("dev.impl"), cwd: null }, purpose: "MCP servers", trustedSpecRoots: [fs.realpathSync(root)], io,
   });
   const recording = (): { io: PathJudgeIo; realpaths: string[]; guarded: string[] } => {

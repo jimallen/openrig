@@ -21,7 +21,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { fixedHostEnvironment, testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -38,6 +38,8 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
   let root: string;
   let TRUST: PathJudgeIo;
   let specPath: string;
+  // The shared-docs rigs folder the service's trust is handed (the host's): the default is the host's own; a row swaps it.
+  let rigsRoot: () => string = testSharedDocsRigsRoot;
   const tmuxCalls: string[] = [];
   // A real TmuxAdapter whose exec records and refuses every command: the apply touches no terminal, session or process, so
   // `tmuxCalls` must stay empty.
@@ -74,13 +76,46 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     ({ dir: root, io: TRUST } = mcpTrustFixture("apply-spec"));
     bus = new EventBus(db, new SqliteRigEventLog(db));
     service = new SeatLifecycleService({ host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: bus, tmuxAdapter: strictTmux(),
-      mcpTrust: { io: TRUST, specRoots: () => [join(root, "spec")] } });
+      mcpTrust: { exactDepthRoot: () => rigsRoot(), io: TRUST, specRoots: () => [join(root, "spec")] } });
+    rigsRoot = testSharedDocsRigsRoot;
     mkdirSync(join(root, "spec"));
     chmodSync(join(root, "spec"), 0o755);
     specPath = join(root, "spec", "rig.yaml");
     writeSpec(envLines(NEW_ENV));
   });
   afterEach(() => { db.close(); rmSync(root, { recursive: true, force: true }); vi.restoreAllMocks(); });
+
+  // workspaces-egy6.1.1 slice 2d: a recorded source is trusted in the shared-docs rigs folder the host names (exactly <root>/<name>/rig.yaml). The spec here sits only
+  // there: no spec root names it, so the folder the service is handed decides whether apply-spec reads it.
+  describe("a recorded source in the shared-docs rigs folder the host names", () => {
+    function specInRigsFolder(): string {
+      const folder = join(root, "rigs", "jims-team");
+      mkdirSync(folder, { recursive: true });
+      chmodSync(join(root, "rigs"), 0o755);
+      chmodSync(folder, 0o755);
+      const file = join(folder, "rig.yaml");
+      writeSpec(envLines(NEW_ENV), "pi", file);
+      return file;
+    }
+
+    it("is read when the host names that rigs folder", async () => {
+      const file = specInRigsFolder();
+      const s = seat("eztrack", { spec: false });
+      rigRepo.setRigSpecSource(s.rig.id, file);
+      rigsRoot = () => join(root, "rigs");
+      const result = await apply(s.ref);
+      if (!result.ok) throw new Error(result.message);
+      expect(result).toMatchObject({ dryRun: true, declaredIn: file, specSource: "recorded", envAdded: NEW_ENV });
+    });
+
+    it("is refused when the host names another rigs folder (control for the row above)", async () => {
+      const file = specInRigsFolder();
+      const s = seat("eztrack", { spec: false });
+      rigRepo.setRigSpecSource(s.rig.id, file);
+      rigsRoot = () => join(root, "elsewhere");
+      expect(await apply(s.ref)).toMatchObject({ ok: false, code: "apply_spec_source_untrusted" });
+    });
+  });
 
   describe("the dry run (the default) shows retained -> spec and writes nothing", () => {
     it("the live case: a spec that names OPENAI_API_KEY, a seat that retains nothing", async () => {
@@ -566,7 +601,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
 
     it("the route answers a Claude seat's dry run and write", async () => {
       writeSpec(askLine, "claude-code");
-      const setup = createTestApp(db, { appDeps: { mcpTrust: { io: TRUST, specRoots: () => [join(root, "spec")] } } });
+      const setup = createTestApp(db, { appDeps: { mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: TRUST, specRoots: () => [join(root, "spec")] } } });
       const s = claudeSeat("eztrack");
       const post = (body: Record<string, unknown>) => setup.app.request(`/api/seat/apply-spec/${encodeURIComponent(s.ref)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const dry = await post({});
@@ -583,7 +618,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       setup.app.request(`/api/seat/apply-spec/${encodeURIComponent(ref)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
     it("answers a dry run by default; --yes needs an actor (400); with one it writes and answers 200", async () => {
-      const setup = createTestApp(db, { appDeps: { mcpTrust: { io: TRUST, specRoots: () => [join(root, "spec")] } } });
+      const setup = createTestApp(db, { appDeps: { mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: TRUST, specRoots: () => [join(root, "spec")] } } });
       const s = seat("eztrack");
       const dry = await post(setup, s.ref, {});
       expect(dry.status).toBe(200);
@@ -599,7 +634,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     });
 
     it("only a literal true counts as yes", async () => {
-      const setup = createTestApp(db, { appDeps: { mcpTrust: { io: TRUST, specRoots: () => [join(root, "spec")] } } });
+      const setup = createTestApp(db, { appDeps: { mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: TRUST, specRoots: () => [join(root, "spec")] } } });
       const s = seat("eztrack");
       for (const yes of ["true", 1, "yes"]) {
         const res = await post(setup, s.ref, { yes, operator: "jim@host" });

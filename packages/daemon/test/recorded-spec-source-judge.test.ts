@@ -6,6 +6,7 @@
 // Deployed entrypoint: startup.ts constructs PodRigInstantiator with specSourceTrust (the MCP spec roots) and passes the same
 // roots as mcpTrust to SeatLifecycleService; routes/rig-spec-source.ts builds RigSpecSourceService with specSourceTrustOf.
 import { nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
+import { testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -192,7 +193,7 @@ describe("OF-103 judgeSpecSource: one judgement for record and read", () => {
     const startup = fs.readFileSync(path.resolve(import.meta.dirname, "../src/startup.ts"), "utf-8");
     it("hands PodRigInstantiator the MCP spec roots as its recorded-source trust", () => {
       // o9o.91: the same trust carries the running install's daemon folder.
-      expect(startup).toMatch(/new PodRigInstantiator\(\{[\s\S]*?specSourceTrust: specSourceTrustOf\(nodeSpecSourceFiles, \{ specRoots: \(\) => mcpTrust\.specRoots\(\), io: pathJudgeIo, runningInstall: \(\) => mcpTrust\.runningInstall\(\) \}\)/);
+      expect(startup).toMatch(/new PodRigInstantiator\(\{[\s\S]*?specSourceTrust: specSourceTrustOf\(nodeSpecSourceFiles, \{ specRoots: \(\) => mcpTrust\.specRoots\(\), io: pathJudgeIo, runningInstall: \(\) => mcpTrust\.runningInstall\(\) \}, \(\) => hostEnvironment\.sharedDocsRigsRoot\(\)\)/);
     });
     it("passes the same mcpTrust to the app deps (SeatLifecycleService, the spec-source route)", () => {
       expect(startup).toMatch(/\n    mcpTrust,\n/);
@@ -204,11 +205,20 @@ describe("OF-103 judgeSpecSource: one judgement for record and read", () => {
   });
 
   describe("the daemon's own trust (specSourceTrustOf)", () => {
-    it("takes the roots from the MCP trust it is given, and its shared-docs rigs folder from the daemon's home, never from a caller", () => {
-      const built = specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => ["/a", "/b"], io: NODE_PATH_JUDGE_IO });
+    it("takes the roots from the MCP trust it is given, and its shared-docs rigs folder from the caller: exactly what it is handed, no default of its own", () => {
+      const built = specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => ["/a", "/b"], io: NODE_PATH_JUDGE_IO }, () => "/chosen/rigs");
       expect(built.roots()).toEqual(["/a", "/b"]);
-      expect(built.exactDepthRoot!()).toMatch(/shared-docs[\\/]rigs$/);
-      expect(specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }).roots()).toEqual([]);   // no roots wired: nothing is trusted, it never fails open
+      expect(built.exactDepthRoot!()).toBe("/chosen/rigs");
+      expect(specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, () => "/other/rigs").exactDepthRoot!()).toBe("/other/rigs");
+      expect(specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot).roots()).toEqual([]);   // no roots wired: nothing is trusted, it never fails open
+    });
+
+    it("reads the folder it was handed at each ask, so a moved root is followed", () => {
+      let root = "/first/rigs";
+      const built = specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, () => root);
+      expect(built.exactDepthRoot!()).toBe("/first/rigs");
+      root = "/second/rigs";
+      expect(built.exactDepthRoot!()).toBe("/second/rigs");
     });
   });
 });

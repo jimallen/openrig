@@ -43,7 +43,6 @@ import { TRANSITIONS_UNREADABLE_REASON, type QueueTransitions } from "./queue-tr
 import { derivePickup } from "./queue-pickup.js";
 import type { SettingsReader } from "./user-settings/settings-store.js";
 import { resolveWorkNodeDirs } from "./current-work.js";
-import { resolveLegacyTopologyRigsRoot } from "./user-settings/settings-store.js";
 import { BUILD_INFO, type BuildInfo } from "../build-info.js";
 import { validateMissionComposition } from "./lifecycle-manifest.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
@@ -87,8 +86,8 @@ export interface ExecutionViewDeps {
   /** How the repository is asked its commits and ancestry (injectable for tests); default: the installed workspace repository. */
   /** The workspace repository the view asks git through (startup.ts hands it the node adapter). */
   repository: WorkspaceRepository;
-  /** Injectable rigs root for review-artifact scanning (tests). */
-  rigsRoot?: () => string;
+  /** The shared-docs rigs folder review artifacts are scanned in: the host's (HostEnvironment.sharedDocsRigsRoot), named by the caller. */
+  rigsRoot: () => string;
 }
 
 interface QueueRowLite {
@@ -870,7 +869,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   };
 
   // ---- Q4 ladder (also feeds Q2's deps-folded) ----
-  const rigsRoot = (deps.rigsRoot ?? resolveLegacyTopologyRigsRoot)();
+  const rigsRoot = deps.rigsRoot();
   const commitCache = new Map<string, string | null>();
   const ladderOf = async (facts: SliceFacts): Promise<Record<string, unknown>> => {
     const fm = facts.frontmatter;

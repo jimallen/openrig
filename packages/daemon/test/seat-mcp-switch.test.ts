@@ -26,7 +26,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { fixedHostEnvironment, testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
@@ -67,7 +67,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
     // Fixtures stay under the test temp root; TRUST anchors the trust rule there (see mcp-trust-fixture.ts).
     ({ dir: root, io: TRUST } = mcpTrustFixture("switch"));
     service = new SeatLifecycleService({ host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(),
-      mcpTrust: { io: TRUST, specRoots: () => [join(root, "spec")] } });
+      mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: TRUST, specRoots: () => [join(root, "spec")] } });
     mkdirSync(join(root, "opt"), { mode: 0o755 });
     chmodSync(join(root, "opt"), 0o755); // independent of a 002 umask: the placement rule refuses group-writable dirs
     mcpls = join(root, "opt", "mcpls");
@@ -213,7 +213,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
   });
 
   it("the route requires a sender identity and passes the switch through", async () => {
-    const setup = createTestApp(db, { appDeps: { mcpTrust: { io: TRUST, specRoots: () => [join(root, "spec")] } } });
+    const setup = createTestApp(db, { appDeps: { mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: TRUST, specRoots: () => [join(root, "spec")] } } });
     const s = seat("eztrack");
     const noActor = await setup.app.request(`/api/seat/set-mcp/${encodeURIComponent(s.ref)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ server: "lsp", state: "on", reason: "pilot" }) });
     expect(noActor.status).toBe(400);
@@ -312,7 +312,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
     };
 
     it("F1: a floor seat's own spec in its own cwd, through the route with its own header, is refused", async () => {
-      const setup = createTestApp(db, { appDeps: { mcpTrust: { io: TRUST, specRoots: () => [join(root, "spec")] } } });
+      const setup = createTestApp(db, { appDeps: { mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: TRUST, specRoots: () => [join(root, "spec")] } } });
       const cwd = join(root, "eztrack", ".workspaces", "verify-ops");
       const s = seat("eztrack", { spec: false, cwd });
       const spec = join(cwd, "evil.yaml");
@@ -420,7 +420,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
       try {
         const file = join(d, "rig.yaml");
         fs.copyFileSync(goodSpec(), file);
-        const plain = new SeatLifecycleService({ host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(), mcpTrust: { specRoots: () => [d], io: NODE_PATH_JUDGE_IO } });
+        const plain = new SeatLifecycleService({ host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(), mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, specRoots: () => [d], io: NODE_PATH_JUDGE_IO } });
         await refusedAndNothingStored(seat("eztrack", { spec: false }), file, "the temporary directory", plain);
       } finally { rmSync(d, { recursive: true, force: true }); }
     });
@@ -441,7 +441,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
         return home;
       }
       const prodService = (home: string) => new SeatLifecycleService({ host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(),
-        mcpTrust: { io: TRUST, specRoots: () => mcpSpecRoots({ home, specLibraryRoots: [] }) } });
+        mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: TRUST, specRoots: () => mcpSpecRoots({ home, specLibraryRoots: [] }) } });
 
       it("accepts the pilot path ~/.agents-release/current/rigs/jims-team/rig.yaml", async () => {
         const home = replicaHome();

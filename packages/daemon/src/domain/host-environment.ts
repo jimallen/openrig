@@ -18,6 +18,10 @@ export interface HostEnvironment {
    *  but the legacy `~/.rigged` home does, the legacy path (the state an older install left); otherwise the path under the home. Read at each call, so a moved
    *  home is followed (workspaces-egy6.1.1 slice 2c). */
   statePath(name: string): string;
+  /** The shared-docs rigs folder: OPENRIG_SHARED_DOCS_ROOT when set, else `<OpenRig home>/shared-docs`, then `rigs` in it. Where a recorded spec source may sit
+   *  (exactly `<name>/rig.yaml`) and where review artifacts are looked for. Read at each call, so a moved home or override is followed
+   *  (workspaces-egy6.1.1 slice 2d). */
+  sharedDocsRigsRoot(): string;
   /** The directory for temporary files. */
   tempDir(): string;
   /** The kind of terminal host this daemon's seats run in. */

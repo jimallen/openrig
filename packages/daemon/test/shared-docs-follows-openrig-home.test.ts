@@ -1,9 +1,10 @@
 import { nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
+import { testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { resolveLegacyTopologyRigsRoot } from "../src/domain/user-settings/settings-store.js";
+import { createNodeHostEnvironment } from "../src/adapters/node-host-environment.js";
 import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
 import { legacySharedDocsNotice } from "../src/shared-docs-root.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
@@ -40,15 +41,15 @@ function scratchInstance(): { operatorHome: string; instanceHome: string } {
 describe("o9o.46: every shared-docs builder follows OPENRIG_HOME, and OPENRIG_SHARED_DOCS_ROOT names another", () => {
   it("the legacy topology rigs root of an instance with its own home is under that home, not the operator's", () => {
     const { instanceHome } = scratchInstance();
-    expect(resolveLegacyTopologyRigsRoot()).toBe(path.join(instanceHome, "shared-docs", "rigs"));
+    expect(createNodeHostEnvironment(() => "tmux").sharedDocsRigsRoot()).toBe(path.join(instanceHome, "shared-docs", "rigs"));
   });
 
   it("the trusted spec-source rigs root honours OPENRIG_SHARED_DOCS_ROOT, as the Codex state folders under it do", () => {
     scratchInstance();
     const named = temp("o9o46-named-");
     vi.stubEnv("OPENRIG_SHARED_DOCS_ROOT", named);
-    expect(specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }).exactDepthRoot?.()).toBe(path.join(named, "rigs"));
-    expect(resolveLegacyTopologyRigsRoot()).toBe(path.join(named, "rigs"));
+    expect(specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot).exactDepthRoot?.()).toBe(path.join(named, "rigs"));
+    expect(createNodeHostEnvironment(() => "tmux").sharedDocsRigsRoot()).toBe(path.join(named, "rigs"));
   });
 
   it("no source file outside shared-docs-root.ts builds a shared-docs path (the rule lives in one place)", () => {

@@ -18,26 +18,12 @@
 import * as path from "node:path";
 import type { HostEnvVars } from "../host-environment.js";
 import type { SettingsFile } from "./settings-file.js";
-import { resolveSharedDocsRigsRoot } from "../../openrig-compat.js";
 
 // The instance home the path defaults derive from (OPENRIG_HOME, else ~/.openrig) is resolved by the config.json adapter
 // (adapters/node-settings-file.ts, workspaces-6ul) and handed to the store; the domain reads no environment for it.
 // OPR.0.5.3.6 D1/D2 — the topology tree's derived default (<home>/topology). The instance altitude is the TOP of this root:
 // <root>/<CHAIN>.md, then <root>/rigs/<rig>/<CHAIN>.md, then <root>/rigs/<rig>/seats/<seat>/<CHAIN>.md.
 // OPR.0.5.9.5 Wave B — <home>/context is the canonical addressable context library.
-
-/** OPR.0.5.3.6 — the LEGACY topology location, ruled an arbitrary folder
- *  (founder, 2026-08-14) but kept readable so pre-convention rigs migrate
- *  instead of flag-daying. The shared-docs rigs folder: OPENRIG_SHARED_DOCS_ROOT,
- *  else <OPENRIG_HOME>/shared-docs (workspaces-o9o.46: it was the account's
- *  ~/.openrig/shared-docs whatever OPENRIG_HOME said, so a scratch instance read
- *  and wrote the operator's tree; a box with a non-default home and its tree
- *  still at ~/.openrig/shared-docs is told once to set OPENRIG_SHARED_DOCS_ROOT).
- *  The rule is shared-docs-root.ts; walkers call this for their fallback and must
- *  emit the named advisory when a read resolves here. */
-export function resolveLegacyTopologyRigsRoot(): string {
-  return resolveSharedDocsRigsRoot();
-}
 
 export const SETTINGS_VALID_KEYS = [
   "daemon.port",
@@ -74,7 +60,7 @@ export const SETTINGS_VALID_KEYS = [
   // keying to the home makes the ~/.openrig-vs-$OPENRIG_HOME split a
   // non-question (a box with two homes is two instances, each with its own
   // topology tree). Legacy shared-docs/rigs stays readable as a fallback WITH
-  // a named advisory — resolveLegacyTopologyRigsRoot below is the one home
+  // a named advisory — HostEnvironment.sharedDocsRigsRoot is the one home
   // for that literal, so walkers carry none. Lockstep with the CLI
   // config-store twin (each side's parity test pins its own list).
   "topology.root",

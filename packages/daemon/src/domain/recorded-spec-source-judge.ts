@@ -18,7 +18,6 @@ import nodePath from "node:path";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
 import { specFileTrustProblem, type PathJudgeIo } from "./codex-mcp-servers.js";
 import { RigSpecCodec } from "./rigspec-codec.js";
-import { resolveSharedDocsRigsRoot } from "../openrig-compat.js";
 
 /**
  * The spec source files port (workspaces-yx6/c2w): where a spec source leads, and its text. Errors carry a `code`: ENOENT for a missing
@@ -56,12 +55,12 @@ export interface SpecSourceTrust {
 }
 
 /** The trust the daemon applies to a recorded spec source, built from the MCP trust it already carries and the spec source files
- *  port the caller hands in. The shared-docs rigs folder is the daemon's own and never comes from a caller. */
-export function specSourceTrustOf(files: SpecSourceFiles, mcp: { specRoots?: () => string[]; io: PathJudgeIo; runningInstall?: () => string | null }, exactDepthRoot?: () => string): SpecSourceTrust {
+ *  port the caller hands in. The shared-docs rigs folder is the host's (HostEnvironment.sharedDocsRigsRoot); the caller names it, the domain has no default (workspaces-egy6.1.1 slice 2d). */
+export function specSourceTrustOf(files: SpecSourceFiles, mcp: { specRoots?: () => string[]; io: PathJudgeIo; runningInstall?: () => string | null }, exactDepthRoot: () => string): SpecSourceTrust {
   return {
     files,
     roots: () => [...(mcp.specRoots?.() ?? [])],
-    exactDepthRoot: exactDepthRoot ?? resolveSharedDocsRigsRoot,
+    exactDepthRoot,
     ...(mcp.runningInstall ? { runningInstall: mcp.runningInstall } : {}),
     io: mcp.io,
   };

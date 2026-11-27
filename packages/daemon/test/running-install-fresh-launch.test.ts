@@ -30,7 +30,7 @@ import { makeTrustedBase } from "./helpers/trusted-scaffold.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
-import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { fixedHostEnvironment, testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
@@ -97,7 +97,7 @@ describe("o9o.91: a fresh launch from the running install's own spec, under a gi
       checkReady: async () => ({ ready: true }),
     };
     const specRoots = () => [path.join(daemonDir, "specs")];
-    const trust = specSourceTrustOf(nodeSpecSourceFiles, { specRoots, io: NODE_PATH_JUDGE_IO, ...(runningInstall ? { runningInstall } : {}) });
+    const trust = specSourceTrustOf(nodeSpecSourceFiles, { specRoots, io: NODE_PATH_JUDGE_IO, ...(runningInstall ? { runningInstall } : {}) }, testSharedDocsRigsRoot);
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
     const startupOrchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
     const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),

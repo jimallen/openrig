@@ -24,7 +24,7 @@ import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
-import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { testHostRegistryPath, testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 
 const PARALLEL_SPEC = `workflow:
   id: lifecycle-parallel
@@ -515,7 +515,7 @@ describe("S06 lifecycle productization", () => {
     });
     db.exec("DROP TABLE queue_transition_wakes");
     db.exec("CREATE TABLE queue_transition_wakes (transition_id INTEGER)");
-    const execution = await buildExecutionView({ repository: createNodeWorkspaceRepository(),
+    const execution = await buildExecutionView({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(),
       db, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
       slicesRoot: () => null,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
@@ -537,7 +537,7 @@ describe("S06 lifecycle productization", () => {
       },
     });
     const next = await runtime.project({ instanceId: accepted.instance.instanceId, currentPacketId: accepted.entryQitemId, exit: "handoff", actorSession: "producer@rig" });
-    const execution = await buildExecutionView({ repository: createNodeWorkspaceRepository(),
+    const execution = await buildExecutionView({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(),
       db, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
       slicesRoot: () => null,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
@@ -622,7 +622,7 @@ describe("S06 lifecycle productization", () => {
       status: "unresolved",
       targetedAction: "none",
     }]);
-    const execution = await buildExecutionView({ repository: createNodeWorkspaceRepository(),
+    const execution = await buildExecutionView({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(),
       db, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
       slicesRoot: () => null,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },

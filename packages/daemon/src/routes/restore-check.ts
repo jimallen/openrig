@@ -19,7 +19,6 @@ import type { RuntimeAdapter } from "../domain/runtime-adapter.js";
 import { relayEventNames } from "../domain/claude-activity-hooks.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
 import type { SeatInventory } from "../domain/node-inventory.js";
-import { resolveLegacyTopologyRigsRoot } from "../domain/user-settings/settings-store.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import { createNodeHostEnvironment } from "../adapters/node-host-environment.js";
 import { classifySessionLiveness, SESSION_LIVENESS_DEADLINE_MS } from "../domain/session-liveness.js";
@@ -222,7 +221,7 @@ export function createRestoreCheckService(
       ? (sessionName: string) => classifySessionLiveness(tmuxAdapter, host, sessionName, probeTimeoutMs, { runtimeOfSession: (name: string) => (opts?.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS).runtimeOfSessionName(name), ...(opts?.listProcesses ? { listProcesses: opts.listProcesses } : {}) })
       : undefined,
     stateDir: OPENRIG_HOME,
-    substrateRoot: dirname(resolveLegacyTopologyRigsRoot()),
+    substrateRoot: dirname(host.sharedDocsRigsRoot()),
     probeQueueStore: () => {
       try {
         // The durable queue is the daemon's SQLite table. Empty is a valid

@@ -2,7 +2,7 @@
 // nothing. The terminal host's kind is not node's to know: the composition root passes the one fact it holds (the chosen terminal adapter's kind).
 import os from "node:os";
 import type { HostEnvironment, HostKind } from "../domain/host-environment.js";
-import { getCompatibleOpenRigPath, getOpenRigHome } from "../openrig-compat.js";
+import { getCompatibleOpenRigPath, getOpenRigHome, resolveSharedDocsRigsRoot } from "../openrig-compat.js";
 
 export function createNodeHostEnvironment(hostKind: () => HostKind): HostEnvironment {
   return {
@@ -10,6 +10,7 @@ export function createNodeHostEnvironment(hostKind: () => HostKind): HostEnviron
     accountHomeDir: () => os.userInfo().homedir,
     openrigHome: () => getOpenRigHome(),
     statePath: (name) => getCompatibleOpenRigPath(name),
+    sharedDocsRigsRoot: () => resolveSharedDocsRigsRoot(),
     tempDir: () => os.tmpdir(),
     hostKind,
     environment: () => process.env,

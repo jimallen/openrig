@@ -532,7 +532,7 @@
     "daemon/test/relaunch-checks-restore.test.ts": 1,
     "daemon/test/relaunch-checks-route.test.ts": 7,
     "daemon/test/relaunch-checks-tui.test.ts": 2,
-    "daemon/test/relaunch-checks.test.ts": 2,
+    "daemon/test/relaunch-checks.test.ts": 3,
     "daemon/test/relaunch-stale-handover.test.ts": 1,
     "daemon/test/relay-runs-once.test.ts": 1,
     "daemon/test/reply-path.test.ts": 1,

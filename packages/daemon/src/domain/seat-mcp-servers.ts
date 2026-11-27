@@ -154,7 +154,8 @@ export function readTrustedSeatSpec(input: {
   surgeMembers?: boolean;
   trustedSpecRoots?: string[];
   io: PathJudgeIo;
-  recordedExactDepthRoot?: () => string;
+  /** The shared-docs rigs folder the recorded source may sit in (exactly <name>/rig.yaml): the host's, named by the caller. */
+  recordedExactDepthRoot: () => string;
   /** workspaces-o9o.91: the running install's daemon folder (SpecSourceTrust.runningInstall). */
   runningInstall?: () => string | null;
 }): TrustedSeatSpecRead {
@@ -260,8 +261,8 @@ export function readDeclaredMcpServer(input: {
   trustedSpecRoots?: string[];
   /** The trust rule's file-system reads; production never passes it. */
   io: PathJudgeIo;
-  /** The shared-docs rigs folder the recorded source may sit in (exactly <name>/rig.yaml). Default: the daemon's own. */
-  recordedExactDepthRoot?: () => string;
+  /** The shared-docs rigs folder the recorded source may sit in (exactly <name>/rig.yaml): the host's, named by the caller. */
+  recordedExactDepthRoot: () => string;
   /** workspaces-o9o.91: the running install's daemon folder (SpecSourceTrust.runningInstall). */
   runningInstall?: () => string | null;
 }): DeclaredServerRead {
@@ -270,7 +271,7 @@ export function readDeclaredMcpServer(input: {
     ...(input.operatorSpecFile !== undefined ? { operatorSpecFile: input.operatorSpecFile } : {}),
     ...(input.trustedSpecRoots ? { trustedSpecRoots: input.trustedSpecRoots } : {}),
     io: input.io,
-    ...(input.recordedExactDepthRoot ? { recordedExactDepthRoot: input.recordedExactDepthRoot } : {}),
+    recordedExactDepthRoot: input.recordedExactDepthRoot,
     ...(input.runningInstall ? { runningInstall: input.runningInstall } : {}),
   });
   if (!read.ok) return { ok: false, code: MCP_REFUSAL_CODE[read.kind], message: read.message };

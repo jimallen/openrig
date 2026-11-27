@@ -77,8 +77,8 @@ export interface SeatLifecycleDeps {
    *  trust rule's file-system reads. Absent: no --spec file is accepted. */
   mcpTrust?: {
     specRoots?: () => string[]; io: import("./codex-mcp-servers.js").PathJudgeIo;
-    /** The shared-docs rigs folder a recorded spec source may sit in (exactly <name>/rig.yaml). Default: the daemon's own. */
-    exactDepthRoot?: () => string;
+    /** The shared-docs rigs folder a recorded spec source may sit in (exactly <name>/rig.yaml): the host's, named by the composition root. */
+    exactDepthRoot: () => string;
     /** workspaces-o9o.91: the running install's daemon folder, whose enclosing git tree does not make its specs untrusted. */
     runningInstall?: () => string | null;
   };
@@ -648,14 +648,14 @@ export class SeatLifecycleService {
 
     let entry: StoredSeatMcpServer | null = null;
     if (input.state === "on") {
-      const trustIo = this.mcpTrust?.io;
-      if (!trustIo) return { ok: false, code: "mcp_unavailable", message: "This daemon has no path trust configured, so no MCP server can be switched on; nothing was changed." };
+      const mcpTrust = this.mcpTrust;
+      if (!mcpTrust) return { ok: false, code: "mcp_unavailable", message: "This daemon has no path trust configured, so no MCP server can be switched on; nothing was changed." };
       const read = readDeclaredMcpServer({
         specSource: this.rigRepo.getRigSpecSource(seat.rigId), server: input.server, rigName: seat.rigName,
         ...(input.specFile !== undefined ? { operatorSpecFile: input.specFile } : {}),
         trustedSpecRoots: this.mcpTrust?.specRoots?.() ?? [],
-        io: trustIo,
-        ...(this.mcpTrust?.exactDepthRoot ? { recordedExactDepthRoot: this.mcpTrust.exactDepthRoot } : {}),
+        io: mcpTrust.io,
+        recordedExactDepthRoot: mcpTrust.exactDepthRoot,
         ...(this.mcpTrust?.runningInstall ? { runningInstall: this.mcpTrust.runningInstall } : {}),
         node: { logicalId: seat.logicalId, runtime: node.runtime, agentRef: node.agent_ref, profile: node.profile, cwd: node.cwd },
         now: () => new Date().toISOString(),
@@ -745,15 +745,15 @@ export class SeatLifecycleService {
     const kernelClaude = claude && seat.rigName === "kernel";
     const kernelNote = kernelClaude ? " A kernel seat's remote_control, ask_in_modal and code_mode are not applied by this step." : "";
 
-    const trustIo = this.mcpTrust?.io;
-    if (!trustIo) return { ok: false, code: "apply_spec_source_untrusted", message: "This daemon has no path trust configured, so no spec source can be trusted; nothing was changed." };
+    const mcpTrust = this.mcpTrust;
+    if (!mcpTrust) return { ok: false, code: "apply_spec_source_untrusted", message: "This daemon has no path trust configured, so no spec source can be trusted; nothing was changed." };
     const read = readTrustedSeatSpec({
       specSource: this.rigRepo.getRigSpecSource(seat.rigId), rigName: seat.rigName, node: { logicalId: seat.logicalId, cwd: node.cwd }, purpose: "applying seat fields",
       surgeMembers: true,
       ...(input.specFile !== undefined ? { operatorSpecFile: input.specFile } : {}),
       trustedSpecRoots: this.mcpTrust?.specRoots?.() ?? [],
-      io: trustIo,
-      ...(this.mcpTrust?.exactDepthRoot ? { recordedExactDepthRoot: this.mcpTrust.exactDepthRoot } : {}),
+      io: mcpTrust.io,
+      recordedExactDepthRoot: mcpTrust.exactDepthRoot,
       ...(this.mcpTrust?.runningInstall ? { runningInstall: this.mcpTrust.runningInstall } : {}),
     });
     if (!read.ok) return { ok: false, code: APPLY_SPEC_REFUSAL_CODE[read.kind], message: read.message };
@@ -2001,8 +2001,8 @@ export class SeatLifecycleService {
    * gets the defaults and a warning that says why.
    */
   private seatRelaunchSettings(seat: SeatDescriptor, node: { cwd: string | null }): { settings: RelaunchCheckSettings; warning?: string } {
-    const trustIo = this.mcpTrust?.io;
-    if (!trustIo) {
+    const mcpTrust = this.mcpTrust;
+    if (!mcpTrust) {
       // No spec source recorded: nothing to judge, the defaults apply and nothing warns. A recorded one cannot be judged without the trust reads.
       if (!this.rigRepo.getRigSpecSource(seat.rigId)) return { settings: DEFAULT_RELAUNCH_CHECK_SETTINGS };
       return { settings: DEFAULT_RELAUNCH_CHECK_SETTINGS, warning: "The seat's relaunch_checks could not be read, so the defaults apply: this daemon has no path trust configured" };
@@ -2011,8 +2011,8 @@ export class SeatLifecycleService {
       specSource: this.rigRepo.getRigSpecSource(seat.rigId), rigName: seat.rigName, node: { logicalId: seat.logicalId, cwd: node.cwd },
       purpose: "relaunch checks", surgeMembers: true,
       trustedSpecRoots: this.mcpTrust?.specRoots?.() ?? [],
-      io: trustIo,
-      ...(this.mcpTrust?.exactDepthRoot ? { recordedExactDepthRoot: this.mcpTrust.exactDepthRoot } : {}),
+      io: mcpTrust.io,
+      recordedExactDepthRoot: mcpTrust.exactDepthRoot,
     });
     if (!read.ok) {
       return read.kind === "unrecorded" ? { settings: DEFAULT_RELAUNCH_CHECK_SETTINGS }

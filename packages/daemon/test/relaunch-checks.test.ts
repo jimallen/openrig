@@ -36,7 +36,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { fixedHostEnvironment, testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
@@ -392,7 +392,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
     fs.writeFileSync(specPath, `version: "0.2"\nname: checks-rig\npods:\n  - id: dev\n    label: Dev\n    members:\n      - id: impl\n        runtime: claude-code\n`
       + `        agent_ref: local:agents/impl\n        profile: default\n        cwd: .\n${relaunch}`);
     deps.rigRepo.setRigSpecSource(mintRigId(rigId), specPath);
-    const seatService = new SeatLifecycleService({ ...deps, mcpTrust: { io: trust.io, specRoots: () => [nodePath.join(trust.dir, "spec")] } });
+    const seatService = new SeatLifecycleService({ ...deps, mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: trust.io, specRoots: () => [nodePath.join(trust.dir, "spec")] } });
     return { service: seatService, specPath, cleanup: () => fs.rmSync(trust.dir, { recursive: true, force: true }) };
   }
 
@@ -402,6 +402,41 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
       processes = [AGENT, row(5001, PANE_PID, "sccache", "sccache --start-server")];
       const plan = await seat.service.planFresh({ seatRef: SEAT, fresh: true, stop: true, startupFrom: "stored" });
       expect(plan).toMatchObject({ ok: true, relaunchChecks: { settings: "spec", children: { verdict: "clear", ignored: [{ pid: 5001, kind: "seat_spec" }] } } });
+    } finally { seat.cleanup(); }
+  });
+
+  // workspaces-egy6.1.1 slice 2d: a recorded source is also trusted in the shared-docs rigs folder the host names (exactly <root>/<name>/rig.yaml), so the folder the
+  // service is handed decides it. The spec here sits only there: no spec root names it.
+  function seatSpecInRigsFolder(trustedRigsRoot: (dir: string) => string): { service: SeatLifecycleService; cleanup: () => void } {
+    const trust = mcpTrustFixture("egy611d");
+    const rigsRoot = nodePath.join(trust.dir, "rigs");
+    fs.mkdirSync(nodePath.join(rigsRoot, "checks-rig"), { recursive: true });
+    fs.chmodSync(rigsRoot, 0o755);
+    fs.chmodSync(nodePath.join(rigsRoot, "checks-rig"), 0o755);
+    const specPath = nodePath.join(rigsRoot, "checks-rig", "rig.yaml");
+    fs.writeFileSync(specPath, `version: "0.2"\nname: checks-rig\npods:\n  - id: dev\n    label: Dev\n    members:\n      - id: impl\n        runtime: claude-code\n`
+      + `        agent_ref: local:agents/impl\n        profile: default\n        cwd: .\n        relaunch_checks:\n          ignore_children: [sccache]\n`);
+    deps.rigRepo.setRigSpecSource(mintRigId(rigId), specPath);
+    const seatService = new SeatLifecycleService({ ...deps, mcpTrust: { exactDepthRoot: () => trustedRigsRoot(trust.dir), io: trust.io, specRoots: () => [] } });
+    return { service: seatService, cleanup: () => fs.rmSync(trust.dir, { recursive: true, force: true }) };
+  }
+
+  it("egy6.1.1 2d: a recorded source in the rigs folder the host names is trusted, and the seat's own settings apply", async () => {
+    const seat = seatSpecInRigsFolder((dir) => nodePath.join(dir, "rigs"));
+    try {
+      processes = [AGENT, row(5001, PANE_PID, "sccache", "sccache --start-server")];
+      const plan = await seat.service.planFresh({ seatRef: SEAT, fresh: true, stop: true, startupFrom: "stored" });
+      expect(plan).toMatchObject({ ok: true, relaunchChecks: { settings: "spec", children: { verdict: "clear" } } });
+    } finally { seat.cleanup(); }
+  });
+
+  it("egy6.1.1 2d: the same source is not trusted when the host names another rigs folder (control for the row above)", async () => {
+    const seat = seatSpecInRigsFolder((dir) => nodePath.join(dir, "elsewhere"));
+    try {
+      processes = [AGENT, row(5001, PANE_PID, "sccache", "sccache --start-server")];
+      const plan = await seat.service.planFresh({ seatRef: SEAT, fresh: true, stop: true, startupFrom: "stored" });
+      expect(plan).toMatchObject({ ok: true });
+      expect(plan.ok && plan.relaunchChecks?.settings).not.toBe("spec");
     } finally { seat.cleanup(); }
   });
 

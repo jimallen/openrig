@@ -10,6 +10,7 @@
 // this worker forever; the guarded read opens the FIFO non-blocking only to fstat it, refuses it and never reads it, and the
 // writer is killed after the row.
 import type { ChildProcess } from "node:child_process";
+import { testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -45,7 +46,7 @@ describe("workspaces-ah4: readTrustedSeatSpec reads the recorded spec through th
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  const read = (specSource: string, io: PathJudgeIo = PERMISSIVE_JUDGE_IO) => readTrustedSeatSpec({
+  const read = (specSource: string, io: PathJudgeIo = PERMISSIVE_JUDGE_IO) => readTrustedSeatSpec({ recordedExactDepthRoot: testSharedDocsRigsRoot,
     specSource, rigName: "team", node: { logicalId: mintLogicalId("dev.impl"), cwd: null }, purpose: "MCP servers", trustedSpecRoots: [root], io,
   });
   const writeSpec = (rel: string, text: string) => { const p = path.join(root, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); return p; };
