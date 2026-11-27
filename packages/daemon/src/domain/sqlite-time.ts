@@ -11,3 +11,19 @@ export function parseSqliteUtcMs(value: string): number {
 export function storedInstantOrNull(text: string | null | undefined): Instant | null {
   return text === null || text === undefined ? null : storedInstantOf(text);
 }
+
+/** The text bounds that bracket every stored form of a time on the UTC days of `from`..`to` (workspaces-hxz2): the one coarse filter SQL
+ *  may apply to a stored queue time. Canonical ISO and SQLite's UTC datetime text both begin "YYYY-MM-DD", so any stored text of a moment
+ *  on day D sorts at or after the text "D" and before the text "D+1". A column compared as `col >= floor AND col < ceiling` is therefore a
+ *  superset of the rows whose time falls in the range, whichever form each was stored in, and it keeps the column's index seek. It is
+ *  never the decision: the domain decides on the Instant (storedInstantMs). */
+export function storedDayFloor(from: Instant): string {
+  return from.slice(0, 10);
+}
+
+/** The exclusive upper text bound for stored times on or before the UTC day of `to`: the next day's "YYYY-MM-DD" (see storedDayFloor). */
+export function storedDayCeiling(to: Instant): string {
+  const day = new Date(`${to.slice(0, 10)}T00:00:00.000Z`);
+  day.setUTCDate(day.getUTCDate() + 1);
+  return day.toISOString().slice(0, 10);
+}

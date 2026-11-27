@@ -41,6 +41,8 @@ import type { AgentActivityStore } from "../agent-activity-store.js";
 import { isHumanSeatSession } from "../human-route-enforcer.js";
 import { resolveNodeFileVia } from "../scope/node-file.js";
 import type { QitemId } from "../qitem-id.js";
+import { instantOf, storedInstantMs } from "../time-values.js";
+import { storedDayCeiling, storedDayFloor } from "../sqlite-time.js";
 
 export interface ReviewGathererDeps {
   db: Database.Database;
@@ -634,10 +636,13 @@ export class ReviewGatherer {
            AND state NOT IN (${ACTIVE_STATES.map(() => "?").join(",")})
            AND tags LIKE '%"slice:%'`,
       )
-      .all(todayStartIso, ...ACTIVE_STATES) as QitemRow[];
+      .all(storedDayFloor(instantOf(new Date(todayStartIso))), ...ACTIVE_STATES) as QitemRow[];
+    // workspaces-hxz2 S18: "today" is decided on the update's Instant; SQL only narrows to the day (a superset, storedDayFloor). An update the mint cannot read is not today.
+    const todayStartMs = Date.parse(todayStartIso);
+    const todays = rows.filter((r) => { const at = storedInstantMs(r.ts_updated); return at !== null && at >= todayStartMs; });
     const known = new Set(holders.map((h) => h.sessionName));
     const recent = new Map<string, { latest: QitemRow; slices: Set<string> }>();
-    for (const r of rows) {
+    for (const r of todays) {
       if (isHumanSeatSession(r.destination_session)) continue;
       if (known.has(r.destination_session)) continue;
       let tags: string[] = [];
@@ -649,7 +654,8 @@ export class ReviewGatherer {
       const rowSlices = tags.filter((t) => t.startsWith("slice:")).map((t) => t.slice("slice:".length));
       if (rowSlices.length === 0) continue;
       const entry = recent.get(r.destination_session) ?? { latest: r, slices: new Set<string>() };
-      if (r.ts_updated > entry.latest.ts_updated) entry.latest = r;
+      // workspaces-hxz2 S18: the latest row is the newest update by Instant, not by text (the filter above admits only readable times).
+      if ((storedInstantMs(r.ts_updated) ?? 0) > (storedInstantMs(entry.latest.ts_updated) ?? 0)) entry.latest = r;
       for (const s of rowSlices) entry.slices.add(s);
       recent.set(r.destination_session, entry);
     }
@@ -775,8 +781,13 @@ export class ReviewGatherer {
            WHERE t.closure_reason = 'handed_off_to' AND t.ts >= ?
            ORDER BY t.ts DESC`,
         )
-        .all(todayStartIso) as Array<{ qitem_id: QitemId; ts: string; actor_session: string; closure_target: string | null; summary: string | null }>;
-      const settled: SettledRow[] = rows.map((r) => ({
+        .all(storedDayFloor(instantOf(new Date(todayStartIso)))) as Array<{ qitem_id: QitemId; ts: string; actor_session: string; closure_target: string | null; summary: string | null }>;
+      // workspaces-hxz2 S18: a handoff is today's by its Instant; SQL only narrows to the day (a superset, storedDayFloor). One the mint cannot read is not today's.
+      const todayStartMs = Date.parse(todayStartIso);
+      // Newest first by Instant; SQL's ORDER BY t.ts compares text, which puts an ISO time above a later SQLite-text one on the same day.
+      const todays = rows.flatMap((r) => { const at = storedInstantMs(r.ts); return at !== null && at >= todayStartMs ? [{ r, at }] : []; });
+      todays.sort((a, b) => b.at - a.at);
+      const settled: SettledRow[] = todays.map(({ r }) => ({
         fromSession: r.actor_session,
         toSession: r.closure_target ?? "unknown",
         summary: r.summary,
@@ -805,8 +816,11 @@ export class ReviewGatherer {
              AND closure_required_at < ?
              AND tags LIKE '%"slice:%'`,
         )
-        .all(nowIso) as QitemRow[];
-      return rows.map((r) => {
+        .all(storedDayCeiling(instantOf(new Date(nowIso)))) as QitemRow[];
+      // workspaces-hxz2 S17: overdue is decided on the deadline's Instant; SQL only narrows to deadlines before tomorrow (storedDayCeiling). A deadline
+      // the mint cannot read is never overdue (the 8vpk meaning).
+      const nowMs = Date.parse(nowIso);
+      return rows.filter((r) => { const due = storedInstantMs(r.closure_required_at); return due !== null && due < nowMs; }).map((r) => {
         // OPR.0.4.6.WF4 Q6 — stamp the ● workflow pointer from the item's own
         // tags; OMITTED for non-workflow rows (byte-identity-by-omission).
         const workflow = workflowRefFromTags(r.tags);

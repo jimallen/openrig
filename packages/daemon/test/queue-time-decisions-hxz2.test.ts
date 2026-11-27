@@ -18,6 +18,13 @@ import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ReviewGatherer } from "../src/domain/review/gather.js";
+import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
+import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import type { QitemId } from "../src/domain/qitem-id.js";
 
 const NOW = "2026-11-26T12:30:00.000Z";
@@ -94,6 +101,101 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
       const waiter = await waiterWithNotice("2026-11-26T12:00:00.000Z", "2026-11-26T11:00:00.000Z");
       await sweep();
       expect(findings(waiter)).toBe(1);
+    });
+  });
+
+  describe("S17-S18 review gather (composeRig: overdue work, the recent roster, today's handoffs)", () => {
+    let slices: string;
+    beforeEach(() => { slices = mkdtempSync(join(tmpdir(), "hxz2-slices-")); });
+    afterEach(() => { rmSync(slices, { recursive: true, force: true }); });
+    const composeRig = () => new ReviewGatherer({ repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db),
+      indexer: new SliceIndexer({ slicesRoot: slices, dogfoodEvidenceRoot: null, db }), gitRepoPath: null, now: () => NOW }).composeRig();
+    const health = () => composeRig().agents.coordinationHealth;
+    /** A slice-tagged row for worker@rig in `state`, with the given stored columns. */
+    async function sliceRow(state: string, columns: Record<string, string>): Promise<QitemId> {
+      const row = await queue.create({ sourceSession: "owner@rig", destinationSession: "worker@rig", body: "slice work", nudge: false, tags: ["slice:demo"] });
+      db.prepare("UPDATE queue_items SET state = ? WHERE qitem_id = ?").run(state, row.qitemId);
+      for (const [column, value] of Object.entries(columns)) db.prepare(`UPDATE queue_items SET ${column} = ? WHERE qitem_id = ?`).run(value, row.qitemId);
+      return row.qitemId;
+    }
+
+    it("S17: in-progress work due in half an hour, the deadline stored as SQLite text, is not overdue", async () => {
+      await sliceRow("in-progress", { closure_required_at: "2026-11-26 13:00:00" });
+      expect(health()).toContain("· 0 overdue");
+    });
+
+    it("S17 control: in-progress work due an hour and a half ago, stored as SQLite text, is overdue", async () => {
+      await sliceRow("in-progress", { closure_required_at: "2026-11-26 11:00:00" });
+      expect(health()).toContain("· 1 overdue");
+    });
+
+    it("S18: a slice row finished this morning, its update stored as SQLite text, keeps its worker on today's roster", async () => {
+      await sliceRow("done", { ts_updated: "2026-11-26 05:00:00" });
+      expect(JSON.stringify(composeRig().agents.rows)).toContain("worker@rig");
+    });
+
+    it("S18 control: a slice row finished this morning, stored as ISO, keeps its worker on today's roster", async () => {
+      await sliceRow("done", { ts_updated: "2026-11-26T05:00:00.000Z" });
+      expect(JSON.stringify(composeRig().agents.rows)).toContain("worker@rig");
+    });
+
+    it("S18 control: a slice row finished yesterday, stored as SQLite text, does not", async () => {
+      await sliceRow("done", { ts_updated: "2026-11-25 23:00:00" });
+      expect(JSON.stringify(composeRig().agents.rows)).not.toContain("worker@rig");
+    });
+
+    it("S18: a handoff this morning, stored as SQLite text, counts among today's handoffs", async () => {
+      const id = await sliceRow("done", {});
+      db.prepare("UPDATE queue_transitions SET closure_reason = 'handed_off_to', closure_target = 'next@rig', ts = ? WHERE qitem_id = ?").run("2026-11-26 05:00:00", id);
+      expect(health()).toMatch(/^1 handoffs today/);
+    });
+
+    it("S18 control: a handoff this morning, stored as ISO, counts among today's handoffs", async () => {
+      const id = await sliceRow("done", {});
+      db.prepare("UPDATE queue_transitions SET closure_reason = 'handed_off_to', closure_target = 'next@rig', ts = ? WHERE qitem_id = ?").run("2026-11-26T05:00:00.000Z", id);
+      expect(health()).toMatch(/^1 handoffs today/);
+    });
+
+    it("S18: the worker's last transition is its newest update by Instant, a SQLite-text 05:00 over an ISO 04:00", async () => {
+      await sliceRow("done", { ts_updated: "2026-11-26T04:00:00.000Z" });
+      await sliceRow("done", { ts_updated: "2026-11-26 05:00:00" });
+      const row = JSON.stringify(composeRig().agents.rows);
+      expect(row).toContain("2026-11-26 05:00:00");
+      expect(row).not.toContain("2026-11-26T04:00:00.000Z");
+    });
+
+    it("S18 control: an ISO 05:00 over an ISO 04:00 is the worker's last transition", async () => {
+      await sliceRow("done", { ts_updated: "2026-11-26T04:00:00.000Z" });
+      await sliceRow("done", { ts_updated: "2026-11-26T05:00:00.000Z" });
+      const row = JSON.stringify(composeRig().agents.rows);
+      expect(row).toContain("2026-11-26T05:00:00.000Z");
+      expect(row).not.toContain("2026-11-26T04:00:00.000Z");
+    });
+
+    /** Today's handoffs, newest first, as qitem ids. */
+    const settledIds = () => composeRig().settled.map((r) => r.qitemId);
+    async function handoffAt(ts: string): Promise<QitemId> {
+      const id = await sliceRow("done", {});
+      db.prepare("UPDATE queue_transitions SET closure_reason = 'handed_off_to', closure_target = 'next@rig', ts = ? WHERE qitem_id = ?").run(ts, id);
+      return id;
+    }
+
+    it("S18: today's handoffs list newest first by Instant, a SQLite-text 05:00 before an ISO 04:00", async () => {
+      const iso = await handoffAt("2026-11-26T04:00:00.000Z");
+      const text = await handoffAt("2026-11-26 05:00:00");
+      expect(settledIds()).toEqual([text, iso]);
+    });
+
+    it("S18 control: an ISO 05:00 lists before an ISO 04:00", async () => {
+      const early = await handoffAt("2026-11-26T04:00:00.000Z");
+      const late = await handoffAt("2026-11-26T05:00:00.000Z");
+      expect(settledIds()).toEqual([late, early]);
+    });
+
+    it("S18 control: a handoff yesterday, stored as SQLite text, does not", async () => {
+      const id = await sliceRow("done", {});
+      db.prepare("UPDATE queue_transitions SET closure_reason = 'handed_off_to', closure_target = 'next@rig', ts = ? WHERE qitem_id = ?").run("2026-11-25 23:00:00", id);
+      expect(health()).toMatch(/^0 handoffs today/);
     });
   });
 });
