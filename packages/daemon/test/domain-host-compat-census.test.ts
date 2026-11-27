@@ -250,21 +250,16 @@ describe("no domain file imports openrig-compat (workspaces-egy6.1.1)", () => {
     });
   });
 
-  // Slice 2 (the path helpers) removes these; until then the list may only shrink. A file that is not here and imports the module fails the row below, and
-  // a file listed here that no longer imports it fails the row after, so the list cannot go stale.
-  const PENDING_SLICE_2 = [
-    "domain/recorded-spec-source-judge.ts",
-    "domain/user-settings/settings-store.ts",
-  ];
+  // Slice 2 (the path helpers) is complete: every host fact the domain needs reaches it through HostEnvironment (2a, 2b, 2c, 2d). No pending list is left, so a
+  // new importer fails here at once. The population is printed so a clean zero from a wrong file set reads as a failure (the floor row).
   const importers = files.filter((f) => reachesCompat(f, readFileSync(f, "utf8"), REAL_WORKSPACE).length > 0).map((f) => relative(SRC, f)).sort();
 
-  it("no src/domain file outside the pending slice imports openrig-compat", () => {
-    const unexpected = importers.filter((f) => !PENDING_SLICE_2.includes(f));
-    expect(unexpected, `${importers.length} of ${files.length} src/domain files import openrig-compat; ${PENDING_SLICE_2.length} are pending`).toEqual([]);
+  it("no src/domain file imports openrig-compat", () => {
+    expect(importers, `${importers.length} of ${files.length} src/domain files import openrig-compat`).toEqual([]);
   });
 
-  it("every pending file still imports it (the list shrinks as slices land)", () => {
-    expect(PENDING_SLICE_2.filter((f) => !importers.includes(f))).toEqual([]);
+  it("the population is the whole domain, not an empty set (a zero needs a positive control)", () => {
+    expect(files.length).toBeGreaterThan(300);
   });
 });
 
