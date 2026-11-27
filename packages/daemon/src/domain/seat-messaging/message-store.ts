@@ -1,7 +1,7 @@
 
 import type Database from "better-sqlite3";
 import type { OutboxRecordInput } from "../outbox-handler.js";
-import { messageId, type GateRecord, type LastHopResult, type MessageId, type SeatMessageClass, type SeatMessageLane } from "./ports.js";
+import { messageId, type GateRecord, type LastHopResult, type MessageId, type SeatMessageClass, type SeatMessageLane, type SeatMessageUrgency } from "./ports.js";
 import type { HeldBinding } from "./pump-ports.js";
 import type { Instant } from "../time-values.js";
 
@@ -11,6 +11,8 @@ import type { Instant } from "../time-values.js";
  *
  * Invariants held here: (2) id and body are never rewritten; (3) only `recordReceived`, which takes a gate record, makes a row
  * `received`; (5) `headOf` is the oldest open row of a seat's first open lane: FIFO per seat per lane, by rowid, the one order every writer shares.
+ * Within a lane, one exception (workspaces-mn5k): an `urgent` row goes ahead of the rows not yet attempted, so the routine rows keep their order
+ * among themselves and urgent rows keep theirs. A row already attempted stays ahead of it, since its text may be on the seat's screen.
  *
  * `delivery_state` stays what old readers expect: an accepted row is `pending`, and a held row that rejoins stays `retained` until
  * it is received, so `rig seat held-messages`, `retire`, the quota and a rolled-back daemon all keep seeing a held message as held.
@@ -51,6 +53,8 @@ export interface StoredMessage {
   readonly sender: string;
   readonly lane: SeatMessageLane;
   readonly messageClass: SeatMessageClass;
+  /** The sender's class (workspaces-mn5k): a row stored as `urgent` is urgent, and any other stored word reads as routine. */
+  readonly urgency: SeatMessageUrgency;
   readonly state: "accepted" | "attempting";
   readonly attempts: number;
   /** Null: never attempted, so it is due now. */
@@ -66,7 +70,9 @@ export interface StoredMessage {
   readonly partsDone: number;
 }
 
-export interface MessageAcceptInput extends Pick<OutboxRecordInput, "urgency" | "tags" | "auditPointer" | "identityProvenance"> {
+export interface MessageAcceptInput extends Pick<OutboxRecordInput, "tags" | "auditPointer" | "identityProvenance"> {
+  /** Absent: routine. Only the sender names it (workspaces-mn5k). */
+  urgency?: SeatMessageUrgency;
   id: MessageId;
   seat: string;
   sender: string;
@@ -85,7 +91,9 @@ export type MessageOutcome = "received" | "undeliverable" | "open" | "unknown";
 export interface OpenSeatSummary {
   seat: string;
   open: number;
+  /** The seat's head: the message the pump attempts next, which the pause, refusal and attempt fields describe. */
   oldestId: string;
+  /** When the oldest open message was accepted: how long the seat has been waiting, whichever message is at the head (workspaces-mn5k). */
   oldestAcceptedAt: Instant | null;
   oldestAcceptedAtText: string;
   attempts: number;

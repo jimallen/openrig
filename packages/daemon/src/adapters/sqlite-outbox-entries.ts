@@ -4,7 +4,7 @@ import { namedRows } from "../domain/named-rows.js";
 import { parseSqliteUtcMs, storedInstantOrNull } from "../domain/sqlite-time.js";
 import { HC_UNSETTLED_ESCALATE_AFTER_MS } from "../domain/hc-unsettled-health.js";
 import { currentConversationOfSeat } from "../domain/seat-messaging/seat-occupant.js";
-import { SeatMessageLane, messageId, type GateRecord, type MessageId, type SeatMessageClass } from "../domain/seat-messaging/ports.js";
+import { SeatMessageLane, messageId, type GateRecord, type MessageId, type SeatMessageClass, type SeatMessageUrgency } from "../domain/seat-messaging/ports.js";
 import { NodeId } from "../domain/node-id.js";
 import { parseDeliveryState, OUTBOX_DELIVERY_PATHS, OUTBOX_ACK_EVIDENCE, OutboxOutcomeLabel, SEAT_MESSAGE_CLASSES, SEAT_MESSAGE_STATES, OutboxEntry, OUTBOX_ORIGIN_MANUAL_RECORD_TAG, OutboxRecordInput, OutboxHandlerError, HeldMessagesPage, OutboxCustody, OutboxUnsettledQuestions, OutboxUnsettledGroup, PumpedNudge, OUTBOX_DELIVERY_STATES } from "../domain/outbox-handler.js";
 import { randomBytes } from "node:crypto";
@@ -801,6 +801,7 @@ interface MessageRow {
   message_state: string;
   lane: number | null;
   class: string | null;
+  urgency: string;
   attempts: number;
   next_attempt_at: string | null;
   message_pause_reason: string | null;
@@ -826,6 +827,12 @@ function laneOf(raw: number | null): SeatMessageLane { return raw === 0 || raw =
 
 function classOf(raw: string | null): SeatMessageClass { return raw === "nudge" || raw === "lifecycle" ? raw : "content"; }
 
+function urgencyOf(raw: string): SeatMessageUrgency { return raw === "urgent" ? "urgent" : "routine"; }
+
+/** Invariant 5's order (message-store.ts): the lane, then a row already attempted, then an urgent row, then the rest; by rowid within each.
+ *  The one copy: every reader that lists a seat's messages in the pump's order (headOf, SqliteQueuedMessages) sorts by this. */
+export const DELIVERY_ORDER = "coalesce(lane, 2), CASE WHEN attempts > 0 THEN 0 WHEN urgency = 'urgent' THEN 1 ELSE 2 END, rowid";
+
 function iso(ms: number | null): string | null { return ms === null ? null : new Date(ms).toISOString(); }
 
 function toMessage(row: MessageRow): StoredMessage {
@@ -833,7 +840,7 @@ function toMessage(row: MessageRow): StoredMessage {
     id: messageId(row.outbox_id), seat: row.destination_session, sender: row.sender_session, body: row.body,
     occupantGeneration: row.occupant_generation, auditPointer: row.audit_pointer, group: row.message_group, previousOccupant: row.message_previous_occupant, redeliveryOf: row.message_redelivery_of, pumpOwned: row.message_pump_owned === 1,
     state: row.message_state === "accepted" ? "accepted" : "attempting",
-    lane: laneOf(row.lane), messageClass: classOf(row.class),
+    lane: laneOf(row.lane), messageClass: classOf(row.class), urgency: urgencyOf(row.urgency),
     attempts: row.attempts, nextAttemptAtMs: row.next_attempt_at === null ? null : Date.parse(row.next_attempt_at),
     pauseReason: pauseReasonOf(row.message_pause_reason), lastRefusal: row.message_last_refusal, acceptedAt: storedInstantOrNull(row.ts_dispatched), acceptedAtText: row.ts_dispatched,
     parts: row.message_parts, partsDone: row.message_parts_done ?? 0,
@@ -877,19 +884,19 @@ export class MessageStore implements SeatMessages {
     return (this.db.prepare(`SELECT DISTINCT destination_session AS seat FROM outbox_entries WHERE ${OPEN}`).all() as Array<{ seat: string }>).map((r) => r.seat);
   }
 
-  /** The seat's oldest open message: the only one the pump may attempt (invariant 5). */
+  /** The seat's next open message: the only one the pump may attempt (invariant 5). */
   headOf(seat: string): StoredMessage | null {
-    const row = this.db.prepare(`SELECT * FROM outbox_entries WHERE destination_session = ? AND ${OPEN} ORDER BY coalesce(lane, 2), rowid LIMIT 1`).get(seat) as MessageRow | undefined;
+    const row = this.db.prepare(`SELECT * FROM outbox_entries WHERE destination_session = ? AND ${OPEN} ORDER BY ${DELIVERY_ORDER} LIMIT 1`).get(seat) as MessageRow | undefined;
     return row ? toMessage(row) : null;
   }
 
   /** `message` and the rows that go out with it, in staging order, which is rowid. Only rows that can be one text: still open, and for the same
-   *  seat, lane and occupant. A member that left any of those goes on its own when its turn comes. */
+   *  seat, lane, occupant and urgency. A member that left any of those goes on its own when its turn comes. */
   groupOf(message: StoredMessage): StoredMessage[] {
     if (message.group === null) return [message];
     const rows = this.db.prepare(`SELECT * FROM outbox_entries WHERE message_group = ? AND destination_session = ? AND coalesce(lane, 2) = ? AND occupant_generation IS ? AND ${OPEN} ORDER BY rowid`)
       .all(message.group, message.seat, message.lane, message.occupantGeneration) as MessageRow[];
-    return rows.map(toMessage);
+    return rows.map(toMessage).filter((row) => row.urgency === message.urgency);
   }
 
   /** Write-ahead for an attempt: the count and the next time are committed before a byte leaves, so a crash mid-attempt resumes from
@@ -1159,11 +1166,13 @@ export class MessageStore implements SeatMessages {
 
   /** One line per seat with an open message: how many, and the oldest. SELECT only. */
   openBySeat(): OpenSeatSummary[] {
-    const rows = this.db.prepare(`SELECT destination_session AS seat, count(*) AS open FROM outbox_entries WHERE ${OPEN} GROUP BY destination_session ORDER BY min(rowid)`)
-      .all() as Array<{ seat: string; open: number }>;
+    const rows = this.db.prepare(`SELECT destination_session AS seat, count(*) AS open, min(ts_dispatched) AS oldest FROM outbox_entries WHERE ${OPEN} GROUP BY destination_session ORDER BY min(rowid)`)
+      .all() as Array<{ seat: string; open: number; oldest: string }>;
     return rows.map((r) => {
       const head = this.headOf(r.seat)!;
-      return { seat: r.seat, open: r.open, oldestId: head.id, oldestAcceptedAt: head.acceptedAt, oldestAcceptedAtText: head.acceptedAtText, attempts: head.attempts,
+      // The wait is the oldest open message's, not the head's: an urgent message at the head (workspaces-mn5k) is newer than the routine
+      // ones behind it, and their age must not reset when it arrives.
+      return { seat: r.seat, open: r.open, oldestId: head.id, oldestAcceptedAt: storedInstantOrNull(r.oldest), oldestAcceptedAtText: r.oldest, attempts: head.attempts,
         pauseReason: head.pauseReason, lastRefusal: head.lastRefusal, state: head.state };
     });
   }

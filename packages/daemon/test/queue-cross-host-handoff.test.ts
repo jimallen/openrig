@@ -210,6 +210,22 @@ describe("MH-3 C2 — cross-host handoff (route choreography)", () => {
     }
   });
 
+  it.each(["handoff", "handoff-and-complete"])("mn5k: %s cross-host forwards steer to the origin's create, and leaves it out when not asked", async (verb) => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const fetchImpl: typeof fetch = (_url, init) => {
+      const body = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
+      bodies.push(body);
+      return Promise.resolve(jsonResponse({ qitemId: String(body["qitemId"]), destinationSession: "dev@rig-b", state: "pending" }, 201));
+    };
+    h = makeHarness({ fetchImpl });
+    await seedSource(h.repo);
+    expect((await post(h.app, `/api/queue/qitem-source-1/${verb}`, { ...HANDOFF, hostId: "vps-b", steer: true })).status).toBe(201);
+    expect(bodies[0]?.["steer"]).toBe(true);
+    await seedSource(h.repo, { qitemId: "qitem-source-2" });
+    expect((await post(h.app, `/api/queue/qitem-source-2/${verb}`, { ...HANDOFF, hostId: "vps-b" })).status).toBe(201);
+    expect("steer" in (bodies[1] ?? {})).toBe(false);
+  });
+
   it("handoff-and-complete cross-host: same choreography, source closes `done`", async () => {
     h = makeHarness({
       fetchImpl: (async (_u: unknown, init?: RequestInit) => {

@@ -42,6 +42,11 @@ export type SeatMessageLane = 0 | 1 | 2;
  *  go out as one text, each carrying its own marker, so a group is one attempt and each id has its own gate record. Never empty, and
  *  in staging order. `occupantGeneration` binds a message to one occupant, so it never reaches a successor (a lifecycle message, a
  *  watchdog fire). The body never holds a marker: the last hop adds it at the attempt. */
+/** workspaces-mn5k: how a message may reach a busy seat, named by its sender and never inferred. `routine` waits for the seat to be at rest
+ *  and goes in order; `urgent` may be typed while the seat works, so it lands inside the current turn. The blocked, draft and unreadable
+ *  guards are the same for both: urgency changes when a message may go, never over what. */
+export type SeatMessageUrgency = "routine" | "urgent";
+
 export interface SeatMessage {
   readonly ids: readonly [MessageId, ...MessageId[]];
   readonly seat: string;
@@ -51,6 +56,8 @@ export interface SeatMessage {
   readonly bodies?: readonly string[];
   readonly messageClass: SeatMessageClass;
   readonly lane: SeatMessageLane;
+  /** Absent reads as routine. */
+  readonly urgency?: SeatMessageUrgency;
   readonly occupantGeneration?: string | null;
   /** A long message goes one numbered part per turn: the first (from 1) still to arrive. Absent: the first. */
   readonly part?: number;

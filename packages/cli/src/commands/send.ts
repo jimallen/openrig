@@ -285,6 +285,7 @@ export function sendCommand(depsOverride?: SendDeps): Command {
     .option("--from <session>", "DEPRECATED + IGNORED (P21 I4). The rendered From:/actor now DERIVES from the transport identity ($OPENRIG_SESSION_NAME, stamped as X-OpenRig-Session) — never a caller-supplied string, which was specimen-5's forgeable surface. Cross-host origin is carried by the relay re-stamping from its authenticated context.")
     .option("--context <ref>", "Deliver a context pack by its path-like ref (e.g. packs/compaction-restore). The resolved content is sent; an oversized ref is flagged as 'walk-sized'.")
     .option("--file <path>", "Read the message text from a file (UTF-8; '-' reads stdin) instead of a positional argument. Bytes are sent exactly, never shell-interpreted: use it with a quoted heredoc for any text containing $(...), backticks, or a leading '---'.")
+    .option("--urgent", "Urgent: goes ahead of the seat's routine messages not yet tried, and a working Codex seat takes it inside its current turn instead of after it. A draft, a dialog or an unreadable screen still holds it. Single-seat local sends only.")
     .option("--id <id>", "Name this message's id. A repeat under the same id is the same message: one row, one more attempt. It must be the same text, and it carries no Sent stamp, so every attempt is the same bytes. Until the seat has a gate, a repeat is typed again.")
     .option("--json", "JSON output for agents")
     .addHelpText("after", `
@@ -355,7 +356,7 @@ result and verify verdict are the REMOTE's, verbatim. A target of the form
 agent@rig@host is sugar for --host when the suffix is a REGISTERED host id
 (explicit --host > target sugar > persisted selection; a conflict between
 --host and the sugar is an error).`)
-    .action(async (session: string | undefined, text: string | undefined, opts: { to?: string[]; pod?: string; rig?: string; verify?: boolean; force?: boolean; waitForIdle?: string; raw?: boolean; dangerouslyInteract?: boolean; reason?: string; host?: string; from?: string; context?: string; file?: string; id?: string; json?: boolean }) => {
+    .action(async (session: string | undefined, text: string | undefined, opts: { to?: string[]; pod?: string; rig?: string; verify?: boolean; force?: boolean; waitForIdle?: string; raw?: boolean; dangerouslyInteract?: boolean; reason?: string; host?: string; from?: string; context?: string; file?: string; id?: string; urgent?: boolean; json?: boolean }) => {
       // OPR.0.4.6.MH1 FR-2: selected-host routing — explicit --host wins;
       // else the persisted selection feeds the SHIPPED --host path; no
       // selection = today exactly. OPR.0.4.6.MH4 §4: the raw flag is kept
@@ -387,6 +388,13 @@ agent@rig@host is sugar for --host when the suffix is a REGISTERED host id
         return;
       }
 
+      // workspaces-mn5k: urgent means "now, inside the turn", which waiting for idle and driving a prompt both contradict.
+      if (opts.urgent && (waitForIdleMs !== undefined || opts.dangerouslyInteract)) {
+        console.error("--urgent cannot be combined with --wait-for-idle or --dangerously-interact.");
+        process.exitCode = 1;
+        return;
+      }
+
       // OPR.0.4.3.30 — targeting-mode resolution. Exactly one of: a bare seat, --to, --pod, --rig.
       const toList = opts.to && opts.to.length > 0 ? opts.to : undefined;
       const fanModes = [toList ? "to" : null, opts.pod ? "pod" : null, opts.rig ? "rig" : null].filter(Boolean);
@@ -400,6 +408,11 @@ agent@rig@host is sugar for --host when the suffix is a REGISTERED host id
       // Slice-03 Atom 6b: --context is single-seat LOCAL in v1 (fan-out and
       // cross-host --context are follow-ons). Reject loudly rather than silently
       // dropping the requested context.
+      if (opts.urgent && (isFanOut || opts.host)) {
+        console.error("--urgent is supported on a single-seat LOCAL send (not with --to/--pod/--rig or --host).");
+        process.exitCode = 1;
+        return;
+      }
       if (opts.context && (isFanOut || opts.host)) {
         console.error("--context is supported on a single-seat LOCAL send in v1 (not with --to/--pod/--rig or --host).");
         process.exitCode = 1;
@@ -520,6 +533,11 @@ agent@rig@host is sugar for --host when the suffix is a REGISTERED host id
         process.exitCode = 1;
         return;
       }
+      if (opts.urgent && opts.host) {
+        console.error("--urgent is supported on a LOCAL send (not with --host or an agent@rig@host cross-host target).");
+        process.exitCode = 1;
+        return;
+      }
 
       // --- Cross-host short-circuit (CLI-side; ssh shell-out or the MH-4 http branch; daemon untouched) ---
       if (opts.host) {
@@ -575,6 +593,7 @@ agent@rig@host is sugar for --host when the suffix is a REGISTERED host id
           session, text: outboundText, deliveryId: opts.id ?? randomUUID(), verify: opts.verify, force: opts.force, waitForIdleMs,
           dangerouslyInteract: opts.dangerouslyInteract, reason: opts.reason, actorSession: senderSession ?? null,
           ...(relayed ? { origin: { host: relayed.host, sender: "unknown" } } : {}),
+          ...(opts.urgent ? { urgent: true } : {}),
         }, transportRequestOptions(waitForIdleMs));
       } catch (err) {
         if (err instanceof DaemonConnectionError) {

@@ -9,6 +9,7 @@ import { hcTerminalName } from "./hc-host.js";
 import { RESEND_LABEL_GATE_VERSION, SPOOL_GATE_VERSION } from "./hook-gate-version.js";
 import { spooledNote, type SeatMarker } from "./seat-gate-marker.js";
 import { CodexPasteHop, type CodexPasteInput } from "./codex-paste-hop.js";
+import type { HcInput } from "./hc-input.js";
 import type { PiRunnerState } from "./pi-runner-protocol.js";
 import { nativeMarker, type NativeEndpointRow, type NativeEligibility } from "../domain/claude-native-inbox.js";
 import type { InputPoint } from "../domain/seat-messaging/input-point.js";
@@ -137,6 +138,21 @@ export interface HopGuard {
 }
 
 export type HcHopInput = CodexPasteInput;
+
+/** The hops' input through hc. A hop's `ifStatus` goes to hc as hc's own condition on the send (workspaces-mn5k), so a status that changed
+ *  after the hop read it is refused by hc, never typed into. */
+export function hcHopInput(hc: Pick<HcInput, "submitText" | "sendKeys">): HcHopInput {
+  return {
+    submitText: async (seat, text, options) => {
+      const sent = await hc.submitText(seat, text, options?.ifStatus ? { ifStatus: options.ifStatus } : {});
+      return sent.ok ? { ok: true } : { ok: false, code: sent.code, message: sent.message };
+    },
+    sendKeys: async (seat, keys) => {
+      const sent = await hc.sendKeys(seat, keys);
+      return sent.ok ? { ok: true } : { ok: false, code: sent.code, message: sent.message };
+    },
+  };
+}
 type HopClient = Pick<HcClient, "call">;
 
 /** The text an attempt carries: the body, then the markers on the next lines, with no blank line: Codex's composer reads down to a blank

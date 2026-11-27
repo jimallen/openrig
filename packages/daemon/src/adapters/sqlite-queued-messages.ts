@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import { DELIVERY_ORDER } from "./sqlite-outbox-entries.js";
 import { openMessageIdsFor } from "../domain/seat-messaging/message-store.js";
 import type { QueuedMessageReader, QueuedRow } from "../domain/seat-messaging/queued-messages.js";
 
@@ -20,7 +21,8 @@ interface Row {
 /**
  * The open rows of one seat, read from the outbox. Which rows are open is the message store's one rule (its `OPEN` predicate, through
  * `openMessageIdsFor`), never a copy of it here: a state the store adds or a row it reopens shows up on this list by the same rule the
- * pump uses. Order is the pump's own (`MessageStore.headOf`): lowest lane first, then oldest by rowid, so the first row is the next one.
+ * pump uses. Order is the pump's own (`MessageStore.headOf`, its `DELIVERY_ORDER`): lowest lane first, then a row already attempted, then an
+ * urgent one, then by rowid, so the first row is the next one.
  * SELECT only, in one read transaction, so the count and the rows are of the same moment.
  */
 export class SqliteQueuedMessages implements QueuedMessageReader {
@@ -32,7 +34,7 @@ export class SqliteQueuedMessages implements QueuedMessageReader {
       if (ids.length === 0) return { rows: [], total: 0 };
       const rows = this.db.prepare(`SELECT outbox_id AS id, sender_session AS sender, ts_dispatched AS recorded_at, message_state AS state, attempts,
           lane, message_pause_reason AS pause_reason, message_last_refusal AS last_refusal, next_attempt_at, message_previous_occupant AS previous_occupant, message_redelivery_of AS redelivery_of, body
-        FROM outbox_entries WHERE outbox_id IN (SELECT value FROM json_each(?)) ORDER BY coalesce(lane, 2), rowid LIMIT ?`)
+        FROM outbox_entries WHERE outbox_id IN (SELECT value FROM json_each(?)) ORDER BY ${DELIVERY_ORDER} LIMIT ?`)
         .all(JSON.stringify(ids), limit) as Row[];
       return {
         total: ids.length,

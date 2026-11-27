@@ -8,6 +8,12 @@
 //
 // Anything else in the composer is a person's draft, or something unknown. Enter would submit it and a paste would join it, so the
 // attempt pauses, and goes the moment the composer clears. An attempt never clears the composer.
+//
+// workspaces-mn5k: a routine message waits for the seat to be at rest. An urgent one also goes while the seat is working: Codex takes text
+// submitted mid-turn into that turn (measured on 0.166.0 through `hc send --if working`: one task, the second prompt recorded as a user
+// message inside it, and the answer it asked for). It is typed only on hc's own condition that the seat is still working, so a turn that
+// ended after the read is not typed into blind: hc refuses (`status_mismatch`) and the next attempt finds the seat at rest. The blocked,
+// draft and unreadable checks are the same for both classes.
 
 import { HcError, HcOutcomeUnknownError, HcUnavailableError, type HcClient, type HcTerminal } from "./hc-client.js";
 import { hcTerminalName } from "./hc-host.js";
@@ -73,8 +79,9 @@ export function decideStagedAttempt(composer: ComposerRead, body: string): Stage
 }
 
 export interface CodexPasteInput {
-  /** The paste and the Enter, as one core call. */
-  submitText(seat: string, text: string): Promise<{ ok: true } | { ok: false; code: string; message: string }>;
+  /** The paste and the Enter, as one core call. `ifStatus`: hc types only if the seat's status is exactly this, else refuses with
+   *  `status_mismatch`. */
+  submitText(seat: string, text: string, options?: { ifStatus?: "working" }): Promise<{ ok: true } | { ok: false; code: string; message: string }>;
   sendKeys(seat: string, keys: string[]): Promise<{ ok: true } | { ok: false; code: string; message: string }>;
 }
 
@@ -96,13 +103,16 @@ export class CodexPasteHop implements LastHop {
     }
     const status = seat.status?.state ?? null;
     if (status === "blocked") return { kind: "paused", reason: "blocked" };
-    if (status === null || !AT_REST.has(status)) return { kind: "paused", reason: "busy" };
+    const steer = message.urgency === "urgent" && status === "working";
+    if (!steer && (status === null || !AT_REST.has(status))) return { kind: "paused", reason: "busy" };
 
     const decision = decideStagedAttempt(readCodexComposer(screen), message.body);
     if (decision === "draft") return { kind: "paused", reason: "draft" };
     if (decision === "unreadable") return { kind: "paused", reason: "screen_unreadable" };
-    const sent = decision === "enter_only" ? await this.input.sendKeys(message.seat, ["Enter"]) : await this.input.submitText(message.seat, message.body);
+    const sent = decision === "enter_only" ? await this.input.sendKeys(message.seat, ["Enter"])
+      : await this.input.submitText(message.seat, message.body, ...(steer ? [{ ifStatus: "working" as const }] : []));
     if (sent.ok) return { kind: "sent" };
+    if (sent.code === "status_mismatch") return { kind: "paused", reason: "busy" };
     // The gate is what says whether it landed. Only a refusal the core gave outright is a reason not to come back.
     return sent.code === "seat_blocked" ? { kind: "paused", reason: "blocked" } : { kind: "refused", reason: sent.code };
   }

@@ -64,6 +64,7 @@ import { SeatMessagingHealthSource } from "./domain/seat-messaging/message-healt
 import { PumpHandOff } from "./domain/seat-messaging/hand-off.js";
 import { messageId } from "./domain/seat-messaging/ports.js";
 import { RuntimeSeatPorts } from "./adapters/runtime-seat-ports.js";
+import { hcHopInput } from "./adapters/seat-hops.js";
 import { piSeatRunner } from "./adapters/runner-seat-files.js";
 import { MessageObligations, NO_SEAT_MESSAGING_PORTS } from "./domain/seat-messaging/pump-ports.js";
 import { GuardHeldMessages, QueueBlockedSeatTeller, QueueSenderReturn } from "./domain/seat-messaging/seat-directory.js";
@@ -1525,16 +1526,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     foregroundGroup: foregroundGroupPrograms, client: hcClient, guard: deliveryGuard, inbox: () => claudeNativeInbox, fileIncludes: transcriptHasPrompt,
     bodyGraceMs: opts?.seatGateBodyGraceMs,
     rolloutOf: currentSessionCodexRollout,
-    input: {
-      submitText: async (seat, text) => {
-        const sent = await hcAdapter.submitText(seat, text);
-        return sent.ok ? { ok: true } : { ok: false, code: sent.code, message: sent.message };
-      },
-      sendKeys: async (seat, keys) => {
-        const sent = await hcAdapter.sendKeys(seat, keys);
-        return sent.ok ? { ok: true } : { ok: false, code: sent.code, message: sent.message };
-      },
-    },
+    input: hcHopInput(hcAdapter),
   }) : NO_SEAT_MESSAGING_PORTS);
   const farDaemons = new FarDaemons({ selfHost: getSelfHostId, credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => hostRegistryPath(hostEnvironment), remoteDaemons: nodeRemoteDaemonClient() });
   const realSeatMessagingPorts = withFarSeats(localSeatMessagingPorts, farDaemons, (id) => seatMessages.senderOf(id));

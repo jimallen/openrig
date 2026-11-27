@@ -336,7 +336,7 @@ export class MessagePump {
     const text = (row: StoredMessage) => (row.previousOccupant === null ? row.body : `${PREVIOUS_OCCUPANT_LABEL} ${row.body}`);
     return {
       ids: [head.id, ...rest.map((row) => row.id)], seat: head.seat, body: rows.map(text).join("\n"), bodies: rows.map(text),
-      occupantGeneration: head.occupantGeneration, messageClass: head.messageClass, lane: head.lane,
+      occupantGeneration: head.occupantGeneration, messageClass: head.messageClass, lane: head.lane, urgency: head.urgency,
     };
   }
 

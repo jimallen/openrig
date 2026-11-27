@@ -181,6 +181,13 @@ export function queueRoutes(): Hono {
   /** What the receiving /create checks before it writes, once the sender is
    *  resolved. Shared with a self-forward retry's in-process create, so that
    *  retry refuses what the forward's receiver refused. */
+  /** workspaces-mn5k: `steer` is the sender's own word, a boolean, and it needs the wake it steers. */
+  function steerRefusal(c: { json: (body: unknown, status?: number) => Response }, body: { steer?: unknown; nudge?: unknown }): Response | null {
+    if (body.steer !== undefined && typeof body.steer !== "boolean") return c.json({ error: "steer must be true or false", code: "invalid_steer" }, 400);
+    if (body.steer === true && body.nudge === false) return c.json({ error: "steer needs a wake, and nudge: false sends none", code: "invalid_steer" }, 400);
+    return null;
+  }
+
   function createInputRefusal(
     c: { get: (key: string) => unknown; json: (body: unknown, status?: number) => Response },
     sourceSession: string,
@@ -363,6 +370,7 @@ export function queueRoutes(): Hono {
       summary?: string | null;
       evidenceRef?: string | null;
       nudge?: boolean;
+      steer?: boolean;
     },
     createSuccessor: (forwardBody: Record<string, unknown>) => Promise<{ ok: true; payload: unknown } | { ok: false; response: Response }> =
       (forwardBody) => forwardQueueWrite(c, hostId, "/api/queue/create", forwardBody),
@@ -395,6 +403,7 @@ export function queueRoutes(): Hono {
           ...(body.summary !== undefined ? { summary: body.summary } : {}),
           ...(body.evidenceRef !== undefined ? { evidenceRef: body.evidenceRef } : {}),
           ...(body.nudge !== undefined ? { nudge: body.nudge } : {}),
+          ...(body.steer === true ? { steer: true } : {}),
         };
         const fwd = await createSuccessor(forwardBody);
         return fwd.ok ? { ok: true, payload: fwd.payload } : { ok: false, failure: fwd.response };
@@ -472,6 +481,7 @@ export function queueRoutes(): Hono {
       summary?: string | null;
       evidenceRef?: string | null;
       nudge?: boolean;
+      steer?: boolean;
       // OPR.0.4.6.MH3 FR-1: the out-of-band host envelope (BR-1 — the
       // session string stays member@rig; the host is NEVER in-string).
       // Absent / "" / "local" = today's local path, byte-identical.
@@ -493,7 +503,7 @@ export function queueRoutes(): Hono {
     // passes-through when it doesn't know the source rig, so a post-forward
     // check cannot recover it. Local ordering is unchanged (the cross-host
     // branch is a no-op without hostId).
-    const refusal = createInputRefusal(c, sourceSession, body);
+    const refusal = createInputRefusal(c, sourceSession, body) ?? steerRefusal(c, body);
     if (refusal) return refusal;
 
     // OPR.0.4.6.MH3 FR-2 (C1): cross-host CREATE. A registered remote host id
@@ -538,6 +548,7 @@ export function queueRoutes(): Hono {
         summary: body.summary,
         evidenceRef: body.evidenceRef,
         nudge: (body as { nudge?: boolean }).nudge,
+        ...(body.steer === true ? { steer: true } : {}),
         identityProvenance: resolveRecordedProvenance(c, identity), // P21 §4 era-stamp: transport:v1 if the header proved it here, else claimed:v1 (resolveRecordedProvenance degrades)
       });
       const advisory = destinationAdvisory(c, item.destinationSession);
@@ -668,6 +679,7 @@ export function queueRoutes(): Hono {
       summary?: string | null;
       evidenceRef?: string | null;
       nudge?: boolean;
+      steer?: boolean;
       // OPR.0.4.6.MH3 FR-1: the out-of-band host envelope (BR-1). Absent /
       // "" / "local" = today's local transactional path, byte-identical.
       hostId?: string;
@@ -682,7 +694,7 @@ export function queueRoutes(): Hono {
     // against the SOURCE host's authority BEFORE the cross-host branch (see
     // the create-route note). An inherited source.targetRepo (no override)
     // is NOT re-validated — it was already accepted on the source row.
-    const targetRepoRefused = targetRepoRefusal(c, fromSession, body.targetRepo);
+    const targetRepoRefused = targetRepoRefusal(c, fromSession, body.targetRepo) ?? steerRefusal(c, body);
     if (targetRepoRefused) return targetRepoRefused;
 
     const crossHostBody = {
@@ -697,6 +709,7 @@ export function queueRoutes(): Hono {
       summary: body.summary,
       evidenceRef: body.evidenceRef,
       nudge: body.nudge,
+      ...(body.steer === true ? { steer: true } : {}),
     };
     if (typeof body.hostId === "string" && !resolvesToLocalHost(body.hostId, getSelfHostId())) {
       return crossHostHandoff(c, qitemId, body.hostId, "handed-off", crossHostBody);
@@ -721,6 +734,7 @@ export function queueRoutes(): Hono {
         summary: body.summary,
         evidenceRef: body.evidenceRef,
         nudge: (body as { nudge?: boolean }).nudge,
+        ...(body.steer === true ? { steer: true } : {}),
         identityProvenance: resolveRecordedProvenance(c, identity), // P21 §4 era-stamp: transport:v1 if the header proved it here, else claimed:v1 (resolveRecordedProvenance degrades)
       });
       const advisory = destinationAdvisory(c, result.created.destinationSession);
@@ -745,6 +759,7 @@ export function queueRoutes(): Hono {
       tier?: string;
       tags?: string[];
       nudge?: boolean;
+      steer?: boolean;
       targetRepo?: string;
       summary?: string | null;
       evidenceRef?: string | null;
@@ -759,7 +774,7 @@ export function queueRoutes(): Hono {
 
     // PL-007 — GUARD FIXBACK (Finding 1): same source-host-authority ordering
     // as handoff — explicit targetRepo validates BEFORE the cross-host branch.
-    const targetRepoRefused = targetRepoRefusal(c, fromSession, body.targetRepo);
+    const targetRepoRefused = targetRepoRefusal(c, fromSession, body.targetRepo) ?? steerRefusal(c, body);
     if (targetRepoRefused) return targetRepoRefused;
 
     const crossHostBody = {
@@ -774,6 +789,7 @@ export function queueRoutes(): Hono {
       summary: body.summary,
       evidenceRef: body.evidenceRef,
       nudge: body.nudge,
+      ...(body.steer === true ? { steer: true } : {}),
     };
     if (typeof body.hostId === "string" && !resolvesToLocalHost(body.hostId, getSelfHostId())) {
       return crossHostHandoff(c, qitemId, body.hostId, "done", crossHostBody);
@@ -798,6 +814,7 @@ export function queueRoutes(): Hono {
         summary: body.summary,
         evidenceRef: body.evidenceRef,
         nudge: body.nudge,
+        ...(body.steer === true ? { steer: true } : {}),
         identityProvenance: resolveRecordedProvenance(c, identity), // P21 §4 era-stamp: transport:v1 if the header proved it here, else claimed:v1 (resolveRecordedProvenance degrades)
       });
       const advisory = destinationAdvisory(c, result.created.destinationSession);

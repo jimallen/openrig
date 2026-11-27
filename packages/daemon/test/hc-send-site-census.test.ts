@@ -51,9 +51,8 @@ const DIRECT_WRITERS: Array<{ file: string; calls: number; note: string }> = [
   { file: "adapters/hc-input.ts", calls: 2, note: "the implementation: terminal.send itself" },
   { file: "adapters/hc-adapter.ts", calls: 1, note: "delegates to hc-input" },
   { file: "adapters/hc-delivery.ts", calls: 1, note: "the transport's hc send, under its committed row" },
-  { file: "adapters/seat-hops.ts", calls: 2, note: "the pump's Claude and Pi hops, under the delivery guard" },
+  { file: "adapters/seat-hops.ts", calls: 3, note: "the pump's Claude and Pi hops, under the delivery guard; and hcHopInput, the pump's input port the hops type through, which startup.ts wires (workspaces-mn5k moved it here from startup.ts)" },
   { file: "adapters/codex-paste-hop.ts", calls: 1, note: "the pump's Codex hop, under the delivery guard" },
-  { file: "startup.ts", calls: 1, note: "the pump's input port, wired to the hops" },
 ];
 
 describe("every direct writer to a terminal is classified", () => {

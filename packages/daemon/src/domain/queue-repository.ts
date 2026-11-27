@@ -335,6 +335,9 @@ export interface QueueCreateInput {
    * Operators opt out with `nudge: false` for cold-queue cases.
    */
   nudge?: boolean;
+  /** workspaces-mn5k: the wake goes as an urgent seat message, so a working Codex seat takes it inside its current turn. Only the sender
+   *  names it; the item's priority never does. Needs a wake: with `nudge: false` there is none to steer. */
+  steer?: boolean;
   /** P21 §4 era-stamp: the route passes `transport:v1` (sourceSession derived from the transport
    *  header chokepoint). Threaded onto the 'created' transition; absence = claimed-era. */
   identityProvenance?: string | null;
@@ -411,6 +414,9 @@ export interface QueueHandoffInput {
   tags?: string[];
   /** Default true; nudge the destination after the close+create transaction. */
   nudge?: boolean;
+  /** workspaces-mn5k: the wake goes as an urgent seat message, so a working Codex seat takes it inside its current turn. Only the sender
+   *  names it; the item's priority never does. Needs a wake: with `nudge: false` there is none to steer. */
+  steer?: boolean;
   /** PL-007 — typed repo scope for the new qitem. When omitted, the new
    *  qitem inherits the source's targetRepo. */
   targetRepo?: string | null;
@@ -1011,6 +1017,7 @@ export class QueueRepository {
     toSession: string,
     identityProvenance: string | null,
     nudge: boolean | undefined,
+    steer?: boolean,
   ): void {
     // No wake intended (nudge:false) ⇒ no durable intent to make durable. The
     // W1-c guard is nudge-aware for the same reason: absence of an intent is a
@@ -1027,6 +1034,7 @@ export class QueueRepository {
       identityProvenance,
       bareBody: renderQueueHandoffNudge(successorQitemId, successor?.summary),
       tags: successor?.handedOffFrom ? [`queue:return:${successor.handedOffFrom}`] : undefined,
+      ...(steer ? { steer } : {}),
     });
   }
 
@@ -1038,6 +1046,7 @@ export class QueueRepository {
     identityProvenance: string | null;
     bareBody: string;
     tags?: string[];
+    steer?: boolean;
   }): string | null {
     if (!this.outbox) return null;
     // MF4: freeze the emitting envelope at stage time. Delivery and crash
@@ -1054,6 +1063,7 @@ export class QueueRepository {
       outboxId: input.outboxId, senderSession: input.fromSession, destinationSession: input.toSession,
       body: frozenEnvelope, tags: input.tags, auditPointer: input.auditPointer, identityProvenance: input.identityProvenance,
       messageClass: "nudge" as const,
+      ...(input.steer ? { urgency: "urgent" } : {}),
     };
     const target = this.transport?.retentionTarget?.(input.toSession);
     if (target) this.outbox.retain(record, target);
@@ -1625,7 +1635,7 @@ export class QueueRepository {
         try {
           // A savepoint removes any partial intent when staging fails, while
           // preserving ordinary create's existing acceptance of the task.
-          this.db.transaction(() => this.stageWakeIntent(created.qitemId, input.sourceSession, input.destinationSession, input.identityProvenance ?? null, input.nudge))();
+          this.db.transaction(() => this.stageWakeIntent(created.qitemId, input.sourceSession, input.destinationSession, input.identityProvenance ?? null, input.nudge, input.steer))();
           wakeStaged = true;
         } catch (err) {
           this.recordNudgeAttempt(created.qitemId, `failed:wake not retained: ${err instanceof Error ? err.message : String(err)}`);
@@ -1985,7 +1995,7 @@ export class QueueRepository {
       // W1-a: the durable wake intent joins the SAME transaction as the close +
       // successor create. If this (or anything above) throws, the whole act rolls
       // back — one act or none.
-      this.stageWakeIntent(newId, input.fromSession, input.toSession, input.identityProvenance ?? null, input.nudge);
+      this.stageWakeIntent(newId, input.fromSession, input.toSession, input.identityProvenance ?? null, input.nudge, input.steer);
 
       const handoffEvent = this.eventBus.persistWithinTransaction({
         type: "queue.handed_off",
@@ -2156,7 +2166,7 @@ export class QueueRepository {
 
       // W1-a: the durable wake intent joins the SAME transaction as the close +
       // successor create — one act or none (symmetric with handoff()).
-      this.stageWakeIntent(newId, input.fromSession, input.toSession, input.identityProvenance ?? null, input.nudge);
+      this.stageWakeIntent(newId, input.fromSession, input.toSession, input.identityProvenance ?? null, input.nudge, input.steer);
 
       const handoffEvent = this.eventBus.persistWithinTransaction({
         type: "queue.handed_off",

@@ -23,7 +23,7 @@ import { WAKE_INTENT_PREFIX, type SeatMessageClass, type SeatMessageLane } from 
 import { assertOutboxPortsShare, type OutboxPorts } from "./outbox-ports.js";
 import { MessageLedger, mintMessageId } from "./seat-messaging/message-ledger.js";
 import type { MessageHandOff } from "./seat-messaging/hand-off.js";
-import { markableIdPart, messageId } from "./seat-messaging/ports.js";
+import { markableIdPart, messageId, type SeatMessageUrgency } from "./seat-messaging/ports.js";
 import { describeHeld, describeQueuedForSend, type HeldMessages } from "./seat-messaging/held-messages.js";
 import { queuedListCommand } from "./seat-messaging/queued-messages.js";
 import { splitMarkedBlock } from "./seat-gate-marker.js";
@@ -1068,6 +1068,9 @@ export interface SendOpts {
   lane?: SeatMessageLane;
   /** Internal: the occupant a lifecycle message is bound to. Never client-supplied. */
   occupantGeneration?: string | null;
+  /** The sender's class for a seat the pump serves (workspaces-mn5k): `urgent` may reach a working seat inside its turn. Absent: routine.
+   *  A seat the pump does not serve has no pump to read it, and its send is unchanged. */
+  urgency?: SeatMessageUrgency;
   verify?: boolean;
   force?: boolean;
   waitForIdleMs?: number;
@@ -1788,6 +1791,7 @@ export class SessionTransport {
         id: messageId(opts?.deliveryId ?? mintMessageId()), seat: sessionName, body: text, sender: opts?.actorSession ?? "unknown",
         identityProvenance: opts?.actorSession ? "transport:v1" : "origin-unknown:v1", auditPointer: opts?.auditPointer,
         messageClass: opts?.messageClass ?? "content", lane: opts?.lane, occupantGeneration: opts?.occupantGeneration ?? null, freezeBody: opts?.freezeBody,
+        ...(opts?.urgency ? { urgency: opts.urgency } : {}),
       });
     } catch (error) {
       return { ok: false, sessionName, sent: false, reason: "message_not_recorded", error: `The message's row could not be written, so nothing was sent: ${(error as Error).message}` };

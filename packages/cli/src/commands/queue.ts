@@ -738,6 +738,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
     .option("--evidence-ref <path>", "OPR.0.4.4.19 FR-5: pointer to the durable artifact a human judges (e.g. a PROOF.md path). Required by the daemon when the item is human-routed; optional otherwise.")
     .option("--host <id>", QUEUE_HOST_OPTION_HELP)
     .option("--no-nudge", "Suppress the default destination nudge (cold-queue)")
+    .option("--steer", "Wake the destination with an urgent message: a working Codex seat takes it inside its current turn instead of after it (a draft, a dialog or an unreadable screen still holds it). The item's --priority never does this.")
     .option("--verify", "Boundedly wait after persistence for the existing receipts: the gateway receipt for a person, or the wake result and any claim already present for a seat, plus the gateway receipt when the gateway may also post to that seat (a registered person with a pane; eligible to post, not guaranteed). Never retries the create or the wake, and never claims the message was read")
     .option("--full", "Print the whole response row(s) as today, even when output.compact is on (the receipt's waiting keeps only blocker and nextBackstop)")
     .option("--json", "JSON output for agents")
@@ -764,6 +765,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
       evidenceRef?: string;
       host?: string;
       nudge?: boolean;
+      steer?: boolean;
       verify?: boolean;
       json?: boolean;
       full?: boolean;
@@ -907,6 +909,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
           expiresAt: opts.expiresAt,
           targetRepo: opts.targetRepo,
           nudge: opts.nudge,
+          ...(opts.steer ? { steer: true } : {}),
           // OPR.0.4.6.MH3 FR-1: the out-of-band host envelope (omitted for
           // plain local writes — the local path stays byte-identical).
           ...(hostResolved.hostId !== undefined ? { hostId: hostResolved.hostId } : {}),
@@ -1159,6 +1162,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
     .option("--evidence-ref <path>", "OPR.0.4.4.19 FR-5: durable-artifact pointer for the new qitem. Required by the daemon when the new qitem is human-routed; optional otherwise.")
     .option("--host <id>", QUEUE_HOST_OPTION_HELP)
     .option("--no-nudge", "Suppress the default nudge to the new destination")
+    .option("--steer", "Wake the destination with an urgent message: a working Codex seat takes it inside its current turn instead of after it (a draft, a dialog or an unreadable screen still holds it). The item's --priority never does this.")
     .option("--full", "Print the whole response row(s) as today, even when output.compact is on (the receipt's waiting keeps only blocker and nextBackstop)")
     .option("--json", "JSON output for agents")
     .action(async (qitemId: string, opts: {
@@ -1176,6 +1180,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
       evidenceRef?: string;
       host?: string;
       nudge?: boolean;
+      steer?: boolean;
       json?: boolean;
       full?: boolean;
     }) => {
@@ -1231,6 +1236,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
           tags,
           targetRepo: opts.targetRepo,
           nudge: opts.nudge,
+          ...(opts.steer ? { steer: true } : {}),
           ...(hostResolved.hostId !== undefined ? { hostId: hostResolved.hostId } : {}),
         });
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status, writeReceipt(opts.full, {
@@ -1258,6 +1264,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
     .option("--evidence-ref <path>", "OPR.0.4.4.19 FR-5: durable-artifact pointer for the new qitem. Required by the daemon when the new qitem is human-routed; optional otherwise.")
     .option("--host <id>", QUEUE_HOST_OPTION_HELP)
     .option("--no-nudge", "Suppress the default nudge to the new destination")
+    .option("--steer", "Wake the destination with an urgent message: a working Codex seat takes it inside its current turn instead of after it (a draft, a dialog or an unreadable screen still holds it). The item's --priority never does this.")
     .option("--full", "Print the whole response row(s) as today, even when output.compact is on (the receipt's waiting keeps only blocker and nextBackstop)")
     .option("--json", "JSON output for agents")
     .action(async (qitemId: string, opts: {
@@ -1275,6 +1282,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
       evidenceRef?: string;
       host?: string;
       nudge?: boolean;
+      steer?: boolean;
       json?: boolean;
       full?: boolean;
     }) => {
@@ -1328,6 +1336,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
           tags,
           targetRepo: opts.targetRepo,
           nudge: opts.nudge,
+          ...(opts.steer ? { steer: true } : {}),
           ...(hostResolved.hostId !== undefined ? { hostId: hostResolved.hostId } : {}),
         });
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status, writeReceipt(opts.full, {

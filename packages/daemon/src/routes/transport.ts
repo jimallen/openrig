@@ -74,12 +74,17 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
       expectedStagedLineCount?: number;
       /** A cross-host send's origin, as `/api/messages/accept` takes it: the sending host's own id and its seat, or `unknown`. */
       origin?: { host?: unknown; sender?: unknown } | null;
+      /** `rig send --urgent` (workspaces-mn5k): the sender names it; nothing else makes a message urgent. */
+      urgent?: unknown;
     }>();
 
     // submitOnly (mechanics-gate fix d9b3989a) sends NO text — the Enter-only retry for staged
     // content; every other send still requires text.
     if (!body.session || (!body.text && !body.submitOnly)) {
       return c.json({ error: "Missing required fields: session, text" }, 400);
+    }
+    if (body.urgent !== undefined && typeof body.urgent !== "boolean") {
+      return c.json({ ok: false, reason: "invalid_urgent", error: "urgent must be true or false. No text was sent." }, 400);
     }
     const idRefusal = refusedMessageId(body.deliveryId);
     if (idRefusal) return c.json({ ok: false, reason: "invalid_delivery_id", error: idRefusal }, 400);
@@ -149,6 +154,7 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
       submitOnly: body.submitOnly,
       expectedStagedText: body.expectedStagedText,
       expectedStagedLineCount: body.expectedStagedLineCount,
+      ...(body.urgent === true ? { urgency: "urgent" as const } : {}),
     });
 
     const answer = messageId ? { ...result, messageId } : result;
