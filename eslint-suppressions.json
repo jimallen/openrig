@@ -4437,11 +4437,6 @@
       "count": 1
     }
   },
-  "packages/daemon/src/domain/agent-images/agent-image-library-service.ts": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "packages/daemon/src/domain/agent-images/manifest-parser.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 1
@@ -4581,11 +4576,6 @@
   },
   "packages/daemon/src/domain/context-monitor.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
-  "packages/daemon/src/domain/context-packs/context-pack-library-service.ts": {
-    "no-useless-assignment": {
       "count": 1
     }
   },
