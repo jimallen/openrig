@@ -141,6 +141,26 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
       expect(JSON.stringify(composeRig().agents.rows)).toContain("worker@rig");
     });
 
+    /** Run `body` with the zone east of UTC, where SQLite's UTC text read as local time moves EARLIER, out of today's first hours. */
+    async function inTokyo(body: () => Promise<void>): Promise<void> {
+      const pinned = process.env["TZ"];
+      process.env["TZ"] = "Asia/Tokyo";
+      try { await body(); } finally { process.env["TZ"] = pinned; }
+    }
+
+    it("S18: east of UTC, a slice row finished at 05:00 today, stored as SQLite text, keeps its worker on today's roster", async () => {
+      await inTokyo(async () => {
+        expect(new Date(Date.parse("2026-11-26 05:00:00")).toISOString()).toBe("2026-11-25T20:00:00.000Z");
+        await sliceRow("done", { ts_updated: "2026-11-26 05:00:00" });
+        expect(JSON.stringify(composeRig().agents.rows)).toContain("worker@rig");
+      });
+    });
+
+    it("S18: a slice row whose update the mint cannot read (no zone marker) is not on today's roster", async () => {
+      await sliceRow("done", { ts_updated: "2026-11-26T05:00:00" });
+      expect(JSON.stringify(composeRig().agents.rows)).not.toContain("worker@rig");
+    });
+
     it("S18 control: a slice row finished yesterday, stored as SQLite text, does not", async () => {
       await sliceRow("done", { ts_updated: "2026-11-25 23:00:00" });
       expect(JSON.stringify(composeRig().agents.rows)).not.toContain("worker@rig");
@@ -192,6 +212,20 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
       const early = await handoffAt("2026-11-26T04:00:00.000Z");
       const late = await handoffAt("2026-11-26T05:00:00.000Z");
       expect(settledIds()).toEqual([late, early]);
+    });
+
+    it("S18: east of UTC, a handoff at 05:00 today, stored as SQLite text, counts among today's handoffs", async () => {
+      await inTokyo(async () => {
+        const id = await sliceRow("done", {});
+        db.prepare("UPDATE queue_transitions SET closure_reason = 'handed_off_to', closure_target = 'next@rig', ts = ? WHERE qitem_id = ?").run("2026-11-26 05:00:00", id);
+        expect(health()).toMatch(/^1 handoffs today/);
+      });
+    });
+
+    it("S18: a handoff whose time the mint cannot read (no zone marker) does not count among today's handoffs", async () => {
+      const id = await sliceRow("done", {});
+      db.prepare("UPDATE queue_transitions SET closure_reason = 'handed_off_to', closure_target = 'next@rig', ts = ? WHERE qitem_id = ?").run("2026-11-26T05:00:00", id);
+      expect(health()).toMatch(/^0 handoffs today/);
     });
 
     it("S18 control: a handoff yesterday, stored as SQLite text, does not", async () => {
