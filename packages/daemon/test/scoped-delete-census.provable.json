@@ -379,6 +379,7 @@
     "daemon/test/history-query.test.ts": 1,
     "daemon/test/hook-seen-store.test.ts": 1,
     "daemon/test/host-readiness.real.test.ts": 2,
+    "daemon/test/host-state-path-contract.test.ts": 1,
     "daemon/test/hosts-add-pair-routes.test.ts": 4,
     "daemon/test/hosts-get-registry-path.test.ts": 1,
     "daemon/test/hosts-registry-parity.test.ts": 1,
