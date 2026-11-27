@@ -112,6 +112,26 @@ describe("z3 worktree sweep: the ignored-path walk and the dependency-tree exemp
   });
 });
 
+// o2ic.2 review N1 (verify-screen): a package.json stat that fails with anything but ENOENT is not "no package.json": the scan stops and
+// the tree is kept as ignored-files-unreadable, and the secret whose exemption it could not decide is not listed (the stat runs before the
+// push, as z3 did). sub/package.json is a symlink to itself, so its stat fails with ELOOP.
+describe("o2ic.2 worktree sweep: a non-ENOENT package.json stat keeps the tree (real adapters)", () => {
+  it("keeps it as ignored-files-unreadable, lists no secret, and --apply removes nothing", async () => {
+    const { repo, trees } = fixture("unit-eloop");
+    const tree = trees[0]!;
+    fs.appendFileSync(path.join(repo, ".git", "info", "exclude"), "sub/\n");
+    fs.mkdirSync(path.join(tree, "sub", "node_modules", "p"), { recursive: true });
+    fs.writeFileSync(path.join(tree, "sub", "node_modules", "p", "k.pem"), "x\n");
+    fs.symlinkSync("package.json", path.join(tree, "sub", "package.json"));
+    expect(() => fs.statSync(path.join(tree, "sub", "package.json"))).toThrow(expect.objectContaining({ code: "ELOOP" }) as Error);
+    const rep = (await sweepWorktrees({ repos: [repo], olderThanMs: 0, apply: true, cwdProbe: () => Promise.resolve({ cwds: [], unreadable: 0 }), now: () => Date.now() + 10 * 86_400_000 })).repos[0]!;
+    const v = rep.worktrees.find((w) => w.path === tree)!;
+    expect(v.outcome).toBe("kept");
+    expect(v.reasons).toEqual([{ code: "ignored-files-unreadable", detail: expect.stringContaining("ELOOP") as string }]);
+    expect(fs.existsSync(path.join(tree, "sub", "node_modules", "p", "k.pem"))).toBe(true);
+  });
+});
+
 describe("z3 worktree sweep: an ignored-path scan that fails partway still names what it found (base behaviour)", () => {
   it("prints ignored-files-unreadable AND the secret-looking file and nested repo it had already found", async () => {
     const { repo, trees } = fixture("unit-a");
