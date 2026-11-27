@@ -324,8 +324,15 @@ export class SqliteSessionRecords implements SessionRecords {
     return rowToSession(this.db.prepare("SELECT * FROM sessions WHERE id = ?").get(id) as SessionRow);
   }
 
+  private readonly sessionColumns = new Map<string, boolean>();
+
+  /** Whether sessions carries `column`; answered once per instance, like bothTablesHave (a migration never runs under a live adapter). */
   private sessionsHaveColumn(column: string): boolean {
-    return (this.db.prepare("PRAGMA table_info(sessions)").all() as Array<{ name: string }>).some((c) => c.name === column);
+    const known = this.sessionColumns.get(column);
+    if (known !== undefined) return known;
+    const has = (this.db.prepare("PRAGMA table_info(sessions)").all() as Array<{ name: string }>).some((c) => c.name === column);
+    this.sessionColumns.set(column, has);
+    return has;
   }
 
   private recordLaunchedClaudeHome(sessionId: string, seat: NodeId): void {

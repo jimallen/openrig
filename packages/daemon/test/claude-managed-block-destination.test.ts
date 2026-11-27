@@ -449,7 +449,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
 
 describe("#25 teardown — cleans the selected file only", () => {
   function teardown(f: ReturnType<typeof fixture>) {
-    return new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(f.db), 
+    return new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(f.db),
       db: f.db, rigRepo: f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.rigRepo), tmuxAdapter: f.tmux, eventBus: f.eventBus,
       snapshotCapture: { db: f.db, captureSnapshot: vi.fn(() => ({ id: "snap" })) } as never,
     });

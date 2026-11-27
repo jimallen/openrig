@@ -287,7 +287,7 @@ describe("shrinkPod tells subscribers of the committed pod.deleted (U12a-2)", ()
   it("one pod.deleted notification, with the stored sequence, after the pod is gone", async () => {
     const { db, rigRepo, records } = fresh();
     const bus = new EventBus(db, new SqliteRigEventLog(db));
-    const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db), 
+    const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db),
       host: fixedHostEnvironment(), db, rigRepo, rigRecords: records, rigDirectory: new SqliteRigDirectory(db), eventBus: bus,
       discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, bus, sqliteQueuePorts(db)),
     });
@@ -308,7 +308,7 @@ describe("removeNode tells subscribers of every committed event, in storage orde
   it("one notification per stored event (session.detached, node.removed, roster), each with its stored sequence, after the node is gone", async () => {
     const { db, rigRepo, records } = fresh();
     const bus = new EventBus(db, new SqliteRigEventLog(db));
-    const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db), 
+    const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db),
       host: fixedHostEnvironment(), db, rigRepo, rigRecords: records, rigDirectory: new SqliteRigDirectory(db), eventBus: bus,
       discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, bus, sqliteQueuePorts(db)),
     });
@@ -346,7 +346,7 @@ describe("RigLifecycleService: the same-connection guard on rigRecords", () => {
     const one = fresh();
     const other = fresh();
     const bus = new EventBus(one.db, new SqliteRigEventLog(one.db));
-    const build = (rigRecords: SqliteRigRecords) => () => new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(one.db), 
+    const build = (rigRecords: SqliteRigRecords) => () => new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(one.db),
       host: fixedHostEnvironment(), db: one.db, rigRepo: one.rigRepo, rigRecords, rigDirectory: new SqliteRigDirectory(one.db), eventBus: bus,
       discoveryRepo: new SqliteDiscoveryRepository(one.db), queueRepo: new QueueRepository(one.db, bus, sqliteQueuePorts(one.db)),
     });

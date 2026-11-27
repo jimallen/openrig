@@ -1,6 +1,6 @@
 // workspaces-pocg.9.7.4 (U12c-2 O1): latest-session-name-match.ts picks a binding with `ORDER BY id DESC`, so every writer of a `bindings` row must mint its id
 // from the one monotonic factory (domain/session-row-id.ts): two ids minted in the same millisecond by DIFFERENT factories are not ordered by write.
-// The predicate is positional: every src file whose text holds an INSERT INTO bindings must take its ids from mintSessionRowId and name no factory of its own.
+// The predicate is positional: every src file whose text holds an INTO bindings must take its ids from mintSessionRowId and name no factory of its own.
 // The population is printed and pinned, so a wrong directory or pattern cannot read as a clean zero.
 
 import { describe, expect, it } from "vitest";
@@ -19,7 +19,8 @@ function tsFiles(dir: string): string[] {
   return out;
 }
 
-const INSERTS_BINDING = /INSERT\s+INTO\s+bindings\b/i;
+/** Matched on the TABLE NAME, not the statement shape: any `INTO bindings` writes a row, whether it is INSERT, INSERT OR <conflict>, REPLACE INTO, or an upsert (INSERT ... ON CONFLICT). A qualified (`main.bindings`) or quoted name is the same table. */
+const INSERTS_BINDING = /\bINTO\s+(?:["`\[]?\w+["`\]]?\.)?["`\[]?bindings["`\]]?(?![\w])/i;
 const SHARED = /import\s*\{[^}]*\bmintSessionRowId\b[^}]*\}\s*from\s*["'][^"']*session-row-id\.js["']/;
 /** A factory of the file's own: an import of the `ulid` package, or a call that builds one. */
 const OWN_FACTORY = /from\s*["']ulid["']|\bmonotonicFactory\s*\(/;
@@ -55,5 +56,20 @@ describe("every binding-id write mints from the one factory (workspaces-pocg.9.7
     expect(bindingIdViolations([ownFactory])).toHaveLength(1);
     expect(bindingIdViolations([plainUlid])).toHaveLength(2);
     expect(bindingIdViolations([clean])).toEqual([]);
+  });
+
+  it("every SQL form that writes a binding row is a writer; a read or another table is not", () => {
+    const own = (sql: string) => ({ rel: "w.ts", text: `import { monotonicFactory } from "ulid";\nconst n = monotonicFactory();\ndb.prepare(\`${sql}\`);` });
+    for (const sql of [
+      "INSERT INTO bindings (id) VALUES (?)",
+      "INSERT OR REPLACE INTO bindings (id) VALUES (?)",
+      "INSERT OR IGNORE INTO bindings (id) VALUES (?)",
+      "REPLACE INTO bindings (id) VALUES (?)",
+      "INSERT INTO bindings (id) VALUES (?) ON CONFLICT(id) DO UPDATE SET id = excluded.id",
+      "insert\n  into\n  bindings (id) values (?)",
+      "INSERT INTO main.bindings (id) VALUES (?)",
+      'INSERT INTO "bindings" (id) VALUES (?)',
+    ]) expect(bindingIdViolations([own(sql)]), sql).toHaveLength(2);
+    for (const sql of ["SELECT * FROM bindings", "UPDATE bindings SET id = ?", "INSERT INTO bindings_archive (id) VALUES (?)", "INSERT INTO sessions (id) VALUES (?)"]) expect(bindingIdViolations([own(sql)]), sql).toEqual([]);
   });
 });

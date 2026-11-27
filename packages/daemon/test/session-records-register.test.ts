@@ -85,6 +85,21 @@ describe("registerSession", () => {
       { ...SESSION, freshStart: true }, { ...EXTRAS, fresh_start: 1 }, [T1("handover")]);
   });
 
+  it("asks the schema about its columns once per adapter: three fresh registrations cost the PRAGMAs of one", () => {
+    const schemaQuestions = (registrations: number): number => {
+      const w = world();
+      let n = 0;
+      const prepare = w.db.prepare.bind(w.db);
+      vi.spyOn(w.db, "prepare").mockImplementation(((sql: string) => { if (/PRAGMA table_info/.test(sql)) n += 1; return prepare(sql); }) as typeof w.db.prepare);
+      const records = new SqliteSessionRecords(w.db);
+      for (let i = 0; i < registrations; i += 1) records.registerSession(w.a, `dev-impl${i}@rig-r` as SessionName, { kind: "fresh" });
+      return n;
+    };
+    const one = schemaQuestions(1);
+    expect(one, "positive control: a fresh registration asks the schema at least once").toBeGreaterThan(0);
+    expect(schemaQuestions(3), `PRAGMAs for 1 registration: ${one}`).toBe(one);
+  });
+
   it("the tenure carries the reserved generation, and a resume continues its predecessor's conversation", () => {
     const w = world();
     w.records.registerSession(w.a, "dev-impl@rig-r" as SessionName);
