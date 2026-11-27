@@ -125,6 +125,7 @@ export interface SourceReadRecord {
 export function makeProfileReadFile(opts: {
   packDir: string;
   roots: ProfileSourceRoots;
+  readLibraryFile: (path: string) => string;
   onRead?: (record: SourceReadRecord) => void;
 }): (ref: string) => string {
   return (ref: string): string => {
@@ -145,7 +146,7 @@ export function makeProfileReadFile(opts: {
     const abs = normalize(join(base, rel));
     let text: string;
     try {
-      text = readFileSync(abs, "utf-8");
+      text = kind === "library" ? opts.readLibraryFile(abs) : readFileSync(abs, "utf-8");
     } catch (err) {
       // Name the dangling-symlink state precisely: the path EXISTS as a link
       // but its target does not — a generic "unreadable" would send an author

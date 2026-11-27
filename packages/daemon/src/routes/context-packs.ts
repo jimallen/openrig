@@ -614,6 +614,7 @@ export function contextPacksRoutes(): Hono {
         readFile: makeProfileReadFile({
           packDir: entry.sourcePath,
           roots,
+          readLibraryFile: (path) => lib.readPackFileText(path),
           onRead: (record) => readsByRef.set(record.ref, record),
         }),
         sourceKindFor: (a) => sourceKindForAddress(a.address),

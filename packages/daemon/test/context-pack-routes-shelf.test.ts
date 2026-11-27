@@ -81,6 +81,14 @@ describe("context-pack routes read through the library's shelf", () => {
     expect(body.error).toBe("no_atoms");
   });
 
+  it("profile composes a library atom from the shelf", async () => {
+    const manifest = `${MANIFEST}atoms:\n  - id: welcome\n    address: a.md\n    taxonomy: mission\n    situations: [fresh]\n    purpose: depth\n    order: 1\n    priority: core\n`;
+    const response = await appOver(shelfHolding("SHELF_PROFILE_TEXT", manifest)).request("/api/context-packs/library/by-ref/profile?ref=alpha&situation=fresh&runtime=claude");
+    const body = await response.json() as { pieces?: Array<{ text: string }>; error?: string; message?: string };
+    expect(response.status, JSON.stringify(body)).toBe(200);
+    expect(body.pieces?.map((piece) => piece.text)).toEqual(["SHELF_PROFILE_TEXT"]);
+  });
+
   it("control: a member the shelf does not hold is reported missing by pieces, not read from the host", async () => {
     const shelf: ContextPackShelf = { ...shelfHolding("x"), readFileText: () => { throw new Error("not on the shelf"); } };
     const response = await appOver(shelf).request("/api/context-packs/library/by-ref/pieces?ref=alpha");

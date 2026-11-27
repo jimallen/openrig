@@ -5,7 +5,7 @@
 // from CONFIGURED roots (CE-v2 03-tree-addressability: from config, never
 // literals) — and both resolve FAIL-LOUD. No second addressing convention.
 
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
@@ -54,7 +54,7 @@ describe("parseSourceRef — one grammar, the pre-# kind prefix", () => {
 
 describe("makeProfileReadFile — config-resolved roots, fail-loud reads", () => {
   it("dispatches library refs to the pack dir and tree refs to their configured roots", () => {
-    const read = makeProfileReadFile({ packDir, roots: { project: projectRoot, seat: seatRoot, mission: missionRoot } });
+    const read = makeProfileReadFile({ readLibraryFile: (path) => readFileSync(path, "utf8"), packDir, roots: { project: projectRoot, seat: seatRoot, mission: missionRoot } });
     expect(read("walk.md")).toContain("hello");
     expect(read("project:SPEC.md")).toContain("project intent");
     expect(read("seat:RECAP.md")).toContain("we chose X because Y");
@@ -62,7 +62,7 @@ describe("makeProfileReadFile — config-resolved roots, fail-loud reads", () =>
   });
 
   it("a missing file fails loud NAMING the source kind and the resolved path", () => {
-    const read = makeProfileReadFile({ packDir, roots: { seat: seatRoot, mission: missionRoot } });
+    const read = makeProfileReadFile({ readLibraryFile: (path) => readFileSync(path, "utf8"), packDir, roots: { seat: seatRoot, mission: missionRoot } });
     try {
       read("seat:GONE.md");
       expect.unreachable("must throw");
@@ -74,7 +74,7 @@ describe("makeProfileReadFile — config-resolved roots, fail-loud reads", () =>
   });
 
   it("a tree ref against an UNCONFIGURED root fails loud naming the missing config, never silently empty", () => {
-    const read = makeProfileReadFile({ packDir, roots: {} });
+    const read = makeProfileReadFile({ readLibraryFile: (path) => readFileSync(path, "utf8"), packDir, roots: {} });
     expect(() => read("seat:RECAP.md")).toThrow(/seat.*root|root.*seat/i);
   });
 });
