@@ -595,7 +595,7 @@ const HOME_DERIVED_KEYS: ReadonlySet<SettingsValidKey> = new Set<SettingsValidKe
 
 /** `hostZone` (workspaces-9z6): what an unset ui.timezone means, the host's zone as the store's adapter reports it; UTC where nothing
  *  is read (the null-object reader, a type-only lookup). */
-function getDefaultValue(key: SettingsValidKey, workspaceRoot: string, home: string, hostZone = "UTC"): string | number | boolean {
+export function getDefaultValue(key: SettingsValidKey, workspaceRoot: string, home: string, hostZone = "UTC"): string | number | boolean {
   if (WORKSPACE_DERIVED_KEYS.has(key)) {
     return deriveWorkspaceDefault(key, workspaceRoot);
   }
@@ -939,13 +939,13 @@ function validateKeyConstraints(key: SettingsValidKey, raw: string, coerced: str
 // validateTypedFileValue by the resolveOne file-source branch. Lockstep
 // with cli/src/config-store.ts so every input layer applies the same
 // contract per banked feedback_audit_every_layer_function_and_module_constants.
-function coerceAndValidate(key: SettingsValidKey, raw: string, workspaceRoot: string): string | number | boolean {
+export function coerceAndValidate(key: SettingsValidKey, raw: string, workspaceRoot: string): string | number | boolean {
   const coerced = coerceValue(key, raw, workspaceRoot);
   validateKeyConstraints(key, raw, coerced);
   return coerced;
 }
 
-function validateTypedFileValue(key: SettingsValidKey, value: string | number | boolean): void {
+export function validateTypedFileValue(key: SettingsValidKey, value: string | number | boolean): void {
   const check = KEY_CONSTRAINTS[key];
   if (!check) return;
   const raw = typeof value === "string" ? value : String(value);

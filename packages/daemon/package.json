@@ -32,6 +32,7 @@
     "./verified-freshness": { "types": "./dist/verified-freshness-surface.d.ts", "import": "./dist/verified-freshness-surface.js" },
     "./context-urgency": { "types": "./dist/context-urgency-surface.d.ts", "import": "./dist/context-urgency-surface.js" },
     "./launch-status": { "types": "./dist/launch-status-surface.d.ts", "import": "./dist/launch-status-surface.js" },
+    "./settings-validation": { "types": "./dist/settings-validation-surface.d.ts", "import": "./dist/settings-validation-surface.js" },
     "./settings-keys": { "types": "./dist/settings-keys-surface.d.ts", "import": "./dist/settings-keys-surface.js" },
     "./self-host-identity": { "types": "./dist/self-host-identity-surface.d.ts", "import": "./dist/self-host-identity-surface.js" },
     "./hc": { "types": "./dist/hc-surface.d.ts", "import": "./dist/hc-surface.js" },

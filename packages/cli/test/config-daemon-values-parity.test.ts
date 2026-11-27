@@ -1,0 +1,88 @@
+// workspaces-un1t: `rig config` resolves a key's default and judges a written value exactly as the daemon's settings store does, for EVERY key. The CLI takes both
+// from the daemon (`@openrig/daemon/settings-validation`) and keeps no per-key table of its own; this census compares the two stores key by key.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { tmpdir } from "node:os";
+import { ConfigStore } from "../src/config-store.js";
+import { SettingsStore } from "../../daemon/src/domain/user-settings/settings-store.js";
+import type { SettingsFile } from "../../daemon/src/domain/user-settings/settings-file.js";
+import { SETTINGS_VALID_KEYS } from "../../daemon/src/domain/user-settings/settings-store.js";
+
+const INPUTS = ["", "0", "-1", "1", "1.5", "80", "99", "100", "101", "abc", "80abc", "true", "false", "always", "never", "local", "x y", "/abs/path", "relative/path"];
+
+function memoryFile(): SettingsFile {
+  let content: string | null = null;
+  return {
+    path: "/mem/.openrig/config.json",
+    read: () => (content === null ? { ok: false, problem: "missing", message: "no config.json" } : { ok: true, content }),
+    exists: () => content !== null,
+    write: (c: string) => { content = c; },
+    remove: () => { content = null; },
+  };
+}
+
+describe("rig config and the daemon's settings store agree on every key (workspaces-un1t)", () => {
+  let dir: string;
+  let cli: ConfigStore;
+  let daemon: SettingsStore;
+
+  beforeEach(() => {
+    for (const k of Object.keys(process.env)) if (k.startsWith("OPENRIG_") || k.startsWith("RIGGED_")) vi.stubEnv(k, undefined);
+    dir = mkdtempSync(join(tmpdir(), "cfg-values-"));
+    vi.stubEnv("OPENRIG_HOME", dir);
+    cli = new ConfigStore(join(dir, "config.json"));
+    // the CLI reads its home once at load (db.path's default sits directly in it); the daemon store is given that same home, so the path defaults are comparable
+    daemon = new SettingsStore(memoryFile(), dirname(String(cli.resolveWithSource("db.path").defaultValue)), {}, () => "UTC");
+  });
+  afterEach(() => { vi.unstubAllEnvs(); rmSync(dir, { recursive: true, force: true }); });
+
+  it("the resolved default of every key is the same value in both stores", () => {
+    expect(SETTINGS_VALID_KEYS.length).toBeGreaterThan(80);
+    const diffs: string[] = [];
+    for (const key of SETTINGS_VALID_KEYS) {
+      if (key === "ui.timezone") continue; // host-dependent: the CLI reads the process zone, the daemon is handed one (compared in the next row)
+      const a = cli.resolveWithSource(key).defaultValue;
+      const b = daemon.resolveOne(key).defaultValue;
+      if (a !== b) diffs.push(`${key}: cli=${JSON.stringify(a)} daemon=${JSON.stringify(b)}`);
+    }
+    expect(diffs).toEqual([]);
+  });
+
+  it("N2: workflow.exception_routing resolves \"\" in the CLI as in the daemon (it was undefined)", () => {
+    expect(cli.resolveWithSource("workflow.exception_routing").defaultValue).toBe("");
+    expect(cli.get("workflow.exception_routing")).toBe("");
+  });
+
+  it("an unset ui.timezone is the host's zone in the CLI, as the daemon resolves it when handed that zone", () => {
+    vi.stubEnv("TZ", "Asia/Tokyo");
+    const zone = String(cli.resolveWithSource("ui.timezone").defaultValue);
+    expect(zone).toBe(new Intl.DateTimeFormat().resolvedOptions().timeZone);
+    const handed = new SettingsStore(memoryFile(), dir, {}, () => zone);
+    expect(handed.resolveOne("ui.timezone").defaultValue).toBe(zone);
+  });
+
+  it("config-store.ts keeps no default table: no DEFAULTS object, defaults come from the daemon surface", () => {
+    const src = readFileSync(new URL("../src/config-store.ts", import.meta.url), "utf8");
+    expect(src).toContain('from "@openrig/daemon/settings-validation"');
+    expect(src).not.toMatch(/const DEFAULTS\b/);
+    expect(src).not.toMatch(/DEFAULT_CLAUDE_COMPACTION_/);
+  });
+
+  it("every key judges every probe input the same way: accepted with the same stored value, or refused with the same message", () => {
+    const diffs: string[] = [];
+    let judged = 0;
+    for (const key of SETTINGS_VALID_KEYS) {
+      for (const input of INPUTS) {
+        const run = (set: () => void, get: () => unknown): string => { try { set(); return `ok:${JSON.stringify(get())}`; } catch (e) { return `err:${(e as Error).message}`; } };
+        const a = run(() => cli.set(key, input), () => cli.get(key));
+        const b = run(() => daemon.set(key, input), () => daemon.resolveOne(key).value);
+        judged++;
+        if (a !== b) diffs.push(`${key} <- ${JSON.stringify(input)}: cli=${a} daemon=${b}`);
+      }
+    }
+    expect(judged, "control: the population judged").toBe(SETTINGS_VALID_KEYS.length * INPUTS.length);
+    expect(diffs.slice(0, 40)).toEqual([]);
+    expect(diffs.length).toBe(0);
+  });
+});

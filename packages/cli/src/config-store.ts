@@ -1,11 +1,13 @@
 import { OPENRIG_CONFIG_POLICY, readOwnFile } from "@openrig/daemon/credential-file";
 import { SETTINGS_ENV_MAP, SETTINGS_KEY_TO_PATH, SETTINGS_VALID_KEYS, type SettingsValidKey } from "@openrig/daemon/settings-keys";
+import { settingsDefaultValue } from "@openrig/daemon/settings-validation";
 import { mkdirSync, unlinkSync, existsSync } from "node:fs";
 import { writeTextAtomically } from "./atomic-text-write.js";
 import { join, dirname, resolve, isAbsolute, sep } from "node:path";
 import { homedir } from "node:os";
 import {
   getDefaultOpenRigPath,
+  getOpenRigHome,
   readOpenRigEnv,
   resolveSharedDocsRigsRoot,
 } from "./openrig-compat.js";
@@ -251,177 +253,13 @@ export function resolveLegacyTopologyRigsRoot(): string {
   return resolveSharedDocsRigsRoot();
 }
 
-const DEFAULT_CLAUDE_COMPACTION_PRE_COMPACT_INSTRUCTION =
-  "Read the claude-compaction-restore skill and follow its \"If You Are About To Compact\" protocol. Create or update the mental-model restore map before compaction. If you are in the middle of a tiny atomic step, finish that step first; otherwise this preparation is the next priority.";
-
-const DEFAULT_CLAUDE_COMPACTION_COMPACT_INSTRUCTION = "";
-
-const DEFAULT_CLAUDE_COMPACTION_RESTORE_INSTRUCTION =
-  "Read the claude-compaction-restore skill and follow its \"If You Just Compacted\" protocol.";
-
-const DEFAULT_CLAUDE_COMPACTION_POST_RESTORE_AUDIT_INSTRUCTION =
-  "Read the claude-compaction-restore skill and follow its \"Required Read-Depth Audit\" protocol.";
-
-const DEFAULT_CLAUDE_COMPACTION_EXTRA_INSTRUCTION_FILE_PATH = getDefaultOpenRigPath(
-  "compaction/post-compact-extra.md",
-);
-
-const DEFAULTS = {
-  launch: { nonInterruptive: false },
-  daemon: { port: 7433, host: "127.0.0.1" },
-  // OPR.0.4.6.MH1 FR-1 — "local" ≡ no remote selection (LOCAL_HOST_ID).
-  // FR-4 — own-host display name; default "localhost" (PRD-named).
-  host: { selected: "local", name: "localhost" },
-  db: { path: getDefaultOpenRigPath("openrig.sqlite") },
-  transcripts: { enabled: true, path: getDefaultOpenRigPath("transcripts"), lines: 1000, pollIntervalSeconds: 2 },
-  workspace: {
-    root: DEFAULT_WORKSPACE_ROOT,
-    slicesRoot: "",
-    steeringPath: "",
-    specsRoot: "",
-    projectsRoot: "",
-    catalogPath: "",
-    // No synthetic username-based human address.
-    operatorSeatName: "",
-  },
-  // OPR.0.5.3.6 D1 — derived under the OpenRig home, never a shared-docs literal.
-  topology: { root: getDefaultOpenRigPath("topology") },
-  // OPR.0.5.9.5 Wave B — canonical addressable context library.
-  context: { root: getDefaultOpenRigPath("context"), systemWorld: "default" },
-  skills: { root: getDefaultOpenRigPath("skills") },
-  onboarding: { defaultPack: { enabled: true } },
-  health: { contextPressure: { warningPercent: 95, criticalPercent: 99 } },
-  files: { allowlist: "" },
-  progress: { scanRoots: "" },
-  ui: {
-    enabled: false,
-    // workspaces-9z6: an unset ui.timezone is the host's zone, read when it is resolved (getDefaultValue); this entry only types it.
-    timezone: "UTC",
-    preview: {
-      refreshIntervalSeconds: 3,
-      maxPins: 4,
-      defaultLines: 50,
-    },
-    terminal: { maxLiveTerminals: "" },
-  },
-  recovery: {
-    autoDriveProviderPrompts: false,
-    providerAuthEnvAllowlist: "",
-    postRestartPrompt: true,
-  },
-  transport: {
-    nativeClaude: true,
-    messagePump: true,
-  },
-  // V1 Phase 4 — Advisor default per universal-shell.md L83;
-  // Operator default empty per L84 ("not configured").
-  agents: {
-    advisorSession: "advisor-lead@kernel",
-    operatorSession: "",
-  },
-  rsi: {
-    stewardSession: "",
-  },
-  pi: {
-    operatorLoginDir: "",
-  },
-  // V1 Phase 5 P5-3 — feed subscription defaults per for-you-feed.md
-  // L144–L151. action_required forced ON in UI (load-bearing
-  // human-gate items per L145; cannot be disabled); approvals/
-  // shipped/progress default ON; audit_log default OFF (verbose;
-  // opt-in for triage runs).
-  feed: {
-    subscriptions: {
-      actionRequired: true,
-      approvals: true,
-      shipped: true,
-      progress: true,
-      auditLog: false,
-    },
-  },
-  // Runtime readiness keeps the existing 30-second default; Codex hooks stay on.
-  runtime: {
-    readinessTimeoutSeconds: 30,
-    codex: {
-      hooksEnabled: true,
-    },
-  },
-  // Slice 27 — opt-in default-off. Threshold default 80% per spec.
-  policies: {
-    claudeCompaction: {
-      enabled: false,
-      thresholdPercent: 80,
-      preCompactInstruction: DEFAULT_CLAUDE_COMPACTION_PRE_COMPACT_INSTRUCTION,
-      compactInstruction: DEFAULT_CLAUDE_COMPACTION_COMPACT_INSTRUCTION,
-      messageInline: DEFAULT_CLAUDE_COMPACTION_RESTORE_INSTRUCTION,
-      messageFilePath: DEFAULT_CLAUDE_COMPACTION_EXTRA_INSTRUCTION_FILE_PATH,
-      postRestoreAuditInstruction: DEFAULT_CLAUDE_COMPACTION_POST_RESTORE_AUDIT_INSTRUCTION,
-    },
-    idleGateQitem: {
-      scanIntervalSeconds: 60,
-      activeWakeIntervalSeconds: 900,
-      autoRegister: "off",
-      optInSessions: "",
-    },
-  },
-  snapshots: {
-    periodic: {
-      enabled: true,
-      intervalSeconds: 300,
-      retentionKeep: 10,
-    },
-  },
-  // OPR.0.4.6.02 S1 — inner-tmux status bar OFF at launch by default.
-  terminal: {
-    statusBar: false,
-  },
-  // Slice 15 — compact command-output defaults OFF until the switch is on.
-  output: {
-    compact: false,
-    whoamiPeers: 8,
-  },
-  // Slice 01 — Codex usage windows OFF until the switch is on.
-  provider: {
-    usageWindows: false,
-  },
-  // Slice 02 — Pi cost facts OFF until the switch is on.
-  usage: {
-    piCostFacts: false,
-    piOpenRouterCharge: false,
-    pdaCostFacts: false,
-  },
-  // OF-208 — simulator size cap default (twin of daemon getDefaultValue).
-  simulators: { sizeCapGb: 20, claimDirs: "" },
-  // OPR.0.4.6.FS-1 W2 — retention defaults (twin of daemon getDefaultValue).
-  retention: {
-    enabled: true,
-    transitionsDays: 30,
-    watchdogDays: 14,
-    watchdogKeepPerJob: 50,
-    usageSamplesDays: 14,
-    batchSize: 500,
-  },
-  // S04 — pickup-receipt stall threshold default (twin of daemon getDefaultValue).
-  queue: {
-    pickupStallThresholdMinutes: 3,
-    stuckSweepIntervalSeconds: 300,
-    stuckSweepUnclaimedAgeMinutes: 60,
-    wakeRetryIntervalSeconds: 300,
-    wakeRetryCap: 3,
-    wakeUnconfirmedWindowMinutes: 30,
-    wakeSwapGraceSeconds: 180,
-    wakeHumanRung: "always",
-  },
-  idleAlert: {
-    minutes: 0,
-    seats: "",
-  },
-} as const;
+/** The instance home the CLI's path defaults derive from, read once at load (as the removed DEFAULTS table read it); the daemon's defaults take it as a parameter. */
+const DEFAULT_HOME = getOpenRigHome();
 
 // workspaces-egy6.5: the registry is the daemon's. The key list, each key's environment name and its file path come from the daemon's
 // `@openrig/daemon/settings-keys` surface, so a key the daemon accepts is a key `rig config` accepts and no second list can drift. What
-// stays here is what the CLI alone owns: its typed defaults, per-key validators and the resolved-config shape below. A daemon key without an
-// entry in those fails the CLI's type check (they are keyed by `ValidKey`), not a user at the terminal.
+// stays here is what the CLI alone owns: its per-key validators and the resolved-config shape below. Each key's default is the daemon's, through the
+// `@openrig/daemon/settings-validation` surface (workspaces-un1t).
 export const VALID_KEYS = SETTINGS_VALID_KEYS;
 export type ValidKey = SettingsValidKey;
 export const ENV_MAP: Record<ValidKey, { primary: string; legacy?: string }> = SETTINGS_ENV_MAP;
@@ -516,18 +354,7 @@ function setNestedValue(obj: Record<string, unknown>, parts: string[], value: un
 // Files and Progress default to the whole workspace so a fresh
 // `rig config init-workspace` install is browsable without extra env wiring.
 export function deriveWorkspaceDefault(key: ValidKey, workspaceRoot: string): string {
-  switch (key) {
-    case "workspace.slices_root":      return join(workspaceRoot, "missions");
-    case "workspace.steering_path":    return join(workspaceRoot, "STEERING.md");
-    case "workspace.specs_root":       return join(workspaceRoot, "specs");
-    case "workspace.projects_root":    return join(workspaceRoot, "projects");
-    case "workspace.catalog_path":     return join(workspaceRoot, "workspace.yaml");
-    case "files.allowlist":            return `workspace:${workspaceRoot}`;
-    case "progress.scan_roots":        return `workspace:${workspaceRoot}`;
-    // Same unset default as the daemon settings store.
-    case "workspace.operator_seat_name": return ""; // unset: discover a registered human, never invent a kernel seat
-    default: return "";
-  }
+  return String(settingsDefaultValue(key, workspaceRoot, DEFAULT_HOME));
 }
 
 function deriveLegacyWorkspaceDefault(key: ValidKey, workspaceRoot: string): string | null {
@@ -538,17 +365,6 @@ function deriveLegacyWorkspaceDefault(key: ValidKey, workspaceRoot: string): str
   }
 }
 
-const WORKSPACE_DERIVED_KEYS: ReadonlySet<ValidKey> = new Set([
-  "workspace.slices_root",
-  "workspace.steering_path",
-  "workspace.specs_root",
-  "workspace.projects_root",
-  "workspace.catalog_path",
-  "files.allowlist",
-  "progress.scan_roots",
-  "workspace.operator_seat_name",
-]);
-
 /** workspaces-9z6: the host's zone (TZ, else the system zone) as Intl resolves it now; UTC when it names none Intl can use. */
 function hostTimeZone(): string {
   let zone: string | undefined;
@@ -557,12 +373,9 @@ function hostTimeZone(): string {
   try { new Intl.DateTimeFormat("en-US", { timeZone: zone }); return zone; } catch { return "UTC"; }
 }
 
+/** A key's default is the daemon's (workspaces-un1t): the same table the daemon store resolves, with this process's home and host zone. */
 function getDefaultValue(key: ValidKey, workspaceRoot: string): string | number | boolean {
-  if (key === "ui.timezone") return hostTimeZone();
-  if (WORKSPACE_DERIVED_KEYS.has(key)) {
-    return deriveWorkspaceDefault(key, workspaceRoot);
-  }
-  return getNestedValue(DEFAULTS as unknown as Record<string, unknown>, KEY_TO_PATH[key]) as string | number | boolean;
+  return settingsDefaultValue(key, workspaceRoot, DEFAULT_HOME, hostTimeZone());
 }
 
 function coerceValue(key: ValidKey, raw: string, workspaceRoot: string): string | number | boolean {

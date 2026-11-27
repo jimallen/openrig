@@ -46,13 +46,10 @@ describe("rig config accepts exactly the daemon's settings keys (workspaces-egy6
     const src = readFileSync(fileURLToPath(new URL("../src/config-store.ts", import.meta.url)), "utf8");
     expect(src).toContain('from "@openrig/daemon/settings-keys"');
     expect(src).toMatch(/export const VALID_KEYS = SETTINGS_VALID_KEYS;/);
-    // WORKSPACE_DERIVED_KEYS is a ReadonlySet<ValidKey> subset (which keys derive from the workspace root), checked by the compiler against
-    // ValidKey; it is not a registry. Everywhere else, a key as a bare string-literal element on its own line would be a second list.
-    const start = src.indexOf("const WORKSPACE_DERIVED_KEYS");
-    const end = src.indexOf("]);", start);
-    expect(start, "control: the subset block exists").toBeGreaterThan(0);
-    const rest = src.slice(0, start) + src.slice(end);
-    expect(rest.split("\n").filter((l) => /^\s+"[a-z_]+(\.[a-z_]+)+",\s*(\/\/.*)?$/.test(l))).toEqual([]);
+    // Everywhere in the file, a key as a bare string-literal element on its own line would be a second list (the subset table that once held a few is gone: defaults
+    // are the daemon's, workspaces-un1t).
+    expect(src.split("\n").filter((l) => /^\s+"[a-z_]+(\.[a-z_]+)+",\s*(\/\/.*)?$/.test(l))).toEqual([]);
+    expect(src.split("\n").length, "control: the file was read").toBeGreaterThan(300);
   });
 
   it("the CLI's environment-name and file-path tables are the daemon's published tables, not copies", () => {
