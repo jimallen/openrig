@@ -155,7 +155,8 @@ async function fetchSourceTranscriptViaDaemon(
   // M2c-Daemon will land that change in restore-packet.ts the same commit
   // that adds the daemon route.
   const path = `/api/transcripts/${encodeURIComponent(session)}/full`;
-  const response = await client.get<{ content: string; cwd?: string | null }>(path);
+  // workspaces-omm9: /api/transcripts is behind the terminal guard; the home token goes only where homeTerminalHeaders allows.
+  const response = await client.get<{ content: string; cwd?: string | null }>(path, { headers: client.homeTerminalHeaders() });
   if (response.status >= 400 || !response.data) {
     throw new Error(
       `daemon transcript fetch failed: HTTP ${response.status}: ${

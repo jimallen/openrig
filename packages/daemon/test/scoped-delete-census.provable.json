@@ -135,6 +135,7 @@
     "cli/test/startup-proof.test.ts": 2,
     "cli/test/sweep-c-config-boot-key-notice.test.ts": 1,
     "cli/test/team-permission-parser.test.ts": 1,
+    "cli/test/transcript-read-token.test.ts": 1,
     "cli/test/transcript-startup-config.test.ts": 1,
     "cli/test/tui-timezone.test.ts": 1,
     "cli/test/up-topology-host-rejection.test.ts": 1,
