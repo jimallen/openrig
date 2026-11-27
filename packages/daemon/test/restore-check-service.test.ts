@@ -921,6 +921,23 @@ describe("RestoreCheckService", () => {
     expect([...looked, ...result.checks.map((c) => c.evidence)].filter((x) => x.includes("/process-env/home"))).toEqual([]);
   });
 
+  it("the transcript of a seat is looked for under the host's transcripts folder (workspaces-egy6.1.1 slice 2c)", () => {
+    const looked: string[] = [];
+    const host = { openrigHome: () => "/host/home", statePath: (name: string) => path.join("/host/state", name) };
+    new RestoreCheckService(mockDeps({ host, exists: (p) => { looked.push(p); return true; } })).check({ noQueue: true, noHooks: true });
+    const logs = looked.filter((p) => p.endsWith(".log"));
+    expect(logs.length, `transcript paths looked for: ${logs.length}`).toBeGreaterThan(0);
+    expect(logs.filter((p) => !p.startsWith(path.join("/host/state", "transcripts") + path.sep))).toEqual([]);
+  });
+
+  it("with no stateDir handed in, the shared-docs root is under the host's OpenRig home (workspaces-egy6.1.1 slice 2c)", () => {
+    const looked: string[] = [];
+    const deps: RestoreCheckDeps = { ...mockDeps({ host: { openrigHome: () => "/host/home", statePath: (name: string) => path.join("/host/state", name) }, exists: (p) => { looked.push(p); return true; } }) };
+    delete deps.stateDir;
+    new RestoreCheckService(deps).check({ noHooks: true });
+    expect(looked).toContain(path.join("/host/home", "shared-docs", "rigs", "test-rig", "rig.yaml"));
+  });
+
   it("rig root exists but rig.yaml missing produces spec-present yellow", () => {
     const service = new RestoreCheckService(mockDeps({
       exists: (p) => !p.endsWith("rig.yaml"),
