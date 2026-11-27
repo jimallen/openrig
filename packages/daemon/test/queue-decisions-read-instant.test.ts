@@ -110,4 +110,29 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
       expect(receipt.evidence).toContain("2026-11-26T11:50:00Z");
     });
   });
+
+  describe("S6 post-claim motion (sqlite-queue-transitions motionAfterClaim, read by the execution view and the view projector)", () => {
+    /** A claimed row with one non-claim transition stored at `motionTs`, the claim stored at `claimedAt`. */
+    async function motion(claimedAt: string, motionTs: string): Promise<number> {
+      const row = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work" });
+      repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
+      db.prepare("UPDATE queue_items SET claimed_at = ? WHERE qitem_id = ?").run(claimedAt, row.qitemId);
+      db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ? AND transition_note IS 'claimed'").run(claimedAt, row.qitemId);
+      const others = db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ? AND transition_note IS NOT 'claimed'").run(motionTs, row.qitemId);
+      expect(others.changes).toBe(1);
+      return sqliteQueuePorts(db).transitions.motionAfterClaim(row.qitemId, claimedAt);
+    }
+
+    it("S6: a transition half an hour after the claim, stored as SQLite text, is motion after it", async () => {
+      expect(await motion("2026-11-26T11:00:00.000Z", "2026-11-26 11:30:00")).toBe(1);
+    });
+
+    it("S6: a transition half an hour before a claim stored as SQLite text is not motion after it", async () => {
+      expect(await motion("2026-11-26 11:00:00", "2026-11-26T10:30:00.000Z")).toBe(0);
+    });
+
+    it("S6 control: a transition half an hour before the claim, stored as SQLite text, is not motion after it", async () => {
+      expect(await motion("2026-11-26T11:00:00.000Z", "2026-11-26 10:30:00")).toBe(0);
+    });
+  });
 });

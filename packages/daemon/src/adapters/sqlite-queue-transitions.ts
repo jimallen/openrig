@@ -270,12 +270,18 @@ export class SqliteQueueTransitions implements QueueTransitions {
     return storedTimeOf(row.ts);
   }
 
+  // workspaces-8vpk S6: "after the claim" compares the Instants of the stored times, read through the one mint, never their text (a
+  // SQLite-text time sorts before every ISO time on its day). A time the mint cannot read cannot prove motion after the claim: it is not
+  // counted, and a claim it cannot read has no motion after it.
   motionAfterClaim(qitemId: QitemId, claimedAt: string): number {
     if (!this.logStored()) return 0;
-    const row = this.db.prepare(
-      "SELECT COUNT(*) AS n FROM queue_transitions WHERE qitem_id = ? AND ts > ? AND transition_note IS NOT 'claimed'",
-    ).get(qitemId, claimedAt) as { n: number };
-    return row.n;
+    const claim = storedTimeOf(claimedAt).at;
+    if (claim === null) return 0;
+    const claimMs = Date.parse(claim);
+    const rows = this.db.prepare(
+      "SELECT ts FROM queue_transitions WHERE qitem_id = ? AND transition_note IS NOT 'claimed'",
+    ).all(qitemId) as Array<{ ts: string }>;
+    return rows.filter(({ ts }) => { const at = storedTimeOf(ts).at; return at !== null && Date.parse(at) > claimMs; }).length;
   }
 
   listForStory(qitemIds: readonly QitemId[]): StoryTransition[] {
