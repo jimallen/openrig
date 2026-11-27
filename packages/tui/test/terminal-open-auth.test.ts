@@ -1,5 +1,6 @@
 // hc cutover W41 (security F5): the TUI's Open sends what the daemon's terminal guard needs. The TUI hands its client the CLI's
-// `terminalAuthHeaders` (main.ts), so every write, `POST /api/terminal/open` included, carries the bearer when one exists.
+// home-token header source (main.ts; workspaces-glpc: only for an address this home's daemon serves), so every write, `POST /api/terminal/open`
+// included, carries the bearer when one exists.
 import { describe, expect, it } from "vitest";
 import { DaemonClient } from "../src/daemon-client.js";
 

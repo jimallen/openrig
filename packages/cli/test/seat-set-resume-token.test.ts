@@ -1,6 +1,7 @@
 // OPR.0.4.0.22 FR-1 CLI — rig seat set-resume-token. Token is read from STDIN
 // only (never argv), carried to the authed route, and never echoed.
 
+import { terminalAuthHeaders } from "../src/client.js";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { seatCommand, type SeatDeps } from "../src/commands/seat.js";
 
@@ -24,6 +25,7 @@ function makeDeps(opts: {
   return {
     lifecycleDeps: {} as SeatDeps["lifecycleDeps"],
     clientFactory: () => ({
+      homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
       post: vi.fn(async (path: string, body: unknown, options: unknown) => {
         opts.postCalls.push({ path, body, options });
         return response;

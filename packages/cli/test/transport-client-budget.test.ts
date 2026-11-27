@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { broadcastCommand } from "../src/commands/broadcast.js";
-import { DaemonClient } from "../src/client.js";
+import { DaemonClient, terminalAuthHeaders } from "../src/client.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => ({
   ...await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js"),
@@ -138,7 +138,7 @@ describe("rig broadcast sends the terminal bearer (security M10: it sent none be
     const program = new Command();
     program.addCommand(broadcastCommand({
       lifecycleDeps: {} as never,
-      clientFactory: () => ({ baseUrl: "http://localhost:7433", post }) as never,
+      clientFactory: () => ({ baseUrl: "http://localhost:7433", post, homeTerminalHeaders: () => terminalAuthHeaders() }) as never,
     } as never));
     await program.parseAsync(["broadcast", "--rig", "r", "--json", "hello"], { from: "user" });
     expect(post).toHaveBeenCalledTimes(1);

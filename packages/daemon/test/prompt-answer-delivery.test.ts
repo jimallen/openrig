@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { sendCommand, type SendDeps } from "../../cli/src/commands/send.js";
-import type { DaemonClient } from "../../cli/src/client.js";
+import { terminalAuthHeaders, type DaemonClient } from "../../cli/src/client.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -167,7 +167,7 @@ describe("explicit prompt answer delivery", () => {
     const previousExit = process.exitCode;
     process.exitCode = undefined;
     vi.stubEnv("OPENRIG_URL", "http://127.0.0.1:1");
-    const client = { baseUrl: "http://127.0.0.1:1", post: async (path: string, body: Record<string, unknown>) => {
+    const client = { baseUrl: "http://127.0.0.1:1", homeTerminalHeaders: () => terminalAuthHeaders(), post: async (path: string, body: Record<string, unknown>) => {
       calls.push({ path, body });
       if (path.endsWith("/capture")) return { status: 200, data: { content: await f.tmux.capturePaneContent(f.name) } };
       if (path.endsWith("/broadcast")) {

@@ -1,7 +1,7 @@
 import { missingSessionAdvice, parseStartupFromArg, STARTUP_FROM_HELP } from "../fresh-seat-advice.js";
 import { Command } from "commander";
 import nodePath from "node:path";
-import { DaemonClient, DaemonTimeoutError, terminalAuthHeaders } from "../client.js";
+import { DaemonClient, DaemonTimeoutError } from "../client.js";
 import { printRefusalHint } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -382,7 +382,7 @@ export function seatCommand(depsOverride?: SeatDeps & { readStdin?: () => Promis
     // workspaces-ulss: some of these verbs reach terminal-guarded routes (/api/transport: cancel-message, cancel-redeliveries,
     // retire-unsettled); without the token a daemon that has one answered 401 "missing Authorization header" (stu, 2026-11-22). The token
     // goes only to the routes that require it (verify-sec nit): /api/seat takes none.
-    const headers = path.startsWith(TERMINAL_GUARDED_PREFIX) ? { headers: terminalAuthHeaders() } : undefined;
+    const headers = path.startsWith(TERMINAL_GUARDED_PREFIX) ? { headers: client.homeTerminalHeaders() } : undefined;
     const result = method === "GET" ? await client.get<Record<string, unknown>>(path, headers) : await client.post<Record<string, unknown>>(path, body ?? {}, headers);
     console.log(JSON.stringify(result.data, null, json ? undefined : 2));
     // OF-136: held entries the daemon served flagged `unreadable`, and those it could not attribute to any seat.
@@ -643,7 +643,7 @@ identity remains unverified; a version number alone cannot clear it.
       const res = await client.post<Record<string, unknown>>(
         `/api/sessions/${encodeURIComponent(session)}/clear-attention`,
         opts.reason ? { reason: opts.reason } : {},
-        { headers: terminalAuthHeaders() },
+        { headers: client.homeTerminalHeaders() },
       );
       if (opts.json) {
         console.log(JSON.stringify(res.data));
@@ -1303,7 +1303,7 @@ earlier attempt that never answered, it may be delivered twice. Example:
       const res = await client.post<Record<string, unknown>>(
         `/api/sessions/${encodeURIComponent(session)}/pda-release`,
         { reason: opts.reason, ...(opts.operator ? { operator: opts.operator } : {}) },
-        { headers: terminalAuthHeaders() },
+        { headers: client.homeTerminalHeaders() },
       );
       if (opts.json) {
         console.log(JSON.stringify(res.data));
@@ -1358,7 +1358,7 @@ both write to it. --allow-held-by-other-seat sets it anyway; the override and th
       const res = await client.post<Record<string, unknown>>(
         `/api/sessions/${encodeURIComponent(session)}/resume-token`,
         { token, reason: opts.reason, ...(opts.allowHeldByOtherSeat ? { allowHeldByOtherSeat: true } : {}) },
-        { headers: terminalAuthHeaders() },
+        { headers: client.homeTerminalHeaders() },
       );
       // The token is NEVER echoed in either output mode (the daemon response is
       // already redacted).

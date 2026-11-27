@@ -1,6 +1,7 @@
 // pda L2a round 2: rig seat pda-release, the command the pda-runner's held-message line and the transport's refusal name.
 // It posts the seat's session name and the operator's reason to the daemon's guarded route; it never writes a file itself.
 
+import { terminalAuthHeaders } from "../src/client.js";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { seatCommand, type SeatDeps } from "../src/commands/seat.js";
 
@@ -19,6 +20,7 @@ function deps(response: { status: number; data: Record<string, unknown> }, postC
   return {
     lifecycleDeps: {} as SeatDeps["lifecycleDeps"],
     clientFactory: () => ({
+      homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
       post: vi.fn(async (path: string, body: unknown, options: unknown) => { postCalls.push({ path, body, options }); return response; }),
     }) as unknown as ReturnType<SeatDeps["clientFactory"]>,
   };

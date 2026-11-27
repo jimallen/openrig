@@ -4,7 +4,7 @@
 // The repair for "I manually resumed the seat; make the daemon see it again."
 
 import { Command } from "commander";
-import { DaemonClient, terminalAuthHeaders } from "../client.js";
+import { DaemonClient } from "../client.js";
 import { printRefusalHint } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -70,7 +70,7 @@ reported as projection drift; conversation continuity is never claimed.`)
       const res = await client.post<ReconcileResponse>(
         `/api/sessions/${encodeURIComponent(session)}/reconcile`,
         body,
-        { headers: terminalAuthHeaders() },
+        { headers: client.homeTerminalHeaders() },
       );
       const data = res.data;
 

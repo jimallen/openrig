@@ -221,6 +221,16 @@ export function homeDaemonAddresses(): HomeDaemonAddresses {
   return { tailnetAddress, recordedHost, port };
 }
 
+/**
+ * workspaces-glpc (threat: the home terminal token is never sent to an address that is not loopback, this host's tailnet address, or
+ * the host the home daemon.json records, from any CLI or TUI path): the home token for a request that does not go through a
+ * DaemonClient (doctor's host-rows fetch, the TUI's client). Decided once for `targetUrl`; the token itself is read on each call.
+ */
+export function homeTerminalHeaderSource(targetUrl: string, addresses: HomeDaemonAddresses = homeDaemonAddresses()): () => Record<string, string> {
+  const allowed = homeTokenMaySendTo(targetUrl, addresses);
+  return () => (allowed ? terminalAuthHeaders() : {});
+}
+
 /** Routing state published by daemon start, not a health check or sibling-home discovery. */
 /** A refused daemon.json is said once per process (stderr), not on every client. */
 let daemonStateRefusalSaid = false;
@@ -267,6 +277,12 @@ export class DaemonClient {
   private mayCarryHomeToken(): boolean {
     this.homeTokenAllowed ??= homeTokenMaySendTo(this.baseUrl, this.homeAddresses ?? homeDaemonAddresses());
     return this.homeTokenAllowed;
+  }
+
+  /** workspaces-glpc: the home terminal token for a route that needs it, a read included (the automatic token above covers writes
+   *  only). Sent only to an address this home's daemon serves; a hosts.yaml remote, whose bearer its caller sets, gets none. */
+  homeTerminalHeaders(): Record<string, string> {
+    return !this.remoteTarget && this.mayCarryHomeToken() ? terminalAuthHeaders() : {};
   }
 
   private async identityHeaders(): Promise<Record<string, string>> {

@@ -5,6 +5,7 @@
 // `rig seat clear-attention` would 401 against a non-loopback daemon — the
 // exact mode this slice protects. Mirrors seat-set-resume-token.test.ts.
 
+import { terminalAuthHeaders } from "../src/client.js";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { reconcileSessionCommand } from "../src/commands/reconcile-session.js";
 import { seatCommand } from "../src/commands/seat.js";
@@ -25,6 +26,7 @@ function makeDeps(response: { status: number; data: Record<string, unknown> }, p
   return {
     lifecycleDeps: {} as StatusDeps["lifecycleDeps"],
     clientFactory: () => ({
+      homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
       post: vi.fn(async (path: string, body: unknown, options: unknown) => {
         postCalls.push({ path, body, options });
         return response;

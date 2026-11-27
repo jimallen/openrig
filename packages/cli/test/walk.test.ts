@@ -3,6 +3,7 @@
 // (records inter-piece delays), so the paced push-sequence is asserted without a
 // real pane or real time.
 
+import { terminalAuthHeaders } from "../src/client.js";
 import { describe, it, expect, vi } from "vitest";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -38,6 +39,7 @@ function testDeps(sends: RecordedSend[], sleeps: number[], sendStatus = 200): Wa
   return {
     lifecycleDeps: mockLifecycleDeps(),
     clientFactory: () => ({
+      homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
       post: async (path: string, body: unknown) => {
         sends.push({ path, body: body as Record<string, unknown> });
         return { status: sendStatus, data: sendStatus >= 400 ? { error: "Session not found" } : { verified: true } };
@@ -133,6 +135,7 @@ describe("rig walk — paced push-delivery (Atom 6)", () => {
     const deps: WalkDeps = {
       lifecycleDeps: mockLifecycleDeps(),
       clientFactory: () => ({
+        homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
         get: async () => ({ status: 404, data: {} }),
         post: async () => ({ status: 200, data: { outcome: "retained", outboxIds: ["held-1"] } }),
       }) as never,
@@ -177,6 +180,7 @@ describe("rig walk — paced push-delivery (Atom 6)", () => {
       // A non-file --through arg is a context ref → resolved via the daemon.
       fileExists: () => false,
       clientFactory: () => ({
+        homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
         get: async (path: string) => {
           gets.push(path);
           return { status: 200, data: { ref: "packs/onboarding", pieces: [
@@ -203,6 +207,7 @@ describe("rig walk — paced push-delivery (Atom 6)", () => {
       lifecycleDeps: mockLifecycleDeps(),
       fileExists: () => false,
       clientFactory: () => ({
+        homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
         get: async () => ({ status: 200, data: {
           ref: "packs/broken",
           pieces: [{ path: "present.md", content: "PRESENT" }],
@@ -249,6 +254,7 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
       lifecycleDeps: mockLifecycleDeps(),
       fileExists: () => false,
       clientFactory: () => ({
+        homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
         get: async (path: string) => {
           w.gets.push(path);
           if (path.includes("/generation-record")) {
@@ -481,6 +487,7 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
     const deps = consumptionDeps(w);
     const inner = (deps.clientFactory as unknown as () => { get: (p: string) => Promise<unknown>; post: (p: string, b: unknown) => Promise<unknown> })();
     (deps as { clientFactory: unknown }).clientFactory = () => ({
+      homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
       get: async (path: string) => path.includes("/generation-record")
         ? { status: 409, data: { error: "unsupported_runtime", message: "no generation record for this seat" } }
         : inner.get(path),
@@ -543,6 +550,7 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
     const baseDeps = consumptionDeps(w);
     const inner = (baseDeps.clientFactory as unknown as () => { get: (p: string) => Promise<unknown>; post: (p: string, b: unknown) => Promise<unknown> })();
     (baseDeps as { clientFactory: unknown }).clientFactory = () => ({
+      homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
       get: async (path: string) => {
         const out = await inner.get(path);
         if (piece1Consumed && !w.record.content.includes("turn_duration")) {
@@ -602,6 +610,7 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
     const base = consumptionDeps(w);
     const inner = (base.clientFactory as unknown as () => { get: (p: string) => Promise<unknown>; post: (p: string, b: unknown) => Promise<unknown> })();
     (base as { clientFactory: unknown }).clientFactory = () => ({
+      homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
       get: async (path: string, opts?: { headers?: Record<string, string> }) => {
         if (path.includes("/generation-record")) authedCalls.push({ kind: "record-get", hasHeaders: opts?.headers !== undefined });
         return inner.get(path);

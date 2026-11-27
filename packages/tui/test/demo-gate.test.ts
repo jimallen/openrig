@@ -22,6 +22,7 @@ describe("the --demo gate is hard (PIN-2 fabrication fence)", () => {
     const demoUses = main.match(/demoSnapshot\(\)/g) ?? [];
     expect(demoUses).toHaveLength(1);
     expect(main).toMatch(/demo \? demoSnapshot\(\) : emptySnapshot\(\)/);
-    expect(main).toMatch(/demo \? null : new DaemonClient/);
+    // workspaces-glpc: the client is built by homeTokenDaemonClient (the home-token rule decides its headers); demo still builds none.
+    expect(main).toMatch(/demo \? null : homeTokenDaemonClient\(/);
   });
 });

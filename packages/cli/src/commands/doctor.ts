@@ -6,7 +6,7 @@ import path from "node:path";
 import net from "node:net";
 import { execSync } from "node:child_process";
 import { resolveDaemonPath } from "../daemon-lifecycle.js";
-import { formatDaemonHostForUrl, localDaemonUrl, terminalAuthHeaders } from "../client.js";
+import { formatDaemonHostForUrl, homeTerminalHeaderSource, localDaemonUrl } from "../client.js";
 import { ConfigStore } from "../config-store.js";
 import { resolveHomeDaemon } from "../home-daemon-address.js";
 import { buildWritableHomeCheck } from "../system-preflight.js";
@@ -477,7 +477,8 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
         fetchHostRows: async (input) => {
           const base = homeDaemonBase(); // workspaces-o9o.181: the one resolver; no daemon for this home: unknown, never the default
           if (base === null) return null;
-          return fetchDaemonHostRows(fetch, base, terminalAuthHeaders(), input);
+          // workspaces-glpc: the home token only if `base` is an address this home's daemon serves (an OPENRIG_URL may name another).
+          return fetchDaemonHostRows(fetch, base, homeTerminalHeaderSource(base)(), input);
         },
         fetchLiveLogicalIds: async (rigName: string): Promise<string[] | null> => {
           const base = homeDaemonBase(); // workspaces-o9o.181: as above

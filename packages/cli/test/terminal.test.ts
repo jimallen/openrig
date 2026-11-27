@@ -3,6 +3,7 @@
 // semantics for an explicit provider (partial-with-names = exit 0; zero-pane = non-zero).
 // The default (no --provider) and --window go through the same POST: terminal-open-daemon-route.test.ts.
 
+import { terminalAuthHeaders } from "../src/client.js";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { TerminalDeps } from "../src/commands/terminal.js";
 import { createProgram } from "../src/index.js";
@@ -33,6 +34,7 @@ function makeDeps(opts?: { routes?: Record<string, StubResponse> }): {
       // The width the CLI sends is the runner's own terminal width unless the test sets it (a TTY gave 127 on a Mac run).
       columns: async () => TEST_COLUMNS,
       clientFactory: () => ({
+        homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
         get: vi.fn(async (path: string) => {
           calls.push({ method: "GET", path });
           return routes[`GET ${path}`] ?? { status: 200, data: {} };

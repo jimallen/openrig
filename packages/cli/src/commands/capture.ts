@@ -1,6 +1,6 @@
 import { Command } from "commander";
 import { resolveEffectiveHost } from "../host-selection.js";
-import { DaemonClient, terminalAuthHeaders } from "../client.js";
+import { DaemonClient } from "../client.js";
 import { printRefusalHint } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -203,7 +203,7 @@ Supported notes:
       if (opts.pod) body.pod = opts.pod;
       if (session) body.session = session;
 
-      const res = await client.post<Record<string, unknown>>("/api/transport/capture", body, { headers: terminalAuthHeaders() });
+      const res = await client.post<Record<string, unknown>>("/api/transport/capture", body, { headers: client.homeTerminalHeaders() });
       if (res.status < 400) res.data = withExactLines(res.data, opts.exactLines);
 
       if (opts.json) {

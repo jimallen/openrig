@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Command } from "commander";
 import { resolveEffectiveHost } from "../host-selection.js";
-import { DaemonClient, DaemonConnectionError, DaemonResponseError, DaemonTimeoutError, terminalAuthHeaders } from "../client.js";
+import { DaemonClient, DaemonConnectionError, DaemonResponseError, DaemonTimeoutError } from "../client.js";
 import { printRefusalHint } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, fetchSelfHostId, resolveOriginSelfHostId } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -575,7 +575,7 @@ agent@rig@host is sugar for --host when the suffix is a REGISTERED host id
           session, text: outboundText, deliveryId: opts.id ?? randomUUID(), verify: opts.verify, force: opts.force, waitForIdleMs,
           dangerouslyInteract: opts.dangerouslyInteract, reason: opts.reason, actorSession: senderSession ?? null,
           ...(relayed ? { origin: { host: relayed.host, sender: "unknown" } } : {}),
-        }, transportRequestOptions(waitForIdleMs));
+        }, transportRequestOptions(client, waitForIdleMs));
       } catch (err) {
         if (err instanceof DaemonConnectionError) {
           // The REAL transport outcome, honestly surfaced (names the
@@ -725,7 +725,7 @@ async function classifyDeliveryEffect(
     submitOnly: true,
     expectedStagedText: identity.expectedStagedText,
     expectedStagedLineCount: identity.expectedLines,
-  }, transportRequestOptions(waitForIdleMs));
+  }, transportRequestOptions(client, waitForIdleMs));
   if (enter.status >= 400) {
     return { checked: true, state: "staged", remedy: "submit-refused", detail: (enter.data?.["error"] as string | undefined) ?? `HTTP ${enter.status}` };
   }
@@ -774,7 +774,7 @@ async function detectStagedAtPrompt(
 ): Promise<{ state: "staged" | "not-staged" } | { state: "unchecked"; why: string }> {
   let cap: { status: number; data: Record<string, unknown> };
   try {
-    cap = await client.post<Record<string, unknown>>("/api/transport/capture", { session, lines: 50 }, { headers: terminalAuthHeaders() });
+    cap = await client.post<Record<string, unknown>>("/api/transport/capture", { session, lines: 50 }, { headers: client.homeTerminalHeaders() });
   } catch (err) {
     return { state: "unchecked", why: (err as Error).message };
   }
@@ -935,7 +935,7 @@ async function sendThroughLocalDaemon(
     const client = deps.clientFactory(await resolveLocalDaemonUrl(deps));
     res = await client.post<Record<string, unknown>>("/api/messages/send-far", {
       host: host.id, session, text, ...(opts.id !== undefined ? { deliveryId: opts.id } : {}),
-    }, transportRequestOptions(undefined));
+    }, transportRequestOptions(client, undefined));
   } catch (err) {
     if (err instanceof DaemonResponseError && err.status === 404) return { kind: "direct" };
     if (err instanceof DaemonTimeoutError || err instanceof DaemonResponseError || (err instanceof DaemonConnectionError && err.causeCode !== "ECONNREFUSED")) {
@@ -1149,7 +1149,7 @@ async function runFanOutSend(params: {
 
   let res: { status: number; data: Record<string, unknown> };
   try {
-    res = await client.post<Record<string, unknown>>("/api/transport/broadcast", body, transportBroadcastOptions(toList?.length));
+    res = await client.post<Record<string, unknown>>("/api/transport/broadcast", body, transportBroadcastOptions(client, toList?.length));
   } catch (err) {
     if (err instanceof DaemonConnectionError) {
       // 1b45cf21 — same helper as single-seat, so the remediation is
@@ -1256,15 +1256,15 @@ function parseWaitForIdleMs(value: string | undefined): number | undefined | nul
 
 /** hc-w45: how long a client of the transport routes waits is ONE rule, shared with the daemon's own bound
  *  (@openrig/daemon/transport-budget). The 5 s read default gave up on delivered sends. */
-function transportRequestOptions(waitForIdleMs?: number): { timeoutMs: number; headers?: Record<string, string> } {
-  const headers = terminalAuthHeaders();
+function transportRequestOptions(client: DaemonClient, waitForIdleMs?: number): { timeoutMs: number; headers?: Record<string, string> } {
+  const headers = client.homeTerminalHeaders();
   return { timeoutMs: transportSendBudgetMs(waitForIdleMs), ...(Object.keys(headers).length > 0 ? { headers } : {}) };
 }
 
 /** The same for `/api/transport/broadcast`: the daemon delivers to its recipients one after another. `recipients` is the
  *  count the caller knows (an explicit list); a rig, a pod or everyone is resolved by the daemon and budgeted as the shared maximum. */
-export function transportBroadcastOptions(recipients?: number): { timeoutMs: number; headers?: Record<string, string> } {
-  const headers = terminalAuthHeaders();
+export function transportBroadcastOptions(client: DaemonClient, recipients?: number): { timeoutMs: number; headers?: Record<string, string> } {
+  const headers = client.homeTerminalHeaders();
   return { timeoutMs: transportFanoutBudgetMs(recipients), ...(Object.keys(headers).length > 0 ? { headers } : {}) };
 }
 

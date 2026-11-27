@@ -11,7 +11,7 @@ import { randomUUID } from "node:crypto";
 import { Command } from "commander";
 import { analyzeWalkSuffix, pieceSha256 } from "../lib/walk-consumption.js";
 import { existsSync, readFileSync } from "node:fs";
-import { DaemonClient, terminalAuthHeaders } from "../client.js";
+import { DaemonClient } from "../client.js";
 import { printRefusalHint } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , statusGuardMessage} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -184,7 +184,7 @@ initial record is explicitly reported as unverified delivery.`)
         // workspaces-o9o.82: a suffix read names the piece by digest, so the daemon can mark the record whose RAW text it is.
         const readRecord = async (sinceBytes?: number, pieceDigest?: string): Promise<{ status: number; data: RecordRead }> =>
           client.get<RecordRead>(sinceBytes === undefined ? recordPath
-            : `${recordPath}?sinceBytes=${sinceBytes}${pieceDigest ? `&pieceSha256=${pieceDigest}` : ""}`, { headers: terminalAuthHeaders() });
+            : `${recordPath}?sinceBytes=${sinceBytes}${pieceDigest ? `&pieceSha256=${pieceDigest}` : ""}`, { headers: client.homeTerminalHeaders() });
 
         // One pre-walk record probe decides the mode. No record (unsupported runtime / no sidecar /
         // a daemon without the route) → legacy delivery with a NAMED advisory: unverified is
@@ -239,7 +239,7 @@ initial record is explicitly reported as unverified delivery.`)
               session: seat,
               text: piece.content,
               deliveryId: randomUUID(),
-            }, { headers: terminalAuthHeaders(), timeoutMs: transportSendBudgetMs() });
+            }, { headers: client.homeTerminalHeaders(), timeoutMs: transportSendBudgetMs() });
             if (res.data?.["outcome"] === "retained") {
               failPiece(i, piece.label, `retained, not delivered (${JSON.stringify(res.data["outboxIds"])}); no further pieces sent. Inspect with ${setOff(`rig seat held-messages ${shellWord(seat)}`)}.`);
               return;
@@ -285,7 +285,7 @@ initial record is explicitly reported as unverified delivery.`)
             if (verdict === "timeout") {
               // Not consumed in the window. Staged? — one capture decides; staged takes EXACTLY ONE
               // submit retry (a guarded bare Enter), then one more verification window, then loud.
-              const cap = await client.post<Record<string, unknown>>("/api/transport/capture", { session: seat, lines: 50 }, { headers: terminalAuthHeaders() });
+              const cap = await client.post<Record<string, unknown>>("/api/transport/capture", { session: seat, lines: 50 }, { headers: client.homeTerminalHeaders() });
               const pane = (cap.data?.["content"] as string | undefined) ?? "";
               // Staged evidence: the piece's own head (short pastes render inline, truncated) OR
               // the TUI's pasted-text placeholder (large pastes render as "[Pasted text #N +X
@@ -300,7 +300,7 @@ initial record is explicitly reported as unverified delivery.`)
                   submitOnly: true,
                   expectedStagedText: piece.content, // FULL bytes — the transport checks the rendered literal residual for contiguous containment
                   expectedStagedLineCount: piece.content.split("\n").length,
-                }, { headers: terminalAuthHeaders(), timeoutMs: transportSendBudgetMs() });
+                }, { headers: client.homeTerminalHeaders(), timeoutMs: transportSendBudgetMs() });
                 if (enter.status >= 400) {
                   failPiece(i, piece.label, `typed but not consumed; the single submit retry was refused (${(enter.data?.["error"] as string | undefined) ?? `HTTP ${enter.status}`}).`);
                   return;

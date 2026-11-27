@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { DaemonClient, terminalAuthHeaders } from "../client.js";
+import { DaemonClient } from "../client.js";
 import { printRefusalHint } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, type LifecycleDeps } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -66,10 +66,10 @@ already submitted. Raw provider /compact and normal messages are unchanged.`);
     }
 
     const client = deps.clientFactory(getDaemonUrl(status));
-    const res = opts.state ? await client.get<Record<string, unknown>>(`/api/compaction/state?session=${encodeURIComponent(session)}`, { headers: terminalAuthHeaders() }) : await client.post<Record<string, unknown>>(
+    const res = opts.state ? await client.get<Record<string, unknown>>(`/api/compaction/state?session=${encodeURIComponent(session)}`, { headers: client.homeTerminalHeaders() }) : await client.post<Record<string, unknown>>(
       opts.cancel ? "/api/compaction/cancel" : "/api/compaction/trigger",
       { session, ...(opts.skipMap ? { skipMap: true } : {}) },
-      { headers: terminalAuthHeaders(), timeoutMs: MANUAL_COMPACT_REQUEST_TIMEOUT_MS },
+      { headers: client.homeTerminalHeaders(), timeoutMs: MANUAL_COMPACT_REQUEST_TIMEOUT_MS },
     );
 
     if (opts.json) {

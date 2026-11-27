@@ -1,4 +1,5 @@
 import { TMP_CREDENTIAL_FILES } from "../../daemon/test/helpers/credential-files.js";
+import { terminalAuthHeaders } from "../src/client.js";
 import { fixedHostEnvironment } from "../../daemon/test/helpers/host-environment.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { Command } from "commander";
@@ -96,7 +97,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
       writeFile: vi.fn(), removeFile: vi.fn(), exists: p => p === STATE_FILE, mkdirp: vi.fn(), openForAppend: () => 3, isProcessAlive: () => true,
     };
     const posted: string[] = [];
-    const clientFactory: SeatDeps["clientFactory"] = () => ({ post: async (url: string, body: unknown) => {
+    const clientFactory: SeatDeps["clientFactory"] = () => ({ homeTerminalHeaders: () => terminalAuthHeaders(), post: async (url: string, body: unknown) => {
       posted.push(url);
       const response = await app.request(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer fixture" }, body: JSON.stringify(body) });
       return { status: response.status, data: await response.json() };

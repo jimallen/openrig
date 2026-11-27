@@ -462,3 +462,19 @@ export class DaemonClient {
     return result as T;
   }
 }
+
+/**
+ * workspaces-glpc (threat: the home terminal token is never sent to an address that is not loopback, this host's tailnet address, or
+ * the host the home daemon.json records, from any CLI or TUI path): the TUI's client, whose headers come from `headerSourceFor` given
+ * the address the client actually resolved (--url, then OPENRIG_URL, then the default), so the CLI's destination rule decides.
+ */
+export function homeTokenDaemonClient(
+  baseUrl: string | undefined,
+  headerSourceFor: (resolvedBaseUrl: string) => () => Record<string, string>,
+  fetchImpl?: typeof fetch,
+): DaemonClient {
+  let source: () => Record<string, string> = () => ({});
+  const client = new DaemonClient({ baseUrl, headers: () => source(), ...(fetchImpl ? { fetchImpl } : {}) });
+  source = headerSourceFor(client.baseUrl);
+  return client;
+}
