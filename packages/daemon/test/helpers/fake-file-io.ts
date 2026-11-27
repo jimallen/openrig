@@ -149,7 +149,7 @@ export class FakeFileIo implements FileIo {
   seedDirectory(path: string): void {
     for (let dir = path; dir !== "" && !this.directories.has(dir); dir = dir.slice(0, dir.lastIndexOf("/"))) {
       this.directories.add(dir);
-      this.entries.set(dir, { kind: "directory", bytes: new Uint8Array(), mtime: new Date(this.clock).toISOString(), mode: 0o755 });
+      this.entries.set(dir, { kind: "directory", identity: { device: "fake", inode: String(++this.identitySerial) }, bytes: new Uint8Array(), mtime: new Date(this.clock).toISOString(), mode: 0o755 });
     }
   }
 

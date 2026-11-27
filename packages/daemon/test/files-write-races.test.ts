@@ -34,7 +34,10 @@ describe("file writes do not act on state that changed after path validation", (
           }
           return realIo.writer.replaceAtomically(path, content, options);
         },
-        createExclusively: (path, content) => realIo.writer.createExclusively(path, content),
+        createExclusively: (path, content, options) => realIo.writer.createExclusively(path, content, options),
+        overwriteInPlace: (path, content) => realIo.writer.overwriteInPlace(path, content),
+        makeDirectory: (path) => realIo.writer.makeDirectory(path),
+        copyTree: (source, target) => realIo.writer.copyTree(source, target),
         appendLine: (path, line) => realIo.writer.appendLine(path, line),
       },
     };
