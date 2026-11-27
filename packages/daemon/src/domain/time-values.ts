@@ -89,6 +89,14 @@ export function storedInstantOf(text: string): Instant | null {
   }
 }
 
+/** The Instant of a stored time as epoch milliseconds, for a decision that does arithmetic on it; null when absent or when storedInstantOf
+ *  cannot read it, so the caller states what an unreadable time means for its decision (workspaces-8vpk). */
+export function storedInstantMs(text: string | null | undefined): number | null {
+  if (!text) return null;
+  const at = storedInstantOf(text);
+  return at === null ? null : Date.parse(at);
+}
+
 /** The StoredTime of a stored text: the adapter's row mapping. `at` is storedInstantOf; never throws (a text no reading parses has a null `at`). */
 export function storedTimeOf(text: string): StoredTime {
   return { at: storedInstantOf(text), text };

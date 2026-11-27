@@ -59,7 +59,7 @@ function wrapNudgeEnvelope(sender: string | undefined, recipient: string, body: 
 }
 
 import { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState, type QueueState } from "./queue-states.js";
-import { storedTimeOf } from "./time-values.js";
+import { storedInstantMs } from "./time-values.js";
 // The state vocabulary and the terminal set live in queue-states.ts (workspaces-xmly); this module re-exports them for its importers.
 export { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState };
 export type { QueueState };
@@ -584,16 +584,9 @@ export type CompactQueueItem = Omit<QueueItem, (typeof COMPACT_ELIDED_FIELDS)[nu
 type FindOverdueOptions = { now?: string; rig?: string; limit?: number; compact?: boolean; damage?: "refuse" | "mark" };
 type FindUndeliveredOptions = { rig?: string; limit?: number; compact?: boolean; damage?: "refuse" | "mark" };
 
-/** The moment a stored queue time names, in ms, read through the one mint (storedTimeOf); null when the mint cannot read it (workspaces-8vpk). */
-function instantMsOf(text: string | null | undefined): number | null {
-  if (!text) return null;
-  const at = storedTimeOf(text).at;
-  return at === null ? null : Date.parse(at);
-}
-
 /** A stored closure deadline at or before `cutoffMs`, as its moment in ms; null when it is later or unreadable, so it is never judged overdue (workspaces-8vpk S1, S2). */
 function overdueDeadlineMs(closureRequiredAt: string | null | undefined, cutoffMs: number): number | null {
-  const due = instantMsOf(closureRequiredAt);
+  const due = storedInstantMs(closureRequiredAt);
   return due !== null && due <= cutoffMs ? due : null;
 }
 
@@ -3783,10 +3776,10 @@ export class QueueRepository {
     if (this.hasQueueTransitionsTable) {
       // workspaces-8vpk S3: "recorded since the claim" compares Instants. A recorded note whose time or claim the mint cannot read
       // counts as RECORDED, so the dedupe stays closed rather than emitting a second notice on a guess (the OF-136 rule below).
-      const claimMs = instantMsOf(claimSince);
+      const claimMs = storedInstantMs(claimSince);
       const recordedSince = (table: string): boolean =>
         (this.db.prepare(`SELECT ts FROM ${table} WHERE qitem_id = ? AND transition_note = 'closure-overdue'`).all(qitemId) as Array<{ ts: string }>)
-          .some(({ ts }) => { const at = instantMsOf(ts); return claimMs === null || at === null || at >= claimMs; });
+          .some(({ ts }) => { const at = storedInstantMs(ts); return claimMs === null || at === null || at >= claimMs; });
       if (recordedSince("queue_transitions")) return null;
       if (detectTable(this.db, "queue_transitions_archive") && recordedSince("queue_transitions_archive")) return null;
     } else {

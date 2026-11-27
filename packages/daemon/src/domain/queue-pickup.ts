@@ -19,7 +19,7 @@
 
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import type { QitemId } from "./qitem-id.js";
-import { storedTimeOf } from "./time-values.js";
+import { storedInstantMs } from "./time-values.js";
 
 export const PICKUP_STALL_THRESHOLD_KEY = "queue.pickup_stall_threshold_minutes";
 export const DEFAULT_PICKUP_STALL_THRESHOLD_MINUTES = 3;
@@ -72,11 +72,11 @@ export function derivePickup(facts: PickupFacts, settings: SettingsReader = DEFA
   const now = facts.now ?? new Date();
   // workspaces-8vpk S5: every time here is a stored queue time, read through the one mint (storedTimeOf), never Date.parse of its text
   // (SQLite's UTC text parses as LOCAL time). A claim the mint cannot read cannot prove the row is working: it is stalled, naming the text.
-  const claimedMs = storedMs(facts.claimedAt);
+  const claimedMs = storedInstantMs(facts.claimedAt);
   if (claimedMs === null) {
     return { state: "stalled-after-claim", evidence: `claimed at ${JSON.stringify(facts.claimedAt)}, a stored time that cannot be read; repair the stored time` };
   }
-  const heartbeatMs = storedMs(facts.lastHeartbeat);
+  const heartbeatMs = storedInstantMs(facts.lastHeartbeat);
   // Keep this null arm for the 0.5.7 mechanized-pull turn-end hook that knows the in-flight row;
   // it is the first honest row-scoped writer, and wiring reopens only in that slice.
   const heartbeatAfterClaim = heartbeatMs !== null && heartbeatMs > claimedMs;
@@ -84,7 +84,7 @@ export function derivePickup(facts: PickupFacts, settings: SettingsReader = DEFA
   // Legacy callers without a timestamp retain their historical count contract.
   if (facts.lastMeaningfulAt === undefined && (facts.postClaimMotionCount > 0 || heartbeatAfterClaim)) return { state: "working" };
   const thresholdMs = (facts.thresholdMinutes ?? resolvePickupThresholdMinutes(settings)) * 60_000;
-  const anchor = Math.max(claimedMs, storedMs(facts.lastMeaningfulAt) ?? claimedMs, heartbeatAfterClaim ? heartbeatMs : claimedMs);
+  const anchor = Math.max(claimedMs, storedInstantMs(facts.lastMeaningfulAt) ?? claimedMs, heartbeatAfterClaim ? heartbeatMs : claimedMs);
   const ageMs = now.getTime() - anchor;
   if (ageMs <= thresholdMs) return { state: "working" };
   const minutes = Math.floor(ageMs / 60_000);
@@ -119,11 +119,4 @@ export function stalledPickupFinding(item: {
     qitemId: item.qitemId,
     evidence: item.pickup.evidence ?? "",
   };
-}
-
-/** A stored queue time as its moment in ms, through the one mint; null when absent or unreadable (workspaces-8vpk S5). */
-function storedMs(text: string | null | undefined): number | null {
-  if (!text) return null;
-  const at = storedTimeOf(text).at;
-  return at === null ? null : Date.parse(at);
 }
