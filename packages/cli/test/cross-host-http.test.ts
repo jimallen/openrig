@@ -640,8 +640,13 @@ describe("capture --host outcome status", () => {
 // ---------------------------------------------------------------------------
 
 describe("transcript --host (net-new, CLI-direct GET)", () => {
+  // Model a remote daemon with a configured terminal bearer for every transcript route.
+  const transcriptRemote = (call: RecordedCall) => call.options?.headers?.["Authorization"] === "Bearer test-token"
+    ? { status: 200, data: { content: "line1\nline2", matches: ["hit one", "hit two"] } }
+    : { status: 401, data: { error: "terminal bearer mismatch" } };
+
   it("tail: GETs the exact local route path against the remote and renders origin shape verbatim", async () => {
-    const h = mockClient(() => ({ status: 200, data: { content: "line1\nline2" } }));
+    const h = mockClient(transcriptRemote);
     const cmd = transcriptCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "dev-impl@my-rig", "--tail", "100"], { from: "user" });
     const call = h.calls[0]!;
@@ -653,7 +658,7 @@ describe("transcript --host (net-new, CLI-direct GET)", () => {
   });
 
   it("grep: GETs the grep route and renders matches", async () => {
-    const h = mockClient(() => ({ status: 200, data: { matches: ["hit one", "hit two"] } }));
+    const h = mockClient(transcriptRemote);
     const cmd = transcriptCommand(httpDeps(h));
     await cmd.parseAsync(["dev-impl@my-rig@vps-b", "--grep", "hit"], { from: "user" });
     expect(h.calls[0]!.path).toBe("/api/transcripts/dev-impl%40my-rig/grep?pattern=hit");
@@ -690,32 +695,17 @@ describe("transcript --host (net-new, CLI-direct GET)", () => {
     expect(h.calls[0]!.url).toBe("http://vps-b:7433");
   });
 
-  it("arch n2: the transcript read is UNGATED — it SUCCEEDS under the exact wrong-terminal-bearer scenario that permission-gates send", async () => {
-    // ONE remote posture, two verbs: /api/transport/* gates on the remote's
-    // terminal bearer (401 when it differs); /api/transcripts/* is the
-    // shipped ungated read route and serves the same caller fine. The proof
-    // matrix must never treat the auth-fail class as uniform across verbs.
-    const wrongBearerRemote = (call: RecordedCall) =>
-      call.path.startsWith("/api/transport/")
-        ? { status: 401, data: { error: "terminal bearer mismatch" } }
-        : { status: 200, data: { content: "remote transcript line" } };
-
-    // send: permission-gate.
-    const hSend = mockClient(wrongBearerRemote);
-    await sendCommand(httpDeps(hSend)).parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello"], { from: "user" });
-    expect(captured.stderrLines.join("\n")).toContain("permission-gate");
+  it.each([
+    ["missing", "anon-b"],
+    ["wrong", "vps-b"],
+  ])("transcript rejects a %s bearer with HTTP 401", async (_label, host) => {
+    if (_label === "wrong") vi.stubEnv("MH4_TEST_BEARER", "wrong-token");
+    const h = mockClient(transcriptRemote);
+    await transcriptCommand(httpDeps(h)).parseAsync(["--host", host, "dev-impl@my-rig", "--tail", "5"], { from: "user" });
+    expect(h.calls).toHaveLength(1);
+    expect(h.calls[0]!.options?.headers?.["Authorization"]).toBe(_label === "wrong" ? "Bearer wrong-token" : undefined);
+    expect(captured.stderrLines.join("\n")).toContain("HTTP 401");
     expect(process.exitCode).toBe(1);
-
-    // transcript against the SAME remote: succeeds, renders, exit clean —
-    // and never becomes permission-gate.
-    process.exitCode = undefined;
-    captured.stdoutLines = [];
-    captured.stderrLines = [];
-    const hTranscript = mockClient(wrongBearerRemote);
-    await transcriptCommand(httpDeps(hTranscript)).parseAsync(["--host", "vps-b", "dev-impl@my-rig", "--tail", "5"], { from: "user" });
-    expect(captured.stdoutLines).toContain("remote transcript line");
-    expect(captured.stderrLines.join("\n")).not.toContain("permission-gate");
-    expect(process.exitCode).toBeUndefined();
   });
 });
 
