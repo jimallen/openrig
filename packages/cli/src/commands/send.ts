@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { Command } from "commander";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient, DaemonConnectionError, DaemonResponseError, DaemonTimeoutError, terminalAuthHeaders } from "../client.js";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, fetchSelfHostId, resolveOriginSelfHostId } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -619,6 +620,7 @@ agent@rig@host is sugar for --host when the suffix is a REGISTERED host id
       if (res.status >= 400) {
         const error = res.data["error"] as string | undefined;
         console.error(error ?? `Send failed (HTTP ${res.status})`);
+        printRefusalHint(res.data);
         // MH-4 §4 loud-failure hint: the target was 3-part-shaped but its
         // suffix matched no registered host — name the near-miss.
         if (crossHostHint) console.error(`hint: ${crossHostHint}`);
@@ -955,6 +957,7 @@ async function sendThroughLocalDaemon(
   }
   if (res.status >= 400) {
     console.error(String(data["error"] ?? data["reason"] ?? `Send failed (HTTP ${res.status})`));
+    printRefusalHint(data);
     process.exitCode = 1;
     return { kind: "done" };
   }
@@ -1198,6 +1201,7 @@ async function runFanOutSend(params: {
   if (res.status >= 400) {
     const error = res.data["error"] as string | undefined;
     console.error(error ?? `Send failed (HTTP ${res.status})`);
+    printRefusalHint(res.data);
     process.exitCode = res.status >= 500 ? 2 : 1;
     return;
   }

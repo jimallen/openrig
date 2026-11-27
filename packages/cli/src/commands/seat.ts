@@ -2,6 +2,7 @@ import { missingSessionAdvice, parseStartupFromArg, STARTUP_FROM_HELP } from "..
 import { Command } from "commander";
 import nodePath from "node:path";
 import { DaemonClient, DaemonTimeoutError, terminalAuthHeaders } from "../client.js";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -653,6 +654,7 @@ identity remains unverified; a version number alone cannot clear it.
         const code = res.data["code"] as string | undefined;
         const detail = res.data["detail"] as string | undefined;
         console.error(`${code ?? "error"}: ${detail ?? String(res.data["error"] ?? "unknown")}`);
+        printRefusalHint(res.data);
         process.exitCode = 1;
         return;
       }
@@ -1310,6 +1312,7 @@ earlier attempt that never answered, it may be delivered twice. Example:
       }
       if (res.status >= 400) {
         console.error(`error: ${String(res.data["error"] ?? res.data["message"] ?? "unknown")}`);
+        printRefusalHint(res.data);
         process.exitCode = 1;
         return;
       }
@@ -1366,6 +1369,7 @@ both write to it. --allow-held-by-other-seat sets it anyway; the override and th
       }
       if (res.status >= 400) {
         console.error(`error: ${String(res.data["message"] ?? res.data["error"] ?? "unknown")}`);
+        printRefusalHint(res.data);
         process.exitCode = 1;
         return;
       }

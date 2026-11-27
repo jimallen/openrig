@@ -12,6 +12,7 @@ import { Command } from "commander";
 import { analyzeWalkSuffix, pieceSha256 } from "../lib/walk-consumption.js";
 import { existsSync, readFileSync } from "node:fs";
 import { DaemonClient, terminalAuthHeaders } from "../client.js";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , statusGuardMessage} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -197,6 +198,7 @@ initial record is explicitly reported as unverified delivery.`)
         const verifiable = preProbe.status === 200 && typeof preProbe.data.generationId === "string";
         if (!verifiable) {
           console.error(`walk: consumption unverified for ${seat} — ${preProbe.data.message ?? preProbe.data.error ?? `generation record unavailable (HTTP ${preProbe.status})`}. Pieces are delivered without per-piece effect verification.`);
+          printRefusalHint(preProbe.data);
         }
 
         const failPiece = (i: number, label: string, why: string): void => {
@@ -246,6 +248,7 @@ initial record is explicitly reported as unverified delivery.`)
               if (res.data?.["reason"] === "submit_failed") sendOutcome = "staged-suspect";
               else {
                 failPiece(i, piece.label, (res.data?.["error"] as string | undefined) ?? `HTTP ${res.status}`);
+                printRefusalHint(res.data);
                 return;
               }
             } else sendOutcome = "ok";

@@ -1,5 +1,6 @@
 import { Command } from "commander";
 import { DaemonClient, terminalAuthHeaders } from "../client.js";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -212,6 +213,7 @@ Exit codes:
 
     if (res.status >= 400) {
       console.error(`Failed to query rig (HTTP ${res.status}). Check daemon status with: rig status`);
+      printRefusalHint(res.data);
       process.exitCode = 2;
       return;
     }

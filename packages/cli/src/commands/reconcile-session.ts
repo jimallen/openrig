@@ -5,6 +5,7 @@
 
 import { Command } from "commander";
 import { DaemonClient, terminalAuthHeaders } from "../client.js";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -81,6 +82,7 @@ reported as projection drift; conversation continuity is never claimed.`)
 
       if (res.status >= 400 || !data.ok) {
         console.error(data.message ?? data.error ?? `Reconcile failed (HTTP ${res.status})`);
+        printRefusalHint(data);
         process.exitCode = 1;
         return;
       }

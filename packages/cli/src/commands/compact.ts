@@ -1,5 +1,6 @@
 import { Command } from "commander";
 import { DaemonClient, terminalAuthHeaders } from "../client.js";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, type LifecycleDeps } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 
@@ -80,6 +81,7 @@ already submitted. Raw provider /compact and normal messages are unchanged.`);
     if (res.status >= 400) {
       const error = res.data["error"] as string | undefined;
       console.error(error ?? `Manual compaction failed (HTTP ${res.status})`);
+      printRefusalHint(res.data);
       process.exitCode = res.status >= 500 ? 2 : 1;
       return;
     }
