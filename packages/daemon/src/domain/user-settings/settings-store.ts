@@ -548,7 +548,7 @@ function deriveLegacyWorkspaceDefault(key: SettingsValidKey, workspaceRoot: stri
   }
 }
 
-const WORKSPACE_DERIVED_KEYS: ReadonlySet<SettingsValidKey> = new Set([
+export const WORKSPACE_DERIVED_KEYS: ReadonlySet<SettingsValidKey> = new Set([
   "workspace.slices_root",
   "workspace.steering_path",
   "workspace.specs_root",

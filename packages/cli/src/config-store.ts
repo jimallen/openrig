@@ -1,6 +1,6 @@
 import { OPENRIG_CONFIG_POLICY, readOwnFile } from "@openrig/daemon/credential-file";
 import { SETTINGS_ENV_MAP, SETTINGS_KEY_TO_PATH, SETTINGS_VALID_KEYS, type SettingsValidKey } from "@openrig/daemon/settings-keys";
-import { coerceAndValidateSetting, settingsDefaultValue, validateTypedSettingFileValue } from "@openrig/daemon/settings-validation";
+import { coerceAndValidateSetting, settingsDefaultValue, validateTypedSettingFileValue, WORKSPACE_DERIVED_SETTING_KEYS } from "@openrig/daemon/settings-validation";
 import { mkdirSync, unlinkSync, existsSync } from "node:fs";
 import { writeTextAtomically } from "./atomic-text-write.js";
 import { join, dirname } from "node:path";
@@ -353,6 +353,8 @@ function setNestedValue(obj: Record<string, unknown>, parts: string[], value: un
 // Files and Progress default to the whole workspace so a fresh
 // `rig config init-workspace` install is browsable without extra env wiring.
 export function deriveWorkspaceDefault(key: ValidKey, workspaceRoot: string): string {
+  // Only the workspace-derived keys (the daemon's own set); every other key answers "" as before, never its own default.
+  if (!WORKSPACE_DERIVED_SETTING_KEYS.has(key)) return "";
   return String(settingsDefaultValue(key, workspaceRoot, DEFAULT_HOME));
 }
 

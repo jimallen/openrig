@@ -13,7 +13,7 @@ describe("@openrig/daemon/settings-validation surface", () => {
   });
 
   it("carries exactly the default, the coerce-and-validate and the file-value check, the store's own functions", () => {
-    expect(Object.keys(surface).sort()).toEqual(["coerceAndValidateSetting", "settingsDefaultValue", "validateTypedSettingFileValue"]);
+    expect(Object.keys(surface).sort()).toEqual(["WORKSPACE_DERIVED_SETTING_KEYS", "coerceAndValidateSetting", "settingsDefaultValue", "validateTypedSettingFileValue"]);
     expect(surface.settingsDefaultValue).toBe(getDefaultValue);
     expect(surface.coerceAndValidateSetting).toBe(coerceAndValidate);
     expect(surface.validateTypedSettingFileValue).toBe(validateTypedFileValue);

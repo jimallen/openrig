@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
-import { ConfigStore } from "../src/config-store.js";
+import { ConfigStore, deriveWorkspaceDefault } from "../src/config-store.js";
+import { settingsDefaultValue, WORKSPACE_DERIVED_SETTING_KEYS } from "@openrig/daemon/settings-validation";
 import { SettingsStore } from "../../daemon/src/domain/user-settings/settings-store.js";
 import type { SettingsFile } from "../../daemon/src/domain/user-settings/settings-file.js";
 import { KEY_TO_PATH, SETTINGS_VALID_KEYS } from "../../daemon/src/domain/user-settings/settings-store.js";
@@ -70,6 +71,21 @@ describe("rig config and the daemon's settings store agree on every key (workspa
     expect(src).not.toMatch(/KEY_CONSTRAINTS|IntegerConstraint|percentageConstraint|wakeHumanRungConstraint|function coerceValue/); // no per-key validator of its own
     expect(src).toContain("coerceAndValidateSetting(");
     expect(src).toContain("validateTypedSettingFileValue(");
+  });
+
+  it("deriveWorkspaceDefault answers a default only for the workspace-derived keys and \"\" for every other key (verify-screen N1)", () => {
+    const derived: string[] = [];
+    const others: string[] = [];
+    for (const key of SETTINGS_VALID_KEYS) {
+      if (key.startsWith("feed.subscriptions.")) continue;
+      if (WORKSPACE_DERIVED_SETTING_KEYS.has(key)) { derived.push(key); expect(deriveWorkspaceDefault(key, "/ws"), key).toBe(String(settingsDefaultValue(key, "/ws", dirname(String(cli.resolveWithSource("db.path").defaultValue))))); }
+      else { others.push(key); expect(deriveWorkspaceDefault(key, "/ws"), key).toBe(""); }
+    }
+    expect(derived.length, "control: the workspace-derived keys judged (7 in the daemon set at this base)").toBeGreaterThanOrEqual(7);
+    expect(others.length, "control: the other keys judged").toBeGreaterThan(60);
+    expect(deriveWorkspaceDefault("daemon.port", "/ws")).toBe("");
+    expect(deriveWorkspaceDefault("ui.timezone", "/ws")).toBe("");
+    expect(deriveWorkspaceDefault("workspace.specs_root", "/ws")).toBe("/ws/specs");
   });
 
   it("a value already in config.json is judged the same way by both stores: resolved with its source, or the same refusal", () => {

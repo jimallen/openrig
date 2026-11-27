@@ -5,4 +5,5 @@ export {
   getDefaultValue as settingsDefaultValue,
   coerceAndValidate as coerceAndValidateSetting,
   validateTypedFileValue as validateTypedSettingFileValue,
+  WORKSPACE_DERIVED_KEYS as WORKSPACE_DERIVED_SETTING_KEYS,
 } from "./domain/user-settings/settings-store.js";
