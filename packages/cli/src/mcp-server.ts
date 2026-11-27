@@ -303,7 +303,7 @@ export function createMcpServer(client: DaemonClient): McpServer {
           verify,
           force,
           waitForIdleMs,
-        }, transportSendOptions(client, waitForIdleMs));
+        }, transportSendOptions(waitForIdleMs));
         return mapResult(res);
       } catch (err) {
         return writeToolError(err, `rig capture ${shellWord(session)}`);
@@ -328,7 +328,7 @@ export function createMcpServer(client: DaemonClient): McpServer {
         if (rig) body.rig = rig;
         if (pod) body.pod = pod;
         if (lines) body.lines = lines;
-        const res = await client.post("/api/transport/capture", body, terminalHeaders(client));
+        const res = await client.post("/api/transport/capture", body);
         return mapResult(res);
       } catch (err) {
         return { content: [{ type: "text" as const, text: (err as Error).message }], isError: true as const };
@@ -445,12 +445,6 @@ export function createMcpServer(client: DaemonClient): McpServer {
 }
 
 /** hc-w45: the wait for a send is the shared rule (the daemon's own bound plus a margin), not the client's 5 s read default. */
-function transportSendOptions(client: DaemonClient, waitForIdleMs: number | undefined): { timeoutMs: number; headers?: Record<string, string> } {
-  return { timeoutMs: transportSendBudgetMs(waitForIdleMs), ...terminalHeaders(client) };
-}
-
-/** workspaces-o9o.78: the transport routes take the terminal token whenever the daemon listens beyond loopback. */
-function terminalHeaders(client: DaemonClient): { headers?: Record<string, string> } {
-  const headers = client.homeTerminalHeaders();
-  return Object.keys(headers).length > 0 ? { headers } : {};
+function transportSendOptions(waitForIdleMs: number | undefined): { timeoutMs: number } {
+  return { timeoutMs: transportSendBudgetMs(waitForIdleMs) };
 }

@@ -2181,7 +2181,7 @@
       "count": 18
     },
     "@typescript-eslint/require-await": {
-      "count": 27
+      "count": 26
     }
   },
   "packages/cli/test/node-runtime-gate.test.ts": {
@@ -3162,7 +3162,7 @@
   },
   "packages/cli/test/seat-pda-release.test.ts": {
     "@typescript-eslint/require-await": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/cli/test/seat-queued.test.ts": {
@@ -3177,7 +3177,7 @@
   },
   "packages/cli/test/seat-set-resume-token.test.ts": {
     "@typescript-eslint/require-await": {
-      "count": 3
+      "count": 2
     }
   },
   "packages/cli/test/seat-stop-paths-guard.test.ts": {
@@ -3244,7 +3244,7 @@
   },
   "packages/cli/test/session-admin-auth-headers.test.ts": {
     "@typescript-eslint/require-await": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/cli/test/setup-doctor-auth.test.ts": {
@@ -3550,7 +3550,7 @@
       "count": 1
     },
     "@typescript-eslint/require-await": {
-      "count": 4
+      "count": 2
     }
   },
   "packages/cli/test/terminal.test.ts": {
@@ -3588,7 +3588,7 @@
       "count": 6
     },
     "@typescript-eslint/require-await": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/cli/test/tui-command.test.ts": {

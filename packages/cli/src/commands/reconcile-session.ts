@@ -70,7 +70,6 @@ reported as projection drift; conversation continuity is never claimed.`)
       const res = await client.post<ReconcileResponse>(
         `/api/sessions/${encodeURIComponent(session)}/reconcile`,
         body,
-        { headers: client.homeTerminalHeaders() },
       );
       const data = res.data;
 

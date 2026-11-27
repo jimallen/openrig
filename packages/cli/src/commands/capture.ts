@@ -203,7 +203,7 @@ Supported notes:
       if (opts.pod) body.pod = opts.pod;
       if (session) body.session = session;
 
-      const res = await client.post<Record<string, unknown>>("/api/transport/capture", body, { headers: client.homeTerminalHeaders() });
+      const res = await client.post<Record<string, unknown>>("/api/transport/capture", body);
       if (res.status < 400) res.data = withExactLines(res.data, opts.exactLines);
 
       if (opts.json) {

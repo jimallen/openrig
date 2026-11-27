@@ -99,13 +99,40 @@ describe("workspaces-glpc: the home-token header source (doctor's host-rows fetc
   });
 });
 
-describe("workspaces-glpc: DaemonClient.homeTerminalHeaders", () => {
-  it("a hosts.yaml remote client gets no home token even at an address this home serves (its caller sets that host's bearer)", () => {
+// workspaces-1tob (CoS ruling 2026-11-27): DaemonClient sends the home token itself, on every method, so the rows read the wire.
+describe("workspaces-glpc with workspaces-1tob: a hosts.yaml remote client never carries the home token", () => {
+  function recordingAt(url: string, remote: boolean) {
+    const seen: Array<{ method: string; auth: string | null }> = [];
+    const fetchImpl: typeof fetch = (_u, init) => {
+      seen.push({ method: init?.method ?? "GET", auth: new Headers(init?.headers).get("authorization") });
+      return Promise.resolve(new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));
+    };
+    const client = remote ? remoteDaemonClient((u) => new DaemonClient(u, { homeAddresses: HOME, fetchImpl }), url) : new DaemonClient(url, { homeAddresses: HOME, fetchImpl });
+    return { seen, client };
+  }
+
+  it("a hosts.yaml remote client gets no home token even at an address this home serves (its caller sets that host's bearer)", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
-    const local = new DaemonClient("http://127.0.0.1:7433", { homeAddresses: HOME });
-    expect(local.homeTerminalHeaders()).toEqual({ Authorization: `Bearer ${TOKEN}` });
-    const remote = remoteDaemonClient((u) => new DaemonClient(u, { homeAddresses: HOME }), "http://127.0.0.1:7433");
-    expect(remote.homeTerminalHeaders()).toEqual({});
+    const local = recordingAt("http://127.0.0.1:7433", false);
+    await local.client.get("/api/transcripts/s/tail");
+    await local.client.post("/api/transport/capture", {});
+    expect(local.seen).toEqual([{ method: "GET", auth: `Bearer ${TOKEN}` }, { method: "POST", auth: `Bearer ${TOKEN}` }]);
+    const remote = recordingAt("http://127.0.0.1:7433", true);
+    await remote.client.get("/api/transcripts/s/tail");
+    await remote.client.post("/api/transport/capture", {});
+    expect(remote.seen).toEqual([{ method: "GET", auth: null }, { method: "POST", auth: null }]);
+  });
+
+  it("the remote host's own bearer, set by its caller, passes through unchanged on a GET and a POST", async () => {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
+    const remote = recordingAt("http://100.64.9.9:7433", true);
+    const headers = { Authorization: "Bearer synthetic-remote-host-bearer" };
+    await remote.client.get("/api/transcripts/s/tail", { headers });
+    await remote.client.post("/api/transport/capture", {}, { headers });
+    expect(remote.seen).toEqual([
+      { method: "GET", auth: "Bearer synthetic-remote-host-bearer" },
+      { method: "POST", auth: "Bearer synthetic-remote-host-bearer" },
+    ]);
   });
 });
 

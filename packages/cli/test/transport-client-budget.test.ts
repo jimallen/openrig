@@ -11,7 +11,8 @@ import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { broadcastCommand } from "../src/commands/broadcast.js";
-import { DaemonClient, terminalAuthHeaders } from "../src/client.js";
+import { DaemonClient } from "../src/client.js";
+import { wireDaemonClient } from "./helpers/wire-daemon-client.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => ({
   ...await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js"),
@@ -129,32 +130,29 @@ describe("rig broadcast sends the terminal bearer (security M10: it sent none be
   beforeEach(() => { exit = process.exitCode; process.exitCode = undefined; vi.spyOn(console, "log").mockImplementation(() => undefined); });
   afterEach(() => { process.exitCode = exit; vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
-  async function broadcastOptions(): Promise<{ timeoutMs?: number; headers?: Record<string, string> } | undefined> {
-    let seen: { timeoutMs?: number; headers?: Record<string, string> } | undefined;
-    const post = vi.fn(async (_path: string, _body: unknown, options?: { timeoutMs?: number; headers?: Record<string, string> }) => {
-      seen = options;
-      return { status: 200, data: { total: 0, sent: 0, failed: 0, results: [] } };
-    });
+  /** The broadcast through a real client of this home's daemon (workspaces-1tob: DaemonClient sends the home token itself): the
+   *  wait the verb asked for, and the Authorization that left the client. */
+  async function broadcastSent(): Promise<{ timeoutMs?: number; authorization: string | null }> {
+    const { client, seen } = wireDaemonClient("http://localhost:7433", () => ({ status: 200, data: { total: 0, sent: 0, failed: 0, results: [] } }));
+    const post = vi.spyOn(client, "post");
     const program = new Command();
-    program.addCommand(broadcastCommand({
-      lifecycleDeps: {} as never,
-      clientFactory: () => ({ baseUrl: "http://localhost:7433", post, homeTerminalHeaders: () => terminalAuthHeaders() }) as never,
-    } as never));
+    program.addCommand(broadcastCommand({ lifecycleDeps: {} as never, clientFactory: () => client } as never));
     await program.parseAsync(["broadcast", "--rig", "r", "--json", "hello"], { from: "user" });
     expect(post).toHaveBeenCalledTimes(1);
-    return seen;
+    expect(seen.map((r) => r.path)).toEqual(["/api/transport/broadcast"]);
+    return { timeoutMs: post.mock.calls[0]?.[2]?.timeoutMs, authorization: seen[0]!.authorization };
   }
 
   it("the Authorization header is on the broadcast POST when a terminal bearer is configured, with the shared fan-out wait", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "broadcast-canary-token");
-    const options = await broadcastOptions();
-    expect(options?.headers).toEqual({ Authorization: "Bearer broadcast-canary-token" });
-    expect(options?.timeoutMs).toBe(4 * 30_000 + 15_000);
+    const sent = await broadcastSent();
+    expect(sent.authorization).toBe("Bearer broadcast-canary-token");
+    expect(sent.timeoutMs).toBe(4 * 30_000 + 15_000);
   });
   it("and no header when none is configured", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "");
     vi.stubEnv("OPENRIG_HOME", "/nonexistent-w46-home");
-    const options = await broadcastOptions();
-    expect(options?.headers).toBeUndefined();
+    const sent = await broadcastSent();
+    expect(sent.authorization).toBeNull();
   });
 });

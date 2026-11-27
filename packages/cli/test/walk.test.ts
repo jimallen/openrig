@@ -3,8 +3,7 @@
 // (records inter-piece delays), so the paced push-sequence is asserted without a
 // real pane or real time.
 
-import { terminalAuthHeaders } from "../src/client.js";
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +12,9 @@ import { walkCommand, parsePaceMs, type WalkDeps } from "../src/commands/walk.js
 import { redact } from "../src/restore-packet/redaction.js";
 import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
 import { mkTemp } from "./helpers/temp-roots.js";
+import { wireDaemonClient } from "./helpers/wire-daemon-client.js";
+
+afterEach(() => { vi.unstubAllEnvs(); });
 import { setOffCommands, rigWords, closesCleanly } from "../../daemon/test/helpers/shell-argv.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
@@ -39,7 +41,6 @@ function testDeps(sends: RecordedSend[], sleeps: number[], sendStatus = 200): Wa
   return {
     lifecycleDeps: mockLifecycleDeps(),
     clientFactory: () => ({
-      homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
       post: async (path: string, body: unknown) => {
         sends.push({ path, body: body as Record<string, unknown> });
         return { status: sendStatus, data: sendStatus >= 400 ? { error: "Session not found" } : { verified: true } };
@@ -135,7 +136,6 @@ describe("rig walk — paced push-delivery (Atom 6)", () => {
     const deps: WalkDeps = {
       lifecycleDeps: mockLifecycleDeps(),
       clientFactory: () => ({
-        homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
         get: async () => ({ status: 404, data: {} }),
         post: async () => ({ status: 200, data: { outcome: "retained", outboxIds: ["held-1"] } }),
       }) as never,
@@ -180,7 +180,6 @@ describe("rig walk — paced push-delivery (Atom 6)", () => {
       // A non-file --through arg is a context ref → resolved via the daemon.
       fileExists: () => false,
       clientFactory: () => ({
-        homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
         get: async (path: string) => {
           gets.push(path);
           return { status: 200, data: { ref: "packs/onboarding", pieces: [
@@ -207,7 +206,6 @@ describe("rig walk — paced push-delivery (Atom 6)", () => {
       lifecycleDeps: mockLifecycleDeps(),
       fileExists: () => false,
       clientFactory: () => ({
-        homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
         get: async () => ({ status: 200, data: {
           ref: "packs/broken",
           pieces: [{ path: "present.md", content: "PRESENT" }],
@@ -254,7 +252,6 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
       lifecycleDeps: mockLifecycleDeps(),
       fileExists: () => false,
       clientFactory: () => ({
-        homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
         get: async (path: string) => {
           w.gets.push(path);
           if (path.includes("/generation-record")) {
@@ -487,7 +484,6 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
     const deps = consumptionDeps(w);
     const inner = (deps.clientFactory as unknown as () => { get: (p: string) => Promise<unknown>; post: (p: string, b: unknown) => Promise<unknown> })();
     (deps as { clientFactory: unknown }).clientFactory = () => ({
-      homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
       get: async (path: string) => path.includes("/generation-record")
         ? { status: 409, data: { error: "unsupported_runtime", message: "no generation record for this seat" } }
         : inner.get(path),
@@ -550,7 +546,6 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
     const baseDeps = consumptionDeps(w);
     const inner = (baseDeps.clientFactory as unknown as () => { get: (p: string) => Promise<unknown>; post: (p: string, b: unknown) => Promise<unknown> })();
     (baseDeps as { clientFactory: unknown }).clientFactory = () => ({
-      homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
       get: async (path: string) => {
         const out = await inner.get(path);
         if (piece1Consumed && !w.record.content.includes("turn_duration")) {
@@ -604,22 +599,19 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
     expect(exitCode).toBeUndefined();
   });
 
-  it("R2 HIGH-2 CLI — every generation-record read and transport send/capture carries the terminal auth headers option [GREEN — walk passes terminalAuthHeaders]", async () => {
+  it("R2 HIGH-2 CLI — every generation-record read and transport send/capture carries the terminal token [workspaces-1tob: DaemonClient sends it]", async () => {
     const w: ScriptedWorld = { record: { generationId: "g1", content: "" }, pane: "", sends: [], gets: [] };
     const authedCalls: Array<{ kind: string; hasHeaders: boolean }> = [];
     const base = consumptionDeps(w);
-    const inner = (base.clientFactory as unknown as () => { get: (p: string) => Promise<unknown>; post: (p: string, b: unknown) => Promise<unknown> })();
-    (base as { clientFactory: unknown }).clientFactory = () => ({
-      homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
-      get: async (path: string, opts?: { headers?: Record<string, string> }) => {
-        if (path.includes("/generation-record")) authedCalls.push({ kind: "record-get", hasHeaders: opts?.headers !== undefined });
-        return inner.get(path);
-      },
-      post: async (path: string, body: unknown, opts?: { headers?: Record<string, string> }) => {
-        if (path.startsWith("/api/transport/")) authedCalls.push({ kind: path.slice(15), hasHeaders: opts?.headers !== undefined });
-        return inner.post(path, body);
-      },
+    const inner = (base.clientFactory as unknown as () => { get: (p: string) => Promise<{ status: number; data: unknown }>; post: (p: string, b: unknown) => Promise<{ status: number; data: unknown }> })();
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-walk-terminal-value");
+    // A real client of this home's daemon in front of the scripted world: `authedCalls` reads the Authorization that left it.
+    const { client } = wireDaemonClient("http://localhost:7433", (r) => {
+      if (r.path.includes("/generation-record")) authedCalls.push({ kind: "record-get", hasHeaders: r.authorization === "Bearer synthetic-walk-terminal-value" });
+      if (r.path.startsWith("/api/transport/")) authedCalls.push({ kind: r.path.slice(15), hasHeaders: r.authorization === "Bearer synthetic-walk-terminal-value" });
+      return r.method === "GET" ? inner.get(`${r.path}${r.query}`) : inner.post(r.path, r.body);
     });
+    (base as { clientFactory: unknown }).clientFactory = () => client;
     w.sendBehavior = (b) => {
       if (b["text"] !== undefined) { w.record.content += userRec(String(b["text"])) + "\n" + closureRec + "\n"; return { status: 200, data: { ok: true } }; }
       return { status: 200, data: { ok: true } };

@@ -4,6 +4,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createMcpServer } from "../src/mcp-server.js";
 import { DaemonClient, type DaemonResponse } from "../src/client.js";
 import { must } from "./helpers/must.js";
+import { wireDaemonClient } from "./helpers/wire-daemon-client.js";
 import { getCliVersion } from "../src/commands/bundle.js";
 
 function mockClient(overrides?: {
@@ -44,7 +45,8 @@ describe("MCP Server", () => {
   });
 
   // workspaces-o9o.78: the transport routes take the terminal token whenever the daemon listens beyond loopback, so the MCP server sends
-  // it on rig_send and rig_capture, as the rig CLI does (OPENRIG_TERMINAL_BEARER_TOKEN, else <OPENRIG_HOME>/terminal-token).
+  // it on rig_send and rig_capture, as the rig CLI does (OPENRIG_TERMINAL_BEARER_TOKEN, else <OPENRIG_HOME>/terminal-token). Since
+  // workspaces-1tob the DaemonClient sends it itself, so the row reads what left a real client.
   it.each([
     ["rig_send", { session: "dev@r", text: "hi" }, "/api/transport/send"],
     ["rig_capture", { session: "dev@r" }, "/api/transport/capture"],
@@ -52,12 +54,19 @@ describe("MCP Server", () => {
     const token = "tok-" + "c".repeat(16);
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", token);
     try {
-      const postFn = vi.fn(async () => ({ status: 200, data: { ok: true } }));
-      await setup({ post: postFn });
-      await mcpClient.callTool({ name: tool, arguments: args });
-      const call = postFn.mock.calls.find((c) => (c as unknown[])[0] === route) as [string, unknown, { headers?: Record<string, string> }] | undefined;
-      expect(call?.[2]?.headers).toEqual({ Authorization: `Bearer ${token}` });
-      await cleanup();
+      const { client, seen } = wireDaemonClient("http://127.0.0.1:9999", () => ({ status: 200, data: { ok: true } }));
+      const server = createMcpServer(client);
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      const caller = new Client({ name: "test-client", version: "1.0.0" });
+      await server.connect(serverTransport);
+      await caller.connect(clientTransport);
+      try {
+        await caller.callTool({ name: tool, arguments: args });
+      } finally {
+        await caller.close();
+        await server.close();
+      }
+      expect(seen.find((r) => r.path === route)?.authorization).toBe(`Bearer ${token}`);
     } finally {
       vi.unstubAllEnvs();
     }

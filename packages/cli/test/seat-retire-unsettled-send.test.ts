@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { terminalAuthHeaders } from "../src/client.js";
 import { createProgram } from "../src/index.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
@@ -25,7 +24,6 @@ async function run(argv: string[], reply: { status: number; data: unknown }): Pr
   const deps: StatusDeps = {
     lifecycleDeps: {} as StatusDeps["lifecycleDeps"],
     clientFactory: () => ({
-      homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
       get: vi.fn(),
       post: vi.fn(async (path: string, body: unknown) => { posted.push({ path, body }); return reply; }),
     }) as unknown as ReturnType<StatusDeps["clientFactory"]>,

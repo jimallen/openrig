@@ -363,9 +363,6 @@ function describeStartupSource(source: StartupSourceReport): string {
   return `Startup files: replayed from the seat's last successful launch (${why}).`;
 }
 
-/** The daemon's terminal-guarded router these verbs reach (daemon routes/transport.ts mounts it under the terminal token). */
-const TERMINAL_GUARDED_PREFIX = "/api/transport/";
-
 export function seatCommand(depsOverride?: SeatDeps & { readStdin?: () => Promise<string> }): Command {
   const cmd = new Command("seat")
     .description("Inspect OpenRig seat observability state");
@@ -380,10 +377,9 @@ export function seatCommand(depsOverride?: SeatDeps & { readStdin?: () => Promis
     if (!daemonStatusGuard(daemon)) return;
     const client = deps.clientFactory(getDaemonUrl(daemon));
     // workspaces-ulss: some of these verbs reach terminal-guarded routes (/api/transport: cancel-message, cancel-redeliveries,
-    // retire-unsettled); without the token a daemon that has one answered 401 "missing Authorization header" (stu, 2026-11-22). The token
-    // goes only to the routes that require it (verify-sec nit): /api/seat takes none.
-    const headers = path.startsWith(TERMINAL_GUARDED_PREFIX) ? { headers: client.homeTerminalHeaders() } : undefined;
-    const result = method === "GET" ? await client.get<Record<string, unknown>>(path, headers) : await client.post<Record<string, unknown>>(path, body ?? {}, headers);
+    // retire-unsettled); DaemonClient sends this home's token on every request (workspaces-1tob, CoS ruling 2026-11-27), so no verb
+    // here names which routes the daemon guards.
+    const result = method === "GET" ? await client.get<Record<string, unknown>>(path) : await client.post<Record<string, unknown>>(path, body ?? {});
     console.log(JSON.stringify(result.data, null, json ? undefined : 2));
     // OF-136: held entries the daemon served flagged `unreadable`, and those it could not attribute to any seat.
     if (result.status < 400 && path.startsWith("/api/seat/held-messages/")) {
@@ -643,7 +639,6 @@ identity remains unverified; a version number alone cannot clear it.
       const res = await client.post<Record<string, unknown>>(
         `/api/sessions/${encodeURIComponent(session)}/clear-attention`,
         opts.reason ? { reason: opts.reason } : {},
-        { headers: client.homeTerminalHeaders() },
       );
       if (opts.json) {
         console.log(JSON.stringify(res.data));
@@ -1303,7 +1298,6 @@ earlier attempt that never answered, it may be delivered twice. Example:
       const res = await client.post<Record<string, unknown>>(
         `/api/sessions/${encodeURIComponent(session)}/pda-release`,
         { reason: opts.reason, ...(opts.operator ? { operator: opts.operator } : {}) },
-        { headers: client.homeTerminalHeaders() },
       );
       if (opts.json) {
         console.log(JSON.stringify(res.data));
@@ -1358,7 +1352,6 @@ both write to it. --allow-held-by-other-seat sets it anyway; the override and th
       const res = await client.post<Record<string, unknown>>(
         `/api/sessions/${encodeURIComponent(session)}/resume-token`,
         { token, reason: opts.reason, ...(opts.allowHeldByOtherSeat ? { allowHeldByOtherSeat: true } : {}) },
-        { headers: client.homeTerminalHeaders() },
       );
       // The token is NEVER echoed in either output mode (the daemon response is
       // already redacted).

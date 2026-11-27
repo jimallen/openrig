@@ -2,10 +2,10 @@
 // in a new desktop window (Ghostty/Terminal scripting, a private herdr config, the control socket); with the Herdr app that
 // path is dead, so the plain command failed. Both now hand the view to the daemon (POST /api/terminal/open), whose provider
 // opens viewers in the running app. Nothing here may launch a window, run herdr, or read the preview.
-import { terminalAuthHeaders } from "../src/client.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createProgram } from "../src/index.js";
 import type { TerminalDeps } from "../src/commands/terminal.js";
+import { wireDaemonClient } from "./helpers/wire-daemon-client.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => ({
   ...await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js"),
@@ -16,15 +16,15 @@ vi.mock("../src/daemon-lifecycle.js", async () => ({
 type Call = { method: string; path: string; body?: unknown; headers?: Record<string, string> };
 function fixture(columns?: number | undefined, answer: { status: number; data: unknown } = { status: 200, data: { provider: "herdr", ok: true, opened: ["a@r"], absent: [], degraded: [], pages: 1 } }) {
   const calls: Call[] = [];
+  // A real client of this home's daemon (workspaces-1tob: it sends the home token itself); `calls` is what left it.
+  const { client } = wireDaemonClient("http://localhost:7433", (r) => {
+    calls.push({ method: r.method, path: r.path, ...(r.body !== undefined ? { body: r.body } : {}), ...(r.authorization !== null ? { headers: { Authorization: r.authorization } } : {}) });
+    return r.method === "GET" ? { status: 200, data: {} } : answer;
+  });
   const deps: TerminalDeps = {
     lifecycleDeps: {} as TerminalDeps["lifecycleDeps"],
     columns: async () => columns,
-    clientFactory: () => ({
-      homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
-      baseUrl: "http://localhost:7433",
-      get: vi.fn(async (path: string) => { calls.push({ method: "GET", path }); return { status: 200, data: {} }; }),
-      post: vi.fn(async (path: string, body: unknown, options?: { headers?: Record<string, string> }) => { calls.push({ method: "POST", path, body, ...(options?.headers && Object.keys(options.headers).length > 0 ? { headers: options.headers } : {}) }); return answer; }),
-    }) as unknown as ReturnType<TerminalDeps["clientFactory"]>,
+    clientFactory: () => client,
   };
   const program = createProgram({ terminalDeps: deps });
   program.exitOverride();

@@ -1139,8 +1139,6 @@ describe("M2c-CLI redaction + omitted-record round-trip end-to-end", () => {
           return { status: 404, data: { error: "not found" } };
         }),
         getText: vi.fn(async () => ({ status: 200, data: "" })),
-        // workspaces-omm9: the full-read route is terminal-guarded, so the command asks the client for the home token header.
-        homeTerminalHeaders: () => ({}),
         ...mutationMethods,
       }),
     };

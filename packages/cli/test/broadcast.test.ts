@@ -3,7 +3,7 @@ import http from "node:http";
 import { Command } from "commander";
 import { allowFetchTarget } from "./fetch-guard.js";
 import { broadcastCommand } from "../src/commands/broadcast.js";
-import { DaemonClient, terminalAuthHeaders } from "../src/client.js";
+import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
@@ -155,7 +155,6 @@ describe("Broadcast CLI", () => {
   it("broadcast refuses an empty resolved context before fan-out transport", async () => {
     const posts: unknown[] = [];
     const client = {
-      homeTerminalHeaders: () => terminalAuthHeaders(),
       get: async () => ({ status: 200, data: { ref: "packs/empty", text: " \n", bytes: 2, missingFiles: [] } }),
       post: async (_path: string, body: unknown) => { posts.push(body); return { status: 200, data: {} }; },
     } as unknown as DaemonClient;
@@ -181,7 +180,6 @@ describe("Broadcast CLI", () => {
   it("broadcast --context resolves a ref and fans out the whole content", async () => {
     const posts: Array<{ body: Record<string, unknown> }> = []; const gets: string[] = [];
     const client = {
-      homeTerminalHeaders: () => terminalAuthHeaders(),
       get: async (p: string) => { gets.push(p); return { status: 200, data: { ref: "packs/fleet", text: "FLEET-UPDATE", bytes: 12, missingFiles: [] } }; },
       post: async (_p: string, b: unknown) => { posts.push({ body: b as Record<string, unknown> }); return { status: 200, data: { results: [{ sessionName: "a@rig", ok: true }], sent: 1, total: 1, failed: 0 } }; },
     } as unknown as DaemonClient;
@@ -202,7 +200,6 @@ describe("Broadcast CLI", () => {
     // exit non-zero and ZERO fan-out (no partial context ever leaves).
     const posts: unknown[] = [];
     const client = {
-      homeTerminalHeaders: () => terminalAuthHeaders(),
       get: async () => ({ status: 200, data: { ref: "packs/broken", text: "X", bytes: 1, missingFiles: [{ path: "gone.md" }] } }),
       post: async (_p: string, b: unknown) => { posts.push(b); return { status: 200, data: {} }; },
     } as unknown as DaemonClient;
@@ -223,7 +220,6 @@ describe("Broadcast CLI", () => {
   function crossHostBcast(): { posts: Array<{ path: string; body: Record<string, unknown> }>; deps: Parameters<typeof broadcastCommand>[0] } {
     const posts: Array<{ path: string; body: Record<string, unknown> }> = [];
     const client = {
-      homeTerminalHeaders: () => terminalAuthHeaders(),
       get: async (p: string) => { posts.push({ path: p, body: {} }); return { status: 200, data: {} }; },
       post: async (p: string, b: unknown) => { posts.push({ path: p, body: (b ?? {}) as Record<string, unknown> }); return { status: 200, data: { results: [{ sessionName: "a@rig", ok: true }], sent: 1, total: 1, failed: 0 } }; },
     } as unknown as DaemonClient;

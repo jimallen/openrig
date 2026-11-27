@@ -126,7 +126,7 @@ selection, not the agent@rig@host sugar.`)
       // header). An env-less broadcast delivers-and-labels rather than refusing.
       body.envelopeSender = seatSender ?? SENDER_FALLBACK;
 
-      const res = await client.post<Record<string, unknown>>("/api/transport/broadcast", body, transportBroadcastOptions(client)).catch((err: unknown) => {
+      const res = await client.post<Record<string, unknown>>("/api/transport/broadcast", body, transportBroadcastOptions()).catch((err: unknown) => {
         // workspaces-o9o.169: a lost reply leaves the broadcast UNKNOWN; name the capture that re-reads its targets.
         const [recheck] = captureRechecks({ rig: opts.rig, pod: opts.pod });
         if (err instanceof DaemonConnectionError && recheck) err.recheck = recheck;

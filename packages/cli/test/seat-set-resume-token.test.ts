@@ -1,9 +1,9 @@
 // OPR.0.4.0.22 FR-1 CLI — rig seat set-resume-token. Token is read from STDIN
 // only (never argv), carried to the authed route, and never echoed.
 
-import { terminalAuthHeaders } from "../src/client.js";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import { seatCommand, type SeatDeps } from "../src/commands/seat.js";
+import { wireDaemonClient } from "./helpers/wire-daemon-client.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
@@ -14,7 +14,10 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   };
 });
 
-interface PostCall { path: string; body: unknown; options: unknown; }
+interface PostCall { path: string; body: unknown; authorization: string | null; }
+
+const TERMINAL = "synthetic-resume-route-terminal-value";
+afterEach(() => { vi.unstubAllEnvs(); });
 
 function makeDeps(opts: {
   stdin: string;
@@ -22,15 +25,15 @@ function makeDeps(opts: {
   postCalls: PostCall[];
 }): SeatDeps & { readStdin?: () => Promise<string> } {
   const response = opts.response ?? { status: 200, data: { ok: true, resumeType: "claude_id", provenance: "operator", redacted: true } };
+  // A real client of this home's daemon (workspaces-1tob: it sends the home token itself); postCalls is what left it.
+  vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TERMINAL);
+  const { client } = wireDaemonClient("http://localhost:7433", (r) => {
+    opts.postCalls.push({ path: r.path, body: r.body, authorization: r.authorization });
+    return response;
+  });
   return {
     lifecycleDeps: {} as SeatDeps["lifecycleDeps"],
-    clientFactory: () => ({
-      homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
-      post: vi.fn(async (path: string, body: unknown, options: unknown) => {
-        opts.postCalls.push({ path, body, options });
-        return response;
-      }),
-    }) as unknown as ReturnType<SeatDeps["clientFactory"]>,
+    clientFactory: () => client,
     readStdin: async () => opts.stdin,
   };
 }
@@ -55,8 +58,8 @@ describe("rig seat set-resume-token", () => {
     expect(postCalls.length).toBe(1);
     expect(postCalls[0]!.path).toBe("/api/sessions/dev-impl%40my-rig/resume-token");
     expect(postCalls[0]!.body).toEqual({ token: "claude-stdin-" + "tok-789", reason: "founder re-authed" });
-    // Auth headers were passed (terminalAuthHeaders()).
-    expect(postCalls[0]!.options).toHaveProperty("headers");
+    // The terminal token left the client (workspaces-1tob: DaemonClient sends it).
+    expect(postCalls[0]!.authorization).toBe(`Bearer ${TERMINAL}`);
     // The token never appears in stdout.
     expect(logs.join("\n")).not.toContain("claude-stdin-tok-789");
     expect(logs.join("\n")).toContain("Token redacted");

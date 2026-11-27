@@ -62,14 +62,16 @@ describe("workspaces-ulss: seat verbs on terminal-guarded routes send the daemon
     expect(d.seen[0]!.status).not.toBe(401);
   });
 
-  // verify-sec nit: the token goes only where it is required. A read on /api/seat takes none, so it sends none.
-  it("rig seat held-messages, a read on a route that takes no token, sends none", async () => {
+  // workspaces-1tob (CoS ruling 2026-11-27) supersedes the earlier verify-sec nit "the token goes only where it is required": a client of
+  // this home's daemon sends the home token on every request, so no verb restates which routes the daemon guards. A read on /api/seat
+  // takes none, and the token it now carries reaches the same daemon that already gets it on every write.
+  it("rig seat held-messages, a read on a route that takes no token, carries the home token too (workspaces-1tob)", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     quiet();
     const d = daemon();
     await seatCommand(d.deps).parseAsync(["node", "seat", "held-messages", "dev@my-rig"]);
     expect(d.seen).toHaveLength(1);
-    expect(d.seen[0]).toMatchObject({ path: "/api/seat/held-messages/dev%40my-rig", authorized: false });
+    expect(d.seen[0]).toMatchObject({ path: "/api/seat/held-messages/dev%40my-rig", authorized: true });
   });
 
   // workspaces-annq review F1: beyond loopback every write needs a token the daemon holds (the global write gate), so a write on

@@ -17,7 +17,6 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, appendFile
 import { Command } from "commander";
 import { walkCommand } from "../../cli/src/commands/walk.js";
 import { STATE_FILE } from "../../cli/src/daemon-lifecycle.js";
-import { terminalAuthHeaders } from "../../cli/src/client.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -548,7 +547,6 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
           } as never,
           fileExists: () => true, readFile: () => pieceFile,
           clientFactory: () => ({
-            homeTerminalHeaders: () => terminalAuthHeaders(),
             get: async (path: string) => {
               const response = await app.request(path);
               return { status: response.status, data: await response.json() };

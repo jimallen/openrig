@@ -279,12 +279,6 @@ export class DaemonClient {
     return this.homeTokenAllowed;
   }
 
-  /** workspaces-glpc: the home terminal token for a route that needs it, a read included (the automatic token above covers writes
-   *  only). Sent only to an address this home's daemon serves; a hosts.yaml remote, whose bearer its caller sets, gets none. */
-  homeTerminalHeaders(): Record<string, string> {
-    return !this.remoteTarget && this.mayCarryHomeToken() ? terminalAuthHeaders() : {};
-  }
-
   private async identityHeaders(): Promise<Record<string, string>> {
     const localHeaders = senderIdentityHeaders();
     const session = localHeaders[SENDER_IDENTITY_HEADER];
@@ -395,12 +389,13 @@ export class DaemonClient {
     if (options?.headers) {
       init = { ...init, headers: { ...(init.headers as Record<string, string> ?? {}), ...options.headers } };
     }
-    // workspaces-annq review F1: beyond loopback the daemon refuses any request but GET and HEAD that carries no token it holds. A
-    // client of this home's daemon (not a hosts.yaml remote, whose bearer its caller sets) sends the home's terminal token on each such
-    // request that names no Authorization of its own, so a CLI that reaches its daemon on the tailnet keeps working. Only to an address
-    // this home's daemon serves (CoS ruling 2026-11-27): a direct OPENRIG_URL or an explicit address naming another host gets no token.
-    const method = (init.method ?? "GET").toUpperCase();
-    if (!this.remoteTarget && method !== "GET" && method !== "HEAD" && !hasAuthorizationHeader(init.headers) && this.mayCarryHomeToken()) {
+    // workspaces-annq review F1: beyond loopback the daemon refuses any request but GET and HEAD that carries no token it holds, and
+    // its terminal-guarded routes (transcripts, transport, messages, compaction, startup, previews) refuse a GET without one too. A
+    // client of this home's daemon (not a hosts.yaml remote, whose bearer its caller sets) sends the home's terminal token on EVERY
+    // request that names no Authorization of its own, whatever the method or route, so no call site has to know which routes the
+    // daemon guards (workspaces-1tob, CoS ruling 2026-11-27: one site forgetting was workspaces-omm9). Only to an address this home's
+    // daemon serves (CoS ruling 2026-11-27): a direct OPENRIG_URL or an explicit address naming another host gets no token.
+    if (!this.remoteTarget && !hasAuthorizationHeader(init.headers) && this.mayCarryHomeToken()) {
       init = { ...init, headers: { ...(init.headers ?? {}), ...terminalAuthHeaders() } };
     }
     // P18 sender-provenance: stamp the seat-derived identity header LAST, so the transport — never a

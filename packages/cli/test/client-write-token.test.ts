@@ -22,8 +22,10 @@ function recording(): { seen: Array<{ method: string; authorization: string | nu
   return { seen, fetchImpl };
 }
 
-describe("workspaces-annq F1: the home's client sends its terminal token on writes", () => {
-  it("POST, PUT and DELETE carry the terminal token; GET does not", async () => {
+// workspaces-1tob (CoS ruling 2026-11-27): and on reads. The daemon's terminal-guarded routes refuse a GET without the token, and a call
+// site that had to ask for it on each guarded read forgot (workspaces-omm9), so the client sends it on every method.
+describe("workspaces-annq F1 with workspaces-1tob: the home's client sends its terminal token on every request", () => {
+  it("POST, PUT, DELETE and GET all carry the terminal token", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     const { seen, fetchImpl } = recording();
     const client = new DaemonClient("http://100.64.7.8:7433", { fetchImpl, homeAddresses: HOME_TAILNET });
@@ -35,7 +37,7 @@ describe("workspaces-annq F1: the home's client sends its terminal token on writ
       { method: "POST", authorization: `Bearer ${TOKEN}` },
       { method: "PUT", authorization: `Bearer ${TOKEN}` },
       { method: "DELETE", authorization: `Bearer ${TOKEN}` },
-      { method: "GET", authorization: null },
+      { method: "GET", authorization: `Bearer ${TOKEN}` },
     ]);
   });
 
@@ -45,6 +47,22 @@ describe("workspaces-annq F1: the home's client sends its terminal token on writ
     const client = new DaemonClient("http://100.64.7.8:7433", { fetchImpl, homeAddresses: HOME_TAILNET });
     await client.post("/api/mission-control/action", {}, { headers: { authorization: "Bearer operator-value" } });
     expect(seen).toEqual([{ method: "POST", authorization: "Bearer operator-value" }]);
+  });
+
+  it("never replaces an Authorization the caller set on a GET either (workspaces-1tob)", async () => {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
+    const { seen, fetchImpl } = recording();
+    const client = new DaemonClient("http://100.64.7.8:7433", { fetchImpl, homeAddresses: HOME_TAILNET });
+    await client.get("/api/transcripts/s/tail", { headers: { authorization: "Bearer caller-value" } });
+    expect(seen).toEqual([{ method: "GET", authorization: "Bearer caller-value" }]);
+  });
+
+  it("a GET to an address this home's daemon does not serve carries no token (workspaces-1tob)", async () => {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
+    const { seen, fetchImpl } = recording();
+    await new DaemonClient("http://203.0.113.9:7433", { fetchImpl, homeAddresses: HOME_TAILNET }).get("/api/transcripts/s/tail");
+    await new DaemonClient("http://100.64.7.8:7434", { fetchImpl, homeAddresses: HOME_TAILNET }).get("/api/transcripts/s/tail");
+    expect(seen).toEqual([{ method: "GET", authorization: null }, { method: "GET", authorization: null }]);
   });
 
   it("a hosts.yaml remote client never carries this home's terminal token", async () => {

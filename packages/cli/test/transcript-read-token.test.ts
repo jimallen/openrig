@@ -2,7 +2,7 @@
 // `rig transcript` (local) and `rig restore-packet write --source-session` sent no token, so a daemon with a terminal token (every
 // daemon that listens beyond loopback) refused them even when the CLI held the right one. Each row runs the real command through a
 // real DaemonClient into the daemon's real auth middleware and records what left the client and what came back. The token goes only
-// to an address this home's daemon serves (workspaces-glpc, homeTerminalHeaders).
+// to an address this home's daemon serves (workspaces-glpc); since workspaces-1tob DaemonClient sends it on every request itself.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -116,20 +116,33 @@ describe("workspaces-omm9: the transcript reads carry the home terminal token to
   });
 });
 
-describe("workspaces-omm9 census: every cli/tui src file that reads a terminal-guarded GET route asks for the home token", () => {
-  // The positional predicate: the GET routes behind the terminal credential at the glpc tip (daemon/src/routes: transcripts.ts
-  // guards every route; compaction.ts guards /state; sessions.ts guards generation-record and both preview routes), named by path.
-  const READS_GUARDED = /\/api\/transcripts\/|\/api\/compaction\/state\b|\/generation-record\b|\/api\/sessions\/[^"'`\n]*\/preview\b|\/nodes\/[^"'`\n]*\/preview\b/;
-  it("names homeTerminalHeaders in each such file (the population is printed)", () => {
+// workspaces-1tob (CoS ruling 2026-11-27) replaces omm9's census (every file that reads a guarded GET route must ask for the token):
+// DaemonClient now sends the home token on every request itself, so no call site asks for it, and none may. The census is over every
+// line in cli and tui src that names one of the home-token helpers; each is classified, and only client.ts and the two raw-fetch callers
+// (which bypass DaemonClient) may name one.
+describe("workspaces-1tob census: no cli/tui call site asks for the home token; DaemonClient sends it", () => {
+  const HELPERS = /\b(homeTerminalHeaders|terminalAuthHeaders|homeTerminalHeaderSource)\b/;
+  /** Callers that send their request without a DaemonClient, so they take the header source (the glpc destination rule) themselves. */
+  const RAW_FETCH: Record<string, string> = {
+    "packages/cli/src/commands/doctor.ts": "fetchDaemonHostRows posts with its own fetch; the source decides by the same homeTokenMaySendTo",
+    "packages/tui/src/main.ts": "the TUI's own daemon client takes a header source on every request (tui/src/daemon-client.ts)",
+  };
+  it("every line naming a home-token helper is in client.ts, a comment, or a raw-fetch caller (the population is printed)", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
     const files = execFileSync("git", ["ls-files", "--", "packages/cli/src", "packages/tui/src"], { cwd: root, encoding: "utf8" })
       .split("\n").filter((f) => /\.(ts|tsx)$/.test(f));
-    const text = (f: string) => fs.readFileSync(path.join(root, f), "utf8");
-    const readers = files.filter((f) => READS_GUARDED.test(text(f)));
-    const tokenless = readers.filter((f) => !/\bhomeTerminalHeaders\(\)/.test(text(f)));
-    process.stdout.write(`omm9 census: ${files.length} cli+tui src files, ${readers.length} read a terminal-guarded GET route: ${readers.join(", ")}\n`);
+    const hits = files.flatMap((file) => fs.readFileSync(path.join(root, file), "utf8").split("\n")
+      .map((text, i) => ({ file, line: i + 1, text: text.trim() })).filter((h) => HELPERS.test(h.text)));
+    const kind = (h: { file: string; text: string }) => /^(\/\/|\/\*|\*)/.test(h.text) ? "comment"
+      : h.file === "packages/cli/src/client.ts" ? "client" : h.file in RAW_FETCH ? "raw-fetch" : "call-site";
+    const classes = hits.map((h) => ({ ...h, kind: kind(h) }));
+    const count = (k: string) => classes.filter((c) => c.kind === k).length;
+    process.stdout.write(`1tob census: ${files.length} cli+tui src files, ${hits.length} lines name a home-token helper: client ${count("client")}, `
+      + `raw-fetch ${count("raw-fetch")}, comment ${count("comment")}, call-site ${count("call-site")}\n`);
     expect(files.length).toBeGreaterThan(100);
-    expect(readers).toEqual(expect.arrayContaining(["packages/cli/src/commands/transcript.ts", "packages/cli/src/commands/restore-packet.ts"]));
-    expect(tokenless).toEqual([]);
+    // Positive controls: the census sees the client's own attach, and both raw-fetch callers.
+    expect(classes.some((c) => c.kind === "client" && /\.\.\.terminalAuthHeaders\(\)/.test(c.text))).toBe(true);
+    expect([...new Set(classes.filter((c) => c.kind === "raw-fetch").map((c) => c.file))].sort()).toEqual(Object.keys(RAW_FETCH).sort());
+    expect(classes.filter((c) => c.kind === "call-site").map((c) => `${c.file}:${c.line}: ${c.text}`)).toEqual([]);
   });
 });

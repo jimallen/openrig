@@ -208,8 +208,9 @@ Exit codes:
       sessionName: identity?.sessionName,
       seat: opts.seat,
       session: opts.session,
-    // workspaces-ulss: /api/ask takes the terminal guard (its answer carries transcript excerpts), so it needs the daemon's token.
-    }, { headers: client.homeTerminalHeaders() });
+    // workspaces-ulss: /api/ask takes the terminal guard (its answer carries transcript excerpts); DaemonClient sends this home's token
+    // (workspaces-1tob).
+    });
 
     if (res.status >= 400) {
       console.error(`Failed to query rig (HTTP ${res.status}). Check daemon status with: rig status`);

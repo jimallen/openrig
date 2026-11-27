@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { terminalAuthHeaders } from "../src/client.js";
 import { sendCommand, type SendDeps } from "../src/commands/send.js";
 import { captureCommand, type CaptureDeps } from "../src/commands/capture.js";
 import { psCommand, type PsDeps } from "../src/commands/ps.js";
@@ -351,7 +350,7 @@ describe("compat regression: no --host means no cross-host annotation", () => {
     const postSpy = vi.fn(async (..._args: unknown[]) => ({ status: 200, data: { ok: true, sessionName: "s@r" } }));
     const cmd = sendCommand({
       lifecycleDeps: makeFailingLifecycleDeps(),
-      clientFactory: () => ({ post: postSpy, homeTerminalHeaders: () => terminalAuthHeaders() } as never),
+      clientFactory: () => ({ post: postSpy } as never),
       hostRegistryLoader: loaderSpy as never,
       crossHostRun: runSpy as never,
     });

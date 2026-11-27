@@ -91,9 +91,8 @@ OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN=0 — relaunch it to restore scrollback.
 
       const client = deps.clientFactory(getDaemonUrl(status));
 
-      // workspaces-omm9: every /api/transcripts route is behind the terminal guard, so this read carries the home token (to an
-      // address this home's daemon serves only; homeTerminalHeaders decides).
-      const res = await client.get<Record<string, unknown>>(apiPath, { headers: client.homeTerminalHeaders() });
+      // workspaces-omm9: every /api/transcripts route is behind the terminal guard; DaemonClient sends this home's token (workspaces-1tob).
+      const res = await client.get<Record<string, unknown>>(apiPath);
 
       if (opts.json) {
         console.log(JSON.stringify(res.data));

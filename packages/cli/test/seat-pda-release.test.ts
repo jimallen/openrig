@@ -1,9 +1,9 @@
 // pda L2a round 2: rig seat pda-release, the command the pda-runner's held-message line and the transport's refusal name.
 // It posts the seat's session name and the operator's reason to the daemon's guarded route; it never writes a file itself.
 
-import { terminalAuthHeaders } from "../src/client.js";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import { seatCommand, type SeatDeps } from "../src/commands/seat.js";
+import { wireDaemonClient } from "./helpers/wire-daemon-client.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
@@ -14,16 +14,16 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   };
 });
 
-interface PostCall { path: string; body: unknown; options: unknown }
+interface PostCall { path: string; body: unknown; authorization: string | null }
 
+const TOKEN = "synthetic-pda-release-terminal-value";
+afterEach(() => { vi.unstubAllEnvs(); });
+
+/** A real client of this home's daemon (workspaces-1tob: it sends the home token itself); `postCalls` is what left it. */
 function deps(response: { status: number; data: Record<string, unknown> }, postCalls: PostCall[]): SeatDeps {
-  return {
-    lifecycleDeps: {} as SeatDeps["lifecycleDeps"],
-    clientFactory: () => ({
-      homeTerminalHeaders: () => terminalAuthHeaders(), // a client of this home's daemon (workspaces-glpc)
-      post: vi.fn(async (path: string, body: unknown, options: unknown) => { postCalls.push({ path, body, options }); return response; }),
-    }) as unknown as ReturnType<SeatDeps["clientFactory"]>,
-  };
+  vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
+  const { client } = wireDaemonClient("http://localhost:7433", (r) => { postCalls.push({ path: r.path, body: r.body, authorization: r.authorization }); return response; });
+  return { lifecycleDeps: {} as SeatDeps["lifecycleDeps"], clientFactory: () => client };
 }
 
 describe("rig seat pda-release", () => {
@@ -43,7 +43,7 @@ describe("rig seat pda-release", () => {
     expect(postCalls).toHaveLength(1);
     expect(postCalls[0]!.path).toBe("/api/sessions/dev-research%40rig/pda-release");
     expect(postCalls[0]!.body).toEqual({ reason: "pda restarted; retry the held message" });
-    expect(postCalls[0]!.options).toHaveProperty("headers");
+    expect(postCalls[0]!.authorization).toBe(`Bearer ${TOKEN}`);
     expect(logs.join("\n")).toContain("Release requested for dev-research@rig.");
     expect(process.exitCode).toBeUndefined();
   });
