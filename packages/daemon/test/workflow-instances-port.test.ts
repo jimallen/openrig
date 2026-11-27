@@ -343,18 +343,22 @@ describe("time fields at the ports", () => {
   afterEach(() => db.close());
 
   const GOOD = "2026-11-24T10:00:00.000Z";
-  // SQLite's own spelling and an offset spelling: both parse as dates, neither is the canonical form the Instant brand admits.
-  const DAMAGED = ["2026-11-24 10:00:00", "2026-11-24T10:00:00+01:00"];
+  // SQLite's own UTC spelling reads at its moment (workspaces-j4r2: one StoredTime meaning, storedInstantOf); an offset spelling is
+  // damaged: no reading parses it, so its Instant is null. Neither is ever written: the write side mints canonical Instants only.
+  const SQLITE = "2026-11-24 10:00:00";
+  const DAMAGED = ["2026-11-24T10:00:00+01:00"];
+  const momentOf = (text: string): Instant | null => (text === GOOD || text === SQLITE ? (GOOD as Instant) : null);
+  const label = (text: string): string => (text === GOOD ? "canonical" : text === SQLITE ? "SQLite's UTC text" : `damaged ${JSON.stringify(text)}`);
 
   function expectStored(t: StoredTime | null, text: string | null): void {
     if (text === null) { expect(t).toBeNull(); return; }
     expect(t).not.toBeNull();
     expect(t?.text).toBe(text);
-    expect(t?.at).toBe(text === GOOD ? (GOOD as Instant) : null);
+    expect(t?.at).toBe(momentOf(text));
   }
 
-  for (const text of [GOOD, ...DAMAGED]) {
-    it(`reads every time the instance port returns as a StoredTime, ${text === GOOD ? "canonical" : `damaged ${JSON.stringify(text)}`}: the text kept, the Instant only when canonical`, () => {
+  for (const text of [GOOD, SQLITE, ...DAMAGED]) {
+    it(`reads every time the instance port returns as a StoredTime, ${label(text)}: the text kept, the Instant only when a reading parses it`, () => {
       const port = new SqliteWorkflowInstances(db);
       const live = mintQitemId();
       port.insert({ ...NEW, initialFrontier: [live] });
@@ -383,7 +387,7 @@ describe("time fields at the ports", () => {
       expectStored(port.listAll("refuse")[0]?.createdAt ?? null, text);
     });
 
-    it(`reads a trail's closed time as a StoredTime through the trail port and the lifecycle facts, ${text === GOOD ? "canonical" : `damaged ${JSON.stringify(text)}`}`, () => {
+    it(`reads a trail's closed time as a StoredTime through the trail port and the lifecycle facts, ${label(text)}`, () => {
       const port = new SqliteWorkflowInstances(db);
       port.insert(NEW);
       const trails = new SqliteWorkflowStepTrails(db);
