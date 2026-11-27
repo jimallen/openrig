@@ -522,13 +522,9 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       const row = readRow(qitem_id);
       if (!row || isFindingRow(row)) continue;
       // The grace decision reads the Instant of the stored time (workspaces-j4r2), never its text.
-      const actionableAt = actionableSince(deps.queueRepo.transitionLog, row.qitemId, storedTimeOf(row.tsCreated)).at;
-      if (actionableAt === null) {
-        // A grace start no reading can parse: the row is not judged by it (a damaged time is not evidence of a stuck row).
-        log(`[stuck-sweep] ${row.qitemId}: unreadable grace start; not judged`);
-        continue;
-      }
-      if (Date.parse(actionableAt) > Date.parse(cutoff)) continue;
+      const graceStart = actionableSince(deps.queueRepo.transitionLog, row.qitemId, storedTimeOf(row.tsCreated));
+      const actionableAt = graceStart.at;
+      if (actionableAt !== null && Date.parse(actionableAt) > Date.parse(cutoff)) continue;
       if (hasLiveLadder(deps.db, row.qitemId)) continue;
       // #514 — an ask already posted to its registered human in the current delivery episode waits on
       // that human; it is not stuck, and a finding would post the human again. Unposted, failed,
@@ -536,6 +532,21 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       if (deps.queueRepo.humanNotificationPostedThisEpisode(row.qitemId)) continue;
       // Jim's inbox: an item waiting on the operator is not stuck; `rig health` flags it after 24 h (rsi/human-inbox-waiting-health.ts).
       if (isLocalHumanInbox(row.destinationSession)) continue;
+      if (actionableAt === null) {
+        // A grace start no reading can parse (CoS ruling, workspaces-j4r2): the sweep cannot judge the grace, and failing closed
+        // means telling someone, so the row is surfaced with a reason that names the stored text. Its age is from its creation
+        // when that reads; the watermark is its last update, so a closed finding reopens only after the row changes.
+        const created = storedTimeOf(row.tsCreated).at;
+        candidates.push({
+          kind: "unclaimed-obligation",
+          row,
+          route: resolveOrch(row.destinationSession) ?? row.destinationSession,
+          ageMinutes: minutesSince(created, now),
+          evidenceAt: latestIso(row.tsUpdated),
+          why: `actionable with a destination and unclaimed; its grace start ${JSON.stringify(graceStart.text)} is unparseable, so the sweep cannot judge its grace (threshold ${ageMinutes} min); repair the stored time`,
+        });
+        continue;
+      }
       candidates.push({
         kind: "unclaimed-obligation",
         row,

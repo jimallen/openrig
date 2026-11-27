@@ -107,9 +107,19 @@ describe("workspaces-j4r2: queue grace decisions read the stored time's Instant"
     expect(repo.waitingView(row.qitemId)!.nextBackstop).toMatchObject({ mechanism: "queue-stuck-sweep:unclaimed", dueAt: null });
   });
 
-  it("a return time no reading can parse: the sweep does not judge the row by it", async () => {
+  it("a return time no reading can parse: the sweep surfaces the row as a finding whose reason names the unparseable time (CoS ruling)", async () => {
     const row = await returnedToPending("not a time");
-    expect(await unclaimedFindings(row.qitemId)).toEqual([]);
+    const findings = await unclaimedFindings(row.qitemId);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]!.body).toContain('its grace start "not a time" is unparseable');
+    expect(findings[0]!.body).toContain("age: 180 min"); // aged from its readable creation, 09:00Z
+    expect(findings[0]!.body).not.toContain("unclaimed for 0 min");
+  });
+
+  it("a return time no reading can parse: a second sweep refreshes the one finding rather than adding another", async () => {
+    const row = await returnedToPending("not a time");
+    await unclaimedFindings(row.qitemId);
+    expect(await unclaimedFindings(row.qitemId)).toHaveLength(1);
   });
 
   /** A row that never left pending: its grace starts at its creation, stored as `createdAt`. */
