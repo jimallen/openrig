@@ -473,7 +473,10 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       const row = binding ? readRow(binding.qitem_id) : null;
       if (!row || row.state !== "blocked" || deps.queueRepo.getParkWakeStatus(row.qitemId)?.ref !== job.job_id) continue;
       const response = deps.queueRepo.transitionLog.lastMeaningfulOf(row.qitemId);
-      if (response && Date.parse(response.at) > Date.parse(notice.at)) continue;
+      // workspaces-hxz2 S22: the response is a stored transition time, read through the mint. A response the mint cannot read is never
+      // "after" the notice, so it does not consume it; the finding still surfaces.
+      const responseMs = response ? storedInstantMs(response.at) : null;
+      if (responseMs !== null && responseMs > Date.parse(notice.at)) continue;
       const ownerActivity = deps.queueRepo.ownerActivity(row.destinationSession);
       if (ownerActivity?.activity === "working" && !ownerActivity.needsInput.count && notice.deliveryStatus === "ok") continue;
       candidates.push({ kind: "unconsumed-wait", row, route: resolveOrch(row.destinationSession) ?? row.sourceSession,
