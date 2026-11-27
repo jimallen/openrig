@@ -26,6 +26,7 @@ import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
 import { WatchdogScheduler } from "../src/domain/watchdog-scheduler.js";
 import { watchdogRoutes } from "../src/routes/watchdog.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { nodePolicySources } from "./helpers/watchdog-policy-sources.js";
 
 describe("context-usage-threshold watchdog", () => {
   let db: Database.Database;
@@ -75,7 +76,7 @@ describe("context-usage-threshold watchdog", () => {
   });
 
   function engine() {
-    return new WatchdogPolicyEngine({
+    return new WatchdogPolicyEngine({ policySources: nodePolicySources,
       jobsRepo: repo,
       historyLog: history,
       eventBus: bus,
@@ -261,7 +262,7 @@ describe("context-usage-threshold watchdog", () => {
       watchedFilePath: transcript,
       thresholdBytes: 8,
     });
-    const retryEngine = new WatchdogPolicyEngine({
+    const retryEngine = new WatchdogPolicyEngine({ policySources: nodePolicySources,
       jobsRepo: repo,
       historyLog: history,
       eventBus: bus,
@@ -450,7 +451,7 @@ describe("context-usage-threshold watchdog", () => {
     repo = new WatchdogJobsRepository(db, now, () => generation);
     const prepare = register();
     const cutover = register({ requiresJobId: prepare.jobId });
-    const passEngine = new WatchdogPolicyEngine({
+    const passEngine = new WatchdogPolicyEngine({ policySources: nodePolicySources,
       jobsRepo: repo,
       historyLog: history,
       eventBus: bus,

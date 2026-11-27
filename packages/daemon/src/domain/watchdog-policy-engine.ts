@@ -3,10 +3,11 @@ import { inertStartupText } from "./packet-text.js";
 import { parse as parseYaml } from "yaml";
 import type { EventBus } from "./event-bus.js";
 import type { AfterHistoryRecorded, Policy, PolicyEvaluation, PolicyJob } from "./policies/types.js";
-import { artifactPoolReadyPolicy } from "./policies/artifact-pool-ready.js";
-import { edgeArtifactRequiredPolicy } from "./policies/edge-artifact-required.js";
+import { makeArtifactPoolReadyPolicy } from "./policies/artifact-pool-ready.js";
+import { makeEdgeArtifactRequiredPolicy } from "./policies/edge-artifact-required.js";
 import { periodicReminderPolicy } from "./policies/periodic-reminder.js";
-import { contextUsageThresholdPolicy } from "./policies/context-usage-threshold.js";
+import { makeContextUsageThresholdPolicy, transcriptByteSource } from "./policies/context-usage-threshold.js";
+import type { ArtifactPoolSource, WatchedFileMeter } from "./policies/policy-ports.js";
 import {
   WatchdogJobsError,
   type WatchdogJob,
@@ -96,7 +97,15 @@ export interface PolicyContextParser {
   };
 }
 
+/** What the file-reading built-in policies (artifact-pool-ready, edge-artifact-required, context-usage-threshold) read the disk through. */
+export interface WatchdogPolicySources {
+  artifactPools: ArtifactPoolSource;
+  watchedFileMeter: WatchedFileMeter;
+}
+
 interface WatchdogPolicyEngineDeps {
+  /** Wired by the composition root. Absent, the three file-reading built-ins are registered but fail every evaluation with `policy_source_unwired` (never read a default disk). */
+  policySources?: WatchdogPolicySources;
   jobsRepo: WatchdogJobsRepository;
   historyLog: WatchdogHistoryLog;
   eventBus: EventBus;
@@ -133,12 +142,27 @@ interface WatchdogPolicyEngineDeps {
   log?: (line: string) => void;
 }
 
-const PHASE_C_BUILTIN_POLICIES: ReadonlyArray<Policy> = [
-  periodicReminderPolicy,
-  artifactPoolReadyPolicy,
-  edgeArtifactRequiredPolicy,
-  contextUsageThresholdPolicy,
-];
+const UNWIRED_POLICY_SOURCES: WatchdogPolicySources = {
+  artifactPools: {
+    listFiles: () => unwiredSource("artifact-pool"),
+    isRegularFile: () => unwiredSource("artifact-pool"),
+    readText: () => unwiredSource("artifact-pool"),
+  },
+  watchedFileMeter: { sizeOf: () => unwiredSource("watched-file-meter") },
+};
+
+function unwiredSource(source: string): never {
+  throw Object.assign(new Error(`watchdog policy source not wired: ${source}`), { code: "policy_source_unwired", source });
+}
+
+function phaseCBuiltinPolicies(sources: WatchdogPolicySources): ReadonlyArray<Policy> {
+  return [
+    periodicReminderPolicy,
+    makeArtifactPoolReadyPolicy(sources.artifactPools),
+    makeEdgeArtifactRequiredPolicy(sources.artifactPools),
+    makeContextUsageThresholdPolicy(transcriptByteSource(sources.watchedFileMeter)),
+  ];
+}
 
 /**
  * Quiet skip reasons — POC `shouldAppendHistory` (engine.mjs:99-112)
@@ -238,7 +262,7 @@ export class WatchdogPolicyEngine {
     this.parseSpec = deps.parseSpec ?? parseWatchdogSpec;
     this.now = deps.now ?? (() => new Date());
     this.policies = new Map();
-    for (const p of PHASE_C_BUILTIN_POLICIES) this.policies.set(p.name, p);
+    for (const p of phaseCBuiltinPolicies(deps.policySources ?? UNWIRED_POLICY_SOURCES)) this.policies.set(p.name, p);
     if (deps.additionalPolicies) {
       for (const p of deps.additionalPolicies) this.policies.set(p.name, p);
     }

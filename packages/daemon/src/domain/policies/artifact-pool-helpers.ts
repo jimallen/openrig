@@ -11,11 +11,11 @@
 //     for body-reference target satisfaction).
 //   - Missing pool path returns empty (ENOENT-tolerant).
 //
-// Pure filesystem scanner; no event-bus, no DB, no Hono.
+// Reads pools through an ArtifactPoolSource port; no file-system calls of its own, no event-bus, no DB, no Hono.
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename } from "node:path";
 import { parse as parseYaml } from "yaml";
+import type { ArtifactPoolSource } from "./policy-ports.js";
 
 const DEFAULT_EXTENSIONS = [".md"];
 const DEFAULT_IGNORE_NAMES = ["README.md", ".DS_Store"];
@@ -79,12 +79,13 @@ const FRONTMATTER_OPEN = "---\n";
  * `broken: value: still broken` which is genuinely invalid YAML) cause
  * exclusion when `include_malformed_frontmatter` is unset.
  */
-function readFrontmatter(filePath: string): {
+function readFrontmatter(source: ArtifactPoolSource, filePath: string): {
   raw: string;
   frontmatter: Record<string, unknown>;
   frontmatter_parse_error: string | null;
 } {
-  const raw = readFileSync(filePath, "utf-8");
+  const raw = source.readText(filePath);
+  if (raw === null) throw new Error(`artifact unreadable: ${filePath}`);
   if (!raw.startsWith(FRONTMATTER_OPEN)) {
     return { raw, frontmatter: {}, frontmatter_parse_error: null };
   }
@@ -114,26 +115,6 @@ function readFrontmatter(filePath: string): {
     frontmatter: parsed as Record<string, unknown>,
     frontmatter_parse_error: null,
   };
-}
-
-function listFiles(rootDir: string, recursive: boolean): string[] {
-  let entries: import("node:fs").Dirent[];
-  try {
-    entries = readdirSync(rootDir, { withFileTypes: true });
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw err;
-  }
-  const out: string[] = [];
-  for (const entry of entries) {
-    const full = join(rootDir, entry.name);
-    if (entry.isDirectory()) {
-      if (recursive) out.push(...listFiles(full, recursive));
-      continue;
-    }
-    if (entry.isFile()) out.push(full);
-  }
-  return out.sort((a, b) => a.localeCompare(b));
 }
 
 function shouldIncludeFile(filePath: string, pool: ArtifactPoolSpec): boolean {
@@ -176,6 +157,7 @@ function statusFromFrontmatter(fm: Record<string, unknown>): string | null {
  * the policy spec MUST declare at least one pool.
  */
 export async function scanArtifactPools(
+  source: ArtifactPoolSource,
   pools: ArtifactPoolSpec | ArtifactPoolSpec[] | undefined,
 ): Promise<ScannedArtifact[]> {
   const expanded = expandPools(pools);
@@ -187,19 +169,13 @@ export async function scanArtifactPools(
     if (!pool.path) {
       throw new Error("artifact pool policy: every pool requires a path");
     }
-    const files = listFiles(pool.path, Boolean(pool.recursive));
+    const files = source.listFiles(pool.path, Boolean(pool.recursive));
     for (const filePath of files) {
       if (!shouldIncludeFile(filePath, pool)) continue;
-      let st;
-      try {
-        st = statSync(filePath);
-      } catch {
-        continue;
-      }
-      if (!st.isFile()) continue;
+      if (!source.isRegularFile(filePath)) continue;
       let parsed;
       try {
-        parsed = readFrontmatter(filePath);
+        parsed = readFrontmatter(source, filePath);
       } catch {
         continue;
       }

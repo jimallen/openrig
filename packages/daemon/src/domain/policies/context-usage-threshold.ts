@@ -1,17 +1,16 @@
-import { statSync } from "node:fs";
 import type { Policy, PolicyEvaluation, PolicyJob } from "./types.js";
+import type { WatchedFileMeter } from "./policy-ports.js";
 
 export interface ContextUsageConditionSource {
   measure(job: PolicyJob): number;
 }
 
-const transcriptByteSource: ContextUsageConditionSource = {
-  measure: (job) => statSync(job.watchedFilePath ?? "").size,
-};
+/** The condition source that measures the watched file's bytes through the context's meter port. */
+export function transcriptByteSource(meter: WatchedFileMeter): ContextUsageConditionSource {
+  return { measure: (job) => meter.sizeOf(job.watchedFilePath ?? "") };
+}
 
-export function makeContextUsageThresholdPolicy(
-  source: ContextUsageConditionSource = transcriptByteSource,
-): Policy {
+export function makeContextUsageThresholdPolicy(source: ContextUsageConditionSource): Policy {
   return {
     name: "context-usage-threshold",
     async evaluate(job: PolicyJob): Promise<PolicyEvaluation> {
@@ -107,4 +106,3 @@ export function makeContextUsageThresholdPolicy(
   };
 }
 
-export const contextUsageThresholdPolicy = makeContextUsageThresholdPolicy();

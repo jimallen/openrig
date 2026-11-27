@@ -12,6 +12,7 @@ import {
   formatArtifactList,
   scanArtifactPools,
 } from "./artifact-pool-helpers.js";
+import type { ArtifactPoolSource } from "./policy-ports.js";
 
 interface ArtifactPoolReadyContext {
   pools?: ArtifactPoolSpec | ArtifactPoolSpec[];
@@ -23,34 +24,36 @@ const POC_POOL_READY_TRAILER =
   "Claim and process the next artifact, or terminally classify it with evidence. " +
   "This is a pool-ready wake, not an approval gate, and it should not require orch to bridge the edge.";
 
-export const artifactPoolReadyPolicy: Policy = {
-  name: "artifact-pool-ready",
-  async evaluate(job: PolicyJob): Promise<PolicyEvaluation> {
-    if (!job.target?.session) {
-      throw Object.assign(new Error("artifact-pool-ready: target.session is required"), {
-        code: "policy_spec_invalid",
-        policy: "artifact-pool-ready",
-        field: "target.session",
-      });
-    }
-    const context = job.context as ArtifactPoolReadyContext;
-    const artifacts = await scanArtifactPools(context.pools);
-    if (artifacts.length === 0) {
-      return { action: "skip", reason: "no_actionable_artifacts" };
-    }
-    const label = context.label ?? "artifact pool";
-    const maxItems = Number(context.max_items ?? 5);
-    const list = formatArtifactList(artifacts, maxItems);
-    const hiddenCount = Math.max(0, artifacts.length - maxItems);
-    const suffix = hiddenCount > 0 ? `\n- ... ${hiddenCount} more` : "";
-    const message =
-      job.message ??
-      `Artifact pool ready: ${label} has ${artifacts.length} actionable artifact(s).\n${list}${suffix}\n\n${POC_POOL_READY_TRAILER}`;
-    return {
-      action: "send",
-      target: job.target,
-      message,
-      notes: { artifact_count: artifacts.length, label },
-    };
-  },
-};
+export function makeArtifactPoolReadyPolicy(pools: ArtifactPoolSource): Policy {
+  return {
+    name: "artifact-pool-ready",
+    async evaluate(job: PolicyJob): Promise<PolicyEvaluation> {
+      if (!job.target?.session) {
+        throw Object.assign(new Error("artifact-pool-ready: target.session is required"), {
+          code: "policy_spec_invalid",
+          policy: "artifact-pool-ready",
+          field: "target.session",
+        });
+      }
+      const context = job.context as ArtifactPoolReadyContext;
+      const artifacts = await scanArtifactPools(pools, context.pools);
+      if (artifacts.length === 0) {
+        return { action: "skip", reason: "no_actionable_artifacts" };
+      }
+      const label = context.label ?? "artifact pool";
+      const maxItems = Number(context.max_items ?? 5);
+      const list = formatArtifactList(artifacts, maxItems);
+      const hiddenCount = Math.max(0, artifacts.length - maxItems);
+      const suffix = hiddenCount > 0 ? `\n- ... ${hiddenCount} more` : "";
+      const message =
+        job.message ??
+        `Artifact pool ready: ${label} has ${artifacts.length} actionable artifact(s).\n${list}${suffix}\n\n${POC_POOL_READY_TRAILER}`;
+      return {
+        action: "send",
+        target: job.target,
+        message,
+        notes: { artifact_count: artifacts.length, label },
+      };
+    },
+  };
+}

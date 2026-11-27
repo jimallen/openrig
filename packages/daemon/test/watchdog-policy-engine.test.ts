@@ -25,6 +25,7 @@ import {
 import type { PersistedEvent } from "../src/domain/types.js";
 import type { PolicyEvaluation } from "../src/domain/policies/types.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { nodePolicySources } from "./helpers/watchdog-policy-sources.js";
 
 describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
   let db: Database.Database;
@@ -40,7 +41,7 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
     now?: () => Date;
     onWakeAttempt?: (input: { jobId: string; deliveryStatus: string }) => void;
   }): WatchdogPolicyEngine {
-    return new WatchdogPolicyEngine({
+    return new WatchdogPolicyEngine({ policySources: nodePolicySources,
       jobsRepo,
       historyLog: log,
       eventBus: bus,
@@ -393,7 +394,7 @@ describe("WatchdogPolicyEngine — fire-time target-generation gate (i-c)", () =
   let liveGenBySession: Map<string, string | null>;
 
   function makeEngine(): WatchdogPolicyEngine {
-    return new WatchdogPolicyEngine({
+    return new WatchdogPolicyEngine({ policySources: nodePolicySources,
       jobsRepo,
       historyLog: log,
       eventBus: bus,
@@ -465,7 +466,7 @@ describe("engine effects for the parked-owner consumer (OPR.0.5.6.24)", () => {
     const log = new WatchdogHistoryLog(db);
     const captured: PersistedEvent[] = [];
     bus.subscribe((e) => captured.push(e));
-    const engine = new WatchdogPolicyEngine({
+    const engine = new WatchdogPolicyEngine({ policySources: nodePolicySources,
       jobsRepo,
       historyLog: log,
       eventBus: bus,

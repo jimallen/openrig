@@ -42,6 +42,7 @@ import { NodeLauncher } from "./domain/node-launcher.js";
 import { InMemoryLaunchLedger, LaunchGenerations } from "./domain/launch-ledger.js";
 import { seatRestartEnv } from "./domain/seat-restart-env.js";
 import { createNodeFileIo } from "./adapters/node-file-io.js";
+import { createNodeArtifactPoolSource, createNodeWatchedFileMeter } from "./adapters/node-policy-sources.js";
 import { createNodeHostEnvironment } from "./adapters/node-host-environment.js";
 import { createNodeProcessTable } from "./adapters/node-process-table.js";
 import { createNodeCliProbe } from "./adapters/node-cli-probe.js";
@@ -2749,6 +2750,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       return nodeId ? seatActivityService.getSeatState(nodeId) : null;
     });
     const watchdogPolicyEngine = new WatchdogPolicyEngine({
+      policySources: { artifactPools: createNodeArtifactPoolSource(), watchedFileMeter: createNodeWatchedFileMeter() },
       jobsRepo: watchdogJobsRepoInstance,
       historyLog: watchdogHistoryLogInstance,
       eventBus,

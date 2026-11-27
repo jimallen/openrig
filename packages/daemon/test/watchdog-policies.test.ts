@@ -2,8 +2,9 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdirSync, rmSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { artifactPoolReadyPolicy } from "../src/domain/policies/artifact-pool-ready.js";
-import { edgeArtifactRequiredPolicy } from "../src/domain/policies/edge-artifact-required.js";
+import { makeArtifactPoolReadyPolicy } from "../src/domain/policies/artifact-pool-ready.js";
+import { makeEdgeArtifactRequiredPolicy } from "../src/domain/policies/edge-artifact-required.js";
+import { createNodeArtifactPoolSource } from "../src/adapters/node-policy-sources.js";
 import { periodicReminderPolicy } from "../src/domain/policies/periodic-reminder.js";
 import type { PolicyJob } from "../src/domain/policies/types.js";
 
@@ -22,6 +23,9 @@ function makeJob(overrides: Partial<PolicyJob> & { context: Record<string, unkno
     ...overrides,
   };
 }
+
+const artifactPoolReadyPolicy = makeArtifactPoolReadyPolicy(createNodeArtifactPoolSource());
+const edgeArtifactRequiredPolicy = makeEdgeArtifactRequiredPolicy(createNodeArtifactPoolSource());
 
 describe("periodicReminderPolicy (POC contract)", () => {
   it("returns send with target object + message from job.message", async () => {

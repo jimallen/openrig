@@ -90,9 +90,6 @@ src/domain/permission-drift-observer.ts better-sqlite3 type upstream
 src/domain/permission-drift-observer.ts node:fs value upstream
 src/domain/plugin-discovery-service.ts node:fs value upstream
 src/domain/pod-repository.ts better-sqlite3 type upstream
-src/domain/policies/artifact-pool-helpers.ts node:fs type upstream
-src/domain/policies/artifact-pool-helpers.ts node:fs value upstream
-src/domain/policies/context-usage-threshold.ts node:fs value upstream
 src/domain/policies/idle-gate-qitem.ts better-sqlite3 type upstream
 src/domain/policies/workflow-keepalive.ts better-sqlite3 type upstream
 src/domain/post-restart-wiring.ts better-sqlite3 type fork
