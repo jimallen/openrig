@@ -116,7 +116,7 @@ describe("o9o.91: a fresh launch from the running install's own spec, under a gi
       runtimeAdapters: { "claude-code": adapter },
       listProcesses: async () => [],
       seatStartupSource: inst,
-      mcpTrust: { io: NODE_PATH_JUDGE_IO, specRoots, ...(runningInstall ? { runningInstall } : {}) },
+      mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: NODE_PATH_JUDGE_IO, specRoots, ...(runningInstall ? { runningInstall } : {}) },
     } as never);
     return { inst, service };
   }

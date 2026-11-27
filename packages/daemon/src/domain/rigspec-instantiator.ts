@@ -376,8 +376,9 @@ interface PodInstantiatorDeps {
   /** The environment the agent-starter registry root is read from; the composition root passes the process environment. */
   env: NodeJS.ProcessEnv;
   /** OF-103: where a rig's recorded spec source may live, and (workspaces-c2w) how the judge reads a spec; judged again at every
-   *  fresh-launch read. Required: a caller that trusts no root passes specSourceTrustOf(files, undefined), so a recorded source is
-   *  refused (it never fails open), as the former absent default did. */
+   *  fresh-launch read. Required, never defaulted: build it with specSourceTrustOf(files, mcp, exactDepthRoot), where the
+   *  third argument names the host's shared-docs rigs folder (HostEnvironment.sharedDocsRigsRoot). A caller with no spec roots passes `{ io }`: only a
+   *  source at exactly <exactDepthRoot>/<name>/rig.yaml is then trusted, and any other recorded source is refused (it never fails open). */
   specSourceTrust: SpecSourceTrust;
   rigRepo: RigRepository;
   podRepo: PodRepository;

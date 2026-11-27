@@ -190,7 +190,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       listProcesses: async () => [],
       seatStartupSource: inst,
       // `rig seat apply-spec` reads the recorded source through the same trust rule, with the same fixture roots.
-      mcpTrust: { io: PERMISSIVE_JUDGE_IO, specRoots: () => trustedRoots },
+      mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: PERMISSIVE_JUDGE_IO, specRoots: () => trustedRoots },
     } as never);
   });
 
