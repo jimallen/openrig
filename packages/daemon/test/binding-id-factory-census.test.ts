@@ -5,16 +5,27 @@
 
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
+import ts from "typescript";
 
 const SRC = join(import.meta.dirname, "..", "src");
 
-function tsFiles(dir: string): string[] {
+/** Every file the daemon build compiles under src, from the TypeScript program's own file list (tsconfig.json), not from an extension list:
+ *  a .mts, .cts or .tsx writer is compiled and run, so it is read. Declaration files are skipped (they hold no statement that runs). */
+function compiledSourceFiles(): string[] {
+  const configPath = join(import.meta.dirname, "..", "tsconfig.json");
+  const read = ts.readConfigFile(configPath, ts.sys.readFile);
+  const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, dirname(configPath));
+  return parsed.fileNames.filter((f) => f.startsWith(SRC + sep) && !f.endsWith(".d.ts"));
+}
+
+/** Every source-looking file under src, by the filesystem: the program's list must hold all of them (a source file the build does not compile is a finding). */
+function sourceLookingFiles(dir: string): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...tsFiles(full));
-    else if (entry.isFile() && entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts")) out.push(full);
+    if (entry.isDirectory()) out.push(...sourceLookingFiles(full));
+    else if (entry.isFile() && /\.(ts|tsx|mts|cts)$/.test(entry.name) && !entry.name.endsWith(".d.ts")) out.push(full);
   }
   return out;
 }
@@ -37,11 +48,13 @@ export function bindingIdViolations(files: ReadonlyArray<{ rel: string; text: st
 }
 
 describe("every binding-id write mints from the one factory (workspaces-pocg.9.7.4, U12c-2 O1)", () => {
-  const all = tsFiles(SRC).map((f) => ({ rel: relative(SRC, f), text: readFileSync(f, "utf8") }));
+  const all = compiledSourceFiles().map((f) => ({ rel: relative(SRC, f), text: readFileSync(f, "utf8") }));
   const writers = all.filter((f) => INSERTS_BINDING.test(f.text)).map((f) => f.rel).sort();
 
   it("population: the census read the source tree and found the three known binding writers", () => {
-    expect(all.length, `src files scanned: ${all.length}`).toBeGreaterThan(500);
+    expect(all.length, `src files the build compiles, all scanned: ${all.length}`).toBeGreaterThan(500);
+    const missed = sourceLookingFiles(SRC).filter((f) => !all.some((a) => join(SRC, a.rel) === f)).map((f) => relative(SRC, f));
+    expect(missed, "source files under src that the TypeScript program does not compile").toEqual([]);
     expect(writers).toEqual(["adapters/sqlite-seat-writer.ts", "adapters/sqlite-session-records.ts", "domain/seat-handover-service.ts"]);
   });
 
