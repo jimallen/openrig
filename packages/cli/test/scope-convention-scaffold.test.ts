@@ -253,7 +253,9 @@ describe("scope create — the mode-neutral SPEC/NOTES convention lands on disk"
     const missionPath = JSON.parse(r.stdout).mission.path as string;
 
     expect(readFrontmatter(path.join(missionPath, "NOTES.md"))).toMatchObject({ name: title });
-    expect(validateWorkspaceFrontmatter({ reader: createNodeFileIo().reader, root: missionPath }).gaps).toEqual([]);
+    const report = validateWorkspaceFrontmatter({ reader: createNodeFileIo().reader, root: missionPath });
+    expect(report.totalFiles).toBe(4); // release missions also create CAPABILITY-DELTA-v9.9.9.md
+    expect(report.gaps).toEqual([]);
   });
 
   const literalValues = [
