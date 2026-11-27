@@ -164,6 +164,28 @@ describe("workspaces-j4r2: queue grace decisions read the stored time's Instant"
     });
   }
 
+  // verify-qa F002 at 5f8f29b24: the wall clock moved back between creation and the hand-back, so both times are valid and the return
+  // (10:30) predates the creation (11:50). A creation inside its grace gets no finding, whatever the return says: that is the base's
+  // behaviour for a valid time, and the domain keeps it (CoS ruling).
+  it("a creation inside its grace and a return before it (the clock moved back): no finding, as at the base (verify-qa F002)", async () => {
+    const row = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work" });
+    repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
+    repo.unclaim(row.qitemId, "worker@r", "handing back for pickup");
+    db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run("2026-11-26T11:50:00.000Z", row.qitemId);
+    db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run("2026-11-26T10:30:00.000Z", row.qitemId);
+    expect(repo.getById(row.qitemId)).toMatchObject({ state: "pending", claimedAt: null });
+    expect(await unclaimedFindings(row.qitemId)).toEqual([]);
+  });
+
+  it("control: the same rolled-back return with a creation past its grace gets its finding", async () => {
+    const row = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work" });
+    repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
+    repo.unclaim(row.qitemId, "worker@r", "handing back for pickup");
+    db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run("2026-11-26T10:40:00.000Z", row.qitemId);
+    db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run("2026-11-26T10:30:00.000Z", row.qitemId);
+    expect(await unclaimedFindings(row.qitemId)).toHaveLength(1);
+  });
+
   it("control: a row created 10 minutes ago in ISO text is inside its grace", async () => {
     const row = await createdAt("2026-11-26T11:50:00.000Z");
     expect(await unclaimedFindings(row.qitemId)).toEqual([]);

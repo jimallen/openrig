@@ -506,7 +506,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     // the config-keyed age. Parks (state=blocked) legitimately wait and never appear here;
     // failed-nudge rows already surfaced in half 2; laddered rows are S01's.
     const cutoff = new Date(now.getTime() - ageMinutes * 60_000).toISOString();
-    // The SQL selects by state only and makes no time decision: the grace is the domain's, read from the Instant below. A time filter
+    // The SQL selects by state only and makes no time decision: the grace is the domain's, read from the Instants below. A time filter
     // in SQL would read the stored text by SQLite's rules, which accept spellings the mint rejects, so a row whose grace start mints to
     // null could be dropped before the null branch surfaces it (workspaces-j4r2: DDD Q001, then verify-qa F001).
     const unclaimedRows = deps.db
@@ -521,6 +521,11 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     for (const { qitem_id } of unclaimedRows) {
       const row = readRow(qitem_id);
       if (!row || isFindingRow(row)) continue;
+      // A creation inside its grace is never a finding, whatever its grace start says (the clock may have moved back between creation
+      // and a hand-back). Only a creation the mint reads goes this way; one it cannot read goes on to the decision below
+      // (workspaces-j4r2: verify-qa F002, CoS ruling).
+      const createdAt = storedTimeOf(row.tsCreated).at;
+      if (createdAt !== null && Date.parse(createdAt) > Date.parse(cutoff)) continue;
       // The grace decision reads the Instant of the stored time (workspaces-j4r2), never its text.
       const graceStart = actionableSince(deps.queueRepo.transitionLog, row.qitemId, storedTimeOf(row.tsCreated));
       const actionableAt = graceStart.at;
