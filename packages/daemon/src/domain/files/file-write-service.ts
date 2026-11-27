@@ -9,16 +9,17 @@
 // Atomic-write semantics:
 //   1. Resolve target path under allowlist root (path-safety from
 //      file-allowlist.ts).
-//   2. Re-stat file: if mtime != expectedMtime OR contentHash !=
-//      expectedContentHash, reject with WriteConflictError carrying
-//      the current mtime + contentHash for the UI to surface.
-//   3. Write content to a temp file in the same directory.
-//   4. fsync the temp file so the write is durable before the rename.
-//   5. Atomic rename over the target path. On POSIX this is a single
+//   2. Re-stat and re-hash the file: if mtime != expectedMtime OR contentHash !=
+//      expectedContentHash, reject with WriteConflictError carrying the current values for the UI to surface.
+//   3. The writer checks the same file snapshot again immediately before rename. This narrows (but cannot atomically close) the
+//      lost-update window against a writer that does not cooperate with OpenRig.
+//   4. Write content to an exclusive temp file in the same directory.
+//   5. fsync the temp file so the write is durable before the rename.
+//   6. Atomic rename over the target path. On POSIX this is a single
 //      inode swap, so other readers either see the old file or the
 //      new file — never a partial write.
-//   6. Compute new mtime + contentHash from the rename'd target.
-//   7. Append one JSONL row to the audit file.
+//   7. Compute new mtime + contentHash from the rename'd target.
+//   8. Append one JSONL row to the audit file.
 //
 // The audit file is named by the composition root (`<OpenRig home>/file-edit-audit.jsonl`). Append-only; never rotates at v0
 // per PRD § Item 4 (rotation is a future concern).
@@ -56,8 +57,8 @@ export interface FileWriteResult {
 
 export class WriteConflictError extends Error {
   constructor(
-    public readonly currentMtime: string,
-    public readonly currentContentHash: string,
+    public readonly currentMtime: string | null,
+    public readonly currentContentHash: string | null,
     public readonly details: Record<string, unknown>,
   ) {
     super("file changed externally; refresh required before writing");
@@ -88,6 +89,11 @@ export interface FileWriteServiceOpts {
   now?: () => Date;
 }
 
+// Residual, accepted 2026-11-16 by OpenRig's auto-answer under Jim's 2026-11-08 rule (queue record qa-f5c084b1679e94516e44aff1e88a8361):
+// an ancestor folder swapped for a symlink between path validation and open/rename may redirect either write operation. o9o.17
+// (936abf41b) accepted the same precondition: a concurrent same-user process writing inside the managed tree, which is outside the
+// threat model because that process can already write those files directly. This service does not claim to close that race; the
+// bounded check immediately before replacement addresses ordinary lost updates as far as Node permits.
 export class FileWriteService {
   private readonly pathSafety: PathSafety;
   private readonly io: FileIo;
@@ -103,28 +109,28 @@ export class FileWriteService {
 
   /**
    * Atomically write content to an allowlisted file. Throws
-   * WriteConflictError on mtime/contentHash mismatch; throws
-   * FileWriteError on stat / temp-write / rename / audit failures.
+   * WriteConflictError when mtime/contentHash or the target snapshot changes before replacement; throws
+   * FileWriteError on stat / temp-write / rename / audit failures. The adapter's final snapshot check is best-effort, not an atomic
+   * compare-and-swap; an external writer racing after that check remains a residual.
    * Returns FileWriteResult with the new mtime + contentHash on
    * success.
    */
   writeAtomic(req: FileWriteRequest): FileWriteResult {
     const target = this.pathSafety.resolvePath(req.rootName, req.path);
 
-    // Pre-write checks: re-stat + re-hash for conflict detection.
+    // Capture one opened-file snapshot for conflict detection and the writer's final recheck.
     const { reader, writer } = this.io;
-    const prevStat = reader.facts(target);
-    const prevRead = prevStat.kind === "unreadable" ? prevStat : reader.readBytes(target);
-    if (prevStat.kind === "unreadable" || prevRead.kind === "unreadable") {
-      const message = prevStat.kind === "unreadable" ? prevStat.message : (prevRead as { message: string }).message;
+    const previous = reader.snapshot(target);
+    if (previous.kind === "unreadable") {
       throw new FileWriteError(
         "stat_failed",
-        `failed to read '${target}' for conflict detection: ${message}`,
+        `failed to read '${target}' for conflict detection: ${previous.message}`,
         { target },
       );
     }
-    const prevContent = Buffer.from(prevRead.bytes);
-    const prevMtime = prevStat.mtime;
+    const previousSnapshot = previous.snapshot;
+    const prevContent = Buffer.from(previousSnapshot.content);
+    const prevMtime = previousSnapshot.mtime;
     const prevContentHash = sha256Hex(prevContent);
     if (prevMtime !== req.expectedMtime || prevContentHash !== req.expectedContentHash) {
       throw new WriteConflictError(prevMtime, prevContentHash, {
@@ -134,9 +140,20 @@ export class FileWriteService {
       });
     }
 
-    // One write operation: the adapter writes a temp file in the SAME directory, syncs it and renames it over the target. Replacing the
-    // inode must preserve the existing file's ordinary permissions, so the domain passes the mode it read at the check above.
-    const replaced = writer.replaceAtomically(target, req.content, { mode: prevStat.mode & 0o777 });
+    // The adapter writes and syncs a same-directory temp, then rechecks this snapshot immediately before rename. This narrows the
+    // check/replace window; POSIX rename has no compare-and-swap, so a writer racing after that check can still be overwritten. The
+    // replacement preserves the ordinary permissions read above.
+    const replaced = writer.replaceAtomically(target, req.content, {
+      mode: previousSnapshot.mode & 0o777,
+      expected: previousSnapshot,
+    });
+    if (replaced.kind === "changed") {
+      throw new WriteConflictError(
+        replaced.current?.mtime ?? null,
+        replaced.current === null ? null : sha256Hex(Buffer.from(replaced.current.content)),
+        { target, expectedMtime: prevMtime, expectedContentHash: prevContentHash },
+      );
+    }
     if (replaced.kind === "failed") {
       throw new FileWriteError(
         replaced.step === "temp_write" ? "tmp_write_failed" : "rename_failed",

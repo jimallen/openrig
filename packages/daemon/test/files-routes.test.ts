@@ -175,7 +175,7 @@ describe("UI Enhancement Pack v0 — /api/files routes", () => {
         }),
       });
       expect(res.status).toBe(409);
-      const body = (await res.json()) as { error: string; currentMtime: string; currentContentHash: string };
+      const body = (await res.json()) as { error: string; currentMtime: string | null; currentContentHash: string | null };
       expect(body.error).toBe("write_conflict");
       expect(body.currentContentHash).toBe(sha256("# steering content\n"));
     });

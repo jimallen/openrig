@@ -4,9 +4,11 @@
 //
 // Invariants a port promises, proven by one contract suite over the fake and the real adapter (files-ports-contract.test.ts):
 //   - facts() follows links (it is a stat, not an lstat), and answers `unreadable` with the platform's message for any failure.
+//   - snapshot() captures a regular file's bytes and identity from one opened file descriptor.
 //   - realPath() answers undefined when the path cannot be resolved (missing, a loop, no permission).
 //   - replaceAtomically(): a reader sees the whole old content or the whole new, never part; the mode given is the mode written;
-//     no temp file survives a failure.
+//     it rechecks the supplied file snapshot immediately before rename, but this is not an atomic compare-and-swap against a later writer;
+//     no temp file owned by the operation survives a failure.
 //   - createExclusively(): never overwrites; an existing target answers `exists` and is left byte-identical; no temp file survives.
 
 export type FileKind = "file" | "directory" | "other";
@@ -22,23 +24,40 @@ export interface PathResolution {
   facts(path: string): PathFacts;
 }
 
+export interface FileIdentity {
+  device: string;
+  inode: string;
+}
+
+/** A file version captured by the domain and checked again by the writer before replacement. */
+export interface FileSnapshot {
+  identity: FileIdentity;
+  mtime: string;
+  mode: number;
+  content: Uint8Array;
+}
+
+export type FileSnapshotResult = { kind: "read"; snapshot: FileSnapshot } | { kind: "unreadable"; message: string };
+
 export type ReadBytesResult = { kind: "read"; bytes: Uint8Array } | { kind: "unreadable"; message: string };
 
 export interface FileReader extends PathResolution {
   exists(path: string): boolean;
   readBytes(path: string): ReadBytesResult;
+  /** Read content and identity from one opened file, for conflict-checked replacement. */
+  snapshot(path: string): FileSnapshotResult;
 }
 
 /** A write that could not complete: which step failed, the platform's message, and the temp file the adapter used (named by the adapter). */
 export type WriteFailure = { kind: "failed"; step: "temp_write" | "replace" | "create"; message: string; tempPath: string };
 
-export type ReplaceResult = { kind: "written" } | WriteFailure;
+export type ReplaceResult = { kind: "written" } | { kind: "changed"; current: FileSnapshot | null } | WriteFailure;
 export type CreateResult = { kind: "created" } | { kind: "exists"; message: string; tempPath: string } | WriteFailure;
 export type AppendResult = { kind: "appended" } | { kind: "failed"; message: string };
 
 export interface FileWriter {
-  /** Replace the target with `content` at `mode` in one step: write a temp file beside it, sync it, set the mode, rename it over the target. */
-  replaceAtomically(target: string, content: string, options: { mode: number }): ReplaceResult;
+  /** Replace the target only when its current snapshot still matches; temp write + fsync + rename keeps readers from seeing partial content. */
+  replaceAtomically(target: string, content: string, options: { mode: number; expected: FileSnapshot }): ReplaceResult;
   /** Create the target with `content` only if it does not exist: write and sync a temp file, link it to the target, remove the temp file. */
   createExclusively(target: string, content: string): CreateResult;
   /** Append one line to a file, making its directory first. */

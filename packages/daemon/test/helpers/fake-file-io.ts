@@ -1,10 +1,10 @@
 // workspaces-egy6.1 S2a: a strict in-memory FileIo for the files context's domain tests. It answers only what the ports promise
 // (files-ports.ts) and records every temp file it ever created, so a test can prove none survives a failure.
 import type {
-  AppendResult, CreateResult, FileIo, FileKind, FileReader, FileWriter, PathFacts, ReadBytesResult, ReplaceResult,
+  AppendResult, CreateResult, FileIdentity, FileIo, FileKind, FileReader, FileSnapshot, FileWriter, PathFacts, ReadBytesResult, ReplaceResult,
 } from "../../src/domain/files/files-ports.js";
 
-interface Entry { kind: FileKind; bytes: Uint8Array; mtime: string; mode: number }
+interface Entry { kind: FileKind; identity: FileIdentity; bytes: Uint8Array; mtime: string; mode: number }
 
 export interface FailureScript {
   /** Fail the next temp write (step temp_write). */
@@ -22,6 +22,7 @@ export class FakeFileIo implements FileIo {
   fail: FailureScript = {};
   private clock = Date.UTC(2026, 10, 26, 0, 0, 0);
   private serial = 0;
+  private identitySerial = 0;
 
   readonly reader: FileReader = {
     realPath: (p) => this.links.get(p) ?? (this.entries.has(p) ? p : undefined),
@@ -35,10 +36,16 @@ export class FakeFileIo implements FileIo {
       const entry = this.entries.get(this.links.get(p) ?? p);
       return entry ? { kind: "read", bytes: entry.bytes } : { kind: "unreadable", message: `ENOENT: no such file or directory, open '${p}'` };
     },
+    snapshot: (p) => {
+      const entry = this.entries.get(this.links.get(p) ?? p);
+      return entry
+        ? { kind: "read", snapshot: { identity: entry.identity, mtime: entry.mtime, mode: entry.mode, content: entry.bytes } }
+        : { kind: "unreadable", message: `ENOENT: no such file or directory, open '${p}'` };
+    },
   };
 
   readonly writer: FileWriter = {
-    replaceAtomically: (target, content, options): ReplaceResult => {
+    replaceAtomically: (target, content, options: { mode: number; expected: FileSnapshot }): ReplaceResult => {
       const tempPath = this.newTemp(target);
       if (this.fail.tempWrite !== undefined) {
         const message = this.fail.tempWrite; this.fail = {}; this.entries.delete(tempPath);
@@ -47,6 +54,16 @@ export class FakeFileIo implements FileIo {
       if (this.fail.replace !== undefined) {
         const message = this.fail.replace; this.fail = {}; this.entries.delete(tempPath);
         return { kind: "failed", step: "replace", message, tempPath };
+      }
+      const current = this.entries.get(target);
+      if (current === undefined) {
+        this.entries.delete(tempPath);
+        return { kind: "changed", current: null };
+      }
+      const currentSnapshot: FileSnapshot = { identity: current.identity, mtime: current.mtime, mode: current.mode, content: current.bytes };
+      if (!this.matchesSnapshot(options.expected, currentSnapshot)) {
+        this.entries.delete(tempPath);
+        return { kind: "changed", current: currentSnapshot };
       }
       this.entries.delete(tempPath);
       this.put(target, content, options.mode);
@@ -87,12 +104,20 @@ export class FakeFileIo implements FileIo {
   private newTemp(target: string): string {
     const tempPath = `${target.slice(0, target.lastIndexOf("/"))}/.openrig-write-fake-${this.serial++}`;
     this.everCreatedTemps.push(tempPath);
-    this.entries.set(tempPath, { kind: "file", bytes: new Uint8Array(), mtime: new Date(this.clock).toISOString(), mode: 0o600 });
+    this.entries.set(tempPath, { kind: "file", identity: { device: "fake", inode: String(++this.identitySerial) }, bytes: new Uint8Array(), mtime: new Date(this.clock).toISOString(), mode: 0o600 });
     return tempPath;
+  }
+
+  private matchesSnapshot(expected: FileSnapshot, current: FileSnapshot): boolean {
+    return expected.identity.device === current.identity.device
+      && expected.identity.inode === current.identity.inode
+      && expected.mtime === current.mtime
+      && (expected.mode & 0o777) === (current.mode & 0o777)
+      && Buffer.from(expected.content).equals(Buffer.from(current.content));
   }
 
   private put(target: string, content: string, mode: number): void {
     this.clock += 1000;
-    this.entries.set(target, { kind: "file", bytes: new TextEncoder().encode(content), mtime: new Date(this.clock).toISOString(), mode });
+    this.entries.set(target, { kind: "file", identity: { device: "fake", inode: String(++this.identitySerial) }, bytes: new TextEncoder().encode(content), mtime: new Date(this.clock).toISOString(), mode });
   }
 }

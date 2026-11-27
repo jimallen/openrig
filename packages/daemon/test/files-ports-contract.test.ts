@@ -1,11 +1,11 @@
 // workspaces-egy6.1 S2a: one contract suite over both implementations of the files context's ports, the in-memory fake the domain tests use
 // and the node adapter production uses. A behaviour the fake has and the adapter lacks (or the reverse) fails here.
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync, chmodSync, mkdirSync, statSync, symlinkSync, realpathSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync, chmodSync, mkdirSync, statSync, symlinkSync, realpathSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
-import type { FileIo } from "../src/domain/files/files-ports.js";
+import type { FileIo, FileSnapshot } from "../src/domain/files/files-ports.js";
 import { FileWriteError, FileWriteService, WriteConflictError, sha256Hex } from "../src/domain/files/file-write-service.js";
 import { PathSafety } from "../src/domain/files/path-safety.js";
 import { FakeFileIo } from "./helpers/fake-file-io.js";
@@ -35,6 +35,12 @@ function realHarness(): Harness {
     failNextTempWrite: () => { chmodSync(dir, 0o500); },
     failNextReplace: () => { /* a replace cannot be forced to fail on its own on a real disk; covered by the temp-write failure */ },
   };
+}
+
+function snapshot(h: Harness, target: string): FileSnapshot {
+  const result = h.io.reader.snapshot(target);
+  if (result.kind === "unreadable") throw new Error("snapshot target is unreadable");
+  return result.snapshot;
 }
 
 function fakeHarness(): Harness {
@@ -74,17 +80,32 @@ describe.each([["node adapter", realHarness], ["in-memory fake", fakeHarness]] a
 
   it("replaceAtomically writes the new content at the mode given and leaves no temp file", () => {
     const p = h.seed("a.md", "old", 0o640);
-    expect(h.io.writer.replaceAtomically(p, "new", { mode: 0o640 })).toEqual({ kind: "written" });
+    expect(h.io.writer.replaceAtomically(p, "new", { mode: 0o640, expected: snapshot(h, p) })).toEqual({ kind: "written" });
     expect(h.read(p)).toBe("new");
     const f = h.io.reader.facts(p);
     expect(f.kind !== "unreadable" && (f.mode & 0o777)).toBe(0o640);
     expect(h.survivingTemps()).toEqual([]);
   });
 
+  it("replaceAtomically reports changed bytes when the target metadata is unchanged", () => {
+    const p = h.seed("a.md", "original");
+    const expected = snapshot(h, p);
+    if (h.name === "in-memory fake") {
+      (h.io as FakeFileIo).entries.get(p)!.bytes = new TextEncoder().encode("concurrent writer");
+    } else {
+      writeFileSync(p, "concurrent writer");
+      const unchangedTime = new Date(expected.mtime);
+      utimesSync(p, unchangedTime, unchangedTime);
+    }
+    expect(h.io.writer.replaceAtomically(p, "requested", { mode: 0o644, expected })).toMatchObject({ kind: "changed" });
+    expect(h.read(p)).toBe("concurrent writer");
+    expect(h.survivingTemps()).toEqual([]);
+  });
+
   it("replaceAtomically that fails leaves the old content and no temp file", () => {
     const p = h.seed("a.md", "old");
     h.failNextTempWrite();
-    const r = h.io.writer.replaceAtomically(p, "new", { mode: 0o644 });
+    const r = h.io.writer.replaceAtomically(p, "new", { mode: 0o644, expected: snapshot(h, p) });
     expect(r.kind).toBe("failed");
     expect(r.kind === "failed" && r.step).toBe("temp_write");
     expect(r.kind === "failed" && r.tempPath.length > 0).toBe(true);

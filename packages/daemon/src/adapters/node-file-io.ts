@@ -1,10 +1,10 @@
 // workspaces-egy6.1 S2a: the node:fs adapter for the files context's ports (domain/files/files-ports.ts).
-// It owns the descriptor lifetime, the temp-file name (pid and a random suffix) and the open/write/fchmod/fsync/rename and
+// It owns the descriptor lifetime, the temp-file name (pid and a random suffix) and the exclusive open/write/fchmod/fsync/rename and
 // open/write/fsync/link/unlink sequences, in the same order the domain ran them before the move.
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type {
-  AppendResult, CreateResult, FileIo, FileKind, FileReader, FileWriter, PathFacts, ReadBytesResult, ReplaceResult,
+  AppendResult, CreateResult, FileIdentity, FileIo, FileKind, FileReader, FileSnapshot, FileSnapshotResult, FileWriter, PathFacts, ReadBytesResult, ReplaceResult,
 } from "../domain/files/files-ports.js";
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -13,6 +13,42 @@ function kindOf(stat: fs.Stats): FileKind {
   if (stat.isFile()) return "file";
   if (stat.isDirectory()) return "directory";
   return "other";
+}
+
+function identityOf(stat: fs.BigIntStats): FileIdentity {
+  return { device: stat.dev.toString(), inode: stat.ino.toString() };
+}
+
+function sameIdentity(left: FileIdentity, right: FileIdentity): boolean {
+  return left.device === right.device && left.inode === right.inode;
+}
+
+function sameSnapshot(left: FileSnapshot, right: FileSnapshot): boolean {
+  return sameIdentity(left.identity, right.identity)
+    && left.mtime === right.mtime
+    && (left.mode & 0o777) === (right.mode & 0o777)
+    && Buffer.from(left.content).equals(Buffer.from(right.content));
+}
+
+/** Read one open file and verify its directory entry still names that same regular file. */
+function snapshotAt(target: string): FileSnapshot | null {
+  let fd: number | null = null;
+  try {
+    fd = fs.openSync(target, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) return null;
+    const content = fs.readFileSync(fd);
+    const entry = fs.lstatSync(target, { bigint: true });
+    const identity = identityOf(fs.fstatSync(fd, { bigint: true }));
+    if (!entry.isFile() || !sameIdentity(identity, identityOf(entry))) return null;
+    return { identity, mtime: stat.mtime.toISOString(), mode: stat.mode, content };
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch { /* already closed */ }
+    }
+  }
 }
 
 export class NodeFileReader implements FileReader {
@@ -37,6 +73,23 @@ export class NodeFileReader implements FileReader {
     return fs.existsSync(target);
   }
 
+  snapshot(target: string): FileSnapshotResult {
+    let fd: number | null = null;
+    try {
+      fd = fs.openSync(target, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+      const stat = fs.fstatSync(fd);
+      if (!stat.isFile()) return { kind: "unreadable", message: `not a regular file: '${target}'` };
+      const identity = identityOf(fs.fstatSync(fd, { bigint: true }));
+      return { kind: "read", snapshot: { identity, mtime: stat.mtime.toISOString(), mode: stat.mode, content: fs.readFileSync(fd) } };
+    } catch (err) {
+      return { kind: "unreadable", message: messageOf(err) };
+    } finally {
+      if (fd !== null) {
+        try { fs.closeSync(fd); } catch { /* already closed */ }
+      }
+    }
+  }
+
   readBytes(target: string): ReadBytesResult {
     try {
       return { kind: "read", bytes: fs.readFileSync(target) };
@@ -54,15 +107,17 @@ function tempPathFor(target: string): string {
 /** Write the content to a new temp file and sync it, closing the descriptor on every path; the temp file is removed when anything fails. */
 function writeTemp(tempPath: string, content: string, mode: number | undefined): { ok: true } | { ok: false; message: string } {
   let fd: number | null = null;
+  let ownsTemp = false;
   try {
-    fd = fs.openSync(tempPath, "w");
+    fd = fs.openSync(tempPath, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
+    ownsTemp = true;
     fs.writeFileSync(fd, content);
-    if (mode !== undefined) fs.fchmodSync(fd, mode);
+    fs.fchmodSync(fd, mode ?? (0o666 & ~process.umask()));
     fs.fsyncSync(fd);
     return { ok: true };
   } catch (err) {
     try { if (fd !== null) fs.closeSync(fd); } catch { /* ignore */ }
-    try { fs.unlinkSync(tempPath); } catch { /* ignore */ }
+    if (ownsTemp) try { fs.unlinkSync(tempPath); } catch { /* ignore */ }
     return { ok: false, message: messageOf(err) };
   } finally {
     try { if (fd !== null) fs.closeSync(fd); } catch { /* ignore */ }
@@ -70,10 +125,19 @@ function writeTemp(tempPath: string, content: string, mode: number | undefined):
 }
 
 export class NodeFileWriter implements FileWriter {
-  replaceAtomically(target: string, content: string, options: { mode: number }): ReplaceResult {
-    const tempPath = tempPathFor(target);
+  constructor(private readonly temporaryPathFor: (target: string) => string = tempPathFor) {}
+
+  replaceAtomically(target: string, content: string, options: { mode: number; expected: FileSnapshot }): ReplaceResult {
+    const tempPath = this.temporaryPathFor(target);
     const wrote = writeTemp(tempPath, content, options.mode);
     if (!wrote.ok) return { kind: "failed", step: "temp_write", message: wrote.message, tempPath };
+    // This final read catches ordinary writers that changed the file while the temp was being prepared. POSIX rename cannot
+    // condition on this snapshot, so a non-cooperating writer can still race after this check.
+    const current = snapshotAt(target);
+    if (current === null || !sameSnapshot(options.expected, current)) {
+      try { fs.unlinkSync(tempPath); } catch { /* ignore */ }
+      return { kind: "changed", current };
+    }
     try {
       fs.renameSync(tempPath, target);
     } catch (err) {
@@ -84,7 +148,7 @@ export class NodeFileWriter implements FileWriter {
   }
 
   createExclusively(target: string, content: string): CreateResult {
-    const tempPath = tempPathFor(target);
+    const tempPath = this.temporaryPathFor(target);
     const wrote = writeTemp(tempPath, content, undefined);
     if (!wrote.ok) return { kind: "failed", step: "temp_write", message: wrote.message, tempPath };
     try {

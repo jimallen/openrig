@@ -1,5 +1,5 @@
 // workspaces-egy6.1 (build-arch's condition for PathFacts `kind: "unreadable"`): no consumer may treat "unreadable" as "exists".
-// Every call to a reader's `facts(` in src (outside the port and its adapter) must, within the lines that use its answer, either name
+// Every call to a reader's `facts(` or `snapshot(` in src (outside the port and its adapter) must, within the lines that use its answer, either name
 // `"unreadable"` (and refuse, skip or report) or demand a positive kind (`=== "directory"` / `=== "file"` / `!== "file"`), which an
 // unreadable answer cannot satisfy. A consumer that read only `.mtime` or `.size` without either would not compile (the union), so the
 // scan covers the one remaining hole: a bare `.kind !== "directory"`-style negative that lets `unreadable` through as "exists".
@@ -21,7 +21,7 @@ export function factsCalls(text: string): { line: number; window: string }[] {
   const lines = text.split("\n");
   const found: { line: number; window: string }[] = [];
   lines.forEach((l, i) => {
-    if (/\.facts\(/.test(l)) found.push({ line: i + 1, window: lines.slice(i, i + 8).join("\n") });
+    if (/\.(facts|snapshot)\(/.test(l)) found.push({ line: i + 1, window: lines.slice(i, i + 8).join("\n") });
   });
   return found;
 }
@@ -33,7 +33,7 @@ const rejectsOnPositiveKind = (v: string): RegExp => new RegExp(`if\\s*\\(\\s*${
 // The check must be on the variable the facts() answer is bound to (another answer's `.kind` in the same window, such as a readBytes result's, does not count).
 // A call whose answer is not bound to a `const` is reported by name, never passed.
 export const failsClosed = (window: string): boolean => {
-  const bound = /^\s*(?:const|let)\s+(\w+)\s*=\s*[\w.]*\.facts\(/.exec(window);
+  const bound = /^\s*(?:const|let)\s+(\w+)\s*=\s*[\w.]*\.(?:facts|snapshot)\(/.exec(window);
   if (!bound) return false;
   const v = bound[1] ?? "";
   return new RegExp(`\\b${v}\\.kind\\s*(===|!==)\\s*"unreadable"`).test(window)
@@ -55,6 +55,7 @@ describe("a facts() answer of `unreadable` is never read as `exists` (workspaces
 
   it("its matcher accepts a refusal and rejects a bare negative", () => {
     expect(failsClosed('const f = r.facts(p);\nif (f.kind === "unreadable") throw new Error();')).toBe(true);
+    expect(failsClosed('const s = r.snapshot(p);\nif (s.kind === "unreadable") throw new Error();')).toBe(true);
     expect(failsClosed('const f = r.facts(p);\nreturn f.kind === "directory" ? p : null;')).toBe(true);
     // the M1 shape: only one kind is rejected, so an unreadable answer is accepted
     expect(failsClosed('const f = r.facts(p);\nif (f.kind === "file") throw new Error("not a directory");\nreturn p;')).toBe(false);
