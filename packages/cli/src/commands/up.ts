@@ -1,4 +1,5 @@
 import nodePath from "node:path";
+import { launchStatusIsRunning } from "@openrig/daemon/launch-status";
 import { isGitHubBundleLink, importGitHubBundle, bundleIdentityLines, printBundleLinkError } from "../lib/bundle-source.js";
 import { bundleRoutingSummary, bundleInstallError, startupAttentionSummary } from "./bundle.js";
 import { buildUpBody } from "../up-request.js";
@@ -727,6 +728,8 @@ release rather than from the repository.
         if (rigResult === "partially_restored") {
           // Name what made the rig partial; awaiting-decision and failed seats say so on their own lines.
           for (const n of nodes) {
+            // CLI-owned (workspaces-3omv): not the running rule. These two statuses already printed their own line above; attention_required
+            // is non-running too but has no line of its own, so it must reach its explanation below.
             if (n.status === "failed" || n.status === "awaiting-decision") continue;
             if (n.guidanceGaps?.length) console.log(`  not fully restored: ${n.logicalId} is running without guidance blocks: ${n.guidanceGaps.join(", ")}`);
             else if (n.status === "attention_required") console.log(`  not fully restored: ${n.logicalId} is parked on a runtime prompt (attention_required)`);
@@ -778,7 +781,7 @@ release rather than from the repository.
           }
         }
 
-        if (rigResult === "partially_restored" || rigResult === "failed" || rigResult === "not_attempted" || nodes.some((n) => n.status === "failed" || n.status === "awaiting-decision")) {
+        if (rigResult === "partially_restored" || rigResult === "failed" || rigResult === "not_attempted" || nodes.some((n) => !launchStatusIsRunning(n.status))) {
           process.exitCode = 1;
         }
       } else {

@@ -16,6 +16,7 @@ import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import { freshSeatLaunchCommand } from "../fresh-seat-advice.js";
 import { launchAcceptedFreshSeats, printFreshSeatNotes } from "../fresh-seat-accept.js";
+import { launchStatusIsRunning } from "@openrig/daemon/launch-status";
 import { describeRestoreStartupSource, type RestoreStartupSourceReport } from "../restore-startup-source.js";
 import { rigAdviceHandle, fetchAdviceRigs, type AdviceRig } from "../rig-handle.js";
 
@@ -554,7 +555,7 @@ Examples:
       const NON_CLEAN_STATUSES = new Set(["timeout", "error", "skipped", "partially_restored", "failed", "not_attempted", "rig_not_stopped", "saved_row_damaged", "ambiguous_name", "pre_restore_validation_failed"]);
       const hasFailure = previewErrors.length > 0 || results.some((r) =>
         NON_CLEAN_STATUSES.has(r.status) ||
-        r.nodes.some((n) => n.status === "failed" || n.status === "awaiting-decision"),
+        r.nodes.some((n) => !launchStatusIsRunning(n.status)),
       );
       if (hasFailure) process.exitCode = 1;
     });
