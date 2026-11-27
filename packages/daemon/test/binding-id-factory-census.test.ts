@@ -14,7 +14,7 @@ const SRC = join(import.meta.dirname, "..", "src");
  *  a .mts, .cts or .tsx writer is compiled and run, so it is read. Declaration files are skipped (they hold no statement that runs). */
 function compiledSourceFiles(): string[] {
   const configPath = join(import.meta.dirname, "..", "tsconfig.json");
-  const read = ts.readConfigFile(configPath, ts.sys.readFile);
+  const read = ts.readConfigFile(configPath, (file) => ts.sys.readFile(file));
   const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, dirname(configPath));
   return parsed.fileNames.filter((f) => f.startsWith(SRC + sep) && !f.endsWith(".d.ts"));
 }
