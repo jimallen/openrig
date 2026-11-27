@@ -1,4 +1,5 @@
 import type { QitemId } from "./qitem-id.js";
+import { storedInstantMs } from "./time-values.js";
 // OPR.0.4.6.WF1 FR-2: the step-deadline evaluator (pure).
 //
 // Closes G1 — the 0.4.3 dead-seat class: before this slice a dead or
@@ -129,6 +130,10 @@ export interface WorkflowDeadlineVerdict {
  * Only `active` and `waiting` instances can be overdue; terminal
  * instances are always healthy (nothing to nudge).
  */
+function plusMs(ms: number | null, offsetMs: number): number | null {
+  return ms === null ? null : ms + offsetMs;
+}
+
 export function evaluateStepDeadline(
   instance: DeadlineInstanceView,
   packets: Array<DeadlinePacketView | null | undefined>,
@@ -146,12 +151,11 @@ export function evaluateStepDeadline(
 
     if (packet.state === "in-progress") {
       // Sub-states 1 + 2: claimed.
+      // workspaces-8vpk S15: each anchor is read through the mint; one it cannot read gives no deadline, so it is never overdue.
       const deadlineMs = packet.closureRequiredAt
-        ? new Date(packet.closureRequiredAt).getTime()
-        : packet.claimedAt
-          ? new Date(packet.claimedAt).getTime() + thresholdMs
-          : new Date(packet.tsCreated).getTime() + thresholdMs;
-      if (nowMs >= deadlineMs) {
+        ? storedInstantMs(packet.closureRequiredAt)
+        : plusMs(storedInstantMs(packet.claimedAt ?? packet.tsCreated), thresholdMs);
+      if (deadlineMs !== null && nowMs >= deadlineMs) {
         return {
           state: "overdue-claimed",
           evidence: buildEvidence(instance, packet, nowMs, {
@@ -172,8 +176,8 @@ export function evaluateStepDeadline(
       // Sub-states 3 + 4: never-claimed OR unclaimed-after-claim
       // (indistinguishable at the row after unclaim NULLs claimed_at;
       // both deliberately anchor on created_at).
-      const deadlineMs = new Date(packet.tsCreated).getTime() + thresholdMs;
-      if (nowMs >= deadlineMs) {
+      const deadlineMs = plusMs(storedInstantMs(packet.tsCreated), thresholdMs);
+      if (deadlineMs !== null && nowMs >= deadlineMs) {
         return {
           state: "overdue-unclaimed",
           evidence: buildEvidence(instance, packet, nowMs, {

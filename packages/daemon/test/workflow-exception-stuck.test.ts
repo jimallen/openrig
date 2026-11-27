@@ -236,6 +236,17 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
     expect(exceptionRows(db).every((r) => r.state === "done")).toBe(true);
   });
 
+  it("an exception whose packet anchor the time mint cannot read stays open: it is never certified healthy (workspaces-8vpk S15)", async () => {
+    const f = await build();
+    await sweep(f);
+    expect(exceptionRows(db).filter((r) => r.state === "pending")).toHaveLength(1);
+    // Date.parse reads this ISO without milliseconds; the mint does not, so its deadline cannot be judged.
+    const past = new Date(Date.now() - (WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS + 3600) * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+    db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run(past, f.packetId);
+    expect(f.runtime.reconcileStuckExceptions()).toBe(0);
+    expect(exceptionRows(db).filter((r) => r.state === "pending")).toHaveLength(1);
+  });
+
   it("keepalive reconciles healthy waits before its quiet early return", async () => {
     const f = await build();
     await sweep(f);
@@ -308,7 +319,7 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
     await f.runtime.project({ instanceId, currentPacketId: f.packetId, actorSession: "producer@rig", exit: "done" });
     const packets = f.runtime.instanceStore.getByIdOrThrow(instanceId).currentFrontier;
     expect(packets).toHaveLength(2);
-    for (const id of packets) db.prepare("UPDATE queue_items SET ts_created = '2020-01-01T00:00:00Z' WHERE qitem_id = ?").run(id);
+    for (const id of packets) db.prepare("UPDATE queue_items SET ts_created = '2020-01-01T00:00:00.000Z' WHERE qitem_id = ?").run(id);
     await sweep(f);
     expect(exceptionRows(db)).toHaveLength(2);
     await f.runtime.project({ instanceId, currentPacketId: packets[0]!, actorSession: "producer@rig", exit: "done" });

@@ -81,7 +81,7 @@ import type {
 import { compileProjectLifecycle, type LifecycleCompilation } from "./project-lifecycle-compiler.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
-import { instantOf } from "./time-values.js";
+import { instantOf, storedInstantMs } from "./time-values.js";
 
 const OPEN_QUEUE_STATES = ["pending", "in-progress", "blocked"] as const;
 
@@ -994,7 +994,8 @@ export class WorkflowRuntime {
         if (live) {
           const anchor = packet.state === "in-progress"
             ? packet.closureRequiredAt ?? packet.claimedAt ?? packet.tsCreated : packet.tsCreated;
-          if (!Number.isFinite(Date.parse(anchor))) continue;
+          // workspaces-8vpk S15: the deadline reads the anchor through the mint, so an anchor it cannot read cannot certify recovery.
+          if (storedInstantMs(anchor) === null) continue;
           const binding = this.instanceStore.getFrontierBinding(id, packetId);
           const verdict = evaluateStepDeadline({ ...instance, currentFrontier: [packetId],
             currentStepId: binding?.stepId ?? instance.currentStepId }, [packet], this.now());

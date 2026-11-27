@@ -22,6 +22,7 @@ import {
 } from "../src/domain/queue-stuck-sweep.js";
 import { DEFAULT_SETTINGS } from "../src/domain/user-settings/settings-store.js";
 import { instantOf, sqliteUtcOf } from "../src/domain/time-values.js";
+import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS, evaluateStepDeadline, type DeadlinePacketView } from "../src/domain/workflow-deadline.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 
@@ -355,6 +356,39 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
 
     it("S14 control: a close 23 hours ago, stored as ISO, is inside the custody window and is checked", async () => {
       expect(findings("dangling-closure", await closedToUnseenSuccessor("2026-11-25T13:00:00.000Z"))).toBe(1);
+    });
+  });
+
+  describe("S15 workflow step deadline (workflow-deadline evaluateStepDeadline), now fixed at NOW", () => {
+    const H = WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS / 3600;
+    /** SQLite's UTC text for `hours` before NOW. */
+    const before = (hours: number): string => sqliteUtcOf(instantOf(new Date(Date.parse(NOW) - hours * 3_600_000)));
+    const verdict = (packet: Partial<DeadlinePacketView>): string => evaluateStepDeadline(
+      { instanceId: "wf-1", status: "active", currentFrontier: ["qitem-1" as never], currentStepId: "s" } as never,
+      [{ qitemId: "qitem-1" as never, state: "in-progress", destinationSession: "w@r", tsCreated: NOW, claimedAt: null, closureRequiredAt: null, ...packet }],
+      new Date(NOW),
+    ).state;
+
+    it("S15: a closure deadline an hour ago, stored as SQLite text, is overdue", () => {
+      expect(verdict({ closureRequiredAt: before(1) })).toBe("overdue-claimed");
+    });
+    it("S15: a claim one hour past the threshold, stored as SQLite text, is overdue", () => {
+      expect(verdict({ claimedAt: before(H + 1) })).toBe("overdue-claimed");
+    });
+    it("S15: an unclaimed in-progress row created one hour past the threshold, stored as SQLite text, is overdue", () => {
+      expect(verdict({ tsCreated: before(H + 1) })).toBe("overdue-claimed");
+    });
+    it("S15: a pending row created one hour past the threshold, stored as SQLite text, is overdue", () => {
+      expect(verdict({ state: "pending", tsCreated: before(H + 1) })).toBe("overdue-unclaimed");
+    });
+    it("S15 control: a pending row created one hour inside the threshold, stored as SQLite text, is healthy", () => {
+      expect(verdict({ state: "pending", tsCreated: before(H - 1) })).toBe("healthy");
+    });
+    it("S15 control: a closure deadline an hour ago, stored as ISO, is overdue", () => {
+      expect(verdict({ closureRequiredAt: "2026-11-26T11:00:00.000Z" })).toBe("overdue-claimed");
+    });
+    it("S15: a closure deadline the mint cannot read is never overdue (the S1 meaning)", () => {
+      expect(verdict({ closureRequiredAt: "2026-11-26T11:00:00Z" })).toBe("healthy");
     });
   });
 });

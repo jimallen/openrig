@@ -96,7 +96,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
     expect(exceptions()[0]!.last_nudge_result).toMatch(/^gateway-owned:/);
     expect(terminal).not.toHaveBeenCalled();
     const second = await start();
-    db.prepare("UPDATE queue_items SET ts_created = '2020-01-01T00:00:00Z' WHERE qitem_id = ?").run(second.entryQitemId);
+    db.prepare("UPDATE queue_items SET ts_created = '2020-01-01T00:00:00.000Z' WHERE qitem_id = ?").run(second.entryQitemId);
     terminal.mockClear();
     const ensure = makeEnsureStuckExceptionItem({ db, workflowInstances: new SqliteWorkflowInstances(db), queueRepo: queue, humanFallbackSeat,
       resolveRoute: (n, v, c, r) => runtime.resolveExceptionRouteFor(n, v, c, r) });
@@ -201,7 +201,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
         .replace("orch: {}", mode === "preferred" ? "orch: { preferred_targets: [dev-orch@rig] }" : "orch: {}"));
       db.prepare("UPDATE sessions SET status = ? WHERE id = 'orch-session'").run(mode === "no-match" ? "exited" : "running");
       const i = await start();
-      if (channel === "overdue") db.prepare("UPDATE queue_items SET ts_created = '2020-01-01T00:00:00Z' WHERE qitem_id = ?").run(i.entryQitemId);
+      if (channel === "overdue") db.prepare("UPDATE queue_items SET ts_created = '2020-01-01T00:00:00.000Z' WHERE qitem_id = ?").run(i.entryQitemId);
       const snapshot = () => ({ instance: runtime.instanceStore.getByIdOrThrow(i.instance.instanceId),
         packet: queue.getById(i.entryQitemId),
         transitions: db.prepare("SELECT * FROM queue_transitions").all(),
