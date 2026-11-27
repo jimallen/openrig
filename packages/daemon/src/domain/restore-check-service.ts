@@ -2,7 +2,6 @@ import { savedRowDamageMessage } from "./node-row-damage.js";
 import { claudeActivityRelayPath } from "./claude-activity-hooks.js";
 import { existsSync, accessSync, constants } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
-import { getCompatibleOpenRigPath, getOpenRigHome } from "../openrig-compat.js";
 import { sharedDocsRoot } from "../shared-docs-root.js";
 import { shellQuote as quoteShellArgument } from "./shell-quote.js";
 import { reanchorBuiltinStartupFile, reanchorShippedProjectionEntry } from "./builtin-startup-files.js";
@@ -20,7 +19,7 @@ import type { Snapshot, NodeStartupSnapshot } from "./snapshot-repository.js";
 import { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
-import type { HostEnvVars } from "./host-environment.js";
+import type { HostEnvironment, HostEnvVars } from "./host-environment.js";
 import type { SessionName } from "./session-name.js";
 
 // --- Types ---
@@ -252,6 +251,8 @@ export interface NodeInventoryEntry {
 export type SeatLiveness = SessionLiveness;
 
 export interface RestoreCheckDeps {
+  /** The host's answers about this instance's state folders: the OpenRig home and a state path with the legacy fallback. The composition root hands it in; the domain has no default. */
+  host: Pick<HostEnvironment, "openrigHome" | "statePath">;
   /** The environment the shared-docs root is read from (OPENRIG_SHARED_DOCS_ROOT); the composition root hands it in. */
   env: HostEnvVars;
   /** Probe whether a seat's tmux session is live (the tmux adapter's classified
@@ -849,7 +850,7 @@ export class RestoreCheckService {
   }
 
   private checkStateDirWritable(): CheckEntry {
-    const stateDir = getCompatibleOpenRigPath("");
+    const stateDir = this.deps.host.statePath("");
     try {
       // Non-mutating permission probe — no file creation/deletion.
       // accessSync throws if the directory is not writable.
@@ -866,7 +867,7 @@ export class RestoreCheckService {
   }
 
   private checkHostInfraDeclaration(): HostInfraCheckResult {
-    const declarationPath = getCompatibleOpenRigPath("host-infra.json");
+    const declarationPath = this.deps.host.statePath("host-infra.json");
     const check = "host.bootstrap-autostart.declaration";
 
     try {
@@ -1116,7 +1117,7 @@ export class RestoreCheckService {
       if (!relativePath || isAbsolute(relativePath) || hasTraversal) {
         return { error: "path traversal or empty OPENRIG_HOME-relative path rejected" };
       }
-      const openRigHome = getCompatibleOpenRigPath("");
+      const openRigHome = this.deps.host.statePath("");
       const resolved = join(openRigHome, relativePath);
       const relativeToHome = relative(openRigHome, resolved);
       if (relativeToHome === ".." || relativeToHome.startsWith(`..${sep}`) || isAbsolute(relativeToHome)) {
@@ -1171,7 +1172,7 @@ export class RestoreCheckService {
     }
 
     const transcriptPath = join(
-      getCompatibleOpenRigPath("transcripts"),
+      this.deps.host.statePath("transcripts"),
       rigName,
       `${session}.log`
     );
@@ -1471,7 +1472,7 @@ export class RestoreCheckService {
         };
       }
       const settingsPath = join(node.cwd, ".claude", "settings.local.json");
-      const relayPath = claudeActivityRelayPath(this.deps.stateDir ?? getOpenRigHome());
+      const relayPath = claudeActivityRelayPath(this.deps.stateDir ?? this.deps.host.openrigHome());
       const events = this.deps.getClaudeActivityHookEvents?.() ?? [];
       if (events.length === 0) {
         return {
@@ -1563,7 +1564,7 @@ export class RestoreCheckService {
   private checkSpecPresent(rig: { rigId: RigId; name: string }): CheckEntry {
     // OPR.0.3.2.14 — subpath scrubbed (internal-team layout → generic placeholder).
     // workspaces-o9o.46: this daemon's own tree (OPENRIG_SHARED_DOCS_ROOT, else <its home>/shared-docs), not the account's.
-    const substrateRoot = this.deps.substrateRoot ?? sharedDocsRoot({ env: this.deps.env, openrigHome: this.deps.stateDir ?? getOpenRigHome() });
+    const substrateRoot = this.deps.substrateRoot ?? sharedDocsRoot({ env: this.deps.env, openrigHome: this.deps.stateDir ?? this.deps.host.openrigHome() });
     const rigRoot = join(substrateRoot, "rigs", rig.name);
     const rigYaml = join(rigRoot, "rig.yaml");
 

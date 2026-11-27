@@ -14,6 +14,10 @@ export interface HostEnvironment {
   /** The OpenRig home this daemon runs on: OPENRIG_HOME, else the legacy RIGGED_HOME, else `<home>/.openrig`. One rule, read once where the daemon is
    *  composed (workspaces-egy6.13); the domain asks the host and never reads the process environment for it. */
   openrigHome(): string;
+  /** The path of a file or folder this daemon keeps under its OpenRig home (`name` is relative to it; "" is the home itself). When the home does not hold it
+   *  but the legacy `~/.rigged` home does, the legacy path (the state an older install left); otherwise the path under the home. Read at each call, so a moved
+   *  home is followed (workspaces-egy6.1.1 slice 2c). */
+  statePath(name: string): string;
   /** The directory for temporary files. */
   tempDir(): string;
   /** The kind of terminal host this daemon's seats run in. */

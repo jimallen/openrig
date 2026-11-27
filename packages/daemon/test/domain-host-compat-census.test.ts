@@ -254,8 +254,6 @@ describe("no domain file imports openrig-compat (workspaces-egy6.1.1)", () => {
   // a file listed here that no longer imports it fails the row after, so the list cannot go stale.
   const PENDING_SLICE_2 = [
     "domain/recorded-spec-source-judge.ts",
-    "domain/restore-check-service.ts",
-    "domain/transcript-store.ts",
     "domain/user-settings/settings-store.ts",
   ];
   const importers = files.filter((f) => reachesCompat(f, readFileSync(f, "utf8"), REAL_WORKSPACE).length > 0).map((f) => relative(SRC, f)).sort();

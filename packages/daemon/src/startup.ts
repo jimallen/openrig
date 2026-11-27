@@ -755,7 +755,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     settings: daemonSettings,
     files: nodeTranscriptFiles(),
     enabled: transcriptsEnabled,
-    transcriptsRoot: transcriptsPath,
+    transcriptsRoot: transcriptsPath ?? hostEnvironment.statePath("transcripts"),
   });
 
   // Shared launch identity/activity env — used by NodeLauncher at launch AND

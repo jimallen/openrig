@@ -209,14 +209,17 @@ export function createRestoreCheckService(
   },
 ): RestoreCheckService {
   const probeTimeoutMs = opts?.probeTimeoutMs ?? RESTORE_CHECK_PROBE_TIMEOUT_MS;
+  // This host: the OpenRig home and the state paths the check judges; the terminal kind is the adapter's, tmux when none is handed.
+  const host = createNodeHostEnvironment(() => tmuxAdapter?.hostKind ?? "tmux");
   const serviceDeps: RestoreCheckDeps = {
+    host,
     env: process.env,
     // The SAME classification the restore orchestrator's liveness gate uses
     // (classifySessionLiveness over hasSession): a missing tmux server counts
     // as dead, exactly as `rig up --existing` reads it. A probe that throws or
     // outlives the deadline is "unreadable" (liveness unknown), never guessed.
     probeSeatLiveness: tmuxAdapter
-      ? (sessionName: string) => classifySessionLiveness(tmuxAdapter, createNodeHostEnvironment(() => tmuxAdapter.hostKind), sessionName, probeTimeoutMs, { runtimeOfSession: (name: string) => (opts?.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS).runtimeOfSessionName(name), ...(opts?.listProcesses ? { listProcesses: opts.listProcesses } : {}) })
+      ? (sessionName: string) => classifySessionLiveness(tmuxAdapter, host, sessionName, probeTimeoutMs, { runtimeOfSession: (name: string) => (opts?.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS).runtimeOfSessionName(name), ...(opts?.listProcesses ? { listProcesses: opts.listProcesses } : {}) })
       : undefined,
     stateDir: OPENRIG_HOME,
     substrateRoot: dirname(resolveLegacyTopologyRigsRoot()),

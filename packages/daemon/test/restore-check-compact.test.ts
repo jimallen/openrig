@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { testStateHost } from "./helpers/host-environment.js";
 import { RestoreCheckService, type RestoreCheckDeps, type NodeInventoryEntry, type RestoreCheckResult } from "../src/domain/restore-check-service.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
@@ -27,6 +28,7 @@ function makeNotReadyNode(logicalId: string): NodeInventoryEntry {
 
 function makeDeps(nodes: NodeInventoryEntry[]): RestoreCheckDeps {
   return {
+    host: testStateHost(),
     env: {},
     listRigs: () => [{ rigId: mintRigId("rig-1"), name: "test-rig" }],
     seatsOfRig: () => nodes,

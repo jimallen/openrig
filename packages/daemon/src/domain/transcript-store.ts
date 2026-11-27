@@ -2,7 +2,6 @@ import { redactTranscriptContent } from "./transcript-redaction.js";
 import { requireTranscriptFiles, type TranscriptFiles, type TranscriptReader } from "./transcript-files.js";
 import { join, dirname, relative, isAbsolute, sep } from "node:path";
 import { StringDecoder } from "node:string_decoder";
-import { getCompatibleOpenRigPath } from "../openrig-compat.js";
 import { getLastCaptureAt, DEFAULT_TRANSCRIPT_STALE_AFTER_MS } from "./transcript-rotation.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import type { SessionName } from "./session-name.js";
@@ -10,7 +9,8 @@ import type { SessionName } from "./session-name.js";
 export interface TranscriptStoreOpts {
   /** The file effects (workspaces-o9o.69): src/adapters/node-transcript-files.ts in the daemon. */
   files: TranscriptFiles;
-  transcriptsRoot?: string;
+  /** The folder the transcripts live in. Required: the domain has no default (the composition root names it; workspaces-egy6.1.1 slice 2c). */
+  transcriptsRoot: string;
   enabled?: boolean;
   staleAfterMs?: number;
   /** The daemon's settings (transcript lines and poll interval for rotation); DEFAULT_SETTINGS when absent (workspaces-6ul). */
@@ -25,7 +25,6 @@ export interface TranscriptIngestHealth {
   lastCapturedAt: string | null;
 }
 
-const DEFAULT_ROOT = getCompatibleOpenRigPath("transcripts");
 export { DEFAULT_TRANSCRIPT_STALE_AFTER_MS } from "./transcript-rotation.js";
 
 function applyBackspaces(text: string): string {
@@ -215,7 +214,7 @@ export class TranscriptStore {
 
   constructor(opts: TranscriptStoreOpts) {
     this.files = requireTranscriptFiles(opts?.files, "TranscriptStore");
-    this.root = opts.transcriptsRoot ?? DEFAULT_ROOT;
+    this.root = opts.transcriptsRoot;
     this._enabled = opts.enabled ?? true;
     this.staleAfterMs = opts.staleAfterMs ?? DEFAULT_TRANSCRIPT_STALE_AFTER_MS;
     this.settings = opts.settings ?? DEFAULT_SETTINGS;

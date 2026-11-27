@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { testStateHost } from "./helpers/host-environment.js";
 import { validatePreRestore, freshSeatReplaysSnapshotStartup } from "../src/domain/restore-preconditions.js";
 import { RestoreCheckService, type RestoreCheckDeps, type NodeInventoryEntry } from "../src/domain/restore-check-service.js";
 import type { RigServicesRecord } from "../src/domain/types.js";
@@ -34,6 +35,7 @@ function node(rigId = "rig-1", running = false): NodeInventoryEntry {
 
 function deps(overrides: Partial<RestoreCheckDeps> = {}): RestoreCheckDeps {
   return {
+    host: testStateHost(),
     env: {},
     listRigs: () => [{ rigId: mintRigId("rig-1"), name: "test-rig" }],
     seatsOfRig: () => [node()],

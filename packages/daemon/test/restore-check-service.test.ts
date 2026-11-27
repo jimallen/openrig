@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { testStateHost } from "./helpers/host-environment.js";
 import path from "node:path";
 import os from "node:os";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -100,6 +101,7 @@ function mockDeps(overrides?: Partial<RestoreCheckDeps & {
   getStartupContext: (nodeId: string) => unknown;
 }>): RestoreCheckDeps {
   return {
+    host: testStateHost(),
     env: {},
     stateDir: "/custom-instance",
     listRigs: () => [{ rigId: mintRigId("rig-1"), name: "test-rig" }],
@@ -905,6 +907,18 @@ describe("RestoreCheckService", () => {
     service.check({ noHooks: true });
     expect(looked).toContain(path.join("/injected/docs", "rigs", "test-rig", "rig.yaml"));
     expect(looked.filter((p) => p.startsWith("/process-env") || p.startsWith("/custom-instance/shared-docs"))).toEqual([]);
+  });
+
+  it("the state folder and the host-infra declaration are the paths the host names, whatever the process environment holds (workspaces-egy6.1.1 slice 2c)", () => {
+    vi.stubEnv("OPENRIG_HOME", "/process-env/home");
+    const asked: string[] = [];
+    const host = { openrigHome: () => "/host/home", statePath: (name: string) => { asked.push(name); return path.join("/host/state", name); } };
+    const looked: string[] = [];
+    const result = new RestoreCheckService(mockDeps({ host, exists: (p) => { looked.push(p); return true; } })).check({ noQueue: true, noHooks: true }) as { checks: Array<{ check: string; evidence: string }> };
+    expect(asked).toEqual(expect.arrayContaining(["", "host-infra.json"]));
+    expect(looked).toContain(path.join("/host/state", "host-infra.json"));
+    expect(result.checks.find((c) => c.check === "host.state-dir-writable")?.evidence).toContain("/host/state");
+    expect([...looked, ...result.checks.map((c) => c.evidence)].filter((x) => x.includes("/process-env/home"))).toEqual([]);
   });
 
   it("rig root exists but rig.yaml missing produces spec-present yellow", () => {
