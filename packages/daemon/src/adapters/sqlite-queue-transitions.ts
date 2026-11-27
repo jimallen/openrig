@@ -4,8 +4,10 @@ import { archiveWhereClause } from "../domain/rig-repository.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { BOOKKEEPING_ACTORS } from "../domain/queue-waiting.js";
 import { instantOf, storedTimeOf, type Instant, type StoredTime } from "../domain/time-values.js";
+import { storedDayCeiling, storedDayFloor } from "../domain/sqlite-time.js";
 import {
   CONTINUATION_MARKER,
+  inTransitionWindow,
   OWNER_NOTIFICATION_LEVELS,
   projectRecentTransitions,
   storedTransitionInstant,
@@ -142,16 +144,27 @@ export class SqliteQueueTransitions implements QueueTransitions {
 
   listForQitemWindow(qitemId: QitemId, startedAt: Instant, endedAt: Instant, limit: number): QueueTransition[] {
     if (!Number.isInteger(limit) || limit < 1 || limit > 10001) throw new Error("Invalid transition window limit");
-    const start = startedAt;
-    const end = endedAt;
-    const rows = this.db.prepare(`SELECT * FROM ${this.historySource} WHERE qitem_id = ? AND ts >= ? AND ts <= ? ORDER BY transition_id ASC LIMIT ?`)
-      .all(qitemId, start, end, limit) as QueueTransitionRow[];
-    return rows.map((row) => this.rowToTransition(row));
+    // workspaces-hxz2 S19: SQL narrows to the window's days (a superset that keeps the index seek); inTransitionWindow decides on the
+    // Instant, and the limit counts only what it admits.
+    const statement = this.db.prepare(`SELECT * FROM ${this.historySource} WHERE qitem_id = ? AND ts >= ? AND ts < ? ORDER BY transition_id ASC`);
+    return this.takeInWindow(statement.iterate(qitemId, storedDayFloor(startedAt), storedDayCeiling(endedAt)) as Iterable<QueueTransitionRow>, startedAt, endedAt, limit);
+  }
+
+  /** The first `limit` rows, in the statement's order, whose Instant falls in the window. */
+  private takeInWindow(rows: Iterable<QueueTransitionRow>, startedAt: Instant, endedAt: Instant, limit: number): QueueTransition[] {
+    const taken: QueueTransition[] = [];
+    // Leaving the loop early releases the statement (better-sqlite3 closes the iterator).
+    for (const row of rows) {
+      const transition = this.rowToTransition(row);
+      if (!inTransitionWindow(transition.ts, startedAt, endedAt)) continue;
+      taken.push(transition);
+      if (taken.length >= limit) break;
+    }
+    return taken;
   }
 
   listForHandoffWindow(qitemId: QitemId, startedAt: Instant, endedAt: Instant, limit: number): QueueTransition[] {
     if (!Number.isInteger(limit) || limit < 1 || limit > 10001) throw new Error("Invalid transition window limit");
-    const start = startedAt;
     const end = endedAt;
     // Cycles converge through UNION, and overflow refuses explicitly.
     const family = this.db.prepare(`WITH RECURSIVE lineage(id) AS (
@@ -159,10 +172,11 @@ export class SqliteQueueTransitions implements QueueTransitions {
       WHERE q.ts_created <= ? LIMIT 1001
     ) SELECT id FROM lineage`).all(qitemId, end) as Array<{ id: string }>;
     if (family.length > 1000) throw new Error("health_checkpoint_lineage_limit");
-    const rows = this.db.prepare(`SELECT * FROM ${this.historySource}
-      WHERE qitem_id IN (${family.map(() => "?").join(",")}) AND ts >= ? AND ts <= ?
-      ORDER BY transition_id ASC LIMIT ?`).all(...family.map((r) => r.id), start, end, limit) as QueueTransitionRow[];
-    return rows.map((row) => this.rowToTransition(row));
+    // workspaces-hxz2 S19: as listForQitemWindow, the days in SQL and the window on the Instant.
+    const statement = this.db.prepare(`SELECT * FROM ${this.historySource}
+      WHERE qitem_id IN (${family.map(() => "?").join(",")}) AND ts >= ? AND ts < ?
+      ORDER BY transition_id ASC`);
+    return this.takeInWindow(statement.iterate(...family.map((r) => r.id), storedDayFloor(startedAt), storedDayCeiling(endedAt)) as Iterable<QueueTransitionRow>, startedAt, endedAt, limit);
   }
 
   listForActor(actorSession: string, limit = 100): QueueTransition[] {
@@ -296,9 +310,19 @@ export class SqliteQueueTransitions implements QueueTransitions {
 
   touchedQitemsInWindow(startedAt: Instant, endedAt: Instant, limit: number): TouchedQitem[] {
     if (!Number.isInteger(limit) || limit < 1 || limit > 10001) throw new Error("Invalid transition window limit");
-    const rows = this.db.prepare("SELECT qitem_id AS id, COUNT(*) AS n FROM queue_transitions WHERE ts >= ? AND ts <= ? GROUP BY qitem_id ORDER BY qitem_id LIMIT ?")
-      .all(startedAt, endedAt, limit) as Array<{ id: QitemId; n: number }>;
-    return rows.map((row) => ({ qitemId: row.id, count: row.n }));
+    // workspaces-hxz2 S19: SQL narrows to the window's days; a transition counts only when inTransitionWindow admits its Instant, and the
+    // limit counts rows touched, in qitem order, as the grouped query did.
+    const statement = this.db.prepare("SELECT qitem_id AS id, ts FROM queue_transitions WHERE ts >= ? AND ts < ? ORDER BY qitem_id");
+    const touched: TouchedQitem[] = [];
+    // Leaving the loop early releases the statement (better-sqlite3 closes the iterator).
+    for (const row of statement.iterate(storedDayFloor(startedAt), storedDayCeiling(endedAt)) as Iterable<{ id: QitemId; ts: string }>) {
+      if (!inTransitionWindow(storedTransitionInstant(row.ts), startedAt, endedAt)) continue;
+      const last = touched.at(-1);
+      if (last?.qitemId === row.id) { last.count += 1; continue; }
+      if (touched.length >= limit) break;
+      touched.push({ qitemId: row.id, count: 1 });
+    }
+    return touched;
   }
 
   firstTransitionOf(qitemId: QitemId): FirstQueueTransition | null {

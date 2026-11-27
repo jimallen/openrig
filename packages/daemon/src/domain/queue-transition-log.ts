@@ -204,6 +204,15 @@ export function storedTransitionInstant(text: string): Instant | null {
   return storedInstantOf(text);
 }
 
+/** Whether a transition's Instant falls in a window, both ends inclusive (workspaces-hxz2 S19). The window queries decide on this, never on
+ *  the stored text: SQLite's UTC datetime text sorts before any ISO time on its day. A transition whose time the mint cannot read is
+ *  outside every window. */
+export function inTransitionWindow(at: Instant | null, startedAt: Instant, endedAt: Instant): boolean {
+  if (at === null) return false;
+  const ms = Date.parse(at);
+  return ms >= Date.parse(startedAt) && ms <= Date.parse(endedAt);
+}
+
 /** The prefix `rig queue block --continuation` writes on the park transition, matched exactly. */
 export const CONTINUATION_MARKER = "continuation: ";
 

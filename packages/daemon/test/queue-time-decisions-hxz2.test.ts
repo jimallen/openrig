@@ -25,6 +25,7 @@ import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
+import { instantOf } from "../src/domain/time-values.js";
 import type { QitemId } from "../src/domain/qitem-id.js";
 
 const NOW = "2026-11-26T12:30:00.000Z";
@@ -196,6 +197,71 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
       const id = await sliceRow("done", {});
       db.prepare("UPDATE queue_transitions SET closure_reason = 'handed_off_to', closure_target = 'next@rig', ts = ? WHERE qitem_id = ?").run("2026-11-25 23:00:00", id);
       expect(health()).toMatch(/^0 handoffs today/);
+    });
+  });
+
+  describe("S19 transition windows (queue transition log)", () => {
+    const START = instantOf(new Date("2026-11-26T11:00:00.000Z"));
+    const END = instantOf(new Date("2026-11-26T13:00:00.000Z"));
+    /** A row whose one transition is stored as `ts`. */
+    async function rowAt(ts: string): Promise<QitemId> {
+      const row = await queue.create({ sourceSession: "owner@rig", destinationSession: "worker@rig", body: "work", nudge: false });
+      db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run(ts, row.qitemId);
+      db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run("2026-11-26T10:00:00.000Z", row.qitemId);
+      return row.qitemId;
+    }
+    const log = () => queue.transitionLog;
+
+    it("S19: a transition at noon, stored as SQLite text, is inside the 11:00-13:00 row window", async () => {
+      const id = await rowAt("2026-11-26 12:00:00");
+      expect(log().listForQitemWindow(id, START, END, 100)).toHaveLength(1);
+    });
+
+    it("S19: a transition at 14:00, stored as SQLite text, is outside the row window", async () => {
+      const id = await rowAt("2026-11-26 14:00:00");
+      expect(log().listForQitemWindow(id, START, END, 100)).toHaveLength(0);
+    });
+
+    it("S19: a transition at noon, stored as SQLite text, is inside the handoff window", async () => {
+      const id = await rowAt("2026-11-26 12:00:00");
+      expect(log().listForHandoffWindow(id, START, END, 100)).toHaveLength(1);
+    });
+
+    it("S19: a transition at noon, stored as SQLite text, touches its row in the window", async () => {
+      const id = await rowAt("2026-11-26 12:00:00");
+      expect(log().touchedQitemsInWindow(START, END, 100).map((t) => t.qitemId)).toContain(id);
+    });
+
+    it("S19: a transition at 14:00, stored as SQLite text, does not touch its row in the window", async () => {
+      const id = await rowAt("2026-11-26 14:00:00");
+      expect(log().touchedQitemsInWindow(START, END, 100).map((t) => t.qitemId)).not.toContain(id);
+    });
+
+    it("S19: the limit counts only transitions in the window, so a SQLite-text 14:00 before an ISO noon does not use it up", async () => {
+      const id = await rowAt("2026-11-26 14:00:00");
+      db.prepare("INSERT INTO queue_transitions (qitem_id, ts, state, actor_session) VALUES (?, ?, 'pending', 'worker@rig')").run(id, "2026-11-26T12:00:00.000Z");
+      expect(log().listForQitemWindow(id, START, END, 1).map((t) => t.tsText)).toEqual(["2026-11-26T12:00:00.000Z"]);
+      expect(log().listForHandoffWindow(id, START, END, 1).map((t) => t.tsText)).toEqual(["2026-11-26T12:00:00.000Z"]);
+    });
+
+    it("S19: the touched limit counts only rows touched in the window, so a row touched only at 14:00 does not use it up", async () => {
+      const [first, second] = [await rowAt("2026-11-26 14:00:00"), await rowAt("2026-11-26 14:00:00")].sort();
+      db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run("2026-11-26 12:00:00", second!);
+      expect(log().touchedQitemsInWindow(START, END, 1)).toEqual([{ qitemId: second, count: 1 }]);
+      expect(first).not.toBe(second);
+    });
+
+    it("S19: a transition whose time the mint cannot read is outside the window", async () => {
+      const id = await rowAt("2026-11-26 12:00:00 garbage");
+      expect(log().listForQitemWindow(id, START, END, 100)).toHaveLength(0);
+      expect(log().touchedQitemsInWindow(START, END, 100).map((t) => t.qitemId)).not.toContain(id);
+    });
+
+    it("S19 control: a transition at noon, stored as ISO, is inside every window", async () => {
+      const id = await rowAt("2026-11-26T12:00:00.000Z");
+      expect(log().listForQitemWindow(id, START, END, 100)).toHaveLength(1);
+      expect(log().listForHandoffWindow(id, START, END, 100)).toHaveLength(1);
+      expect(log().touchedQitemsInWindow(START, END, 100).map((t) => t.qitemId)).toContain(id);
     });
   });
 });
