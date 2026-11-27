@@ -2,6 +2,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node
 import { basename, join, resolve, dirname } from "node:path";
 import { sha256Hex } from "./files/file-write-service.js";
 import type { SkillProvenanceEntry } from "./skill-discovery.js";
+import { FRESHNESS_WINDOW_DAYS, isPastFreshnessWindow } from "./verified-freshness.js";
 
 export interface SkillAuditEntry {
   id: string;
@@ -41,8 +42,6 @@ export interface AuditFinding {
   reason: string;
   remediation: string;
 }
-
-const FRESHNESS_WINDOW_DAYS = 90;
 
 function isExempt(frontmatter: Record<string, unknown>, body: string): boolean {
   if (frontmatter.status === "historical-reference") return true;
@@ -131,9 +130,7 @@ function checkStaleness(dateStr: string, source: string): VerifiedStatus {
   if (isNaN(verifiedDate.getTime())) {
     return { status: "bare_verified", date: dateStr };
   }
-  const now = new Date();
-  const daysDiff = (now.getTime() - verifiedDate.getTime()) / (1000 * 60 * 60 * 24);
-  if (daysDiff > FRESHNESS_WINDOW_DAYS) {
+  if (isPastFreshnessWindow(verifiedDate, new Date())) {
     return { status: "stale_verified", date: dateStr, source };
   }
   return { status: "verified", date: dateStr, source };

@@ -6,16 +6,15 @@
 // (stage x verified) and NEVER stored (a stored composite re-rots).
 //
 // This is the static-artifact sibling of the daemon's skill-audit. The 90-day
-// freshness window + the bare/stale/verified taxonomy MIRROR
-// `packages/daemon/src/domain/skill-audit.ts:34` (`FRESHNESS_WINDOW_DAYS = 90`)
-// + its `checkStaleness` (:118-126). The daemon module is not importable from
-// the CLI (separate package; the daemon is a spawned app, not a library), so we
-// mirror the constant + taxonomy here rather than cross-import. The convention
-// itself names no age window — 90 days is the load-bearing pin shared with
-// skill-audit.
+// freshness window and the age test are the daemon's, read through
+// `@openrig/daemon/verified-freshness`; the bare/stale/verified/missing/
+// unverified_provenance taxonomy is this module's own (scope trust has two
+// statuses the skill audit does not). The convention itself names no age
+// window — 90 days is the load-bearing pin shared with skill-audit.
+import { FRESHNESS_WINDOW_DAYS, isPastFreshnessWindow } from "@openrig/daemon/verified-freshness";
 
-/** Mirror of skill-audit.ts:34 — keep in sync if that window changes. */
-export const FRESHNESS_WINDOW_DAYS = 90;
+/** Re-exported for callers that name the window (the scope-trust test). */
+export { FRESHNESS_WINDOW_DAYS };
 
 export type VerifiedTrust =
   | "verified"               // <date> against <real source>, within the window
@@ -64,8 +63,7 @@ export function deriveVerifiedTrust(verified: unknown, now: Date = new Date()): 
   if (PLACEHOLDER_PROVENANCE_RE.test(source)) {
     return { status: "unverified_provenance", date: dateStr, source };
   }
-  const daysDiff = (now.getTime() - new Date(dateStr).getTime()) / (1000 * 60 * 60 * 24);
-  if (daysDiff > FRESHNESS_WINDOW_DAYS) {
+  if (isPastFreshnessWindow(new Date(dateStr), now)) {
     return { status: "stale_verified", date: dateStr, source };
   }
   return { status: "verified", date: dateStr, source };
