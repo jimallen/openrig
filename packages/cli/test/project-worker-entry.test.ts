@@ -18,6 +18,7 @@ import { rigId as mintRigId } from "../../daemon/src/domain/rig-id.js";
 import { JEV_MODEL, setExperiment } from "../src/commands/project-jev.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { nodeId as mintNodeId } from "../../daemon/src/domain/node-id.js";
+import { createNodeFileIo } from "../../daemon/src/adapters/node-file-io.js";
 
 vi.mock("../src/daemon-lifecycle.js", () => ({ getDaemonStatus: async () => ({running: true}), daemonStatusGuard: () => true, getDaemonUrl: () => "http://offline.invalid" }));
 vi.mock("../src/commands/daemon.js", () => ({ realDeps: () => { throw Error("real lifecycle forbidden"); } }));
@@ -66,7 +67,7 @@ function fixture() {
   }
   const app = new Hono();
   app.use("*",async(c,next)=>{
-    for(const [k,v] of Object.entries({classifierOccupants,settingsStore:{resolveOne:(key:string)=>({value:key==="workspace.root"?root:undefined})},streamStore:{list:()=>items},classifierLeaseManager:leases,classificationAttemptLedger:ledger,
+    for(const [k,v] of Object.entries({fileIo:createNodeFileIo(),classifierOccupants,settingsStore:{resolveOne:(key:string)=>({value:key==="workspace.root"?root:undefined})},streamStore:{list:()=>items},classifierLeaseManager:leases,classificationAttemptLedger:ledger,
       projectClassifier:{classify:(input:Record<string,unknown>)=>{finish(input);writes.push(input);done.add(input.streamItemId as string);return input;}}})) c.set(k as never,v);
     await next();
   });
