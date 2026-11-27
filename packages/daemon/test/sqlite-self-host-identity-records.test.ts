@@ -50,9 +50,14 @@ describe("SqliteSelfHostIdentityRecords", () => {
     expect(db.prepare("SELECT COUNT(*) AS n FROM self_host_identity").get()).toEqual({ n: 0 });
   });
 
-  it("a stored time that is not canonical reads back with at null and its raw text; the record is still returned", () => {
+  it("a stored time no reading parses reads back with at null and its raw text; the record is still returned", () => {
+    db.prepare("INSERT INTO self_host_identity (singleton, host_id, minted_at, reconciled_at) VALUES (1, 'mars-01', '2026-11-25T00:00:00+01:00', ?)").run(T1);
+    expect(records.current()).toEqual({ hostId: "mars-01", mintedAt: { at: null, text: "2026-11-25T00:00:00+01:00" }, reconciledAt: { at: T1, text: T1 } });
+  });
+
+  it("SQLite's own UTC datetime text reads back at its moment, its raw text kept (workspaces-j4r2: one StoredTime meaning)", () => {
     db.prepare("INSERT INTO self_host_identity (singleton, host_id, minted_at, reconciled_at) VALUES (1, 'mars-01', '2026-11-25 00:00:00', ?)").run(T1);
-    expect(records.current()).toEqual({ hostId: "mars-01", mintedAt: { at: null, text: "2026-11-25 00:00:00" }, reconciledAt: { at: T1, text: T1 } });
+    expect(records.current()).toEqual({ hostId: "mars-01", mintedAt: { at: "2026-11-25T00:00:00.000Z", text: "2026-11-25 00:00:00" }, reconciledAt: { at: T1, text: T1 } });
   });
 });
 

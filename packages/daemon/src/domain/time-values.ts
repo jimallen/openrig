@@ -61,8 +61,9 @@ export function mintBootEpoch(text: string, where?: string): BootEpoch {
 }
 
 /**
- * A time a store holds, as a port reads it back: `at` is the Instant when the stored text is the canonical form, null when it is not (a damaged or hand-written row, which a read does not refuse),
- * and `text` is what the store holds, so a listing's serialized form stays byte-identical. A decision reads `at`; only a display reads `text`.
+ * A time a store holds, as a port reads it back: `at` is the moment storedInstantOf reads in the stored text (canonical ISO, or SQLite's own UTC datetime text), null when
+ * no reading parses it (a damaged or hand-written row, which a read does not refuse), and `text` is what the store holds, so a listing's serialized form stays
+ * byte-identical. A decision reads `at`; only a display reads `text`. storedTimeOf is the one mint (workspaces-j4r2).
  */
 export interface StoredTime {
   readonly at: Instant | null;
@@ -72,7 +73,7 @@ export interface StoredTime {
 /**
  * The one reading of a stored time as a moment: canonical ISO text (parseInstant) or SQLite's own UTC datetime text (parseSqliteUtcInstant, lossless: UTC by definition); anything else,
  * an impossible date, an offset spelling, missing milliseconds or Z, free text, is null, so a damaged row still lists and a read never throws. The readers of stored times
- * (storedTransitionInstant, storedInstantOrNull, storedMomentOf) are this one function; storedTimeOf differs only in being canonical-ISO-only (it never reads SQLite's UTC text).
+ * (storedTransitionInstant, storedInstantOrNull, storedTimeOf) are this one function.
  */
 export function storedInstantOf(text: string): Instant | null {
   try {
@@ -88,20 +89,7 @@ export function storedInstantOf(text: string): Instant | null {
   }
 }
 
-/**
- * The StoredTime of a stored text whose moment a decision reads (workspaces-j4r2): `at` is storedInstantOf, so SQLite's own UTC datetime text is read at its real
- * moment, not refused; anything else is null. Never throws. storedTimeOf below is the canonical-ISO-only mapping.
- */
-export function storedMomentOf(text: string): StoredTime {
+/** The StoredTime of a stored text: the adapter's row mapping. `at` is storedInstantOf; never throws (a text no reading parses has a null `at`). */
+export function storedTimeOf(text: string): StoredTime {
   return { at: storedInstantOf(text), text };
-}
-
-/** The StoredTime of a stored text: the adapter's row mapping. Never throws on a non-canonical text (its `at` is null). */
-export function storedTimeOf(text: string, where?: string): StoredTime {
-  try {
-    return { at: parseInstant(text, where), text };
-  } catch (error) {
-    if (error instanceof InvalidTimeValueError) return { at: null, text };
-    throw error;
-  }
 }

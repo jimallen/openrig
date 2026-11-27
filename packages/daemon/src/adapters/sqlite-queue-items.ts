@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import type { QueueItems, WaitingItem } from "../domain/queue-items.js";
-import { storedMomentOf } from "../domain/time-values.js";
+import { storedTimeOf } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
 export class SqliteQueueItems implements QueueItems {
@@ -19,8 +19,8 @@ export class SqliteQueueItems implements QueueItems {
     if (!row) return null;
     return {
       qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, destinationSession: row.destination_session, state: row.state,
-      blockedOn: row.blocked_on, closureRequiredAt: row.closure_required_at === null ? null : storedMomentOf(row.closure_required_at),
-      tsCreated: storedMomentOf(row.ts_created),
+      blockedOn: row.blocked_on, closureRequiredAt: row.closure_required_at === null ? null : storedTimeOf(row.closure_required_at),
+      tsCreated: storedTimeOf(row.ts_created),
     };
   }
 }

@@ -33,7 +33,7 @@ import type { CredentialFileReader } from "./credential-file.js";
 import { isUnreadableRowError } from "./unreadable-row.js";
 import { namedRows } from "./named-rows.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
-import { storedMomentOf } from "./time-values.js";
+import { storedTimeOf } from "./time-values.js";
 
 export const STUCK_SWEEP_INTERVAL_KEY = "queue.stuck_sweep_interval_seconds";
 export const DEFAULT_STUCK_SWEEP_INTERVAL_SECONDS = 300;
@@ -522,7 +522,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       const row = readRow(qitem_id);
       if (!row || isFindingRow(row)) continue;
       // The grace decision reads the Instant of the stored time (workspaces-j4r2), never its text.
-      const actionableAt = actionableSince(deps.queueRepo.transitionLog, row.qitemId, storedMomentOf(row.tsCreated)).at;
+      const actionableAt = actionableSince(deps.queueRepo.transitionLog, row.qitemId, storedTimeOf(row.tsCreated)).at;
       if (actionableAt === null) {
         // A grace start no reading can parse: the row is not judged by it (a damaged time is not evidence of a stuck row).
         log(`[stuck-sweep] ${row.qitemId}: unreadable grace start; not judged`);

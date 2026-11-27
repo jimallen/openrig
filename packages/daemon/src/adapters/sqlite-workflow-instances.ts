@@ -387,8 +387,8 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
       currentStepId: row.current_step_id,
       currentFrontierJson: row.current_frontier_json,
       hopCount: row.hop_count,
-      createdAt: storedTimeOf(row.created_at, "workflow_instances.created_at"),
-      completedAt: row.completed_at === null ? null : storedTimeOf(row.completed_at, "workflow_instances.completed_at"),
+      createdAt: storedTimeOf(row.created_at),
+      completedAt: row.completed_at === null ? null : storedTimeOf(row.completed_at),
     }));
   }
 
@@ -436,7 +436,7 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
       )
       .all(instanceId) as Array<{ step_id: string; packet_id: QitemId; state: string | null }>;
     return {
-      closures: trails.map((t) => ({ stepId: t.step_id, closureReason: t.closure_reason, closureEvidenceJson: t.closure_evidence_json, actorSession: t.actor_session, closedAt: storedTimeOf(t.closed_at, "workflow_step_trails.closed_at") })),
+      closures: trails.map((t) => ({ stepId: t.step_id, closureReason: t.closure_reason, closureEvidenceJson: t.closure_evidence_json, actorSession: t.actor_session, closedAt: storedTimeOf(t.closed_at) })),
       packets: packets.map((p) => ({ stepId: p.step_id, packetId: p.packet_id, queueState: p.state })),
     };
   }
@@ -459,7 +459,7 @@ function rowToInstance(row: InstanceRow, damage: DamagePolicy): StoredWorkflowIn
     workflowName: row.workflow_name,
     workflowVersion: row.workflow_version,
     createdBySession: row.created_by_session,
-    createdAt: storedTimeOf(row.created_at, "workflow_instances.created_at"),
+    createdAt: storedTimeOf(row.created_at),
     status: row.status as WorkflowInstanceStatus,
     currentFrontier: currentFrontier ?? [],
     ...(columns.unreadable.length > 0 || frontierWrongShape ? { unreadable: [...columns.unreadable, ...(frontierWrongShape ? ["current_frontier_json"] : [])] } : {}),
@@ -467,7 +467,7 @@ function rowToInstance(row: InstanceRow, damage: DamagePolicy): StoredWorkflowIn
     hopCount: row.hop_count,
     fallbackSynthesis: row.fallback_synthesis,
     lastContinuationDecision,
-    completedAt: row.completed_at === null ? null : storedTimeOf(row.completed_at, "workflow_instances.completed_at"),
+    completedAt: row.completed_at === null ? null : storedTimeOf(row.completed_at),
     version: row.version ?? 0,
     resumeCount: row.resume_count ?? 0,
     hopsBaseline: row.hops_baseline ?? 0,
@@ -486,7 +486,7 @@ function rowToFrontierBinding(row: FrontierBindingRow): StoredFrontierBinding {
     branchDrive: row.branch_drive,
     hopCount: row.hop_count,
     hopsBaseline: row.hops_baseline,
-    createdAt: storedTimeOf(row.created_at, "workflow_frontier_bindings.created_at"),
+    createdAt: storedTimeOf(row.created_at),
   };
 }
 
@@ -503,7 +503,7 @@ function rowToFailureOccurrence(row: FailureOccurrenceRow): StoredFailureOccurre
     status: row.status,
     redrivePacketId: row.redrive_packet_id,
     resumeDecision: row.resume_decision,
-    failedAt: storedTimeOf(row.failed_at, "workflow_failure_occurrences.failed_at"),
-    resolvedAt: row.resolved_at === null ? null : storedTimeOf(row.resolved_at, "workflow_failure_occurrences.resolved_at"),
+    failedAt: storedTimeOf(row.failed_at),
+    resolvedAt: row.resolved_at === null ? null : storedTimeOf(row.resolved_at),
   };
 }

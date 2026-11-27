@@ -15,6 +15,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createStuckSweepStatus, runStuckSweep, STUCK_SWEEP_FINDING_TAG } from "../src/domain/queue-stuck-sweep.js";
 import { resolvePickupThresholdMinutes } from "../src/domain/queue-pickup.js";
 import { DEFAULT_SETTINGS } from "../src/domain/user-settings/settings-store.js";
+import { storedTimeOf } from "../src/domain/time-values.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 
@@ -59,6 +60,14 @@ describe("workspaces-j4r2: queue grace decisions read the stored time's Instant"
     return repo.list({ limit: 500 }).filter((i) => (i.tags ?? []).includes(STUCK_SWEEP_FINDING_TAG)
       && (i.tags ?? []).includes(`stuck-sweep:unclaimed-obligation:${qitemId}`));
   }
+
+  it("a StoredTime has one meaning: storedTimeOf reads canonical ISO and SQLite's UTC text at the same moment, and no other text", () => {
+    expect(storedTimeOf("2026-11-26T11:50:00.000Z")).toEqual({ at: "2026-11-26T11:50:00.000Z", text: "2026-11-26T11:50:00.000Z" });
+    expect(storedTimeOf("2026-11-26 11:50:00")).toEqual({ at: "2026-11-26T11:50:00.000Z", text: "2026-11-26 11:50:00" });
+    for (const text of ["2026-11-26T11:50:00+01:00", "2026-11-26T11:50:00Z", "2026-02-30 11:50:00", "not a time", ""]) {
+      expect(storedTimeOf(text), text).toEqual({ at: null, text });
+    }
+  });
 
   it("control: the pinned zone is not UTC, so SQLite's UTC text read as local time is a different moment", () => {
     expect(new Date(Date.parse("2026-11-26 11:50:00")).toISOString()).not.toBe("2026-11-26T11:50:00.000Z");

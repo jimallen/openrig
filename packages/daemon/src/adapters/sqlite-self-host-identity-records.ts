@@ -26,7 +26,7 @@ export class SqliteSelfHostIdentityRecords implements SelfHostIdentityRecords {
         "SELECT host_id, minted_at, reconciled_at FROM self_host_identity WHERE singleton = 1",
       ).get() as Row | undefined;
       return row
-        ? { hostId: row.host_id, mintedAt: storedTimeOf(row.minted_at, "self_host_identity.minted_at"), reconciledAt: storedTimeOf(row.reconciled_at, "self_host_identity.reconciled_at") }
+        ? { hostId: row.host_id, mintedAt: storedTimeOf(row.minted_at), reconciledAt: storedTimeOf(row.reconciled_at) }
         : null;
     } catch {
       return null;

@@ -95,7 +95,7 @@ function rowToEntry(row: TrailRow): StoredStepTrail {
     instanceId: row.instance_id,
     stepId: row.step_id,
     stepRole: row.step_role,
-    closedAt: storedTimeOf(row.closed_at, "workflow_step_trails.closed_at"),
+    closedAt: storedTimeOf(row.closed_at),
     closureReason: row.closure_reason as WorkflowExitKind,
     closureEvidence,
     actorSession: row.actor_session,
