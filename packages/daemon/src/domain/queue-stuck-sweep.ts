@@ -33,7 +33,7 @@ import type { CredentialFileReader } from "./credential-file.js";
 import { isUnreadableRowError } from "./unreadable-row.js";
 import { namedRows } from "./named-rows.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
-import { storedTimeOf } from "./time-values.js";
+import { storedInstantMs, storedTimeOf } from "./time-values.js";
 
 export const STUCK_SWEEP_INTERVAL_KEY = "queue.stuck_sweep_interval_seconds";
 export const DEFAULT_STUCK_SWEEP_INTERVAL_SECONDS = 300;
@@ -310,9 +310,9 @@ interface Candidate {
   row: QueueItem;
   route: string;
   ageMinutes: number;
-  /** Per-kind evidence watermark. A closed finding suppresses only evidence at
-   *  or below this timestamp; newer evidence earns one new finding. */
-  evidenceAt: string;
+  /** Per-kind evidence watermark, as the moment (ms) it names; null when no evidence time can be read. A closed finding suppresses
+   *  only evidence at or below its close; newer evidence earns one new finding (workspaces-8vpk S13: compared as Instants). */
+  evidenceMs: number | null;
   why: string;
   verificationTargets?: string[];
 }
@@ -321,20 +321,20 @@ function isFindingRow(item: QueueItem): boolean {
   return (item.tags ?? []).includes(STUCK_SWEEP_FINDING_TAG);
 }
 
-function latestIso(...values: Array<string | null | undefined>): string {
-  let latest: { iso: string; time: number } | undefined;
-  for (const iso of values) {
-    if (!iso) continue;
-    const time = Date.parse(iso);
-    if (!Number.isNaN(time) && (!latest || time > latest.time)) latest = { iso, time };
+/** The latest moment (ms) among stored times, each read through the mint; null when none can be read (workspaces-8vpk S13). */
+function latestStoredMs(...values: Array<string | null | undefined>): number | null {
+  let latest: number | null = null;
+  for (const text of values) {
+    const time = storedInstantMs(text);
+    if (time !== null && (latest === null || time > latest)) latest = time;
   }
-  return latest?.iso ?? new Date(0).toISOString();
+  return latest;
 }
 
-function evidenceIsNewer(evidenceAt: string, closedAt: string): boolean {
-  const evidence = Date.parse(evidenceAt);
-  const closed = Date.parse(closedAt);
-  return !Number.isNaN(evidence) && !Number.isNaN(closed) && evidence > closed;
+/** Evidence after a closed finding's stored close time; either side unreadable is not newer (workspaces-8vpk S13). */
+function evidenceIsNewer(evidenceMs: number | null, closedAt: string): boolean {
+  const closed = storedInstantMs(closedAt);
+  return evidenceMs !== null && closed !== null && evidenceMs > closed;
 }
 
 export function verificationCommand(target: string): string {
@@ -430,7 +430,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         row,
         route: row.destinationSession,
         ageMinutes: minutesSince(row.closureRequiredAt ?? row.claimedAt, now),
-        evidenceAt: latestIso(deps.queueRepo.transitionLog.lastMeaningfulOf(row.qitemId)?.at, row.closureRequiredAt, row.claimedAt),
+        evidenceMs: latestStoredMs(deps.queueRepo.transitionLog.lastMeaningfulOf(row.qitemId)?.at, row.closureRequiredAt, row.claimedAt),
         why: "claimed and past closure_required_at with no closure",
       });
       try {
@@ -457,7 +457,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         ageMinutes: minutesSince(row.claimedAt, now),
         // Keep this null arm for the 0.5.7 mechanized-pull turn-end hook that knows the in-flight row;
         // it is the first honest row-scoped writer, and wiring reopens only in that slice.
-        evidenceAt: latestIso(deps.queueRepo.transitionLog.lastMeaningfulOf(row.qitemId)?.at, row.lastHeartbeat, row.claimedAt),
+        evidenceMs: latestStoredMs(deps.queueRepo.transitionLog.lastMeaningfulOf(row.qitemId)?.at, row.lastHeartbeat, row.claimedAt),
         why: stalled.evidence,
       });
     }
@@ -477,7 +477,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       const ownerActivity = deps.queueRepo.ownerActivity(row.destinationSession);
       if (ownerActivity?.activity === "working" && !ownerActivity.needsInput.count && notice.deliveryStatus === "ok") continue;
       candidates.push({ kind: "unconsumed-wait", row, route: resolveOrch(row.destinationSession) ?? row.sourceSession,
-        ageMinutes: minutesSince(notice.at, now), evidenceAt: notice.at,
+        ageMinutes: minutesSince(notice.at, now), evidenceMs: Number.isNaN(Date.parse(notice.at)) ? null : Date.parse(notice.at),
         why: `wait notice delivery=${notice.deliveryStatus}; no later owner response; activity=${ownerActivity?.activity ?? "unknown"}; inspect exact blocker ${row.blockedOn}` });
     }
 
@@ -497,7 +497,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         row,
         route: resolveOrch(row.destinationSession) ?? row.destinationSession,
         ageMinutes: minutesSince(row.tsCreated, now),
-        evidenceAt: latestIso(row.tsUpdated, row.lastNudgeAttempt),
+        evidenceMs: latestStoredMs(row.tsUpdated, row.lastNudgeAttempt),
         why: `wake failed (${row.lastNudgeResult ?? "failed"}) and nothing retried it`,
       });
     }
@@ -547,7 +547,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
           row,
           route: resolveOrch(row.destinationSession) ?? row.destinationSession,
           ageMinutes: minutesSince(created, now),
-          evidenceAt: latestIso(row.tsUpdated),
+          evidenceMs: latestStoredMs(row.tsUpdated),
           why: `actionable with a destination and unclaimed; its grace start ${JSON.stringify(graceStart.text)} is unparseable, so the sweep cannot judge its grace (threshold ${ageMinutes} min); repair the stored time`,
         });
         continue;
@@ -557,7 +557,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         row,
         route: resolveOrch(row.destinationSession) ?? row.destinationSession,
         ageMinutes: minutesSince(actionableAt, now),
-        evidenceAt: actionableAt,
+        evidenceMs: storedInstantMs(actionableAt),
         why: `actionable with a destination and unclaimed for ${minutesSince(actionableAt, now)} min (threshold ${ageMinutes})`,
       });
     }
@@ -585,7 +585,11 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     // Closures outside the recent 24-hour window without open findings are skipped so upgrading
     // a real queue history does not raise a flood of historical findings.
     const custodyHours = deps.custodyWindowHours ?? STUCK_SWEEP_CUSTODY_WINDOW_HOURS;
-    const custodyCutoff = new Date(now.getTime() - custodyHours * 3_600_000).toISOString();
+    const custodyCutoffMs = now.getTime() - custodyHours * 3_600_000;
+    // workspaces-8vpk S14: the SQL bound is the cutoff's UTC date, a prefix that sorts at or before both stored forms of every time on
+    // or after that day (SQLite's "YYYY-MM-DD HH:MM:SS" sorts before ISO's "YYYY-MM-DDT..."), so the index still bounds the scan;
+    // the window itself is decided below on the Instant. A time the mint cannot read is not inside the window.
+    const custodyBoundDay = new Date(custodyCutoffMs).toISOString().slice(0, 10);
     const openDanglingIds: string[] = [];
     const danglingPrefix = "stuck-sweep:dangling-closure:";
     for (const { tags } of deps.db
@@ -606,19 +610,24 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         // Bound candidates before checking state: including handed-off in the
         // state index scan would otherwise revisit all historical atomic handoffs.
         `WITH custody_candidates AS MATERIALIZED (
-           SELECT qitem_id, state, handed_off_to, closure_target, closure_reason
+           SELECT qitem_id, state, handed_off_to, closure_target, closure_reason, ts_updated, 0 AS dangling
              FROM queue_items WHERE ts_updated >= ?
            UNION
-           SELECT qitem_id, state, handed_off_to, closure_target, closure_reason
+           SELECT qitem_id, state, handed_off_to, closure_target, closure_reason, ts_updated, 1 AS dangling
              FROM queue_items WHERE qitem_id IN (SELECT value FROM json_each(?))
          )
-         SELECT q.qitem_id FROM custody_candidates q
+         SELECT q.qitem_id, q.ts_updated, q.dangling FROM custody_candidates q
           WHERE (q.state IN ('done', 'canceled') OR (q.state = 'handed-off'
             AND (q.handed_off_to IS NULL OR q.closure_target IS NOT q.handed_off_to)))
             AND (q.closure_target LIKE 'qitem-%' OR q.closure_reason = 'handed_off_to')`,
       )
-      .all(custodyCutoff, JSON.stringify(openDanglingIds)) as Array<{ qitem_id: QitemId }>;
-    for (const { qitem_id } of custodyRows) {
+      .all(custodyBoundDay, JSON.stringify(openDanglingIds)) as Array<{ qitem_id: QitemId; ts_updated: string; dangling: number }>;
+    const custodyIds = new Set<QitemId>();
+    for (const c of custodyRows) {
+      const updated = storedInstantMs(c.ts_updated);
+      if (c.dangling === 1 || (updated !== null && updated >= custodyCutoffMs)) custodyIds.add(c.qitem_id);
+    }
+    for (const qitem_id of custodyIds) {
       const row = readRow(qitem_id);
       if (!row || isFindingRow(row)) continue;
       // Local recorded targets were filtered in SQL; remote keys use the same
@@ -663,7 +672,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         row,
         route: row.destinationSession,
         ageMinutes: minutesSince(row.tsUpdated, now),
-        evidenceAt: latestIso(row.tsUpdated),
+        evidenceMs: latestStoredMs(row.tsUpdated),
         why: `closed (${row.closureReason ?? "?"}) with successor custody that this local store cannot fully verify${unreadableNote}`,
         verificationTargets,
       });
@@ -702,7 +711,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       if (existing && existingIsOpen) {
         // Age is derived at read time; an unchanged scan is not a transition.
         findings.push({ kind: c.kind, qitemId: c.row.qitemId, findingQitemId: existing.qitem_id, action: "refreshed" });
-      } else if (!existing || evidenceIsNewer(c.evidenceAt, existing.ts_updated)) {
+      } else if (!existing || evidenceIsNewer(c.evidenceMs, existing.ts_updated)) {
         const created = await deps.queueRepo.create({
           qitemId: recoveryId(deps.db, deps.queueRepo.transitionLog, c.row.qitemId),
           // The detector is machinery, not a seat: the obligation's own creator is the

@@ -17,9 +17,13 @@ import {
   WAKE_ESCALATION_TAG, readWakeLadderBackstop, resolveWakeRetryCap, resolveWakeRetryIntervalSeconds, resolveWakeUnconfirmedWindowMinutes,
   runWakeLadderTick,
 } from "../src/domain/queue-wake-ladder.js";
-import { LADDER_ATTEMPT_PREFIX, LADDER_RUNG_PREFIX } from "../src/domain/queue-stuck-sweep.js";
+import {
+  LADDER_ATTEMPT_PREFIX, LADDER_RUNG_PREFIX, STUCK_SWEEP_FINDING_TAG, createStuckSweepStatus, findingDedupTag, runStuckSweep,
+} from "../src/domain/queue-stuck-sweep.js";
 import { DEFAULT_SETTINGS } from "../src/domain/user-settings/settings-store.js";
 import { instantOf, sqliteUtcOf } from "../src/domain/time-values.js";
+import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
+import { testHostRegistryPath } from "./helpers/host-environment.js";
 
 const NOW = "2026-11-26T12:00:00.000Z"; // mid-day UTC: every stored time below is on the same UTC day
 
@@ -290,6 +294,67 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
       const last = new Date(Date.now() - 2 * interval * 1000).toISOString();
       const id = await batonAt({ result: "failed:x", attempt: last, created: last });
       expect(dueAt(id)).toBe(spent.ms + interval * 1000 + 1);
+    });
+  });
+
+  describe("S13-S14 stuck sweep (queue-stuck-sweep runStuckSweep), now fixed at NOW", () => {
+    const sweep = () => runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, queueRepo: repo,
+      status: createStuckSweepStatus(), resolveOrchestrator: () => null, now: new Date(NOW), log: () => {}, isRegisteredHost: () => false });
+    const findings = (kind: "undelivered-wake" | "dangling-closure", qitemId: string): number =>
+      repo.list({ limit: 500 }).filter((i) => (i.tags ?? []).includes(STUCK_SWEEP_FINDING_TAG)
+        && (i.tags ?? []).includes(findingDedupTag(kind, qitemId as never))).length;
+
+    /** A pending row whose wake failed, swept once to file its finding, the finding then closed at `closedAt`; the row's own evidence
+     *  times are then set to `updatedAt` and `attemptAt`, and the sweep runs again. Returns how many findings the row has. */
+    async function refiledAfterClose(closedAt: string, updatedAt: string, attemptAt: string): Promise<number> {
+      const row = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work" });
+      db.prepare("UPDATE queue_items SET last_nudge_result = 'failed:tmux session not found' WHERE qitem_id = ?").run(row.qitemId);
+      await sweep();
+      expect(findings("undelivered-wake", row.qitemId)).toBe(1);
+      db.prepare("UPDATE queue_items SET state = 'done', ts_updated = ? WHERE tags LIKE ?")
+        .run(closedAt, `%"${findingDedupTag("undelivered-wake", row.qitemId)}"%`);
+      db.prepare("UPDATE queue_items SET ts_updated = ?, last_nudge_attempt = ? WHERE qitem_id = ?").run(updatedAt, attemptAt, row.qitemId);
+      await sweep();
+      return findings("undelivered-wake", row.qitemId);
+    }
+
+    it("S13: evidence newer than a finding closed at a time stored as SQLite text files a new finding", async () => {
+      expect(await refiledAfterClose("2026-11-26 11:30:00", "2026-11-26T11:40:00.000Z", "2026-11-26T11:40:00.000Z")).toBe(2);
+    });
+
+    it("S13 control: evidence older than a finding closed at a time stored as SQLite text files nothing new", async () => {
+      expect(await refiledAfterClose("2026-11-26 11:50:00", "2026-11-26T11:40:00.000Z", "2026-11-26T11:40:00.000Z")).toBe(1);
+    });
+
+    it("S13: the latest evidence is an update stored as SQLite text, older than the close, so nothing new is filed", async () => {
+      expect(await refiledAfterClose("2026-11-26T11:30:00.000Z", "2026-11-26 11:20:00", "2026-11-26T11:10:00.000Z")).toBe(1);
+    });
+
+    it("S13: the latest evidence is the ISO attempt, not an earlier update stored as SQLite text, so a new finding is filed", async () => {
+      expect(await refiledAfterClose("2026-11-26T11:30:00.000Z", "2026-11-26 11:05:00", "2026-11-26T11:40:00.000Z")).toBe(2);
+    });
+
+    /** A row closed as handed off to a successor this store does not hold, its last update stored as `updatedAt`. */
+    async function closedToUnseenSuccessor(updatedAt: string): Promise<string> {
+      const row = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work" });
+      repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
+      repo.update({ qitemId: row.qitemId, actorSession: "worker@r", state: "done", closureReason: "handed_off_to",
+        closureTarget: "qitem-20990101000000-deadbeef", transitionNote: "handed off to a successor not visible in this local store" });
+      db.prepare("UPDATE queue_items SET ts_updated = ? WHERE qitem_id = ?").run(updatedAt, row.qitemId);
+      await sweep();
+      return row.qitemId;
+    }
+
+    it("S14: a close 23 hours ago, stored as SQLite text, is inside the 24-hour custody window and is checked", async () => {
+      expect(findings("dangling-closure", await closedToUnseenSuccessor("2026-11-25 13:00:00"))).toBe(1);
+    });
+
+    it("S14 control: a close 25 hours ago, stored as SQLite text, is outside the custody window", async () => {
+      expect(findings("dangling-closure", await closedToUnseenSuccessor("2026-11-25 11:00:00"))).toBe(0);
+    });
+
+    it("S14 control: a close 23 hours ago, stored as ISO, is inside the custody window and is checked", async () => {
+      expect(findings("dangling-closure", await closedToUnseenSuccessor("2026-11-25T13:00:00.000Z"))).toBe(1);
     });
   });
 });
