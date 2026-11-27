@@ -1,13 +1,13 @@
 // workspaces-un1t: `rig config` resolves a key's default and judges a written value exactly as the daemon's settings store does, for EVERY key. The CLI takes both
 // from the daemon (`@openrig/daemon/settings-validation`) and keeps no per-key table of its own; this census compares the two stores key by key.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { ConfigStore } from "../src/config-store.js";
 import { SettingsStore } from "../../daemon/src/domain/user-settings/settings-store.js";
 import type { SettingsFile } from "../../daemon/src/domain/user-settings/settings-file.js";
-import { SETTINGS_VALID_KEYS } from "../../daemon/src/domain/user-settings/settings-store.js";
+import { KEY_TO_PATH, SETTINGS_VALID_KEYS } from "../../daemon/src/domain/user-settings/settings-store.js";
 
 const INPUTS = ["", "0", "-1", "1", "1.5", "80", "99", "100", "101", "abc", "80abc", "true", "false", "always", "never", "local", "x y", "/abs/path", "relative/path"];
 
@@ -67,6 +67,34 @@ describe("rig config and the daemon's settings store agree on every key (workspa
     expect(src).toContain('from "@openrig/daemon/settings-validation"');
     expect(src).not.toMatch(/const DEFAULTS\b/);
     expect(src).not.toMatch(/DEFAULT_CLAUDE_COMPACTION_/);
+    expect(src).not.toMatch(/KEY_CONSTRAINTS|IntegerConstraint|percentageConstraint|wakeHumanRungConstraint|function coerceValue/); // no per-key validator of its own
+    expect(src).toContain("coerceAndValidateSetting(");
+    expect(src).toContain("validateTypedSettingFileValue(");
+  });
+
+  it("a value already in config.json is judged the same way by both stores: resolved with its source, or the same refusal", () => {
+    const FILE_VALUES: unknown[] = [0, -1, 1.5, 80, 101, "abc", "", true, "always"];
+    const diffs: string[] = [];
+    let judged = 0;
+    for (const key of SETTINGS_VALID_KEYS) {
+      if (key.startsWith("feed.subscriptions.")) continue;
+      for (const value of FILE_VALUES) {
+        const doc: Record<string, unknown> = {};
+        let cur = doc;
+        const parts = KEY_TO_PATH[key]!;
+        parts.forEach((part, i) => { if (i === parts.length - 1) cur[part] = value; else { const next: Record<string, unknown> = {}; cur[part] = next; cur = next; } });
+        const text = JSON.stringify(doc);
+        writeFileSync(join(dir, "config.json"), text);
+        const memory: SettingsFile = { ...memoryFile(), read: () => ({ ok: true, content: text }), exists: () => true };
+        const outcome = (resolve: () => { value: unknown; source: string }): string => { try { const r = resolve(); return `${r.source}:${JSON.stringify(r.value)}`; } catch (e) { return `err:${(e as Error).message}`; } };
+        const a = outcome(() => new ConfigStore(join(dir, "config.json")).resolveWithSource(key));
+        const b = outcome(() => new SettingsStore(memory, dirname(String(cli.resolveWithSource("db.path").defaultValue)), {}, () => new Intl.DateTimeFormat().resolvedOptions().timeZone).resolveOne(key));
+        judged++;
+        if (a !== b) diffs.push(`${key} = ${JSON.stringify(value)} in the file: cli=${a} daemon=${b}`);
+      }
+    }
+    expect(judged, "control: the population judged").toBeGreaterThan(80 * FILE_VALUES.length - 1);
+    expect(diffs.slice(0, 30)).toEqual([]);
   });
 
   it("every key judges every probe input the same way: accepted with the same stored value, or refused with the same message", () => {

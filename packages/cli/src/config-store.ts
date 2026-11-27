@@ -1,6 +1,6 @@
 import { OPENRIG_CONFIG_POLICY, readOwnFile } from "@openrig/daemon/credential-file";
 import { SETTINGS_ENV_MAP, SETTINGS_KEY_TO_PATH, SETTINGS_VALID_KEYS, type SettingsValidKey } from "@openrig/daemon/settings-keys";
-import { settingsDefaultValue } from "@openrig/daemon/settings-validation";
+import { coerceAndValidateSetting, settingsDefaultValue, validateTypedSettingFileValue } from "@openrig/daemon/settings-validation";
 import { mkdirSync, unlinkSync, existsSync } from "node:fs";
 import { writeTextAtomically } from "./atomic-text-write.js";
 import { join, dirname, resolve, isAbsolute, sep } from "node:path";
@@ -258,7 +258,7 @@ const DEFAULT_HOME = getOpenRigHome();
 
 // workspaces-egy6.5: the registry is the daemon's. The key list, each key's environment name and its file path come from the daemon's
 // `@openrig/daemon/settings-keys` surface, so a key the daemon accepts is a key `rig config` accepts and no second list can drift. What
-// stays here is what the CLI alone owns: its per-key validators and the resolved-config shape below. Each key's default is the daemon's, through the
+// stays here is what the CLI alone owns: the resolved-config shape below. Each key's default and the values it accepts are the daemon's, through the
 // `@openrig/daemon/settings-validation` surface (workspaces-un1t).
 export const VALID_KEYS = SETTINGS_VALID_KEYS;
 export type ValidKey = SettingsValidKey;
@@ -378,251 +378,14 @@ function getDefaultValue(key: ValidKey, workspaceRoot: string): string | number 
   return settingsDefaultValue(key, workspaceRoot, DEFAULT_HOME, hostTimeZone());
 }
 
-function coerceValue(key: ValidKey, raw: string, workspaceRoot: string): string | number | boolean {
-  const defaultVal = getDefaultValue(key, workspaceRoot);
-  if (typeof defaultVal === "number") {
-    const n = parseInt(raw, 10);
-    if (isNaN(n)) throw new Error(`Invalid value for ${key}: expected a number, got "${raw}"`);
-    return n;
-  }
-  if (typeof defaultVal === "boolean") {
-    if (raw === "true" || raw === "1") return true;
-    if (raw === "false" || raw === "0") return false;
-    throw new Error(`Invalid value for ${key}: expected true/false, got "${raw}"`);
-  }
-  return raw;
-}
-
-// Slice 27 — strict per-key constraint validators applied AFTER coerceValue
-// in `set()`. The generic coerce uses parseInt which accepts partial
-// parses (e.g., "80abc" → 80) and truncates fractions ("80.5" → 80); for
-// keys with documented range/integer contracts this is unsafe. Per
-// banked feedback_static_gates_mirror_runtime_validators, the runtime
-// validator is the source of truth and must reject what the contract
-// forbids.
-function positiveIntegerConstraint(key: string) {
-  return (raw: string, coerced: string | number | boolean): void => {
-    if (!/^\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced <= 0) {
-      throw new Error(`Invalid value for ${key}: must be a positive integer, got "${raw}"`);
-    }
-  };
-}
-
-/** workspaces-ja6y: 0 is a value (it turns the idle-seat alert off), so this is not positiveIntegerConstraint. */
-function nonNegativeIntegerConstraint(key: string) {
-  return (raw: string, coerced: string | number | boolean): void => {
-    if (!/^\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 0) {
-      throw new Error(`Invalid value for ${key}: must be an integer >= 0 (0 turns it off), got "${raw}"`);
-    }
-  };
-}
-
-function wakeHumanRungConstraint(raw: string): void {
-  if (raw !== "always" && raw !== "explicit-only") {
-    throw new Error(`Invalid value for queue.wake_human_rung: must be "always" or "explicit-only", got "${raw}"`);
-  }
-}
-
-function percentageConstraint(key: string) {
-  return (raw: string, coerced: string | number | boolean): void => {
-    if (!/^\d+$/.test((raw ?? "").trim())
-      || typeof coerced !== "number"
-      || !Number.isInteger(coerced)
-      || coerced < 1
-      || coerced > 100) {
-      throw new Error(`Invalid value for ${key}: must be an integer in [1, 100], got "${raw}"`);
-    }
-  };
-}
-
-const KEY_CONSTRAINTS: Partial<Record<ValidKey, (raw: string, coerced: string | number | boolean) => void>> = {
-  "transcripts.lines": (raw, value) => {
-    if (!/^\d+$/.test(raw.trim()) || typeof value !== "number" || !Number.isSafeInteger(value) || value < 1 || value > 1_000_000) {
-      throw new Error("Invalid transcripts.lines: must be an integer in [1, 1000000]");
-    }
-  },
-  "transcripts.poll_interval_seconds": (raw, value) => {
-    if (!/^\d+$/.test(raw.trim()) || typeof value !== "number" || !Number.isSafeInteger(value) || value < 1 || value > 3600) {
-      throw new Error("Invalid transcripts.poll_interval_seconds: must be an integer in [1, 3600]");
-    }
-  },
-  "runtime.readiness_timeout_seconds": (raw, coerced) => {
-    if (!/^\d+$/.test(raw.trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 1 || coerced > 600) {
-      throw new Error(`Invalid value for runtime.readiness_timeout_seconds: must be an integer in [1, 600], got "${raw}"`);
-    }
-  },
-  // daemon.port had no KEY_CONSTRAINTS entry, so `rig config set daemon.port
-  // 99999` stored 99999 and the next daemon start died with a raw
-  // ERR_SOCKET_BAD_PORT from serve(). The check range-validates the value
-  // the runtime actually consumes — the same parseInt the boot path runs on
-  // OPENRIG_PORT (startServer) — rather than the raw input format, so
-  // everything that resolves today keeps resolving: 7433abc, 7433.5 and
-  // +7433 resolve to 7433, 1e4 to 1, 0x1D11 to 0, and a quoted in-range
-  // port in config.json ("7434") stays "7434". Only ports that cannot be
-  // bound are refused. 0 stays legal: checkPort treats port <= 0 as
-  // "always available" and the repo's own preflight tests write
-  // daemon.port = 0 on purpose. The ui.preview.* keys are deliberately
-  // unconstrained: their consumers floor/clamp out-of-range values today
-  // (refresh 0 disables polling on purpose; max_pins floors to 1; the
-  // daemon preview route falls back to 50 lines), so tightening them here
-  // would refuse input that works.
-  "daemon.port": (raw, coerced) => {
-    const port = parseInt(String(coerced), 10);
-    if (Number.isNaN(port) || port < 0 || port > 65535) {
-      throw new Error(`Invalid value for daemon.port: must be an integer in [0, 65535], got "${raw}"`);
-    }
-  },
-  "pi.operator_login_dir": (raw, value) => {
-    if (typeof value !== "string" || (value !== "" && (!isAbsolute(value) || value !== value.trim() || value.includes("\0") || value.split(sep).includes("..")))) {
-      throw new Error(`Invalid pi.operator_login_dir: use "" (unset) or an absolute folder path with no ".." part, got "${String(raw)}"`);
-    }
-  },
-  "ui.timezone": (_raw, value) => {
-    try {
-      if (typeof value !== "string" || !value || /^[+-]/.test(value)) throw new Error();
-      new Intl.DateTimeFormat("en-US", { timeZone: value });
-    } catch { throw new Error("Invalid ui.timezone: use an IANA timezone such as America/Los_Angeles or Europe/London"); }
-  },
-  "health.context_pressure.warning_percent": percentageConstraint("health.context_pressure.warning_percent"),
-  "health.context_pressure.critical_percent": percentageConstraint("health.context_pressure.critical_percent"),
-  "policies.idle_gate_qitem.scan_interval_seconds": positiveIntegerConstraint("policies.idle_gate_qitem.scan_interval_seconds"),
-  "policies.idle_gate_qitem.active_wake_interval_seconds": positiveIntegerConstraint("policies.idle_gate_qitem.active_wake_interval_seconds"),
-  "policies.idle_gate_qitem.auto_register": (raw) => {
-    const v = (raw ?? "").trim();
-    if (v !== "off" && v !== "all") {
-      throw new Error(`Invalid value for policies.idle_gate_qitem.auto_register: must be "off" or "all", got "${raw}"`);
-    }
-  },
-  // Policy threshold: integer in [1, 100]. Documented contract from
-  // slice 27 README §"What the operator gets" — operator can lower to
-  // e.g. 50 = compact earlier; range is 1-100 inclusive. A value of 0
-  // would fire /compact on every poll tick (catastrophic without
-  // default-off as backstop).
-  "policies.claude_compaction.threshold_percent": (raw, coerced) => {
-    const trimmed = (raw ?? "").trim();
-    if (!/^-?\d+$/.test(trimmed)) {
-      throw new Error(
-        `Invalid value for policies.claude_compaction.threshold_percent: expected an integer in [1, 100], got "${raw}"`,
-      );
-    }
-    if (typeof coerced !== "number" || !Number.isInteger(coerced)) {
-      throw new Error(
-        `Invalid value for policies.claude_compaction.threshold_percent: expected an integer in [1, 100], got "${raw}"`,
-      );
-    }
-    if (coerced < 1 || coerced > 100) {
-      throw new Error(
-        `Invalid value for policies.claude_compaction.threshold_percent: must be in [1, 100], got ${coerced}`,
-      );
-    }
-  },
-  "snapshots.periodic.interval_seconds": (raw, coerced) => {
-    if (!/^-?\d+$/.test((raw ?? "").trim())) {
-      throw new Error(
-        `Invalid value for snapshots.periodic.interval_seconds: expected an integer >= 60, got "${raw}"`,
-      );
-    }
-    if (typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 60) {
-      throw new Error(
-        `Invalid value for snapshots.periodic.interval_seconds: must be >= 60, got ${raw}`,
-      );
-    }
-  },
-  "snapshots.periodic.retention_keep": (raw, coerced) => {
-    if (!/^-?\d+$/.test((raw ?? "").trim())) {
-      throw new Error(
-        `Invalid value for snapshots.periodic.retention_keep: expected an integer >= 1, got "${raw}"`,
-      );
-    }
-    if (typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 1) {
-      throw new Error(
-        `Invalid value for snapshots.periodic.retention_keep: must be >= 1, got ${raw}`,
-      );
-    }
-  },
-  // OPR.0.4.6.FS-1 W2 — retention numeric bounds. Lockstep with the daemon
-  // settings-store KEY_CONSTRAINTS twin (same messages/bounds). retention.enabled
-  // is a boolean (coerceValue enforces true/false) — no constraint entry.
-  // Slice 15 P5 — the whoami peer bound; lockstep with the daemon twin.
-  "output.whoami_peers": (raw, coerced) => {
-    if (!/^-?\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 1) {
-      throw new Error(`Invalid value for output.whoami_peers: must be an integer >= 1, got "${raw}"`);
-    }
-  },
-  "retention.transitions_days": (raw, coerced) => {
-    if (!/^-?\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 1) {
-      throw new Error(`Invalid value for retention.transitions_days: must be an integer >= 1, got "${raw}"`);
-    }
-  },
-  "retention.watchdog_days": (raw, coerced) => {
-    if (!/^-?\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 1) {
-      throw new Error(`Invalid value for retention.watchdog_days: must be an integer >= 1, got "${raw}"`);
-    }
-  },
-  "retention.usage_samples_days": (raw, coerced) => {
-    if (!/^-?\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 1) {
-      throw new Error(`Invalid value for retention.usage_samples_days: must be an integer >= 1, got "${raw}"`);
-    }
-  },
-  "retention.watchdog_keep_per_job": (raw, coerced) => {
-    if (!/^-?\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 0) {
-      throw new Error(`Invalid value for retention.watchdog_keep_per_job: must be an integer >= 0, got "${raw}"`);
-    }
-  },
-  "simulators.claim_dirs": (raw) => {
-    const entries = (raw ?? "").split(",").map((e) => e.trim()).filter((e) => e.length > 0);
-    const bad = entries.find((e) => !e.startsWith("/"));
-    if (bad !== undefined) throw new Error(`Invalid value for simulators.claim_dirs: every entry must be an absolute directory path (comma-separated), got "${bad}"`);
-  },
-  "simulators.size_cap_gb": (raw, coerced) => {
-    if (!/^-?\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 0) {
-      throw new Error(`Invalid value for simulators.size_cap_gb: must be an integer >= 0 (0 turns the cap off), got "${raw}"`);
-    }
-  },
-  "retention.batch_size": (raw, coerced) => {
-    if (!/^-?\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 1) {
-      throw new Error(`Invalid value for retention.batch_size: must be an integer >= 1, got "${raw}"`);
-    }
-  },
-  "queue.pickup_stall_threshold_minutes": positiveIntegerConstraint("queue.pickup_stall_threshold_minutes"),
-  "queue.stuck_sweep_interval_seconds": positiveIntegerConstraint("queue.stuck_sweep_interval_seconds"),
-  "queue.stuck_sweep_unclaimed_age_minutes": positiveIntegerConstraint("queue.stuck_sweep_unclaimed_age_minutes"),
-  "idle_alert.minutes": nonNegativeIntegerConstraint("idle_alert.minutes"),
-  // S01 — wake-or-escalate ladder knobs (same positive-integer contract).
-  "queue.wake_retry_interval_seconds": positiveIntegerConstraint("queue.wake_retry_interval_seconds"),
-  "queue.wake_retry_cap": positiveIntegerConstraint("queue.wake_retry_cap"),
-  "queue.wake_unconfirmed_window_minutes": positiveIntegerConstraint("queue.wake_unconfirmed_window_minutes"),
-  "queue.wake_swap_grace_seconds": positiveIntegerConstraint("queue.wake_swap_grace_seconds"),
-  "queue.wake_human_rung": wakeHumanRungConstraint,
-};
-
-function validateKeyConstraints(key: ValidKey, raw: string, coerced: string | number | boolean): void {
-  const check = KEY_CONSTRAINTS[key];
-  if (check) check(raw, coerced);
-}
-
-// Slice 27 BLOCKING-FIX-2 — shared coerce + validate, used by every
-// surface that turns operator-supplied input into a typed config value:
-// set() (CLI + daemon write paths), resolveOne env-source branch, and
-// (indirectly via validateTypedValue) the resolveOne file-source branch.
-// Per banked feedback_audit_every_layer_function_and_module_constants:
-// validation must run at every LAYER that ingests untrusted input, not
-// just at write-time.
+/** What a key accepts is the daemon's (workspaces-un1t): the coercion by the key's default type and the per-key constraints, with the daemon's messages, so a
+ *  value `rig config set` takes is a value the daemon's own store takes and the reverse. */
 function coerceAndValidate(key: ValidKey, raw: string, workspaceRoot: string): string | number | boolean {
-  const coerced = coerceValue(key, raw, workspaceRoot);
-  validateKeyConstraints(key, raw, coerced);
-  return coerced;
+  return coerceAndValidateSetting(key, raw, workspaceRoot);
 }
 
-// File-source values arrive already typed (JSON-parsed). The constraint
-// closure expects (raw, coerced) to drive its regex check too; pass the
-// stringified value so a string-typed file value (e.g., "80abc" written
-// directly into config.json) still trips the regex.
 function validateTypedFileValue(key: ValidKey, value: string | number | boolean): void {
-  const check = KEY_CONSTRAINTS[key];
-  if (!check) return;
-  const raw = typeof value === "string" ? value : String(value);
-  check(raw, value);
+  validateTypedSettingFileValue(key, value);
 }
 
 export type SettingSource = "env" | "file" | "default";
