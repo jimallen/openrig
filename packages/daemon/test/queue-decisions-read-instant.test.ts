@@ -87,6 +87,14 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
       expect(overdueNotes(row.qitemId)).toBe(1);
     });
 
+    it("S3: a closure-overdue recorded after a claim stored as SQLite text is not recorded again (the claim read as UTC, not local time)", async () => {
+      const row = await claimedRow("2026-11-26 11:00:00", "2026-11-26T11:30:00.000Z");
+      expect(repo.recordClosureOverdue(row.qitemId, { now: NOW })).not.toBeNull();
+      db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ? AND transition_note = 'closure-overdue'").run("2026-11-26T11:40:00.000Z", row.qitemId);
+      expect(repo.recordClosureOverdue(row.qitemId, { now: "2026-11-26T12:10:00.000Z" })).toBeNull();
+      expect(overdueNotes(row.qitemId)).toBe(1);
+    });
+
     it("S3 control: a closure-overdue recorded before the claim, stored as SQLite text, does not suppress a new one", async () => {
       const row = await claimedRow("2026-11-26T11:00:00.000Z", "2026-11-26T11:30:00.000Z");
       expect(repo.recordClosureOverdue(row.qitemId, { now: NOW })).not.toBeNull();
@@ -250,6 +258,14 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
 
     it("S11: a member claimed before an aggregate created later, stored as SQLite text, does not retire it", async () => {
       expect(await aggregateAfterClaim("2026-11-26 11:40:00", "2026-11-26T11:30:00.000Z")).not.toBe("done");
+    });
+
+    it("S11: a member claimed after an aggregate created at a time stored as SQLite text retires it (read as UTC, not local time)", async () => {
+      expect(await aggregateAfterClaim("2026-11-26 11:40:00", "2026-11-26T12:00:00.000Z")).toBe("done");
+    });
+
+    it("S11: a member claimed, at a time stored as SQLite text, before its aggregate was created does not retire it", async () => {
+      expect(await aggregateAfterClaim("2026-11-26T11:40:00.000Z", "2026-11-26 11:30:00")).not.toBe("done");
     });
 
     it("S11 control: a member claimed after its aggregate, both ISO, retires it", async () => {
