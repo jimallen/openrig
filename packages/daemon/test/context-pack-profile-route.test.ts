@@ -7,6 +7,7 @@
 // slice-06 D1 layout), labels every piece, and returns the composed profile.
 // Every compose failure surfaces as a NAMED 4xx error — never a thinned walk.
 
+import { createNodeProfileSourceShelf } from "../src/adapters/node-profile-source-shelf.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
@@ -62,6 +63,7 @@ describe("GET /library/by-ref/profile — situation-composed delivery (Atom 4b)"
     app = new Hono();
     app.use("*", async (c, next) => {
       c.set("contextPackLibrary" as never, lib);
+      c.set("profileSourceShelf" as never, createNodeProfileSourceShelf());
       await next();
     });
     app.route("/api/context-packs", contextPacksRoutes());
@@ -632,6 +634,7 @@ describe("synthetic world graph — the seat RECAP composes through the real rou
     app = new Hono();
     app.use("*", async (c, next) => {
       c.set("contextPackLibrary" as never, lib);
+      c.set("profileSourceShelf" as never, createNodeProfileSourceShelf());
       await next();
     });
     app.route("/api/context-packs", contextPacksRoutes());

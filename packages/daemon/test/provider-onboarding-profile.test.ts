@@ -1,3 +1,4 @@
+import { createNodeProfileSourceShelf } from "../src/adapters/node-profile-source-shelf.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { join } from "node:path";
@@ -120,6 +121,7 @@ missions:
     app = new Hono();
     app.use("*", async (c, next) => {
       c.set("contextPackLibrary" as never, lib);
+      c.set("profileSourceShelf" as never, createNodeProfileSourceShelf());
       await next();
     });
     app.route("/api/context-packs", contextPacksRoutes());
@@ -238,6 +240,7 @@ missions:
     const negativeApp = new Hono();
     negativeApp.use("*", async (c, next) => {
       c.set("contextPackLibrary" as never, lib);
+      c.set("profileSourceShelf" as never, createNodeProfileSourceShelf());
       await next();
     });
     negativeApp.route("/api/context-packs", contextPacksRoutes());
