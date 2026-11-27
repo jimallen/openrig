@@ -23,6 +23,7 @@ import {
 import { DEFAULT_SETTINGS } from "../src/domain/user-settings/settings-store.js";
 import { instantOf, sqliteUtcOf } from "../src/domain/time-values.js";
 import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS, evaluateStepDeadline, type DeadlinePacketView } from "../src/domain/workflow-deadline.js";
+import { findQueueRecovery, recoveryTag } from "../src/domain/queue-recovery.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 
@@ -389,6 +390,37 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
     });
     it("S15: a closure deadline the mint cannot read is never overdue (the S1 meaning)", () => {
       expect(verdict({ closureRequiredAt: "2026-11-26T11:00:00Z" })).toBe("healthy");
+    });
+  });
+
+  describe("S16 recovery currency (queue-recovery findQueueRecovery): a closed disposition stops counting once the original changed after it", () => {
+    /** An original and a closed recovery for it, closed at `closedAt`; the original's last change is at `changedAt` (recorded before
+     *  the disposition's own transition, so only the times can tell them apart) and its last failed wake at `failedAt`. */
+    function recoveryAfter(closedAt: string, changedAt: string, failedAt: string | null = null): string | null {
+      const ins = db.prepare(`INSERT INTO queue_items(qitem_id, ts_created, ts_updated, source_session, destination_session, state, tags, body,
+        last_nudge_result, last_nudge_attempt) VALUES (?, '2026-11-26T09:00:00.000Z', ?, 'sender@r', 'worker@r', ?, ?, 'b', ?, ?)`);
+      ins.run("source", "2026-11-26T09:00:00.000Z", "pending", "[]", failedAt ? "failed:x" : null, failedAt);
+      ins.run("disposition", closedAt, "done", JSON.stringify([recoveryTag("source" as never)]), null, null);
+      const t = db.prepare("INSERT INTO queue_transitions(qitem_id, ts, state, actor_session, transition_note) VALUES (?, ?, 'pending', 'owner@r', 'owner change')");
+      t.run("source", changedAt);
+      t.run("disposition", closedAt);
+      return findQueueRecovery(db, sqliteQueuePorts(db).transitions, "source" as never)?.qitemId ?? null;
+    }
+
+    it("S16: an original changed after a disposition closed at a time stored as SQLite text is no longer covered by it", () => {
+      expect(recoveryAfter("2026-11-26 11:00:00", "2026-11-26T11:30:00.000Z")).toBeNull();
+    });
+    it("S16: an original changed, at a time stored as SQLite text, before the disposition closed is still covered by it", () => {
+      expect(recoveryAfter("2026-11-26T11:00:00.000Z", "2026-11-26 10:30:00")).toBe("disposition");
+    });
+    it("S16: a wake that failed, at a time stored as SQLite text, before the disposition closed leaves it current", () => {
+      expect(recoveryAfter("2026-11-26T11:00:00.000Z", "2026-11-26T10:00:00.000Z", "2026-11-26 10:30:00")).toBe("disposition");
+    });
+    it("S16 control: an original changed after the disposition, both ISO, is no longer covered", () => {
+      expect(recoveryAfter("2026-11-26T11:00:00.000Z", "2026-11-26T11:30:00.000Z")).toBeNull();
+    });
+    it("S16 control: a wake that failed after the disposition, both ISO, ends its cover", () => {
+      expect(recoveryAfter("2026-11-26T11:00:00.000Z", "2026-11-26T10:00:00.000Z", "2026-11-26T11:30:00.000Z")).toBeNull();
     });
   });
 });

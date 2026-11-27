@@ -2,6 +2,13 @@ import type Database from "better-sqlite3";
 import { createHash } from "node:crypto";
 import type { QueueTransitions } from "./queue-transition-log.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
+import { storedInstantMs } from "./time-values.js";
+
+/** `a` is a later moment than `b`, both stored times read through the mint; false when either cannot be read. */
+function laterThan(a: string | null | undefined, b: string): boolean {
+  const am = storedInstantMs(a), bm = storedInstantMs(b);
+  return am !== null && bm !== null && am > bm;
+}
 
 /** Common provenance on existing diagnostic queue rows, never a second ledger.
  * Both deadline and delivery detectors consult the same recovery disposition. */
@@ -50,7 +57,8 @@ export function findQueueRecovery(db: Database.Database, transitions: Pick<Queue
     if (OPEN_STATES.includes(candidate.state)) return true;
     const changed = transitions.lastMeaningfulOf(qitemId);
     const disposition = transitions.lastMeaningfulOf(candidate.qitem_id);
-    return !((changed && disposition && changed.id > disposition.id) || (changed && Date.parse(changed.at) > Date.parse(candidate.ts_updated)) || Date.parse(failedAttempt(db, qitemId) ?? "") > Date.parse(candidate.ts_updated));
+    // workspaces-8vpk S16: times compare as Instants read through the mint; a time it cannot read is never "after" (as NaN was).
+    return !((changed && disposition && changed.id > disposition.id) || laterThan(changed?.at, candidate.ts_updated) || laterThan(failedAttempt(db, qitemId), candidate.ts_updated));
   };
   if (row && OPEN_STATES.includes(row.state)) return { qitemId: row.qitem_id, state: row.state };
   if (damaged && current(damaged)) return { qitemId: damaged.qitem_id, state: damaged.state, unreadable: true };

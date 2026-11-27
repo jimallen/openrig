@@ -66,15 +66,15 @@ describe("recovery lookup work and fresh disposition", () => {
 
   it.each(["transition-id", "transition-time", "failed-attempt"])("invalidates terminal disposition on later %s without caching across reads", (reason) => {
     row("source"); row("disposition", "done", JSON.stringify([recoveryTag(mintQitemId("source"))]));
-    transition("source", "2026-09-11T09:00:00Z"); transition("disposition");
+    transition("source", "2026-09-11T09:00:00.000Z"); transition("disposition");
     expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toEqual({ qitemId: "disposition", state: "done" });
     expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, mintQitemId("source"))?.mechanism).toBe("queue-recovery:resolved");
-    if (reason === "transition-id") transition("source", "2026-09-11T09:00:00Z");
+    if (reason === "transition-id") transition("source", "2026-09-11T09:00:00.000Z");
     if (reason === "transition-time") {
       db.prepare("DELETE FROM queue_transitions WHERE qitem_id='disposition'").run();
-      db.prepare("UPDATE queue_transitions SET ts='2026-09-11T11:00:00Z' WHERE qitem_id='source'").run();
+      db.prepare("UPDATE queue_transitions SET ts='2026-09-11T11:00:00.000Z' WHERE qitem_id='source'").run();
     }
-    if (reason === "failed-attempt") db.prepare("UPDATE queue_items SET last_nudge_result='failed:fixture',last_nudge_attempt='2026-09-11T11:00:00Z' WHERE qitem_id='source'").run();
+    if (reason === "failed-attempt") db.prepare("UPDATE queue_items SET last_nudge_result='failed:fixture',last_nudge_attempt='2026-09-11T11:00:00.000Z' WHERE qitem_id='source'").run();
     expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toBeNull();
     expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toBeNull();
     db.prepare("UPDATE queue_items SET state='blocked' WHERE qitem_id='disposition'").run();
