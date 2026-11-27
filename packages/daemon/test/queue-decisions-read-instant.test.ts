@@ -13,6 +13,13 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { derivePickup, type PickupFacts } from "../src/domain/queue-pickup.js";
+import {
+  WAKE_ESCALATION_TAG, readWakeLadderBackstop, resolveWakeRetryCap, resolveWakeRetryIntervalSeconds, resolveWakeUnconfirmedWindowMinutes,
+  runWakeLadderTick,
+} from "../src/domain/queue-wake-ladder.js";
+import { LADDER_ATTEMPT_PREFIX, LADDER_RUNG_PREFIX } from "../src/domain/queue-stuck-sweep.js";
+import { DEFAULT_SETTINGS } from "../src/domain/user-settings/settings-store.js";
+import { instantOf, sqliteUtcOf } from "../src/domain/time-values.js";
 
 const NOW = "2026-11-26T12:00:00.000Z"; // mid-day UTC: every stored time below is on the same UTC day
 
@@ -133,6 +140,156 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
 
     it("S6 control: a transition half an hour before the claim, stored as SQLite text, is not motion after it", async () => {
       expect(await motion("2026-11-26T11:00:00.000Z", "2026-11-26 10:30:00")).toBe(0);
+    });
+  });
+
+  describe("S7-S11 wake ladder tick (queue-wake-ladder runWakeLadderTick), now fixed at NOW", () => {
+    const ISO_HOUR_AGO = "2026-11-26T11:00:00.000Z";
+    let calls: string[];
+    const attemptWake = async (qitemId: string): Promise<string> => { calls.push(qitemId); return "failed:tmux session not found"; };
+    beforeEach(() => { calls = []; });
+    const tick = () => runWakeLadderTick({
+      db, queueRepo: repo, attemptWake, resolveOrchestrator: () => "orch@r", retryIntervalSeconds: 300, retryCap: 3,
+      unconfirmedWindowMinutes: 30, swapGraceSeconds: 180, log: () => {}, now: new Date(NOW),
+    });
+    /** A handed-off baton to `dest` whose every stored time is an hour before NOW, unless given. */
+    async function baton(opts: { dest?: string; result?: string; attempt?: string; created?: string } = {}): Promise<string> {
+      const src = await repo.create({ sourceSession: "sender@r", destinationSession: "relay@r", body: "obligation" });
+      const { created } = await repo.handoff({ qitemId: src.qitemId, fromSession: "relay@r", toSession: opts.dest ?? "worker@r", nudge: false });
+      db.prepare("UPDATE queue_items SET ts_created = ?, ts_updated = ?, last_nudge_result = ?, last_nudge_attempt = ? WHERE qitem_id = ?")
+        .run(opts.created ?? ISO_HOUR_AGO, ISO_HOUR_AGO, opts.result ?? "failed:tmux session not found", opts.attempt ?? ISO_HOUR_AGO, created.qitemId);
+      db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id IN (?, ?)").run(ISO_HOUR_AGO, src.qitemId, created.qitemId);
+      return created.qitemId;
+    }
+    const marker = (qitemId: string, ts: string, note = `${LADDER_ATTEMPT_PREFIX} 1/3 outcome=failed:x`) =>
+      db.prepare("INSERT INTO queue_transitions(qitem_id, ts, state, actor_session, transition_note) VALUES (?, ?, 'pending', 'wake-ladder@system', ?)").run(qitemId, ts, note);
+    const rungs = (qitemId: string): number =>
+      (db.prepare("SELECT COUNT(*) AS n FROM queue_transitions WHERE qitem_id = ? AND transition_note LIKE ?").get(qitemId, `${LADDER_RUNG_PREFIX}%`) as { n: number }).n;
+
+    it("S8: a failed wake last tried ten minutes ago, stored as SQLite text, is due again (interval five minutes)", async () => {
+      const id = await baton({ attempt: "2026-11-26 11:50:00" });
+      await tick();
+      expect(calls).toEqual([id]);
+    });
+
+    it("S8 control: a failed wake last tried two minutes ago, stored as SQLite text, is not due", async () => {
+      await baton({ attempt: "2026-11-26 11:58:00" });
+      await tick();
+      expect(calls).toEqual([]);
+    });
+
+    it("S7: a ladder attempt ten minutes ago, its marker stored as SQLite text, makes the next attempt due", async () => {
+      const id = await baton();
+      marker(id, "2026-11-26 11:50:00");
+      await tick();
+      expect(calls).toEqual([id]);
+    });
+
+    it("S7 control: a ladder attempt two minutes ago, its marker stored as SQLite text, holds the next attempt", async () => {
+      const id = await baton();
+      marker(id, "2026-11-26 11:58:00");
+      await tick();
+      expect(calls).toEqual([]);
+    });
+
+    it("S10: three attempts at the destination in the last five minutes, stored as SQLite text, use its whole budget", async () => {
+      for (let i = 0; i < 3; i++) {
+        const spent = await baton();
+        marker(spent, "2026-11-26 11:58:00");
+        db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id = ?").run(spent); // counted in the budget, never ticked itself
+      }
+      const due = await baton();
+      await tick();
+      expect(calls).not.toContain(due);
+    });
+
+    it("S10 control: three attempts at the destination ten minutes ago, stored as SQLite text, leave its budget free", async () => {
+      for (let i = 0; i < 3; i++) {
+        const spent = await baton();
+        marker(spent, "2026-11-26 11:50:00");
+        db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id = ?").run(spent);
+      }
+      const due = await baton();
+      await tick();
+      expect(calls).toEqual([due]);
+    });
+
+    it("S9: an unconfirmed wake created forty minutes ago, stored as SQLite text, with no pickup, escalates (window thirty)", async () => {
+      const id = await baton({ result: "delivered-ack-pending", created: "2026-11-26 11:20:00" });
+      await tick();
+      expect(rungs(id)).toBe(1);
+    });
+
+    it("S9 control: an unconfirmed wake created ten minutes ago, stored as SQLite text, is still inside its window", async () => {
+      const id = await baton({ result: "delivered-ack-pending", created: "2026-11-26 11:50:00" });
+      await tick();
+      expect(rungs(id)).toBe(0);
+    });
+
+    /** A wake-escalation aggregate created at `createdAt` for a member claimed at `claimedAt`; its state after one tick. */
+    async function aggregateAfterClaim(createdAt: string, claimedAt: string): Promise<string> {
+      const member = await baton();
+      db.prepare("UPDATE queue_items SET state = 'in-progress', claimed_at = ? WHERE qitem_id = ?").run(claimedAt, member);
+      const agg = await repo.create({ sourceSession: "openrig-wake-ladder", destinationSession: "orch@r", body: "wake escalation",
+        tags: [WAKE_ESCALATION_TAG, `recovery-for:${member}`] });
+      db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run(createdAt, agg.qitemId);
+      await tick();
+      return repo.getById(agg.qitemId)!.state;
+    }
+
+    it("S11: a member claimed after its aggregate was created, the claim stored as SQLite text, retires the aggregate", async () => {
+      expect(await aggregateAfterClaim("2026-11-26T11:10:00.000Z", "2026-11-26 11:30:00")).toBe("done");
+    });
+
+    it("S11: a member claimed before an aggregate created later, stored as SQLite text, does not retire it", async () => {
+      expect(await aggregateAfterClaim("2026-11-26 11:40:00", "2026-11-26T11:30:00.000Z")).not.toBe("done");
+    });
+
+    it("S11 control: a member claimed after its aggregate, both ISO, retires it", async () => {
+      expect(await aggregateAfterClaim("2026-11-26T11:10:00.000Z", "2026-11-26T11:30:00.000Z")).toBe("done");
+    });
+  });
+
+  describe("S12 the waiting face's backstop (readWakeLadderBackstop), on the wall clock it reads", () => {
+    const interval = resolveWakeRetryIntervalSeconds(DEFAULT_SETTINGS);
+    const cap = resolveWakeRetryCap(DEFAULT_SETTINGS);
+    const windowMin = resolveWakeUnconfirmedWindowMinutes(DEFAULT_SETTINGS);
+    /** SQLite's UTC text for `minutes` before the wall clock, and the moment it names. */
+    const ago = (minutes: number): { text: string; ms: number } => {
+      const ms = Math.floor((Date.now() - minutes * 60_000) / 1000) * 1000;
+      return { text: sqliteUtcOf(instantOf(new Date(ms))), ms };
+    };
+    async function batonAt(opts: { result: string; attempt: string; created: string; dest?: string }): Promise<string> {
+      const src = await repo.create({ sourceSession: "sender@r", destinationSession: "relay@r", body: "obligation" });
+      const { created } = await repo.handoff({ qitemId: src.qitemId, fromSession: "relay@r", toSession: opts.dest ?? "worker@r", nudge: false });
+      db.prepare("UPDATE queue_items SET ts_created = ?, last_nudge_result = ?, last_nudge_attempt = ? WHERE qitem_id = ?")
+        .run(opts.created, opts.result, opts.attempt, created.qitemId);
+      return created.qitemId;
+    }
+    const dueAt = (id: string): number => Date.parse(readWakeLadderBackstop(db, repo.transitionLog, id as never)!.dueAt!);
+
+    it("S12: the next retry of a failed wake is one interval after its last attempt, stored as SQLite text", async () => {
+      const last = ago(2);
+      const id = await batonAt({ result: "failed:x", attempt: last.text, created: new Date(last.ms).toISOString() });
+      expect(dueAt(id)).toBe(last.ms + interval * 1000);
+    });
+
+    it("S12: an unconfirmed wake is due no earlier than its window after a creation stored as SQLite text", async () => {
+      const created = ago(1);
+      const id = await batonAt({ result: "delivered-ack-pending", attempt: new Date(created.ms).toISOString(), created: created.text });
+      expect(dueAt(id)).toBe(Math.max(created.ms + interval * 1000, created.ms + Math.max(0, windowMin - 0.5) * 60_000));
+    });
+
+    it("S12: a destination whose retry budget is spent by attempts stored as SQLite text is due after the oldest leaves the window", async () => {
+      const spent = ago(1);
+      for (let i = 0; i < cap; i++) {
+        const other = await batonAt({ result: "failed:x", attempt: new Date(spent.ms).toISOString(), created: new Date(spent.ms).toISOString() });
+        db.prepare("INSERT INTO queue_transitions(qitem_id, ts, state, actor_session, transition_note) VALUES (?, ?, 'pending', 'wake-ladder@system', ?)")
+          .run(other, spent.text, `${LADDER_ATTEMPT_PREFIX} 1/${cap} outcome=failed:x`);
+      }
+      const last = new Date(Date.now() - 2 * interval * 1000).toISOString();
+      const id = await batonAt({ result: "failed:x", attempt: last, created: last });
+      expect(dueAt(id)).toBe(spent.ms + interval * 1000 + 1);
     });
   });
 });

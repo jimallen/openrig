@@ -69,6 +69,7 @@ import {
 import { readStoredJsonStrings } from "./stored-json.js";
 import { isUnreadableRowError } from "./unreadable-row.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
+import { storedInstantMs } from "./time-values.js";
 import type { NodeId } from "./node-id.js";
 
 export const WAKE_RETRY_INTERVAL_KEY = "queue.wake_retry_interval_seconds";
@@ -324,8 +325,8 @@ function readLadder(db: Database.Database, transitions: TransitionHistory, qitem
     if (note.startsWith(LADDER_SUSPEND_PREFIX)) suspends += 1;
     if (note.startsWith(LADDER_RESUME_PREFIX)) resumes += 1;
     if (isAttempt || isRung) {
-      const t = Date.parse(r.ts);
-      if (!Number.isNaN(t)) {
+      const t = storedInstantMs(r.ts); // workspaces-8vpk S7: the marker's Instant; one the mint cannot read is not a marker time
+      if (t !== null) {
         view.lastMarkerTs = Math.max(view.lastMarkerTs ?? t, t);
         view.firstMarkerTs = view.firstMarkerTs === null ? t : Math.min(view.firstMarkerTs, t);
       }
@@ -520,20 +521,20 @@ export function readWakeLadderBackstop(db: Database.Database, transitions: Trans
   const interval = resolveWakeRetryIntervalSeconds(settings), cap = resolveWakeRetryCap(settings), now = new Date();
   const retry = mode === "failed" && ladder.attempts < cap;
   if (!retry && recovery && !(readStoredJsonStrings(disposition!.tags) ?? []).includes(WAKE_ESCALATION_TAG)) return recoveryBackstop();
-  const last = ladder.lastMarkerTs ?? (row.lastNudgeAttempt ? Date.parse(row.lastNudgeAttempt) : null);
-  let due = last === null || Number.isNaN(last) ? now.getTime() : last + interval * 1000;
+  // workspaces-8vpk S12: the face reads the same Instants the ladder decides on (S7, S8, S9, S10).
+  const last = ladder.lastMarkerTs ?? storedInstantMs(row.lastNudgeAttempt);
+  let due = last === null ? now.getTime() : last + interval * 1000;
   if (mode === "unconfirmed") {
     // The existing gate compares rounded age-minutes; display its actual
     // earliest eligibility, without changing that policy to fit the face.
-    due = Math.max(due, Date.parse(row.tsCreated) + Math.max(0, resolveWakeUnconfirmedWindowMinutes(settings) - 0.5) * 60_000);
+    const created = storedInstantMs(row.tsCreated);
+    if (created !== null) due = Math.max(due, created + Math.max(0, resolveWakeUnconfirmedWindowMinutes(settings) - 0.5) * 60_000);
   }
   if (retry) {
     // Same per-destination attempt budget as the executing ladder. An attempt
     // exactly on the lower bound still counts, hence the one millisecond edge.
-    const attempts = db.prepare(`SELECT t.ts FROM queue_transitions t JOIN queue_items q ON q.qitem_id = t.qitem_id
-      WHERE q.destination_session = ? AND t.transition_note LIKE ? AND t.ts >= ? ORDER BY t.ts DESC LIMIT ?`)
-      .all(row.destinationSession, `${LADDER_ATTEMPT_PREFIX}%`, new Date(now.getTime() - interval * 1000).toISOString(), cap) as Array<{ ts: string }>;
-    if (attempts.length >= cap) due = Math.max(due, Date.parse(attempts[cap - 1]!.ts) + interval * 1000 + 1);
+    const attempts = destinationAttemptsSince(db, row.destinationSession, now.getTime() - interval * 1000).sort((a, b) => b - a);
+    if (attempts.length >= cap) due = Math.max(due, attempts[cap - 1]! + interval * 1000 + 1);
   }
   const suspension = readSuspension(db, row.destinationSession, resolveWakeSwapGraceSeconds(settings), now, wakeSuspendOverride);
   if (suspension) due = Math.max(due, Date.parse(suspension.until));
@@ -558,11 +559,26 @@ function appendMarker(repo: QueueRepository, row: QueueItem, note: string): void
   });
 }
 
+/** Whole minutes from a moment (ms) or a stored time to `now`; 0 when absent or unreadable (workspaces-8vpk S9: a stored time is read
+ *  through the mint, never Date.parse of its text). */
 function minutesSince(ts: number | string | null | undefined, now: Date): number {
-  if (ts === null || ts === undefined) return 0;
-  const t = typeof ts === "number" ? ts : Date.parse(ts);
-  if (Number.isNaN(t)) return 0;
+  const t = typeof ts === "number" ? ts : storedInstantMs(ts);
+  if (t === null || Number.isNaN(t)) return 0;
   return Math.max(0, Math.round((now.getTime() - t) / 60_000));
+}
+
+/** The moments (ms) of every ladder attempt at `destination` at or after `sinceMs`, read through the mint; an attempt it cannot read
+ *  is not counted (workspaces-8vpk S10, S12: the budget compares Instants, never SQL text). */
+function destinationAttemptsSince(db: Database.Database, destination: string, sinceMs: number): number[] {
+  const rows = db.prepare(`SELECT t.ts FROM queue_transitions t JOIN queue_items q ON q.qitem_id = t.qitem_id
+    WHERE q.destination_session = ? AND t.transition_note LIKE ?`).all(destination, `${LADDER_ATTEMPT_PREFIX}%`) as Array<{ ts: string }>;
+  return rows.map((r) => storedInstantMs(r.ts)).filter((t): t is number => t !== null && t >= sinceMs);
+}
+
+/** A claim after the aggregate's creation, comparing Instants (workspaces-8vpk S11); unreadable either side is no evidence. */
+function claimedAfter(claimedAt: string | null | undefined, createdAt: string): boolean {
+  const claim = storedInstantMs(claimedAt), created = storedInstantMs(createdAt);
+  return claim !== null && created !== null && claim > created;
 }
 
 function usageLimitPoolTag(poolKey: string): string {
@@ -667,7 +683,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
       const ids = aggregateTags.filter(t => t.startsWith("recovery-for:")).map(t => mintQitemId(t.slice("recovery-for:".length)));
       if (ids.length && ids.every(id => {
         const row = readRow(id);
-        return row && (!["pending", "in-progress", "blocked"].includes(row.state) || row.lastNudgeResult === "verified" || Boolean(row.claimedAt && row.claimedAt > aggregate.ts_created));
+        return row && (!["pending", "in-progress", "blocked"].includes(row.state) || row.lastNudgeResult === "verified" || claimedAfter(row.claimedAt, aggregate.ts_created));
       })) await deps.queueRepo.update({ qitemId: aggregate.qitem_id, actorSession: aggregate.source_session, state: "done", closureReason: "no-follow-on", transitionNote: "wake recovery resolved: tagged obligations no longer require delivery recovery" });
     }
     const intervalS = deps.retryIntervalSeconds ?? resolveWakeRetryIntervalSeconds(deps.settings ?? DEFAULT_SETTINGS);
@@ -762,14 +778,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
 
     const budgetFor = (dest: string): number => {
       if (!windowBudget.has(dest)) {
-        const since = new Date(now.getTime() - intervalS * 1000).toISOString();
-        const counted = deps.db
-          .prepare(
-            `SELECT COUNT(*) AS n FROM queue_transitions t JOIN queue_items q ON q.qitem_id = t.qitem_id
-              WHERE q.destination_session = ? AND t.transition_note LIKE ? AND t.ts >= ?`,
-          )
-          .get(dest, `${LADDER_ATTEMPT_PREFIX}%`, since) as { n: number };
-        windowBudget.set(dest, counted.n);
+        windowBudget.set(dest, destinationAttemptsSince(deps.db, dest, now.getTime() - intervalS * 1000).length);
       }
       return windowBudget.get(dest)!;
     };
@@ -838,9 +847,8 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
       // the retry interval. No markers + no recorded attempt = due now. Gates ACTIONS
       // only — detection (and the aggregate refresh) is not throttled by it.
       const lastActivity =
-        view.lastMarkerTs ?? (row.lastNudgeAttempt ? Date.parse(row.lastNudgeAttempt) : null);
-      const due =
-        lastActivity === null || Number.isNaN(lastActivity) || now.getTime() - lastActivity >= intervalS * 1000;
+        view.lastMarkerTs ?? storedInstantMs(row.lastNudgeAttempt); // workspaces-8vpk S8
+      const due = lastActivity === null || now.getTime() - lastActivity >= intervalS * 1000;
       const suspended = due ? suspensionReason(deps.db, row.destinationSession, graceS, now, deps.wakeSuspendOverride) : null;
 
       const recovery = disposition;
