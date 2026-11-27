@@ -15,7 +15,7 @@ import { rollupRestoreRigResult } from "../../daemon/src/domain/restore-orchestr
 import { upCommand } from "../src/commands/up.js";
 import { startCommand } from "../src/commands/start.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type DaemonState, type LifecycleDeps } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 
 const RUNNING = ["resumed", "rebuilt", "fresh", "fresh-primed", "operator_recovered"] as const;
 const ALL: string[] = [...RUNNING, ...NON_RUNNING_LAUNCH_STATUSES];
@@ -29,7 +29,7 @@ let upReply: Record<string, unknown> = {};
 beforeAll(async () => {
   server = http.createServer((req, res) => {
     let raw = "";
-    req.on("data", (c: Buffer) => { raw += c; });
+    req.on("data", (c: Buffer) => { raw += c.toString(); });
     req.on("end", () => {
       const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
       const url = req.url ?? "";
@@ -60,9 +60,9 @@ function lifecycleDeps(): LifecycleDeps {
   return {
     acquireStartLock: () => ({ recordChild: vi.fn(), release: vi.fn() }),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
-    readFile: vi.fn((p: string) => p === STATE_FILE ? JSON.stringify({ pid: 123, port, db: "t.sqlite", startedAt: "2026-06-14T00:00:00Z" } as DaemonState) : null),
+    readFile: vi.fn((p: string) => p === STATE_FILE ? JSON.stringify({ pid: 123, port, db: "t.sqlite", startedAt: "2026-06-14T00:00:00Z" }) : null),
     writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn((p: string) => p === STATE_FILE), mkdirp: vi.fn(),
     openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true),
   };
@@ -77,7 +77,7 @@ async function run(command: "up" | "start"): Promise<{ out: string; exit: number
   try {
     const prog = new Command();
     prog.exitOverride();
-    const deps = { lifecycleDeps: lifecycleDeps(), clientFactory: (url: string) => new DaemonClient(url), preflightExec: async () => "tmux 3.6a", promptYesNo: async () => false } as never;
+    const deps = { lifecycleDeps: lifecycleDeps(), clientFactory: (url: string) => new DaemonClient(url), preflightExec: () => Promise.resolve("tmux 3.6a"), promptYesNo: () => Promise.resolve(false) } as never;
     prog.addCommand(command === "up" ? upCommand(deps) : startCommand(deps));
     await prog.parseAsync(command === "up" ? ["node", "rig", "up", "r"] : ["node", "rig", "start", "--last"]);
     return { out: out.join("\n"), exit: process.exitCode as number | undefined };
