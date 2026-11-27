@@ -33,6 +33,7 @@ import type { CredentialFileReader } from "./credential-file.js";
 import { isUnreadableRowError } from "./unreadable-row.js";
 import { namedRows } from "./named-rows.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
+import { storedMomentOf } from "./time-values.js";
 
 export const STUCK_SWEEP_INTERVAL_KEY = "queue.stuck_sweep_interval_seconds";
 export const DEFAULT_STUCK_SWEEP_INTERVAL_SECONDS = 300;
@@ -505,6 +506,8 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     // the config-keyed age. Parks (state=blocked) legitimately wait and never appear here;
     // failed-nudge rows already surfaced in half 2; laddered rows are S01's.
     const cutoff = new Date(now.getTime() - ageMinutes * 60_000).toISOString();
+    // The SQL prefilter compares ts_created as text: it can only let in more rows than the decision below keeps (SQLite's UTC text sorts
+    // before ISO text on the same day), never fewer, and the decision reads the Instant (workspaces-j4r2).
     const unclaimedRows = deps.db
       .prepare(
         `SELECT qitem_id FROM queue_items
@@ -518,9 +521,14 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     for (const { qitem_id } of unclaimedRows) {
       const row = readRow(qitem_id);
       if (!row || isFindingRow(row)) continue;
-      // workspaces-m0u9 decision parity: the cutoff is compared with the stored text, as before the port move (workspaces-j4r2).
-      const actionableAt = actionableSince(deps.queueRepo.transitionLog, row.qitemId, row.tsCreated);
-      if (actionableAt > cutoff) continue;
+      // The grace decision reads the Instant of the stored time (workspaces-j4r2), never its text.
+      const actionableAt = actionableSince(deps.queueRepo.transitionLog, row.qitemId, storedMomentOf(row.tsCreated)).at;
+      if (actionableAt === null) {
+        // A grace start no reading can parse: the row is not judged by it (a damaged time is not evidence of a stuck row).
+        log(`[stuck-sweep] ${row.qitemId}: unreadable grace start; not judged`);
+        continue;
+      }
+      if (Date.parse(actionableAt) > Date.parse(cutoff)) continue;
       if (hasLiveLadder(deps.db, row.qitemId)) continue;
       // #514 — an ask already posted to its registered human in the current delivery episode waits on
       // that human; it is not stuck, and a finding would post the human again. Unposted, failed,

@@ -2,7 +2,8 @@ import type { QitemId } from "./qitem-id.js";
 import type { StoredTime } from "./time-values.js";
 
 /** A queue item's own facts as the waiting view reads them: who asked whom, its state, what it is blocked on, its deadline and
- *  when it was created. The times are as the store holds them (StoredTime: the Instant when canonical, and the text). */
+ *  when it was created. The times are as the store holds them (StoredTime: the Instant, read from canonical ISO or SQLite's UTC text,
+ *  and the text). */
 export interface WaitingItem {
   qitemId: QitemId;
   sourceSession: string;

@@ -7,6 +7,7 @@ import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { QueueTransitions } from "./queue-transition-log.js";
 import type { QueueWakes } from "./queue-wake-repository.js";
 import type { QueueItems } from "./queue-items.js";
+import { storedInstantOf, type Instant, type StoredTime } from "./time-values.js";
 
 export type WaitingActivityReader = (session: string) => Pick<ArbitratedSeatState, "activity" | "needsInput" | "decidedBy"> | null;
 
@@ -54,10 +55,15 @@ export interface WaitingSources {
 }
 
 /** Grace starts when a row becomes actionable again, not at its birth before a long healthy park. Same-state notes and deliveries
- *  cannot move this boundary. workspaces-m0u9 decision parity (CoS 2026-11-26): the answer is the stored TEXT, as it was before the
- *  port move, and the view's due time and the stuck sweep's cutoff decide on it; reading the Instant instead is workspaces-j4r2. */
-export function actionableSince(transitions: Pick<QueueTransitions, "lastReturnToPendingOf">, qitemId: QitemId, createdText: string): string {
-  return transitions.lastReturnToPendingOf(qitemId)?.text ?? createdText;
+ *  cannot move this boundary. The answer is a StoredTime (workspaces-j4r2): a grace or due decision reads its `at`, the Instant, and
+ *  only a display reads its `text`. A null `at` is a stored time no reading can parse, and no decision is made from it. */
+export function actionableSince(transitions: Pick<QueueTransitions, "lastReturnToPendingOf">, qitemId: QitemId, created: StoredTime): StoredTime {
+  return transitions.lastReturnToPendingOf(qitemId) ?? created;
+}
+
+/** The moment `seconds` after `from`, or null when there is no readable moment to start from (workspaces-j4r2). */
+function dueAfter(from: Instant | null, seconds: number): string | null {
+  return from === null ? null : new Date(Date.parse(from) + seconds * 1000).toISOString();
 }
 
 /** The timer that backs a parked item: its newest armed wake whose job is active (a stopped or missing job is passed over). */
@@ -108,8 +114,9 @@ export function readWaitingView(sources: WaitingSources, id: QitemId, readActivi
   try { observed = readActivity?.(subject) ?? null; } catch { /* unavailable remains unknown */ }
   const meaningful = sources.transitions.lastMeaningfulOf(blockerId ?? id);
   const sweepInterval = sweepSeconds(settings);
+  const actionable = row.state === "pending" ? actionableSince(sources.transitions, id, row.tsCreated) : null;
   const view: WaitingView = {
-    obligation: id, owner: row.destinationSession, state: row.state, actionableSince: row.state === "pending" ? actionableSince(sources.transitions, id, row.tsCreated.text) : null,
+    obligation: id, owner: row.destinationSession, state: row.state, actionableSince: actionable?.text ?? null,
     blocker: row.blockedOn ? { ref: row.blockedOn, owner: blocker?.destinationSession ?? null, state: blocker?.state ?? null } : null,
     lastMeaningfulChange: meaningful,
     liveness: { subject, activity: observed?.activity ?? "unknown", needsInput: observed?.needsInput ?? { count: 0, reason: null }, confidence: observed && observed.activity !== "unknown" ? "oracle" : "unknown" },
@@ -117,10 +124,11 @@ export function readWaitingView(sources: WaitingSources, id: QitemId, readActivi
     deadlineAt: row.closureRequiredAt?.text ?? null,
   };
   if (row.state === "pending" || row.state === "in-progress") {
-    const base = row.state === "pending" ? view.actionableSince : meaningful?.at;
+    // The grace starts at the Instant of the stored time (workspaces-j4r2): SQLite's UTC text is read as UTC, never as local time.
+    const base = row.state === "pending" ? actionable?.at ?? null : meaningful ? storedInstantOf(meaningful.at) : null;
     const delay = row.state === "pending" ? unclaimedSeconds(settings) : resolvePickupThresholdMinutes(settings) * 60;
     view.nextBackstop.owner = recoveryOwner ?? row.destinationSession;
-    view.nextBackstop.dueAt = base ? new Date(Date.parse(base) + delay * 1000).toISOString() : null;
+    view.nextBackstop.dueAt = dueAfter(base, delay);
     view.nextBackstop.mechanism = row.state === "pending" ? "queue-stuck-sweep:unclaimed" : "queue-stuck-sweep:pickup (activity checked at detection)";
   }
   if (row.state === "blocked") {

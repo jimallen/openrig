@@ -1,0 +1,130 @@
+// workspaces-j4r2 (m0u9 F002 follow-up): the queue's grace decisions read the Instant of a stored time, not its text. A store may hold
+// a time as SQLite's own UTC datetime text ("2026-11-26 11:50:00"). Compared with an ISO cutoff as text, a space sorts before "T", so
+// such a time read as older than any cutoff on its day, and the unclaimed sweep found a row stuck inside its grace window. Parsed with
+// Date.parse it read as LOCAL time, so the waiting view's due time was off by the host's UTC offset. Each row here stores the time
+// that decides, in that text, and checks the decision at its real moment. The time zone is pinned to a non-UTC zone (with a positive
+// control) so the local-time misreading is visible on any host.
+import Database from "better-sqlite3";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { QueueRepository, type QueueItem } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { createStuckSweepStatus, runStuckSweep, STUCK_SWEEP_FINDING_TAG } from "../src/domain/queue-stuck-sweep.js";
+import { resolvePickupThresholdMinutes } from "../src/domain/queue-pickup.js";
+import { DEFAULT_SETTINGS } from "../src/domain/user-settings/settings-store.js";
+import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
+import { testHostRegistryPath } from "./helpers/host-environment.js";
+
+const NOW = new Date("2026-11-26T12:00:00.000Z"); // mid-day UTC: every time below is on the same UTC day as the cutoff
+const CREATED = "2026-11-26T09:00:00.000Z"; // three hours before NOW: the creation alone is far past a 60-minute grace
+const GRACE_MINUTES = 60;
+
+describe("workspaces-j4r2: queue grace decisions read the stored time's Instant", () => {
+  let db: Database.Database;
+  let repo: QueueRepository;
+  let zone: string | undefined;
+  beforeEach(() => {
+    zone = process.env["TZ"];
+    process.env["TZ"] = "America/New_York";
+    db = new Database(":memory:");
+    migrate(db, ALL_MIGRATIONS);
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+  });
+  afterEach(() => {
+    db.close();
+    if (zone === undefined) delete process.env["TZ"];
+    else process.env["TZ"] = zone;
+  });
+
+  /** A row created at CREATED, claimed, then handed back to pending; the hand-back (its return to pending) is stored as `returnedAt`. */
+  async function returnedToPending(returnedAt: string): Promise<QueueItem> {
+    const row = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work" });
+    repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
+    repo.unclaim(row.qitemId, "worker@r", "handing back for pickup");
+    db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run(CREATED, row.qitemId);
+    db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run(CREATED, row.qitemId);
+    db.prepare("UPDATE queue_transitions SET ts = ? WHERE transition_id = (SELECT MAX(transition_id) FROM queue_transitions WHERE qitem_id = ?)")
+      .run(returnedAt, row.qitemId);
+    expect(repo.getById(row.qitemId)).toMatchObject({ state: "pending", claimedAt: null });
+    return row;
+  }
+
+  async function unclaimedFindings(qitemId: string): Promise<QueueItem[]> {
+    await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, queueRepo: repo,
+      status: createStuckSweepStatus(), resolveOrchestrator: () => null, unclaimedAgeMinutes: GRACE_MINUTES, now: NOW, log: () => {},
+      isRegisteredHost: () => false });
+    return repo.list({ limit: 500 }).filter((i) => (i.tags ?? []).includes(STUCK_SWEEP_FINDING_TAG)
+      && (i.tags ?? []).includes(`stuck-sweep:unclaimed-obligation:${qitemId}`));
+  }
+
+  it("control: the pinned zone is not UTC, so SQLite's UTC text read as local time is a different moment", () => {
+    expect(new Date(Date.parse("2026-11-26 11:50:00")).toISOString()).not.toBe("2026-11-26T11:50:00.000Z");
+  });
+
+  it("the unclaimed sweep: a row returned to pending 10 minutes ago, stored as SQLite text, is inside its grace and gets no finding", async () => {
+    const row = await returnedToPending("2026-11-26 11:50:00");
+    expect(await unclaimedFindings(row.qitemId)).toEqual([]);
+  });
+
+  it("controls: the same return in ISO text gets no finding; a SQLite-text return 90 minutes ago gets one, aged from its real moment", async () => {
+    const iso = await returnedToPending("2026-11-26T11:50:00.000Z");
+    expect(await unclaimedFindings(iso.qitemId)).toEqual([]);
+    const old = await returnedToPending("2026-11-26 10:30:00");
+    const [finding] = await unclaimedFindings(old.qitemId);
+    expect(finding).toBeDefined();
+    expect(finding!.body).toContain("unclaimed for 90 min");
+  });
+
+  it("the waiting view: a pending row's next backstop is due one grace after its SQLite-text return, at the real moment", async () => {
+    const row = await returnedToPending("2026-11-26 11:50:00");
+    const view = repo.waitingView(row.qitemId)!;
+    expect(view.nextBackstop).toMatchObject({ mechanism: "queue-stuck-sweep:unclaimed", dueAt: "2026-11-26T12:50:00.000Z" });
+    expect(view.actionableSince).toBe("2026-11-26 11:50:00"); // display keeps the stored text
+  });
+
+  it("the waiting view: an in-progress row's pickup backstop is due one threshold after its SQLite-text claim, at the real moment", async () => {
+    const row = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work" });
+    repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
+    db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run("2026-11-26 11:50:00", row.qitemId);
+    const due = new Date(Date.parse("2026-11-26T11:50:00.000Z") + resolvePickupThresholdMinutes(DEFAULT_SETTINGS) * 60_000).toISOString();
+    expect(repo.waitingView(row.qitemId)!.nextBackstop.dueAt).toBe(due);
+  });
+
+  it("a return time no reading can parse: the view names no due time", async () => {
+    const row = await returnedToPending("not a time");
+    expect(repo.waitingView(row.qitemId)!.nextBackstop).toMatchObject({ mechanism: "queue-stuck-sweep:unclaimed", dueAt: null });
+  });
+
+  it("a return time no reading can parse: the sweep does not judge the row by it", async () => {
+    const row = await returnedToPending("not a time");
+    expect(await unclaimedFindings(row.qitemId)).toEqual([]);
+  });
+
+  /** A row that never left pending: its grace starts at its creation, stored as `createdAt`. */
+  async function createdAt(created: string): Promise<QueueItem> {
+    const row = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work" });
+    db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run(created, row.qitemId);
+    db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run(created, row.qitemId);
+    return row;
+  }
+
+  it("the unclaimed sweep: a row created 10 minutes ago, its creation stored as SQLite text, is inside its grace", async () => {
+    const row = await createdAt("2026-11-26 11:50:00");
+    expect(await unclaimedFindings(row.qitemId)).toEqual([]);
+  });
+
+  it("control: a row created 90 minutes ago, its creation stored as SQLite text, gets its finding, aged from its real moment", async () => {
+    const row = await createdAt("2026-11-26 10:30:00");
+    const [finding] = await unclaimedFindings(row.qitemId);
+    expect(finding).toBeDefined();
+    expect(finding!.body).toContain("unclaimed for 90 min");
+  });
+
+  it("the waiting view: a row that never left pending is due one grace after its SQLite-text creation, at the real moment", async () => {
+    const row = await createdAt("2026-11-26 11:50:00");
+    expect(repo.waitingView(row.qitemId)!.nextBackstop).toMatchObject({ mechanism: "queue-stuck-sweep:unclaimed", dueAt: "2026-11-26T12:50:00.000Z" });
+  });
+});

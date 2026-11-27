@@ -3,7 +3,7 @@ import type { ClosureReason } from "../domain/hot-potato-enforcer.js";
 import { archiveWhereClause } from "../domain/rig-repository.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { BOOKKEEPING_ACTORS } from "../domain/queue-waiting.js";
-import { instantOf, storedTimeOf, type Instant, type StoredTime } from "../domain/time-values.js";
+import { instantOf, storedMomentOf, type Instant, type StoredTime } from "../domain/time-values.js";
 import {
   CONTINUATION_MARKER,
   OWNER_NOTIFICATION_LEVELS,
@@ -267,7 +267,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
       WHERE state = 'pending' AND previous_state IS NOT 'pending' ORDER BY transition_id DESC LIMIT 1`)
       .get(qitemId) as { ts: string; previous_state: string | null } | undefined;
     if (!row || row.previous_state === null) return null;
-    return storedTimeOf(row.ts);
+    return storedMomentOf(row.ts);
   }
 
   motionAfterClaim(qitemId: QitemId, claimedAt: string): number {

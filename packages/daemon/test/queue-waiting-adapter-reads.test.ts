@@ -34,10 +34,16 @@ describe("workspaces-m0u9: the waiting view's adapter reads", () => {
       transition(ID, "pending", "2026-11-26T03:00:00.000Z");
       transition(ID, "pending", "2026-11-26T03:30:00.000Z");   // a same-state note does not move it
       transition(ID, "in-progress", "2026-11-26T04:00:00.000Z");
-      transition(ID, "pending", "2026-11-26 05:00:00");          // SQLite's own UTC text, kept as written
+      transition(ID, "pending", "2026-11-26 05:00:00");          // SQLite's own UTC text: its text kept as written, its moment read as UTC (workspaces-j4r2)
       transition(OTHER, "blocked", "2026-11-26T06:00:00.000Z");
       transition(OTHER, "pending", "2026-11-26T07:00:00.000Z");
-      expect(sqliteQueuePorts(db).transitions.lastReturnToPendingOf(ID)).toEqual({ at: null, text: "2026-11-26 05:00:00" });
+      expect(sqliteQueuePorts(db).transitions.lastReturnToPendingOf(ID)).toEqual({ at: "2026-11-26T05:00:00.000Z", text: "2026-11-26 05:00:00" });
+    });
+
+    it("a stored time no reading can parse keeps its text and has no Instant (workspaces-j4r2)", () => {
+      transition(ID, "blocked", "2026-11-26T02:00:00.000Z");
+      transition(ID, "pending", "2026-11-26T05:00:00+01:00");
+      expect(sqliteQueuePorts(db).transitions.lastReturnToPendingOf(ID)).toEqual({ at: null, text: "2026-11-26T05:00:00+01:00" });
     });
 
     it("reads the canonical text as an Instant", () => {
@@ -67,7 +73,7 @@ describe("workspaces-m0u9: the waiting view's adapter reads", () => {
       item(ID, "2026-11-26T01:00:00.000Z", "2026-11-27 09:00:00", OTHER);
       expect(sqliteQueuePorts(db).items.waitingItemOf(ID)).toEqual({
         qitemId: ID, sourceSession: "lead@rig", destinationSession: "impl@rig", state: "blocked", blockedOn: OTHER,
-        closureRequiredAt: { at: null, text: "2026-11-27 09:00:00" },
+        closureRequiredAt: { at: "2026-11-27T09:00:00.000Z", text: "2026-11-27 09:00:00" }, // SQLite's UTC text, read as UTC (workspaces-j4r2)
         tsCreated: { at: "2026-11-26T01:00:00.000Z", text: "2026-11-26T01:00:00.000Z" },
       });
     });
