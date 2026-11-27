@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { prepareHermeticEnv, type HermeticScaffold } from "./helpers/hermetic-env.js";
 import { spawnScenarioDaemon, runRig } from "./helpers/scenario-daemon.js";
 import { stageTopologyRoot } from "./helpers/scenario-stage.js";
+import { herdrAppDirsOn, pathWithoutHerdrApp } from "./helpers/path-without-herdr-app.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { HERDR_CORE_TERMINAL_ENV_KEYS, PARENT_SESSION_ENV_KEYS } from "../src/domain/parent-session-env.js";
 import { SEAT_LABEL } from "../src/adapters/hc-host.js";
@@ -51,7 +52,7 @@ describe.skipIf(!findHc())("seat environment from a daemon started inside Claude
     for (const s of scratches.splice(0)) s.cleanup();
   });
 
-  it("seats receive none of the parent session's identity variables, and configuration passes through unchanged", async () => {
+  it.each([true, false])("seats receive no parent identity and retain configuration with herdr-app present=%s", async (herdrPresent) => {
     // The parent identity and the configuration are handed to the daemon on purpose (childEnv): the scaffold's base env passes
     // only its allow-list (workspaces-o9o.66), and this test is about what the DAEMON does with them.
     const scaffold = prepareHermeticEnv({
@@ -59,6 +60,14 @@ describe.skipIf(!findHc())("seat environment from a daemon started inside Claude
       childEnv: { ...PARENT_SESSION, ...CONFIGURATION },
     });
     scaffolds.push(scaffold);
+    if (herdrPresent) {
+      // The scaffold root itself is outside the helper's keepUnder exception; it must be shimmed.
+      writeFileSync(join(scaffold.root, "herdr-app"), "#!/bin/sh\nexit 99\n", { mode: 0o755 });
+      scaffold.env.PATH = `${scaffold.root}:${scaffold.env.PATH}`;
+    } else {
+      scaffold.env.PATH = pathWithoutHerdrApp(scaffold.env.PATH, scaffold.root);
+    }
+    expect(herdrAppDirsOn(scaffold.env.PATH).length > 0).toBe(herdrPresent);
     const scratch = startHcScratch();
     scratches.push(scratch);
     const environOf = (pid: number): Record<string, string> | null => {
@@ -77,6 +86,7 @@ describe.skipIf(!findHc())("seat environment from a daemon started inside Claude
     // The daemon's environment (the scaffold's) carries the parent identity; the core's does not, the daemon is the only way it gets in.
     const daemon = await spawnScenarioDaemon({ ...scaffold, env: { ...scaffold.env, SHELL: plainLoginShell, HC_SOCKET: scratch.socketPath } }, { rigBin });
     try {
+      expect(herdrAppDirsOn(daemon.readEnv.PATH)).toEqual([]);
       const up = await runRig(["up", staged.topologyPath, "--json", "--yes"], daemon.readEnv, rigBin, 120_000);
       expect(up.code).toBe(0);
 
@@ -94,8 +104,8 @@ describe.skipIf(!findHc())("seat environment from a daemon started inside Claude
           HOME: scaffold.home,
           OPENRIG_HOME: scaffold.openrigHome,
         });
-        // The seat gets the daemon's own PATH: the scaffold's, behind the paired-CLI directory the daemon puts in front of it.
-        expect(env.PATH).toBe(`${scaffold.openrigHome}/rig-bin:${scaffold.env.PATH}`);
+        // The scenario helper may shim the daemon PATH; the seat inherits that actual PATH behind the paired CLI.
+        expect(env.PATH).toBe(`${scaffold.openrigHome}/rig-bin:${daemon.readEnv.PATH}`);
         // The core's names are the core's own: a seat must not be told it is a terminal of some other core.
         expect(Object.keys(env).filter((k) => k === "HC_SOCKET")).toEqual([]);
       }
