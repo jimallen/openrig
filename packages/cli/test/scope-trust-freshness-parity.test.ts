@@ -13,6 +13,9 @@ describe("rig scope trust and the daemon's freshness window (workspaces-m56m)", 
     expect(source).not.toMatch(/FRESHNESS_WINDOW_DAYS\s*=/);
     expect(source).toMatch(/import \{[^}]*isPastFreshnessWindow[^}]*\} from "@openrig\/daemon\/verified-freshness"/);
     expect(source).not.toMatch(/86400000|1000 \* 60 \* 60 \* 24/);
+    expect(source).toContain("isPastFreshnessWindow(");
+    // the window is named only in the import and the re-export, never in arithmetic of this file
+    expect(source.split("\n").filter((l) => l.includes("FRESHNESS_WINDOW_DAYS") && !/^\s*(import|export)\b/.test(l) && !/^\s*\/\//.test(l))).toEqual([]);
     expect(FRESHNESS_WINDOW_DAYS).toBe(DAEMON_WINDOW);
   });
 
