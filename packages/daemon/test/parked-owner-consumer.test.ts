@@ -413,6 +413,45 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
       expect((await wake()).action).toBe("send");
     });
 
+    describe("workspaces-hxz2 S21: without transition ids, the times are compared as Instants", () => {
+      // SQLite's UTC datetime text read as local time is a different moment only off UTC; pin the zone so that misreading shows on any host.
+      let zone: string | undefined;
+      beforeEach(() => { zone = process.env["TZ"]; process.env["TZ"] = "America/New_York"; });
+      afterEach(() => { if (zone === undefined) delete process.env["TZ"]; else process.env["TZ"] = zone; });
+
+      it("workspaces-hxz2 S21: the seat's own note after the reserve, with no transition id and stored as SQLite text, re-arms a wake", async () => {
+        const { store, wake, resume } = harness();
+        await wake();
+        await resume();
+        store.transitions.get(ROW_IDS[0]!)!.push({ ts: "2026-10-11 05:00:00", transitionNote: "progress note", actorSession: SEAT, state: "in-progress" });
+        expect((await wake()).action).toBe("send");
+      });
+
+      it("workspaces-hxz2 S21 control: the same note stored as ISO re-arms a wake", async () => {
+        const { store, wake, resume } = harness();
+        await wake();
+        await resume();
+        store.transitions.get(ROW_IDS[0]!)!.push({ ts: "2026-10-11T05:00:00.000Z", transitionNote: "progress note", actorSession: SEAT, state: "in-progress" });
+        expect((await wake()).action).toBe("send");
+      });
+
+      it("workspaces-hxz2 S21 control: another seat's note before the reserve, with no transition id and stored as SQLite text, is not a change", async () => {
+        const { store, wake, resume } = harness();
+        store.transitions.get(ROW_IDS[0]!)!.push({ ts: "2026-10-10 23:00:00", transitionNote: "relay", actorSession: SEAT2, state: "in-progress" });
+        await wake();
+        await resume();
+        expect(skippedWhy(await wake())).toEqual(["unchanged-since-last-wake"]);
+      });
+
+      it("workspaces-hxz2 S21: the seat's own note an hour before the reserve, with no transition id and stored as SQLite text, is not a change", async () => {
+        const { store, wake, resume } = harness();
+        store.transitions.get(ROW_IDS[0]!)!.push({ ts: "2026-10-10 23:00:00", transitionNote: "progress note", actorSession: SEAT, state: "in-progress" });
+        await wake();
+        await resume();
+        expect(skippedWhy(await wake())).toEqual(["unchanged-since-last-wake"]);
+      });
+    });
+
     it("a state with no baseline state before the reserve counts as a change", async () => {
       const { store, wake, resume } = harness();
       store.transitions.set(ROW_IDS[1]!, [{ ts: "2026-10-10T23:59:59.000Z", transitionNote: "created" }]);

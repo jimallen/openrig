@@ -26,6 +26,7 @@ import type { Policy, PolicyJob, PolicyEvaluation } from "./types.js";
 import type { WatchdogHistoryEntry } from "../watchdog-history-log.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import type { SessionName } from "../session-name.js";
+import { storedInstantMs } from "../time-values.js";
 
 /** Structural view of the shipped SeatParkedDiagnosis (parked-query.ts). */
 export interface ParkedSeatDiagnosisView {
@@ -182,6 +183,13 @@ function rowEpisode(transitions: RowTransitionView[], idsHash: string, seat: str
   return { openKey, refused: openKey !== null && refusedKeys.has(openKey), nextOrdinal: reserves + 1, lastDelivered: delivered ? lastReserve : null };
 }
 
+/** Whether a transition's stored time is at or before the reserve's, both read through the mint; false when either is unreadable. */
+function atOrBeforeReserve(ts: string, reserveTs: string): boolean {
+  const at = storedInstantMs(ts);
+  const reserve = storedInstantMs(reserveTs);
+  return at !== null && reserve !== null && at <= reserve;
+}
+
 /** Whether what the seat holds changed after `since`: on any of the rows, a transition by the seat
  *  itself or a state change. Notes by other seats and system bookkeeping (this consumer's own
  *  reserve and close notes) aren't changes. A transition the view can't attribute counts as one, and
@@ -192,7 +200,9 @@ function changedSince(listTransitions: (qitemId: QitemId) => RowTransitionView[]
     for (const t of listTransitions(id)) {
       // The reserve and everything before it set the baseline state. Transition order decides when the
       // view carries it, since two transitions can share a millisecond.
-      const atOrBefore = since.transitionId !== undefined && t.transitionId !== undefined ? t.transitionId <= since.transitionId : t.ts <= since.ts;
+      // Without transition ids the times decide, on their Instants (workspaces-hxz2 S21): SQLite's UTC text sorts before any ISO time on
+      // its day. A time the mint cannot read is not at or before the reserve, so the transition counts as a change.
+      const atOrBefore = since.transitionId !== undefined && t.transitionId !== undefined ? t.transitionId <= since.transitionId : atOrBeforeReserve(t.ts, since.ts);
       if (atOrBefore) { prior = t.state; continue; }
       if (t.actorSession === undefined || t.state === undefined || t.actorSession === seat) return true;
       if (prior !== t.state) return true;
