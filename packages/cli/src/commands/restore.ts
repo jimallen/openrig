@@ -114,6 +114,8 @@ export function restoreCommand(depsOverride?: StatusDeps): Command {
         if (attachCommand) {
           console.log(`Attach: ${attachCommand}`);
         }
+        // CLI-owned (workspaces-3omv): this is the legacy pre-L3 body (no attemptId), served by daemons that predate the restore attempt route. The daemon's
+        // launch-status rule (launchStatusIsRunning) does not apply to it, and a changed exit code for an old daemon is out of scope, so the literal stays.
         if (res.data.rigResult === "partially_restored" || res.data.rigResult === "failed" || res.data.rigResult === "not_attempted" || nodes.some((node) => node.status === "failed")) {
           process.exitCode = 1;
         }

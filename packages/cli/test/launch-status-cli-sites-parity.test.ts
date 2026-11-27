@@ -14,6 +14,7 @@ import { launchStatusIsRunning, NON_RUNNING_LAUNCH_STATUSES } from "@openrig/dae
 import { rollupRestoreRigResult } from "../../daemon/src/domain/restore-orchestrator.js";
 import { upCommand } from "../src/commands/up.js";
 import { startCommand } from "../src/commands/start.js";
+import { restoreCommand } from "../src/commands/restore.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 
@@ -39,6 +40,7 @@ beforeAll(async () => {
       if (req.method === "GET" && url.startsWith("/api/rigs/summary")) return send([{ id: "rig-1", name: "r", nodeCount: 1, lifecycleState: "recoverable" }]);
       if (req.method === "GET" && /^\/api\/rigs\/[^/]+$/.test(url)) return send({ sessions: [{ lastSeenAt: "2026-06-14T12:00:00Z" }] });
       if (req.method === "POST" && url === "/api/up") return send(upReply);
+      if (req.method === "POST" && /^\/api\/rigs\/[^/]+\/restore\/[^/]+$/.test(url)) return send(upReply);
       if (req.method === "POST" && /^\/api\/rigs\/[^/]+\/up$/.test(url)) {
         if (body["plan"] === true) {
           return send({ status: "plan", mode: "restore", rigId: "rig-1", rigName: "r", snapshot: { id: "snap-1", kind: "auto-pre-down", createdAt: "2026-06-14T11:00:00Z" },
@@ -68,7 +70,7 @@ function lifecycleDeps(): LifecycleDeps {
   };
 }
 
-async function run(command: "up" | "start"): Promise<{ out: string; exit: number | undefined }> {
+async function run(command: "up" | "start" | "restore"): Promise<{ out: string; exit: number | undefined }> {
   const out: string[] = [];
   const oldExit = process.exitCode;
   process.exitCode = undefined;
@@ -78,8 +80,8 @@ async function run(command: "up" | "start"): Promise<{ out: string; exit: number
     const prog = new Command();
     prog.exitOverride();
     const deps = { lifecycleDeps: lifecycleDeps(), clientFactory: (url: string) => new DaemonClient(url), preflightExec: () => Promise.resolve("tmux 3.6a"), promptYesNo: () => Promise.resolve(false) } as never;
-    prog.addCommand(command === "up" ? upCommand(deps) : startCommand(deps));
-    await prog.parseAsync(command === "up" ? ["node", "rig", "up", "r"] : ["node", "rig", "start", "--last"]);
+    prog.addCommand(command === "up" ? upCommand(deps) : command === "start" ? startCommand(deps) : restoreCommand(deps));
+    await prog.parseAsync(command === "up" ? ["node", "rig", "up", "r"] : command === "start" ? ["node", "rig", "start", "--last"] : ["node", "rig", "restore", "snap-1", "--rig", "rig-1"]);
     return { out: out.join("\n"), exit: process.exitCode as number | undefined };
   } finally {
     vi.restoreAllMocks();
@@ -142,5 +144,16 @@ describe("rig up: the partially_restored explainer stays CLI-owned (workspaces-3
       withGaps[status] = out.includes("not fully restored: dev.impl");
     }
     expect(withGaps).toEqual({ "awaiting-decision": false, attention_required: true, failed: false });
+  });
+});
+
+describe("rig restore: the legacy pre-L3 summary stays CLI-owned (workspaces-3omv, verify-screen N1)", () => {
+  it("D. a body with no attemptId exits 1 on a failed seat only; the daemon's wider rule does not apply to it", async () => {
+    const exits: Record<string, number | undefined> = {};
+    for (const status of ALL) {
+      upReply = { ok: true, rigId: "rig-1", nodes: [{ nodeId: "n", logicalId: "dev.impl", status }] };
+      exits[status] = (await run("restore")).exit;
+    }
+    expect(exits).toEqual(Object.fromEntries(ALL.map((s) => [s, s === "failed" ? 1 : undefined])));
   });
 });
