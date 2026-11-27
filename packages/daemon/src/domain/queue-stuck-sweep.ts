@@ -506,15 +506,17 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     // the config-keyed age. Parks (state=blocked) legitimately wait and never appear here;
     // failed-nudge rows already surfaced in half 2; laddered rows are S01's.
     const cutoff = new Date(now.getTime() - ageMinutes * 60_000).toISOString();
-    // The SQL prefilter compares ts_created as text: it can only let in more rows than the decision below keeps (SQLite's UTC text sorts
-    // before ISO text on the same day), never fewer, and the decision reads the Instant (workspaces-j4r2).
+    // The SQL prefilter compares moments, not text: it drops only a row whose ts_created SQLite reads as a moment after the cutoff (a
+    // grace start is never before its creation, so that row is inside its grace). A ts_created SQLite cannot read passes, so the decision
+    // below surfaces it as unparseable rather than the prefilter dropping it unseen (workspaces-j4r2, DDD Q001). The decision reads the
+    // Instant.
     const unclaimedRows = deps.db
       .prepare(
         `SELECT qitem_id FROM queue_items
           WHERE state = 'pending'
             AND claimed_at IS NULL
             AND destination_session IS NOT NULL AND destination_session != ''
-            AND ts_created <= ?
+            AND (julianday(ts_created) IS NULL OR julianday(ts_created) <= julianday(?))
             AND (last_nudge_result IS NULL OR last_nudge_result NOT LIKE 'failed:%')`,
       )
       .all(cutoff) as Array<{ qitem_id: QitemId }>;

@@ -142,6 +142,18 @@ describe("workspaces-j4r2: queue grace decisions read the stored time's Instant"
     expect(finding!.body).toContain("unclaimed for 90 min");
   });
 
+  it("a creation time no reading can parse, whose text sorts after the cutoff: the sweep's prefilter lets it through and it is surfaced (DDD Q001)", async () => {
+    const row = await createdAt("not a time"); // "n" sorts after every ISO date, so a text prefilter drops the row unseen
+    const findings = await unclaimedFindings(row.qitemId);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]!.body).toContain('its grace start "not a time" is unparseable');
+  });
+
+  it("control: a row created 10 minutes ago in ISO text is inside its grace under the moment prefilter", async () => {
+    const row = await createdAt("2026-11-26T11:50:00.000Z");
+    expect(await unclaimedFindings(row.qitemId)).toEqual([]);
+  });
+
   it("the waiting view: a row that never left pending is due one grace after its SQLite-text creation, at the real moment", async () => {
     const row = await createdAt("2026-11-26 11:50:00");
     expect(repo.waitingView(row.qitemId)!.nextBackstop).toMatchObject({ mechanism: "queue-stuck-sweep:unclaimed", dueAt: "2026-11-26T12:50:00.000Z" });
