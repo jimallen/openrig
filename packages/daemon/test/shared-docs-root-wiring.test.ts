@@ -9,7 +9,7 @@ const startup = readFileSync(join(SRC, "startup.ts"), "utf8");
 const restoreRoute = readFileSync(join(SRC, "routes", "restore-check.ts"), "utf8");
 
 const HOST_ROOT = "() => hostEnvironment.sharedDocsRigsRoot()";
-const MCP_TRUST = /const mcpTrust = \{[\s\S]*?\n    exactDepthRoot: \(\) => hostEnvironment\.sharedDocsRigsRoot\(\),[\s\S]*?\n  \};/;
+const MCP_TRUST = /const mcpTrust = \{[\s\S]*?\n {4}exactDepthRoot: \(\) => hostEnvironment\.sharedDocsRigsRoot\(\),[\s\S]*?\n {2}\};/;
 const SPEC_TRUST_SITE = /specSourceTrust: specSourceTrustOf\(nodeSpecSourceFiles, \{[^}]*\}, \(\) => hostEnvironment\.sharedDocsRigsRoot\(\)\),/g;
 const EXECUTION_DEPS = /viewProjectorInstance\.setExecutionDeps\(\{\s*rigsRoot: \(\) => hostEnvironment\.sharedDocsRigsRoot\(\),/;
 const SUBSTRATE = /substrateRoot: dirname\(host\.sharedDocsRigsRoot\(\)\),/;
