@@ -35,6 +35,26 @@ export function recordedTargetWasRemoved(target: TargetNode, currentNode: NodeId
   return target.kind === "node" && (!originalExists || (currentNode !== null && target.nodeId !== currentNode));
 }
 
+/** Resolve the best available identity for a row written before admission targets existed. */
+export function legacyOriginalNode(generationNode: NodeId | null, previousNode: NodeId | null, guardNode: NodeId | null): NodeId | null {
+  return generationNode ?? previousNode ?? guardNode;
+}
+
+/** Legacy rows with no usable identity require admission strictly after node creation. */
+export function legacyTargetFate(input: {
+  readonly generation: string | null;
+  readonly generationNode: NodeId | null;
+  readonly originalNode: NodeId | null;
+  readonly originalExists: boolean;
+  readonly currentNode: NodeId | null;
+  readonly acceptedAt: Instant | null;
+  readonly currentNodeCreatedAt: Instant | null;
+}): "removed" | "possibly_removed" | "current" {
+  if (input.generation !== null && input.generationNode === null) return "removed";
+  if (input.originalNode !== null) return !input.originalExists || (input.currentNode !== null && input.originalNode !== input.currentNode) ? "removed" : "current";
+  return input.currentNode === null || input.acceptedAt === null || input.currentNodeCreatedAt === null || targetNodeWasRemoved(input) ? "possibly_removed" : "current";
+}
+
 /** A message's node remains its target across occupant changes. The comparison uses whole-second precision. */
 export function targetNodeWasRemoved(input: {
   readonly generation: string | null;

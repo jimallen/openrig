@@ -7,7 +7,7 @@
 // seat-messaging tests.
 import type Database from "better-sqlite3";
 import { storedInstantOf } from "../domain/time-values.js";
-import { recordedTargetWasRemoved, targetNodeWasRemoved } from "../domain/seat-messaging/target-node.js";
+import { legacyOriginalNode, legacyTargetFate, recordedTargetWasRemoved } from "../domain/seat-messaging/target-node.js";
 import { seatRows } from "../domain/seat-messaging/seat-occupant.js";
 import { liveRigsNamedBy, rigHadSeat } from "../domain/seat-messaging/seat-history.js";
 import type { GenerationNodeLookup, SeatDirectory, SeatFate } from "../domain/seat-messaging/pump-ports.js";
@@ -35,11 +35,13 @@ export class DbSeatDirectory implements SeatDirectory {
       } else {
         const generationNode = target.generation === null ? null : this.generations.nodeOfGeneration(target.generation);
         const previousNode = target.previousOccupant && target.previousOccupant !== "unknown" ? this.generations.nodeOfGeneration(target.previousOccupant) : null;
-        const originalNode = generationNode ?? previousNode ?? target.guardNodeId ?? null;
+        const originalNode = legacyOriginalNode(generationNode, previousNode, target.guardNodeId ?? null);
         const node = currentNode === null ? undefined : this.db.prepare("SELECT created_at AS createdAt FROM nodes WHERE id = ?").get(currentNode) as { createdAt: string } | undefined;
-        if (target.generation !== null && generationNode === null) return { kind: "removed", reason: `the node for ${seat} was removed` };
-        if (originalNode !== null && (this.db.prepare("SELECT 1 FROM nodes WHERE id = ?").get(originalNode) === undefined || (currentNode !== null && originalNode !== currentNode))) return { kind: "removed", reason: `the node for ${seat} was removed` };
-        if (originalNode === null && (currentNode === null || target.acceptedAt === null || !node || targetNodeWasRemoved({ generation: null, generationNode: null, currentNode, acceptedAt: target.acceptedAt, currentNodeCreatedAt: storedInstantOf(node.createdAt) }))) {
+        const originalExists = originalNode !== null && this.db.prepare("SELECT 1 FROM nodes WHERE id = ?").get(originalNode) !== undefined;
+        const legacyFate = legacyTargetFate({ generation: target.generation, generationNode, originalNode, originalExists, currentNode,
+          acceptedAt: target.acceptedAt, currentNodeCreatedAt: node ? storedInstantOf(node.createdAt) : null });
+        if (legacyFate === "removed") return { kind: "removed", reason: `the node for ${seat} was removed` };
+        if (legacyFate === "possibly_removed") {
           return { kind: "removed", reason: `the node for ${seat} may have been replaced` };
         }
       }
