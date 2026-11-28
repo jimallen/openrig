@@ -15,6 +15,7 @@ import { hostname as osHostname } from "node:os";
 import type { InboxHandler } from "../domain/inbox-handler.js";
 import { InboxHandlerError } from "../domain/inbox-handler.js";
 import { DAEMON_OUTBOX_ID_PREFIXES, publicOutboxEntry, type OutboxCustody } from "../domain/outbox-handler.js";
+import { messageBodiesForReader } from "../domain/message-body-access.js";
 import { aggregateAttention } from "../domain/feed/attention-aggregator.js";
 import type { AttentionItem } from "../domain/feed/attention-aggregator.js";
 import { loadHostRegistry, resolveHost } from "../domain/hosts/hosts-registry-reader.js";
@@ -1202,7 +1203,8 @@ export function queueRoutes(): Hono {
   app.get("/inbox/pending", (c) => {
     const destinationSession = c.req.query("destinationSession");
     if (!destinationSession) return c.json({ error: "destinationSession is required" }, 400);
-    return c.json(getInbox(c).listPending(destinationSession));
+    // workspaces-4lga: the bodies go only to the seat the list is about (message-body-access.ts).
+    return c.json(messageBodiesForReader(getInbox(c).listPending(destinationSession), transportSenderSession(c), destinationSession));
   });
 
   app.get("/inbox/list", (c) => {
@@ -1210,7 +1212,7 @@ export function queueRoutes(): Hono {
     if (!destinationSession) return c.json({ error: "destinationSession is required" }, 400);
     const parsed = queryLimit(c);
     if (!parsed.ok) return parsed.response;
-    return c.json(getInbox(c).listForDestination(destinationSession, parsed.limit));
+    return c.json(messageBodiesForReader(getInbox(c).listForDestination(destinationSession, parsed.limit), transportSenderSession(c), destinationSession));
   });
 
   // ---- Outbox routes ----
@@ -1254,7 +1256,7 @@ export function queueRoutes(): Hono {
     if (!senderSession) return c.json({ error: "senderSession is required" }, 400);
     const parsed = queryLimit(c);
     if (!parsed.ok) return parsed.response;
-    return c.json(getOutbox(c).listForSender(senderSession, parsed.limit).map(publicOutboxEntry));
+    return c.json(messageBodiesForReader(getOutbox(c).listForSender(senderSession, parsed.limit).map(publicOutboxEntry), transportSenderSession(c), senderSession));
   });
 
   return app;

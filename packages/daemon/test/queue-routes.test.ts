@@ -1095,7 +1095,8 @@ describe("queue routes", () => {
     });
     expect(record.status).toBe(201);
 
-    const list = await app.request("/api/queue/outbox/list?senderSession=a@r");
+    // workspaces-4lga: the bodies of a sender's outbox list go only to that sender, so the round trip reads it as a@r.
+    const list = await app.request("/api/queue/outbox/list?senderSession=a@r", { headers: { "X-OpenRig-Session": "a@r" } });
     expect(list.status).toBe(200);
     const data = (await list.json()) as Array<{ body: string }>;
     expect(data).toHaveLength(1);

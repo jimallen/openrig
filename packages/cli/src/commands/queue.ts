@@ -15,6 +15,7 @@ import { omittedReadField, readView } from "../read-view.js";
 import { buildWriteReceipt, compactOutputEnabled, type ReceiptContext } from "../queue-receipt.js";
 import { TRANSITIONS_SHOWN, compactShow, compactTransitions, showEmptyNotice, transitionsNotice } from "../queue-read-compact.js";
 import { damagedRowsIn, warnDamagedRows, warnSavedRowRefusal, type DamagedKind } from "../lib/damaged-rows.js";
+import { warnWithheldBodies } from "../lib/withheld-bodies.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 
 /**
@@ -376,6 +377,7 @@ function printResult(json: boolean, body: unknown, status: number): void {
 function printListResult(json: boolean, body: unknown, status: number, kind: DamagedKind): void {
   printResult(json, body, status);
   if (status < 400) warnDamagedRows(kind, damagedRowsIn(body));
+  if (status < 400) warnWithheldBodies(kind, body);
 }
 
 /** Slice 15: the receipt context when a write should print its receipt — the

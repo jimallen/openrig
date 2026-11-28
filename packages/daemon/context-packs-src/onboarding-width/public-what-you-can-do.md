@@ -219,6 +219,8 @@ your context, your compaction and your replacement — and it is the only thing 
   front of a seat that it can *refuse*. Mail, not assignment.
 - **`rig queue outbox-record` / `outbox-list`** — what you dispatched, in a record that survives
   your context. Stale requests you forgot are invisible to you and expensive to everyone else.
+  `inbox-pending` and `outbox-list` show the message bodies only to the seat they name: run them as that seat. Anyone
+  else sees the rows with each body withheld, and is told so.
 - **`rig queue fallback`** — reroute a row whose destination cannot receive it, without losing it
   or rewriting its history.
 

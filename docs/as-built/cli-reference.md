@@ -395,6 +395,11 @@ Root: `rig`; declared option: `-V, --version`.
 | `rig queue outbox-record` | — | `--sender <session>`<br>`--destination <session>` **required**<br>`--body <text>`<br>`--body-file <path>`<br>`--tags <tags>`<br>`--urgency <urgency>`<br>`--audit <pointer>`<br>`--id <outboxId>`<br>`--json` |
 | `rig queue outbox-list <senderSession>` | — | `--limit <n>`<br>`--json` |
 
+`inbox-pending` and `outbox-list` show message bodies only to the seat they name (workspaces-4lga). Run by any other caller,
+a seat of the same rig, the operator seat or a shell with no seat identity, they list the same rows with each body replaced
+by `bodyWithheld: { "shownOnlyTo": "<seat>" }`, and say once on stderr that the bodies were withheld and who sees them. The
+same rule holds for `GET /api/queue/inbox/list`.
+
 ### slack
 
 | Invocation | Aliases | Declared options |
