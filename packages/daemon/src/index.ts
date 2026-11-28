@@ -537,6 +537,8 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
       ["event-loop-monitor", () => eventLoopMonitor.stop()],
       // The watch holds a socket and reconnect timers; stopping it is not a statement about the core or its seats.
       ["hc-core-watch", () => hcCoreWatch?.stop()],
+      // workspaces-wcwk: a seat's open AskUserQuestion holds POST /api/activity/question-wait 55 s at a time; its hook asks again, so it hears `wait` now.
+      ["seat-questions", () => deps.seatQuestions?.stop()],
       ["connections", () => Promise.all(servers.map((srv) => closeHttpServer(srv)))],
       ["recorder", async () => {
         deps.requestPhaseObserver?.close();

@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
-import { closeHttpServer, createDaemonShutdown, DAEMON_SHUTDOWN_TIMEOUT_MS, openHttpRequests, trackHttpServerResponses } from "../src/daemon-shutdown.js";
+import { closeHttpServer, createDaemonShutdown, DAEMON_SHUTDOWN_TIMEOUT_MS, openHttpRequests, trackHttpServerResponses, type DaemonShutdownReceipt } from "../src/daemon-shutdown.js";
 
 const dirs: string[] = [];
 afterEach(() => { vi.useRealTimers(); for (const p of dirs.splice(0)) fs.rmSync(p, { recursive: true, force: true }); });
@@ -17,7 +17,7 @@ function fixture(phases: Array<[string, () => unknown]>, timeoutMs?: number, ope
   const receiptPath = path.join(dir, "result.json");
   const markClean = vi.fn(); const exit = vi.fn(); const log = vi.fn();
   const shutdown = createDaemonShutdown({ phases, markClean, exit, log, receiptPath, timeoutMs, ...(openWork ? { openWork } : {}) });
-  return { shutdown, exit, markClean, log, receipt: () => JSON.parse(fs.readFileSync(receiptPath, "utf8")) };
+  return { shutdown, exit, markClean, log, receipt: (): DaemonShutdownReceipt => JSON.parse(fs.readFileSync(receiptPath, "utf8")) as DaemonShutdownReceipt };
 }
 it.each(["object", "array", "reason", "cached"])("closes active event streams with %s headers after a short grace period", async (headers) => {
   const server = createServer((_request, response) => {
@@ -221,7 +221,7 @@ it("wcwk: a shutdown that times out while a request is open names the request in
     await vi.waitFor(() => expect(f.exit).toHaveBeenCalledWith(1));
     const receipt = f.receipt();
     expect(receipt).toMatchObject({ outcome: "timed-out", phase: "connections" });
-    const error = receipt.failures.map((x: { error: string }) => x.error).join("\n");
+    const error = receipt.failures.map((x) => x.error).join("\n");
     expect(error).toMatch(/still open: GET \/api\/slow\/thing \(\d+(\.\d)? s\)/);
     expect(error).not.toContain("secret-value");
     expect(error).not.toContain("?");
@@ -294,4 +294,27 @@ it("wcwk: an open upgraded connection is listed as open until it closes", async 
     await closed;
     await vi.waitFor(() => expect(openHttpRequests(server)).toEqual([]));
   } finally { client.terminate(); sockets.close(); server.closeAllConnections(); server.close(); }
+});
+
+it("wcwk: an upgrade that arrives after the grace period is ended at once", async () => {
+  let held: import("node:http").ServerResponse | undefined;
+  const server = createServer((_request, response) => { response.writeHead(200, { "Content-Type": "text/plain" }); response.write("pending"); held = response; });
+  trackHttpServerResponses(server);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Expected an ephemeral TCP address");
+  const ordinary = await new Promise<import("node:http").IncomingMessage>((resolve, reject) => {
+    const request = httpGet(`http://127.0.0.1:${address.port}/api/write`);
+    request.once("error", reject);
+    request.once("response", (response) => { response.on("error", () => {}); response.resume(); resolve(response); });
+  });
+  const closing = closeHttpServer(server, 20);
+  try {
+    await new Promise<void>((resolve) => setTimeout(resolve, 60));
+    const destroy = vi.fn();
+    const late = { destroy, once: () => late };
+    server.emit("upgrade", { method: "GET", url: "/api/terminal/seat" }, late, Buffer.alloc(0));
+    await vi.waitFor(() => expect(destroy).toHaveBeenCalledOnce());
+  } finally { held?.end(); ordinary.destroy(); server.closeAllConnections(); await closing; }
 });

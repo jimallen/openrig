@@ -201,8 +201,16 @@ export class SeatQuestionService {
 
   private readonly active = new Map<string, number>();
   private activeTotal = 0;
+  private stopped = false;
+
+  /** The daemon is stopping (workspaces-wcwk): every held poll replies `wait` on its next tick, and a new one at once with nothing written.
+   *  The hook asks again under the same request id, so the daemon that comes up next carries the question on, and nothing is answered twice. */
+  stop(): void {
+    this.stopped = true;
+  }
 
   async wait(req: SeatQuestionRequest): Promise<SeatQuestionReply> {
+    if (this.stopped) return { action: "wait" };
     const { store, now } = this.deps;
     // The start time is the hook's own claim. One that is not a time, or older than any live hook could be, is refused: it would make the wait
     // end at once. A start in the future counts from now.
@@ -249,6 +257,7 @@ export class SeatQuestionService {
     const { store, now } = this.deps;
     const until = now().getTime() + (this.deps.chunkMs ?? QUESTION_POLL_CHUNK_MS);
     for (;;) {
+      if (this.stopped) return { action: "wait" };
       const row = store.get(first.id);
       if (!row) return { action: "none", why: "the question is gone" };
       if (row.state === "answered_auto") {
