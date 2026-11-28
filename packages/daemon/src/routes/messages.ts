@@ -7,7 +7,7 @@ import { messageId } from "../domain/seat-messaging/ports.js";
 import { arrivalBody, originOf, type HostDirectory } from "../domain/seat-messaging/reply-path.js";
 import { HANDED_TO_PUMP, isPumpableText, MESSAGE_MAX_BYTES, type SessionTransport } from "../domain/session-transport.js";
 import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
-import { requireSeatMessageId, refusedMessageId } from "./transport.js";
+import { requireSeatMessageId, refusedMessageId, refusedUrgent } from "./transport.js";
 import { transportSenderSession } from "./require-sender-identity.js";
 
 /** How long `send-far` waits for the far accept before it says `accepted`. Over the pump's tick, so a far daemon that answers is `held` at once. */
@@ -27,6 +27,8 @@ interface AcceptBody {
   body?: unknown;
   class?: unknown;
   origin?: { host?: unknown; sender?: unknown } | null;
+  /** The sender's urgency (workspaces-45hp), in the pump's own words. Absent: routine, as from a build older than it. */
+  urgency?: unknown;
 }
 
 /** A refusal of the request as formed, or null. */
@@ -37,6 +39,7 @@ function refusedAccept(body: AcceptBody): string | null {
   if (typeof body.seat !== "string" || !body.seat) return "seat is required";
   if (typeof body.body !== "string" || !body.body) return "body is required";
   if (body.class !== "content" && body.class !== "nudge") return "class must be content or nudge: lifecycle text and commands stay on their own daemon";
+  if (body.urgency !== undefined && body.urgency !== "urgent" && body.urgency !== "routine") return "urgency must be urgent or routine";
   const host = body.origin?.host;
   const sender = body.origin?.sender;
   if (typeof host !== "string" || !ORIGIN_HOST.test(host)) return "origin.host is required";
@@ -74,7 +77,7 @@ export function messageRoutes(opts?: { bearerToken?: string | null; far?: FarDae
     const body = await c.req.json<AcceptBody>().catch(() => ({} as AcceptBody));
     const refusal = refusedAccept(body);
     if (refusal) return c.json({ error: refusal, code: "invalid_accept" }, 400);
-    const accept = body as { id: string; seat: string; body: string; class: "content" | "nudge"; origin: { host: string; sender: string } };
+    const accept = body as { id: string; seat: string; body: string; class: "content" | "nudge"; origin: { host: string; sender: string }; urgency?: "urgent" | "routine" };
     const resolved = await transport.resolveSessions({ session: accept.seat });
     // Only a seat that is not there is final (decision 37): an ambiguous name keeps its plain text, so the origin keeps trying.
     if (!resolved.ok) return resolved.code === "ambiguous" ? c.json({ error: resolved.error, code: SEAT_UNRESOLVED }, 409) : c.json({ error: `${SEAT_UNRESOLVED}: ${resolved.error}`, code: SEAT_UNRESOLVED }, 404);
@@ -83,6 +86,7 @@ export function messageRoutes(opts?: { bearerToken?: string | null; far?: FarDae
     const id = crossHostMessageId(accept.origin.host, accept.id);
     const result = await transport.send(seat, arrivedText(c, id, accept, opts?.hosts), {
       deliveryId: id, actorSession: accept.origin.sender, messageClass: accept.class, lane: 2, auditPointer: `cross-host:${accept.origin.host}:${accept.id}`,
+      ...(accept.urgency === "urgent" ? { urgency: "urgent" as const } : {}),
     });
     if (result.reason === HANDED_TO_PUMP || result.reason === "message_already_ended") return c.json({ ok: true, id });
     if (result.reason === "delivery_identity_conflict") return c.json({ error: result.error, code: result.reason }, 409);
@@ -102,11 +106,13 @@ export function messageRoutes(opts?: { bearerToken?: string | null; far?: FarDae
   router.post("/send-far", async (c) => {
     const transport = transportOf(c);
     const handOff = transport.messageHandOff;
-    const body = await c.req.json<{ host?: unknown; session?: unknown; text?: unknown; deliveryId?: unknown; waitMs?: unknown }>().catch(() => ({} as Record<string, unknown>));
+    const body = await c.req.json<{ host?: unknown; session?: unknown; text?: unknown; deliveryId?: unknown; waitMs?: unknown; urgent?: unknown }>().catch(() => ({} as Record<string, unknown>));
     const { host, session, text } = body;
     if (typeof host !== "string" || typeof session !== "string" || typeof text !== "string" || !host || !session || !text) return c.json({ error: "Missing required fields: host, session, text" }, 400);
     const idRefusal = refusedMessageId(body.deliveryId);
     if (idRefusal) return c.json({ ok: false, reason: "invalid_delivery_id", error: idRefusal }, 400);
+    const urgentRefusal = refusedUrgent(body.urgent);
+    if (urgentRefusal) return c.json(urgentRefusal, 400);
     const legacy = (reason: string) => c.json({ outcome: "far_legacy", reason });
     const far = opts?.far;
     if (!handOff || !far || !far.selfHost) return legacy("this daemon's message pump is off");
@@ -121,6 +127,7 @@ export function messageRoutes(opts?: { bearerToken?: string | null; far?: FarDae
     const sender = transportSenderSession(c);
     const accepted = handOff.accept({
       id: messageId(id), seat, body: text, sender: sender ?? "unknown", identityProvenance: sender ? "transport:v1" : "origin-unknown:v1", messageClass: "content", lane: 2,
+      ...(body.urgent === true ? { urgency: "urgent" as const } : {}),
     });
     if (accepted.kind === "conflict") return c.json({ ok: false, reason: "delivery_identity_conflict", error: "Delivery ID names different content/identity." }, 409);
     const waitMs = typeof body.waitMs === "number" ? Math.min(Math.max(body.waitMs, 0), FAR_WAIT_MS) : FAR_WAIT_MS;

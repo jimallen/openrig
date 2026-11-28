@@ -57,8 +57,8 @@ export class BlockedSeatNotices {
     const heads = new Set<string>();
     try {
       for (const seat of store.openBySeat()) {
-        heads.add(seat.oldestId);
-        const key = (destination: string) => `${seat.oldestId}\0${destination}`;
+        heads.add(seat.headId);
+        const key = (destination: string) => `${seat.headId}\0${destination}`;
         if (seat.pauseReason === null || !NOTICE_PAUSES.has(seat.pauseReason)) continue;
         const acceptedMs = seat.oldestAcceptedAt === null ? Number.NaN : Date.parse(seat.oldestAcceptedAt);
         if (!(now - acceptedMs >= after)) continue;
@@ -67,7 +67,7 @@ export class BlockedSeatNotices {
           if (this.told.has(key(destination))) continue;
           try {
             await teller.tell({
-              seat: seat.seat, headId: seat.oldestId, destination, toHuman: destination === human, pauseReason: seat.pauseReason,
+              seat: seat.seat, headId: seat.headId, destination, toHuman: destination === human, pauseReason: seat.pauseReason,
               socketRefusal: seat.lastRefusal, open: seat.open, since: seat.oldestAcceptedAtText,
             });
             this.told.add(key(destination));

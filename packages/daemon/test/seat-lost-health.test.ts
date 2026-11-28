@@ -31,7 +31,7 @@ const SESSION = "dev-impl@lost-rig";
 
 let db: Database.Database;
 let sessions: SessionRegistry;
-let waiting: Record<string, { open: number; oldestId: string | null }>;
+let waiting: Record<string, { open: number; headId: string | null }>;
 
 function seed(opts: { rigId?: string; rigName?: string; logicalId?: string; sessionName?: string; status?: "running" | "exited"; stopped?: boolean; verdict?: "session_missing" | "none" | "pane_pid_gone" | "tmux_unavailable" } = {}): void {
   const rigId = opts.rigId ?? RIG;
@@ -119,7 +119,7 @@ describe("a seat whose terminal is gone is a finding in rig health", () => {
 
   it("with messages waiting it is critical and says how many and which is oldest", () => {
     seed();
-    waiting[SESSION] = { open: 3, oldestId: "m-first" };
+    waiting[SESSION] = { open: 3, headId: "m-first" };
     const found = records()[0]!;
     expect(found.severity).toBe("critical");
     expect(found.summary).toContain("3 message(s) waiting");

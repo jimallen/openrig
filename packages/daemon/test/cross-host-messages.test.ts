@@ -161,6 +161,22 @@ describe("the far daemon's accept", () => {
     expect(rowCount(far.db)).toBe(0);
   });
 
+  // workspaces-45hp: the sender's urgency crosses with the message, as the far daemon's own word; nothing else makes it urgent.
+  const urgencyOf = (db: Database.Database, id: string) => rowOf(db, id)?.["urgency"];
+  it("45hp: takes urgency urgent, and stores the row urgent; an accept naming routine, or without it, is routine", async () => {
+    expect((await post(far.app, "/api/messages/accept", originBody({ id: "u1", urgency: "urgent" }))).status).toBe(200);
+    expect((await post(far.app, "/api/messages/accept", originBody({ id: "n1", urgency: "routine" }))).status).toBe(200);
+    expect((await post(far.app, "/api/messages/accept", originBody({ id: "r1" }))).status).toBe(200);
+    expect([urgencyOf(far.db, crossHostMessageId(NEAR, "u1")), urgencyOf(far.db, crossHostMessageId(NEAR, "n1")), urgencyOf(far.db, crossHostMessageId(NEAR, "r1"))])
+      .toEqual(["urgent", "routine", "routine"]);
+  });
+  it.each([["now"], [true], [null]])("45hp: refuses urgency %j, with no row", async (urgency) => {
+    const res = await post(far.app, "/api/messages/accept", originBody({ urgency }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "invalid_accept" });
+    expect(rowCount(far.db)).toBe(0);
+  });
+
   it("takes class nudge, in the content lane", async () => {
     await post(far.app, "/api/messages/accept", originBody({ class: "nudge" }));
     expect(rowOf(far.db, crossHostMessageId(NEAR, "m1"))).toMatchObject({ class: "nudge", lane: 2 });
@@ -350,6 +366,23 @@ describe("the sender's daemon", () => {
     expect(local?.["gate_recorded_at"]).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/); // the far gate's record time is written as the text of its Instant
     expect(rowOf(farSide.db, FAR_ID("m1"))).toMatchObject({ destination_session: FAR_SEAT, body: "the text", sender_session: `${LOCAL_SENDER}@${NEAR}` });
     expect(new OutboxHandler(near.db).getById("m1")).toMatchObject({ ackEvidence: "far_received" });
+    near.pump.stop();
+  });
+
+  // workspaces-45hp: urgent: true from `rig send --host --urgent` is the local row's urgency, and the hop carries it to the far row.
+  it("45hp: urgent: true makes the local row urgent, and the far row is urgent too; a send without it is routine at both ends", async () => {
+    expect((await sendFar({ deliveryId: "u1", urgent: true, waitMs: 2000 })).status).toBe(200);
+    expect((await sendFar({ deliveryId: "r1", waitMs: 2000 })).status).toBe(200);
+    const urgency = (db: Database.Database, id: string) => rowOf(db, id)?.["urgency"];
+    expect([urgency(near.db, "u1"), urgency(near.db, "r1")]).toEqual(["urgent", "routine"]);
+    expect([urgency(farSide.db, FAR_ID("u1")), urgency(farSide.db, FAR_ID("r1"))]).toEqual(["urgent", "routine"]);
+    near.pump.stop();
+  });
+  it.each([["yes"], [1], [null]])("45hp: send-far refuses urgent %j, and commits nothing", async (urgent) => {
+    const res = await sendFar({ deliveryId: "u1", urgent });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ reason: "invalid_urgent" });
+    expect(rowOf(near.db, "u1")).toBeUndefined();
     near.pump.stop();
   });
 

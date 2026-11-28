@@ -1178,7 +1178,7 @@ export class MessageStore implements SeatMessages {
       const head = this.headOf(r.seat)!;
       // The wait is the oldest open message's, not the head's: an urgent message at the head (workspaces-mn5k) is newer than the routine
       // ones behind it, and their age must not reset when it arrives.
-      return { seat: r.seat, open: r.open, oldestId: head.id, oldestAcceptedAt: storedInstantOrNull(r.oldest), oldestAcceptedAtText: r.oldest, attempts: head.attempts,
+      return { seat: r.seat, open: r.open, headId: head.id, oldestAcceptedAt: storedInstantOrNull(r.oldest), oldestAcceptedAtText: r.oldest, attempts: head.attempts,
         pauseReason: head.pauseReason, lastRefusal: head.lastRefusal, state: head.state };
     });
   }

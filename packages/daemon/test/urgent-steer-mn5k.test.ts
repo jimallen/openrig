@@ -160,7 +160,7 @@ describe("mn5k: which message of a seat goes next", () => {
     accept("r1"); accept("u1", "urgent");
     db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run("2026-01-02 03:04:05", "r1");
     db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run("2026-01-02 05:06:07", "u1");
-    expect(store.openBySeat()).toEqual([expect.objectContaining({ seat: SEAT, open: 2, oldestId: "u1", oldestAcceptedAtText: "2026-01-02 03:04:05" })]);
+    expect(store.openBySeat()).toEqual([expect.objectContaining({ seat: SEAT, open: 2, headId: "u1", oldestAcceptedAtText: "2026-01-02 03:04:05" })]);
   });
   it("S7: wakes adopted together are one text only within one urgency: the urgent wake goes alone, then the routine group", () => {
     const wake = (id: string, urgency?: SeatMessageUrgency) => new OutboxHandler(db).record({ outboxId: id, senderSession: "lead@rig", destinationSession: SEAT, body: `wake ${id}`, auditPointer: `q-${id}`, ...(urgency ? { urgency } : {}) });
@@ -270,6 +270,24 @@ describe("mn5k: rig send --urgent reaches the row the pump reads", () => {
     const warning = await warningOf(await post(hono, { session: SEAT, text: "later", deliveryId: "x1" }));
     expect(warning).toContain("(7 queued for this seat, oldest 2h44m");
     expect(warning).not.toContain("urgent");
+  });
+  // workspaces-45hp: a fan-out names its urgency once, and every recipient's row carries it.
+  const broadcast = (hono: { request: Hono["request"] }, body: unknown) => hono.request("/broadcast", { method: "POST", headers: { "content-type": "application/json", "x-openrig-session": "lead@hr" }, body: JSON.stringify(body) });
+  const fanUrgency = (id: string): unknown[] => db.prepare("SELECT urgency FROM outbox_entries WHERE outbox_id LIKE ?").pluck().all(`${id}:%`);
+  it("B1 (45hp): a fan-out with urgent: true stores every recipient's row urgent, and reaches the hop as urgent; one without is routine", async () => {
+    const hono = app();
+    expect((await broadcast(hono, { sessions: [SEAT], text: "stop now", deliveryId: "fu", urgent: true, envelopeSender: "lead@hr" })).status).toBe(200);
+    expect((await broadcast(hono, { sessions: [SEAT], text: "later", deliveryId: "fr", envelopeSender: "lead@hr" })).status).toBe(200);
+    await new Promise((r) => setImmediate(r));
+    expect([fanUrgency("fu"), fanUrgency("fr")]).toEqual([["urgent"], ["routine"]]);
+    expect(hopped[0]).toMatchObject({ urgency: "urgent" });
+  });
+  it.each([["yes"], [1], [null]])("B2 (45hp): a fan-out's urgent %j is refused and nothing is stored", async (urgent) => {
+    const hono = app();
+    const res = await broadcast(hono, { sessions: [SEAT], text: "x", deliveryId: "fu", urgent });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ reason: "invalid_urgent" });
+    expect(fanUrgency("fu")).toEqual([]);
   });
   it.each([["yes"], [1], [null]])("R2: urgent %j is refused and nothing is stored", async (urgent) => {
     const hono = app();

@@ -39,7 +39,7 @@ export interface SeatLostHealthDeps {
   /** Every seat of every live rig, as `rig ps` reads them (the node inventory). */
   inventory(): readonly NodeInventoryEntry[];
   /** The messages the pump holds for a seat's session, or null when none. */
-  waiting(seatSession: string): { open: number; oldestId: string | null } | null;
+  waiting(seatSession: string): { open: number; headId: string | null } | null;
   now?: () => Date;
 }
 

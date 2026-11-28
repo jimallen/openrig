@@ -33,6 +33,12 @@ export function requireSeatMessageId(id: string): boolean {
   return !CALLER_MESSAGE_ID.test(id);
 }
 
+/** `urgent` is the sender's own word, a boolean (workspaces-mn5k). One check for every route that takes it: the single send, the fan-out and
+ *  the cross-host send-far (workspaces-45hp). */
+export function refusedUrgent(urgent: unknown): { ok: false; reason: "invalid_urgent"; error: string } | null {
+  return urgent !== undefined && typeof urgent !== "boolean" ? { ok: false, reason: "invalid_urgent", error: "urgent must be true or false. No text was sent." } : null;
+}
+
 /** Why a caller may not name this id, or null. A daemon prefix is refused because the row now commits before the send: a caller's
  *  `wake-intent-x` left pending would be executed by the boot drain. */
 export function refusedMessageId(id: unknown): string | null {
@@ -78,9 +84,8 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
     if (!body.session || (!body.text && !body.submitOnly)) {
       return c.json({ error: "Missing required fields: session, text" }, 400);
     }
-    if (body.urgent !== undefined && typeof body.urgent !== "boolean") {
-      return c.json({ ok: false, reason: "invalid_urgent", error: "urgent must be true or false. No text was sent." }, 400);
-    }
+    const urgentRefusal = refusedUrgent(body.urgent);
+    if (urgentRefusal) return c.json(urgentRefusal, 400);
     const idRefusal = refusedMessageId(body.deliveryId);
     if (idRefusal) return c.json({ ok: false, reason: "invalid_delivery_id", error: idRefusal }, 400);
     // OPR.0.4.1.10 — the danger override and wait mode are contradictory; reject before transport.
@@ -346,6 +351,8 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
       // OPR.0.4.3.30 — when set, the fan-out wraps each recipient in its own From/To envelope.
       // `rig broadcast` never sets it (raw-to-all, unchanged).
       envelopeSender?: string | null;
+      /** `rig send --urgent` on a fan-out (workspaces-45hp): every recipient's message is urgent. */
+      urgent?: unknown;
     }>();
 
     if (!body.text) {
@@ -353,6 +360,8 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
     }
     const idRefusal = refusedMessageId(body.deliveryId);
     if (idRefusal) return c.json({ ok: false, reason: "invalid_delivery_id", error: idRefusal }, 400);
+    const urgentRefusal = refusedUrgent(body.urgent);
+    if (urgentRefusal) return c.json(urgentRefusal, 400);
 
     // P21 I4 + S2 (OPR.0.5.4.3): the --dangerously-interact override AUDIT actor is DERIVED from the
     // transport header (see /send). An absent header no longer refuses — the send proceeds and the
@@ -393,6 +402,7 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
       reason: body.reason,
       actorSession: derivedActor, // transport-derived, never the body claim
       envelopeSender, // the From: is the DERIVED identity (never the body value) — orch ruling (a)
+      ...(body.urgent === true ? { urgency: "urgent" as const } : {}),
     });
 
     // A3b (P22): one row per RESOLVED recipient, committed and settled inside transport.send, so a partial fan-out records the truth per

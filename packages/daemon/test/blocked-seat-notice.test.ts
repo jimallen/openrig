@@ -22,7 +22,7 @@ const HUMAN = "human@kernel";
 
 function summary(over: Partial<OpenSeatSummary> = {}): OpenSeatSummary {
   return {
-    seat: "cos@eztrack", open: 21, oldestId: "m-head", oldestAcceptedAt: new Date(T0).toISOString() as OpenSeatSummary["oldestAcceptedAt"],
+    seat: "cos@eztrack", open: 21, headId: "m-head", oldestAcceptedAt: new Date(T0).toISOString() as OpenSeatSummary["oldestAcceptedAt"],
     oldestAcceptedAtText: new Date(T0).toISOString(), attempts: 3, pauseReason: "long_no_socket", lastRefusal: "socket_missing", state: "attempting", ...over,
   };
 }
@@ -76,7 +76,7 @@ describe("blocked-seat notices (the domain)", () => {
   it("every pause that needs someone to act is told", async () => {
     for (const reason of ["long_no_socket", "agent_absent", "seat_stopped", "screen_unreadable", "far_not_gated"]) {
       told = [];
-      seats = [summary({ pauseReason: reason, oldestId: `m-${reason}` })];
+      seats = [summary({ pauseReason: reason, headId: `m-${reason}` })];
       await notices().pass();
       expect(told.length, reason).toBe(3);
     }
@@ -88,7 +88,7 @@ describe("blocked-seat notices (the domain)", () => {
     await n.pass();
     await n.pass();
     expect(told).toHaveLength(3);
-    seats = [summary({ oldestId: "m-next" })];
+    seats = [summary({ headId: "m-next" })];
     await n.pass();
     expect(told).toHaveLength(6);
     expect(told.slice(3).every((note) => note.headId === "m-next")).toBe(true);

@@ -285,7 +285,7 @@ export function sendCommand(depsOverride?: SendDeps): Command {
     .option("--from <session>", "DEPRECATED + IGNORED (P21 I4). The rendered From:/actor now DERIVES from the transport identity ($OPENRIG_SESSION_NAME, stamped as X-OpenRig-Session) — never a caller-supplied string, which was specimen-5's forgeable surface. Cross-host origin is carried by the relay re-stamping from its authenticated context.")
     .option("--context <ref>", "Deliver a context pack by its path-like ref (e.g. packs/compaction-restore). The resolved content is sent; an oversized ref is flagged as 'walk-sized'.")
     .option("--file <path>", "Read the message text from a file (UTF-8; '-' reads stdin) instead of a positional argument. Bytes are sent exactly, never shell-interpreted: use it with a quoted heredoc for any text containing $(...), backticks, or a leading '---'.")
-    .option("--urgent", "Urgent: goes ahead of the seat's routine messages not yet tried, and a working Codex seat takes it inside its current turn instead of after it. A draft, a dialog or an unreadable screen still holds it. Single-seat local sends only.")
+    .option("--urgent", "Urgent: goes ahead of the seat's routine messages not yet tried, and a working Codex seat takes it inside its current turn instead of after it. A draft, a dialog or an unreadable screen still holds it. On a fan-out every recipient's message is urgent; across hosts the far daemon carries it, and a far build older than this flag takes the message as routine.")
     .option("--id <id>", "Name this message's id. A repeat under the same id is the same message: one row, one more attempt. It must be the same text, and it carries no Sent stamp, so every attempt is the same bytes. Until the seat has a gate, a repeat is typed again.")
     .option("--json", "JSON output for agents")
     .addHelpText("after", `
@@ -408,11 +408,6 @@ agent@rig@host is sugar for --host when the suffix is a REGISTERED host id
       // Slice-03 Atom 6b: --context is single-seat LOCAL in v1 (fan-out and
       // cross-host --context are follow-ons). Reject loudly rather than silently
       // dropping the requested context.
-      if (opts.urgent && (isFanOut || opts.host)) {
-        console.error("--urgent is supported on a single-seat LOCAL send (not with --to/--pod/--rig or --host).");
-        process.exitCode = 1;
-        return;
-      }
       if (opts.context && (isFanOut || opts.host)) {
         console.error("--context is supported on a single-seat LOCAL send in v1 (not with --to/--pod/--rig or --host).");
         process.exitCode = 1;
@@ -530,11 +525,6 @@ agent@rig@host is sugar for --host when the suffix is a REGISTERED host id
       // --context is single-seat LOCAL in v1; it is never handed to a remote send.
       if (opts.context && opts.host) {
         console.error("--context is supported on a LOCAL send in v1 (not with --host or an agent@rig@host cross-host target).");
-        process.exitCode = 1;
-        return;
-      }
-      if (opts.urgent && opts.host) {
-        console.error("--urgent is supported on a LOCAL send (not with --host or an agent@rig@host cross-host target).");
         process.exitCode = 1;
         return;
       }
@@ -842,7 +832,7 @@ async function runCrossHostSend(
   hostId: string,
   session: string,
   text: string,
-  opts: { verify?: boolean; force?: boolean; waitForIdle?: string; raw?: boolean; dangerouslyInteract?: boolean; reason?: string; from?: string; id?: string; json?: boolean },
+  opts: { verify?: boolean; force?: boolean; waitForIdle?: string; raw?: boolean; dangerouslyInteract?: boolean; reason?: string; from?: string; id?: string; urgent?: boolean; json?: boolean },
   deps: SendDeps,
   waitForIdleMs?: number,
   hint?: string,
@@ -886,6 +876,9 @@ async function runCrossHostSend(
   if (opts.dangerouslyInteract) argv.push("--dangerously-interact");
   if (opts.reason !== undefined) argv.push("--reason", opts.reason);
   if (opts.id !== undefined) argv.push("--id", opts.id);
+  // workspaces-45hp: the remote `rig send` is a single-seat local send on its host, so it takes the flag as its own. A remote CLI older than
+  // the flag refuses it as an unknown option: loud, never a routine send in its place.
+  if (opts.urgent) argv.push("--urgent");
   // Sender provenance: the ssh relay re-runs `rig send` on the remote, which
   // would otherwise resolve ITS OWN session and degrade the envelope sender
   // to "unknown". Carry the origin so the remote envelope names the originating
@@ -946,14 +939,14 @@ async function sendThroughLocalDaemon(
   host: HttpHostEntry,
   session: string,
   text: string,
-  opts: { id?: string; json?: boolean },
+  opts: { id?: string; urgent?: boolean; json?: boolean },
   deps: SendDeps,
 ): Promise<{ kind: "done" } | { kind: "direct"; reason?: string }> {
   let res: { status: number; data: Record<string, unknown> };
   try {
     const client = deps.clientFactory(await resolveLocalDaemonUrl(deps));
     res = await client.post<Record<string, unknown>>("/api/messages/send-far", {
-      host: host.id, session, text, ...(opts.id !== undefined ? { deliveryId: opts.id } : {}),
+      host: host.id, session, text, ...(opts.id !== undefined ? { deliveryId: opts.id } : {}), ...(opts.urgent ? { urgent: true } : {}),
     }, transportRequestOptions(undefined));
   } catch (err) {
     if (err instanceof DaemonResponseError && err.status === 404) return { kind: "direct" };
@@ -1014,7 +1007,7 @@ async function runHttpHostSend(
   host: HttpHostEntry,
   session: string,
   text: string,
-  opts: { verify?: boolean; force?: boolean; waitForIdle?: string; raw?: boolean; dangerouslyInteract?: boolean; reason?: string; from?: string; id?: string; json?: boolean },
+  opts: { verify?: boolean; force?: boolean; waitForIdle?: string; raw?: boolean; dangerouslyInteract?: boolean; reason?: string; from?: string; id?: string; urgent?: boolean; json?: boolean },
   deps: SendDeps,
   waitForIdleMs?: number,
   hint?: string,
@@ -1046,6 +1039,7 @@ async function runHttpHostSend(
   const result = await runRemoteHttpOp(host.id, "POST", "/api/transport/send", {
     session, text: outboundText, deliveryId: opts.id ?? randomUUID(), verify: opts.verify, force: opts.force, waitForIdleMs,
     dangerouslyInteract: opts.dangerouslyInteract, reason: opts.reason, actorSession: senderSession ?? null, ...(origin ? { origin } : {}),
+    ...(opts.urgent ? { urgent: true } : {}),
   }, deps, { timeoutMs: transportSendBudgetMs(waitForIdleMs) });
 
   // A send that may have reached the remote is unconfirmed, not unreachable: it may have been delivered, and a
@@ -1126,7 +1120,7 @@ async function runFanOutSend(params: {
   // ba41fea2 — `from` was omitted here while the caller already forwarded it
   // at runtime, so an explicit --from was silently dropped on fan-out only
   // (single-seat + both cross-host paths always honored it).
-  opts: { verify?: boolean; force?: boolean; raw?: boolean; dangerouslyInteract?: boolean; reason?: string; from?: string; id?: string; json?: boolean };
+  opts: { verify?: boolean; force?: boolean; raw?: boolean; dangerouslyInteract?: boolean; reason?: string; from?: string; id?: string; urgent?: boolean; json?: boolean };
   deps: SendDeps;
   /** P18: the seat identity resolved from the seat env, or `undefined` when unresolvable (env-less send
    *  DELIVERS with the `<unknown sender>` marker + null actorSession — no refusal). */
@@ -1154,6 +1148,8 @@ async function runFanOutSend(params: {
     actorSession: senderSession ?? null,
   };
   if (opts.id !== undefined) body.deliveryId = opts.id;
+  // workspaces-45hp: one urgency for the whole fan-out, which the daemon gives every recipient's message.
+  if (opts.urgent) body.urgent = true;
   if (toList) body.sessions = toList;
   else if (pod) body.pod = pod;
   else if (rig) body.rig = rig;

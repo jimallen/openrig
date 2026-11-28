@@ -4,7 +4,7 @@ import type { RemoteDaemonClient } from "../hosts/remote-daemon-client.js";
 import { loadHostRegistry, resolveHost, type HostRegistryLoadResult, type HttpHostEntry } from "../hosts/hosts-registry-reader.js";
 import { SEAT_MESSAGE_ID_PREFIX } from "../outbox-handler.js";
 import type { CredentialFileReader } from "../credential-file.js";
-import type { GateLookup, LastHop, LastHopResult, MessageId, SeatGate, SeatMessage } from "./ports.js";
+import type { GateLookup, LastHop, LastHopResult, MessageId, SeatGate, SeatMessage, SeatMessageUrgency } from "./ports.js";
 import type { SeatDirectory, SeatFate, SeatMessagingPorts, SenderReturn, SenderReturnResult } from "./pump-ports.js";
 
 /**
@@ -54,7 +54,8 @@ export type FarCapability = "capable" | "legacy" | "unknown";
 export type FarSeatAnswer = { readonly kind: "takes"; readonly seat: string } | { readonly kind: "no" } | { readonly kind: "unreachable" };
 /** `unreported`: the far row exists, on a build that does not say how it stands. */
 export type FarRowState = "received" | "undeliverable" | "open" | "unreported" | "absent" | "unavailable";
-export interface FarDelivery { readonly id: MessageId; readonly seat: string; readonly body: string; readonly messageClass: string; readonly sender: string }
+/** `urgency` is the sender's (workspaces-45hp): it crosses as the far pump's own word, and a far build older than it takes the message as routine. */
+export interface FarDelivery { readonly id: MessageId; readonly seat: string; readonly body: string; readonly messageClass: string; readonly sender: string; readonly urgency?: SeatMessageUrgency }
 export type FarAcceptAnswer = { readonly ok: true } | { readonly ok: false; readonly reason: string; readonly code?: typeof SEAT_UNRESOLVED | typeof SEAT_NOT_GATED };
 
 export interface FarDaemonsDeps {
@@ -133,6 +134,7 @@ export class FarDaemons {
     if (!host || !self) return { ok: false, reason: `no http route to ${hostId}, or this host has no id yet` };
     const res = await this.request(host, "/api/messages/accept", "POST", {
       id: delivery.id, seat: delivery.seat, body: delivery.body, class: delivery.messageClass, origin: { host: self, sender: originSender(delivery.sender, self) },
+      ...(delivery.urgency === "urgent" ? { urgency: "urgent" } : {}),
     });
     if (res.ok) return { ok: true };
     const reason = `${res.kind}${res.status === undefined ? "" : ` ${res.status}`}: ${res.detail}`;
@@ -176,7 +178,9 @@ export class RemoteDaemonHop implements LastHop {
     const parsed = parseFarSeat(message.seat);
     if (!parsed) return { kind: "refused", reason: `${message.seat} is not a far seat` };
     const id = message.ids[0];
-    const answer = await this.far.accept(parsed.hostId, { id, seat: parsed.seat, body: message.body, messageClass: message.messageClass, sender: this.senderOf(id) ?? "unknown" });
+    const answer = await this.far.accept(parsed.hostId, {
+      id, seat: parsed.seat, body: message.body, messageClass: message.messageClass, sender: this.senderOf(id) ?? "unknown", ...(message.urgency ? { urgency: message.urgency } : {}),
+    });
     if (answer.ok) return { kind: "sent" };
     if (answer.code === SEAT_UNRESOLVED) return { kind: "gone", reason: `${parsed.seat} is not a seat on ${parsed.hostId}: ${answer.reason}` };  // decision 37
     if (answer.code === SEAT_NOT_GATED) return { kind: "paused", reason: "far_not_gated" };

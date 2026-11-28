@@ -256,7 +256,6 @@ describe("Send CLI", () => {
   it.each([
     [["--wait-for-idle", "5"], "--urgent cannot be combined with --wait-for-idle or --dangerously-interact."],
     [["--dangerously-interact", "--reason", "r"], "--urgent cannot be combined with --wait-for-idle or --dangerously-interact."],
-    [["--host", "far"], "--urgent is supported on a single-seat LOCAL send (not with --to/--pod/--rig or --host)."],
   ])("mn5k: --urgent with %j is refused before any send", async (extra, message) => {
     sendBodies = [];
     const { logs, exitCode } = await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "x", "--urgent", ...extra]); });
@@ -264,12 +263,19 @@ describe("Send CLI", () => {
     expect(logs).toContain(message);
     expect(sendBodies).toEqual([]);
   });
-  it("mn5k: --urgent on a fan-out is refused before any send", async () => {
+  // workspaces-45hp: a fan-out carries the sender's urgency to every recipient, through the broadcast the daemon fans out.
+  it.each([[["--pod", "dev"]], [["--rig", "my-rig"]], [["--to", "seat-a@my-rig,seat-b@my-rig"]]])("45hp: --urgent on a fan-out (%j) carries urgent: true to the broadcast", async (mode) => {
     sendBodies = []; lastBroadcastBody = null;
-    const { logs, exitCode } = await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "send", "--pod", "dev", "x", "--urgent"]); });
-    expect(exitCode).toBe(1);
-    expect(logs).toContain("--urgent is supported on a single-seat LOCAL send (not with --to/--pod/--rig or --host).");
-    expect([sendBodies, lastBody()]).toEqual([[], null]);
+    const { exitCode } = await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "send", ...mode, "x", "--urgent"]); });
+    expect(exitCode).toBeFalsy();
+    expect(sendBodies).toEqual([]);
+    expect(lastBody()?.["urgent"]).toBe(true);
+  });
+  it("45hp (control): a fan-out without --urgent carries no urgency", async () => {
+    lastBroadcastBody = null;
+    await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "send", "--pod", "dev", "x"]); });
+    expect(lastBody()).not.toBeNull();
+    expect(lastBody()).not.toHaveProperty("urgent");
   });
 
   it.each(["", "  \t\n"])("refuses an empty or whitespace-only direct message before transport", async (message) => {
@@ -720,6 +726,25 @@ describe("Send CLI", () => {
       expect(out.exitCode).toBeFalsy();
     });
 
+    // workspaces-45hp: urgency rides every http route a cross-host send can take: this host's daemon, and the far daemon directly.
+    it("45hp: --urgent carries urgent: true to this host's daemon; without it there is none", async () => {
+      const w = wired(() => ({ status: 200, data: { outcome: "held", messageId: "m1", host: "sparky" } }));
+      await send(w.deps, "--urgent");
+      await send(w.deps);
+      expect(w.near().map((p) => p.body["urgent"])).toEqual([true, undefined]);
+      expect(w.far()).toEqual([]);
+    });
+    it.each([[[] as string[]], [["--verify"]]])("45hp: --urgent %j on the far daemon's own route carries urgent: true", async (extra) => {
+      const w = wired(() => ({ status: 200, data: { outcome: "far_legacy", reason: "sparky has no accept route" } }));
+      await send(w.deps, "--urgent", ...extra);
+      expect(w.far().map((p) => [p.path, p.body["urgent"]])).toEqual([["/api/transport/send", true]]);
+    });
+    it("45hp (control): the far daemon's own route carries no urgency for a routine send", async () => {
+      const w = wired(() => ({ status: 200, data: { outcome: "far_legacy", reason: "sparky has no accept route" } }));
+      await send(w.deps);
+      expect(w.far()[0]!.body).not.toHaveProperty("urgent");
+    });
+
     it("says accepted while the row is on its way, and carries --id", async () => {
       const w = wired(() => ({ status: 200, data: { outcome: "accepted", messageId: "job-1", host: "sparky" } }));
       const out = await send(w.deps, "--id", "job-1");
@@ -964,20 +989,33 @@ describe("Send CLI", () => {
     expect(stderr.join("\n")).toMatch(/--host|agent@rig@host/);
   });
 
-  // workspaces-mn5k: --urgent is local-only, and the sugar host folds in after the early guard, so it is refused again after the fold.
-  it("mn5k: send --urgent rejects the agent@rig@host sugar cross-host form and never reaches the remote", async () => {
+  // workspaces-45hp: over ssh the remote `rig send` is a single-seat local send there, so --urgent rides in its options, before the `--`.
+  it.each([[["dev-impl@my-rig@vm-test"]], [["--host", "vm-test", "dev-impl@my-rig"]]])("45hp: send %j --urgent puts --urgent in the remote argv, before the end of options", async (target) => {
     let captured: readonly string[] | null = null;
     const deps: SendDeps = {
       ...runningDeps(port),
       hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "vm-test", transport: "ssh", target: "vm.local" }] } }),
       crossHostRun: (_host, argv) => { captured = argv; return Promise.resolve({ ok: true, failedStep: "none", stdout: "", stderr: "", remoteExitCode: 0 }); },
     };
-    const { stderr, exitCode } = await captureChannels(async () => {
-      await makeCmd(deps).parseAsync(["node", "rig", "send", "dev-impl@my-rig@vm-test", "stop now", "--urgent"]);
+    const { exitCode } = await captureChannels(async () => {
+      await makeCmd(deps).parseAsync(["node", "rig", "send", ...target, "stop now", "--urgent"]);
     });
-    expect(exitCode).toBe(1);
-    expect(captured).toBeNull();
-    expect(stderr.join("\n")).toContain("--urgent is supported on a LOCAL send (not with --host or an agent@rig@host cross-host target).");
+    expect(exitCode).toBeFalsy();
+    const argv: readonly string[] = captured ?? [];
+    expect(argv.indexOf("--urgent")).toBeGreaterThan(-1);
+    expect(argv.indexOf("--urgent")).toBeLessThan(argv.indexOf("--"));
+    expect(argv.slice(argv.indexOf("--") + 1)).toEqual(["dev-impl@my-rig", "stop now"]);
+  });
+  it("45hp (control): an ssh send without --urgent puts no --urgent in the remote argv", async () => {
+    let captured: readonly string[] | null = null;
+    const deps: SendDeps = {
+      ...runningDeps(port),
+      hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "vm-test", transport: "ssh", target: "vm.local" }] } }),
+      crossHostRun: (_host, argv) => { captured = argv; return Promise.resolve({ ok: true, failedStep: "none", stdout: "", stderr: "", remoteExitCode: 0 }); },
+    };
+    await captureChannels(async () => { await makeCmd(deps).parseAsync(["node", "rig", "send", "dev-impl@my-rig@vm-test", "later"]); });
+    expect(captured).not.toBeNull();
+    expect(captured).not.toContain("--urgent");
   });
 
   it("send --context rejects the sugar cross-host form (WITH message) — context not silently dropped", async () => {
