@@ -284,7 +284,8 @@ describe("a seat removed from a live rig (OF-209)", () => {
       await pump.tick();
       expect(hop.calls).toEqual([]);
       expect(returned).toEqual([{ id: "waiting-bound", sender: "exec-cos@eztrack", reason: expect.stringContaining("replaced") }]);
-      expect(row(db, "waiting-bound").message_state).toBe("undeliverable");
+      // With or without a gate, the return is recorded as a replaced target (OF-209 successor case), never as a gone seat.
+      expect(row(db, "waiting-bound")).toMatchObject({ message_state: "undeliverable", ack_evidence: "target_replaced" });
     });
     it("keeps bound messages waiting until a replacement appears", async () => {
       send("m1"); send("m2");
@@ -521,6 +522,8 @@ describe("a seat removed from a live rig (OF-209)", () => {
       await pumpWith(true).tick();
       expect(hop.calls.flatMap((call) => call.ids)).toEqual(["new"]);
       expect(returned.map((item) => item.id)).toEqual(["old"]);
+      // The stale member is returned as a replaced target, not as a gone seat: the seat is live, only the old row's node is not.
+      expect(row(db, "old")).toMatchObject({ message_state: "undeliverable", ack_evidence: "target_replaced" });
     });
     it("a seat the live rig had and lost is not refused at the name: it may get a successor", async () => {
       // The archived twins also hold sessions under this name, as in the live database, so the name resolves.
