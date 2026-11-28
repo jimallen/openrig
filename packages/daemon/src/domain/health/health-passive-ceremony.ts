@@ -174,8 +174,10 @@ export class PassiveCeremonySource implements HealthObservationSource {
             .all(...memberIds, windowStartText, measuredEnd) as Trail[]);
         } else {
           // Day bounds are a superset for every accepted stored spelling. Count only rows admitted by the exact window.
+          // The next day of 9999-12-31 uses an extended ISO year, which sorts before a four-digit year.
+          const ceiling = windowEnd.startsWith("9999-12-31") ? "9999-12-31\uffff" : storedDayCeiling(windowEnd);
           const candidates = this.queue.db.prepare(`${columns} AND closed_at >= ? AND closed_at < ? ORDER BY trail_id`)
-            .iterate(...memberIds, storedDayFloor(windowStart), storedDayCeiling(windowEnd)) as Iterable<Trail>;
+            .iterate(...memberIds, storedDayFloor(windowStart), ceiling) as Iterable<Trail>;
           for (const trail of candidates) {
             const at = storedInstantOf(trail.closed_at);
             const inside = at === null
