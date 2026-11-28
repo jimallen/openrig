@@ -171,6 +171,18 @@ describe("local startup reservation", () => {
       expect(fs.existsSync(path.join(home, "daemon-start.lock"))).toBe(false);
     } finally { fs.rmSync(home, { recursive: true, force: true }); }
   });
+  it("excludes concurrent launchd requests without blocking their supervised daemon", () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-start-lock-"));
+    try {
+      const launchd = acquireDaemonStartLock(home, "launchd");
+      expect(() => acquireDaemonStartLock(home, "launchd")).toThrow(/already reserved/);
+      const daemon = acquireDaemonStartLock(home);
+      daemon.release();
+      launchd.release();
+      const next = acquireDaemonStartLock(home, "launchd");
+      next.release();
+    } finally { fs.rmSync(home, { recursive: true, force: true }); }
+  });
   it("preserves abandoned evidence and never releases a replacement owner's file", () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-start-lock-"));
     try {

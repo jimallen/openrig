@@ -1,9 +1,15 @@
 import { DAEMON_STATE_POLICY, readOwnFile } from "@openrig/daemon/credential-file";
 import { Command } from "commander";
 import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
 import { createServer } from "node:net";
 import { randomUUID } from "node:crypto";
 import { acquireDaemonStartLock } from "../daemon-start-lock.js";
+import { observeDaemonChild } from "../daemon-child-supervisor.js";
+import { createNodeLaunchdStartRoute, LAUNCHD_JOB_FILE, readLaunchdDaemonJob, readLoadedLaunchdDaemonJob } from "../node-launchd-daemon.js";
+import { parseLaunchdDaemonJob } from "../launchd-daemon-route.js";
+import { renderLaunchdDaemonPlist } from "../launchd-daemon-template.js";
 import { coreRuntimeLocationRefusal } from "@openrig/daemon/hc";
 import { seatDaemonControlRefusal, seatIdentityNames } from "../seat-daemon-guard.js";
 import { formatDaemonHostForUrl } from "../client.js";
@@ -96,6 +102,7 @@ export function realDeps(): LifecycleDeps {
 
   return {
     processLiveness,
+    startViaSupervisor: createNodeLaunchdStartRoute(OPENRIG_DIR),
     acquireStartLock: () => acquireDaemonStartLock(OPENRIG_DIR),
     spawn: (cmd, args, opts) => spawn(cmd, args, opts as Parameters<typeof spawn>[2]),
     fetch: async (url) => {
@@ -184,6 +191,7 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
     .command("start")
     .description("Start the daemon")
     .addHelpText("after", "\nStartup reserves this local instance before initialization and verifies the spawned child PID on every required listener.\nMissing/mismatched identity or child exit fails startup; failed publication withdraws only this launch's matching state. Use a matching CLI/daemon installation.\nA concurrent start fails without spawning another child. Inspect daemon-start.lock for launcher/child PIDs after an interrupted start;\nonly archive an abandoned reservation after proving both processes absent. A failed cleanup retains it and reports the child PID.\n")
+    .option("--supervised", "Keep the daemon attached and report its exit to a service manager")
     .option("--port <port>", "Port to listen on")
     .option("--host <host>", "Host to bind on")
     .option("--db <path>", "Database path")
@@ -201,7 +209,7 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
     // weaker "daemon-ready". Default 60s; override with --wait-for-kernel-ms.
     .option("--wait-for-kernel", "After daemon binds, also wait for kernel-agent readiness (default timeout 60s)")
     .option("--wait-for-kernel-ms <ms>", "Override --wait-for-kernel timeout in milliseconds")
-    .action(async (opts: { port?: string; host?: string; db?: string; kernel?: boolean; waitForKernel?: boolean; waitForKernelMs?: string }) => {
+    .action(async (opts: { port?: string; host?: string; db?: string; kernel?: boolean; waitForKernel?: boolean; waitForKernelMs?: string; supervised?: boolean }) => {
       if (refusedInSeat("start")) return;
       try {
         // The daemon starts the hc core when none runs, and a core with no named runtime location takes the host's. Refuse here, with the
@@ -216,7 +224,15 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
         const { SystemPreflight, quietPreflightExec } = await import("../system-preflight.js");
         const configStore = new ConfigStore();
         const config = configStore.resolve();
-        const effectivePort = opts.port ? parseInt(opts.port, 10) : config.daemon.port;
+        const job = opts.supervised ? readLaunchdDaemonJob(OPENRIG_DIR) : undefined;
+        const loadedJob = !opts.supervised && !depsOverride ? readLoadedLaunchdDaemonJob(OPENRIG_DIR) : undefined;
+        if (job && ((opts.port !== undefined && parseInt(opts.port, 10) !== job.options.port)
+          || (opts.host !== undefined && opts.host !== job.options.host)
+          || (opts.db !== undefined && path.resolve(opts.db) !== job.options.db)
+          || (opts.kernel === false && !job.options.skipKernelBoot))) {
+          throw new Error("Supervised start overrides differ from the job configuration; update the job configuration or remove the overrides.");
+        }
+        const effectivePort = job?.options.port ?? (opts.port ? parseInt(opts.port, 10) : config.daemon.port);
         // --port abc or --port 99999 reached the preflight port check and died
         // with Node's raw ERR_SOCKET_BAD_PORT. Refuse only ports that cannot be
         // bound, with the same parseInt and range as the daemon.port config key,
@@ -240,8 +256,8 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
           configHost: config.daemon.host,
         });
         const hostUserExplicit = intent.explicit;
-        const effectiveHost = intent.host ?? "127.0.0.1";
-        const hostForDaemon = intent.host;
+        const effectiveHost = job?.options.host ?? intent.host ?? "127.0.0.1";
+        const hostForDaemon = job ? job.options.host : intent.host;
 
         // Run preflight before starting
           const preflight = new SystemPreflight({
@@ -250,7 +266,7 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
             getDaemonStatus: () => getDaemonStatus(getDeps()),
             openrigHome: OPENRIG_DIR,
           });
-        const preflightResult = await preflight.run({ port: effectivePort, host: effectiveHost, portExplicit: Boolean(opts.port) });
+        const preflightResult = await preflight.run({ port: loadedJob?.options.port ?? effectivePort, host: loadedJob ? (loadedJob.options.host ?? "127.0.0.1") : effectiveHost, portExplicit: Boolean(job || loadedJob || opts.port) });
         if (!preflightResult.ready) {
           for (const check of preflightResult.checks.filter((c) => !c.ok)) {
             console.error(`✗ ${check.name}: ${check.error}`);
@@ -262,13 +278,22 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
         }
 
         // V0.3.1 slice 05 — Commander's --no-kernel inverts to opts.kernel === false.
-        const skipKernel = opts.kernel === false;
+        const skipKernel = job ? job.options.skipKernelBoot : opts.kernel === false;
+        const supervised: { completion?: Promise<number> } = {};
         const state = await startDaemon(
           {
             port: effectivePort,
-            portExplicit: Boolean(opts.port),
+            requireSupervisor: Boolean(loadedJob),
+            supervisorOverrides: {
+              ...(opts.port !== undefined ? { port: effectivePort } : {}),
+              ...(opts.host !== undefined ? { host: opts.host } : {}),
+              ...(opts.db !== undefined ? { db: opts.db } : {}),
+              ...(opts.kernel === false ? { skipKernelBoot: true } : {}),
+            },
+            superviseChild: opts.supervised ? (child) => { supervised.completion = observeDaemonChild(child); } : undefined,
+            portExplicit: Boolean(job || loadedJob || opts.port),
             host: hostForDaemon,
-            db: opts.db ?? config.db.path,
+            db: job?.options.db ?? opts.db ?? config.db.path,
             transcriptsEnabled: config.transcripts.enabled,
             transcriptsPath: config.transcripts.path,
             workspaceRoot: config.workspace.root,
@@ -312,8 +337,42 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
             process.exitCode = 1;
           }
         }
+        if (opts.supervised) {
+          if (!supervised.completion) throw new Error("Supervised daemon child was not registered");
+          const childExitCode = await supervised.completion;
+          if (childExitCode !== 0 || !process.exitCode) process.exitCode = childExitCode;
+        }
       } catch (err) {
         console.error(err instanceof Error ? err.message : String(err));
+        process.exitCode = 1;
+      }
+    });
+
+  cmd
+    .command("launchd-template")
+    .description("Render, but do not install, a per-home launchd supervisor job")
+    .option("--port <port>", "Fixed daemon port")
+    .option("--db <path>", "Absolute daemon database path")
+    .option("--host <host>", "Fixed explicit bind host")
+    .option("--no-kernel", "Disable kernel auto-boot for this job")
+    .option("--node <path>", "Node executable", process.execPath)
+    .option("--rig <path>", "Rig CLI entry", process.argv[1])
+    .option("--user-home <path>", "Home directory for the job", os.homedir())
+    .option("--user <name>", "User for the job environment", process.env["USER"] ?? os.userInfo().username)
+    .option("--shell <path>", "Login shell for the job environment", process.env["SHELL"] ?? "/bin/sh")
+    .option("--path <path>", "PATH for the job environment", process.env["PATH"] ?? "/usr/bin:/bin")
+    .action((opts: { port?: string; db?: string; host?: string; kernel?: boolean; node: string; rig: string; userHome: string; user: string; shell: string; path: string }) => {
+      if (refusedInSeat("launchd-template")) return;
+      try {
+        if (!opts.port || !opts.db) throw new Error("Both --port and --db are required for a launchd template.");
+        if (!/^\d+$/.test(opts.port)) throw new Error("Invalid launchd job port.");
+        const raw = { schema: "openrig.launchd-supervisor/v1", home: OPENRIG_DIR,
+          options: { port: Number(opts.port), db: opts.db, skipKernelBoot: opts.kernel === false, ...(opts.host ? { host: opts.host } : {}) } };
+        const job = parseLaunchdDaemonJob(JSON.stringify(raw), OPENRIG_DIR);
+        const rendered = renderLaunchdDaemonPlist({ home: OPENRIG_DIR, userHome: opts.userHome, node: opts.node, rig: opts.rig, user: opts.user, shell: opts.shell, path: opts.path });
+        console.log(JSON.stringify({ label: rendered.label, configPath: path.join(OPENRIG_DIR, LAUNCHD_JOB_FILE), job, plist: rendered.plist }, null, 2));
+      } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error));
         process.exitCode = 1;
       }
     });

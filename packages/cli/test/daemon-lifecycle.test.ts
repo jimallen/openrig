@@ -125,6 +125,50 @@ describe("Daemon Lifecycle", () => {
     expect(opts.detached).toBe(true);
   });
 
+  it("start: a supervised daemon remains a tracked child after the normal startup handshake", async () => {
+    const unref = vi.fn();
+    const childProcess = Object.assign(new EventEmitter(), { pid: 12345, exitCode: null, signalCode: null, unref });
+    const deps = startableDeps({ spawn: vi.fn(() => childProcess as unknown as ChildProcess) });
+    const supervise = vi.fn();
+    await startDaemon({ port: 7433, db: "openrig.sqlite", superviseChild: supervise }, deps);
+    const spawnMock = vi.mocked(deps.spawn);
+    const child = spawnMock.mock.results[0]!.value as ChildProcess;
+    expect(spawnMock.mock.calls[0]![2].detached).toBe(false);
+    expect(supervise).toHaveBeenCalledWith(child);
+    expect(unref).not.toHaveBeenCalled();
+    expect(writtenState(deps).pid).toBe(child.pid);
+  });
+
+  it("start: a loaded platform supervisor owns the start instead of a detached spawn", async () => {
+    const state: DaemonState = { pid: 23456, port: 7433, host: "127.0.0.1", db: "openrig.sqlite", startedAt: "2026-11-28T00:00:00.000Z" };
+    const route = vi.fn(() => Promise.resolve(state));
+    const deps = startableDeps({ startViaSupervisor: route });
+    await expect(startDaemon({ port: 7433, db: "openrig.sqlite" }, deps)).resolves.toEqual(state);
+    expect(route).toHaveBeenCalledOnce();
+    expect(deps.spawn).not.toHaveBeenCalled();
+  });
+
+  it("start: an absent platform supervisor preserves the detached path", async () => {
+    const route = vi.fn(() => Promise.resolve(null));
+    const deps = startableDeps({ startViaSupervisor: route });
+    await startDaemon({ port: 7433, db: "openrig.sqlite" }, deps);
+    expect(route).toHaveBeenCalledOnce();
+    expect(vi.mocked(deps.spawn).mock.calls[0]![2].detached).toBe(true);
+  });
+
+  it("start: does not detach when a previously loaded supervisor disappears", async () => {
+    const deps = startableDeps({ startViaSupervisor: vi.fn(() => Promise.resolve(null)) });
+    await expect(startDaemon({ port: 7433, db: "openrig.sqlite", requireSupervisor: true }, deps)).rejects.toThrow(/supervisor.*no longer loaded/i);
+    expect(deps.spawn).not.toHaveBeenCalled();
+  });
+
+  it("start: the supervisor's own child start does not route back to itself", async () => {
+    const route = vi.fn(() => Promise.reject(new Error("recursive route")));
+    const deps = startableDeps({ startViaSupervisor: route });
+    await startDaemon({ port: 7433, db: "openrig.sqlite", superviseChild: vi.fn() }, deps);
+    expect(route).not.toHaveBeenCalled();
+  });
+
   // OF-31: a daemon that inherits the caller's cwd dies for Codex launches the
   // day that directory is deleted. It is spawned from a directory that cannot vanish.
   it("start: spawns the daemon with an explicit cwd (home), never the caller's", async () => {

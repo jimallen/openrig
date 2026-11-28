@@ -178,6 +178,12 @@ export function printDaemonNotRunning(opts?: { json?: boolean }): void {
 }
 
 export interface StartOptions {
+  /** Refuse fallback if preflight observed a loaded supervisor which disappeared. */
+  requireSupervisor?: boolean;
+  /** Explicit one-shot flags to check against a loaded supervisor job. */
+  supervisorOverrides?: { port?: number; host?: string; db?: string; skipKernelBoot?: boolean };
+  /** Retain and observe the child for a platform supervisor; absent keeps the detached start path. */
+  superviseChild?: (child: ChildProcess) => void;
   port?: number;
   /** workspaces-o9o.181: the port came from an explicit --port, not from the configuration (or its built-in default). */
   portExplicit?: boolean;
@@ -203,6 +209,8 @@ export interface StartOptions {
 }
 
 export interface LifecycleDeps {
+  /** Start via an installed platform supervisor, or return null when none is installed. */
+  startViaSupervisor?: (options: StartOptions) => Promise<DaemonState | null>;
   /** Required by startDaemon; read-only lifecycle consumers need no launch capability. */
   acquireStartLock?: () => DaemonStartLock;
   spawn: (cmd: string, args: string[], opts: {
@@ -656,6 +664,11 @@ export async function startDaemon(opts: StartOptions, deps: LifecycleDeps): Prom
   if (homeConflict) {
     throw new Error(`OpenRig instance initialization blocked: ${formatInstanceInitializationConflicts({ conflicts: [homeConflict] })}`);
   }
+  if (opts.superviseChild === undefined && deps.startViaSupervisor) {
+    const supervised = await deps.startViaSupervisor(opts);
+    if (supervised !== null) return supervised;
+  }
+  if (opts.requireSupervisor) throw new Error("The launchd supervisor is no longer loaded; retry startup after checking the job.");
   const lock = deps.acquireStartLock();
   let preserve = false;
   try {
@@ -743,7 +756,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
       skipKernelBoot: opts.skipKernelBoot,
     }),
     stdio: ["ignore", logFd, logFd],
-    detached: true,
+    detached: opts.superviseChild === undefined,
     cwd: homedir(),
     });
   } finally { deps.closeFile?.(logFd); }
@@ -772,7 +785,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
   };
   child.once("error", onError);
   child.once("exit", onExit);
-  child.unref();
+  if (opts.superviseChild === undefined) child.unref();
   const pid = child.pid;
   const hasExited = (): boolean => child.exitCode != null || child.signalCode != null;
   const assertChild = (): void => {
@@ -810,6 +823,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
   };
 
   try {
+    opts.superviseChild?.(child);
     assertChild();
     lock.recordChild(pid!);
     let healthy = false;

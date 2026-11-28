@@ -15,7 +15,7 @@ import { coreRuntimeLocationRefusal } from "@openrig/daemon/hc";
 export const SEAT_IDENTITY_ENV_NAMES = ["OPENRIG_SESSION_NAME", "OPENRIG_NODE_ID", "RIGGED_SESSION_NAME", "RIGGED_NODE_ID"] as const;
 
 /** The `rig daemon` verbs a seat may not run. `status` and `logs` read; every other verb of the command is one of these. */
-export const SEAT_REFUSED_DAEMON_VERBS: readonly string[] = ["start", "stop", "restart"];
+export const SEAT_REFUSED_DAEMON_VERBS: readonly string[] = ["start", "stop", "restart", "launchd-template"];
 
 /** The identity names this env sets, in the list's order. An empty or blank value is no identity, as the CLI reads it. */
 export function seatIdentityNames(env: NodeJS.ProcessEnv): string[] {

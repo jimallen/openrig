@@ -9,9 +9,9 @@ export interface DaemonStartLock {
 /** One supported local launch owns pre-bind initialization through publication.
  * ponytail: no age-based takeover — a dead launcher can leave a live unbound child.
  * Hard-crash recovery inspects the recorded PIDs before archiving this file. */
-export function acquireDaemonStartLock(home: string): DaemonStartLock {
+export function acquireDaemonStartLock(home: string, kind: "daemon" | "launchd" = "daemon"): DaemonStartLock {
   fs.mkdirSync(home, { recursive: true });
-  const file = path.join(home, "daemon-start.lock");
+  const file = path.join(home, kind === "daemon" ? "daemon-start.lock" : "launchd-start.lock");
   let fd: number;
   try {
     fd = fs.openSync(file, "wx", 0o600);
