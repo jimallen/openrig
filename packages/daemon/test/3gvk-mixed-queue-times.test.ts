@@ -113,4 +113,37 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
     expect(result.action).toBe("send");
     if (result.action === "send") expect(result.notes?.qitemId).toBe("qitem-old");
   });
+
+  // Placement of a time no reading parses (CoS 08:31Z: chosen per site so each decision fails safe). In a newest-first or
+  // oldest-first selection an unreadable time never outranks a readable one; the two oldest-first lookups that name an
+  // item for a person to act on (damaged-tag disposition, idle-gate primary) name the unreadable one first, since it may be the oldest.
+  const damaged = "not a time";
+  it.each([false, true])("unreadable last: bounded queue list keeps the readable item first (activeFirst=%s)", (activeFirst) => {
+    row("qitem-readable", older); row("qitem-damaged", damaged);
+    expect(repo.list(activeFirst ? { activeOnly: true, limit: 1 } : { limit: 1 })[0]?.qitemId).toBe("qitem-readable");
+  });
+  it("unreadable last: the attention cap keeps the readable request", () => {
+    row("qitem-readable", older, "[]", "human@kernel"); row("qitem-damaged", damaged, "[]", "human@kernel");
+    expect(repo.listAttention({ limit: 1 })[0]?.qitemId).toBe("qitem-readable");
+  });
+  it("unreadable last: the bounded undelivered listing keeps the readable failure", () => {
+    row("qitem-readable", older); row("qitem-damaged", damaged);
+    db.prepare("UPDATE queue_items SET last_nudge_result = 'failed:fixture'").run();
+    expect(repo.findUndelivered({ limit: 1 })[0]?.qitemId).toBe("qitem-readable");
+  });
+  it("unreadable first: the damaged-tag lookup names the row whose time is unreadable", () => {
+    row("qitem-readable", older, '["workflow-exception",'); row("qitem-damaged", damaged, '["workflow-exception",');
+    expect(findDamagedTagRows(db, { tags: ["workflow-exception"] })[0]?.qitemId).toBe("qitem-damaged");
+  });
+  it("unreadable first: the idle-gate wake names the gate whose time is unreadable", async () => {
+    row("qitem-readable", older, JSON.stringify(["gate:guard"])); row("qitem-damaged", damaged, JSON.stringify(["gate:guard"]));
+    const activity = { activity: "idle-at-prompt", needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks", changedAt: older } as ArbitratedSeatState;
+    const policy = makeIdleGateQitemPolicy({ db, seatActivity: { getSeatStateBySession: () => activity } });
+    const job = { jobId: "job-1", policy: "idle-gate-qitem", target: { session: seat }, intervalSeconds: 30,
+      activeWakeIntervalSeconds: 300, scanIntervalSeconds: null, context: {}, lastEvaluationAt: null,
+      lastFireAt: null, registeredBySession: "ops@rig", registeredAt: older } as PolicyJob;
+    const result = await policy.evaluate(job);
+    expect(result.action).toBe("send");
+    if (result.action === "send") expect(result.notes?.qitemId).toBe("qitem-damaged");
+  });
 });

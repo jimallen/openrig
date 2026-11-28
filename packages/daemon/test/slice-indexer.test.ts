@@ -438,6 +438,16 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       expect(ids).toContain("q-new");
     });
 
+    it("3gvk: an item with an unreadable creation time does not displace a readable one from the membership cap", () => {
+      const missionsRoot = path.join(cleanup, "missions");
+      writeSlice(path.join(missionsRoot, "fwx-mission", "slices"), "fwx-slice", { "README.md": "---\nstatus: active\n---\n" });
+      for (let i = 0; i < 500; i++) insertQitem(db, { qitemId: `q-readable-${i}`, body: "tagged", tags: ["slice:fwx-slice"], tsCreated: "2026-01-01T10:00:00.000Z" });
+      insertQitem(db, { qitemId: "q-damaged", body: "tagged", tags: ["slice:fwx-slice"], tsCreated: "not a time" });
+      const ids = new SliceIndexer({ slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, db }).get("fwx-slice")!.qitemIds;
+      expect(ids).toHaveLength(500);
+      expect(ids).not.toContain("q-damaged");
+    });
+
     it("matchQitems returns qitemIds sorted DESC by ts_created (slice tab consumes this order unchanged)", () => {
       const missionsRoot = path.join(cleanup, "missions");
       writeSlice(path.join(missionsRoot, "fwx-mission", "slices"), "fwx-slice", {

@@ -349,6 +349,35 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     expect(String(built.basis)).toContain("qitem-candidate-new");
   });
 
+  // 3gvk: a time no reading parses never outranks a readable one in these newest-first selections (CoS 08:31Z).
+  it("3gvk: an in-progress row with an unreadable update time does not choose the default mission", async () => {
+    const other = path.join(missionsRoot, "release-10.0");
+    fs.mkdirSync(path.join(other, "slices"), { recursive: true });
+    fs.writeFileSync(path.join(other, "README.md"), "---\nid: OPR.10\n---\n# Other\n");
+    const before = (await projector.show("execution")).rows[0] as Record<string, unknown>;
+    db.prepare(`INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,priority,tags,body)
+      VALUES ('qitem-damaged-mission', 'not a time', 'not a time', 'lead@exec-fixture', ?, 'in-progress', 'routine', ?, 'body')`)
+      .run(SEAT_A, JSON.stringify(["mission:release-10.0"]));
+    const result = await projector.show("execution");
+    expect(before.mission, "control: the readable in-progress row's mission").not.toBe("release-10.0");
+    expect((result.rows[0] as Record<string, unknown>).mission).toBe(before.mission);
+  });
+
+  it("3gvk: a wave map with an unreadable creation time is not the wave map source", async () => {
+    db.prepare(`INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,priority,tags,body)
+      SELECT 'qitem-wave-damaged', 'not a time', 'not a time', source_session,destination_session,state,priority,tags,body FROM queue_items WHERE qitem_id='qitem-wave-map'`).run();
+    const sources = (await show()).sources as Record<string, Record<string, unknown>>;
+    expect(sources.wave_map?.row).toBe("qitem-wave-map");
+  });
+
+  it("3gvk: a candidate with an unreadable creation time is not the candidate authority", async () => {
+    db.prepare(`INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,priority,tags,body)
+      SELECT 'qitem-candidate-damaged', 'not a time', 'not a time', source_session,destination_session,'done',priority,tags,body FROM queue_items WHERE qitem_id='qitem-lane-31'`).run();
+    const ladder = (await show()).q4_ladder as Record<string, unknown>[];
+    const built = ladder.find((s) => s.slice_id === "OPR.9.9.31")?.built as Record<string, unknown>;
+    expect(String(built.basis)).not.toContain("qitem-candidate-damaged");
+  });
+
   it("defaults to the mission with real in-progress work before a newer planned release directory", async () => {
     fs.mkdirSync(path.join(missionsRoot, "release-10.0", "slices"), { recursive: true });
     const result = await projector.show("execution");

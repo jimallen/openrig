@@ -64,6 +64,13 @@ describe("Slack sweep selection", () => {
     expect((await ports().listHumanAlerts({})).map(q => q.qitemId)).toEqual(["new", "old"]);
   });
 
+  it("3gvk: an owner alert with an unreadable creation time is sequenced after the readable ones", async () => {
+    row("damaged"); notify("damaged"); row("readable"); notify("readable");
+    db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = 'damaged'").run("not a time");
+    db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = 'readable'").run("2026-01-01T10:00:00.000Z");
+    expect((await ports().listHumanAlerts({})).map(q => q.qitemId)).toEqual(["readable", "damaged"]);
+  });
+
   it("preserves routing, complete fields, levels, active states and creation ordering", async () => {
     row("direct"); const direct = notify("direct");
     row("alias", "in-progress", "human-owner@kernel"); notify("alias", "NOTICE");
