@@ -6,10 +6,18 @@ import { serve } from "@hono/node-server";
 import type { ClaudeNativeInbox } from "../../src/domain/claude-native-inbox.js";
 import type { LastHop } from "../../src/domain/seat-messaging/ports.js";
 import { createDaemon } from "../../src/startup.js";
+import { readOrCreateTerminalToken } from "../../src/adapters/terminal-token-file.js";
+import { decideTerminalToken } from "../../src/domain/terminal-token-policy.js";
 import { nodeId as mintNodeId } from "../../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../../src/domain/session-name.js";
 const { MPD_DB: db, MPD_DIR: dir, MPD_CRASH: crash = "none", DELIVERY_PORT: port, DELIVERY_TIMING: timing, DELIVERY_BODY_GRACE_MS: grace } = process.env;
 if (!db || !dir) throw new Error("MPD_DB and MPD_DIR are required");
+// workspaces-lxf5: this child serves createDaemon's app itself, so it decides the terminal token as startServer does (the environment's,
+// else <OPENRIG_HOME>/terminal-token, made when absent); a daemon holding none refuses every socket write. A private home is required, so
+// the child never reads or makes the live instance's token.
+const openrigHome = process.env.OPENRIG_HOME;
+if (!openrigHome) throw new Error("OPENRIG_HOME (a private home) is required");
+const terminalBearerToken = decideTerminalToken({ envToken: process.env.OPENRIG_TERMINAL_BEARER_TOKEN, readOrCreateFile: () => readOrCreateTerminalToken(openrigHome) });
 const note = (line: string) => appendFileSync(join(dir, "hop.log"), `${line}\n`);
 const hang = () => new Promise<never>(() => undefined);
 const noted = (hop: LastHop): LastHop => ({
@@ -29,6 +37,7 @@ const noted = (hop: LastHop): LastHop => ({
 let inbox: ClaudeNativeInbox | undefined;
 const daemon = await createDaemon({
   dbPath: db,
+  terminalBearerToken,
   onClaudeInboxReady: (ready) => { inbox = ready; },
   wrapSeatMessagingPorts: (ports) => ({ gateFor: (seat) => ports.gateFor(seat), hopFor: (seat) => { const hop = ports.hopFor(seat); return hop ? noted(hop) : null; } }),
   ...(grace ? { seatGateBodyGraceMs: Number(grace) } : {}),

@@ -29,6 +29,7 @@ import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { readOrCreateTerminalToken } from "../src/adapters/terminal-token-file.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -50,6 +51,16 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
   const core = new PrivateCore("dr");
   let children: ChildProcess[] = [];
   const HOME = join(core.root, "h", "openrig");
+  /** workspaces-lxf5: every daemon here shares HOME and holds its terminal token (helpers/delivery-daemon.ts), and asks every loopback
+   *  write for it. The client sends it from a 0600 header file, never argv; made once, by the same adapter the daemon reads it with. */
+  const authHeader = (): string => {
+    const file = join(core.root, "auth.header");
+    if (!existsSync(file)) {
+      mkdirSync(HOME, { recursive: true });
+      writeFileSync(file, `authorization: Bearer ${readOrCreateTerminalToken(HOME)}\n`, { mode: 0o600 });
+    }
+    return file;
+  };
   // The stub goes by the agent's name: the hop looks for the agent in the terminal, as it must on a real seat.
   let CODEX_SEAT = ""; let CLAUDE_SEAT = "";
   beforeAll(() => {
@@ -130,7 +141,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
   const http = (s: F, path: string, body?: unknown, as: string | null = s.lead) => {
     const bodyFile = join(s.dir, "req.json");
     if (body !== undefined) writeFileSync(bodyFile, JSON.stringify(body));
-    const out = spawnSync("/usr/bin/curl", ["-s", "-w", "\n%{http_code}", ...(as === null ? [] : ["-H", `x-openrig-session: ${as}`]), ...(body === undefined ? [] : ["-X", "POST", "-H", "content-type: application/json", "--data-binary", `@${bodyFile}`]), `http://127.0.0.1:${s.qport}${path}`], { encoding: "utf8", maxBuffer: 1 << 26 }).stdout;
+    const out = spawnSync("/usr/bin/curl", ["-s", "-w", "\n%{http_code}", "-H", `@${authHeader()}`, ...(as === null ? [] : ["-H", `x-openrig-session: ${as}`]), ...(body === undefined ? [] : ["-X", "POST", "-H", "content-type: application/json", "--data-binary", `@${bodyFile}`]), `http://127.0.0.1:${s.qport}${path}`], { encoding: "utf8", maxBuffer: 1 << 26 }).stdout;
     const at = out.lastIndexOf("\n");
     return { status: Number(out.slice(at + 1)), text: out.slice(0, at) };
   };

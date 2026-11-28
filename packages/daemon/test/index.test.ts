@@ -385,14 +385,17 @@ describe("daemon startServer", () => {
       { incoming: { socket: { remoteAddress: address } }, outgoing: {} },
     );
 
-    it("the tailnet listener bound at startup refuses it; the token passes; the loopback listener is unchanged", async () => {
+    // workspaces-lxf5 (option C): this row ended "the loopback listener is unchanged" (a tokenless loopback write passed). Every write
+    // now presents the token from loopback too, so both listeners refuse it without the token and pass it with.
+    it("the tailnet listener bound at startup refuses it; the token passes; the loopback listener refuses it too", async () => {
       tailnetIp.value = "100.64.7.8";
       const { startServer } = await import("../src/index.js");
       await startServer(7441);
       expect(serveMock.mock.calls.map(([o]) => (o as { hostname: string }).hostname)).toEqual(["127.0.0.1", "100.64.7.8"]);
       expect((await writeFrom(listenerFetch("100.64.7.8"), "100.64.0.9")).status).toBe(401);
       expect((await writeFrom(listenerFetch("100.64.7.8"), "100.64.0.9", TOKEN)).status).not.toBe(401);
-      expect((await writeFrom(listenerFetch("127.0.0.1"), "127.0.0.1")).status).not.toBe(401);
+      expect((await writeFrom(listenerFetch("127.0.0.1"), "127.0.0.1")).status).toBe(401);
+      expect((await writeFrom(listenerFetch("127.0.0.1"), "127.0.0.1", TOKEN)).status).not.toBe(401);
     });
 
     it("the tailnet listener opened later refuses it; the token passes", async () => {
@@ -425,13 +428,19 @@ describe("daemon startServer", () => {
     expect(createDaemonMock).toHaveBeenCalledWith(expect.objectContaining({ terminalBearerToken: fileToken }));
   });
 
-  it("workspaces-annq: an explicit loopback bind (OPENRIG_BIND_HOST=127.0.0.1) stays tokenless", async () => {
+  // workspaces-lxf5 (option C): this row was "an explicit loopback bind stays tokenless" (workspaces-annq). The write gate now asks
+  // loopback writes for the token, so an explicit loopback bind holds the instance's token file like every other bind.
+  it("workspaces-lxf5: an explicit loopback bind (OPENRIG_BIND_HOST=127.0.0.1) holds the instance's terminal token", async () => {
     process.env.OPENRIG_BIND_HOST = "127.0.0.1";
     const { startServer } = await import("../src/index.js");
+    const { OPENRIG_HOME } = await import("../src/openrig-compat.js");
 
     await startServer(7441);
 
-    expect(createDaemonMock).toHaveBeenCalledWith(expect.objectContaining({ terminalBearerToken: null }));
+    const fs = await import("node:fs");
+    const fileToken = fs.readFileSync(`${OPENRIG_HOME}/terminal-token`, "utf8").trim();
+    expect(fileToken).toMatch(/^[0-9a-f]{64}$/);
+    expect(createDaemonMock).toHaveBeenCalledWith(expect.objectContaining({ terminalBearerToken: fileToken }));
   });
 
   // The hazard this guards: a daemon that booted tokenless and then listens on the tailnet stops itself (listenerTokenProblem, the first
@@ -467,13 +476,18 @@ describe("daemon startServer", () => {
   });
 
   // workspaces-o9o.78 review F1: an IPv4-mapped loopback is loopback for every bind check, not only the terminal-token policy.
-  it("an explicit IPv4-mapped loopback bind (::ffff:127.0.0.1) starts with no operator token and stays tokenless", async () => {
+  // workspaces-lxf5: it still starts with no operator token (the bind check), and now holds the instance's terminal token (option C).
+  it("an explicit IPv4-mapped loopback bind (::ffff:127.0.0.1) starts with no operator token and holds the instance's terminal token", async () => {
     process.env.OPENRIG_BIND_HOST = "::ffff:127.0.0.1";
     const { startServer } = await import("../src/index.js");
+    const { OPENRIG_HOME } = await import("../src/openrig-compat.js");
 
     await startServer(7441);
 
-    expect(createDaemonMock).toHaveBeenCalledWith(expect.objectContaining({ terminalBearerToken: null }));
+    const fs = await import("node:fs");
+    const fileToken = fs.readFileSync(`${OPENRIG_HOME}/terminal-token`, "utf8").trim();
+    expect(fileToken).toMatch(/^[0-9a-f]{64}$/);
+    expect(createDaemonMock).toHaveBeenCalledWith(expect.objectContaining({ bearerToken: null, terminalBearerToken: fileToken }));
   });
 
   it("an explicit IPv4-mapped loopback bind with an operator token does not take it as the terminal token", async () => {
@@ -483,7 +497,11 @@ describe("daemon startServer", () => {
 
     await startServer(7441);
 
-    expect(createDaemonMock).toHaveBeenCalledWith(expect.objectContaining({ bearerToken: "daemon-token", terminalBearerToken: null }));
+    const { OPENRIG_HOME } = await import("../src/openrig-compat.js");
+    const fs = await import("node:fs");
+    const fileToken = fs.readFileSync(`${OPENRIG_HOME}/terminal-token`, "utf8").trim();
+    expect(fileToken).not.toBe("daemon-token");
+    expect(createDaemonMock).toHaveBeenCalledWith(expect.objectContaining({ bearerToken: "daemon-token", terminalBearerToken: fileToken }));
   });
 
   // workspaces-o9o.78 review F3 (CoS decision (c)): the operator token never stands in for the terminal token. On an explicit public bind
