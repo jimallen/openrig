@@ -49,6 +49,7 @@ interface NodeEntry {
   /** The nodes-table row id the daemon serves beside `logicalId` (the pod.member
    *  address, e.g. "exec.em"). Optional: a daemon older than this field omits it. */
   nodeId?: string;
+  seatCredentialReady?: boolean | null;
   rigId: string;
   rigName: string;
   logicalId: string;
@@ -693,6 +694,7 @@ export function compactNodeProjection(nodes: NodeEntry[]): Array<Record<string, 
       // OPENRIG_NODE_ID take), JSON-only: the human tables do not show it.
       // null (not absent) when the daemon predates the field.
       nodeId: n.nodeId ?? null,
+      seatCredentialReady: n.seatCredentialReady ?? null,
       canonicalSessionName: n.canonicalSessionName,
       // Slice 13 fix 2 — host attribution rides the compact projection too; a
       // projected roster must stay attributable or partial reads as authoritative.
@@ -1286,7 +1288,7 @@ async function handleNodes(
   const humanTruncated = !opts.full && limit === null && filtered.length > HUMAN_NODE_BUDGET;
 
   if (useCompact) {
-    console.log(padCompactNodeRow("RIG", "SESSION", "LIFECYCLE", "ACTIVITY", "WORK", "REASON"));
+    console.log(padCompactNodeRow("RIG", "SESSION", "LIFECYCLE", "ACTIVITY", "WORK", "REASON") + "  CREDENTIAL");
     for (const n of humanList as NodeEntry[]) {
       // OF-278: a seat that needs input is the seat messages wait behind, so its held count joins the reason instead of being hidden by it.
       const other = missingSessionGuidance(n, adviceRigs) ?? (needsOtherAttention(n) || hasCurrentUsageLimit(n)
@@ -1301,11 +1303,11 @@ async function handleNodes(
         formatActivity(n),
         formatHasWork(n.hasAssignedWork, n.assignedWorkCount ?? n.pendingWorkCount),
         reason,
-      ));
+      ) + `  ${n.seatCredentialReady === true ? "yes" : n.seatCredentialReady === false ? "no" : "unknown"}`);
     }
   } else {
     const header = padNodeRow("RIG", "POD", "MEMBER", "SESSION", "RUNTIME", "MODEL(DECLARED)", "STATUS", "STARTUP", "ORIENTED", "LIFECYCLE", "TERMINAL", "WORK", "ACTIVITY", "CTX", "RESTORE", "ERROR");
-    console.log(header);
+    console.log(header + "  CREDENTIAL");
     for (const n of humanList as NodeEntry[]) {
       const parts = n.logicalId.split(".");
       const pod = n.podNamespace ?? (parts.length > 1 ? parts[0]! : "—");
@@ -1328,7 +1330,7 @@ async function handleNodes(
         formatContextUsage(n.contextUsage),
         n.restoreOutcome,
         missingSessionGuidance(n, adviceRigs) ?? (n.latestError ? truncate(n.latestError, 30) : n.heldReason ? `held: ${truncate(n.heldReason, 25)}` : n.modelErrorLoop ? `model errors x${n.modelErrorLoop.total}` : quietNote(n) ?? "—"),
-      ));
+      ) + `  ${n.seatCredentialReady === true ? "yes" : n.seatCredentialReady === false ? "no" : "unknown"}`);
     }
   }
   // Keep an actionable startup continuation outside the table's clipped cells: continue, or (workspaces-dln) the fresh relaunch the

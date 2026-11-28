@@ -49,6 +49,7 @@ import type { QitemId } from "../domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../domain/logical-id.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
+import type { SeatCredentials } from "../domain/seat-identity/seat-credentials.js";
 
 
 export const sessionsRoutes = new Hono();
@@ -174,7 +175,12 @@ nodesRoutes.get("/", observeInventoryHandler, async (c) => {
   // always present, so "not yet known" is a value, never an absence a consumer can misread.
   // selfHostId ONLY — never host.name (display-only; the DP4 conflation healthz already refuses).
   const hostSelfId = getSelfHostId();
-  return c.json(withTerminalAndWork.map((n) => ({ ...n, hostSelfId })));
+  const credentials = c.get("seatCredentials" as never) as SeatCredentials | null | undefined;
+  return c.json(withTerminalAndWork.map((n) => {
+    let seatCredentialReady: boolean | null = null;
+    if (credentials) { try { seatCredentialReady = credentials.ready(n.nodeId); } catch { /* unavailable is unknown */ } }
+    return { ...n, hostSelfId, seatCredentialReady };
+  }));
 });
 
 // GET /api/rigs/:rigId/nodes/:logicalId — node detail
