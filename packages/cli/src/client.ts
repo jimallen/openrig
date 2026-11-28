@@ -11,7 +11,16 @@ import { verifiedHomeFetch } from "./verified-home-fetch.js";
 import { localConnectionOwnership } from "./adapters/connection-ownership.js";
 import type { ConnectionOwnership } from "./connection-ownership.js";
 export { verifiedHomeFetch } from "./verified-home-fetch.js";
+import { SEAT_CREDENTIAL_ENV, SEAT_CREDENTIAL_HEADER } from "@openrig/daemon/seat-credential";
 import { homeWithoutDaemonAddress, NO_HOME_DAEMON_ACTION, NO_HOME_DAEMON_URL, resolveHomeDaemon } from "./home-daemon-address.js";
+
+/** workspaces-8en0: the seat's launch credential (OPENRIG_SEAT_CREDENTIAL, set only in a seat's own environment), as the header its daemon
+ *  maps back to the seat. Empty outside a seat. Only DaemonClient sends it, and only to an address this home's daemon serves (never a remote
+ *  host's daemon, which would then hold a working credential for a seat here). */
+export function seatCredentialHeaders(): Record<string, string> {
+  const credential = process.env[SEAT_CREDENTIAL_ENV]?.trim();
+  return credential ? { [SEAT_CREDENTIAL_HEADER]: credential } : {};
+}
 
 export function terminalAuthHeaders(): Record<string, string> {
   const token = resolveTerminalToken();
@@ -412,6 +421,10 @@ export class DaemonClient {
     if (!this.remoteTarget && !hasAuthorizationHeader(init.headers) && this.mayCarryHomeToken()) {
       init = { ...init, headers: { ...(init.headers ?? {}), ...terminalAuthHeaders() } };
       homeTokenAdded = hasAuthorizationHeader(init.headers);
+    }
+    // workspaces-8en0: the seat's credential goes where the home token may go, and nowhere else (remoteDaemonClient, another host).
+    if (!this.remoteTarget && this.mayCarryHomeToken()) {
+      init = { ...init, headers: { ...(init.headers as Record<string, string> ?? {}), ...seatCredentialHeaders() } };
     }
     // P18 sender-provenance: stamp the seat-derived identity header LAST, so the transport — never a
     // caller-supplied header or a request body — decides the caller identity the channel of record records.

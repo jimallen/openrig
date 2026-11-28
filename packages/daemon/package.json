@@ -116,6 +116,10 @@
       "types": "./dist/read-only-post-routes-surface.d.ts",
       "import": "./dist/read-only-post-routes-surface.js"
     },
+    "./seat-credential": {
+      "types": "./dist/seat-credential-surface.d.ts",
+      "import": "./dist/seat-credential-surface.js"
+    },
     "./terminal-token-destination": {
       "types": "./dist/terminal-token-destination-surface.d.ts",
       "import": "./dist/terminal-token-destination-surface.js"

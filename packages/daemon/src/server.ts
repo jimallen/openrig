@@ -2,6 +2,7 @@ import { SqliteContinuityStates } from "./adapters/sqlite-continuity-states.js";
 import type { FileIo } from "./domain/files/files-ports.js";
 import { holdBearerTokens } from "./routes/require-sender-identity.js";
 import { getConnInfo } from "@hono/node-server/conninfo";
+import { SEAT_CREDENTIAL_HEADER } from "./domain/seat-identity/seat-credential.js";
 import { isLoopbackAddress } from "./domain/terminal-token-policy.js";
 import { remoteWriteGateMiddleware } from "./middleware/auth-bearer-token.js";
 import { healthDiagnosisRoutes } from "./routes/health-diagnosis.js";
@@ -815,6 +816,9 @@ export function createApp(deps: CreateAppDeps): Hono {
     // loopback or in-process peer: an approved pairing hands it to the paired host (routes/hosts.ts), so from a remote peer it proves a paired
     // host, not this user here (CoS 2026-11-28 17:17Z).
     holdBearerTokens(c, { anyPeer: [deps.terminalBearerToken], localOnly: [deps.missionControlBearerToken] });
+    // workspaces-8en0: what the request's seat credential says (the seat it acts for, or why none), resolved once, for the identity helpers
+    // (routes/require-sender-identity.ts). Absent seat credentials: every request reads as carrying none.
+    c.set("seatCredentialAnswer" as never, deps.seatCredentials ? deps.seatCredentials.resolve(c.req.header(SEAT_CREDENTIAL_HEADER)) : { kind: "absent" });
     await next();
   });
 

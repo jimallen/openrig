@@ -8,8 +8,10 @@
 //  relay:v1          the identity was carried through a relay hop
 //  claimed:v1        the sender said who it was in the body; nothing proved it
 //  origin-unknown:v1 no sender could be established
+//  seat-credential:v1 the X-OpenRig-Session seat was proven by that seat's live launch credential (workspaces-8en0): the daemon minted it for
+//                    the seat's current launch. It stops a wrong, stale or copied name and a paired host; not code running as the daemon's user.
 
-export const IDENTITY_PROVENANCES = ["transport:v1", "relay:v1", "claimed:v1", "origin-unknown:v1"] as const;
+export const IDENTITY_PROVENANCES = ["transport:v1", "relay:v1", "claimed:v1", "origin-unknown:v1", "seat-credential:v1"] as const;
 export type IdentityProvenance = (typeof IDENTITY_PROVENANCES)[number];
 
 export function isIdentityProvenance(value: unknown): value is IdentityProvenance {

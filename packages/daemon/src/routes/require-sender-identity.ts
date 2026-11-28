@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { getSelfHostId } from "../domain/hosts/fanout-contract.js";
 import type { IdentityProvenance } from "../domain/identity-provenance.js";
+import type { SeatCredentialAnswer } from "../domain/seat-identity/seat-credentials.js";
 import { presentedBearer, requestPeer } from "../middleware/auth-bearer-token.js";
 
 /**
@@ -64,8 +65,22 @@ export function transportSenderSession(c: Context): string | undefined {
   return raw ? canonicalSenderSession(raw) : undefined;
 }
 
+/** workspaces-8en0: what the request's seat credential said, as the server middleware resolved it (absent when the daemon has none wired). */
+export function seatCredentialAnswer(c: Context): SeatCredentialAnswer {
+  return (c.get("seatCredentialAnswer" as never) as SeatCredentialAnswer | undefined) ?? { kind: "absent" };
+}
+
+/** workspaces-8en0: true when the request carries a live seat credential for exactly this seat (the name the header gave). */
+export function credentialProvesSeat(c: Context, session: string): boolean {
+  const answer = seatCredentialAnswer(c);
+  return answer.kind === "seat" && answer.sessionName === session;
+}
+
 function transportProvenance(c: Context): Exclude<IdentityProvenance, "relay:v1"> {
-  return c.req.header(ORIGIN_UNKNOWN_HEADER) === "true" ? "origin-unknown:v1" : "transport:v1";
+  if (c.req.header(ORIGIN_UNKNOWN_HEADER) === "true") return "origin-unknown:v1";
+  // workspaces-8en0 (label mode): the header still decides the actor; a live credential for that same seat labels the row as proven by it.
+  const session = transportSenderSession(c);
+  return session !== undefined && credentialProvesSeat(c, session) ? "seat-credential:v1" : "transport:v1";
 }
 
 export type SenderIdentity =
@@ -259,5 +274,6 @@ export function resolveRecordedProvenance(
   if (c.req.header(ORIGIN_UNKNOWN_HEADER) === "true") return "origin-unknown:v1";
   if (!relayed) return identity.provenance; // transport:v1 (proven here) | claimed:v1 (the deferral)
   const carried = c.req.header(IDENTITY_PROVENANCE_HEADER)?.trim();
-  return carried === "origin-unknown:v1" ? carried : carried === "transport:v1" ? "relay:v1" : "claimed:v1";
+  // workspaces-8en0: a forwarder's seat-credential:v1 is, here, one hop away, so relay:v1, as transport:v1 is.
+  return carried === "origin-unknown:v1" ? carried : carried === "transport:v1" || carried === "seat-credential:v1" ? "relay:v1" : "claimed:v1";
 }
