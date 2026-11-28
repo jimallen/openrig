@@ -893,6 +893,34 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       expect(!result.ok && result.message).not.toContain("agent_ref path:");
     });
 
+    // verify-qa N1: an agent_ref or profile drift offers the stored route only where the stored-replay rule allows it, in the
+    // guidance; the refusal's message names apply-spec and no stored route of its own.
+    it.each([
+      ["readable", (_nodeId: string): void => undefined, true],
+      ["missing", (nodeId: string): void => { db.prepare("DELETE FROM node_startup_context WHERE node_id = ?").run(nodeId); }, false],
+      ["saved for another runtime", (nodeId: string): void => { db.prepare("UPDATE node_startup_context SET runtime = 'pi' WHERE node_id = ?").run(nodeId); }, false],
+    ] as const)("a profile drift whose saved context is %s offers the stored route only when it would replay", async (_label, spoil, offered) => {
+      const seat = await launchRig();
+      retarget("bbbbbbb");
+      fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG().replace("profile: default", "profile: other"));
+      spoil(seat.node.id);
+
+      const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "drift" });
+
+      expect(result).toMatchObject({ ok: false, code: "startup_source_changed" });
+      const message = !result.ok ? result.message : "";
+      const guidance = !result.ok && "guidance" in result ? result.guidance ?? "" : "";
+      expect(message).toContain("run rig seat apply-spec on this seat");
+      expect(message).not.toContain("--startup-from stored");
+      if (offered) {
+        expect(guidance).toContain("run again with --startup-from stored to replay");
+        expect(guidance).not.toContain("refused too");
+      } else {
+        expect(guidance).not.toContain("run again with --startup-from stored");
+        expect(guidance).toContain("so rig seat launch --fresh --startup-from stored is refused too.");
+      }
+    });
+
     it("a runtime drift names the routes that work, not apply-spec, which cannot change a runtime", async () => {
       const seat = await launchRig();
       retarget("bbbbbbb");

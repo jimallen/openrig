@@ -3121,7 +3121,7 @@ export class PodRigInstantiator {
       // workspaces-th5v: apply-spec rewrites only agent_ref and profile, so a runtime drift is told the routes that work.
       return identity.runtime
         ? changed(`it now declares ${identity.drift.join(", ")}; a fresh launch never changes a seat's identity, and rig seat apply-spec cannot change a runtime.`, this.cutoverRecipeFor(rig, node))
-        : changed(`it now declares ${identity.drift.join(", ")}; a fresh launch never changes a seat's identity. To adopt the spec's agent_ref and profile, run rig seat apply-spec on this seat (dry run first, then --yes); to keep the seat as it is, launch with --startup-from stored.`);
+        : changed(`it now declares ${identity.drift.join(", ")}; a fresh launch never changes a seat's identity. To adopt the spec's agent_ref and profile, run rig seat apply-spec on this seat (dry run first, then --yes).`);
     }
 
     // OF-71: a builtin:terminal seat has no agent to resolve ("Cannot resolve agent_ref" for any non local:/path: ref).
