@@ -81,6 +81,16 @@ it("a paired remote cannot claim a local seat's work by naming that seat", async
   expect(proven.status).toBe(200);
 });
 
+it("a paired remote's unproved local header does not become the transport sender on an attribution route", async () => {
+  const w = world(new Set());
+  const response = await w.app.request("/api/queue/create", {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer operator-test-token", "X-OpenRig-Session": "me@rig" },
+    body: JSON.stringify({ sourceSession: "sender@other@far", destinationSession: "other@rig", body: "work", nudge: false }),
+  }, { incoming: { socket: { remoteAddress: "100.64.0.9" } }, outgoing: {} });
+  expect(response.status).toBe(201);
+  expect(await response.json()).toMatchObject({ sourceSession: "sender@other@far", identityProvenance: "claimed:v1" });
+});
+
 describe.each([...SEAT_ACTING_ROUTES])("workspaces-8en0 enforcement on %s", (route) => {
   it("refuses a local seat name with no credential, or with another seat's credential, and names the seat and the route", async () => {
     const w = world(new Set([route]));
