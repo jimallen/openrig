@@ -253,7 +253,10 @@ describe("mn5k: rig send --urgent reaches the row the pump reads", () => {
     for (let i = 1; i <= n; i++) expect((await post(hono, { session: SEAT, text: `routine ${i}`, deliveryId: `r${i}` })).status).toBe(200);
     db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id LIKE 'r%'").run(new Date(Date.now() - (164 * 60_000 + 30_000)).toISOString());
   };
-  const warningOf = async (res: Response) => String(((await res.json()) as { warning?: unknown }).warning ?? "");
+  const warningOf = async (res: Response): Promise<string> => {
+    const { warning } = (await res.json()) as { warning?: unknown };
+    return typeof warning === "string" ? warning : "";
+  };
   it("R3 (m5ju): an urgent send behind six routine messages says it goes ahead of them, and counts the others, not itself", async () => {
     const hono = app();
     await backlog(hono, 6);
