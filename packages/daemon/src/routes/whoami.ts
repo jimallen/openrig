@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { WhoamiService, WhoamiAmbiguousError } from "../domain/whoami-service.js";
 import type { PermissionDriftReader } from "../domain/permission-drift-observer.js";
 import { nodeId as mintNodeId } from "../domain/node-id.js";
+import { seatCredentialAnswer } from "./require-sender-identity.js";
 
 export function whoamiRoutes(): Hono {
   const router = new Hono();
@@ -43,7 +44,7 @@ export function whoamiRoutes(): Hono {
         if (observer) result.permissionDrift = observer.diagnose(result.identity.nodeId);
       }
 
-      return c.json(result);
+      return c.json({ ...result, seatCredentialAccepted: seatCredentialAnswer(c).kind === "seat" });
     } catch (err) {
       if (err instanceof WhoamiAmbiguousError) {
         return c.json({ error: err.message }, 409);

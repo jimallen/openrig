@@ -90,6 +90,7 @@ function projectCompactWhoami(data: Record<string, unknown>, bounded?: BoundedPe
   const transcript = (data["transcript"] ?? {}) as Record<string, unknown>;
   return {
     resolvedBy: data["resolvedBy"],
+    ...(typeof data["seatCredentialAccepted"] === "boolean" ? { seatCredentialAccepted: data["seatCredentialAccepted"] } : {}),
     identity: {
       rigName: id["rigName"],
       nodeId: id["nodeId"],
@@ -409,6 +410,7 @@ left out. --all-peers lists every one (today's compact output).`)
       console.log(`Logical ID: ${id.logicalId}`);
       console.log(`Pod:        ${(id.podNamespace ?? id.podId) ?? "—"} / ${id.memberId}`);
       console.log(`Session:    ${id.sessionName ?? "—"}`);
+      if (typeof res.data["seatCredentialAccepted"] === "boolean") console.log(`Credential: ${res.data["seatCredentialAccepted"] ? "accepted" : "not accepted"}`);
       console.log(`Runtime:    ${id.runtime}`);
       console.log(`Transport:  ${id.attachmentType === "external_cli" ? "external_cli (outbound only)" : id.attachmentType}`);
       console.log(`Resolved:   via ${data.resolvedBy.replace(/_/g, " ")}`);
