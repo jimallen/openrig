@@ -163,7 +163,7 @@ describe("r8w6: the unreadable narrow pane names its width without typing", () =
     expect(calls).toEqual([]);
     expect(logs).toEqual([`codex-paste-hop: dev@rig screen_unreadable: pane ${cols} columns wide`]);
   });
-  it.each([2, 26])("does not paste over an unindented draft at %i columns", async (cols) => {
+  it.each([2, 26, 27])("does not paste over an unindented draft at %i columns", async (cols) => {
     const calls: string[] = [];
     const client = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
       ? { state: "live", status: { state: "idle" }, cols }
@@ -176,7 +176,7 @@ describe("r8w6: the unreadable narrow pane names its width without typing", () =
     expect(calls).toEqual([]);
     expect(result.kind).toBe("paused");
   });
-  it.each([[25, "paused"], [26, "sent"]] as const)("the full empty prompt fits only at %i columns (%s)", async (cols, expected) => {
+  it.each([[26, "paused"], [27, "sent"]] as const)("the full empty prompt fits only at %i columns (%s)", async (cols, expected) => {
     const calls: string[] = [];
     const client = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
       ? { state: "live", status: { state: "idle" }, cols }
@@ -203,4 +203,27 @@ describe("r8w6: the unreadable narrow pane names its width without typing", () =
     expect(calls).toEqual([]);
     expect(logs).toEqual(["codex-paste-hop: dev@rig screen_unreadable: pane width unknown"]);
   });
+  it.each([[25, "paused"], [26, "paused"], [27, "sent"]] as const)("real empty screen at %i columns is %s", async (cols, expected) => {
+    const captured = readFileSync(new URL(`./fixtures/codex-empty-${cols}-r8w6.txt`, import.meta.url), "utf8");
+    const calls: string[] = [];
+    const logs: string[] = [];
+    const client = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
+      ? { state: "live", status: { state: "idle" }, cols }
+      : { text: captured }) as T) };
+    const h = new CodexPasteHop(client, {
+      submitText: () => { calls.push("paste"); return Promise.resolve({ ok: true as const }); },
+      sendKeys: () => { calls.push("enter"); return Promise.resolve({ ok: true as const }); },
+    }, (line) => logs.push(line));
+    const result = await h.attempt(message(SHORT));
+    if (expected === "paused") {
+      expect(result).toEqual({ kind: "paused", reason: "screen_unreadable" });
+      expect(calls).toEqual([]);
+      expect(logs).toEqual([`codex-paste-hop: dev@rig screen_unreadable: pane ${cols} columns wide`]);
+    } else {
+      expect(result).toEqual({ kind: "sent" });
+      expect(calls).toEqual(["paste"]);
+      expect(logs).toEqual([]);
+    }
+  });
+
 });

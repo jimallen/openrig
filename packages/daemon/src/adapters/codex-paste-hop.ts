@@ -23,8 +23,9 @@ const PROMPT_LINE = /^\s*› ?(.*)$/;
 /** Codex's empty composer (0.166.0, s0 M4). */
 const EMPTY_COMPOSER = "Ask Codex to do anything";
 // The reader recognizes the whole placeholder after the prompt glyph and its separating space. If it cannot fit on one line,
-// a bare prompt can conceal a wrapped draft on the next line; never treat that pane as empty.
-const MIN_READABLE_COLUMNS = Array.from(`› ${EMPTY_COMPOSER}`).length;
+// a bare prompt can conceal a wrapped draft on the next line; never treat that pane as empty. Codex 0.166.0 leaves the last
+// column unused: measured at widths 26 and 27 in an isolated tmux session (workspaces-r8w6).
+const MIN_READABLE_COLUMNS = Array.from(`› ${EMPTY_COMPOSER}`).length + 1;
 /** hc statuses of a seat at its prompt, no turn running. `error` is a turn that ended in an error, for example a Codex content-safety block:
  *  the seat is back at its prompt and takes input (workspaces-b0jr: read as busy, it held a seat's messages for 4.5 h). The composer checks
  *  below still decide what may be typed. hc-delivery's own at-rest set leaves `error` out on purpose: it proves a send was lost. */
