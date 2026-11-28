@@ -584,6 +584,21 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     expect(returned[0]?.body).toContain("original wake");
     h.db.close();
   });
+  it("leaves a replaced wake pending if its return cannot be recorded, then retries it", async () => {
+    const h = makeHarness();
+    const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
+    const id = `wake-intent-${item.qitemId}`;
+    h.outbox.record({ outboxId: id, senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "old wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("removed-node")));
+    h.db.exec("CREATE TRIGGER reject_return BEFORE INSERT ON queue_items WHEN NEW.destination_session = 'lead@rig' BEGIN SELECT RAISE(ABORT, 'return unavailable'); END");
+    await expect(h.repo.drainPendingWakeIntents()).rejects.toThrow("return unavailable");
+    expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "pending" });
+    expect(h.db.prepare("SELECT COUNT(*) AS n FROM queue_items WHERE destination_session = ?").get("lead@rig")).toEqual({ n: 0 });
+    h.db.exec("DROP TRIGGER reject_return");
+    await h.repo.drainPendingWakeIntents();
+    expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "failed", ackEvidence: "target_replaced" });
+    expect(h.db.prepare("SELECT COUNT(*) AS n FROM queue_items WHERE destination_session = ?").get("lead@rig")).toEqual({ n: 1 });
+    h.db.close();
+  });
   it("fails a queued wake for a removed node before sending it", async () => {
     const h = makeHarness();
     const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
