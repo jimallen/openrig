@@ -46,7 +46,11 @@ export function readCodexComposer(screen: string): ComposerRead {
   while (start >= 0 && !PROMPT_LINE.test(lines[start]!)) start -= 1;
   if (start < 0) return { kind: "unreadable" };
   const first = PROMPT_LINE.exec(lines[start]!)![1]!.trimEnd();
-  if (first === EMPTY_COMPOSER) return { kind: "empty" };
+  if (first === EMPTY_COMPOSER) {
+    // An immediate continuation could be draft text, including text resembling a footer.
+    const next = lines[start + 1];
+    return next === undefined || next.trim() === "" ? { kind: "empty" } : { kind: "unreadable" };
+  }
   const block = [first];
   for (const line of lines.slice(start + 1)) {
     if (line.trim() === "" || line.includes(" · ") || !line.startsWith("  ")) break;

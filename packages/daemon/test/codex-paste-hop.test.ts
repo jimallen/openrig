@@ -17,6 +17,13 @@ describe("reading the composer", () => {
   it("the placeholder is empty, whatever the history above it", () => {
     expect(readCodexComposer(EMPTY)).toEqual({ kind: "empty" });
   });
+  it("accepts the sanitized real empty Codex 0.166.0 layout", () => {
+    const capture = readFileSync(new URL("./fixtures/codex-empty-80-09uy.txt", import.meta.url), "utf8");
+    expect(readCodexComposer(capture)).toEqual({ kind: "empty" });
+  });
+  it("holds an immediate footer-shaped continuation as ambiguous", () => {
+    expect(readCodexComposer(`› Ask Codex to do anything\n${FOOTER}\n`)).toEqual({ kind: "unreadable" });
+  });
   it("a staged message, its lines down to the footer, not the history's", () => {
     expect(readCodexComposer(screen(`› Reply with TWO\n  ${MARKER}`))).toMatchObject({ kind: "text", lines: ["Reply with TWO", MARKER] });
   });
@@ -243,6 +250,20 @@ describe("r8w6: the unreadable narrow pane names its width without typing", () =
       expect(calls).toEqual(["paste"]);
       expect(logs).toEqual([]);
     }
+  });
+
+  it.each(["  x", "  draft · x"])("holds a possible draft immediately following the placeholder: %s", async (draft) => {
+    const calls: string[] = [];
+    const client = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
+      ? { state: "live", status: { state: "idle" }, cols: 80 }
+      : { text: `› Ask Codex to do anything\n${draft}\n\n` }) as T) };
+    const h = new CodexPasteHop(client, {
+      submitText: () => { calls.push("paste"); return Promise.resolve({ ok: true as const }); },
+      sendKeys: () => { calls.push("enter"); return Promise.resolve({ ok: true as const }); },
+    }, () => {});
+    const result = await h.attempt(message(SHORT));
+    expect(calls).toEqual([]);
+    expect(result).toEqual({ kind: "paused", reason: "screen_unreadable" });
   });
 
 });

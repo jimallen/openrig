@@ -749,7 +749,7 @@ describe("the hops", () => {
     const codex = () => new CodexSeatHop({ rows: store, guard, client, input });
     const FOOTER = "  GPT-6-Luna low · /work\n";
     it("every paste carries the marker", async () => {
-      screen = `› Ask Codex to do anything\n${FOOTER}`;
+      screen = `› Ask Codex to do anything\n\n${FOOTER}`;
       await expect(codex().attempt(message)).resolves.toEqual({ kind: "sent" });
       expect(calls).toEqual([`paste:${text()}`]);
     });
@@ -766,13 +766,13 @@ describe("the hops", () => {
     it("the message goes the moment the composer clears", async () => {
       screen = `› half a thought\n${FOOTER}`;
       await expect(codex().attempt(message)).resolves.toEqual({ kind: "paused", reason: "draft" });
-      screen = `› Ask Codex to do anything\n${FOOTER}`;
+      screen = `› Ask Codex to do anything\n\n${FOOTER}`;
       await expect(codex().attempt(message)).resolves.toEqual({ kind: "sent" });
       expect(calls).toEqual([`paste:${text()}`]);
     });
     it("a seat at its login shell gets nothing, however empty the composer looks", async () => {
       foreground = { pid: 1, name: "-bash", argv: ["-bash"], cwd: "/w" };
-      screen = `› Ask Codex to do anything\n${FOOTER}`;
+      screen = `› Ask Codex to do anything\n\n${FOOTER}`;
       await expect(codex().attempt(message)).resolves.toEqual({ kind: "paused", reason: "agent_absent" });
       expect(calls).toEqual([]);
     });
@@ -780,7 +780,7 @@ describe("the hops", () => {
       const spooled: Array<{ id: string; text: string; after: number }> = [];
       const spool = { declaredVersion: () => 2 as number | null, spool: (_s: string, m: SeatMarker, text: string) => { spooled.push({ id: m.id, text, after: calls.length }); }, discardSpool: () => {} };
       const hop = (s: SeatSpool = spool) => new CodexSeatHop({ rows: store, guard, client, input, spool: s });
-      beforeEach(() => { spooled.length = 0; screen = `› Ask Codex to do anything\n${FOOTER}`; });
+      beforeEach(() => { spooled.length = 0; screen = `› Ask Codex to do anything\n\n${FOOTER}`; });
 
       it("goes as a short paste with the message's own marker, and its text is in the spool before a byte", async () => {
         const body = "y".repeat(PASTE_LIMIT);
@@ -910,7 +910,7 @@ describe("the hops", () => {
     });
     it("a sourced Codex seat: the agent is found in the foreground group", async () => {
       foreground = { pid: 900, name: "bash", argv: ["/bin/bash", "-l"], cwd: "/w" };
-      screen = `› Ask Codex to do anything\n${FOOTER}`;
+      screen = `› Ask Codex to do anything\n\n${FOOTER}`;
       const hop = new CodexSeatHop({ rows: store, guard, client, input, foregroundGroup: async () => [{ name: "bash", argv0: "bash" }, { name: "codex", argv0: "codex" }] });
       await expect(hop.attempt(message)).resolves.toEqual({ kind: "sent" });
       expect(new CodexSeatHop({ rows: store, guard, client, input, foregroundGroup: async () => [{ name: "bash", argv0: "bash" }] }).attempt(message)).resolves.toEqual({ kind: "paused", reason: "agent_absent" });
@@ -1045,7 +1045,7 @@ describe("the hops", () => {
     });
     it("Codex", async () => {
       foreground = { pid: 1, name: "sh", argv: ["/bin/sh", "/run/tmp/openrig-tmux-send-1-2"], cwd: "/w" };
-      screen = "› Ask Codex to do anything\n  GPT-6-Luna low · /work\n";
+      screen = "› Ask Codex to do anything\n\n  GPT-6-Luna low · /work\n";
       await new CodexSeatHop({ rows: store, guard, client, input }).attempt(labelled);
       expect(calls).toEqual([`paste:${labelledText()}`]);
     });
@@ -1058,7 +1058,7 @@ describe("the hops", () => {
     });
     it("a long message whose first part went to the old occupant is cut where it was, not where the label would move it", async () => {
       foreground = { pid: 1, name: "sh", argv: ["/bin/sh", "/run/tmp/openrig-tmux-send-1-2"], cwd: "/w" };
-      screen = "› Ask Codex to do anything\n  GPT-6-Luna low · /work\n";
+      screen = "› Ask Codex to do anything\n\n  GPT-6-Luna low · /work\n";
       const spooled: Array<{ id: string; text: string }> = [];
       const spool: SeatSpool = { declaredVersion: () => 2, spool: (_s, marker, text) => { spooled.push({ id: marker.id, text }); }, discardSpool: () => {} };
       const body = "a".repeat(9000) + "b".repeat(9000) + "c";
