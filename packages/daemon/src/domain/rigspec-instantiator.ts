@@ -3159,6 +3159,8 @@ export class PodRigInstantiator {
       });
       if (!built.ok) return unavailable(`its projection plan does not resolve (${built.errors.join("; ")}).`);
       // verify-qa F002: the refs were judged the same agent by the folder they reached; the persona just read must come from it.
+      // This covers the comparison-to-read window only. The plan keeps the folder as typed and the adapters read its files
+      // later, so a link retargeted after this check is window (3) of OF-101 in agent-ref-guard.ts, accepted (workspaces-0i8n).
       if (identity.personaFolder !== null) {
         const read = this.realFolder(resolveResult.resolved.sourcePath);
         if (read !== identity.personaFolder) {

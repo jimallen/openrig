@@ -64,6 +64,17 @@ import { untrustedPathProblem, type PathJudgeIo } from "./codex-mcp-servers.js";
  * is re-resolved afterwards (a swap is refused as `changed`), but the confinement test and the persona read are
  * two steps, so a link retargeted between them is judged on the old target and read from the new one. The files
  * a replay then reads (guidance, skills, startup files) go through the adapters' own reads, not this guard.
+ * (3) check-to-delivery on a fresh launch (workspaces-0i8n, accepted by Jim 2026-11-28): readSeatStartupFromSpec
+ * (rigspec-instantiator.ts) compares the spec's and the seat's agent_ref by the real folder they reach
+ * (seatIdentityDrift, sharedPersonaFolder) and checks the persona it read came from that folder, but the plan records
+ * the folder as typed, and the adapters read its files by path only after the launch's awaited collision check, stop
+ * and harness start. A link on the typed path retargeted in that window delivers files the check never compared.
+ * Precondition: a concurrent writer as the daemon's own user (or root) that can rewrite links in the persona path;
+ * that writer can edit the persona files directly, so it is outside the threat, as for o9o.17. Benign reach: an
+ * agents release that flips `current` mid-launch while one ref goes through `current` and the other names a release
+ * folder (one release apart), or `current` pointed into a checkout mid-launch, which delivers that one launch's
+ * persona files past the path rule above; in both cases the next fresh launch's check refuses (startup_source_changed
+ * or the path rule), so the effect is one launch.
  *
  * Cap: the largest agent.yaml in real use, measured 2026-10-15, is 2,115 bytes (the built-in `shared`
  * persona; the deployed release's largest is 1,218). 64 KiB is ~31x that, and far below any credential
