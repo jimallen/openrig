@@ -189,8 +189,10 @@ export class MessagePump {
     const head = this.deps.store.headOf(stopped.seat);
     if (!head || head.id !== stopped.id) return null;
     if (head.urgency !== "routine" || head.attempts === 0 || head.parts !== null) return null;
+    // The oldest open urgent row, attempted or not: one already attempted (typed or refused) may have its text on the screen, so it is not
+    // passed again, and it holds every later urgent row, so urgent rows keep their order (verify-sec F1).
     const urgent = this.deps.store.urgentBehind(head);
-    if (!urgent) return null;
+    if (!urgent || urgent.attempts !== 0) return null;
     const hop = this.deps.ports.hopFor(urgent.seat);
     return hop?.goesWithoutSpool?.(this.seatMessage(this.deps.store.groupOf(urgent))) === true ? urgent : null;
   }

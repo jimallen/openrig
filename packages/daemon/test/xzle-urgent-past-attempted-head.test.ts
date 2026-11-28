@@ -45,7 +45,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     typed = []; keys = []; composer = EMPTY; status = "working"; now = Date.parse("2031-03-04T10:00:00.000Z");
   });
 
-  function pump(wrap: (hop: LastHop) => LastHop = (hop) => hop): MessagePump {
+  function pump(wrap: (hop: LastHop) => LastHop = (hop) => hop, onLookup: () => void = () => {}): MessagePump {
     const client = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
       ? { state: "live", status: { state: status } }
       : { text: screen(composer) }) as T) };
@@ -53,7 +53,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
       submitText: (_seat, text, options) => { typed.push({ text, ...(options?.ifStatus ? { ifStatus: options.ifStatus } : {}) }); return Promise.resolve({ ok: true as const }); },
       sendKeys: (_seat, k) => { keys.push(k.join("+")); return Promise.resolve({ ok: true as const }); },
     });
-    const gate: SeatGate = { version: 1, lookup: () => Promise.resolve({ kind: "not_seen" }) };
+    const gate: SeatGate = { version: 1, lookup: () => { onLookup(); return Promise.resolve({ kind: "not_seen" }); } };
     return new MessagePump({
       store, ports: { gateFor: () => gate, hopFor: () => wrap(hop) }, directory: new DbSeatDirectory(db), clock: () => now,
       held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, log: () => {},
@@ -171,6 +171,49 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     expect(store.claimAttempts([store.accept({ id: messageId("s1"), seat: SEAT, sender: "exec-cos@ez", body: "s1 body", lane: 0 })], now + 60_000)).toBe(true);
     accept("u1", "urgent");
     await pump().ask(SEAT);
+    expect(typed).toEqual([]);
+  });
+
+  it("P13 (verify-sec F1): an urgent row the hop refused past the head holds a later urgent row, and goes first once the head is recorded", async () => {
+    typedEarlier("r1", now + 3_600_000);
+    accept("u0", "urgent");
+    let refuse = true;
+    const p = pump((hop) => ({
+      attempt: (m) => {
+        if (refuse && m.ids[0] === "u0") { refuse = false; return Promise.resolve({ kind: "refused" as const, reason: "probe: refused once" }); }
+        return hop.attempt(m);
+      },
+      goesWithoutSpool: (m) => hop.goesWithoutSpool?.(m) === true,
+    }));
+    await p.ask(SEAT);
+    expect(refuse).toBe(false);
+    expect(typed).toEqual([]);
+    accept("u1", "urgent");
+    const due = Date.parse((db.prepare("SELECT next_attempt_at AS at FROM outbox_entries WHERE outbox_id = 'u0'").get() as { at: string }).at);
+    expect(due).toBeLessThan(now + 3_600_000);
+    now = due + 1;
+    await p.ask(SEAT);
+    expect(typedIds()).toEqual([]);   // u1 never goes before u0
+    expect(store.headOf(SEAT)?.id).toBe("r1");
+    db.prepare("UPDATE outbox_entries SET message_state = 'received', delivery_state = 'delivered' WHERE outbox_id = 'r1'").run();
+    status = "idle";
+    await p.ask(SEAT);
+    expect(typedIds()).toEqual(["u0"]);
+    expect(openIds()).toEqual(["u0", "u1"]);
+  });
+
+  it("P14 (verify-sec N1): a head that changes during its own stopped visit ends the pass; no urgent row goes past the new head in that pass", async () => {
+    typedEarlier("r1", now + 60_000);
+    typedEarlier("r2", now + 60_000);
+    accept("u1", "urgent");
+    let lookups = 0;
+    // The first gate read is r1's visit: r1's record lands while that visit runs, so r2 is the head when the visit stops.
+    const p = pump(undefined, () => {
+      if (lookups++ === 0) db.prepare("UPDATE outbox_entries SET message_state = 'received', delivery_state = 'delivered' WHERE outbox_id = 'r1'").run();
+    });
+    await p.ask(SEAT);
+    expect(lookups).toBeGreaterThan(0);
+    expect(store.headOf(SEAT)?.id).toBe("r2");
     expect(typed).toEqual([]);
   });
 

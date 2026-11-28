@@ -891,7 +891,7 @@ export class MessageStore implements SeatMessages {
   }
 
   urgentBehind(head: StoredMessage): StoredMessage | null {
-    const row = this.db.prepare(`SELECT * FROM outbox_entries WHERE destination_session = ? AND coalesce(lane, 2) = ? AND urgency = 'urgent' AND attempts = 0
+    const row = this.db.prepare(`SELECT * FROM outbox_entries WHERE destination_session = ? AND coalesce(lane, 2) = ? AND urgency = 'urgent'
       AND outbox_id <> ? AND ${OPEN} ORDER BY rowid LIMIT 1`).get(head.seat, head.lane, head.id) as MessageRow | undefined;
     return row ? toMessage(row) : null;
   }

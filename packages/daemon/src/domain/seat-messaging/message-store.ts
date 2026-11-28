@@ -173,8 +173,10 @@ export interface SeatMessages {
   seatsWithOpenMessages(): string[];
   /** The seat's oldest open message: the only one the pump may attempt (invariant 5), but for the one exception `urgentBehind` names. */
   headOf(seat: string): StoredMessage | null;
-  /** workspaces-xzle: the oldest open urgent row of `head`'s seat and lane not yet attempted, other than `head`, or null. The pump attempts it
-   *  past a routine head that is waiting for its record (invariant 5's exception); the head stays the head. */
+  /** workspaces-xzle: the oldest open urgent row of `head`'s seat and lane, other than `head`, attempted or not, or null. The pump attempts it
+   *  past a routine head that is waiting for its record (invariant 5's exception) only when it was never attempted; the head stays the head.
+   *  An urgent row already attempted (typed and waiting for its record, or refused) is returned too, so it holds every later urgent row
+   *  (verify-sec F1: urgent rows keep their order). */
   urgentBehind(head: StoredMessage): StoredMessage | null;
   /** `message` and the rows that go out with it, in staging order, which is rowid. Only rows that can be one text: still open, and for the same
    *  seat, lane and occupant. A member that left any of those goes on its own when its turn comes. */
