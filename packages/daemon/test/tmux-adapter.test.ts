@@ -1270,6 +1270,14 @@ describe("TmuxAdapter", () => {
         return { written, ops: { writeFile: vi.fn(async (_f: string, text: string) => { written.push(text); }), unlink: vi.fn(async () => {}), tmpName: () => "/tmp/seat-env", bufferName: () => "b" } };
       };
 
+      it("refuses before respawning when revocation cannot be recorded", async () => {
+        const exec = execWithGlobal("PATH=/usr/bin\n");
+        const adapter = new TmuxAdapter(exec, fileOps().ops);
+        adapter.issueSeatCredentialsWith({ issue: () => ({ ok: false, code: "seat_credential_revoke_failed", message: "unwritable" }) });
+        expect(await adapter.respawnPane("%3", "codex", { env: { OPENRIG_NODE_ID: "n" } })).toMatchObject({ ok: false, code: "seat_credential_revoke_failed" });
+        expect(exec.mock.calls.some(([cmd]) => cmd.includes("respawn-pane"))).toBe(false);
+      });
+
       it("a respawn naming a seat and no credential gets a fresh one, through the secret file, never the argv", async () => {
         const exec = execWithGlobal("PATH=/usr/bin\n");
         const files = fileOps();

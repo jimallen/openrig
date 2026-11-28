@@ -70,6 +70,17 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
     expect(w.creds.respawnIssuer().issue(w.a)).toMatchObject({ ok: false, code: "seat_credential_revoke_failed" });
     expect(w.creds.resolve(old.credential.reveal())).toMatchObject({ kind: "seat", seat: w.a });
   });
+
+  it("restores the predecessor if a prepared respawn does not happen", () => {
+    const w = world();
+    const old = w.creds.mint(w.a, "gen-1", "launch")!;
+    w.register(w.a, "a@rig-c", "gen-1");
+    const prepared = w.creds.respawnIssuer().issue(w.a);
+    expect(prepared.ok).toBe(true);
+    expect(w.creds.resolve(old.credential.reveal())).toEqual({ kind: "revoked" });
+    if (prepared.ok) prepared.giveBack();
+    expect(w.creds.resolve(old.credential.reveal())).toMatchObject({ kind: "seat", seat: w.a });
+  });
   it("a launch's credential acts for its seat once the launch is registered, and names the seat's session", () => {
     const w = world();
     const minted = w.creds.mint(w.a, "gen-1", "launch")!;

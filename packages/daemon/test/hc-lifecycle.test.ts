@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcTerminal } from "../src/adapters/hc-client.js";
 import { SEAT_LABEL, hcTerminalName } from "../src/adapters/hc-host.js";
 import { HcLifecycle, PROBE_LABEL } from "../src/adapters/hc-lifecycle.js";
+import { SeatLaunchRecords } from "../src/adapters/hc-seat.js";
 
 type Call = [method: string, params: Record<string, unknown> | undefined];
 
@@ -60,6 +61,25 @@ describe("HcLifecycle.killSession", () => {
 describe("HcLifecycle.respawnPane", () => {
   const daemonEnv = { PATH: "/bin", SHELL: "/bin/zsh", CLAUDECODE: "1" };
   const fresh = (before: HcTerminal, older: HcTerminal[] = []) => new FakeClient((m) => (m === "terminal.get" ? before : m === "terminal.kill" ? { ...before, state: "finished" } : m === "terminal.list" ? { terminals: [before, ...older] } : m === "terminal.rm" ? { removed: "x" } : term({ address: "t8" })));
+
+  it("refuses before stopping the predecessor when credential revocation fails", async () => {
+    const client = fresh(term());
+    const launches = new SeatLaunchRecords();
+    launches.issueCredentialsWith({ issue: () => ({ ok: false, code: "seat_credential_revoke_failed", message: "unwritable" }) });
+    const result = await new HcLifecycle(client, { daemonEnv, launches }).respawnPane("qa@rig", "claude", { env: { OPENRIG_NODE_ID: "n1" } });
+    expect(result).toMatchObject({ ok: false, code: "seat_credential_revoke_failed" });
+    expect(methods(client)).not.toContain("terminal.kill");
+    expect(methods(client)).not.toContain("terminal.run");
+  });
+
+  it("warns when revocation succeeded but the successor has no credential", async () => {
+    const client = fresh(term());
+    const launches = new SeatLaunchRecords();
+    launches.issueCredentialsWith({ issue: () => ({ ok: true, value: null, giveBack: () => {} }) });
+    const result = await new HcLifecycle(client, { daemonEnv, launches }).respawnPane("qa@rig", "claude", { env: { OPENRIG_NODE_ID: "n1" } });
+    expect(result).toMatchObject({ ok: true, warnings: [expect.stringContaining("without a credential")] });
+    expect(methods(client)).toContain("terminal.run");
+  });
 
   it("kills the live program, then runs again under the same name, following the label", async () => {
     const client = fresh(term({ labels: { [SEAT_LABEL]: "qa@rig", "herdr.space": "rig:eztrack", "herdr.tab": "rig:eztrack/team" } }));
