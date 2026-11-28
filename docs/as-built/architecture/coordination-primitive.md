@@ -341,11 +341,7 @@ a daemon route or reconnect policy.
   and `/:qitemId` (`:822`–`1067`); inbox routes `POST /inbox/drop`,
   `/inbox/:id/absorb`, `/inbox/:id/deny` and `GET /inbox/pending`,
   `/inbox/list` (`:1076`–`1152`); outbox routes `POST /outbox/record` and
-  `GET /outbox/list` (`:1161`, `:1190`). The three listings return message
-  bodies only to the seat they name (workspaces-4lga,
-  `domain/message-body-access.ts`); any other caller gets the rows with
-  `bodyWithheld: { "shownOnlyTo": "<seat>" }` in place of each body. The
-  typing guard's held messages follow the same rule (workspaces-jxjk, below).
+  `GET /outbox/list` (`:1161`, `:1190`).
 
 The three message-body listings, `GET /inbox/pending`, `GET /inbox/list` and
 `GET /outbox/list`, return bodies only to the exact seat the listing names
@@ -355,7 +351,10 @@ reads it, must equal the `destinationSession` or `senderSession` asked for
 caller, a seat of the same rig, the operator seat or a request with no seat
 identity, gets the same rows with each `body` replaced by
 `bodyWithheld: { shownOnlyTo: <seat> }`, and the CLI says once on stderr that
-the bodies were withheld.
+the bodies were withheld. The typing guard's held messages follow the same
+rule (workspaces-jxjk): `GET /api/seat/held-messages/:seatRef`, its `?id=`
+read and the entry `POST /api/seat/retire-held-message` returns show a body
+only to the guard target's session (`routes/seat.ts`).
 
 Every write route derives its actor through `requireSenderIdentity`
 (`routes/require-sender-identity.ts:76`): the `X-OpenRig-Session` header wins
