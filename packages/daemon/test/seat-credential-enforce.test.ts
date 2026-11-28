@@ -42,6 +42,8 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
   const rig = rigRepo.createRig("rig").id;
   const me = rigRepo.addNode(rig, mintLogicalId("me")).id;
   const other = rigRepo.addNode(rig, mintLogicalId("other")).id;
+  const staleSeat = rigRepo.addNode(rig, mintLogicalId("stale")).id;
+  const revokedSeat = rigRepo.addNode(rig, mintLogicalId("revoked")).id;
   const records = new SqliteSessionRecords(db);
   const creds = new SeatCredentials({ store: new SqliteSeatCredentialStore(db), source: cryptoSeatCredentialSource, records });
   const launch = (seat: typeof me, name: string, generation: string) => {
@@ -51,6 +53,10 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
   };
   const mine = launch(me, "me@rig", "g-me");
   const theirs = launch(other, "other@rig", "g-other");
+  const stale = launch(staleSeat, "stale@rig", "g-stale-1");
+  launch(staleSeat, "stale@rig", "g-stale-2");
+  const revoked = launch(revokedSeat, "revoked@rig", "g-revoked");
+  creds.revoke(revokedSeat, "operator");
   const { app } = createTestApp(db, { seatCredentials: creds, seatCredentialEnforce: enforce, missionControlBearerToken: "operator-test-token" });
   const call = async (route: SeatActingRoute, headers: Record<string, string>) => {
     const r = REQUESTS[route];
@@ -60,7 +66,7 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
     try { error = (JSON.parse(text) as { error?: unknown }).error ?? null; } catch { /* not JSON */ }
     return { status: res.status, error, text };
   };
-  return { call, mine, theirs, app, db };
+  return { call, mine, theirs, stale, revoked, app, db };
 }
 
 const REFUSED = { status: 403, error: "seat_credential_required" };
@@ -101,6 +107,13 @@ describe.each([...SEAT_ACTING_ROUTES])("workspaces-8en0 enforcement on %s", (rou
     expect(bare.text).toContain("me@rig cannot act here");
     expect(bare.text).toContain(route);
     expect(await w.call(route, { "X-OpenRig-Session": "me@rig", "X-OpenRig-Seat-Credential": w.theirs })).toMatchObject(REFUSED);
+  });
+
+  it("refuses a stale, revoked, or unknown credential", async () => {
+    const w = world(new Set([route]));
+    for (const [session, value] of [["stale@rig", w.stale], ["revoked@rig", w.revoked], ["me@rig", `orseat1_${"z".repeat(43)}`]] as const) {
+      expect(await w.call(route, { "X-OpenRig-Session": session, "X-OpenRig-Seat-Credential": value })).toMatchObject(REFUSED);
+    }
   });
 
   it("the seat's own credential is not refused for it", async () => {
