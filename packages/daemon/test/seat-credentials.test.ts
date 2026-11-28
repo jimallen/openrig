@@ -1,6 +1,6 @@
 // workspaces-8en0: the seat-credential rules (domain/seat-identity/seat-credentials.ts) over the real SQLite store (migration 136) and the real
 // session records, so a credential's tenure is the one registerSession wrote. One row per invariant in the domain file's header.
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -53,6 +53,23 @@ describe("the seat credential value", () => {
 });
 
 describe("workspaces-8en0: a credential acts for its seat only while it is that seat's current launch", () => {
+  it("when issuance fails after revocation, permits a credential-less respawn and revokes the predecessor", () => {
+    const w = world();
+    const old = w.creds.mint(w.a, "gen-1", "launch")!;
+    w.register(w.a, "a@rig-c", "gen-1");
+    vi.spyOn(w.store, "record").mockImplementation(() => { throw new Error("issuance failed"); });
+    expect(w.creds.respawnIssuer().issue(w.a)).toMatchObject({ ok: true, value: null });
+    expect(w.creds.resolve(old.credential.reveal())).toEqual({ kind: "revoked" });
+  });
+
+  it("when revocation cannot be recorded, refuses the respawn and preserves the predecessor", () => {
+    const w = world();
+    const old = w.creds.mint(w.a, "gen-1", "launch")!;
+    w.register(w.a, "a@rig-c", "gen-1");
+    vi.spyOn(w.store, "revokeSeat").mockImplementation(() => { throw new Error("store unwritable"); });
+    expect(w.creds.respawnIssuer().issue(w.a)).toMatchObject({ ok: false, code: "seat_credential_revoke_failed" });
+    expect(w.creds.resolve(old.credential.reveal())).toMatchObject({ kind: "seat", seat: w.a });
+  });
   it("a launch's credential acts for its seat once the launch is registered, and names the seat's session", () => {
     const w = world();
     const minted = w.creds.mint(w.a, "gen-1", "launch")!;
