@@ -10,6 +10,17 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### On macOS the worktree recovery sweep reads process cwds with lsof (workspaces-o2ic.3)
+
+- The daemon's worktree recovery sweep (o2ic U2) now reads this user's process working directories on macOS with
+  `/usr/sbin/lsof -a -u <uid> -d cwd -Fpn` (lsof and ps are run from the system directories with `LC_ALL=C`, not from the daemon's
+  PATH). Before, macOS answered "unsupported", so every worktree that would have been idle was reported UNREADABLE with that error line.
+- lsof's answer is checked against `ps -U <uid> -o pid=` taken before and after: a process of this uid in both listings that lsof gave no
+  cwd for is asked for once more by pid; one still running without a cwd makes the read a named failure, and the trees stay UNREADABLE.
+  lsof exit 1 is accepted when that check passes; lsof or ps missing, any other exit status, output that is not lsof field output, or more
+  than 200 missing processes is a named failure.
+- Linux is unchanged (`/proc`). Not yet run on a real Mac: the parser is pinned on a record captured on stu and the runner on stub commands.
+
 ### Beyond loopback every write needs a token the daemon holds (workspaces-annq review F1)
 
 - Security fix. Any request but GET/HEAD/OPTIONS that a non-loopback listener carries (the tailnet bind at startup, or the tailnet

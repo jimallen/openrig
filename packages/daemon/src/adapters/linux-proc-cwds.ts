@@ -4,7 +4,7 @@
 // It reads /proc/<pid>/cwd with readlink, and only for processes of this uid (the owner of /proc/<pid>). It never opens a process's fd directory
 // or its environ (opening a pipe fd steals bytes from its reader), never signals a process, and judges nothing. A process that exits or is not
 // readable mid-scan is skipped: its cwd is no longer anyone's. Off Linux the port answers "unsupported", which the sweep reports as an error line;
-// the macOS reader is a follow-up.
+// macOS has its own reader, darwin-lsof-cwds.ts (workspaces-o2ic.3), and host-process-cwds.ts picks one.
 import { readdir, readlink, stat } from "node:fs/promises";
 import type { ProcessCwds } from "../domain/worktree-sweep.js";
 

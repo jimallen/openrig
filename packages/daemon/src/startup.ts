@@ -1641,11 +1641,11 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     },
   });
   // workspaces-o2ic U2: when a rig comes back, sweep its repos' worktrees and file one notice to its Chief of Staff listing those that need a look
-  // (report only; started post-bind by index.ts). The core judges; these adapters read git, /proc and the ledger file.
+  // (report only; started post-bind by index.ts). The core judges; these adapters read git, the process cwds (/proc on Linux, lsof on macOS) and the ledger file.
   const { WorktreeSweepService } = await import("./domain/worktree-sweep-service.js");
   const { rigChiefOfStaff } = await import("./domain/rig-chief-of-staff.js");
   const { nodeWorktreeInventory } = await import("./adapters/node-worktree-inventory.js");
-  const { linuxProcCwds } = await import("./adapters/linux-proc-cwds.js");
+  const { hostProcessCwds } = await import("./adapters/host-process-cwds.js");
   const { fileWorktreeSweepLedger } = await import("./adapters/file-worktree-sweep-ledger.js");
   const sweepRigOf = (rigId: RigId) => {
     const rig = rigRepo.getRig(rigId);
@@ -1661,7 +1661,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       return { sessions: new Set(live.map((s) => String(s.sessionName))), nodeIds: new Set(live.map((s) => String(s.nodeId))) };
     },
     inventory: nodeWorktreeInventory(),
-    processCwds: linuxProcCwds(),
+    processCwds: hostProcessCwds(),
     recipient: (rigId) => {
       const cos = rigChiefOfStaff(db, rigId);
       return cos.ok ? { ok: true, session: cos.session, basis: cos.basis } : { ok: false, reason: cos.reason };
