@@ -718,6 +718,16 @@ describe("W1 re-seal #3 — real file-backed close/reopen crash boundary", () =>
 
 
 describe("ordinary create wake durability", () => {
+  it("does not retain a wake for a different node resolved after admission", async () => {
+    const h = makeHarness();
+    h.db.exec("INSERT INTO rigs(id, name) VALUES ('r', 'rig'); INSERT INTO nodes(id, rig_id, logical_id) VALUES ('a', 'r', 'reviewer'), ('b', 'r', 'other')");
+    h.repo.attachTransport({ retentionTarget: () => ({ nodeId: mintNodeId("b"), session: "reviewer@rig", occupant: null, pane: null }), send: h.transport.send });
+    const item = await h.repo.create({ sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
+    expect(item.lastNudgeResult).toContain("destination node changed");
+    expect(h.db.prepare("SELECT count(*) AS n FROM outbox_entries").get()).toEqual({ n: 0 });
+    expect(h.calls).toEqual([]);
+    h.db.close();
+  });
   it("keeps the item and records an ambiguous-seat refusal without staging a wake", async () => {
     const h = makeHarness();
     h.db.exec("INSERT INTO rigs(id, name) VALUES ('r', 'rig'); INSERT INTO nodes(id, rig_id, logical_id) VALUES ('a', 'r', 'a'), ('b', 'r', 'b'); INSERT INTO bindings(id, node_id, tmux_session) VALUES ('ba', 'a', 'reviewer@rig'), ('bb', 'b', 'reviewer@rig')");
