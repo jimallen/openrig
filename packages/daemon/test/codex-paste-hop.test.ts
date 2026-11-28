@@ -92,6 +92,11 @@ describe("one attempt", () => {
     await expect(collapsed.hop.attempt(message(LONG))).resolves.toEqual({ kind: "paused", reason: "draft" });
     expect(collapsed.calls).toEqual([]);
   });
+  it("a staged message with an unindented marker gets Enter only", async () => {
+    const h = hop({ composer: `› Reply with TWO\n${MARKER}` });
+    await expect(h.hop.attempt(message(SHORT))).resolves.toEqual({ kind: "sent" });
+    expect(h.calls).toEqual(["keys:Enter"]);
+  });
   it("a draft holds: nothing typed, nothing pressed", async () => {
     const h = hop({ composer: "› half a thought" });
     await expect(h.hop.attempt(message(SHORT))).resolves.toEqual({ kind: "paused", reason: "draft" });
@@ -175,6 +180,20 @@ describe("r8w6: the unreadable narrow pane names its width without typing", () =
     const result = await h.attempt(message(SHORT));
     expect(calls).toEqual([]);
     expect(result.kind).toBe("paused");
+  });
+  it("logs the width when a readable-width composer is unreadable", async () => {
+    const calls: string[] = [];
+    const logs: string[] = [];
+    const client = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
+      ? { state: "live", status: { state: "idle" }, cols: 27 }
+      : { text: "›\nx\n" }) as T) };
+    const h = new CodexPasteHop(client, {
+      submitText: () => { calls.push("paste"); return Promise.resolve({ ok: true as const }); },
+      sendKeys: () => { calls.push("enter"); return Promise.resolve({ ok: true as const }); },
+    }, (line) => logs.push(line));
+    await expect(h.attempt(message(SHORT))).resolves.toEqual({ kind: "paused", reason: "screen_unreadable" });
+    expect(calls).toEqual([]);
+    expect(logs).toEqual(["codex-paste-hop: dev@rig screen_unreadable: pane 27 columns wide"]);
   });
   it.each([[26, "paused"], [27, "sent"]] as const)("the full empty prompt fits only at %i columns (%s)", async (cols, expected) => {
     const calls: string[] = [];
