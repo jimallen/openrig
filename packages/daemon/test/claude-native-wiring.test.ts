@@ -1,3 +1,4 @@
+import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 // Native comms step 3: the wiring around ClaudeNativeInbox, with fakes or scratch sockets only. Covers the outbox guards
 // (finalize and startup reconciliation leave native rows to the ack and the sweeper), the launch-flag merge, the two
 // activity routes, the relay payloads, the transport's native branch, the wake drain's native-pending result, and the
@@ -73,7 +74,7 @@ function db(): Database.Database {
 function inboxFor(d: Database.Database, opts?: { enabled?: boolean; write?: "none" | "all" | "partial"; onWrite?: (content: string) => void }) {
   const procs: ProcessRow[] = [{ pid: 100, ppid: 1, args: "-zsh" }, { pid: 4242, ppid: 100, args: `claude --settings {${ACCEPT_SETTING_ARGV_FRAGMENT}}` }];
   const outbox = new OutboxHandler(d);
-  const inbox = new ClaudeNativeInbox({ eventLog: new SqliteRigEventLog(d),
+  const inbox = new ClaudeNativeInbox({ seatDirectory: testOutboxPorts(d).seatDirectory, eventLog: new SqliteRigEventLog(d),
     db: d, outbox, enabled: () => opts?.enabled ?? true, panePid: async () => 100, listProcesses: async () => procs,
     socketExists: () => true,
     write: async (_p, lines) => { opts?.onWrite?.((lines[0] as { message: { content: string } }).message.content); return opts?.write ?? "all"; },
@@ -91,7 +92,7 @@ async function registered(d: Database.Database, inbox: ClaudeNativeInbox) {
 describe("outbox guards: native rows are settled only by their ack or the sweeper", () => {
   it("finalizeDelivery does not move a native row awaiting its ack", () => {
     const d = db(); const outbox = new OutboxHandler(d);
-    const id = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}n1`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }).outboxId;
+    const id = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}n1`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
     outbox.claimForDelivery(id);
     expect(outbox.claimNative(id, "a".repeat(24), new Date().toISOString())).toBe(true);
     outbox.finalizeDelivery(id, "indeterminate", { path: "tmux", evidence: "render_unconfirmed" });
@@ -100,8 +101,8 @@ describe("outbox guards: native rows are settled only by their ack or the sweepe
 
   it("startup reconciliation leaves a native wake row to the sweeper, and still reconciles a tmux one", () => {
     const d = db(); const outbox = new OutboxHandler(d);
-    const native = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}n2`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }).outboxId;
-    const tmux = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}t2`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }).outboxId;
+    const native = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}n2`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
+    const tmux = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}t2`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
     outbox.claimForDelivery(native); outbox.claimForDelivery(tmux);
     outbox.claimNative(native, "b".repeat(24), new Date().toISOString());
     expect(outbox.reconcileAbandonedSending(WAKE_INTENT_PREFIX)).toBe(1);
@@ -111,10 +112,10 @@ describe("outbox guards: native rows are settled only by their ack or the sweepe
 
   it("claimNative refuses a settled row and a row already native", () => {
     const d = db(); const outbox = new OutboxHandler(d);
-    const done = outbox.record({ senderSession: SENDER, destinationSession: SEAT, body: "x" }).outboxId;
+    const done = outbox.record({ senderSession: SENDER, destinationSession: SEAT, body: "x" }, targetNode.node(mintNodeId("node-a"))).outboxId;
     outbox.markDelivered(done);
     expect(outbox.claimNative(done, "c".repeat(24), new Date().toISOString())).toBe(false);
-    const fresh = outbox.record({ senderSession: SENDER, destinationSession: SEAT, body: "y" }).outboxId;
+    const fresh = outbox.record({ senderSession: SENDER, destinationSession: SEAT, body: "y" }, targetNode.node(mintNodeId("node-a"))).outboxId;
     expect(outbox.claimNative(fresh, "d".repeat(24), new Date().toISOString())).toBe(true);
     expect(outbox.claimNative(fresh, "e".repeat(24), new Date().toISOString())).toBe(false);
   });
@@ -308,7 +309,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
   it("native-pending rows stay sending, native / native_written; the nudge result says so", async () => {
     const d = db(); const outbox = new OutboxHandler(d);
     const repo = new QueueRepository(d, new EventBus(d, new SqliteRigEventLog(d)), sqliteQueuePorts(d), { validateRig: () => true });
-    repo.attachOutbox(outbox);
+    repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
     const source = await repo.create({ nudge: false, sourceSession: "planner@rig1", destinationSession: "driver@rig1", body: "x" });
     const { created } = await repo.handoff({ qitemId: source.qitemId, fromSession: "driver@rig1", toSession: SEAT, body: "y" });
     const intent = outbox.listForSender("driver@rig1").find((e) => e.outboxId.startsWith(WAKE_INTENT_PREFIX))!;
@@ -665,24 +666,32 @@ describe("ncomms-3c: the executable of a running process, from its pid", () => {
 
 // OF-180 N7: the sweeper's tmux resend (the function startup wires), driven with a fake send.
 describe("OF-180 N7: failOverToTmux sends a wake group once and settles every row of it", () => {
-  const entry = (id: string, auditPointer: string): OutboxEntry => ({ outboxId: id, senderSession: "queue@system", destinationSession: SEAT, body: id, tags: null,
-    urgency: "routine", tsDispatched: "t", deliveryState: "failed", deliveredAt: null, deliveredAtText: null, auditPointer, nativeWrittenAt: parseInstant("2026-10-30T12:00:00.000Z"), nativeWrittenAtText: "2026-10-30T12:00:00.000Z" });
+  const entry = (id: string, auditPointer: string): OutboxEntry => ({ outboxId: id, senderSession: "queue@system", destinationSession: SEAT, body: id.slice(-1), tags: null,
+    urgency: "routine", tsDispatched: "t", deliveryState: "failed", deliveredAt: null, deliveredAtText: null, auditPointer, targetNode: targetNode.noLocalNode(), previousOccupant: null, nativeWrittenAt: parseInstant("2026-10-30T12:00:00.000Z"), nativeWrittenAtText: "2026-10-30T12:00:00.000Z" });
   function io(sendResult: { ok: boolean; verified?: boolean; reason?: string }) {
     const sent: Array<{ body: string; ids: string[] }> = []; const settled: Array<[string, string]> = []; const recorded: Array<[string, string]> = [];
     const rows = new Map([["wake-intent-a", entry("wake-intent-a", "qitem-a")], ["wake-intent-b", entry("wake-intent-b", "qitem-b")]]);
     return { sent, settled, recorded,
       deps: { recordNudgeAttempt: (q: string, r: string) => { recorded.push([q, r]); }, sendNotice: async () => undefined, isAgentSeat: () => false },
-      io: { send: async (f: { body: string; outboxIds: string[] }) => { sent.push({ body: f.body, ids: f.outboxIds }); return sendResult; },
+      io: { seatDirectory: { fate: () => ({ kind: "live" as const, occupantGeneration: null }) }, send: async (f: { body: string; outboxIds: string[] }) => { sent.push({ body: f.body, ids: f.outboxIds }); return sendResult; },
         labelFor: () => ({ path: "tmux" as const, evidence: "render_verified" as const }),
         settleFallback: (id: string, state: string) => { settled.push([id, state]); },
         getById: (id: string) => rows.get(id) } };
   }
   it("one send for the group, every row settled on its result and reported to its own qitem", async () => {
     const x = io({ ok: true, verified: true });
-    await failOverToTmux(x.deps, x.io as never, [{ outboxId: "wake-intent-a", outboxIds: ["wake-intent-a", "wake-intent-b"], sessionName: SEAT, senderSession: "queue@system", body: "a\nb", auditPointer: "qitem-a", wake: true }]);
+    await failOverToTmux(x.deps, x.io, [{ outboxId: "wake-intent-a", outboxIds: ["wake-intent-a", "wake-intent-b"], sessionName: SEAT, senderSession: "queue@system", body: "a\nb", auditPointer: "qitem-a", wake: true }]);
     expect(x.sent).toEqual([{ body: "a\nb", ids: ["wake-intent-a", "wake-intent-b"] }]);
     expect(x.settled).toEqual([["wake-intent-a", "delivered"], ["wake-intent-b", "delivered"]]);
     expect(x.recorded).toEqual([["qitem-a", "verified"], ["qitem-b", "verified"]]);
+  });
+  it("rechecks each fallback row and excludes a peer whose node was replaced after the sweep", async () => {
+    const x = io({ ok: true, verified: true });
+    let checked = 0;
+    const seatDirectory = { fate: () => ++checked === 1 ? { kind: "live" as const, occupantGeneration: null } : { kind: "removed" as const, reason: "node replaced" } };
+    await failOverToTmux(x.deps, { ...x.io, seatDirectory }, [{ outboxId: "wake-intent-a", outboxIds: ["wake-intent-a", "wake-intent-b"], sessionName: SEAT, senderSession: "queue@system", body: "a\nb", auditPointer: "qitem-a", wake: true }]);
+    expect(x.sent).toEqual([{ body: "a", ids: ["wake-intent-a"] }]);
+    expect(x.settled).toEqual([["wake-intent-b", "failed"], ["wake-intent-a", "delivered"]]);
   });
 });
 

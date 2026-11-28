@@ -1,4 +1,5 @@
 import { createDb } from "../src/db/connection.js";
+import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
@@ -112,7 +113,7 @@ describe("delivery pause and durable custody", () => {
     const next={outboxId:"next",senderSession:"s",destinationSession:"a",body:"new"};
     expect(() => db.transaction(() => { outbox.retain(next,targets.a!); })()).toThrow("quota");
     expect(outbox.getById("next")).toBeNull();
-    for(const id of ["committed1","committed2"]) { outbox.record({...next,outboxId:id,body:id});outbox.claimForDelivery(id);outbox.retain({...next,outboxId:id,body:id},targets.a!,true); }
+    for(const id of ["committed1","committed2"]) { outbox.record({...next,outboxId:id,body:id}, targetNode.node(mintNodeId("a")));outbox.claimForDelivery(id);outbox.retain({...next,outboxId:id,body:id},targets.a!,true); }
     expect(outbox.heldForNode(mintNodeId("a"),100).total).toBe(102);expect(outbox.heldForNode(mintNodeId("a"),100).truncated).toBe(true);
     expect(outbox.getById("committed2")!.body).toBe("committed2");
     outbox.retire("h0","person","ack");outbox.retire("h1","person","ack");outbox.retire("h2","person","ack");
@@ -140,11 +141,23 @@ function transportFixture() {
     const target = f.guard.maybeTarget(name);
     return target?.pane ? [{ id: target.pane } as never] : [];
   });
-  const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(f.db, new SqliteSessionRecords(f.db))), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), db: f.db, tmuxAdapter: tmux, rigRepo: {} as never, sessionRecords: {} as never, sleep: async () => {} });
+  const ports = { ...testOutboxPorts(f.db), seatDirectory: { fate: (seat: string) => {
+    const target = f.targets[seat];
+    return target ? { kind: "live" as const, nodeId: target.nodeId, occupantGeneration: target.occupant } : { kind: "gone" as const, reason: "fixture has no such seat" };
+  } } };
+  const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(f.db, new SqliteSessionRecords(f.db))), outboxPorts: ports, host: fixedHostEnvironment(), db: f.db, tmuxAdapter: tmux, rigRepo: {} as never, sessionRecords: {} as never, sleep: async () => {} });
   return { ...f, tmux, transport, commands, files };
 }
 
 describe("real adapter/transport guard boundaries with no external effects", () => {
+  it("refuses a replay if the node behind the name changed before the guard was acquired", async () => {
+    const f = transportFixture();
+    const result = await f.transport.send("a", "old text", { ownsOutboxRow: true, expectedNodeId: mintNodeId("b") });
+    expect(result).toMatchObject({ ok: false, sent: false, reason: "guard_target_changed" });
+    expect(f.commands).toEqual([]);
+    expect(f.files).toEqual([]);
+    f.db.close();
+  });
   it("retains raw/force/verify/danger sends without even capturing or writing; submit-only refuses", async () => {
     const f = transportFixture(); await f.guard.set(mintNodeId("a"), true, "person", "draft");
     for (const options of [{}, {force:true}, {verify:true}, {dangerouslyInteract:true,reason:"explicit"}, {waitForIdleMs:10}]) {
@@ -162,7 +175,7 @@ describe("real adapter/transport guard boundaries with no external effects", () 
     await f.transport.send("a","body",opts);await f.transport.send("a","body",opts);
     expect(f.outbox.heldForNode(mintNodeId("a")).total).toBe(1);
     expect(await f.transport.send("a","changed",opts)).toMatchObject({ok:false,reason:"delivery_identity_conflict"});
-    for (const id of ["wake1","wake2"]) { f.outbox.record({outboxId:id,senderSession:"sender",destinationSession:"a",body:`original ${id}`});f.outbox.claimForDelivery(id); }
+    for (const id of ["wake1","wake2"]) { f.outbox.record({outboxId:id,senderSession:"sender",destinationSession:"a",body:`original ${id}`}, targetNode.node(mintNodeId("a")));f.outbox.claimForDelivery(id); }
     expect(await f.transport.send("a","combined",{committedOutboxIds:["wake1","wake2"]})).toMatchObject({outcome:"retained",outboxIds:["wake1","wake2"]});
     expect(f.outbox.getById("wake2")!.body).toBe("original wake2");
     await f.guard.set(mintNodeId("a"),false,"person","new sends only");f.outbox.retire("exact","person","acknowledge");
@@ -232,7 +245,7 @@ function queueFixture() {
   const transport=new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),db,tmuxAdapter:tmux,rigRepo,sessionRecords: new SqliteSessionRecords(sessionRegistry.db),sleep:async()=>{}});
   const bus=new EventBus(db, new SqliteRigEventLog(db)), outbox=new OutboxHandler(db);
   const repo=new QueueRepository(db,bus, sqliteQueuePorts(db),{validateRig:()=>true,transport,loadHumanRegistry:()=>({ok:true,entities:[],warnings:[]})});
-  repo.attachOutbox(outbox);
+  repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
   return {db,guard,transport,outbox,bus,repo,writes,tmux,rigRepo,sessionRegistry};
 }
 
@@ -412,7 +425,7 @@ describe("supported route effects and lifecycle preflight",()=>{
   });
   it("reopens persisted preference/retention and reconciles attempted wakes without replay",async()=>{
     const f=queueFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");await f.transport.send("worker@test","held",{deliveryId:"survivor"});
-    f.outbox.record({outboxId:"wake-intent-crash",senderSession:"s",destinationSession:"worker@test",body:"attempted"});f.outbox.claimForDelivery("wake-intent-crash");
+    f.outbox.record({outboxId:"wake-intent-crash",senderSession:"s",destinationSession:"worker@test",body:"attempted"}, targetNode.node(mintNodeId("a")));f.outbox.claimForDelivery("wake-intent-crash");
     const db=new Database(f.db.serialize());f.db.close();
     const guard=new SeatDeliveryGuard(db,name=>resolveGuardTarget(db,name));guard.recoverActivation();
     const outbox=new OutboxHandler(db);expect(guard.preference(mintNodeId("a"))).toMatchObject({desired:true,effective:true});
