@@ -57,6 +57,7 @@ describe("handover packets through the pump", () => {
     sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigs.createRig("seat-rig");
     const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
+    db.prepare("UPDATE nodes SET created_at = '2000-01-01 00:00:00' WHERE id = ?").run(node.id);
     nodeId = node.id;
     const session = sessions.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessions, session.id, "running");

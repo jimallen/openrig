@@ -23,6 +23,10 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { PodRepository } from "../src/domain/pod-repository.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
+import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
+import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { Hono } from "hono";
 import { TmuxAdapter, type TmuxResult } from "../src/adapters/tmux.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
@@ -323,7 +327,9 @@ describe("a seat removed from a live rig (OF-209)", () => {
     });
     it.each([
       ["one second before", "2026-01-01T11:59:59.999Z", true],
-      ["the same second", "2026-01-01T12:00:00.000Z", false],
+      ["the same second at its start", "2026-01-01T12:00:00.000Z", true],
+      // Even if creation was at .200 and admission at .700, storage retains only the second; return conservatively.
+      ["later in the same second", "2026-01-01T12:00:00.700Z", true],
       ["one second after", "2026-01-01T12:00:01.000Z", false],
     ])("uses whole seconds for an unbound row sent %s node creation", async (_label, at, stale) => {
       const id = `boundary-${at}`;
@@ -412,6 +418,20 @@ describe("a seat removed from a live rig (OF-209)", () => {
       }
       return pod;
     };
+    it("returns a bound message when shrink removes its node, before a replacement can receive it", async () => {
+      const pod = shrinkFixture();
+      const member = db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.a'").get() as { id: string };
+      registry.registerSession(mintNodeId(member.id), mintSessionName(POD_SEATS[0]!));
+      const generation = registry.mintOccupantTenure(mintNodeId(member.id), "initial", "native-shrink").generationUuid;
+      store.accept({ id: messageId("shrink-bound"), seat: POD_SEATS[0]!, sender: "exec-cos@eztrack", body: "old instruction", occupantGeneration: generation });
+      expect(row(db, "shrink-bound").occupant_generation).toBe(generation);
+      expect((await lifecycle.shrinkPod(mintRigId(liveRigId), pod.id)).ok).toBe(true);
+      const replacement = rigs.addNode(mintRigId(liveRigId), mintLogicalId("dev.a"), { runtime: "codex" });
+      registry.registerSession(replacement.id, mintSessionName(POD_SEATS[0]!));
+      await pumpWith(true).tick();
+      expect(hop.calls).toEqual([]);
+      expect(returned.map((item) => item.id)).toContain("shrink-bound");
+    });
     it("reports the messages still waiting for every member it removed, and does not close them", async () => {
       const pod = shrinkFixture();
       for (const [id, seat] of [["a1", POD_SEATS[0]!], ["b1", POD_SEATS[1]!], ["a2", POD_SEATS[0]!]] as const) store.accept({ id: messageId(id), seat, sender: "exec-cos@eztrack", body: id });
@@ -450,6 +470,24 @@ describe("a seat removed from a live rig (OF-209)", () => {
     });
   });
 
+  describe("rig down --delete", () => {
+    it("returns a bound message after the rig and its node are deleted", async () => {
+      send("down-bound");
+      expect(row(db, "down-bound").occupant_generation).toBe(first);
+      db.prepare("UPDATE sessions SET status = 'exited' WHERE node_id = ?").run(nodeId);
+      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const sessionRecords = new SqliteSessionRecords(db);
+      const snapshotCapture = new SnapshotCapture({ db, rigRepo: rigs, sessionRegistry: registry, sessionRecords, eventBus,
+        snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db) });
+      const tmuxAdapter = new TmuxAdapter(async () => { throw new Error("fixture must not access tmux"); });
+      const down = new RigTeardownOrchestrator({ db, rigRepo: rigs, rigRecords: new SqliteRigRecords(db, rigs), sessionRecords, eventBus, snapshotCapture, tmuxAdapter });
+      expect(await down.teardown(mintRigId(liveRigId), { delete: true })).toMatchObject({ deleted: true });
+      await pumpWith(true).tick();
+      expect(hop.calls).toEqual([]);
+      expect(returned.map((item) => item.id)).toContain("down-bound");
+    });
+  });
+
   describe("rig release --delete", () => {
     const releaseFixture = (name: string) => {
       const rig = rigs.createRig(name);
@@ -458,6 +496,16 @@ describe("a seat removed from a live rig (OF-209)", () => {
       db.prepare("UPDATE sessions SET origin = 'claimed' WHERE id = ?").run(session.id);
       return { rig, node };
     };
+    it("returns a bound message when release deletes its node", async () => {
+      const { rig, node } = releaseFixture("bound-release");
+      const generation = registry.mintOccupantTenure(node.id, "initial", "native-release").generationUuid;
+      store.accept({ id: messageId("release-bound"), seat: "dev-a@bound-release", sender: "exec-cos@eztrack", body: "old instruction", occupantGeneration: generation });
+      expect(row(db, "release-bound").occupant_generation).toBe(generation);
+      expect(await lifecycle.releaseRig(rig.id, { delete: true })).toMatchObject({ ok: true, deleted: true });
+      await pumpWith(true).tick();
+      expect(hop.calls).toEqual([]);
+      expect(returned.map((item) => item.id)).toContain("release-bound");
+    });
     it("reports the messages open for the rig's seats, which go back to their senders because the rig is gone", async () => {
       const { rig } = releaseFixture("rel");
       store.accept({ id: messageId("r1"), seat: "dev-a@rel", sender: "exec-cos@eztrack", body: "r1" });

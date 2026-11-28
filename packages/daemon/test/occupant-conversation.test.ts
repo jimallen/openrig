@@ -150,6 +150,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
       const rig = rigRepo.createRig("r01");
       rigId = rig.id;
       nodeId = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime }).id;
+      db.prepare("UPDATE nodes SET created_at = '2000-01-01 00:00:00' WHERE id = ?").run(nodeId);
       expect((await launcher().launchNode(mintRigId(rigId), mintLogicalId("dev.impl"), { sessionName: mintSessionName(SEAT) })).ok).toBe(true);
       store = new MessageStore(db);
       hop = new StubHop();

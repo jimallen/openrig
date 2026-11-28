@@ -76,6 +76,8 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
     registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = new RigRepository(db).createRig("r");
     nodeId = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.impl"), { runtime }).id;
+    // This suite models a seat established before these messages, not same-second creation.
+    db.prepare("UPDATE nodes SET created_at = '2000-01-01 00:00:00' WHERE id = ?").run(nodeId);
     first = registry.mintOccupantTenure(mintNodeId(nodeId), "initial", "native-A").generationUuid;
     store = new MessageStore(db);
     now = T0; gate = new StubGate(); hop = new StubHop(); returned = []; returnResult = { kind: "returned", qitemId: mintQitemId("qitem-back") };

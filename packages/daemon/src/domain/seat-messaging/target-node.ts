@@ -13,5 +13,5 @@ export function targetNodeWasRemoved(input: {
     return input.generationNode === null || (input.currentNode !== null && input.generationNode !== input.currentNode);
   }
   return input.acceptedAt !== null && input.currentNodeCreatedAt !== null
-    && input.acceptedAt.slice(0, 19) < input.currentNodeCreatedAt.slice(0, 19);
+    && input.acceptedAt.slice(0, 19) <= input.currentNodeCreatedAt.slice(0, 19);
 }

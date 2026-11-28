@@ -135,6 +135,7 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
     });
     const rig = rigRepo.createRig("ulss-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("build.ux2"), { runtime: "claude-code", cwd: seatDir, model: "claude-current" });
+    db.prepare("UPDATE nodes SET created_at = '2000-01-01 00:00:00' WHERE id = ?").run(node.id);
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
