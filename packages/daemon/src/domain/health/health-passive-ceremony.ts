@@ -3,6 +3,7 @@ import { dirname, join, relative } from "node:path";
 import { parse as parseYaml } from "yaml";
 import type { QueueRepository } from "../queue-repository.js";
 import { instantOf, storedInstantOf, type Instant } from "../time-values.js";
+import { storedDayCeiling, storedDayFloor } from "../sqlite-time.js";
 import type { HealthCheckpointSource } from "./health-checkpoints.js";
 import type { OperatingPostureService } from "../rig-mode/operating-posture.js";
 import { readHealthArtifact, healthSelectedContext } from "./health-context.js";
@@ -161,8 +162,30 @@ export class PassiveCeremonySource implements HealthObservationSource {
             : [{ path: this.workspace, state: "unavailable", role: "Scope identity unresolved; inspect operatingPosture.reason" }]);
         const context = contexts.get(scopeKey)!;
         const memberIds = [...new Set(segment.map((t) => t.qitemId))];
-        const trails = this.queue.db.prepare(`SELECT trail_id, instance_id, step_id, prior_qitem_id, closure_reason, actor_session, closed_at, closure_evidence_json FROM workflow_step_trails WHERE prior_qitem_id IN (${memberIds.map(() => "?").join(",")}) AND closed_at >= ? AND closed_at <= ? ORDER BY trail_id LIMIT 201`)
-          .all(...memberIds, episodeStartedAt > start ? episodeStartedAt : start, measuredEnd) as Array<{ trail_id: string; instance_id: string; step_id: string; prior_qitem_id: QitemId; closure_reason: string; actor_session: string; closed_at: string; closure_evidence_json: string | null }>;
+        type Trail = { trail_id: string; instance_id: string; step_id: string; prior_qitem_id: QitemId; closure_reason: string; actor_session: string; closed_at: string; closure_evidence_json: string | null };
+        const windowStartText = episodeStartedAt > start ? episodeStartedAt : start;
+        const windowStart = instantOf(new Date(windowStartText));
+        const windowEnd = storedInstantOf(measuredEnd);
+        const columns = `SELECT trail_id, instance_id, step_id, prior_qitem_id, closure_reason, actor_session, closed_at, closure_evidence_json FROM workflow_step_trails WHERE prior_qitem_id IN (${memberIds.map(() => "?").join(",")})`;
+        const trails: Trail[] = [];
+        if (windowEnd === null) {
+          // Preserve the old text-bound behavior when the saved endpoint itself is unreadable.
+          trails.push(...this.queue.db.prepare(`${columns} AND closed_at >= ? AND closed_at <= ? ORDER BY trail_id LIMIT 201`)
+            .all(...memberIds, windowStartText, measuredEnd) as Trail[]);
+        } else {
+          // Day bounds are a superset for every accepted stored spelling. Count only rows admitted by the exact window.
+          const candidates = this.queue.db.prepare(`${columns} AND closed_at >= ? AND closed_at < ? ORDER BY trail_id`)
+            .iterate(...memberIds, storedDayFloor(windowStart), storedDayCeiling(windowEnd)) as Iterable<Trail>;
+          for (const trail of candidates) {
+            const at = storedInstantOf(trail.closed_at);
+            const inside = at === null
+              ? trail.closed_at >= windowStartText && trail.closed_at <= measuredEnd
+              : at >= windowStart && at <= windowEnd;
+            if (!inside) continue;
+            trails.push(trail);
+            if (trails.length > 200) break;
+          }
+        }
         if (trails.length > 200) throw new Error("health_passive_workflow_receipts_truncated");
         const workflowReceipts = trails.map((t) => ({ trailId: t.trail_id, instanceId: t.instance_id, stepId: t.step_id, qitemId: t.prior_qitem_id, closureReason: t.closure_reason, actor: t.actor_session, at: t.closed_at, evidence: readReceiptEvidence(t.trail_id, t.closure_evidence_json) }));
         const transitionIds = segment.map((t) => t.transitionId);

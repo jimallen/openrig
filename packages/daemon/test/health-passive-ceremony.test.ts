@@ -577,3 +577,33 @@ it("OF-117: a lineage member with damaged tags and a workflow receipt with damag
   t.db.prepare("UPDATE workflow_step_trails SET closure_evidence_json = ? WHERE trail_id = 'trail-1'").run(JSON.stringify({ ok: true }));
   expect(unavailable(), "readable evidence").toEqual([]);
 });
+
+it("QA boundary probe: seconds-only episode and endpoint receipt retain complete evidence", async () => {
+  const t = await setup();
+  t.db.prepare("UPDATE queue_transitions SET ts = ? WHERE transition_id = (SELECT min(transition_id) FROM queue_transitions WHERE qitem_id='root')").run("2026-09-05T12:00:00Z");
+  t.db.prepare("INSERT INTO workflow_instances(instance_id,workflow_name,workflow_version,created_by_session,created_at) VALUES('run','journey','1','owner@rig','2026-09-05T12:00:00Z')").run();
+  t.db.prepare("INSERT INTO workflow_step_trails(trail_id,instance_id,step_id,step_role,closed_at,closure_reason,actor_session,prior_qitem_id) VALUES('trail','run','accept','evaluator','2026-09-05T12:00:30.000Z','done','owner@rig','root')").run();
+  expect(t.source.read()[0]!.ceremony!.workflowReceipts.map(r => r.trailId), "positive control: canonical endpoint receipt").toEqual(["trail"]);
+  t.db.prepare("UPDATE workflow_step_trails SET closed_at = ? WHERE trail_id = 'trail'").run("2026-09-05T12:00:30Z");
+  expect(t.source.read()[0]!.ceremony!.workflowReceipts.map(r => r.trailId), "same instant without milliseconds remains visible").toEqual(["trail"]);
+});
+
+it("receipt window uses inclusive instants for both endpoints and excludes moments outside it", async () => {
+  const t = await setup();
+  t.db.prepare("INSERT INTO workflow_instances(instance_id,workflow_name,workflow_version,created_by_session,created_at) VALUES('run','journey','1','owner@rig','2026-09-05T12:00:00.000Z')").run();
+  const add = t.db.prepare("INSERT INTO workflow_step_trails(trail_id,instance_id,step_id,step_role,prior_qitem_id,closure_reason,actor_session,closed_at) VALUES(?,'run','accept','evaluator','root','done','owner@rig',?)");
+  add.run("start", "2026-09-05T12:00:00Z");
+  add.run("end", "2026-09-05T12:00:30Z");
+  add.run("before", "2026-09-05T11:59:59Z");
+  add.run("after", "2026-09-05T12:00:31Z");
+  expect(t.source.read()[0]!.ceremony!.workflowReceipts.map((r) => r.trailId)).toEqual(["end", "start"]);
+});
+
+it("the receipt limit counts only rows inside the exact window", async () => {
+  const t = await setup();
+  t.db.prepare("INSERT INTO workflow_instances(instance_id,workflow_name,workflow_version,created_by_session,created_at) VALUES('run','journey','1','owner@rig','2026-09-05T12:00:00.000Z')").run();
+  const add = t.db.prepare("INSERT INTO workflow_step_trails(trail_id,instance_id,step_id,step_role,prior_qitem_id,closure_reason,actor_session,closed_at) VALUES(?,'run','accept','evaluator','root','done','owner@rig',?)");
+  for (let i = 0; i < 201; i++) add.run(`a-before-${i}`, "2026-09-05T11:59:59Z");
+  add.run("z-inside", "2026-09-05T12:00:30Z");
+  expect(t.source.read()[0]!.ceremony!.workflowReceipts.map((r) => r.trailId)).toEqual(["z-inside"]);
+});
