@@ -7,7 +7,9 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { REFUSED_PREFIX } from "../src/domain/policies/parked-owner-consumer.js";
 import { runWakeLadderTick, classifyPromptAfterRefusal } from "../src/domain/queue-wake-ladder.js";
-import { latestHookMovedOn, type AgentActivity } from "../src/domain/agent-activity-store.js";
+import { latestHookMovedOn } from "../src/domain/agent-activity-store.js";
+
+type HookActivity = NonNullable<Parameters<typeof latestHookMovedOn>[0]>;
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
@@ -128,7 +130,7 @@ describe("hxz2 S24: the wake ladder reads a refusal's stored time as its Instant
   });
 
   describe("S24d the hook fallback (latestHookMovedOn) reads `since` as its Instant", () => {
-    const hook = (second: number): AgentActivity => ({ state: "running", evidenceSource: "runtime_hook", stale: false, eventAt: at(second).toISOString() } as AgentActivity);
+    const hook = (second: number): HookActivity => ({ state: "running", evidenceSource: "runtime_hook", stale: false, eventAt: at(second).toISOString() } as HookActivity);
     it("west of UTC: a hook 30 s after a refusal stored as SQLite text has moved on", () => {
       process.env["TZ"] = "America/New_York";
       expect(latestHookMovedOn(hook(60), sqliteText(30), "claude-code")).toBe(true);
