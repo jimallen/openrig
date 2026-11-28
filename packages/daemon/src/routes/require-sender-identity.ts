@@ -91,7 +91,7 @@ export function enforcesSeatCredential(c: Context, route: SeatActingRoute): bool
  */
 export function unprovenSeatRefusal(c: Context, route: SeatActingRoute): Response | null {
   const session = transportSenderSession(c);
-  if (!session || session.split("@").length >= 3 || !enforcesSeatCredential(c, route) || credentialProvesSeat(c, session)) return null;
+  if (!session || session.split("@").length >= 3 || (requestPeer(c) !== "remote" && !enforcesSeatCredential(c, route)) || credentialProvesSeat(c, session)) return null;
   const answer = seatCredentialAnswer(c);
   const why = answer.kind === "absent" ? "this request carries no seat credential"
     : answer.kind === "seat" ? "its seat credential is another seat's"
