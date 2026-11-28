@@ -1,0 +1,168 @@
+// workspaces-xzle (from m5ju S3): the pump drains a seat head first, and a routine row already attempted is the head (its text may be on
+// the screen), so an urgent row behind it never reached the hop while that head waited for its gate record or its backoff. These rows drive the real pump through the
+// real Codex hop: an urgent row must be typed inside the current turn, and no routine row may be typed, reordered or dropped.
+import { describe, it, expect, beforeEach } from "vitest";
+import type Database from "better-sqlite3";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
+import { CodexPasteHop } from "../src/adapters/codex-paste-hop.js";
+import { CodexSeatHop, PASTE_LIMIT, type HopGuard } from "../src/adapters/seat-hops.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
+import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import type { LastHop, SeatGate, SeatMessage } from "../src/domain/seat-messaging/ports.js";
+import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { messageId, type SeatMessageUrgency } from "../src/domain/seat-messaging/ports.js";
+
+const SEAT = "build-ux@ez";
+const FOOTER = "  GPT-6-Sol low · /work/ez · Run the watch\n  ? for shortcuts";
+const screen = (composer: string) => `› Run the watch\n• Working (4m 12s • esc to interrupt)\n\n${composer}\n\n${FOOTER}\n`;
+const EMPTY = "› Ask Codex to do anything";
+
+describe("xzle: an urgent message reaches a working Codex seat past routine rows already queued for it", () => {
+  let db: Database.Database;
+  let store: MessageStore;
+  let typed: Array<{ text: string; ifStatus?: string }>;
+  let keys: string[];
+  let composer: string;
+  let status: string;
+  let now: number;
+
+  beforeEach(() => {
+    db = createDb(); migrate(db, ALL_MIGRATIONS);
+    const rigRepo = new RigRepository(db);
+    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const node = rigRepo.addNode(rigRepo.createRig("ez").id, mintLogicalId("build-ux"), { role: "worker", runtime: "codex" });
+    forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
+    store = new MessageStore(db);
+    typed = []; keys = []; composer = EMPTY; status = "working"; now = Date.parse("2031-03-04T10:00:00.000Z");
+  });
+
+  function pump(wrap: (hop: LastHop) => LastHop = (hop) => hop): MessagePump {
+    const client = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
+      ? { state: "live", status: { state: status } }
+      : { text: screen(composer) }) as T) };
+    const hop = new CodexPasteHop(client, {
+      submitText: (_seat, text, options) => { typed.push({ text, ...(options?.ifStatus ? { ifStatus: options.ifStatus } : {}) }); return Promise.resolve({ ok: true as const }); },
+      sendKeys: (_seat, k) => { keys.push(k.join("+")); return Promise.resolve({ ok: true as const }); },
+    });
+    const gate: SeatGate = { version: 1, lookup: () => Promise.resolve({ kind: "not_seen" }) };
+    return new MessagePump({
+      store, ports: { gateFor: () => gate, hopFor: () => wrap(hop) }, directory: new DbSeatDirectory(db), clock: () => now,
+      held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, log: () => {},
+    });
+  }
+  const accept = (id: string, urgency?: SeatMessageUrgency) =>
+    store.accept({ id: messageId(id), seat: SEAT, sender: "exec-cos@ez", body: `${id} body`, ...(urgency ? { urgency } : {}) });
+  /** A routine row the pump typed while the seat was at rest, which the seat's gate has not recorded (the stale hook in the report). */
+  const typedEarlier = (id: string, nextAttemptAtMs: number) => { expect(store.claimAttempts([accept(id)], nextAttemptAtMs)).toBe(true); };
+  const typedIds = () => typed.map((t) => t.text.split(" ")[0]);
+  const openIds = () => (db.prepare("SELECT outbox_id FROM outbox_entries WHERE message_state IN ('accepted','attempting') ORDER BY rowid").all() as Array<{ outbox_id: string }>).map((r) => r.outbox_id);
+
+  it("P1 (the report): routine head typed earlier and not yet recorded, six more routine rows, then urgent; the urgent row is typed inside the turn", async () => {
+    typedEarlier("r1", now + 60_000);
+    for (const id of ["r2", "r3", "r4", "r5", "r6", "r7"]) accept(id);
+    accept("u1", "urgent");
+    await pump().ask(SEAT);
+    expect(typedIds()).toEqual(["u1"]);
+    expect(typed[0]).toMatchObject({ ifStatus: "working" });
+    expect(openIds()).toEqual(["r1", "r2", "r3", "r4", "r5", "r6", "r7", "u1"]);   // nothing dropped; u1 waits for its gate record
+  });
+
+  it("P2: the same with the routine head due again: it waits as busy, and the urgent row still goes", async () => {
+    typedEarlier("r1", now);
+    for (const id of ["r2", "r3"]) accept(id);
+    accept("u1", "urgent");
+    await pump().ask(SEAT);
+    expect(typedIds()).toEqual(["u1"]);
+    expect(keys).toEqual([]);
+  });
+
+  it("P3: the urgent row never goes over text in the composer: a staged routine copy there holds it as a draft, and nothing is typed", async () => {
+    typedEarlier("r1", now);
+    accept("u1", "urgent");
+    composer = "› r1 body";
+    await pump().ask(SEAT);
+    expect(typed).toEqual([]);
+    expect(keys).toEqual([]);
+  });
+
+  it("P4 (control): routine rows only, seat working: nothing is typed, and the order is unchanged", async () => {
+    typedEarlier("r1", now);
+    accept("r2"); accept("r3");
+    await pump().ask(SEAT);
+    expect(typed).toEqual([]);
+    expect(store.headOf(SEAT)?.id).toBe("r1");
+  });
+
+  it("P5: once the urgent row is out, the routine rows go in their order when the seat is at rest", async () => {
+    typedEarlier("r1", now);
+    accept("r2"); accept("u1", "urgent");
+    const p = pump();
+    await p.ask(SEAT);
+    expect(typedIds()).toEqual(["u1"]);
+    db.prepare("UPDATE outbox_entries SET message_state = 'received', delivery_state = 'delivered' WHERE outbox_id = 'u1'").run();
+    status = "idle"; now += 120_000;
+    await p.ask(SEAT);
+    expect(typedIds()).toEqual(["u1", "r1"]);
+  });
+
+  it("P6: a routine head staged with its Enter lost holds the urgent row (draft), and the head itself gets Enter alone when due", async () => {
+    // r1's text carries its marker line, so a staged copy of it is r1's own (decideStagedAttempt: enter_only for r1, draft for anything else).
+    const marked = "r1 body\n[openrig-msg r1:n1]";
+    expect(store.claimAttempts([store.accept({ id: messageId("r1"), seat: SEAT, sender: "exec-cos@ez", body: marked })], now + 60_000)).toBe(true);
+    accept("u1", "urgent");
+    composer = "› r1 body\n  [openrig-msg r1:n1]";
+    const p = pump();
+    await p.ask(SEAT);
+    expect(typed).toEqual([]);
+    expect(keys).toEqual([]);
+    status = "idle"; now += 120_000;
+    await p.ask(SEAT);
+    expect(typed).toEqual([]);
+    expect(keys).toEqual(["Enter"]);
+    expect(store.headOf(SEAT)?.id).toBe("r1");
+  });
+
+  it("P7: a long routine head (its parts marked, so its text is in the seat's spool) holds the urgent row: nothing is typed", async () => {
+    typedEarlier("r1", now + 60_000);
+    store.markParts(messageId("r1"), 2);
+    accept("u1", "urgent");
+    await pump().ask(SEAT);
+    expect(typed).toEqual([]);
+    expect(store.headOf(SEAT)?.id).toBe("r1");
+  });
+
+  it("P8: a hop that does not say its text goes without the spool is never passed: nothing is typed", async () => {
+    typedEarlier("r1", now + 60_000);
+    accept("u1", "urgent");
+    await pump((hop) => ({ attempt: (m) => hop.attempt(m) })).ask(SEAT);
+    expect(typed).toEqual([]);
+  });
+
+  describe("P9: the production Codex hop answers for a row not yet attempted (no nonce)", () => {
+    const guard: HopGuard = { operation: (_n, fn) => fn() };
+    const hop = (declared: number | null) => new CodexSeatHop({ rows: store, guard, client: { call: <T,>(): Promise<T> => Promise.reject(new Error("unused")) },
+      input: { submitText: () => Promise.reject(new Error("unused")), sendKeys: () => Promise.reject(new Error("unused")) },
+      spool: { declaredVersion: () => declared, spool: () => { throw new Error("unused"); }, discardSpool: () => {} } });
+    const row = (id: string, body: string): SeatMessage => {
+      store.accept({ id: messageId(id), seat: SEAT, sender: "exec-cos@ez", body, urgency: "urgent" });
+      expect(store.nonceOf(messageId(id))).toBeNull();
+      return { ids: [messageId(id)], seat: SEAT, body, messageClass: "content", lane: 2, urgency: "urgent" };
+    };
+    it("a short text goes without the spool", () => { expect(hop(2).goesWithoutSpool(row("u1", "stop now"))).toBe(true); });
+    it("a text that would cross the paste limit once its marker is on does not, on a seat whose relay takes a spool", () => {
+      expect(hop(2).goesWithoutSpool(row("u2", "x".repeat(PASTE_LIMIT - 40)))).toBe(false);
+    });
+    it("the same text on a seat whose relay takes no spool goes as it is", () => {
+      expect(hop(1).goesWithoutSpool(row("u3", "x".repeat(PASTE_LIMIT - 40)))).toBe(true);
+    });
+  });
+});

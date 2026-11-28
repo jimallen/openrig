@@ -890,6 +890,12 @@ export class MessageStore implements SeatMessages {
     return row ? toMessage(row) : null;
   }
 
+  urgentBehind(head: StoredMessage): StoredMessage | null {
+    const row = this.db.prepare(`SELECT * FROM outbox_entries WHERE destination_session = ? AND coalesce(lane, 2) = ? AND urgency = 'urgent' AND attempts = 0
+      AND outbox_id <> ? AND ${OPEN} ORDER BY rowid LIMIT 1`).get(head.seat, head.lane, head.id) as MessageRow | undefined;
+    return row ? toMessage(row) : null;
+  }
+
   /** `message` and the rows that go out with it, in staging order, which is rowid. Only rows that can be one text: still open, and for the same
    *  seat, lane, occupant and urgency. A member that left any of those goes on its own when its turn comes. */
   groupOf(message: StoredMessage): StoredMessage[] {

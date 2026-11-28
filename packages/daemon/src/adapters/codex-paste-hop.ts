@@ -91,6 +91,9 @@ export interface CodexPasteInput {
 export class CodexPasteHop implements LastHop {
   constructor(private readonly client: Pick<HcClient, "call">, private readonly input: CodexPasteInput) {}
 
+  /** workspaces-xzle: this hop types the text it is given and writes no spool. Its composer read holds an urgent text behind anything staged. */
+  goesWithoutSpool(): boolean { return true; }
+
   async attempt(message: SeatMessage): Promise<LastHopResult> {
     const terminal = hcTerminalName(message.seat);
     let screen: string;

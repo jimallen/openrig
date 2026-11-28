@@ -119,4 +119,7 @@ export interface LastHop {
   afterReceived?(message: SeatMessage): Promise<void>;
   /** The seat's oldest message left: anything of its text held on disk for the seat goes. Best effort. */
   forget?(seat: string): void;
+  /** workspaces-xzle: true when this text would go to the seat with nothing written to the seat's spool, which holds one message's text, so an
+   *  urgent row may go past a head waiting for its record without touching that head's text. A hop that does not answer is never passed. */
+  goesWithoutSpool?(message: SeatMessage): boolean;
 }

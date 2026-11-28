@@ -12,7 +12,9 @@ import type { Instant } from "../time-values.js";
  * Invariants held here: (2) id and body are never rewritten; (3) only `recordReceived`, which takes a gate record, makes a row
  * `received`; (5) `headOf` is the oldest open row of a seat's first open lane: FIFO per seat per lane, by rowid, the one order every writer shares.
  * Within a lane, one exception (workspaces-mn5k): an `urgent` row goes ahead of the rows not yet attempted, so the routine rows keep their order
- * among themselves and urgent rows keep theirs. A row already attempted stays ahead of it, since its text may be on the seat's screen.
+ * among themselves and urgent rows keep theirs. A row already attempted stays ahead of it, since its text may be on the seat's screen and only
+ * its own attempt finishes it (an Enter for a staged copy). workspaces-xzle: the pump may still ATTEMPT the first urgent row behind such a routine
+ * head, once a pass, when the head has nothing in the seat's spool and the hop says the urgent text puts nothing there; the order is unchanged.
  *
  * `delivery_state` stays what old readers expect: an accepted row is `pending`, and a held row that rejoins stays `retained` until
  * it is received, so `rig seat held-messages`, `retire`, the quota and a rolled-back daemon all keep seeing a held message as held.
@@ -169,8 +171,11 @@ export interface SeatMessages {
   accept(input: MessageAcceptInput & { freezeBody?: boolean }): StoredMessage;
   /** Every seat with an open message, each once. */
   seatsWithOpenMessages(): string[];
-  /** The seat's oldest open message: the only one the pump may attempt (invariant 5). */
+  /** The seat's oldest open message: the only one the pump may attempt (invariant 5), but for the one exception `urgentBehind` names. */
   headOf(seat: string): StoredMessage | null;
+  /** workspaces-xzle: the oldest open urgent row of `head`'s seat and lane not yet attempted, other than `head`, or null. The pump attempts it
+   *  past a routine head that is waiting for its record (invariant 5's exception); the head stays the head. */
+  urgentBehind(head: StoredMessage): StoredMessage | null;
   /** `message` and the rows that go out with it, in staging order, which is rowid. Only rows that can be one text: still open, and for the same
    *  seat, lane and occupant. A member that left any of those goes on its own when its turn comes. */
   groupOf(message: StoredMessage): StoredMessage[];

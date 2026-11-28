@@ -43,6 +43,9 @@ export interface SeatSpool {
  *  because a non-ASCII paste's count is unmeasured and bytes are never under characters. Claude's paste path takes the same limit, unmeasured. */
 export const PASTE_LIMIT = 1000;
 
+/** The longest nonce NATIVE_MARKER_RE reads (64 hex), for measuring a text before its first attempt mints the real one. */
+const LONGEST_NONCE = "f".repeat(64);
+
 /** Decision 35: the spool route is off for Claude, because a record with the body lost is the failure Jim's rule forbids and `additionalContext` is
  *  unmeasured on real Claude. Set this to true after the macOS Claude test: nothing else changes. While false, a Claude message over the paste
  *  limit goes by socket, and with no socket it pauses (`long_no_socket`); after `LONG_INLINE_AFTER_MS` with no socket it goes in parts, each pasted
@@ -491,6 +494,18 @@ export class CodexSeatHop implements LastHop {
   }
 
   forget(seat: string): void { this.deps.spool?.discardSpool(seat); }
+
+  /** workspaces-xzle: the text prepareLongPaste would leave as it is (short, or a seat whose relay takes no spool) puts nothing in the spool.
+   *  Asked before the row's first attempt, when it has no nonce yet: it is measured with the longest nonce a marker carries, so a text that
+   *  fits here fits with the nonce the claim mints. */
+  goesWithoutSpool(whole: SeatMessage): boolean {
+    const rows = { nonceOf: (id: MessageId) => this.deps.rows.nonceOf(id) ?? LONGEST_NONCE };
+    const message = longGroupHead(whole, rows, this.deps.spool);
+    const text = markedText(message, rows);
+    if (text === null || message.ids.length !== whole.ids.length) return false;
+    const spool = this.deps.spool;
+    return Buffer.byteLength(text) <= PASTE_LIMIT || spool === undefined || (spool.declaredVersion(message.seat) ?? 0) < SPOOL_GATE_VERSION;
+  }
 }
 
 export interface PiHopDeps {

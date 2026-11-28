@@ -166,13 +166,34 @@ export class MessagePump {
   private async walkSeat(seat: string, asked: boolean): Promise<void> {
     await Promise.resolve();  // so `inFlight` names this pass before any of it runs
     try {
+      let passed = false;
       for (;;) {
         const head = this.stopped ? null : this.deps.store.headOf(seat);
-        if (!head || await this.visit(head, asked) === "stop") return;
+        if (!head) return;
+        if (await this.visit(head, asked) !== "stop") continue;
+        // workspaces-xzle: once a pass, an urgent row behind the head that stopped the pass gets its own visit.
+        const urgent = passed || this.stopped ? null : this.urgentPast(head);
+        passed = true;
+        if (!urgent || await this.visit(urgent, asked) === "stop") return;
       }
     } catch (error) {
       this.log(`seat ${seat}: ${(error as Error).message}`);
     }
+  }
+
+  /** The urgent row that may go after `stopped` held the pass, or null. Either the head is now an urgent row not yet attempted (the stop gave the
+   *  head's attempt back, so the order already puts it first), or the head is a routine row already attempted, waiting for its record, with no
+   *  text in the seat's spool (a long row's parts are marked before its spool is written), and the hop says the urgent text puts none there. The
+   *  head is never passed over for its own Enter: it stays the head, and goes when due (invariant 5). */
+  private urgentPast(stopped: StoredMessage): StoredMessage | null {
+    const head = this.deps.store.headOf(stopped.seat);
+    if (!head) return null;
+    if (head.id !== stopped.id) return head.urgency === "urgent" && head.attempts === 0 ? head : null;
+    if (head.urgency !== "routine" || head.attempts === 0 || head.parts !== null) return null;
+    const urgent = this.deps.store.urgentBehind(head);
+    if (!urgent) return null;
+    const hop = this.deps.ports.hopFor(urgent.seat);
+    return hop?.goesWithoutSpool?.(this.seatMessage(this.deps.store.groupOf(urgent))) === true ? urgent : null;
   }
 
   private async visit(message: StoredMessage, asked: boolean): Promise<Visit> {
