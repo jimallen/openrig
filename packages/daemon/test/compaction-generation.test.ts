@@ -177,16 +177,27 @@ it("missing generation disarms automatic preparation; public reconcile requires 
   expect(compacts(f)).toHaveLength(1);
 });
 
-it("explicit skip-map still works without a generation and uses the existing 120-second budget", async () => {
+it("explicit skip-map refuses a missing generation before preparation", async () => {
   const f = fixture(), requestAt = f.clock();
+  expect(await f.req(trigger, { session: seat, skipMap: true })).toMatchObject({ status: 409, body: { ok: false, reason: "target_unverified" } });
+  expect(f.enforcer.getPreparationState(seat)).toMatchObject({ occupantGeneration: null, status: "stopped", reason: "target_unverified" });
+  expect(f.clock()).toBe(requestAt);
+  expect(f.writes).toEqual([]);
+  expect(f.keys).toEqual([]);
+});
+
+it("explicit skip-map with a generation uses the existing 120-second budget", async () => {
+  const f = fixture("fresh"), requestAt = f.clock();
+  const generation = f.registry.currentOccupantGenerationForSession(seat);
+  expect(generation).not.toBeNull();
   expect(await f.req(trigger, { session: seat, skipMap: true })).toMatchObject({ status: 200, body: { ok: true } });
-  expect(f.enforcer.getPreparationState(seat)).toMatchObject({ occupantGeneration: null, deadlineAt: requestAt + 120000 });
+  expect(f.enforcer.getPreparationState(seat)).toMatchObject({ occupantGeneration: generation, deadlineAt: requestAt + 120000 });
   expect(f.writes).toHaveLength(2);
   expect(compacts(f)).toHaveLength(1);
 });
 
-it("skip-map cannot take over an active generationless attempt or revive cancellation", async () => {
-  const f = fixture();
+it("skip-map cannot take over an active attempt or revive cancellation", async () => {
+  const f = fixture("fresh");
   let release!: (value: { ok: true }) => void;
   vi.spyOn(f.transport, "waitUntilIdle").mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
   const pending = f.req(trigger, { session: seat, skipMap: true });
@@ -202,10 +213,10 @@ it("skip-map cannot take over an active generationless attempt or revive cancell
   expect(f.enforcer.getPreparationState(seat)).toMatchObject({ attemptId: first.attemptId, status: "stopped" });
 });
 
-it("skip-map without generation still refuses a positive input prompt", async () => {
-  const f = fixture();
+it("skip-map with a generation still refuses a positive input prompt", async () => {
+  const f = fixture("fresh");
   (f.transport as any).classifySendReadiness = async () => ({ state: "needs_input", reason: "permission prompt", evidenceSource: "fixture" });
-  expect((await f.req(trigger, { session: seat, skipMap: true })).body.ok).toBe(false);
+  expect((await f.req(trigger, { session: seat, skipMap: true })).body).toMatchObject({ ok: false, reason: "target_needs_input" });
   expect(compacts(f)).toHaveLength(0);
 });
 
