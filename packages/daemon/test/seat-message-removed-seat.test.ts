@@ -426,6 +426,21 @@ describe("a seat removed from a live rig (OF-209)", () => {
       await pump.tick();
       expect(reachedNodes).toEqual([nodeId]);
     });
+    it("names an ambiguous recorded target when runtime selection supplies no gate", async () => {
+      send("ambiguous-no-gate");
+      const otherRig = rigs.createRig("eztrack");
+      const other = rigs.addNode(otherRig.id, mintLogicalId("verify.ops"), { runtime: "codex" });
+      registry.registerSession(other.id, mintSessionName(SEAT));
+      registry.updateBinding(other.id, { attachmentType: "hc", tmuxSession: SEAT });
+      await pumpWith(false).tick();
+      expect(row(db, "ambiguous-no-gate")).toMatchObject({ message_pause_reason: "target_ambiguous", lane: 2, attempts: 0 });
+      expect(store.headOf(SEAT)?.pauseReason).toBe("target_ambiguous");
+      expect(hop.calls).toEqual([]);
+      rigs.deleteNode(other.id);
+      now += MIN;
+      await pumpWith(true).tick();
+      expect(hop.calls).toHaveLength(1);
+    });
     it("includes a replaced target in the returned message count", () => {
       send("returned-target");
       store.recordUndeliverable(messageId("returned-target"), "replaced", "return-item", "2026-01-01T00:00:00.000Z", "target_replaced");

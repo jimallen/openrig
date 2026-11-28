@@ -206,6 +206,9 @@ export class MessagePump {
       // A row the pump took whose seat has no gate now: the seat's rig was archived, or never had the seat (Jim, 2026-11-01). Any other row on a gateless seat is
       // not the pump's, in any fate: nothing here can know what reached it. It stays as it is, and shows on health.
       const fate = message.pumpOwned ? this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt, admitted: message.targetNode, previousOccupant: message.previousOccupant, guardNodeId: message.guardNodeId }) : null;
+      if (fate?.kind === "unknown" && message.targetNode.kind === "node") {
+        this.deps.store.recordGateUnavailable(message.id, this.clock() + this.timing.pauseRecheckMs, "target_ambiguous");
+      }
       return fate?.kind === "gone" || fate?.kind === "removed" ? this.end(message, fate.reason) : "stop";
     }
     const lookup = await this.readGate(gate, message);

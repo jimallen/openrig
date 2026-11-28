@@ -222,7 +222,7 @@ export interface SeatMessages {
   /** The hop did not send, so the claim gives its attempt back: a pause spends no step of the backoff. */
   recordHopPause(id: MessageId, reason: HopPause, nextAttemptAtMs: number): void;
   /** The gate cannot be read, or says to wait: no attempt was claimed, so there is none to give back. */
-  recordGateUnavailable(id: MessageId, nextAttemptAtMs: number, reason?: "gate_unavailable" | "far_held" | "far_no_state"): void;
+  recordGateUnavailable(id: MessageId, nextAttemptAtMs: number, reason?: "gate_unavailable" | "far_held" | "far_no_state" | "target_ambiguous"): void;
   /** A row of a group that this attempt did not carry: its claim goes back, so it owes no backoff for bytes that never left. */
   releaseClaim(id: MessageId): void;
   seatOf(id: MessageId): string | null;

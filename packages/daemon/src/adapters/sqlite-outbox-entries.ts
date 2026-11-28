@@ -1027,7 +1027,7 @@ export class MessageStore implements SeatMessages {
   }
 
   /** The gate cannot be read, or says to wait: no attempt was claimed, so there is none to give back. */
-  recordGateUnavailable(id: MessageId, nextAttemptAtMs: number, reason: "gate_unavailable" | "far_held" | "far_no_state" = "gate_unavailable"): void {
+  recordGateUnavailable(id: MessageId, nextAttemptAtMs: number, reason: "gate_unavailable" | "far_held" | "far_no_state" | "target_ambiguous" = "gate_unavailable"): void {
     this.db.prepare(`UPDATE outbox_entries SET message_state = 'attempting', next_attempt_at = max(coalesce(next_attempt_at, ''), ?), message_pause_reason = ?
       WHERE outbox_id = ? AND ${OPEN}`).run(iso(nextAttemptAtMs), reason, id);
   }
