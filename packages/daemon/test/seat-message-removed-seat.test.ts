@@ -404,6 +404,28 @@ describe("a seat removed from a live rig (OF-209)", () => {
       expect(reachedNodes).toEqual(replaced ? [] : [nodeId]);
       if (replaced) expect(row(db, "unknown-node")).toMatchObject({ message_state: "undeliverable", ack_evidence: "target_replaced" });
     });
+    it("holds a recorded target on an ambiguous name and retries it in the same lane", async () => {
+      send("ambiguous-target");
+      const otherRig = rigs.createRig("eztrack");
+      const other = rigs.addNode(otherRig.id, mintLogicalId("verify.ops"), { runtime: "codex" });
+      registry.registerSession(other.id, mintSessionName(SEAT));
+      registry.updateBinding(other.id, { attachmentType: "hc", tmuxSession: SEAT });
+      const guard = new SeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target));
+      const reachedNodes: string[] = [];
+      const guardedHop: LastHop = { attempt: (message) => guarded(guard, message.seat, () => {
+        reachedNodes.push(guard.target(message.seat).nodeId);
+        return Promise.resolve({ kind: "sent" as const });
+      }, message.expectedNodeId) };
+      const pump = pumpWith(true, guardedHop);
+      await pump.tick();
+      expect(reachedNodes).toEqual([]);
+      expect(row(db, "ambiguous-target")).toMatchObject({ message_state: "attempting", message_pause_reason: "target_ambiguous", lane: 2 });
+      expect(store.headOf(SEAT)?.pauseReason).toBe("target_ambiguous");
+      rigs.deleteNode(other.id);
+      now += MIN;
+      await pump.tick();
+      expect(reachedNodes).toEqual([nodeId]);
+    });
     it("includes a replaced target in the returned message count", () => {
       send("returned-target");
       store.recordUndeliverable(messageId("returned-target"), "replaced", "return-item", "2026-01-01T00:00:00.000Z", "target_replaced");

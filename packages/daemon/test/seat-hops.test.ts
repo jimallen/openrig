@@ -25,6 +25,7 @@ import { hcTerminalName } from "../src/adapters/hc-host.js";
 import { seatInputPoint } from "../src/domain/seat-messaging/input-point.js";
 import { splitMarkedBlock } from "../src/adapters/seat-gate-marker.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { DeliveryGuardError } from "../src/domain/seat-delivery-guard.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
 
@@ -171,6 +172,14 @@ describe("the hops", () => {
   });
 
   describe("Claude", () => {
+    it("holds a socket send when its recorded target name is ambiguous", async () => {
+      const ambiguous: HopGuard = { ...guard, target: () => { throw new DeliveryGuardError("guard_target_unknown", "ambiguous"); } };
+      const hop = new ClaudeSeatHop({ rows: store, guard: ambiguous, client, input, now: () => now,
+        eligibility: (): Promise<NativeEligibility> => Promise.resolve({ ok: true, nodeId: mintNodeId("n"), endpoint }),
+        writeToSeat: (_e, sender, body) => { writes.push({ sender, text: body }); return Promise.resolve("all" as const); } });
+      await expect(hop.attempt({ ...message, expectedNodeId: mintNodeId("n") })).resolves.toEqual({ kind: "paused", reason: "target_ambiguous" });
+      expect(writes).toEqual([]);
+    });
     it.each([["the selected node", "n", true], ["a replacement node", "replacement", false]])("checks %s before the socket writes", async (_label, actualNode, allowed) => {
       const guardedTarget: HopGuard = { ...guard, target: () => ({ nodeId: mintNodeId(actualNode), session: SEAT, occupant: null, pane: null }) };
       const hop = new ClaudeSeatHop({

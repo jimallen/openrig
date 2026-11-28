@@ -834,7 +834,7 @@ interface MessageRow {
   message_parts_done: number | null;
 }
 
-const PAUSE_REASONS: readonly string[] = ["busy", "blocked", "guard_held", "seat_stopped", "draft", "agent_absent", "screen_unreadable", "long_no_socket", "far_not_gated", "runner_held", "runner_starting", "far_held", "far_no_state", "gate_unavailable", "lane_held"];
+const PAUSE_REASONS: readonly string[] = ["busy", "blocked", "guard_held", "seat_stopped", "draft", "agent_absent", "screen_unreadable", "long_no_socket", "far_not_gated", "runner_held", "runner_starting", "far_held", "far_no_state", "gate_unavailable", "lane_held", "target_ambiguous"];
 
 function pauseReasonOf(raw: string | null): MessagePauseReason | null {
   return raw !== null && PAUSE_REASONS.includes(raw) ? raw as MessagePauseReason : null;

@@ -184,6 +184,7 @@ export function guarded(guard: HopGuard, seat: string, fn: () => Promise<LastHop
   }, async () => ({ kind: "paused", reason: "guard_held" }))
     .catch((error: unknown) => {
       if ((error as { code?: string }).code === "typing_guard_enabled") return { kind: "paused", reason: "guard_held" } as const;
+      if (expectedNodeId !== undefined && (error as { code?: string }).code === "guard_target_unknown") return { kind: "paused", reason: "target_ambiguous" } as const;
       if ((error as { code?: string }).code?.startsWith("guard_")) return { kind: "paused", reason: "busy" } as const;
       throw error;
     });
@@ -339,9 +340,13 @@ export class ClaudeSeatHop implements LastHop {
   private trySocket(message: SeatMessage, text: string): Promise<LastHopResult | string> {
     const busy = async (): Promise<LastHopResult> => ({ kind: "paused", reason: "busy" });
     const guard = this.deps.guard;
-    return guard.outsideLifecycle
+    const attempt = guard.outsideLifecycle
       ? guard.outsideLifecycle(message.seat, (clear) => this.socketAttempt(message, text, clear), busy)
       : guard.heldByAnotherLifecycle?.(message.seat) ? busy() : this.socketAttempt(message, text, () => true);
+    return attempt.catch((error: unknown) => {
+      if (message.expectedNodeId !== undefined && (error as { code?: string }).code === "guard_target_unknown") return { kind: "paused", reason: "target_ambiguous" } as const;
+      throw error;
+    });
   }
 
   /** One inline part: the one the pump asks for (from 1), by socket when the seat has one, else pasted whole. */
