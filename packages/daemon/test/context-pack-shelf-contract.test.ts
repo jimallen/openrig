@@ -8,7 +8,7 @@ import { createNodeContextPackShelf } from "../src/adapters/node-context-pack-sh
 import { assembleBundle } from "../src/domain/context-packs/bundle-assembler.js";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import type {
-  ContextPackShelf, NamespaceSegment, PackFileFacts, PackPlacement, PackPlacementResult, PackPlan, PackSourceRead,
+  ContextPackShelf, NamespaceSegment, PackEntry, PackFileFacts, PackPlacement, PackPlacementResult, PackPlan, PackSourceRead,
 } from "../src/domain/context-packs/context-pack-ports.js";
 
 /** In-memory shelf: absolute path -> content, directories implied by their files and `dirs`. */
@@ -37,6 +37,7 @@ class FakeShelf implements ContextPackShelf {
   factsOf(path: string): PackFileFacts | null { const t = this.files.get(path); return t === undefined ? null : { sizeBytes: t.length, modifiedMs: 5000 }; }
   removePack(dir: string): void { this.removed.push(dir); for (const k of [...this.files.keys()]) if (k.startsWith(`${dir}/`)) this.files.delete(k); this.dirs.delete(dir); }
   sourceExists(path: string): boolean { return this.files.has(path); }
+  entryAt(path: string): PackEntry { return this.links.has(path) ? (this.files.has(path) ? "present" : "link-to-nothing") : this.files.has(path) ? "present" : this.isDir(path) ? "directory" : "absent"; }
   readSource(path: string): PackSourceRead { const t = this.files.get(path); return t === undefined ? { kind: "failed", message: "source is not a regular file" } : { kind: "read", content: Buffer.from(t) }; }
   placementOf(path: string): PackPlacement { return this.isDir(path) || this.files.has(path) || this.links.has(path) ? "taken" : "free"; }
   namespaceSegment(path: string): NamespaceSegment { return this.links.has(path) || this.files.has(path) ? "link-or-other" : this.isDir(path) ? "directory" : "absent"; }

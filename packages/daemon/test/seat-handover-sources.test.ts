@@ -588,6 +588,14 @@ describe("buildRebuildPrimingChain (production resolver, OPR.0.5.5.5 fix B3)", (
     expect(marker?.label.toLowerCase()).toContain("invalid");
   });
 
+  it("an EMPTY marker file is present and unparseable: named invalid, never read as no marker (egy6.1 S3b R10)", () => {
+    writeFileSync(markerPath(), "");
+
+    const marker = chain().find((artifact) => artifact.address === markerPath());
+    expect(marker, "an empty marker is named, not skipped as absent").toBeDefined();
+    expect(marker?.label).toContain("INVALID (unparseable)");
+  });
+
   it("REGRESSION: absent marker leaves the existing precedence exactly as shipped (RECAP, LEARNED, superseded newest-first)", () => {
     mkdirSync(join(seatDir, "recap-superseded"), { recursive: true });
     writeFileSync(join(seatDir, "recap-superseded", "RECAP-1000.md"), "older");

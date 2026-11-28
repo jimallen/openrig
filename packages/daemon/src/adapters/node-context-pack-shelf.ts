@@ -3,7 +3,7 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type {
-  ContextPackShelf, NamespaceSegment, PackFileFacts, PackPlacement, PackPlacementResult, PackPlan, PackSourceRead,
+  ContextPackShelf, NamespaceSegment, PackEntry, PackFileFacts, PackPlacement, PackPlacementResult, PackPlan, PackSourceRead,
 } from "../domain/context-packs/context-pack-ports.js";
 
 const codeOf = (err: unknown): unknown => (typeof err === "object" && err !== null ? (err as { code?: unknown }).code : undefined);
@@ -35,6 +35,22 @@ export class NodeContextPackShelf implements ContextPackShelf {
 
   hasManifest(dir: string): boolean {
     return existsSync(join(dir, "manifest.yaml"));
+  }
+
+  entryAt(path: string): PackEntry {
+    let isLink: boolean;
+    try {
+      isLink = lstatSync(path).isSymbolicLink();
+    } catch (err) {
+      // Nothing at the path; any other lstat failure means something is there that cannot be inspected.
+      return codeOf(err) === "ENOENT" ? "absent" : "present";
+    }
+    try {
+      return statSync(path).isDirectory() ? "directory" : "present";
+    } catch (err) {
+      const code = codeOf(err);
+      return isLink && (code === "ENOENT" || code === "ENOTDIR") ? "link-to-nothing" : "present";
+    }
   }
 
   physicalLocation(dir: string): string | null {

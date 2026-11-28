@@ -1,4 +1,5 @@
 import { createNodeProfileSourceShelf } from "../src/adapters/node-profile-source-shelf.js";
+import { createLibraryProfileSource } from "../src/adapters/library-profile-source.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { join } from "node:path";
@@ -7,6 +8,10 @@ import { tmpdir } from "node:os";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import { contextPacksRoutes } from "../src/routes/context-packs.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
+import type { ProfileSourceShelf } from "../src/domain/context-packs/profile-source-ports.js";
+
+/** The route's context, typed, so the test sets it without cast escapes. */
+type ProfileRouteEnv = { Variables: { contextPackLibrary: ContextPackLibraryService; profileSourceShelf: ProfileSourceShelf; libraryProfileSource: ProfileSourceShelf } };
 
 const MANIFEST = `
 name: world-install
@@ -64,7 +69,7 @@ profiles:
 
 describe("provider-shaped onboarding profiles", () => {
   let tmp: string;
-  let app: Hono;
+  let app: Hono<ProfileRouteEnv>;
   const savedWorkspace = process.env["OPENRIG_WORKSPACE_ROOT"];
   const savedSlices = process.env["OPENRIG_WORKSPACE_SLICES_ROOT"];
   const savedTopology = process.env["OPENRIG_TOPOLOGY_ROOT"];
@@ -118,10 +123,11 @@ missions:
 
     const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
     lib.scan();
-    app = new Hono();
+    app = new Hono<ProfileRouteEnv>();
     app.use("*", async (c, next) => {
-      c.set("contextPackLibrary" as never, lib);
-      c.set("profileSourceShelf" as never, createNodeProfileSourceShelf());
+      c.set("contextPackLibrary", lib);
+      c.set("profileSourceShelf", createNodeProfileSourceShelf());
+      c.set("libraryProfileSource", createLibraryProfileSource(nodeContextPackShelf));
       await next();
     });
     app.route("/api/context-packs", contextPacksRoutes());
@@ -237,10 +243,11 @@ missions:
     writeFileSync(manifestPath, negative);
     const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: join(tmp, "lib"), sourceType: "user_file" }] });
     lib.scan();
-    const negativeApp = new Hono();
+    const negativeApp = new Hono<ProfileRouteEnv>();
     negativeApp.use("*", async (c, next) => {
-      c.set("contextPackLibrary" as never, lib);
-      c.set("profileSourceShelf" as never, createNodeProfileSourceShelf());
+      c.set("contextPackLibrary", lib);
+      c.set("profileSourceShelf", createNodeProfileSourceShelf());
+      c.set("libraryProfileSource", createLibraryProfileSource(nodeContextPackShelf));
       await next();
     });
     negativeApp.route("/api/context-packs", contextPacksRoutes());

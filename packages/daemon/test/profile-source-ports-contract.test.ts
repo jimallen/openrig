@@ -82,9 +82,11 @@ describe.each([["node adapter", nodeHarness], ["in-memory fake", fakeHarness]] a
   });
 });
 
-/** These rows compose seat atoms only; a library read would be a routing defect. */
-const noLibrary = (path: string): string => {
-  throw new Error(`library reader called for ${path}`);
+/** These rows compose seat atoms only; any call on the library source would be a routing defect. */
+const noLibrary: ProfileSourceShelf = {
+  read: (path) => { throw new Error(`library source read for ${path}`); },
+  realLocation: (path) => { throw new Error(`library source realLocation for ${path}`); },
+  modifiedAt: (path) => { throw new Error(`library source modifiedAt for ${path}`); },
 };
 
 describe("the resolver's policy driven through the in-memory shelf alone", () => {
@@ -96,12 +98,12 @@ describe("the resolver's policy driven through the in-memory shelf alone", () =>
   }
 
   it("a file absent under an existing root is SourceAbsentError", () => {
-    const read = makeProfileReadFile({ shelf: setup(), readLibraryFile: noLibrary, packDir: "/pack", roots: { seat: "/seat" } });
+    const read = makeProfileReadFile({ sources: { library: noLibrary, tree: setup() }, packDir: "/pack", roots: { seat: "/seat" } });
     expect(() => read("seat:RECAP.md")).toThrow(SourceAbsentError);
   });
 
   it("a file absent under a MISSING root is a plain resolution failure, never absent", () => {
-    const read = makeProfileReadFile({ shelf: setup(), readLibraryFile: noLibrary, packDir: "/pack", roots: { seat: "/unprovisioned" } });
+    const read = makeProfileReadFile({ sources: { library: noLibrary, tree: setup() }, packDir: "/pack", roots: { seat: "/unprovisioned" } });
     let caught: unknown;
     try { read("seat:RECAP.md"); } catch (err) { caught = err; }
     expect(caught).toBeInstanceOf(SourceResolutionError);
@@ -111,7 +113,7 @@ describe("the resolver's policy driven through the in-memory shelf alone", () =>
   it("a dangling link is named as such, with the disk's own wording after it", () => {
     const shelf = setup();
     shelf.links.set("/seat/LEARNED.md", "/seat/gone.md");
-    const read = makeProfileReadFile({ shelf, readLibraryFile: noLibrary, packDir: "/pack", roots: { seat: "/seat" } });
+    const read = makeProfileReadFile({ sources: { library: noLibrary, tree: shelf }, packDir: "/pack", roots: { seat: "/seat" } });
     expect(() => read("seat:LEARNED.md")).toThrow(/DANGLING symlink: \/seat\/LEARNED\.md exists but its target does not — ENOENT/);
   });
 
@@ -123,7 +125,7 @@ describe("the resolver's policy driven through the in-memory shelf alone", () =>
     shelf.files.set("/seat/..hidden-notes.md", "h");
     shelf.modified.set("/elsewhere/secret.md", "2026-11-27T00:00:00.000Z");
     const records: SourceReadRecord[] = [];
-    const read = makeProfileReadFile({ shelf, readLibraryFile: noLibrary, packDir: "/pack", roots: { seat: "/seat" }, onRead: (r) => records.push(r) });
+    const read = makeProfileReadFile({ sources: { library: noLibrary, tree: shelf }, packDir: "/pack", roots: { seat: "/seat" }, onRead: (r) => records.push(r) });
     read("seat:out.md");
     read("seat:..hidden-notes.md");
     expect(records[0]).toMatchObject({ realPath: "/elsewhere/secret.md", escapesRoot: true, writtenAt: "2026-11-27T00:00:00.000Z" });

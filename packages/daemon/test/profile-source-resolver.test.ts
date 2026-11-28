@@ -6,7 +6,9 @@
 // literals) — and both resolve FAIL-LOUD. No second addressing convention.
 
 import { createNodeProfileSourceShelf } from "../src/adapters/node-profile-source-shelf.js";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createLibraryProfileSource } from "../src/adapters/library-profile-source.js";
+import { createNodeContextPackShelf } from "../src/adapters/node-context-pack-shelf.js";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
@@ -16,6 +18,8 @@ import {
   sourceKindForAddress,
   SourceResolutionError,
 } from "../src/domain/context-packs/profile-source-resolver.js";
+/** Library atoms through the node context-pack shelf (as the daemon wires it), tree atoms through the node profile shelf. */
+const nodeSources = () => ({ library: createLibraryProfileSource(createNodeContextPackShelf()), tree: createNodeProfileSourceShelf() });
 
 let root: string;
 let packDir: string;
@@ -55,7 +59,7 @@ describe("parseSourceRef — one grammar, the pre-# kind prefix", () => {
 
 describe("makeProfileReadFile — config-resolved roots, fail-loud reads", () => {
   it("dispatches library refs to the pack dir and tree refs to their configured roots", () => {
-    const read = makeProfileReadFile({ shelf: createNodeProfileSourceShelf(), readLibraryFile: (path) => readFileSync(path, "utf8"), packDir, roots: { project: projectRoot, seat: seatRoot, mission: missionRoot } });
+    const read = makeProfileReadFile({ sources: nodeSources(), packDir, roots: { project: projectRoot, seat: seatRoot, mission: missionRoot } });
     expect(read("walk.md")).toContain("hello");
     expect(read("project:SPEC.md")).toContain("project intent");
     expect(read("seat:RECAP.md")).toContain("we chose X because Y");
@@ -63,7 +67,7 @@ describe("makeProfileReadFile — config-resolved roots, fail-loud reads", () =>
   });
 
   it("a missing file fails loud NAMING the source kind and the resolved path", () => {
-    const read = makeProfileReadFile({ shelf: createNodeProfileSourceShelf(), readLibraryFile: (path) => readFileSync(path, "utf8"), packDir, roots: { seat: seatRoot, mission: missionRoot } });
+    const read = makeProfileReadFile({ sources: nodeSources(), packDir, roots: { seat: seatRoot, mission: missionRoot } });
     try {
       read("seat:GONE.md");
       expect.unreachable("must throw");
@@ -75,7 +79,7 @@ describe("makeProfileReadFile — config-resolved roots, fail-loud reads", () =>
   });
 
   it("a tree ref against an UNCONFIGURED root fails loud naming the missing config, never silently empty", () => {
-    const read = makeProfileReadFile({ shelf: createNodeProfileSourceShelf(), readLibraryFile: (path) => readFileSync(path, "utf8"), packDir, roots: {} });
+    const read = makeProfileReadFile({ sources: nodeSources(), packDir, roots: {} });
     expect(() => read("seat:RECAP.md")).toThrow(/seat.*root|root.*seat/i);
   });
 });

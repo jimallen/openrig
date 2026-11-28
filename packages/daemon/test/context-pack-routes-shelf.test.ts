@@ -7,6 +7,11 @@ import { Hono } from "hono";
 import { contextPacksRoutes } from "../src/routes/context-packs.js";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import type { ContextPackShelf } from "../src/domain/context-packs/context-pack-ports.js";
+import { createLibraryProfileSource } from "../src/adapters/library-profile-source.js";
+import { createNodeProfileSourceShelf } from "../src/adapters/node-profile-source-shelf.js";
+import type { ProfileSourceShelf } from "../src/domain/context-packs/profile-source-ports.js";
+
+type RoutesEnv = { Variables: { contextPackLibrary: ContextPackLibraryService; profileSourceShelf: ProfileSourceShelf; libraryProfileSource: ProfileSourceShelf } };
 
 const ROOT = "/virtual/context-packs";
 const PACK_DIR = `${ROOT}/alpha`;
@@ -30,6 +35,7 @@ function shelfHolding(memberText: string, manifestText: string = MANIFEST): Cont
     factsOf: () => ({ sizeBytes: memberText.length, modifiedMs: 5_000 }),
     removePack: () => {},
     sourceExists: () => false,
+    entryAt: (path) => (path === ROOT || path === PACK_DIR ? "directory" : path === `${PACK_DIR}/a.md` ? "present" : "absent"),
     readSource: () => ({ kind: "failed", message: "missing" }),
     placementOf: () => "free",
     namespaceSegment: () => "absent",
@@ -37,12 +43,15 @@ function shelfHolding(memberText: string, manifestText: string = MANIFEST): Cont
   };
 }
 
-function appOver(shelf: ContextPackShelf): Hono<{ Variables: { contextPackLibrary: ContextPackLibraryService } }> {
+function appOver(shelf: ContextPackShelf): Hono<RoutesEnv> {
+  // The profile route reads library atoms over the same shelf the library service holds; tree atoms through the node shelf.
   const library = new ContextPackLibraryService({ roots: [{ path: ROOT, sourceType: "user_file" }], shelf });
   library.scan();
-  const app = new Hono<{ Variables: { contextPackLibrary: ContextPackLibraryService } }>();
+  const app = new Hono<RoutesEnv>();
   app.use("*", async (c, next) => {
     c.set("contextPackLibrary", library);
+    c.set("libraryProfileSource", createLibraryProfileSource(shelf));
+    c.set("profileSourceShelf", createNodeProfileSourceShelf());
     await next();
   });
   app.route("/api/context-packs", contextPacksRoutes());

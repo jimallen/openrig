@@ -11,13 +11,17 @@
 // composition never silently truncates (mini-req 9, D2: budgets flag, never govern).
 
 import { createNodeProfileSourceShelf } from "../src/adapters/node-profile-source-shelf.js";
+import { createLibraryProfileSource } from "../src/adapters/library-profile-source.js";
+import { createNodeContextPackShelf } from "../src/adapters/node-context-pack-shelf.js";
 import { describe, it, expect } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeProfileReadFile } from "../src/domain/context-packs/profile-source-resolver.js";
 import type { ContextPackAtom } from "../src/domain/context-packs/context-pack-types.js";
 import { composeProfile, ProfileComposeError } from "../src/domain/context-packs/profile-composer.js";
+/** Library atoms through the node context-pack shelf (as the daemon wires it), tree atoms through the node profile shelf. */
+const nodeSources = () => ({ library: createLibraryProfileSource(createNodeContextPackShelf()), tree: createNodeProfileSourceShelf() });
 
 const FILES: Record<string, string> = {
   "ontology.md": [
@@ -121,7 +125,7 @@ describe("composeProfile — fail-loud resolution (the Atom-1 contract carried t
         "## Example", "```markdown", "```language", "## Example-only heading", "```",
         "## Instructions", "continue with the real instructions",
       ].join("\n"));
-      const readFile = makeProfileReadFile({ shelf: createNodeProfileSourceShelf(), readLibraryFile: (path) => readFileSync(path, "utf8"), packDir: root, roots: {} });
+      const readFile = makeProfileReadFile({ sources: nodeSources(), packDir: root, roots: {} });
       const composed = composeProfile({
         atoms: [atom({ id: "instructions", address: "walk.md#instructions" })],
         situation: "fresh", runtime: "claude", readFile,
@@ -150,7 +154,7 @@ describe("composeProfile — fail-loud resolution (the Atom-1 contract carried t
       const seat = join(root, "seat");
       mkdirSync(seat);
       writeFileSync(join(root, "walk.md"), "## Welcome\nhello");
-      const readFile = makeProfileReadFile({ shelf: createNodeProfileSourceShelf(), readLibraryFile: (path) => readFileSync(path, "utf8"), packDir: root, roots: { seat } });
+      const readFile = makeProfileReadFile({ sources: nodeSources(), packDir: root, roots: { seat } });
       const welcome = atom({ id: "welcome", address: "walk.md#welcome", order: 1, situations: ["post-compaction"] });
       const recap = atom({ id: "recap", address: "seat:RECAP.md#decisions", order: 9, situations: ["handover", "post-compaction"] });
       const pc = composeProfile({ atoms: [welcome, recap], situation: "post-compaction", runtime: "claude", readFile });
@@ -161,7 +165,7 @@ describe("composeProfile — fail-loud resolution (the Atom-1 contract carried t
       const lore = atom({ id: "lore", address: "seat:LORE.md", order: 5, situations: ["post-compaction"] });
       expect(() => composeProfile({ atoms: [welcome, lore], situation: "post-compaction", runtime: "claude", readFile }))
         .toThrow(/lore/);
-      const missingRoot = makeProfileReadFile({ shelf: createNodeProfileSourceShelf(), readLibraryFile: (path) => readFileSync(path, "utf8"), packDir: root, roots: { seat: join(root, "no-such-seat") } });
+      const missingRoot = makeProfileReadFile({ sources: nodeSources(), packDir: root, roots: { seat: join(root, "no-such-seat") } });
       expect(() => composeProfile({ atoms: [welcome, recap], situation: "post-compaction", runtime: "claude", readFile: missingRoot }))
         .toThrow(/recap/);
       writeFileSync(join(seat, "RECAP.md"), "## Decisions\nkept");

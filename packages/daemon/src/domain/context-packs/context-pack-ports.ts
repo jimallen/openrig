@@ -16,6 +16,10 @@ export type PackSourceRead =
 /** Whether something already occupies a path (a dangling symlink counts). */
 export type PackPlacement = "free" | "taken";
 
+/** What occupies a path on the shelf, links followed: a link whose target is gone, nothing, a directory, or anything else.
+ *  A looping link is "present": something is there, and reading it fails. */
+export type PackEntry = "link-to-nothing" | "absent" | "directory" | "present";
+
 /** What one segment of a pack's namespace is on the shelf. */
 export type NamespaceSegment = "absent" | "directory" | "link-or-other";
 
@@ -49,6 +53,8 @@ export interface ContextPackShelf {
   /** Remove a pack directory and everything in it; absent is fine. */
   removePack(dir: string): void;
   sourceExists(path: string): boolean;
+  /** What occupies `path`, in the shelf's own words (no error codes); never throws. */
+  entryAt(path: string): PackEntry;
   /** Read one composition source; anything but a regular file is a failure. */
   readSource(path: string): PackSourceRead;
   /** Whether `path` is taken (links included); a failure other than absence is thrown. */

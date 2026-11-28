@@ -423,8 +423,10 @@ export interface AppDeps {
   seatRecapShelf?: import("./domain/context-packs/seat-recap-ports.js").SeatRecapShelf;
   /** The compaction seam's restore-pending markers; absent, no rebuild priming chain is resolved. */
   restorePendingMarkers?: import("./domain/context-packs/seat-recap-ports.js").RestorePendingMarkerSource;
-  /** Where profile sources are read; absent, a profile compose is refused as unavailable. */
+  /** Where project, seat and mission profile sources are read; absent, a profile compose is refused as unavailable. */
   profileSourceShelf?: import("./domain/context-packs/profile-source-ports.js").ProfileSourceShelf;
+  /** Where library profile sources are read: over the same ContextPackShelf the library service holds; absent, a profile compose is refused as unavailable. */
+  libraryProfileSource?: import("./domain/context-packs/profile-source-ports.js").ProfileSourceShelf;
   whoamiService?: WhoamiService;
   /** W3 single-seat, read-only runtime-policy observer. */
   permissionDriftObserver?: PermissionDriftReader;
@@ -764,6 +766,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("seatRecapShelf" as never, deps.seatRecapShelf);
     c.set("restorePendingMarkers" as never, deps.restorePendingMarkers);
     c.set("profileSourceShelf" as never, deps.profileSourceShelf);
+    c.set("libraryProfileSource" as never, deps.libraryProfileSource);
     c.set("mcpTrust" as never, deps.mcpTrust);
     c.set("pathJudgeIo", deps.pathJudgeIo);
     c.set("seatLeases" as never, deps.seatLeases);

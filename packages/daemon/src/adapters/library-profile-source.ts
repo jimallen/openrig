@@ -1,0 +1,36 @@
+// workspaces-egy6.1 S3b (verify-qa N1, build-arch ruling 2026-11-28): the profile composer reads a LIBRARY atom from the shelf that
+// holds the pack, and takes its provenance and failure classification from that same shelf, never from the host disk.
+// This is the anti-corruption translation from the context-packs shelf (context-pack-ports.ts) into the profile's own words
+// (profile-source-ports.ts). The composition root builds it over the ContextPackShelf instance the library service holds.
+import type { ContextPackShelf } from "../domain/context-packs/context-pack-ports.js";
+import type { ProfileSourceShelf, SourceRead } from "../domain/context-packs/profile-source-ports.js";
+
+export class LibraryProfileSource implements ProfileSourceShelf {
+  constructor(private readonly shelf: ContextPackShelf) {}
+
+  read(path: string, root: string): SourceRead {
+    try {
+      return { kind: "text", text: this.shelf.readFileText(path) };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      const entry = this.shelf.entryAt(path);
+      if (entry === "link-to-nothing") return { kind: "failed", entry: "dangling-link", rootIsDirectory: false, message };
+      if (entry === "absent") return { kind: "failed", entry: "missing", rootIsDirectory: this.shelf.entryAt(root) === "directory", message };
+      // A directory, or something present that does not read (a looping link, no permission).
+      return { kind: "failed", entry: "unreadable", rootIsDirectory: false, message };
+    }
+  }
+
+  realLocation(path: string): string | null {
+    return this.shelf.physicalLocation(path);
+  }
+
+  modifiedAt(path: string): string | undefined {
+    const facts = this.shelf.factsOf(path);
+    return facts === null ? undefined : new Date(facts.modifiedMs).toISOString();
+  }
+}
+
+export function createLibraryProfileSource(shelf: ContextPackShelf): ProfileSourceShelf {
+  return new LibraryProfileSource(shelf);
+}

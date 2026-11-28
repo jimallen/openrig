@@ -160,6 +160,9 @@ describe("the rebuild priming chain driven through the in-memory ports alone", (
     markers.texts.set(markerPath, JSON.stringify({ outputDir: "/packets/p1", createdAt: "t" }));
     const ok = buildRebuildPrimingChain({ shelf, markers }, "dev@r", opts);
     expect("artifacts" in ok && ok.artifacts.map((a) => a.address)).toContain("/packets/p1");
+    markers.texts.set(markerPath, "");
+    const empty = buildRebuildPrimingChain({ shelf, markers }, "dev@r", opts);
+    expect("artifacts" in empty && empty.artifacts.find((a) => a.address === markerPath)?.label, "an empty marker is named invalid").toContain("INVALID (unparseable)");
     markers.texts.set(markerPath, "{not json");
     const bad = buildRebuildPrimingChain({ shelf, markers }, "dev@r", opts);
     expect("artifacts" in bad && bad.artifacts.find((a) => a.address === markerPath)?.label).toContain("INVALID (unparseable)");
@@ -172,6 +175,8 @@ describe("the rebuild priming chain driven through the in-memory ports alone", (
       expect(source.read(join(root, "none.json"))).toBeNull();
       writeFileSync(join(root, "m.json"), "{}");
       expect(source.read(join(root, "m.json"))).toBe("{}");
+      writeFileSync(join(root, "empty.json"), "");
+      expect(source.read(join(root, "empty.json")), "an empty marker is text, not absence").toBe("");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

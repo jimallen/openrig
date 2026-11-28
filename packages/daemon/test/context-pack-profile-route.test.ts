@@ -8,6 +8,7 @@
 // Every compose failure surfaces as a NAMED 4xx error — never a thinned walk.
 
 import { createNodeProfileSourceShelf } from "../src/adapters/node-profile-source-shelf.js";
+import { createLibraryProfileSource } from "../src/adapters/library-profile-source.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
@@ -16,6 +17,10 @@ import { tmpdir } from "node:os";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import { contextPacksRoutes } from "../src/routes/context-packs.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
+import type { ProfileSourceShelf } from "../src/domain/context-packs/profile-source-ports.js";
+
+/** The route's context, typed, so the test sets it without cast escapes. */
+type ProfileRouteEnv = { Variables: { contextPackLibrary: ContextPackLibraryService; profileSourceShelf: ProfileSourceShelf; libraryProfileSource: ProfileSourceShelf } };
 
 const MANIFEST = `
 name: world-install
@@ -43,7 +48,7 @@ atoms:
 describe("GET /library/by-ref/profile — situation-composed delivery (Atom 4b)", () => {
   let tmp: string;
   let libRoot: string;
-  let app: Hono;
+  let app: Hono<ProfileRouteEnv>;
   const savedTopologyRoot = process.env["OPENRIG_TOPOLOGY_ROOT"];
 
   beforeEach(() => {
@@ -60,10 +65,11 @@ describe("GET /library/by-ref/profile — situation-composed delivery (Atom 4b)"
     process.env["OPENRIG_TOPOLOGY_ROOT"] = join(tmp, "topology");
     const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
     lib.scan();
-    app = new Hono();
+    app = new Hono<ProfileRouteEnv>();
     app.use("*", async (c, next) => {
-      c.set("contextPackLibrary" as never, lib);
-      c.set("profileSourceShelf" as never, createNodeProfileSourceShelf());
+      c.set("contextPackLibrary", lib);
+      c.set("profileSourceShelf", createNodeProfileSourceShelf());
+      c.set("libraryProfileSource", createLibraryProfileSource(nodeContextPackShelf));
       await next();
     });
     app.route("/api/context-packs", contextPacksRoutes());
@@ -598,7 +604,7 @@ atoms:
 
 describe("synthetic world graph — the seat RECAP composes through the real route", () => {
   let tmp: string;
-  let app: Hono;
+  let app: Hono<ProfileRouteEnv>;
   const savedTopologyRoot = process.env["OPENRIG_TOPOLOGY_ROOT"];
   const SENTINEL = "sentinel-recap-7fce914a8: we chose the atoms graph because drift";
   const PACK_FILES = [
@@ -631,10 +637,11 @@ describe("synthetic world graph — the seat RECAP composes through the real rou
     process.env["OPENRIG_TOPOLOGY_ROOT"] = join(tmp, "topology");
     const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: libRoot, sourceType: "builtin" }] });
     lib.scan();
-    app = new Hono();
+    app = new Hono<ProfileRouteEnv>();
     app.use("*", async (c, next) => {
-      c.set("contextPackLibrary" as never, lib);
-      c.set("profileSourceShelf" as never, createNodeProfileSourceShelf());
+      c.set("contextPackLibrary", lib);
+      c.set("profileSourceShelf", createNodeProfileSourceShelf());
+      c.set("libraryProfileSource", createLibraryProfileSource(nodeContextPackShelf));
       await next();
     });
     app.route("/api/context-packs", contextPacksRoutes());

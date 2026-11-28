@@ -604,7 +604,8 @@ export function contextPacksRoutes(): Hono {
     }
 
     const profileShelf = c.get("profileSourceShelf" as never) as ProfileSourceShelf | undefined;
-    if (!profileShelf) return c.json({ error: "profile_source_shelf_unavailable" }, 503);
+    const librarySource = c.get("libraryProfileSource" as never) as ProfileSourceShelf | undefined;
+    if (!profileShelf || !librarySource) return c.json({ error: "profile_source_shelf_unavailable" }, 503);
 
     try {
       // Byte provenance per read (r1 rider 1): the source label must be
@@ -616,10 +617,9 @@ export function contextPacksRoutes(): Hono {
         runtime: runtime as ComposeRuntime,
         ...(budgetTokens !== undefined ? { budgetTokens } : {}),
         readFile: makeProfileReadFile({
-          shelf: profileShelf,
+          sources: { library: librarySource, tree: profileShelf },
           packDir: entry.sourcePath,
           roots,
-          readLibraryFile: (path) => lib.readPackFileText(path),
           onRead: (record) => readsByRef.set(record.ref, record),
         }),
         sourceKindFor: (a) => sourceKindForAddress(a.address),

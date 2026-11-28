@@ -23,7 +23,7 @@ import { isAbsolute, join, normalize, relative, sep } from "node:path";
 import type { SourceKind } from "./profile-composer.js";
 import { parseAddress } from "../markdown-address.js";
 import { RECAP_FILENAME } from "./seat-recap-store.js";
-import type { ProfileSourceShelf, SourceRead } from "./profile-source-ports.js";
+import type { ProfileSourceShelf } from "./profile-source-ports.js";
 
 export class SourceResolutionError extends Error {
   constructor(message: string) {
@@ -97,6 +97,13 @@ export interface ProfileSourceRoots {
   mission?: string;
 }
 
+/** Where each kind of source is read from: a library atom from the shelf that holds the pack (the library's own store,
+ *  which may be virtual), a project, seat or mission atom from the configured trees. Tree atoms never reach the library. */
+export interface ProfileSources {
+  library: ProfileSourceShelf;
+  tree: ProfileSourceShelf;
+}
+
 /** Byte-provenance record for one successful read (r1 rider 1 via 4a's review):
  *  the label must be CHECKABLE, not merely asserted — with a symlink in play a
  *  source label is accurate about the REF and wrong about the BYTES, and that
@@ -123,10 +130,9 @@ export interface SourceReadRecord {
  *  symlink is its own named failure (a realistic corpus state, not a generic
  *  unreadable). Each successful read reports byte provenance via onRead. */
 export function makeProfileReadFile(opts: {
-  shelf: ProfileSourceShelf;
+  sources: ProfileSources;
   packDir: string;
   roots: ProfileSourceRoots;
-  readLibraryFile: (path: string) => string;
   onRead?: (record: SourceReadRecord) => void;
 }): (ref: string) => string {
   return (ref: string): string => {
@@ -145,10 +151,9 @@ export function makeProfileReadFile(opts: {
       base = configured;
     }
     const abs = normalize(join(base, rel));
-    // Library bytes come from the library's own shelf (S3 F001); tree kinds from the profile source shelf.
-    // A library read that fails is classified by the profile shelf (interim, until N1 moves it to the library shelf).
-    let result = kind === "library" ? readThroughLibrary(opts.readLibraryFile, abs) : opts.shelf.read(abs, base);
-    if (result.kind === "failed" && kind === "library") result = classifyLibraryFailure(opts.shelf, abs, base, result.message);
+    // The bytes, their provenance and the failure classification all come from the one shelf that holds this kind.
+    const source = kind === "library" ? opts.sources.library : opts.sources.tree;
+    const result = source.read(abs, base);
     if (result.kind === "failed") {
       // Name the dangling-symlink state precisely: the path EXISTS as a link
       // but its target does not — a generic "unreadable" would send an author
@@ -165,35 +170,19 @@ export function makeProfileReadFile(opts: {
     // throws, and that throw must never garble the honest read error above).
     if (opts.onRead) {
       // A path that raced away post-read keeps its nominal location as the best truth available.
-      const realPath = opts.shelf.realLocation(abs) ?? abs;
-      const realBase = opts.shelf.realLocation(base) ?? base;
+      const realPath = source.realLocation(abs) ?? abs;
+      const realBase = source.realLocation(base) ?? base;
       const relFromBase = relative(realBase, realPath);
       // SEGMENT comparison, never a prefix test on a path-shaped string (r1
       // round-3 F1: a file legitimately NAMED '..hidden-notes.md' inside the
       // root satisfied startsWith('..') — the identical class as
       // startsWith(base) saying /seat-evil is inside /seat, one level in).
       const escapesRoot = relFromBase === ".." || relFromBase.startsWith(`..${sep}`) || isAbsolute(relFromBase);
-      const writtenAt = opts.shelf.modifiedAt(realPath);
+      const writtenAt = source.modifiedAt(realPath);
       opts.onRead({ ref, kind, base, nominalPath: abs, realPath, escapesRoot, ...(writtenAt !== undefined ? { writtenAt } : {}) });
     }
     return text;
   };
-}
-
-function readThroughLibrary(readLibraryFile: (path: string) => string, abs: string): SourceRead {
-  try {
-    return { kind: "text", text: readLibraryFile(abs) };
-  } catch (err) {
-    return { kind: "failed", entry: "unreadable", rootIsDirectory: false, message: (err as Error).message };
-  }
-}
-
-/** The library's own error wording, with the dangling/missing classification of the same path. */
-function classifyLibraryFailure(shelf: ProfileSourceShelf, abs: string, base: string, message: string): SourceRead {
-  const probe = shelf.read(abs, base);
-  return probe.kind === "failed"
-    ? { ...probe, message }
-    : { kind: "failed", entry: "unreadable", rootIsDirectory: false, message };
 }
 
 /** The composer's per-piece source label (Q2-Amendment 1: every assembled piece

@@ -241,6 +241,7 @@ import { scanVendoredPluginFolders } from "./adapters/vendored-plugin-folders.js
 import { SkillLibraryDiscoveryService } from "./domain/skill-library-discovery.js";
 import { createNodeContextPackShelf } from "./adapters/node-context-pack-shelf.js";
 import { createNodeProfileSourceShelf } from "./adapters/node-profile-source-shelf.js";
+import { createLibraryProfileSource } from "./adapters/library-profile-source.js";
 import { createNodeRestorePendingMarkerSource, createNodeSeatRecapShelf } from "./adapters/node-seat-recap-shelf.js";
 import { ContextPackLibraryService } from "./domain/context-packs/context-pack-library-service.js";
 import { openRigContextLibraryRoots } from "./domain/instance-initialization.js";
@@ -1271,6 +1272,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // delivery-free /api/context-packs list/sync/compose/read/delete/preview/pieces
   // routes. Startup context-pack expansion is intentionally unsupported;
   // dedicated send/broadcast/walk/queue verbs own delivery.
+  // One context-pack shelf: the library service and the profile composer's library source read the same store (egy6.1 S3b N1).
+  const contextPackShelf = createNodeContextPackShelf();
   const contextPackLibrary = (() => {
     // OPR.0.5.9.5 Wave B — config-resolved canonical context library. The
     // shared instance initializer normally creates both roots; the mkdirs keep
@@ -1296,7 +1299,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     if (fs.existsSync(builtinPacksRoot)) {
       roots.unshift({ path: builtinPacksRoot, sourceType: "builtin" });
     }
-    const lib = new ContextPackLibraryService({ roots, shelf: createNodeContextPackShelf() });
+    const lib = new ContextPackLibraryService({ roots, shelf: contextPackShelf });
     lib.scan();
     return lib;
   })();
@@ -2125,6 +2128,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatRecapShelf: createNodeSeatRecapShelf(),
     restorePendingMarkers: createNodeRestorePendingMarkerSource(),
     profileSourceShelf: createNodeProfileSourceShelf(),
+    libraryProfileSource: createLibraryProfileSource(contextPackShelf),
     agentImageSpecRoots: () => {
       // Spec-library roots scanned by the evidence guard. v0: user
       // specs under ~/.openrig/specs + workspace-local specs root
