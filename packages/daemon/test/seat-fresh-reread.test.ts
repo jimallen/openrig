@@ -103,7 +103,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
   let projected: ProjectionPlan[];
   let inst: PodRigInstantiator;
   // The instantiator's agent-ref file system, kept so a row can wrap one of its reads (verify-qa F002).
-  let agentFs: { realpath(p: string): string };
+  let agentFs: { realpath: (p: string) => string };
   let service: SeatLifecycleService;
   let reconciler: ReturnType<typeof vi.fn<typeof reconcileSkillLoadout>>;
   // OF-103: the roots a recorded spec source must lie under; the fixture folder by default, narrowed by the rows that pin the re-judge.
@@ -174,11 +174,13 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     };
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
     const startupOrchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
+    const agentFsOps = { ...guardedAgentRefFsOps, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) };
+    agentFs = agentFsOps;
     inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),
       specSourceTrust: { ...FIXTURE_SPEC_SOURCE_TRUST, roots: () => trustedRoots, exactDepthRoot: () => path.join(root, "shared-docs", "rigs"), get io() { return judgeIo; } },
       db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator,
       // The production agent-ref guard (OF-16): realpath confinement and the guarded agent.yaml read.
-      fsOps: agentFs = { ...guardedAgentRefFsOps, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
+      fsOps: agentFsOps,
       adapters: { "claude-code": adapter },
       tmuxAdapter: tmux,
       onboardingEnabledResolver: () => false,
