@@ -157,6 +157,19 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
     expect(w.creds.resolve(minted.credential.reveal())).toEqual({ kind: "unknown" });
   });
 
+  it("archiving a rig revokes its credentials without affecting another rig", () => {
+    const w = world();
+    const otherRig = w.rigRepo.createRig("other").id;
+    const otherSeat = w.rigRepo.addNode(otherRig, mintLogicalId("other")).id;
+    const old = w.creds.mint(w.a, "gen-a", "launch")!;
+    const other = w.creds.mint(otherSeat, "gen-b", "launch")!;
+    w.register(w.a, "a@rig-c", "gen-a");
+    w.register(otherSeat, "other@other", "gen-b");
+    new SqliteRigRecords(w.db, w.rigRepo).archiveRig(w.rig);
+    expect(w.creds.resolve(old.credential.reveal())).toEqual({ kind: "revoked" });
+    expect(w.creds.resolve(other.credential.reveal())).toMatchObject({ kind: "seat", seat: otherSeat });
+  });
+
   it("the store keeps a digest, never the value", () => {
     const w = world();
     const minted = w.creds.mint(w.a, "gen-1", "launch")!;
