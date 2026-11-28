@@ -246,6 +246,18 @@ describe("transport: the native branch", () => {
     expect(typed()).toEqual([]);
   });
 
+  it("does not replay a row admitted for a removed node to the native socket", async () => {
+    const d = db(); let written = "";
+    const { inbox, outbox } = inboxFor(d, { onWrite: (text) => { written = text; } });
+    await registered(d, inbox);
+    outbox.record({ outboxId: "old-native", senderSession: SENDER, destinationSession: SEAT, body: "old text" }, targetNode.node(mintNodeId("removed")));
+    const { t, typed } = transport(d, inbox);
+    const result = await t.send(SEAT, "old text", { actorSession: SENDER, deliveryId: "old-native" });
+    expect(result).toMatchObject({ ok: false, sent: false, reason: "guard_target_changed" });
+    expect(written).toBe("");
+    expect(typed()).toEqual([]);
+  });
+
   it("forceTmux (the sweeper's fallback) never takes the native branch", async () => {
     const d = db(); const { inbox } = inboxFor(d); await registered(d, inbox);
     const { t } = transport(d, inbox);

@@ -1911,14 +1911,15 @@ export class SessionTransport {
       const targetChanged = () => {
         const nodeId = guard.target(sessionName).nodeId;
         if (opts?.expectedNodeId !== undefined && nodeId !== opts.expectedNodeId) return true;
-        return opts?.committedOutboxIds?.some((id) => {
+        const replayIds = opts?.committedOutboxIds ?? (opts?.deliveryId ? [opts.deliveryId] : []);
+        return replayIds.some((id) => {
           const entry = outbox.getById(id);
-          if (!entry) return true;
+          if (!entry) return opts?.committedOutboxIds !== undefined;
           const fate = this.outboxPorts.seatDirectory.fate(sessionName, { generation: entry.occupantGeneration ?? null,
             acceptedAt: storedInstantOf(entry.tsDispatched), admitted: entry.targetNode, previousOccupant: entry.previousOccupant,
             guardNodeId: entry.guardBinding?.nodeId ?? null });
           return fate.kind === "removed" || fate.kind === "unknown" || (fate.kind === "live" && fate.nodeId !== undefined && fate.nodeId !== nodeId);
-        }) ?? false;
+        });
       };
       return await guard.operation(sessionName, () => targetChanged()
         ? Promise.resolve({ ok: false, sessionName, sent: false, reason: "guard_target_changed", error: "The replay's destination node changed; nothing was sent." })
@@ -2094,6 +2095,21 @@ export class SessionTransport {
     const inbox = this.nativeInbox!;
     const eligible = await inbox.eligibility(sessionName).catch(() => ({ ok: false as const, reason: "eligibility_error" }));
     if (!eligible.ok || !clear()) return null;
+    const replayIds = opts?.committedOutboxIds ?? (opts?.deliveryId ? [opts.deliveryId] : []);
+    for (const id of replayIds) {
+      const entry = this.outboxPorts.outbox.getById(id);
+      if (!entry) {
+        if (opts?.committedOutboxIds) return { ok: false, sessionName, sent: false, reason: "guard_target_changed", error: "The replay row is missing; nothing was sent." };
+        continue;
+      }
+      const fate = this.outboxPorts.seatDirectory.fate(sessionName, { generation: entry.occupantGeneration ?? null,
+        acceptedAt: storedInstantOf(entry.tsDispatched), admitted: entry.targetNode, previousOccupant: entry.previousOccupant,
+        guardNodeId: entry.guardBinding?.nodeId ?? null });
+      if (fate.kind === "removed" || fate.kind === "unknown" || (fate.kind === "live" && fate.nodeId !== undefined && fate.nodeId !== eligible.nodeId)) {
+        return { ok: false, sessionName, sent: false, reason: "guard_target_changed", error: "The replay's destination node changed; nothing was sent." };
+      }
+    }
+    if (!clear()) return null;
     let delivered;
     try {
       delivered = await inbox.deliver({ sessionName, senderSession: opts?.actorSession ?? "unknown", text, endpoint: eligible.endpoint,

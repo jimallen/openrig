@@ -249,6 +249,15 @@ function queueFixture() {
   return {db,guard,transport,outbox,bus,repo,writes,tmux,rigRepo,sessionRegistry};
 }
 
+it("refuses a repeated direct send whose recorded node has been removed", async () => {
+  const f = queueFixture();
+  f.outbox.record({ outboxId: "old-direct", senderSession: "sender@test", destinationSession: "worker@test", body: "old text" }, targetNode.node(mintNodeId("removed")));
+  const result = await f.transport.send("worker@test", "old text", { deliveryId: "old-direct", actorSession: "sender@test" });
+  expect(result).toMatchObject({ ok: false, sent: false, reason: "guard_target_changed" });
+  expect(f.writes).toEqual([]);
+  f.db.close();
+});
+
 describe("real queue transaction and retained delivery",()=>{
   async function createWithFullHeldQuota() {
     const f=queueFixture();
