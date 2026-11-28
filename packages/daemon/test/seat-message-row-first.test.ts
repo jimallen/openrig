@@ -1,3 +1,4 @@
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // Seat Messaging S1: the row commits before anything is written to the seat, and the id and body never change across attempts. Each
 // test reads the row at the moment of the write, through a tmux fake that looks at the database: that is the order, not the end state.
 import { senderAlias } from "./helpers/sender-alias.js";
@@ -78,6 +79,8 @@ describe("a seat message's row", () => {
       expect(atWrite).toHaveLength(1);
       expect(atWrite[0]).toHaveLength(1);
       expect(atWrite[0]![0]).toMatchObject({ outbox_id: "m1", delivery_state: "pending", message_state: "attempting", attempts: 1, body: "hello", class: "content", lane: 2, message_id: "m1" });
+      const node = db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev'").get() as { id: string };
+      expect(atWrite[0]![0]).toMatchObject({ target_node_id: node.id, target_node_recorded: 1 });
     });
 
     it("a send with no id gets a minted one, and its attribution is the row's", async () => {
@@ -93,6 +96,17 @@ describe("a seat message's row", () => {
       expect(result).toMatchObject({ ok: false, sent: false, reason: "message_not_recorded" });
       expect(atWrite).toHaveLength(0);
       expect(rows()).toHaveLength(0);
+    });
+
+    it("refuses a direct send when two nodes answer the destination name", async () => {
+      const t = transport();
+      const rigs = new RigRepository(db);
+      const other = rigs.addNode(rigs.createRig("rig").id, mintLogicalId("dev"), { role: "worker", runtime: "terminal" });
+      new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(other.id, mintSessionName(SEAT));
+      const result = await t.send(SEAT, "hello", { deliveryId: "ambiguous" });
+      expect(result).toMatchObject({ ok: false, sent: false, reason: "seat_identity_ambiguous" });
+      expect(rows()).toEqual([]);
+      expect(atWrite).toEqual([]);
     });
 
     it("types nothing for a submit-only Enter and leaves no row: no text, no message", async () => {
@@ -160,7 +174,7 @@ describe("a seat message's row", () => {
     });
 
     it("a committed wake row is counted, and the drain keeps it: no message state", async () => {
-      outbox.record({ outboxId: "wake-intent-q1", senderSession: "a@rig", destinationSession: SEAT, body: "wake" });
+      outbox.record({ outboxId: "wake-intent-q1", senderSession: "a@rig", destinationSession: SEAT, body: "wake" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
       expect(outbox.claimForDelivery("wake-intent-q1")).toBe(true);
       await transport().send(SEAT, "wake", { committedOutboxIds: ["wake-intent-q1"], actorSession: "a@rig" });
       expect(rows()[0]).toMatchObject({ delivery_state: "sending", attempts: 1, message_state: null });
@@ -204,12 +218,12 @@ describe("a seat message's row", () => {
   });
 
   it("a Command the daemon died on before its first attempt is still not the pump's", () => {
-    new MessageLedger(db, new OutboxHandler(db)).accept({ id: "seat-msg-compaction-a-compact", seat: SEAT, body: "/compact", sender: "daemon@kernel", identityProvenance: "transport:v1", messageClass: "command" });
+    new MessageLedger(db, new OutboxHandler(db)).accept({ id: "seat-msg-compaction-a-compact", seat: SEAT, body: "/compact", sender: "daemon@kernel", identityProvenance: "transport:v1", messageClass: "command" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
     expect(rows()[0]).toMatchObject({ class: "command", message_state: null, attempts: 0 });
   });
 
   it("a message the daemon died on before its first attempt reads accepted, 0 attempts: it certainly never went out", () => {
-    new MessageLedger(db, new OutboxHandler(db)).accept({ id: "m1", seat: SEAT, body: "x", sender: "a@rig", identityProvenance: "transport:v1" });
+    new MessageLedger(db, new OutboxHandler(db)).accept({ id: "m1", seat: SEAT, body: "x", sender: "a@rig", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
     expect(rows()[0]).toMatchObject({ message_state: "accepted", attempts: 0, delivery_state: "pending" });
   });
 
@@ -271,7 +285,7 @@ describe("a seat message's row", () => {
 
     it("B4a closes every open row by what it is, keeps wake rows pending, and leaves none for the pump", () => {
       const open = (id: string, attempts: number, cls: string) => {
-        outbox.record({ outboxId: id, senderSession: "a@rig", destinationSession: SEAT, body: id, messageState: attempts ? "attempting" : "accepted", messageClass: cls as "content" });
+        outbox.record({ outboxId: id, senderSession: "a@rig", destinationSession: SEAT, body: id, messageState: attempts ? "attempting" : "accepted", messageClass: cls as "content" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
         db.prepare("UPDATE outbox_entries SET attempts = ? WHERE outbox_id = ?").run(attempts, id);
       };
       open("c-tried", 1, "content"); open("c-new", 0, "content"); open("l", 1, "lifecycle"); open("wake-intent-w", 1, "nudge");
@@ -299,10 +313,10 @@ describe("a seat message's row", () => {
 
     it("an open row's schedule and pause do not outlive the rollback; a closed row's record does", () => {
       const store = new MessageStore(db);
-      store.accept({ id: messageId("o"), seat: SEAT, sender: "lead@rig", body: "x" });
+      store.accept({ id: messageId("o"), seat: SEAT, sender: "lead@rig", body: "x" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
       store.claimAttempt(store.headOf(SEAT)!, 5_000);
       store.recordHopPause(messageId("o"), "busy", 9_000);
-      store.accept({ id: messageId("r"), seat: SEAT, sender: "lead@rig", body: "y" });
+      store.accept({ id: messageId("r"), seat: SEAT, sender: "lead@rig", body: "y" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
       store.recordReceived(gateRecordAt(messageId("r"), "1970-01-01T00:00:00.000Z"), 1);
       db.exec(`BEGIN; ${SEAT_MESSAGE_STATE_ROLLBACK_SQL} ${SEAT_MESSAGE_ROLLBACK_SQL} COMMIT;`);
       const row = (id: string) => db.prepare("SELECT message_state AS m, message_pause_reason AS p, next_attempt_at AS n, gate_recorded_at AS g FROM outbox_entries WHERE outbox_id = ?").get(id);

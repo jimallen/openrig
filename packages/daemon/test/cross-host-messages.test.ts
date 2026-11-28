@@ -1,3 +1,4 @@
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // Seat Messaging S4h: a message to a seat on another host. Two real databases, two real pumps, the real route and the real SessionTransport,
 // joined by a fetch that calls the far app in process, so every far answer is the route's own. The far seat's gate and hop are stubs: the real
 // pair of daemons is in cross-host-messages.real.test.ts.
@@ -248,7 +249,7 @@ describe("the far daemon's accept", () => {
     const shown = await res.json() as Record<string, unknown>;
     expect(shown).toMatchObject({ id, state: "open" });
     expect(JSON.stringify(shown)).not.toContain("the text");
-    far.store.accept({ id: messageId("plain"), seat: FAR_SEAT, sender: "a@b", body: "x" });
+    far.store.accept({ id: messageId("plain"), seat: FAR_SEAT, sender: "a@b", body: "x" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(far.db, new SqliteSessionRecords(far.db))), FAR_SEAT));
     const local = await far.app.fetch(new Request("http://far/api/messages/plain"));
     expect(local.status).toBe(404);
     expect((await local.json() as { error: string }).error).toBe("message_not_found");
@@ -362,9 +363,10 @@ describe("the sender's daemon", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ outcome: "received", host: "sparky", messageId: "m1" });
     const local = rowOf(near.db, "m1");
-    expect(local).toMatchObject({ message_state: "received", destination_session: farSeatName("sparky", FAR_SEAT), ack_evidence: "far_received", sender_session: LOCAL_SENDER, class: "content", lane: 2 });
+    expect(local).toMatchObject({ message_state: "received", destination_session: farSeatName("sparky", FAR_SEAT), ack_evidence: "far_received", sender_session: LOCAL_SENDER, class: "content", lane: 2, target_node_id: null, target_node_recorded: 1 });
     expect(local?.["gate_recorded_at"]).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/); // the far gate's record time is written as the text of its Instant
-    expect(rowOf(farSide.db, FAR_ID("m1"))).toMatchObject({ destination_session: FAR_SEAT, body: "the text", sender_session: `${LOCAL_SENDER}@${NEAR}` });
+    const farNode = farSide.db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev'").get() as { id: string };
+    expect(rowOf(farSide.db, FAR_ID("m1"))).toMatchObject({ destination_session: FAR_SEAT, body: "the text", sender_session: `${LOCAL_SENDER}@${NEAR}`, target_node_id: farNode.id, target_node_recorded: 1 });
     expect(new OutboxHandler(near.db).getById("m1")).toMatchObject({ ackEvidence: "far_received" });
     near.pump.stop();
   });
@@ -411,7 +413,7 @@ describe("the sender's daemon", () => {
     farSide = side({ gated: true, seatTakes: false });
     farSide.pump.start();
     near.pump.start();
-    near.store.accept({ id: messageId("h2"), seat: farSeatName("sparky", FAR_SEAT), sender: LOCAL_SENDER, body: "b", messageClass: "content" });
+    near.store.accept({ id: messageId("h2"), seat: farSeatName("sparky", FAR_SEAT), sender: LOCAL_SENDER, body: "b", messageClass: "content" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(near.db, new SqliteSessionRecords(near.db))), farSeatName("sparky", FAR_SEAT)));
     await until(() => rowOf(near.db, "h2")?.message_pause_reason === "far_held", "held");
     farSide.store.cancel(messageId(FAR_ID("h2")), "the far seat's rig went", "2026-11-02T00:00:00.000Z");
     await until(() => rowOf(near.db, "h2")?.message_state === "undeliverable", "ended");
@@ -427,7 +429,7 @@ describe("the sender's daemon", () => {
     noState.post("/api/messages/accept", (c) => c.json({ ok: true }));
     noState.get("/api/messages/:id", (c) => c.json({ id: c.req.param("id") }));
     near = side({ gated: false, far: daemons(bridge(() => noState)) });
-    near.store.accept({ id: messageId("h3"), seat: farSeatName("sparky", FAR_SEAT), sender: LOCAL_SENDER, body: "b" });
+    near.store.accept({ id: messageId("h3"), seat: farSeatName("sparky", FAR_SEAT), sender: LOCAL_SENDER, body: "b" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(near.db, new SqliteSessionRecords(near.db))), farSeatName("sparky", FAR_SEAT)));
     await near.pump.tick();
     expect(rowOf(near.db, "h3")).toMatchObject({ message_state: "attempting", message_pause_reason: "far_no_state" });
   });
@@ -436,7 +438,7 @@ describe("the sender's daemon", () => {
     near.pump.stop();
     const told: string[] = [];
     near = side({ gated: false, far: daemons(bridge(() => farSide.app)), senders: { returnToSender: async (_m, reason) => { told.push(reason); return { kind: "returned", qitemId: mintQitemId("q") }; } } });
-    near.store.accept({ id: messageId("x2"), seat: farSeatName("sparky", "ghost@far"), sender: LOCAL_SENDER, body: "b", messageClass: "content" });
+    near.store.accept({ id: messageId("x2"), seat: farSeatName("sparky", "ghost@far"), sender: LOCAL_SENDER, body: "b", messageClass: "content" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(near.db, new SqliteSessionRecords(near.db))), farSeatName("sparky", "ghost@far")));
     await near.pump.tick();
     await near.pump.tick();
     expect(rowOf(near.db, "x2")).toMatchObject({ message_state: "undeliverable", delivery_state: "failed" });
@@ -450,7 +452,7 @@ describe("the sender's daemon", () => {
     proxy.get("/api/messages/:id", (c) => c.json({ error: MESSAGE_NOT_FOUND }, 404));
     proxy.post("/api/messages/accept", (c) => c.json({ error: "no such route" }, 404));
     near = side({ gated: false, far: daemons(bridge(() => proxy)) });
-    near.store.accept({ id: messageId("x3"), seat: farSeatName("sparky", FAR_SEAT), sender: LOCAL_SENDER, body: "b" });
+    near.store.accept({ id: messageId("x3"), seat: farSeatName("sparky", FAR_SEAT), sender: LOCAL_SENDER, body: "b" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(near.db, new SqliteSessionRecords(near.db))), farSeatName("sparky", FAR_SEAT)));
     await near.pump.tick();
     expect(rowOf(near.db, "x3")).toMatchObject({ message_state: "attempting", message_last_refusal: expect.stringContaining("no such route") });
   });
@@ -458,7 +460,7 @@ describe("the sender's daemon", () => {
   it("decision 37 (the row was pinned open here before): a far seat with no gate pauses under its name, retried at the cap, and health says so", async () => {
     await post(farSide.app, "/api/messages/accept", originBody({ id: "other" }));
     farSide = side({ gated: false });  // the far seat lost its gate: accepts are refused
-    near.store.accept({ id: messageId("m2"), seat: farSeatName("sparky", FAR_SEAT), sender: LOCAL_SENDER, body: "b", messageClass: "content" });
+    near.store.accept({ id: messageId("m2"), seat: farSeatName("sparky", FAR_SEAT), sender: LOCAL_SENDER, body: "b", messageClass: "content" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(near.db, new SqliteSessionRecords(near.db))), farSeatName("sparky", FAR_SEAT)));
     await until(() => rowOf(near.db, "m2")?.message_pause_reason === "far_not_gated", "the pause");
     expect(rowOf(near.db, "m2")).toMatchObject({ message_state: "attempting", message_pause_reason: "far_not_gated", attempts: 0 });
     near.pump.stop();
@@ -466,7 +468,7 @@ describe("the sender's daemon", () => {
 
   it("a repeat of the hop leaves one far row", async () => {
     const message = { ids: [messageId("m3")] as [ReturnType<typeof messageId>], seat: farSeatName("sparky", FAR_SEAT), body: "b", messageClass: "content" as const, lane: 2 as const };
-    near.store.accept({ id: messageId("m3"), seat: message.seat, sender: LOCAL_SENDER, body: "b" });
+    near.store.accept({ id: messageId("m3"), seat: message.seat, sender: LOCAL_SENDER, body: "b" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(near.db, new SqliteSessionRecords(near.db))), message.seat));
     const ports = withFarSeats(NO_SEAT_MESSAGING_PORTS, daemons(bridge(() => farSide.app)), (id) => near.store.senderOf(id));
     const hop = ports.hopFor(message.seat)!;
     expect(await hop.attempt(message)).toEqual({ kind: "sent" });
@@ -498,7 +500,7 @@ describe("the sender's daemon", () => {
     oldFar.get("/healthz", (c) => c.json({ status: "ok" }));
     let current = oldFar;
     near = side({ gated: false, far: daemons(bridge(() => current)) });
-    near.store.accept({ id: messageId("m5"), seat: farSeatName("sparky", FAR_SEAT), sender: LOCAL_SENDER, body: "b" });
+    near.store.accept({ id: messageId("m5"), seat: farSeatName("sparky", FAR_SEAT), sender: LOCAL_SENDER, body: "b" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(near.db, new SqliteSessionRecords(near.db))), farSeatName("sparky", FAR_SEAT)));
     await near.pump.tick();
     expect(rowOf(near.db, "m5")).toMatchObject({ message_state: "attempting", message_pause_reason: "gate_unavailable", attempts: 0 });
     expect(requests.filter((r) => r === "POST /api/messages/accept").length).toBe(1);  // the warm-up's, none for m5
@@ -674,7 +676,7 @@ describe("the sender's daemon reads its far daemon", () => {
     const far = new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ credentialFiles: NO_CREDENTIAL_FILES, env: {}, fetchImpl: down }) });
     const near = side({ gated: false, far });
     const seat = farSeatName("sparky", FAR_SEAT);
-    near.store.accept({ id: messageId("m1"), seat, sender: LOCAL_SENDER, body: "b" });
+    near.store.accept({ id: messageId("m1"), seat, sender: LOCAL_SENDER, body: "b" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(near.db, new SqliteSessionRecords(near.db))), seat));
     await near.pump.tick();
     expect(rowOf(near.db, "m1")).toMatchObject({ message_state: "attempting", message_pause_reason: "gate_unavailable" });
     const later = new Date(Date.now() + MESSAGE_STUCK_AFTER_MS + 120_000);

@@ -33,6 +33,7 @@ import { SessionTransport } from "../src/domain/session-transport.js";
 import { transportRoutes } from "../src/routes/transport.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { FarSeatDirectory } from "../src/domain/seat-messaging/far-daemon.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { guarded } from "../src/adapters/seat-hops.js";
@@ -117,7 +118,8 @@ describe("a seat removed from a live rig (OF-209)", () => {
     store, directory: new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), held, senders, clock: () => now, log: () => undefined,
     ports: { gateFor: () => (hasGate ? gate : null), hopFor: () => (hasGate ? lastHop : null) },
   });
-  const send = (id: string) => store.accept({ id: messageId(id), seat: SEAT, sender: "exec-cos@eztrack", body: `body of ${id}` });
+  const accept = (input: Parameters<MessageStore["accept"]>[0]) => store.accept(input, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), input.seat));
+  const send = (id: string) => accept({ id: messageId(id), seat: SEAT, sender: "exec-cos@eztrack", body: `body of ${id}` });
   /** What the live rig did: `rig remove`'s node deletion. */
   const removeSeat = () => { recordHistory(liveRigId, nodeId, "verify.ops", SEAT); rigs.deleteNode(mintNodeId(nodeId)); };
   /** What the daemon's event log keeps of a node after `deleteNode` (it survives on purpose): the launch that named it, and its removal. */
@@ -167,6 +169,57 @@ describe("a seat removed from a live rig (OF-209)", () => {
   afterEach(() => db.close());
 
   describe("its fate", () => {
+    it("records the node at admission and delivers after a same-node occupant change", async () => {
+      send("same-node");
+      expect(row(db, "same-node")).toMatchObject({ target_node_id: nodeId, target_node_recorded: 1 });
+      db.prepare("UPDATE nodes SET created_at = '2026-01-01 12:00:00' WHERE id = ?").run(nodeId);
+      db.prepare("UPDATE outbox_entries SET ts_dispatched = '2026-01-01T12:00:00.700Z' WHERE outbox_id = 'same-node'").run();
+      registry.mintOccupantTenure(mintNodeId(nodeId), "initial", "native-next");
+      await pumpWith(true).tick();
+      expect(hop.calls.flatMap((call) => call.ids)).toContain("same-node");
+      expect(returned).toEqual([]);
+    });
+    it("records a new row with no local node separately from a legacy row", () => {
+      accept({ id: messageId("no-local"), seat: "far:h2:dev@rig", sender: "exec-cos@eztrack", body: "hello" });
+      expect(row(db, "no-local")).toMatchObject({ target_node_id: null, target_node_recorded: 1 });
+    });
+    it("returns a message admitted without a local node when that name later gains one", async () => {
+      removeSeat();
+      send("no-node-then-added");
+      expect(row(db, "no-node-then-added")).toMatchObject({ target_node_id: null, target_node_recorded: 1 });
+      addSuccessor();
+      await pumpWith(true).tick();
+      expect(hop.calls).toEqual([]);
+      expect(returned).toEqual([expect.objectContaining({ id: "no-node-then-added", reason: expect.stringContaining("not present at admission") })]);
+    });
+    it("moves the admitted node with a message redirected to a successor", async () => {
+      const successorSeat = "dev-successor@eztrack";
+      const successor = rigs.addNode(mintRigId(liveRigId), mintLogicalId("dev.successor"), { runtime: "pi" });
+      registry.registerSession(successor.id, mintSessionName(successorSeat));
+      send("moved");
+      const target = targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), successorSeat);
+      expect(store.moveToSuccessor(messageId("moved"), successorSeat, target)).toBe(true);
+      expect(row(db, "moved")).toMatchObject({ destination_session: successorSeat, target_node_id: successor.id, target_node_recorded: 1 });
+      await pumpWith(true).tick();
+      expect(hop.calls.flatMap((call) => call.ids)).toContain("moved");
+      expect(returned).toEqual([]);
+    });
+    it("uses a legacy guard node after an unknown previous occupant", async () => {
+      send("legacy-unknown");
+      const binding = JSON.stringify({ nodeId, session: SEAT, occupant: null, pane: null });
+      db.prepare("UPDATE outbox_entries SET target_node_id = NULL, target_node_recorded = 0, occupant_generation = NULL, message_previous_occupant = 'unknown', guard_binding = ?, ts_dispatched = '2000-01-01T00:00:00.000Z' WHERE outbox_id = 'legacy-unknown'").run(binding);
+      await pumpWith(true).tick();
+      expect(hop.calls.flatMap((call) => call.ids)).toContain("legacy-unknown");
+      expect(returned).toEqual([]);
+    });
+    it("resolves a legacy conversation UUID to its node", async () => {
+      send("legacy-conversation");
+      db.prepare("UPDATE occupant_tenures SET conversation_uuid = 'conversation-only' WHERE generation_uuid = ?").run(first);
+      db.prepare("UPDATE outbox_entries SET target_node_id = NULL, target_node_recorded = 0, occupant_generation = 'conversation-only', ts_dispatched = '2000-01-01T00:00:00.000Z' WHERE outbox_id = 'legacy-conversation'").run();
+      await pumpWith(true).tick();
+      expect(hop.calls.flatMap((call) => call.ids)).toContain("legacy-conversation");
+      expect(returned).toEqual([]);
+    });
     it("is not 'rig eztrack is archived' while the live rig of that name runs: it is vacant, waiting for a successor", () => {
       removeSeat();
       expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(SEAT).kind).toBe("vacant");
@@ -260,6 +313,16 @@ describe("a seat removed from a live rig (OF-209)", () => {
     it("control: a live seat resolves as before", async () => {
       expect(((await (await route()(SEAT)).json()) as { error?: string }).error ?? "").not.toContain("no seat");
     });
+    it("refuses an ambiguous name without admitting a message", async () => {
+      const duplicate = rigs.addNode(mintRigId(liveRigId), mintLogicalId("dev.duplicate"), { runtime: "pi" });
+      registry.updateBinding(duplicate.id, { attachmentType: "hc", tmuxSession: SEAT });
+      const pump = pumpWith(true);
+      const response = await route(new PumpHandOff(store, pump, { gateFor: () => gate, hopFor: () => hop }))(SEAT);
+      expect(response.status).toBeGreaterThanOrEqual(400);
+      expect(await response.json()).toMatchObject({ reason: "seat_identity_ambiguous" });
+      expect(outboxRows()).toBe(0);
+      expect(hop.calls).toEqual([]);
+    });
 
     it("does not deliver a pending message to a new node that reuses the removed seat's name", async () => {
       gate.hold = true;
@@ -270,6 +333,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const result = await response.json() as { messageId: string; outboxIds?: string[] };
       const id = result.outboxIds?.[0] ?? result.messageId;
       expect(row(db, id).occupant_generation).toBe(first);
+      expect(row(db, id)).toMatchObject({ target_node_id: nodeId, target_node_recorded: 1 });
       await pump.tick();
       expect(hop.calls).toEqual([]);
 
@@ -338,8 +402,14 @@ describe("a seat removed from a live rig (OF-209)", () => {
     ])("uses whole seconds for an unbound row sent %s node creation", async (_label, at, stale, rebound) => {
       const id = `boundary-${at}-${rebound}`;
       send(id);
-      db.prepare("UPDATE outbox_entries SET occupant_generation = NULL, message_previous_occupant = ?, ts_dispatched = ? WHERE outbox_id = ?")
-        .run(rebound ? first : null, at, id);
+      let previous: string | null = null;
+      if (rebound) {
+        const removed = rigs.addNode(mintRigId(liveRigId), mintLogicalId("dev.retired"), { runtime: "codex" });
+        previous = registry.mintOccupantTenure(removed.id, "initial", "native-retired").generationUuid;
+        rigs.deleteNode(removed.id);
+      }
+      db.prepare("UPDATE outbox_entries SET occupant_generation = NULL, target_node_id = NULL, target_node_recorded = 0, message_previous_occupant = ?, ts_dispatched = ? WHERE outbox_id = ?")
+        .run(previous, at, id);
       db.prepare("UPDATE nodes SET created_at = '2026-01-01 12:00:00' WHERE id = ?").run(nodeId);
       await pumpWith(true).tick();
       expect(hop.calls.length).toBe(stale ? 0 : 1);
@@ -348,9 +418,9 @@ describe("a seat removed from a live rig (OF-209)", () => {
     it("does not carry a stale unbound member alongside a current grouped message", async () => {
       send("new"); send("old");
       db.prepare("UPDATE nodes SET created_at = '2026-01-01 12:00:00' WHERE id = ?").run(nodeId);
-      db.prepare("UPDATE outbox_entries SET occupant_generation = NULL, message_group = 'group', ts_dispatched = ? WHERE outbox_id = ?")
+      db.prepare("UPDATE outbox_entries SET occupant_generation = NULL, target_node_id = NULL, target_node_recorded = 0, message_group = 'group', ts_dispatched = ? WHERE outbox_id = ?")
         .run("2026-01-01T12:00:01.000Z", "new");
-      db.prepare("UPDATE outbox_entries SET occupant_generation = NULL, message_group = 'group', ts_dispatched = ? WHERE outbox_id = ?")
+      db.prepare("UPDATE outbox_entries SET occupant_generation = NULL, target_node_id = NULL, target_node_recorded = 0, message_group = 'group', ts_dispatched = ? WHERE outbox_id = ?")
         .run("2026-01-01T11:59:59.000Z", "old");
       await pumpWith(true).tick();
       expect(hop.calls.flatMap((call) => call.ids)).toEqual(["new"]);
@@ -382,11 +452,11 @@ describe("a seat removed from a live rig (OF-209)", () => {
     });
     it("finds them by the seat's logical address when the node has no session row, and by its session name when that differs", async () => {
       const bare = rigs.addNode(mintRigId(liveRigId), mintLogicalId("dev.bare"), { runtime: "codex" });
-      store.accept({ id: messageId("b1"), seat: "dev-bare@eztrack", sender: "exec-cos@eztrack", body: "x" });
+      accept({ id: messageId("b1"), seat: "dev-bare@eztrack", sender: "exec-cos@eztrack", body: "x" });
       expect(await lifecycle.removeNode(mintRigId(liveRigId), bare.id)).toMatchObject({ ok: true, pendingMessageIds: ["b1"] });
       const named = rigs.addNode(mintRigId(liveRigId), mintLogicalId("dev.named"), { runtime: "codex" });
       registry.registerSession(named.id, mintSessionName("dev-alias@eztrack"));
-      store.accept({ id: messageId("n1"), seat: "dev-alias@eztrack", sender: "exec-cos@eztrack", body: "x" });
+      accept({ id: messageId("n1"), seat: "dev-alias@eztrack", sender: "exec-cos@eztrack", body: "x" });
       expect(await lifecycle.removeNode(mintRigId(liveRigId), named.id)).toMatchObject({ ok: true, pendingMessageIds: ["n1"] });
     });
     it("reports held messages separately and returns them when the node is removed", async () => {
@@ -428,7 +498,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const member = db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.a'").get() as { id: string };
       registry.registerSession(mintNodeId(member.id), mintSessionName(POD_SEATS[0]!));
       const generation = registry.mintOccupantTenure(mintNodeId(member.id), "initial", "native-shrink").generationUuid;
-      store.accept({ id: messageId("shrink-bound"), seat: POD_SEATS[0]!, sender: "exec-cos@eztrack", body: "old instruction", occupantGeneration: generation });
+      accept({ id: messageId("shrink-bound"), seat: POD_SEATS[0]!, sender: "exec-cos@eztrack", body: "old instruction", occupantGeneration: generation });
       expect(row(db, "shrink-bound").occupant_generation).toBe(generation);
       expect((await lifecycle.shrinkPod(mintRigId(liveRigId), pod.id)).ok).toBe(true);
       const replacement = rigs.addNode(mintRigId(liveRigId), mintLogicalId("dev.a"), { runtime: "codex" });
@@ -439,7 +509,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     });
     it("reports the messages still waiting for every member it removed, and does not close them", async () => {
       const pod = shrinkFixture();
-      for (const [id, seat] of [["a1", POD_SEATS[0]!], ["b1", POD_SEATS[1]!], ["a2", POD_SEATS[0]!]] as const) store.accept({ id: messageId(id), seat, sender: "exec-cos@eztrack", body: id });
+      for (const [id, seat] of [["a1", POD_SEATS[0]!], ["b1", POD_SEATS[1]!], ["a2", POD_SEATS[0]!]] as const) accept({ id: messageId(id), seat, sender: "exec-cos@eztrack", body: id });
       db.prepare("UPDATE outbox_entries SET message_state = 'received' WHERE outbox_id = 'a2'").run();  // delivered: not waiting
       send("keep");  // verify.ops is not in the pod
       const result = await lifecycle.shrinkPod(mintRigId(liveRigId), pod.id);
@@ -447,7 +517,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       expect(row(db, "a1")).toMatchObject({ message_state: "accepted", message_closed_reason: null });
       expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(POD_SEATS[0]!).kind).toBe("vacant");
       await pumpWith(true).tick();
-      expect(returned).toEqual([]);
+      expect(returned.map((item) => item.id).sort()).toEqual(["a1", "b1"]);
     });
     it("reports the messages the typing guard holds for a removed member separately", async () => {
       const pod = shrinkFixture();
@@ -460,8 +530,8 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const pod = shrinkFixture();
       const b = db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.b'").get() as { id: string };
       registry.registerSession(mintNodeId(b.id), mintSessionName(POD_SEATS[1]!));  // dev.b has a session its host will not kill; dev.a (removed first) has none
-      store.accept({ id: messageId("a1"), seat: POD_SEATS[0]!, sender: "exec-cos@eztrack", body: "a1" });
-      store.accept({ id: messageId("b1"), seat: POD_SEATS[1]!, sender: "exec-cos@eztrack", body: "b1" });
+      accept({ id: messageId("a1"), seat: POD_SEATS[0]!, sender: "exec-cos@eztrack", body: "a1" });
+      accept({ id: messageId("b1"), seat: POD_SEATS[1]!, sender: "exec-cos@eztrack", body: "b1" });
       const stuck = new KillRefusingHost();
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const partial = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, rigRepo: rigs, rigRecords: new SqliteRigRecords(db, rigs), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
@@ -508,7 +578,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     it("returns a bound message when release deletes its node", async () => {
       const { rig, node } = releaseFixture("bound-release");
       const generation = registry.mintOccupantTenure(node.id, "initial", "native-release").generationUuid;
-      store.accept({ id: messageId("release-bound"), seat: "dev-a@bound-release", sender: "exec-cos@eztrack", body: "old instruction", occupantGeneration: generation });
+      accept({ id: messageId("release-bound"), seat: "dev-a@bound-release", sender: "exec-cos@eztrack", body: "old instruction", occupantGeneration: generation });
       expect(row(db, "release-bound").occupant_generation).toBe(generation);
       expect(await lifecycle.releaseRig(rig.id, { delete: true })).toMatchObject({ ok: true, deleted: true });
       const replacementRig = rigs.createRig("bound-release");
@@ -521,7 +591,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     });
     it("reports the messages open for the rig's seats, which go back to their senders because the rig is gone", async () => {
       const { rig } = releaseFixture("rel");
-      store.accept({ id: messageId("r1"), seat: "dev-a@rel", sender: "exec-cos@eztrack", body: "r1" });
+      accept({ id: messageId("r1"), seat: "dev-a@rel", sender: "exec-cos@eztrack", body: "r1" });
       const result = await lifecycle.releaseRig(rig.id, { delete: true });
       expect(result).toMatchObject({ ok: true, status: "ok", deleted: true, pendingMessageIds: ["r1"], heldMessageIds: [] });
       expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate("dev-a@rel")).toEqual({ kind: "gone", reason: "no seat dev-a@rel exists" });
@@ -534,8 +604,8 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const named = rigs.addNode(rig.id, mintLogicalId("dev.named"), { runtime: "codex" });
       const s = registry.registerSession(named.id, mintSessionName("alias-n@rel2"));
       db.prepare("UPDATE sessions SET origin = 'claimed' WHERE id = ?").run(s.id);
-      store.accept({ id: messageId("b1"), seat: "dev-bare@rel2", sender: "exec-cos@eztrack", body: "b1" });
-      store.accept({ id: messageId("n1"), seat: "alias-n@rel2", sender: "exec-cos@eztrack", body: "n1" });
+      accept({ id: messageId("b1"), seat: "dev-bare@rel2", sender: "exec-cos@eztrack", body: "b1" });
+      accept({ id: messageId("n1"), seat: "alias-n@rel2", sender: "exec-cos@eztrack", body: "n1" });
       expect(await lifecycle.releaseRig(rig.id, { delete: true })).toMatchObject({ ok: true, deleted: true, pendingMessageIds: ["b1", "n1"] });
     });
     it("reports the messages the typing guard holds for the rig's seats separately", async () => {
@@ -545,7 +615,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     });
     it("reports none when the rig is kept (nothing is deleted, so nothing is returned)", async () => {
       const { rig } = releaseFixture("kept");
-      store.accept({ id: messageId("k1"), seat: "dev-a@kept", sender: "exec-cos@eztrack", body: "k1" });
+      accept({ id: messageId("k1"), seat: "dev-a@kept", sender: "exec-cos@eztrack", body: "k1" });
       expect(await lifecycle.releaseRig(rig.id)).toMatchObject({ ok: true, deleted: false, pendingMessageIds: [], heldMessageIds: [] });
     });
   });

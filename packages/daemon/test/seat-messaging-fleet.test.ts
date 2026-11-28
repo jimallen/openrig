@@ -1,6 +1,7 @@
 // Seat Messaging S3: the pump's production answers about the fleet (rig records, the typing guard, the sender's queue), and its `rig
 // health` rows. Real database, real RigRepository, real SeatDeliveryGuard, real QueueRepository. Times are far from wall clock.
 import { beforeEach, describe, expect, it } from "vitest";
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -47,7 +48,7 @@ describe("the fleet, as the pump reads it", () => {
       tenure(s.nodeId, 10, "g1");
       tenure(s.nodeId, 11, "g2");
       // Each tenure is its own conversation unless its launch resumed the one before (occupant-conversation.test.ts).
-      expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(s.name)).toEqual({ kind: "live", occupantGeneration: "g2", conversation: "g2" });
+      expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(s.name)).toEqual({ kind: "live", occupantGeneration: "g2", conversation: "g2", nodeId: s.nodeId });
     });
 
     it("an archived rig's seat is gone for good, and the reason names the rig", () => {
@@ -149,7 +150,7 @@ describe("the fleet, as the pump reads it", () => {
     const source = () => new SeatMessagingHealthSource(new MessageStore(db), gated, () => NOW);
     const reasons = () => source().coverage().map((c) => (c as { reason: string }).reason);
     const age = (id: string, ms: number) => db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(new Date(NOW.getTime() - ms).toISOString(), id);
-    const accept = (id: string, s = "dev@r") => new MessageStore(db).accept({ id: messageId(id), seat: s, sender: "lead@r", body: "x" });
+    const accept = (id: string, s = "dev@r") => new MessageStore(db).accept({ id: messageId(id), seat: s, sender: "lead@r", body: "x" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), s));
 
     it("says nothing with nothing to say", () => {
       expect(source().coverage()).toEqual([]);
