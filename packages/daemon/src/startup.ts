@@ -1586,6 +1586,14 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     inventory: () => inventoryOfLiveRigs(db, seatInventory),
     waiting: (seat) => { const open = seatMessages.openFor(seat); return open ? { open: open.open, headId: seatMessages.headOf(seat)?.id ?? null } : null; },
   });
+  const { SeatCredentialHealthSource } = await import("./domain/seat-identity/seat-credential-health.js");
+  const seatCredentialHealth = new SeatCredentialHealthSource(() => {
+    if (seatCredentialEnforce.routes.size === 0) return [];
+    return inventoryOfLiveRigs(db, seatInventory).filter((entry) => {
+      if (entry.storedSessionStatus !== "running") return false;
+      try { return !seatCredentials.ready(entry.nodeId); } catch { return true; }
+    }).map((entry) => entry.canonicalSessionName ?? entry.logicalId);
+  });
   // OF-286: a Pi or OMP seat looping on model errors (3 failed requests in 15 min), read from the runner's sidecar; read-only.
   const { SeatModelErrorLoopHealthSource } = await import("./domain/seat-model-error-loop-health.js");
   const seatModelErrorLoopHealth = new SeatModelErrorLoopHealthSource({
@@ -1598,7 +1606,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     db, queue: queueRepoInstance, inventory: () => inventoryOfLiveRigs(db, seatInventory),
     read: (runtime, session) => (runtime === "omp" ? ompAdapter : piAdapter).readModelErrorLoop(session),
   });
-  const healthProjection = new HealthProjectionService([contextHealthSource, healthCheckpoints, passiveCeremony, ...rsiTelemetrySources, humanInboxWaitingHealth, hcUnsettledHealth, hcCoreRefusalHealth, hcLaunchBlockedHealth, hcUntestedVersionHealth, seatLostHealth, seatModelErrorLoopHealth, ...seatMessagingHealth, ...gateUnconfirmedHealth, new (await import("./domain/seat-question-health.js")).SeatQuestionHealthSource(seatQuestionStore, (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()))], () => healthPolicy.read(), (record) => operatingPosture.forHealth(record));
+  const healthProjection = new HealthProjectionService([contextHealthSource, healthCheckpoints, passiveCeremony, ...rsiTelemetrySources, humanInboxWaitingHealth, hcUnsettledHealth, hcCoreRefusalHealth, hcLaunchBlockedHealth, hcUntestedVersionHealth, seatLostHealth, seatCredentialHealth, seatModelErrorLoopHealth, ...seatMessagingHealth, ...gateUnconfirmedHealth, new (await import("./domain/seat-question-health.js")).SeatQuestionHealthSource(seatQuestionStore, (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()))], () => healthPolicy.read(), (record) => operatingPosture.forHealth(record));
   const healthDiagnosis = new HealthDiagnosisService({ queue: queueRepoInstance, projection: healthProjection, policy: healthPolicy,
     authority: (record) => healthAuthority(healthSettingsStore.resolveOne("workspace.root").value as string, healthCheckpoints, record),
     resolveEvidence: (path, finding) => readHealthArtifact(finding.operatingPosture?.context?.paths?.project ?? healthSettingsStore.resolveOne("workspace.root").value as string, path),

@@ -5,8 +5,9 @@ export class SeatCredentialHealthSource implements HealthObservationSource {
   constructor(private readonly missing: () => readonly string[], private readonly clock: () => Date = () => new Date()) {}
   read(): readonly HealthDetectorObservation[] { return []; }
   coverage(): readonly HealthSourceCoverage[] {
-    void this.missing;
-    void this.clock;
-    return [];
+    const seats = this.missing();
+    if (!seats.length) return [];
+    return [{ source: this.name, evaluatedAt: this.clock().toISOString(), status: "notice", partial: false,
+      reason: `Seat credential enforcement is on, but these running seats have no confirmed live credential: ${seats.join(", ")}. Their acting requests may be refused; inspect the launch and relaunch the affected seats.` }];
   }
 }
