@@ -400,6 +400,7 @@
     "daemon/test/instance-initialization.test.ts": 1,
     "daemon/test/keep-capture-on-kill-failure.test.ts": 1,
     "daemon/test/kernel-boot.test.ts": 2,
+    "daemon/test/laqq-max-date-ceiling.test.ts": 1,
     "daemon/test/launch-failure-pane-tail.real.test.ts": 1,
     "daemon/test/launch-line-startup-read.real.test.ts": 1,
     "daemon/test/layering-routes-census.test.ts": 1,

@@ -21,9 +21,16 @@ export function storedDayFloor(from: Instant): string {
   return from.slice(0, 10);
 }
 
-/** The exclusive upper text bound for stored times on or before the UTC day of `to`: the next day's "YYYY-MM-DD" (see storedDayFloor). */
+/** The ceiling past the last four-digit day, 9999-12-31: it sorts after every stored text of a time on that day, in either stored form
+ *  (workspaces-laqq). The next day's own text would be an expanded year ("+010000-01-01"), and "+" sorts before every digit, so as a text
+ *  bound it would exclude every four-digit stored time: a window ending that day would select nothing at all. */
+export const LAST_STORED_DAY_CEILING = "9999-12-31\uffff";
+
+/** The exclusive upper text bound for stored times on or before the UTC day of `to`: the next day's "YYYY-MM-DD" (see storedDayFloor),
+ *  or LAST_STORED_DAY_CEILING when that next day has no four-digit year (a `to` on 9999-12-31 or later). */
 export function storedDayCeiling(to: Instant): string {
   const day = new Date(`${to.slice(0, 10)}T00:00:00.000Z`);
   day.setUTCDate(day.getUTCDate() + 1);
+  if (!(day.getUTCFullYear() <= 9999)) return LAST_STORED_DAY_CEILING;
   return day.toISOString().slice(0, 10);
 }
