@@ -1,5 +1,39 @@
 import type { NodeId } from "../node-id.js";
 import type { Instant } from "../time-values.js";
+import type { SeatDirectory } from "./pump-ports.js";
+
+/** The node a message was admitted for, or why the admitting path could not record one. */
+export type TargetNode =
+  | { readonly kind: "node"; readonly nodeId: NodeId }
+  | { readonly kind: "noLocalNode" }
+  | { readonly kind: "unrecorded"; readonly reason: string };
+
+export const targetNode = {
+  node: (nodeId: NodeId): TargetNode => ({ kind: "node", nodeId }),
+  noLocalNode: (): TargetNode => ({ kind: "noLocalNode" }),
+  unrecorded: (reason: string): TargetNode => ({ kind: "unrecorded", reason }),
+};
+
+/** Admission cannot choose between several possible destination nodes. */
+export class TargetNodeAdmissionError extends Error {
+  readonly code = "seat_identity_ambiguous";
+  constructor(seat: string) {
+    super(`The destination ${seat} does not resolve to one seat node.`);
+  }
+}
+
+/** Resolve at admission; an ambiguous directory is not evidence that there is no local node. */
+export function targetNodeAtAdmission(directory: SeatDirectory, seat: string): TargetNode {
+  const fate = directory.fate(seat);
+  if (fate.kind === "live") return fate.nodeId === undefined ? targetNode.noLocalNode() : targetNode.node(fate.nodeId);
+  if (fate.kind === "unknown") throw new TargetNodeAdmissionError(seat);
+  return targetNode.noLocalNode();
+}
+
+/** Recorded identities do not depend on timestamps. */
+export function recordedTargetWasRemoved(target: TargetNode, currentNode: NodeId | null, originalExists: boolean): boolean {
+  return target.kind === "node" && (!originalExists || (currentNode !== null && target.nodeId !== currentNode));
+}
 
 /** A message's node remains its target across occupant changes. The comparison uses whole-second precision. */
 export function targetNodeWasRemoved(input: {
