@@ -1,3 +1,4 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { Hono } from "hono";
@@ -36,7 +37,7 @@ function harness() {
   migrate(db, ALL_MIGRATIONS);
   const bus = new EventBus(db, new SqliteRigEventLog(db));
   const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-  repo.attachOutbox(new OutboxHandler(db));
+  repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
   const send = vi.fn(() => Promise.resolve({ ok: true, verified: true }));
   repo.attachTransport({ send });
   const app = new Hono<{ Variables: { queueRepo: QueueRepository; eventBus: EventBus } }>();

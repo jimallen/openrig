@@ -1,3 +1,5 @@
+import { targetNode } from "../src/domain/seat-messaging/target-node.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import Database from "better-sqlite3";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
@@ -48,9 +50,9 @@ type Fixture = ReturnType<typeof fixture>;
 function seed(f: Fixture): void {
   f.outbox.retain({ outboxId: "held-1", senderSession: "lead@test", destinationSession: "worker@test", body: "held body" }, f.guard.target("a"));
   f.outbox.retain({ outboxId: "held-2", senderSession: "lead@test", destinationSession: "worker@test", body: "second held body" }, f.guard.target("a"));
-  f.outbox.record({ outboxId: "rec-1", senderSession: "lead@test", destinationSession: "worker@test", body: "recorded body" });
+  f.outbox.record({ outboxId: "rec-1", senderSession: "lead@test", destinationSession: "worker@test", body: "recorded body" }, targetNode.node(mintNodeId("a")));
   // workspaces-o9o.9: an open row the pump owes a delivery, which `GET /api/seat/queued/:seat` lists.
-  new MessageStore(f.db).accept({ id: messageId("open-1"), seat: "worker@test", sender: "lead@test", body: "open body" });
+  new MessageStore(f.db).accept({ id: messageId("open-1"), seat: "worker@test", sender: "lead@test", body: "open body" }, targetNode.node(mintNodeId("a")));
   f.db.prepare("UPDATE outbox_entries SET native_nonce = ?").run(SENTINEL);
 }
 
@@ -116,7 +118,7 @@ describe("the native nonce never leaves the daemon", () => {
 
 describe("cancel-message records who closed the message, and refuses a seat that did not send it", () => {
   function pumpRow(f: Fixture, id: string, sender: string): void {
-    f.outbox.record({ outboxId: id, senderSession: sender, destinationSession: "worker@test", body: `body ${id}` });
+    f.outbox.record({ outboxId: id, senderSession: sender, destinationSession: "worker@test", body: `body ${id}` }, targetNode.node(mintNodeId("a")));
     f.db.prepare("UPDATE outbox_entries SET message_state = 'attempting', native_nonce = ? WHERE outbox_id = ?").run(SENTINEL, id);
   }
   const cancel = (f: Fixture, id: string, session: string | null) =>

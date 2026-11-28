@@ -1,4 +1,5 @@
 import { createDb } from "../src/db/connection.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
@@ -43,7 +44,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true, transport: { send: async (target, message) => {
       sends.push({ target, message, cause: "queue" }); return { ok: true, verified: true };
     } } });
-    queue.attachOutbox(new OutboxHandler(db));
+    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
     queue.attachActivityReader(session => ({ activity: session === "worker@rig" ? worker : owner, needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks" }));
     jobs = new WatchdogJobsRepository(db); queue.attachWatchdogJobsRepository(jobs);
     stop = queue.startWaitReminders();
@@ -175,7 +176,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
 
   it("restart drains only current pending intents and retains superseded history without claiming delivery", async () => {
     const offline = new QueueRepository(db, bus, sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true });
-    offline.attachOutbox(new OutboxHandler(db));
+    offline.attachOutbox(new OutboxHandler(db), testOutboxPorts(offline.db).seatDirectory);
     const source = await offline.create({ sourceSession: "owner@rig", destinationSession: "worker@rig", body: "Old assignment", nudge: false });
     const returned = await offline.handoff({ qitemId: source.qitemId, fromSession: "worker@rig", toSession: "owner@rig", body: "Result", nudge: true });
     const replacement = await offline.handoff({ qitemId: returned.created.qitemId, fromSession: "owner@rig", toSession: "other@rig", body: "Current assignment", nudge: true });

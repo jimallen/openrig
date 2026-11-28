@@ -1,3 +1,5 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // The census crash table (census-delivery-guarantees-20261101, Q3) against the wired pump. A real daemon process with its real ports, real
 // CodexSeatHop, real gate reader and real hook-store layout, on a private core. The seat is a stub on a real pty that plays Codex: it draws
 // the composer `readCodexComposer` reads and records and blocks as the relay does, in the same files. So what is stubbed is the agent.
@@ -161,9 +163,9 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
     const lines = (file: string) => readFileSync(join(dir, file), "utf8").split("\n").filter(Boolean);
     return {
       dir, db, name, nodeId: node.id, seen, launch,
-      acceptBody: (key, body) => { const h = createDb(db); try { new MessageStore(h).accept({ id: messageId(key), seat: name, sender: "lead@cr", body }); } finally { h.close(); } }, log: () => lines("seat.log"), hop: () => lines("hop.log"), flag: (f) => writeFileSync(join(dir, f), ""),
+      acceptBody: (key, body) => { const h = createDb(db); try { new MessageStore(h).accept({ id: messageId(key), seat: name, sender: "lead@cr", body }, targetNodeAtAdmission(testOutboxPorts(h).seatDirectory, name)); } finally { h.close(); } }, log: () => lines("seat.log"), hop: () => lines("hop.log"), flag: (f) => writeFileSync(join(dir, f), ""),
       read: (key) => { const h = createDb(db); try { return h.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(key) as Record<string, unknown>; } finally { h.close(); } },
-      accept: (key) => { const h = createDb(db); try { new MessageStore(h).accept({ id: messageId(key), seat: name, sender: "lead@cr", body: `body of ${key}` }); } finally { h.close(); } },
+      accept: (key) => { const h = createDb(db); try { new MessageStore(h).accept({ id: messageId(key), seat: name, sender: "lead@cr", body: `body of ${key}` }, targetNodeAtAdmission(testOutboxPorts(h).seatDirectory, name)); } finally { h.close(); } },
     };
   }
 

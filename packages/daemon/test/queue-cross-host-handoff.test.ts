@@ -1,3 +1,4 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // OPR.0.4.6.MH3 C2 — cross-host queue HANDOFF choreography (message-passing,
 // arch Q-c order) + the D-1 deterministic successor id. The load-bearing pins:
 //   - no-host / "local" handoff = today's LOCAL transactional close+create,
@@ -563,7 +564,7 @@ describe("self-addressed handoff retried after a pre-upgrade self-forward", () =
       loadHumanRegistry: () => ({ ok: true, entities: [] }),
       transport: { send: async (destination: string) => { sends.push(destination); return { ok: true, verified: true }; } } as never,
     });
-    repo.attachOutbox(new OutboxHandler(db));
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
     // The PL-007 authority: rig "rig" declares these repos (mutable, to model a workspace edit).
     const workspaceRepos = ["repo-ok"];
     const app = new Hono();

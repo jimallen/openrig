@@ -1,3 +1,4 @@
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // Seat Messaging S4e: on a seat the pump serves, a compaction prompt is a lifecycle row, and the sequence moves on a gate record, never on a
 // send. Real database, real SessionTransport, real pump and hand-off; the gate and the hop are stubs, so `sent` is what left for the seat.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -309,7 +310,7 @@ describe("compaction through the pump", () => {
   it("a restart keeps a gated prompt pending, with its clock unstarted: the row knows where it is", async () => {
     build(true);
     stages().save({ sessionName: SEAT, stage: null, stageGeneration: null, stageCycle: null, manual: null, preparation: preparation() });
-    store.accept({ id: messageId("seat-msg-compaction-a1-prep"), seat: SEAT, sender: "unknown", body: "prep", messageClass: "lifecycle", lane: 1, occupantGeneration: "gen-1" });
+    store.accept({ id: messageId("seat-msg-compaction-a1-prep"), seat: SEAT, sender: "unknown", body: "prep", messageClass: "lifecycle", lane: 1, occupantGeneration: "gen-1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
     expect(enforcer().getPreparationState(SEAT)).toMatchObject({ delivery: "pending", deadlineAt: null, status: "waiting" });
   });
 

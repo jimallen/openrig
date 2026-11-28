@@ -1,3 +1,5 @@
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
+import { FarSeatDirectory } from "../src/domain/seat-messaging/far-daemon.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { promises as fs } from "node:fs";
@@ -144,13 +146,12 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
       const result = await launcher().launchNode(mintRigId(rigId), mintLogicalId("dev.impl"), { ...opts, sessionName: mintSessionName(SEAT) });
       expect(result.ok).toBe(true);
     };
-    const send = (id: string) => store.accept({ id: messageId(id), seat: SEAT, sender: "lead@r01", body: `body of ${id}` });
+    const send = (id: string) => store.accept({ id: messageId(id), seat: SEAT, sender: "lead@r01", body: `body of ${id}` }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
 
     beforeEach(async () => {
       const rig = rigRepo.createRig("r01");
       rigId = rig.id;
       nodeId = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime }).id;
-      db.prepare("UPDATE nodes SET created_at = '2000-01-01 00:00:00' WHERE id = ?").run(nodeId);
       expect((await launcher().launchNode(mintRigId(rigId), mintLogicalId("dev.impl"), { sessionName: mintSessionName(SEAT) })).ok).toBe(true);
       store = new MessageStore(db);
       hop = new StubHop();
@@ -219,7 +220,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
     });
     it("lifecycle text bound to the generation still ends at a resume: a restart supersedes it", async () => {
       const generation = generationOf(SEAT)!;
-      store.accept({ id: messageId("life1"), seat: SEAT, sender: "lead@r01", body: "prep", messageClass: "lifecycle", occupantGeneration: generation });
+      store.accept({ id: messageId("life1"), seat: SEAT, sender: "lead@r01", body: "prep", messageClass: "lifecycle", occupantGeneration: generation }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
       await relaunch({ continuesConversation: true });
       await pump.tick();
       expect(bodies()).toEqual([]);

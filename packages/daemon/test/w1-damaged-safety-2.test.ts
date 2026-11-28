@@ -1,3 +1,4 @@
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // w1 "damaged-row safety II" (OF-140, OF-136 non-display parts and its N4 addendum). OF-117 made a listing mark a damaged
 // saved row, a decision read refuse it by name, and a sweep name and skip it. Five places still ended a whole pass on one
 // damaged row, or read a row they could not read as an absent one and acted on that:
@@ -296,7 +297,7 @@ describe("OF-136: damaged wake intents do not starve the good ones behind them",
     bus = new EventBus(db, new SqliteRigEventLog(db));
     outbox = new OutboxHandler(db);
     repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-    repo.attachOutbox(outbox);
+    repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
   });
   afterEach(() => db.close());
 
@@ -310,7 +311,7 @@ describe("OF-136: damaged wake intents do not starve the good ones behind them",
   // 200 of them the first batch holds nothing else, and the drain used to stop there ("nothing progressed").
   it.each([[199], [200], [201], [450]])("with %i damaged intents ahead of three good ones, all three are delivered and every damaged one is named", async (damaged) => {
     for (let n = 0; n < damaged; n++) {
-      outbox.record({ outboxId: `wake-intent-bad-${String(n).padStart(4, "0")}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["t"] });
+      outbox.record({ outboxId: `wake-intent-bad-${String(n).padStart(4, "0")}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["t"] }, targetNodeAtAdmission(testOutboxPorts(outbox.db).seatDirectory, "owner@rig"));
     }
     db.prepare("UPDATE outbox_entries SET tags = ? WHERE outbox_id LIKE 'wake-intent-bad-%'").run(NOT_JSON);
     const good = [await goodIntent(1), await goodIntent(2), await goodIntent(3)];
@@ -339,7 +340,7 @@ describe("OF-136: damaged wake intents do not starve the good ones behind them",
   });
 
   it("a transport that cannot deliver still stops the drain (damaged intents do not turn 'nothing progressed' into a loop)", async () => {
-    for (let n = 0; n < 3; n++) outbox.record({ outboxId: `wake-intent-bad-${n}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["t"] });
+    for (let n = 0; n < 3; n++) outbox.record({ outboxId: `wake-intent-bad-${n}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["t"] }, targetNodeAtAdmission(testOutboxPorts(outbox.db).seatDirectory, "owner@rig"));
     db.prepare("UPDATE outbox_entries SET tags = ? WHERE outbox_id LIKE 'wake-intent-bad-%'").run(NOT_JSON);
     await goodIntent(1);
     repo.attachTransport({ async send() { return { ok: false, verified: false, error: "no tmux" }; } });
@@ -361,7 +362,7 @@ describe("OF-136: one damaged events.payload row does not throw for every row as
       migrate(db, [coreSchema, eventsSchema, queueItemsSchema, outboxEntriesSchema]);
       const bus = new EventBus(db, new SqliteRigEventLog(db));
       const repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
-      repo.attachOutbox(new OutboxHandler(db));
+      repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
       const claimed = new Date(Date.now() - 5 * 60_000).toISOString();
       const created = new Date(Date.now() - 10 * 60_000).toISOString();
       for (const id of [QITEM, "qitem-w1_overdue_2"]) {

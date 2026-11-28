@@ -1,3 +1,7 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // OF-168 (a3): a filter that runs over a saved JSON column cannot match a row whose column is not JSON (json_valid() AND ...), so the
 // row drops out of the filtered result. Which rows match is unchanged; the filtered result now NAMES the rows it could not read
 // (in the result, the coverage row or the log), so a filtered listing or count is not read as complete. Jim, 2026-10-28.
@@ -421,7 +425,7 @@ describe("wake-intent grouping: a pending peer whose tags are not JSON is named 
     resetNamedRowThrottle();
     outbox = new OutboxHandler(db);
     repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
-    repo.attachOutbox(outbox);
+    repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
     sent = [];
     const transport: QueueNudgeTransport = { async send(session) { sent.push(session); return { ok: true, verified: true }; } };
     repo.attachTransport(transport);
@@ -433,8 +437,8 @@ describe("wake-intent grouping: a pending peer whose tags are not JSON is named 
   const groupLines = () => lines.filter((line) => line.includes("[queue] wake group"));
   async function seed(peerTags: string) {
     const target = await repo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "owner@rig", body: "target" });
-    outbox.record({ outboxId: `wake-intent-${target.qitemId}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId });
-    outbox.record({ outboxId: "wake-intent-peer", senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId });
+    outbox.record({ outboxId: `wake-intent-${target.qitemId}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "owner@rig"));
+    outbox.record({ outboxId: "wake-intent-peer", senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "owner@rig"));
     db.prepare("UPDATE outbox_entries SET tags = ? WHERE outbox_id = 'wake-intent-peer'").run(peerTags);
     return target;
   }

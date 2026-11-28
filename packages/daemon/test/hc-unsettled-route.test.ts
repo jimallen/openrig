@@ -1,3 +1,5 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // hc cutover: the two route-level behaviours around a send to an hc seat that nobody has settled.
 //   1. /send answers 202 with the message's id. The row is transport.send's (Seat Messaging S1).
 //   2. The operator's close (rig seat retire-unsettled-send): audited, refuses a settled row, another seat's row and a row not
@@ -88,7 +90,7 @@ describe("POST /retire-unsettled/:seat/:id: the operator's close", () => {
 
   /** An hc row left waiting, dispatched `agoMin` minutes ago by the real clock. */
   function row(id: string, agoMin: number, evidence: "waiting_on_person" | "outcome_unknown" = "waiting_on_person", seat = "dev@rig"): string {
-    outbox.record({ outboxId: id, senderSession: "planner@rig", destinationSession: seat, body: "x", auditPointer: id, identityProvenance: "transport:v1" });
+    outbox.record({ outboxId: id, senderSession: "planner@rig", destinationSession: seat, body: "x", auditPointer: id, identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, seat));
     db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(sqliteStamp(Date.now() - agoMin * MIN), id);
     outbox.markIndeterminate(id, { path: "hc", evidence, detail: JSON.stringify(PENDING) });
     return id;
@@ -142,7 +144,7 @@ describe("POST /retire-unsettled/:seat/:id: the operator's close", () => {
 
   it.each([1, 60])("refuses an indeterminate row that is not an unsettled hc send (a tmux timeout, an hc render-unconfirmed), %i min old", async (age) => {
     for (const [id, label] of [["tmux", { path: "tmux", evidence: "send_timeout" }], ["render", { path: "hc", evidence: "render_unconfirmed" }]] as const) {
-      outbox.record({ outboxId: id, senderSession: "planner@rig", destinationSession: "dev@rig", body: "x", identityProvenance: "transport:v1" });
+      outbox.record({ outboxId: id, senderSession: "planner@rig", destinationSession: "dev@rig", body: "x", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, "dev@rig"));
       db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(sqliteStamp(Date.now() - age * MIN), id);
       outbox.markIndeterminate(id, label);
       const res = await retire(id);

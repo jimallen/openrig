@@ -1,3 +1,4 @@
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // workspaces-xzle (from m5ju S3): the pump drains a seat head first, and a routine row already attempted is the head (its text may be on
 // the screen), so an urgent row behind it never reached the hop while that head waited for its gate record or its backoff. These rows drive the real pump through the
 // real Codex hop: an urgent row must be typed inside the current turn, and no routine row may be typed, reordered or dropped.
@@ -55,12 +56,12 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     });
     const gate: SeatGate = { version: 1, lookup: () => { onLookup(); return Promise.resolve({ kind: "not_seen" }); } };
     return new MessagePump({
-      store, ports: { gateFor: () => gate, hopFor: () => wrap(hop) }, directory: new DbSeatDirectory(db), clock: () => now,
+      store, ports: { gateFor: () => gate, hopFor: () => wrap(hop) }, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), clock: () => now,
       held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, log: () => {},
     });
   }
   const accept = (id: string, urgency?: SeatMessageUrgency) =>
-    store.accept({ id: messageId(id), seat: SEAT, sender: "exec-cos@ez", body: `${id} body`, ...(urgency ? { urgency } : {}) });
+    store.accept({ id: messageId(id), seat: SEAT, sender: "exec-cos@ez", body: `${id} body`, ...(urgency ? { urgency } : {}) }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
   /** A routine row the pump typed while the seat was at rest, which the seat's gate has not recorded (the stale hook in the report). */
   const typedEarlier = (id: string, nextAttemptAtMs: number) => { expect(store.claimAttempts([accept(id)], nextAttemptAtMs)).toBe(true); };
   const typedIds = () => typed.map((t) => t.text.split(" ")[0]);
@@ -117,7 +118,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
   it("P6: a routine head staged with its Enter lost holds the urgent row (draft), and the head itself gets Enter alone when due", async () => {
     // r1's text carries its marker line, so a staged copy of it is r1's own (decideStagedAttempt: enter_only for r1, draft for anything else).
     const marked = "r1 body\n[openrig-msg r1:n1]";
-    expect(store.claimAttempts([store.accept({ id: messageId("r1"), seat: SEAT, sender: "exec-cos@ez", body: marked })], now + 60_000)).toBe(true);
+    expect(store.claimAttempts([store.accept({ id: messageId("r1"), seat: SEAT, sender: "exec-cos@ez", body: marked }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT))], now + 60_000)).toBe(true);
     accept("u1", "urgent");
     composer = "› r1 body\n  [openrig-msg r1:n1]";
     const p = pump();
@@ -168,7 +169,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
   });
 
   it("P12: no pass crosses lanes: a startup head typed earlier and not recorded holds an urgent content row", async () => {
-    expect(store.claimAttempts([store.accept({ id: messageId("s1"), seat: SEAT, sender: "exec-cos@ez", body: "s1 body", lane: 0 })], now + 60_000)).toBe(true);
+    expect(store.claimAttempts([store.accept({ id: messageId("s1"), seat: SEAT, sender: "exec-cos@ez", body: "s1 body", lane: 0 }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT))], now + 60_000)).toBe(true);
     accept("u1", "urgent");
     await pump().ask(SEAT);
     expect(typed).toEqual([]);
@@ -223,7 +224,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
       input: { submitText: () => Promise.reject(new Error("unused")), sendKeys: () => Promise.reject(new Error("unused")) },
       spool: { declaredVersion: () => declared, spool: () => { throw new Error("unused"); }, discardSpool: () => {} } });
     const row = (id: string, body: string): SeatMessage => {
-      store.accept({ id: messageId(id), seat: SEAT, sender: "exec-cos@ez", body, urgency: "urgent" });
+      store.accept({ id: messageId(id), seat: SEAT, sender: "exec-cos@ez", body, urgency: "urgent" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
       expect(store.nonceOf(messageId(id))).toBeNull();
       return { ids: [messageId(id)], seat: SEAT, body, messageClass: "content", lane: 2, urgency: "urgent" };
     };

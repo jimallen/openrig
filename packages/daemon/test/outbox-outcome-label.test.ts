@@ -1,3 +1,5 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 // Native comms step 1 (design-native-comms-20261030 §5.6): every settled outbox row says HOW it was settled — the
 // path its text took (tmux, native, gateway, none) and what the outcome rests on — so delivery outcomes can be counted
 // per path. The census that motivated it could not tell an unconfirmed render from a crash-reconciled claim (§1.1).
@@ -45,7 +47,7 @@ describe("migration 117: the label columns", () => {
 
 describe("OutboxHandler: settling with a label", () => {
   const record = (outbox: OutboxHandler) =>
-    outbox.record({ senderSession: "a@r", destinationSession: "b@r", body: "hi" }).outboxId;
+    outbox.record({ senderSession: "a@r", destinationSession: "b@r", body: "hi" }, targetNode.noLocalNode()).outboxId;
 
   it("markDelivered stores the label and the entry reads it back", () => {
     const db = fullDb();
@@ -88,7 +90,7 @@ describe("OutboxHandler: settling with a label", () => {
   it("finalizeDelivery labels a claimed wake intent", () => {
     const db = fullDb();
     const outbox = new OutboxHandler(db);
-    const id = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}x1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }).outboxId;
+    const id = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}x1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
     expect(outbox.claimForDelivery(id)).toBe(true);
     outbox.finalizeDelivery(id, "indeterminate", { path: "tmux", evidence: "send_timeout", detail: "verify timeout" });
     expect(labelOf(db, id)).toEqual({ delivery_path: "tmux", ack_evidence: "send_timeout", ack_detail: "verify timeout" });
@@ -97,8 +99,8 @@ describe("OutboxHandler: settling with a label", () => {
   it("startup reconciliation labels an abandoned claim crash_reconciled, and only the claimed rows", () => {
     const db = fullDb();
     const outbox = new OutboxHandler(db);
-    const claimed = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}c1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }).outboxId;
-    const pending = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}p1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }).outboxId;
+    const claimed = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}c1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
+    const pending = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}p1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
     outbox.claimForDelivery(claimed);
     expect(outbox.reconcileAbandonedSending(WAKE_INTENT_PREFIX)).toBe(1);
     expect(labelOf(db, claimed)).toEqual({ delivery_path: "tmux", ack_evidence: "crash_reconciled", ack_detail: null });
@@ -126,7 +128,7 @@ describe("OutboxHandler: settling with a label", () => {
   it("retain labels the hold tmux/retained, and a later finalize of the retained row cannot unlabel it", () => {
     const db = fullDb();
     const outbox = new OutboxHandler(db);
-    const id = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}r1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }).outboxId;
+    const id = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}r1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
     outbox.claimForDelivery(id);
     const binding = { nodeId: mintNodeId("n1"), session: "b@r", occupant: null, pane: null };
     outbox.retain({ outboxId: id, senderSession: "a@r", destinationSession: "b@r", body: "w" }, binding, true);
@@ -186,7 +188,7 @@ describe("the wake drain labels each intent by what its send returned", () => {
     const db = fullDb();
     const outbox = new OutboxHandler(db);
     const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
-    repo.attachOutbox(outbox);
+    repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
     const transport: QueueNudgeTransport = {
       async send() {
         if (mode === "verified") return { ok: true, verified: true };
@@ -238,7 +240,7 @@ describe("the wake drain labels the destinations that are not sent through tmux"
     const db = fullDb();
     const outbox = new OutboxHandler(db);
     const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
-    repo.attachOutbox(outbox);
+    repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
     const sent: string[] = [];
     const source = await repo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x" });
     await repo.handoff({ qitemId: source.qitemId, fromSession: "driver@rig", toSession: "reviewer@rig", body: "y" });
@@ -270,7 +272,7 @@ describe("the wake drain labels the destinations that are not sent through tmux"
     const db = fullDb();
     const outbox = new OutboxHandler(db);
     const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
-    repo.attachOutbox(outbox);
+    repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
     const sent: string[] = [];
     const source = await repo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x" });
     const { created } = await repo.handoff({ qitemId: source.qitemId, fromSession: "driver@rig", toSession: "reviewer@rig", body: "y" });

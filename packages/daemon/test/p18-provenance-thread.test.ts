@@ -1,3 +1,4 @@
+const fixtureSeatDirectory = { fate: () => ({ kind: "gone" as const, reason: "fixture has no seat bindings" }) };
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
@@ -72,7 +73,7 @@ describe("P18 provenance thread — header-absent delivery must not launder clai
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
     inbox = new InboxHandler(db, bus, queueRepo);
     outbox = new OutboxHandler(db);
-    queueRepo.attachOutbox(outbox);
+    queueRepo.attachOutbox(outbox, fixtureSeatDirectory);
     app = buildApp({ eventBus: bus, queueRepo, inboxHandler: inbox, outboxHandler: outbox });
   });
 

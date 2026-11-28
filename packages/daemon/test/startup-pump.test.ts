@@ -1,3 +1,4 @@
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // S4g, startup text through the pump: the real StartupOrchestrator, MessagePump, MessageStore and delivery guard on a real database; only the gate, the
 // hop and the seat host are stubs. The real daemon on a private core is startup-pump.real.test.ts.
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
@@ -167,7 +168,7 @@ describe("startup text through the pump", () => {
   });
 
   it("a message queued during the launch lands after both files: file, file, message", async () => {
-    launching = () => { store.accept({ id: messageId("q1"), seat: SEAT, sender: "lead@seat-rig", body: "queued" }); void pump.tick(); };
+    launching = () => { store.accept({ id: messageId("q1"), seat: SEAT, sender: "lead@seat-rig", body: "queued" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT)); void pump.tick(); };
     onAttempt = async (message) => {
       await new Promise((resolve) => setTimeout(resolve, 15));
       for (const id of message.ids) seen.add(id);
@@ -182,13 +183,13 @@ describe("startup text through the pump", () => {
   it("the timer's pass is on the seat, outside the lease, when the startup text is accepted: the text still goes, under the lease", async () => {
     // The timer's pass sits in the gate on an older row. When it comes back it reaches the startup row and can only pause it. That order is forced,
     // so this does not depend on how many steps a pass takes.
-    store.accept({ id: messageId("old"), seat: SEAT, sender: "lead@seat-rig", body: "older" });
+    store.accept({ id: messageId("old"), seat: SEAT, sender: "lead@seat-rig", body: "older" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
     let release = () => undefined as void;
     gateHold = new Promise<void>((resolve) => { release = resolve; });
     await vi.waitFor(() => expect(holding).toBe(true));
     const accept = store.accept.bind(store);
-    store.accept = (entry) => {
-      const row = accept(entry);
+    store.accept = (entry, target) => {
+      const row = accept(entry, target);
       if (String(entry.id).includes("startup-")) { seen.add(messageId("old")); gateHold = null; setTimeout(release, 10); store.accept = accept; }
       return row;
     };
@@ -251,7 +252,7 @@ describe("startup text through the pump", () => {
 
   it("the hold ends on a failed startup too", async () => {
     onAttempt = (message) => { if (message.lane === 2) seen.add(message.ids[0]); return { kind: "sent" }; };
-    launching = () => { store.accept({ id: messageId("q2"), seat: SEAT, sender: "lead@seat-rig", body: "queued" }); };
+    launching = () => { store.accept({ id: messageId("q2"), seat: SEAT, sender: "lead@seat-rig", body: "queued" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT)); };
     expect((await orchestrator(60).startNode(input())).ok).toBe(false);
     await vi.waitFor(() => expect(store.outcomeOf(messageId("q2"))).toBe("received"));
   });
@@ -284,7 +285,7 @@ describe("startup text through the pump", () => {
   it("a pass that started before a lease it does not own pauses, and never holds the seat from the startup under that lease", async () => {
     // A restore takes its leases before any seat starts, so a queued row's timer pass can reach the seat first.
     const result = await guard.lifecycle([nodeId], async () => {
-      store.accept({ id: messageId("q3"), seat: SEAT, sender: "lead@seat-rig", body: "queued" });
+      store.accept({ id: messageId("q3"), seat: SEAT, sender: "lead@seat-rig", body: "queued" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
       await new Promise((resolve) => setTimeout(resolve, 30));
       return orchestrator(400).startNode(input({ resolvedStartupFiles: [file("/one.txt")] }));
     });
@@ -342,7 +343,7 @@ describe("startup text through the pump", () => {
         expect(rows()).toMatchObject([{ message_state: "undeliverable" }]);
       });
       it("never records on a note: the hand-off has no short form to find", () => {
-        store.accept({ id: messageId("x"), seat: SEAT, sender: "startup@system", body: "b" });
+        store.accept({ id: messageId("x"), seat: SEAT, sender: "startup@system", body: "b" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
         store.claimAttempt(store.headOf(SEAT)!, 0);
         store.markParts(messageId("x"), 1);
         expect((tmux.messageHandOff as PumpHandOff).stagedPaste(messageId("x"), "b")).toBe(`b\n[openrig-msg x:${store.nonceOf(messageId("x"))}]`);

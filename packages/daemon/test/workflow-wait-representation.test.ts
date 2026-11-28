@@ -1,3 +1,4 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -42,7 +43,7 @@ describe("workflow authored waiting re-presentation", () => {
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-    queueRepo.attachOutbox(new OutboxHandler(db));
+    queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(queueRepo.db).seatDirectory);
     watchdogRepo = new WatchdogJobsRepository(db);
     runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: watchdogRepo });
     tmp = mkdtempSync(join(tmpdir(), "workflow-authored-wait-"));
@@ -95,7 +96,7 @@ describe("workflow authored waiting re-presentation", () => {
     const jobsBeforeReplay = (db.prepare(`SELECT COUNT(*) AS n FROM watchdog_jobs`).get() as { n: number }).n;
     const reconstructedBus = new EventBus(db, new SqliteRigEventLog(db));
     const reconstructedQueue = new QueueRepository(db, reconstructedBus, sqliteQueuePorts(db), { validateRig: () => true });
-    reconstructedQueue.attachOutbox(new OutboxHandler(db));
+    reconstructedQueue.attachOutbox(new OutboxHandler(db), testOutboxPorts(reconstructedQueue.db).seatDirectory);
     const reconstructed = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db),
       eventBus: reconstructedBus,

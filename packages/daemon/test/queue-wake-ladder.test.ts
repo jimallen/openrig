@@ -1,4 +1,5 @@
 import { createDb } from "../src/db/connection.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // S01 (OPR.0.5.5.1) — WAKE OR ESCALATE ON BATONS, RED-first. "A handoff whose wake fails
 // must never silently park." Today one failed nudge is recorded and nothing follows (the
 // measured dominant 0.5.3 failure class). After this slice a failed baton wake RETRIES on a
@@ -918,7 +919,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const staleAfter = new Date(now.getTime() + 5 * 60_000).toISOString();
     const jobs = new WatchdogJobsRepository(db, () => now);
     repo.attachWatchdogJobsRepository(jobs);
-    repo.attachOutbox(new OutboxHandler(db));
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
     repo.attachTransport({
       async send() {
         return { ok: false, error: "still usage-limited" };

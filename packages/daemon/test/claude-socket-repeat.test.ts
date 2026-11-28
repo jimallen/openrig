@@ -1,3 +1,5 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // OF-285: a Claude seat that holds a socket line. On eztrack (2026-11-09/10) 13 of 324 messages went 2-3 times: Claude queues a socket line while a
 // dialog is open (5 messages) or a tool call runs (7 messages, Bash calls of 3-14 min; 92046c2b: 08:08:35-08:22:15), and takes it at the next input
 // point. Each pump repeat (backoff 2, then 5 min) queued one more copy, and the gate recorded the first and blocked the rest ("duplicate suppressed").
@@ -91,7 +93,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
       senders: { returnToSender: async () => ({ kind: "no_return_path", reason: "none" }) }, clock: () => now, log: () => undefined,
     });
     wall0 = Date.now();
-    store.accept({ id: ID, seat: SEAT, sender: "build-ux@eztrack", body: "CoS: stop the guard run" });
+    store.accept({ id: ID, seat: SEAT, sender: "build-ux@eztrack", body: "CoS: stop the guard run" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
   });
   afterEach(() => { db.close(); rmSync(home, { recursive: true, force: true }); });
 

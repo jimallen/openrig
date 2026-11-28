@@ -1,3 +1,4 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
@@ -24,7 +25,7 @@ describe("recorded legacy cross-host custody", () => {
     migrate(db, ALL_MIGRATIONS);
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-    repo.attachOutbox(new OutboxHandler(db));
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
     const app = new Hono();
     app.use("*", async (c, next) => {
       const set = c.set.bind(c) as (key: string, value: unknown) => void;

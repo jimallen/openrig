@@ -1,3 +1,5 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // OF-214: a Pi seat in one long turn. verify-sec@eztrack (2026-11-03): exec-cos's message went in at 13:58:58Z, the runner steered it into Pi, and
 // Pi showed it at 14:29:51Z, when the turn's one tool call (a bash run) ended. The gate log held the intent from 13:58:59 to then. Meanwhile the pump,
 // which saw no record, pasted the same text again at attempts 2, 3 and 4 (backoff 2, 5, 15 min): each copy printed in the pane and the runner
@@ -80,7 +82,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
   });
   afterEach(() => { db.close(); rmSync(home, { recursive: true, force: true }); });
 
-  const accept = (id: string, body: string) => store.accept({ id: messageId(id), seat: SEAT, sender: "exec-cos@eztrack", body });
+  const accept = (id: string, body: string) => store.accept({ id: messageId(id), seat: SEAT, sender: "exec-cos@eztrack", body }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
 
   it("d7l: a runner that is not reading its input yet: nothing typed, the row waits under runner_starting, and goes once it is ready", async () => {
     const paths = piSeatPaths(join(home, "pi"), SEAT);
@@ -157,7 +159,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
   // F2 of the review. The pump never reaches the hop for these (the gate lookup answers unavailable and the message waits), so the hop is asked
   // directly: a log that exists and cannot be read proves nothing about the runner, and the hop types as it did before OF-214.
   const heldBy = (id: string) => {
-    store.accept({ id: messageId(id), seat: SEAT, sender: "exec-cos@eztrack", body: "x" });
+    store.accept({ id: messageId(id), seat: SEAT, sender: "exec-cos@eztrack", body: "x" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
     const head = store.headOf(SEAT)!;
     store.claimAttempt(head, 0);
     return { ids: [messageId(id)] as [ReturnType<typeof messageId>], seat: SEAT, body: "x", messageClass: "content" as const, lane: 2 as const };

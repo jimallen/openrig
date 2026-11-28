@@ -1,3 +1,5 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // workspaces-pocg.9 U11a-1 (verify-sec2 F4-R1, CoS ruling 23:00Z): the two transport cancel routes ask "do the actor and the seat share a rig?" over the OUTBOX'S own
 // connection (through the SeatMessages port: store.actorSharesRigWith), never over the app's. createApp accepts an outbox on a different connection from the app's, so
 // the two databases can disagree, and a named seat actor then gets the other database's answer. This matrix is the original base's behaviour (102eb7946, measured by the
@@ -49,7 +51,7 @@ async function cell(route: Route, composition: Composition, actor: "anonymous" |
     seedMembership(new RigRepository(outboxDb), new SessionRegistry(outboxDb, new SqliteSessionRecords(outboxDb)), "outbox", composition === "outbox-same-rig/app-split");
   }
   const outbox = new OutboxHandler(outboxDb);
-  outbox.record({ outboxId: MESSAGE_ID, senderSession: "sender@other", destinationSession: WORKER, body: "awaiting a gate", identityProvenance: "transport:v1", messageState: "accepted" });
+  outbox.record({ outboxId: MESSAGE_ID, senderSession: "sender@other", destinationSession: WORKER, body: "awaiting a gate", identityProvenance: "transport:v1", messageState: "accepted" }, targetNodeAtAdmission(testOutboxPorts(outbox.db).seatDirectory, WORKER));
   outboxDb.prepare("UPDATE outbox_entries SET message_redelivery_of = ? WHERE outbox_id = ?").run("original-message", MESSAGE_ID);
   // workspaces-kzjz D2: a request with no seat identity is the person at the shell only with a bearer this daemon holds, so the daemon holds
   // one and every cell presents it, as the CLI does; the anonymous column stays the person at the shell, and the matrix still compares compositions.

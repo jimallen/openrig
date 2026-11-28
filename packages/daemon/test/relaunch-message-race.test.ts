@@ -1,3 +1,5 @@
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
+import { FarSeatDirectory } from "../src/domain/seat-messaging/far-daemon.js";
 // workspaces-o9o.7: a message that reaches a seat's OLD occupant in the seconds around `rig seat launch --fresh --stop` must reach the fresh
 // occupant. Reported three times on 2026-11-15/16 (build-impl@eztrack, CoS message 6045 recorded 23:06:08Z, two seconds after the operator's
 // pre-relaunch check): the old session took it, the launch stopped that session, and the fresh occupant never saw it.
@@ -135,7 +137,6 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
     // The seat and its live old occupant.
     const rig = rigRepo.createRig("race-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: SEAT_DIR, model: "claude-current" });
-    db.prepare("UPDATE nodes SET created_at = '2000-01-01 00:00:00' WHERE id = ?").run(node.id);
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%old" });
@@ -156,7 +157,7 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
   });
   afterEach(() => { pump.stop(); db.close(); });
 
-  const send = (id: string) => store.accept({ id: messageId(id), seat: SEAT, sender: "exec-cos@race-rig", body: `body of ${id}` });
+  const send = (id: string) => store.accept({ id: messageId(id), seat: SEAT, sender: "exec-cos@race-rig", body: `body of ${id}` }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
   /** What the occupant in the seat after the launch was given, as the pump hands it over on its next passes. */
   const sentAfter = (index: number) => hop.sent.slice(index).map((attempt) => attempt.body);
   const relaunch = (handOverSince?: string) => service.launchFresh({
@@ -230,7 +231,7 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
   });
 
   it("lifecycle text stays with the occupant it was for: it is never carried", async () => {
-    store.accept({ id: messageId("lc-1"), seat: SEAT, sender: "daemon@kernel", body: "for the old occupant", messageClass: "lifecycle" });
+    store.accept({ id: messageId("lc-1"), seat: SEAT, sender: "daemon@kernel", body: "for the old occupant", messageClass: "lifecycle" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
     await pump.tick();
     gate.take("lc-1", "2026-11-15T23:06:08.000Z");
     await pump.tick();
@@ -244,8 +245,8 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
   it("a repeat of the hand-over is the same carry row, not a second one", () => {
     send("cos-6045");
     db.prepare("UPDATE outbox_entries SET message_state = 'received', delivery_state = 'delivered', gate_recorded_at = '2026-11-15T23:06:08.000Z' WHERE outbox_id = 'cos-6045'").run();
-    const first = store.handOverFromRetiringOccupant(SEAT, "2026-11-15T23:06:06Z", "abcd1234");
-    const second = store.handOverFromRetiringOccupant(SEAT, "2026-11-15T23:06:06Z", "abcd1234");
+    const first = store.handOverFromRetiringOccupant(SEAT, "2026-11-15T23:06:06Z", "abcd1234", targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
+    const second = store.handOverFromRetiringOccupant(SEAT, "2026-11-15T23:06:06Z", "abcd1234", targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
 
     expect(first.carried.map((c) => c.id)).toEqual(["cos-6045.relaunch-abcd1234"]);
     expect(second.carried).toEqual([]);
@@ -324,7 +325,7 @@ describe("o9o.7: nothing goes to the dying session while a lifecycle lease holds
     migrate(db, ALL_MIGRATIONS);
     const store = new MessageStore(db);
     const id = messageId("m-during-launch");
-    store.accept({ id, seat: SEAT, sender: "exec-cos@race-rig", body: "sent while launch --stop runs" });
+    store.accept({ id, seat: SEAT, sender: "exec-cos@race-rig", body: "sent while launch --stop runs" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
     store.claimAttempt(store.headOf(SEAT)!, 0);
     const writes: string[] = [];
     const guard: HopGuard = { operation: (_name, fn) => fn(), heldByAnotherLifecycle: () => true };
@@ -385,7 +386,7 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
 
   function acceptedMessage(store: MessageStore): SeatMessage {
     const id = messageId("m-race");
-    store.accept({ id, seat: SEAT, sender: "exec-cos@race-rig", body: "sent as launch --stop begins" });
+    store.accept({ id, seat: SEAT, sender: "exec-cos@race-rig", body: "sent as launch --stop begins" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
     store.claimAttempt(store.headOf(SEAT)!, 0);
     return { ids: [id], seat: SEAT, body: "sent as launch --stop begins", messageClass: "content", lane: 2 };
   }

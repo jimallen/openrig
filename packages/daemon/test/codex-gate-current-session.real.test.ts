@@ -1,3 +1,5 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // workspaces-o9o.87: a Codex seat's message gate reads the rollout of the seat's CURRENT session. The lookup took the newest session row that
 // had a resume token, so a seat relaunched fresh (its new session's token not yet known) had its gate read the PREVIOUS session's thread: a
 // message delivered into the current rollout read "not seen", and the pump would deliver it again.
@@ -125,7 +127,7 @@ describe.skipIf(!HC)("a Codex seat's message gate reads its current session's ro
     // Each message, already ended (so the daemon's pump leaves it alone), with the nonce its marker carries.
     const store = new MessageStore(handle);
     for (const [id, seat, nonce] of [[MESSAGE, SEAT, NONCE], [TOKEN_MESSAGE, TOKEN_SEAT, TOKEN_NONCE], [LIVE_FIRST_MESSAGE, LIVE_FIRST_SEAT, LIVE_FIRST_NONCE]] as const) {
-      store.accept({ id: messageId(id), seat, sender: "lead@o87-rig", body: "hello", messageClass: "content" });
+      store.accept({ id: messageId(id), seat, sender: "lead@o87-rig", body: "hello", messageClass: "content" }, targetNodeAtAdmission(testOutboxPorts(handle).seatDirectory, seat));
       handle.prepare("UPDATE outbox_entries SET native_nonce = ?, message_state = 'received' WHERE outbox_id = ?").run(nonce, id);
     }
     handle.close();

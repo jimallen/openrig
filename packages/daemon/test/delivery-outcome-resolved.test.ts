@@ -1,3 +1,4 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // A row a human closed by a direct Slack reply read deliveryOutcome=never-posted although its
 // ALERT was posted. The close writes a human-decision-resolved owner notification; the Slack outbound lists ACTIVE rows
 // only, so that notice is never posted, yet the ledger took it as the current episode and, finding no receipt for it,
@@ -34,7 +35,7 @@ describe("delivery outcome: a resolved notice on a closed row opens no delivery 
       queueTransitionsSchema, outboxEntriesSchema, queueTransitionsArchiveSchema, ownerNotificationLevelsSchema, humanNotificationIntentSchema]);
     repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { transport: { send: async () => ({ ok: true, verified: true }) },
       loadHumanRegistry: () => ({ ok: true as const, entities: [FOUNDER] }) });
-    repo.attachOutbox(new OutboxHandler(db));
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
   });
   const age = () => db.prepare("UPDATE queue_transitions SET ts = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 hour')").run();
   const latestKey = (id: string) => `${id}:${repo.transitionLog.latestOwnerNotificationForQitem(mintQitemId(id))!.transitionId}`;

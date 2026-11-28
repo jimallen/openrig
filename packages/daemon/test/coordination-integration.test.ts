@@ -1,3 +1,4 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
@@ -76,7 +77,7 @@ describe("coordination integration — stream → queue → inbox handoff chain"
     repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
     inbox = new InboxHandler(db, bus, repo);
     outbox = new OutboxHandler(db);
-    repo.attachOutbox(outbox); // W1 MF2: handoff needs a wake-intent store
+    repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory); // W1 MF2: handoff needs a wake-intent store
     app = buildApp({ bus, store, repo, inbox, outbox });
   });
 

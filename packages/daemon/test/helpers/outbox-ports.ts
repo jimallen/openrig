@@ -4,9 +4,12 @@ import type Database from "better-sqlite3";
 import { MessageStore, OutboxHandler } from "../../src/adapters/sqlite-outbox-entries.js";
 import type { OutboxPorts } from "../../src/domain/outbox-ports.js";
 import type { OutboxQuestionsOf } from "../../src/domain/rsi/outbox-source.js";
+import { DbSeatDirectory } from "../../src/adapters/sqlite-seat-directory-repository.js";
+import { SqliteSessionRecords } from "../../src/adapters/sqlite-session-records.js";
+import { FarSeatDirectory } from "../../src/domain/seat-messaging/far-daemon.js";
 
 export function testOutboxPorts(db: Database.Database): OutboxPorts {
-  return { outbox: new OutboxHandler(db), seatMessages: new MessageStore(db) };
+  return { outbox: new OutboxHandler(db), seatMessages: new MessageStore(db), seatDirectory: new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))) };
 }
 
 /** For a fixture whose database is a hand-made stand-in typed `any` (compaction-preparation.test.ts): the same bundle, over whatever that stand-in is. */

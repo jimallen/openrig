@@ -1,3 +1,4 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -84,7 +85,7 @@ describe("public human registry -> queue admission journey", () => {
     const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig, loadHumanRegistry: registry });
     const inbox = new InboxHandler(db, bus, queueRepo);
     const outbox = new OutboxHandler(db);
-    queueRepo.attachOutbox(outbox);
+    queueRepo.attachOutbox(outbox, testOutboxPorts(queueRepo.db).seatDirectory);
     app = new Hono();
     app.use("*", async (c, next) => {
       c.set("eventBus" as never, bus);

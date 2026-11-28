@@ -1,3 +1,4 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { afterEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -102,7 +103,7 @@ describe("083 review read access paths", () => {
 
   it("queue create, claim, update and transactional handoff maintain the indexed reads", async () => {
     const db = database();
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db)); repo.attachOutbox(new OutboxHandler(db));
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db)); repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
     const created = await repo.create({ sourceSession: "source@rig", destinationSession: "owner@rig", body: "work", summary: "first", tags: ["slice:test"], nudge: false });
     repo.claim({ qitemId: created.qitemId, destinationSession: "owner@rig" });
     repo.update({ qitemId: created.qitemId, actorSession: "owner@rig", state: "in-progress", transitionNote: "progress" });

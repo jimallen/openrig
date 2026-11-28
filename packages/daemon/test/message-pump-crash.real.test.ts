@@ -1,3 +1,5 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // Seat Messaging S3: a real daemon process killed mid-attempt, on a private core. The daemon is the real createDaemon on a database file
 // (test/helpers/message-pump-daemon.ts); the seat is a real program on a real pty, whose own gate records an id before its "agent" sees
 // the text and drops a repeat. What "no double" means here is the program's own log: one `agent` line per id, whatever crossed the pty.
@@ -107,7 +109,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
       dir, db, seat, nodeId: node.id, lead: `lead@lead-rig-${serial}`,
       read: (id) => { const h = createDb(db); try { return h.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(id) as Record<string, unknown>; } finally { h.close(); } },
       seatLog: () => lines("seat.log"), hopLog: () => lines("hop.log"),
-      accept: (id) => { const h = createDb(db); try { new MessageStore(h).accept({ id: messageId(id), seat, sender: "lead@pump-rig", body: `body of ${id}` }); } finally { h.close(); } },
+      accept: (id) => { const h = createDb(db); try { new MessageStore(h).accept({ id: messageId(id), seat, sender: "lead@pump-rig", body: `body of ${id}` }, targetNodeAtAdmission(testOutboxPorts(h).seatDirectory, seat)); } finally { h.close(); } },
     };
   }
 

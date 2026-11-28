@@ -1,3 +1,4 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // P34 — TERMINAL-CLOSING WRITERS ONTO THE W1 PRIMITIVES.
 //
 // Lock: qitem-20260809110825-be056197 · SHAPE artifact 4f2b04c161a8da959c…f49f453a
@@ -145,7 +146,7 @@ function makeHarness(): Harness {
   // The intent store is ATTACHED on purpose: this suite asks whether the wiring
   // stages an intent, not whether the store exists. A harness without an outbox
   // could not tell "not staged" from "nowhere to stage it".
-  repo.attachOutbox(outbox);
+  repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
   const runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
     db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: repo,
     exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" },

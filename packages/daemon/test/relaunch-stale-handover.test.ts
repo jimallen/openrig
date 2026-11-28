@@ -1,3 +1,5 @@
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
+import { FarSeatDirectory } from "../src/domain/seat-messaging/far-daemon.js";
 // workspaces-ulss: a fresh launch re-delivered 75 messages, four days of them, because the seat's HANDOVER.md had been written early in
 // an occupant's tenure (reported by exec-cos@eztrack, stu, 2026-11-21: "taken since 2026-11-17T21:45:38Z, when
 // .workspaces/build-ux2/HANDOVER.md was last written"; the launch failed and 61 were still queued ahead of current work). A tenure lasts
@@ -135,7 +137,6 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
     });
     const rig = rigRepo.createRig("ulss-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("build.ux2"), { runtime: "claude-code", cwd: seatDir, model: "claude-current" });
-    db.prepare("UPDATE nodes SET created_at = '2000-01-01 00:00:00' WHERE id = ?").run(node.id);
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
@@ -168,7 +169,7 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
   const taken = async (prefix: string, count: number, firstMsAgo: number, everyMs: number, messageClass?: "lifecycle") => {
     for (let i = 0; i < count; i += 1) {
       const id = `${prefix}-${i}`;
-      store.accept({ id: messageId(id), seat: SEAT, sender: i % 2 ? "exec-cos@ulss-rig" : "build-impl@ulss-rig", body: `body ${id}`, ...(messageClass ? { messageClass } : {}) });
+      store.accept({ id: messageId(id), seat: SEAT, sender: i % 2 ? "exec-cos@ulss-rig" : "build-impl@ulss-rig", body: `body ${id}`, ...(messageClass ? { messageClass } : {}) }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
       await pump.tick();
       gate.take(id, iso(firstMsAgo - i * everyMs));
       await pump.tick();

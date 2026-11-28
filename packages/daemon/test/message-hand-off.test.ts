@@ -1,3 +1,4 @@
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // Seat Messaging S3: for a gated seat only the pump drives a row. SessionTransport hands off and never races it. Real database and real
 // SessionTransport; the send adapters fail if touched, so "the transport wrote nothing" is measured.
 import { beforeEach, describe, expect, it } from "vitest";
@@ -135,7 +136,7 @@ describe("SessionTransport and the pump", () => {
       it("a wake the drain already claimed gets the same answer", async () => {
         clock.now = HOOK_AT + 66 * 60_000;
         const outbox = new OutboxHandler(db);
-        outbox.record({ outboxId: "wake-intent-a", senderSession: "lead@hr", destinationSession: SEAT, body: "wake" });
+        outbox.record({ outboxId: "wake-intent-a", senderSession: "lead@hr", destinationSession: SEAT, body: "wake" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
         outbox.claimForDelivery("wake-intent-a");
         const result = await transport.send(SEAT, "wake", { committedOutboxIds: ["wake-intent-a"], actorSession: "lead@hr" });
         expect(result.seatPosture?.kind).toBe("unknown-open-turn");
@@ -282,7 +283,7 @@ describe("SessionTransport and the pump", () => {
     it("a wake row the drain claimed moves to the pump, whole group, and the drain's final write cannot take it back", async () => {
       const outbox = new OutboxHandler(db);
       for (const id of ["wake-intent-a", "wake-intent-b"]) {
-        outbox.record({ outboxId: id, senderSession: "lead@hr", destinationSession: SEAT, body: `wake ${id}` });
+        outbox.record({ outboxId: id, senderSession: "lead@hr", destinationSession: SEAT, body: `wake ${id}` }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
         outbox.claimForDelivery(id);
       }
       const result = await transport.send(SEAT, "joined text", { committedOutboxIds: ["wake-intent-a", "wake-intent-b"], actorSession: "lead@hr" });
@@ -366,7 +367,7 @@ describe("SessionTransport and the pump", () => {
   it("a claimed wake group the drain hands over goes out as one text", async () => {
     build(true);
     const outbox = new OutboxHandler(db);
-    for (const id of ["wake-intent-a", "wake-intent-b"]) outbox.record({ outboxId: id, senderSession: "lead@hr", destinationSession: SEAT, body: id });
+    for (const id of ["wake-intent-a", "wake-intent-b"]) outbox.record({ outboxId: id, senderSession: "lead@hr", destinationSession: SEAT, body: id }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
     const result = await transport.send(SEAT, "wake-intent-a\nwake-intent-b", { committedOutboxIds: ["wake-intent-a", "wake-intent-b"] });
     await new Promise((r) => setImmediate(r));
     expect(result.reason).toBe("handed_to_pump");

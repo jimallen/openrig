@@ -1,3 +1,6 @@
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import Database from "better-sqlite3";
 import fs from "node:fs";
 import nodePath from "node:path";
@@ -60,13 +63,13 @@ function fixture(operatorSeat = "", terminalToken: string | null = null) {
   /** An original the seat's old occupant took, and the re-delivery a relaunch made of it: by the real carry path,
    *  MessageStore.handOverFromRetiringOccupant, the one writer of a re-delivery's provenance. */
   const taken = (original: string, seat = "worker@test", sender = "lead@test"): string => {
-    store.accept({ id: messageId(original), seat, sender, body: `body ${original}` });
+    store.accept({ id: messageId(original), seat, sender, body: `body ${original}` }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), seat));
     db.prepare("UPDATE outbox_entries SET message_state = 'received', delivery_state = 'delivered', gate_recorded_at = '2026-11-17T22:00:00.000Z' WHERE outbox_id = ?").run(original);
-    const carried = store.handOverFromRetiringOccupant(seat, "2026-11-17T00:00:00.000Z", "abcd1234").carried.find((c) => c.original === original);
+    const carried = store.handOverFromRetiringOccupant(seat, "2026-11-17T00:00:00.000Z", "abcd1234", targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), seat)).carried.find((c) => c.original === original);
     expect(carried?.id).toBe(carryIdOf(original, "abcd1234"));
     return carried!.id;
   };
-  const open = (id: string, seat = "worker@test", sender = "lead@test") => { store.accept({ id: messageId(id), seat, sender, body: `body ${id}` }); return id; };
+  const open = (id: string, seat = "worker@test", sender = "lead@test") => { store.accept({ id: messageId(id), seat, sender, body: `body ${id}` }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), seat)); return id; };
   const row = (id: string) => db.prepare("SELECT message_state AS state, retired_by AS by, retirement_reason AS why FROM outbox_entries WHERE outbox_id = ?").get(id) as { state: string; by: string | null; why: string | null };
   return { db, send, taken, open, row };
 }

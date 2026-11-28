@@ -1,3 +1,5 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // S4c: a watchdog wake on a seat the pump serves. The hand-off is the delivery: `ok` and the receipt at commit, and a rescan adds no row and
 // sends nothing. The engine, store and pump are real on an in-memory database; the transport's answer, the gate and the hop are fakes.
 import { afterEach, describe, expect, it } from "vitest";
@@ -45,7 +47,7 @@ function store() {
   migrate(db, ALL_MIGRATIONS);
   dbs.push(db);
   const messages = new MessageStore(db);
-  const accept = (id: string, jobId: string, seat = SEAT) => messages.accept({ id: messageId(id), seat, sender: "watchdog@system", body: `body ${id}`, auditPointer: jobId, messageClass: "content" });
+  const accept = (id: string, jobId: string, seat = SEAT) => messages.accept({ id: messageId(id), seat, sender: "watchdog@system", body: `body ${id}`, auditPointer: jobId, messageClass: "content" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, seat));
   return { db, messages, accept };
 }
 

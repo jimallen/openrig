@@ -1,3 +1,6 @@
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // OF-168 (a3): the json_valid( census (31 code sites + 1 comment at base e38e10c3; table in the PR body) against the unreadable rule:
 // a listing marks a damaged row, a decision read refuses, a sweep or drain names the row and skips it, and an unreadable row is
 // never read as absent and then acted on. Each row below damages ONE input of ONE site.
@@ -256,7 +259,7 @@ describe("outbox retention quota: a retained row whose binding is not JSON count
   afterEach(() => db.close());
 
   const hold = (id: string, guardBinding: string, opts?: { state?: string; body?: string }) => {
-    outbox.record({ outboxId: id, senderSession: "a@rig", destinationSession: "b@rig", body: opts?.body ?? id });
+    outbox.record({ outboxId: id, senderSession: "a@rig", destinationSession: "b@rig", body: opts?.body ?? id }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "b@rig"));
     db.prepare("UPDATE outbox_entries SET delivery_state = ?, guard_binding = ? WHERE outbox_id = ?").run(opts?.state ?? "retained", guardBinding, id);
   };
   const fill = (nodeId: string, n: number) => { for (let i = 0; i < n; i += 1) hold(`good-${nodeId}-${i}`, binding(nodeId)); };

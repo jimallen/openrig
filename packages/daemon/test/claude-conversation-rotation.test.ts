@@ -196,7 +196,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
         }).performWakeSend("fixture-q596", name, "fixture-sender@rotation");
         expect(wake.classified).toBe("indeterminate");
       } else {
-        queue.attachOutbox(new OutboxHandler(db));
+        queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
         const source = await queue.create({ sourceSession: "orch@rotation", destinationSession: "owner@rotation", body: "review", nudge: false });
         const { created } = await queue.handoff({ qitemId: source.qitemId, fromSession: "owner@rotation", toSession: name });
         expect(queue.getById(source.qitemId)?.state).toBe("handed-off");

@@ -1,3 +1,4 @@
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // Delivery S4d: the wake ladder's retry half moves to the pump. On a seat the pump serves a wake's row is the record: the ladder reads it and
 // never sends, its cap ends nothing but the notice, and the item stays the obligation, so a closed item ends its wake at the next attempt.
 // Real database, real queue, real SessionTransport and real pump; the gate and the hop are stubs, and the send adapters record any write.
@@ -96,7 +97,7 @@ describe("a wake on a seat the pump serves", () => {
     tmuxAdapter.messageHandOff = handOff;
     const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, tmuxAdapter, sleep: async () => undefined });
     repo = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
-    repo.attachOutbox(new OutboxHandler(db));
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
     repo.attachTransport(transport);
     repo.attachMessagePump(handOff, obligations, (own) => new OutboxHandler(own));
     pumpHandOff = handOff;
@@ -300,10 +301,10 @@ describe("a wake on a seat the pump serves", () => {
 
     it("only a wake counts: another message about the item, or a row the pump never took, says nothing", async () => {
       const src = await repo.create({ sourceSession: "relay@hr", destinationSession: SEAT, body: "x", nudge: false });
-      store.accept({ id: messageId("content-1"), seat: SEAT, sender: "relay@hr", body: "text", auditPointer: src.qitemId, messageClass: "content" });
+      store.accept({ id: messageId("content-1"), seat: SEAT, sender: "relay@hr", body: "text", auditPointer: src.qitemId, messageClass: "content" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
       expect(repo.pumpedWake(src.qitemId)).toBeNull();
       const other = await repo.create({ sourceSession: "relay@hr", destinationSession: PLAIN, body: "y", nudge: false });
-      new MessageLedger(db, new OutboxHandler(db)).accept({ id: "ledger-1", seat: PLAIN, sender: "relay@hr", body: "text", identityProvenance: "transport:v1", auditPointer: other.qitemId, messageClass: "nudge" });
+      new MessageLedger(db, new OutboxHandler(db)).accept({ id: "ledger-1", seat: PLAIN, sender: "relay@hr", body: "text", identityProvenance: "transport:v1", auditPointer: other.qitemId, messageClass: "nudge" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), PLAIN));
       expect(row("ledger-1").message_state).toBe("accepted");
       expect(repo.pumpedWake(other.qitemId)).toBeNull();
     });
@@ -360,7 +361,7 @@ describe("a wake on a seat the pump serves", () => {
       const second = await repo.create({ sourceSession: "sender@hr", destinationSession: "relay@hr", body: "more", nudge: false });
       const { created } = await repo.handoff({ qitemId: second.qitemId, fromSession: "relay@hr", toSession: SEAT, nudge: false });
       const secondWake = `wake-intent-${created.qitemId}`;
-      new OutboxHandler(db).record({ outboxId: secondWake, senderSession: "relay@hr", destinationSession: SEAT, body: "second wake", tags: [tag], auditPointer: created.qitemId });
+      new OutboxHandler(db).record({ outboxId: secondWake, senderSession: "relay@hr", destinationSession: SEAT, body: "second wake", tags: [tag], auditPointer: created.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
       await repo.deliverWakeForSuccessor(created.qitemId, SEAT, true);
       await pump.tick();
       expect(row(first.wakeId)).toMatchObject({ delivery_state: "pending", message_state: "attempting" });
@@ -379,11 +380,11 @@ describe("a wake on a seat the pump serves", () => {
       const outbox = new OutboxHandler(db);
       const gated = await baton();
       db.prepare("DELETE FROM outbox_entries WHERE outbox_id = ?").run(gated.wakeId);
-      outbox.record({ outboxId: gated.wakeId, senderSession: "relay@hr", destinationSession: SEAT, body: "wake", auditPointer: gated.qitemId });
+      outbox.record({ outboxId: gated.wakeId, senderSession: "relay@hr", destinationSession: SEAT, body: "wake", auditPointer: gated.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
       outbox.claimForDelivery(gated.wakeId);
       const plain = await repo.create({ sourceSession: "relay@hr", destinationSession: PLAIN, body: "x", nudge: false });
       const plainWake = `wake-intent-${plain.qitemId}`;
-      outbox.record({ outboxId: plainWake, senderSession: "relay@hr", destinationSession: PLAIN, body: "wake", auditPointer: plain.qitemId });
+      outbox.record({ outboxId: plainWake, senderSession: "relay@hr", destinationSession: PLAIN, body: "wake", auditPointer: plain.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), PLAIN));
       outbox.claimForDelivery(plainWake);
 
       expect(repo.reconcileAbandonedWakeIntents()).toBe(1);

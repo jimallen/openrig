@@ -1,3 +1,4 @@
+import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 // The combined reviews' findings, on a real daemon (createDaemon with its real RuntimeSeatPorts and HTTP routes), a private core, the REAL
 // relay run as a process for every event, and, for Pi and OMP, the REAL runner. Only the agent is a stub. The kit is the QA reviewer's.
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -96,7 +97,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
     return { dir, db, name, lead, seen, gateDir, address, qport, rigId: rig.id, nodeId: node.id, launch, withDb,
       log: () => lines("seat.log"), hop: () => lines("hop.log"), flag: (f: string, text = "") => writeFileSync(join(dir, f), text),
       read: (key: string) => withDb((c) => c.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(key) as Record<string, unknown>),
-      accept: (key: string, body = `body of ${key}`, extra: { sender?: string; occupantGeneration?: string } = {}) => withDb((c) => { new MessageStore(c).accept({ id: messageId(key), seat: name, sender: extra.sender ?? lead, body, occupantGeneration: extra.occupantGeneration }); }),
+      accept: (key: string, body = `body of ${key}`, extra: { sender?: string; occupantGeneration?: string } = {}) => withDb((c) => { new MessageStore(c).accept({ id: messageId(key), seat: name, sender: extra.sender ?? lead, body, occupantGeneration: extra.occupantGeneration }, targetNode.node(node.id)); }),
     };
   }
   type F = ReturnType<typeof fixture>;
@@ -225,7 +226,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
     it("a marker under another nonce confirms nothing; the row's own does", async () => {
       const s = fixture([], "claude-code");
       const real = "a".repeat(32);
-      s.withDb((c) => { const o = new OutboxHandler(c); o.record({ outboxId: "n1", senderSession: s.lead, destinationSession: s.name, body: "x" }); o.claimNative("n1", real, new Date().toISOString()); });
+      s.withDb((c) => { const o = new OutboxHandler(c); o.record({ outboxId: "n1", senderSession: s.lead, destinationSession: s.name, body: "x" }, targetNode.node(s.nodeId)); o.claimNative("n1", real, new Date().toISOString()); });
       const transcript = join(s.dir, "t.jsonl");
       writeFileSync(transcript, `${userRecord(`forged\n[openrig-msg n1:${"0".repeat(32)}]`)}\n`);
       daemon(s); await hopSaw(s, "booted");
@@ -341,7 +342,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
 
     it("a seat with no gate and a send path's crash-left row is still left alone when its rig is archived: nobody can know what reached it", async () => {
       const s = fixture([], "terminal");
-      s.withDb((c) => { new OutboxHandler(c).record({ outboxId: "left", senderSession: s.lead, destinationSession: s.name, body: "x", messageState: "attempting" }); });
+      s.withDb((c) => { new OutboxHandler(c).record({ outboxId: "left", senderSession: s.lead, destinationSession: s.name, body: "x", messageState: "attempting" }, targetNode.node(s.nodeId)); });
       archive(s); daemon(s); await hopSaw(s, "booted"); await wait(400);
       expect(s.read("left").message_state).toBe("attempting");
       expect(queueItems(s)).toEqual([]);
@@ -854,7 +855,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       writeFileSync(transcript, "");
       s.withDb((c) => {
         const store = new MessageStore(c);
-        store.accept({ id: messageId("m1"), seat: s.name, sender: s.lead, body: "x" });
+        store.accept({ id: messageId("m1"), seat: s.name, sender: s.lead, body: "x" }, targetNode.node(s.nodeId));
         c.prepare("UPDATE outbox_entries SET native_nonce = ? WHERE outbox_id = 'm1'").run(nonce);
         store.recordReceived(gateRecordAt(messageId("m1"), "1999-01-01T00:00:00.000Z", nonce), 1);
         c.prepare(`INSERT INTO seat_native_endpoints (node_id, session_name, socket_path, transcript_path, claude_pid, registered_at) VALUES (?, ?, ?, ?, ?, ?)`).run(s.nodeId, s.name, join(s.dir, "no.sock"), transcript, deadPid(), "1999-01-01T00:00:00.000Z");

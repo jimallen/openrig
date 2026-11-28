@@ -1,3 +1,5 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // hc cutover: what the outbox and the queue do with a send to an hc seat that the core may still deliver.
 // The rule under test: `delivery_outcome_unknown` and `waiting_on_person` are neither failures nor retryable. The row is
 // `indeterminate` with the pending record in it; the queue's ladder reads `indeterminate:` as unconfirmed and never
@@ -37,7 +39,7 @@ function harness() {
   const transport: QueueNudgeTransport = { async send(session) { calls.push(session); return next.result; } };
   const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   repo.attachTransport(transport);
-  repo.attachOutbox(outbox);
+  repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
   async function handoff() {
     const source = await repo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x" });
     calls.length = 0;
@@ -240,7 +242,7 @@ describe("the sweep of rows the core may still deliver", () => {
   });
 
   it("does not even list a crashed daemon's claim for the sweep: it has no record to verify and cannot be settled by reading", async () => {
-    h.outbox.record({ outboxId: "wake-intent-crash", senderSession: "planner@rig", destinationSession: "reviewer@rig", body: "x", identityProvenance: "transport:v1" });
+    h.outbox.record({ outboxId: "wake-intent-crash", senderSession: "planner@rig", destinationSession: "reviewer@rig", body: "x", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(h.db).seatDirectory, "reviewer@rig"));
     expect(h.outbox.claimForDelivery("wake-intent-crash")).toBe(true);
     expect(h.outbox.reconcileAbandonedSending("wake-intent-", "hc")).toBe(1);
     expect(h.outbox.listHcUnsettled().map((r) => r.outboxId)).toEqual(["wake-intent-crash"]);  // health and the operator's close still see it

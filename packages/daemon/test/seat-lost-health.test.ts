@@ -1,3 +1,5 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // OF-200 follow-up (lead, before merge): a seat whose agent ended its terminal is a lost seat. While a login shell stayed above the agent, a crash left a pane
 // someone could look at; now the terminal is gone with the agent, so `rig health --instance` must say so as a FINDING (not only `det` in `rig ps`, and not only a
 // coverage notice about waiting messages), name the seat, the messages waiting and the command that brings it back, and say nothing about a seat that was stopped on
@@ -244,7 +246,7 @@ describe("the daemon serves it", () => {
     db = seeded;
     sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     seed();
-    new MessageStore(db).accept({ id: messageId("m-waiting"), seat: SESSION, sender: "lead@lost-rig", body: "body" });
+    new MessageStore(db).accept({ id: messageId("m-waiting"), seat: SESSION, sender: "lead@lost-rig", body: "body" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SESSION));
     seeded.close();
     const daemon = await createDaemon({ dbPath: file });
     try {

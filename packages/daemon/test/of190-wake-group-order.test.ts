@@ -1,3 +1,5 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // OF-190: a coalesced wake group is written in the order its rows were staged, not in outbox-id string order.
 // The tmux resend of a failed-over native group (claude-native-inbox groupFallbacks) is rebuilt from the rows and can only
 // reproduce the write when the write itself follows staging order (nothing else about the order is stored).
@@ -23,7 +25,7 @@ describe("OF-190: a coalesced wake group is sent in staging order", () => {
     migrate(db, ALL_MIGRATIONS);
     outbox = new OutboxHandler(db);
     repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
-    repo.attachOutbox(outbox);
+    repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
     texts = [];
     actors = [];
     const transport: QueueNudgeTransport = { async send(_session, text, opts) { texts.push(text); actors.push(opts?.actorSession); return { ok: true, verified: true }; } };
@@ -34,7 +36,7 @@ describe("OF-190: a coalesced wake group is sent in staging order", () => {
   async function stage(ids: string[]) {
     const target = await repo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "owner@rig", body: "target" });
     // The ids are chosen so that string order (k10 < k2 < k3) differs from staging order (k2, k3, k10).
-    for (const id of ids) outbox.record({ outboxId: `wake-intent-${id}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: id, tags: ["queue:return:c1"], auditPointer: target.qitemId });
+    for (const id of ids) outbox.record({ outboxId: `wake-intent-${id}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: id, tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(testOutboxPorts(outbox.db).seatDirectory, "owner@rig"));
   }
 
   it("the drain writes the group in staging order: k2, k3, k10 (not k2, k10, k3)", async () => {

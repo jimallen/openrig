@@ -1,3 +1,4 @@
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // hc cutover: how SessionTransport writes to a seat bound to herdr-core. One `terminal.send` replaces paste, a 200 ms
 // sleep and Enter; its silence is never retried from here; an audited prompt answer keeps the staged path and says it
 // may answer a dialog. tmux seats keep exactly the calls they had.
@@ -243,7 +244,7 @@ describe("SessionTransport.send to an hc seat", () => {
     it("writes nothing when a row already exists under the delivery id: the queue's wake owns it and finalizes it", async () => {
       bindAs("hc");
       const outbox = new OutboxHandler(db);
-      outbox.record({ outboxId: "wake-intent-q1", senderSession: "planner@my-rig", destinationSession: SEAT, body: "wake", identityProvenance: "transport:v1" });
+      outbox.record({ outboxId: "wake-intent-q1", senderSession: "planner@my-rig", destinationSession: SEAT, body: "wake", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
       await transport(mockTmux().tmux, hcDelivery(waiting)).send(SEAT, "wake", { deliveryId: "wake-intent-q1", actorSession: "planner@my-rig" });
       expect(db.prepare("SELECT delivery_state AS s FROM outbox_entries WHERE outbox_id = 'wake-intent-q1'").get()).toEqual({ s: "pending" });  // untouched
       expect(count()).toBe(1);
@@ -252,7 +253,7 @@ describe("SessionTransport.send to an hc seat", () => {
     it("writes nothing for a committed queue wake (committedOutboxIds): its rows exist before the send", async () => {
       bindAs("hc");
       const outbox = new OutboxHandler(db);
-      outbox.record({ outboxId: "wake-intent-q2", senderSession: "planner@my-rig", destinationSession: SEAT, body: "wake", identityProvenance: "transport:v1" });
+      outbox.record({ outboxId: "wake-intent-q2", senderSession: "planner@my-rig", destinationSession: SEAT, body: "wake", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
       await transport(mockTmux().tmux, hcDelivery(waiting)).send(SEAT, "wake", { committedOutboxIds: ["wake-intent-q2"], actorSession: "planner@my-rig" });
       expect(count()).toBe(1);
       expect(rows()).toEqual([]);

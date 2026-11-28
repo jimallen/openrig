@@ -1,3 +1,4 @@
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // workspaces-mn5k: an urgent message reaches a busy Codex seat inside its current turn. Urgency is the sender's explicit class; a routine
 // message keeps today's delivery (in order, at rest), and the blocked, draft and unreadable guards hold for both classes.
 // Receipt on a real Codex 0.166.0 pane (hc send --if working, one task): evidence/mn5k in the build-arch seat, measured 2026-11-27.
@@ -115,7 +116,7 @@ describe("mn5k: which message of a seat goes next", () => {
     store = new MessageStore(db);
   });
   const accept = (id: string, urgency?: SeatMessageUrgency, lane?: 0 | 1 | 2) =>
-    store.accept({ id: messageId(id), seat: SEAT, sender: "cos@rig", body: `${id}\n[openrig-msg ${id}:n]`, ...(urgency ? { urgency } : {}), ...(lane !== undefined ? { lane, messageClass: lane === 0 ? "lifecycle" : "content" } : {}) });
+    store.accept({ id: messageId(id), seat: SEAT, sender: "cos@rig", body: `${id}\n[openrig-msg ${id}:n]`, ...(urgency ? { urgency } : {}), ...(lane !== undefined ? { lane, messageClass: lane === 0 ? "lifecycle" : "content" } : {}) }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
   const settle = (id: string) => db.prepare("UPDATE outbox_entries SET message_state = 'received', delivery_state = 'delivered' WHERE outbox_id = ?").run(id);
   const order = () => {
     const seen: string[] = [];
@@ -163,7 +164,7 @@ describe("mn5k: which message of a seat goes next", () => {
     expect(store.openBySeat()).toEqual([expect.objectContaining({ seat: SEAT, open: 2, headId: "u1", oldestAcceptedAtText: "2026-01-02 03:04:05" })]);
   });
   it("S7: wakes adopted together are one text only within one urgency: the urgent wake goes alone, then the routine group", () => {
-    const wake = (id: string, urgency?: SeatMessageUrgency) => new OutboxHandler(db).record({ outboxId: id, senderSession: "lead@rig", destinationSession: SEAT, body: `wake ${id}`, auditPointer: `q-${id}`, ...(urgency ? { urgency } : {}) });
+    const wake = (id: string, urgency?: SeatMessageUrgency) => new OutboxHandler(db).record({ outboxId: id, senderSession: "lead@rig", destinationSession: SEAT, body: `wake ${id}`, auditPointer: `q-${id}`, ...(urgency ? { urgency } : {}) }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
     wake("w1"); wake("w2", "urgent"); wake("w3");
     store.adoptClaimed([messageId("w1"), messageId("w2"), messageId("w3")]);
     const urgentHead = store.headOf(SEAT)!;

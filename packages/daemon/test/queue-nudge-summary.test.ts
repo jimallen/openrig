@@ -1,3 +1,4 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // The queue wake nudge carries the item's stored summary, bounded to one safe line,
 // so a recipient knows what arrived without a second queue read. The durable row
 // stays authoritative: the nudge never carries the body, and the stored summary is
@@ -31,7 +32,7 @@ function makeHarness() {
   };
   const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   repo.attachTransport(transport);
-  repo.attachOutbox(new OutboxHandler(db));
+  repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
   return { db, repo, calls };
 }
 

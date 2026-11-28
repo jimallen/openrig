@@ -1,4 +1,5 @@
 import { createDb } from "../src/db/connection.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // FOUNDER ROOT INVARIANT (L2 row, transitions 10816/10817, superseding ruling cb19867f Q2):
 // inside ONE OpenRig instance, seat identity is bare `member@rig` on every durable row and
 // rendered surface — local queue create, handoff wake envelope, local From lines and reply
@@ -37,7 +38,7 @@ describe("local bare identity — no self-host suffix on any intra-instance surf
     migrate(db, ALL_MIGRATIONS);
     repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     outbox = new OutboxHandler(db);
-    repo.attachOutbox(outbox);
+    repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
     priorSelfId = getSelfHostId();
     setSelfHostId(TEST_HOST); // the boot-reconciled self id IS known — and must not leak locally
   });

@@ -1,3 +1,4 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // workspaces-pocg.9 U11a-1 (build-arch 05:34Z, CoS 06:51Z option a): the outbox row's two lifecycles are two domain PORTS, OutboxCustody (delivery_state) and
 // SeatMessages (message_state). The classes stay in the domain until the orchestrator chain is injected (U11a-3); consumers that can hold a port hold it.
 // The routes used to build a MessageStore from `outbox.db`, so a route could not run without the outbox handler's database handle. These rows pin
@@ -19,6 +20,7 @@ import { ClaudeNativeInbox, type NativeInboxDeps } from "../src/domain/claude-na
 import { SqliteQueuedMessages } from "../src/adapters/sqlite-queued-messages.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { MessageLedger } from "../src/domain/seat-messaging/message-ledger.js";
+import { targetNode, type TargetNode } from "../src/domain/seat-messaging/target-node.js";
 import { type MessageOutcome, type SeatMessages, type StoredMessage } from "../src/domain/seat-messaging/message-store.js";
 import { crossHostMessageId } from "../src/domain/seat-messaging/far-daemon.js";
 import { messageId, type MessageId } from "../src/domain/seat-messaging/ports.js";
@@ -114,8 +116,8 @@ describe("OutboxCustody.sharesConnectionWith: the transitional same-connection q
 
   it("the queue repository refuses a custody on another connection and accepts one on its own", () => {
     const repo = new QueueRepository(db, createTestApp(db).eventBus, sqliteQueuePorts(db), { validateRig: () => true });
-    expect(() => repo.attachOutbox(new OutboxHandler(other))).toThrowError(QueueRepositoryError);
-    expect(() => repo.attachOutbox(new OutboxHandler(db))).not.toThrow();
+    expect(() => repo.attachOutbox(new OutboxHandler(other), testOutboxPorts(repo.db).seatDirectory)).toThrowError(QueueRepositoryError);
+    expect(() => repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory)).not.toThrow();
   });
 
   it("MessageStore is the SeatMessages port: open while its database is, not after", () => {
@@ -133,9 +135,9 @@ describe("MessageLedger takes its outbox as a port", () => {
   /** A real custody that remembers which rows the ledger wrote through it. */
   class SpyCustody extends OutboxHandler {
     readonly recorded: string[] = [];
-    override record(input: OutboxRecordInput): OutboxEntry {
+    override record(input: OutboxRecordInput, target: TargetNode): OutboxEntry {
       this.recorded.push(input.outboxId ?? "");
-      return super.record(input);
+      return super.record(input, target);
     }
   }
 
@@ -144,7 +146,7 @@ describe("MessageLedger takes its outbox as a port", () => {
     migrate(db, ALL_MIGRATIONS);
     try {
       const spy = new SpyCustody(db);
-      new MessageLedger(db, spy).accept({ id: "ledger-port-1", seat: "worker@r", sender: "lead@r", body: "x", identityProvenance: "transport:v1" });
+      new MessageLedger(db, spy).accept({ id: "ledger-port-1", seat: "worker@r", sender: "lead@r", body: "x", identityProvenance: "transport:v1" }, targetNode.noLocalNode());
       expect(spy.recorded).toEqual(["ledger-port-1"]);
     } finally { db.close(); }
   });
@@ -168,7 +170,7 @@ describe("a class that runs custody calls inside its own transaction refuses a c
   });
 
   const nativeDeps = (d: Database.Database, outbox: OutboxCustody): NativeInboxDeps => ({
-    db: d, eventLog: new SqliteRigEventLog(d), outbox, enabled: () => false, panePid: () => Promise.resolve(null), listProcesses: () => Promise.resolve([]), socketExists: () => false,
+    db: d, seatDirectory: testOutboxPorts(d).seatDirectory, eventLog: new SqliteRigEventLog(d), outbox, enabled: () => false, panePid: () => Promise.resolve(null), listProcesses: () => Promise.resolve([]), socketExists: () => false,
     write: () => Promise.resolve("none"), fileIncludes: () => false, probeBinary: () => Promise.resolve({ version: "0", literal: true, replacedSinceStart: false }),
     liveGeneration: () => null,
   });
@@ -194,7 +196,7 @@ describe("both transport routes, with an outbox and no seatMessages dep, answer 
     app.request(`/api/transport/${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${SHELL_TOKEN}` }, body: JSON.stringify({ reason: "test" }) });
   const seed = (outbox: OutboxHandler, id: string) => outbox.record({
     outboxId: id, senderSession: "lead@r", destinationSession: "worker@r", body: "x", identityProvenance: "transport:v1", messageState: "accepted", lane: null,
-  });
+  }, targetNode.noLocalNode());
   const stateIn = (d: Database.Database, id: string) => (d.prepare("SELECT message_state AS s FROM outbox_entries WHERE outbox_id = ?").get(id) as { s: string } | undefined)?.s;
 
   it("no outbox and no lane dep: both routes answer 503 (unchanged from the base)", async () => {

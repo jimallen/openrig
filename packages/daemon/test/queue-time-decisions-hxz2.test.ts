@@ -1,4 +1,5 @@
 import { createDb } from "../src/db/connection.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // workspaces-hxz2 (split from workspaces-8vpk): the remaining time decisions on stored queue times read the Instant (storedTimeOf), not
 // the text. A store may hold a time as SQLite's own UTC datetime text ("2026-11-26 11:00:00"). Compared with an ISO bound as text, a
 // space sorts before "T", so such a time reads as earlier than any ISO time on its day; parsed with Date.parse it reads as LOCAL time.
@@ -49,7 +50,7 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true,
       transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
-    queue.attachOutbox(new OutboxHandler(db));
+    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
     queue.attachActivityReader(() => ({ activity: "unknown", needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks" }));
     queue.attachWatchdogJobsRepository(new WatchdogJobsRepository(db));
     stop = queue.startWaitReminders();

@@ -1,3 +1,4 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -37,7 +38,7 @@ describe("QueueRepository", () => {
     repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
     // W1 MF2: a nudge-intended terminal handoff now requires an attached wake-intent
     // store (production always wires one at startup) — mirror that in the harness.
-    repo.attachOutbox(new OutboxHandler(db));
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
     captured = [];
     bus.subscribe((e) => captured.push(e));
   });
@@ -665,7 +666,7 @@ describe("QueueRepository", () => {
         },
       };
       const nudgingRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { transport: stubTransport });
-      nudgingRepo.attachOutbox(new OutboxHandler(db)); // W1 MF2: handoff needs a wake-intent store
+      nudgingRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(nudgingRepo.db).seatDirectory); // W1 MF2: handoff needs a wake-intent store
       const original = await nudgingRepo.create({
         sourceSession: "alice@rig",
         destinationSession: "bob@rig",
@@ -1158,7 +1159,7 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, outboxEntriesSchema]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
     repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
-    repo.attachOutbox(new OutboxHandler(db));
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
     captured = [];
     bus.subscribe((e) => captured.push(e));
   });
@@ -1319,7 +1320,7 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
     migrate(minDb, [coreSchema, eventsSchema, queueItemsSchema, outboxEntriesSchema]);
     const minBus = new EventBus(minDb, new SqliteRigEventLog(minDb));
     const minRepo = new QueueRepository(minDb, minBus, sqliteQueuePorts(minDb));
-    minRepo.attachOutbox(new OutboxHandler(minDb));
+    minRepo.attachOutbox(new OutboxHandler(minDb), testOutboxPorts(minRepo.db).seatDirectory);
 
     const events: PersistedEvent[] = [];
     minBus.subscribe((e) => events.push(e));

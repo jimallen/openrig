@@ -1,4 +1,5 @@
 import { createDb } from "../src/db/connection.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
@@ -33,7 +34,7 @@ describe("waiting face names the next action the existing ladder can actually ta
     const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true, ...(suspendOverride ? { wakeSuspendOverride: suspendOverride } : {}), transport: { send: async target => {
       sends.push(target); return target === "healthy@rig" ? { ok: true, verified: true } : { ok: false, error: "synthetic unavailable" };
     } } });
-    repo.attachOutbox(new OutboxHandler(db));
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
     return repo;
   }
   afterEach(() => { db.close(); vi.useRealTimers(); vi.unstubAllEnvs(); });
@@ -165,7 +166,7 @@ describe("waiting face names the next action the existing ladder can actually ta
       validateRig: () => true,
       transport: { send: async () => ({ outcome: "retained" }) },
     });
-    queue.attachOutbox(new OutboxHandler(db));
+    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
     const id = await handoff();
     // The handoff nudge was refused by the typing guard: retained:typing_guard.
     expect(queue["getByIdOrThrow"](id).lastNudgeResult).toBe("retained:typing_guard");
@@ -188,7 +189,7 @@ describe("waiting face names the next action the existing ladder can actually ta
       validateRig: () => true,
       transport: { send: async () => ({ outcome: "retained" }) },
     });
-    queue.attachOutbox(new OutboxHandler(db));
+    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
     const id = await handoff();
     // Move it to the claimed parked-owner shape: in-progress, claimed, with the
     // consumer's FAILED origin note the claimed arm keys on.

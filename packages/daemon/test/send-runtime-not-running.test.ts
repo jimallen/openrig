@@ -318,7 +318,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
     const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
       transport, loadHumanRegistry: () => ({ ok: true, entities: [] }),
     });
-    repo.attachOutbox(new OutboxHandler(db));
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
     const source = await repo.create({ sourceSession: "orch@my-rig", destinationSession: "dev-owner@my-rig", body: "review", nudge: false });
     const { created } = await repo.handoff({ qitemId: source.qitemId, fromSession: "dev-owner@my-rig", toSession: "dev-check@my-rig" });
     await vi.waitFor(() => expect(repo.getById(created.qitemId)!.lastNudgeAttempt).not.toBeNull());

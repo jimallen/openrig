@@ -1,3 +1,6 @@
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // workspaces-7w59 (c): a seat blocked by a pause that ends only when someone acts is pushed to its senders and the human inbox, once per head.
 import type Database from "better-sqlite3";
 import { readFileSync } from "node:fs";
@@ -128,8 +131,8 @@ describe("blocked-seat notices (the store and the queue)", () => {
 
   it("the store names who sent the seat's open messages, each once, oldest first, and no one whose message ended", () => {
     const store = new MessageStore(db);
-    for (const [id, sender] of [["a", "qa@r"], ["b", "lead@r"], ["c", "qa@r"], ["d", "ux@r"]] as const) store.accept({ id: messageId(id), seat: "dev@r", sender, body: "x" });
-    store.accept({ id: messageId("e"), seat: "other@r", sender: "ops@r", body: "x" });
+    for (const [id, sender] of [["a", "qa@r"], ["b", "lead@r"], ["c", "qa@r"], ["d", "ux@r"]] as const) store.accept({ id: messageId(id), seat: "dev@r", sender, body: "x" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "dev@r"));
+    store.accept({ id: messageId("e"), seat: "other@r", sender: "ops@r", body: "x" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "other@r"));
     db.prepare("UPDATE outbox_entries SET message_state = 'received' WHERE outbox_id = 'd'").run();
     expect(store.sendersWaiting("dev@r")).toEqual(["qa@r", "lead@r"]);
     expect(store.sendersWaiting("nobody@r")).toEqual([]);

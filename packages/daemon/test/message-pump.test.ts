@@ -1,3 +1,4 @@
+import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 // Seat Messaging S3, the pump core, against a stub gate (census-delivery-guarantees-20261101, part 2, "The pump"). A database is real;
 // the gate and the hop are stubs, because which runtimes have a real gate waits on M1-M10. Clocks start far from wall clock, so a pump
 // that read Date.now() instead of its clock would attempt or skip on the wrong schedule and fail here.
@@ -87,7 +88,7 @@ describe("the message pump", () => {
   let pump: MessagePump;
   const SEAT = "dev@r";
   const accept = (id: string, seat = SEAT, extra: { occupantGeneration?: string; sender?: string } = {}) =>
-    store.accept({ id: messageId(id), seat, sender: extra.sender ?? "lead@r", body: `body of ${id}`, occupantGeneration: extra.occupantGeneration });
+    store.accept({ id: messageId(id), seat, sender: extra.sender ?? "lead@r", body: `body of ${id}`, occupantGeneration: extra.occupantGeneration }, targetNode.noLocalNode());
   const hold = (id: string, nodeId = "n1", seat = SEAT, messageClass?: "lifecycle") => new OutboxHandler(db).retain(
     { outboxId: id, senderSession: "lead@r", destinationSession: seat, body: `held ${id}`, messageClass }, { nodeId: mintNodeId(nodeId), session: seat, occupant: "g1", pane: null });
 
@@ -203,7 +204,7 @@ describe("the message pump", () => {
     });
 
     it("leaves a row that is not a message alone, and a seat with no gate alone", async () => {
-      new OutboxHandler(db).record({ outboxId: "plain", senderSession: "a@r", destinationSession: SEAT, body: "x" });
+      new OutboxHandler(db).record({ outboxId: "plain", senderSession: "a@r", destinationSession: SEAT, body: "x" }, targetNode.noLocalNode());
       w.ungated.add("ungated@r");
       accept("u1", "ungated@r");
       await pump.tick();
@@ -214,7 +215,7 @@ describe("the message pump", () => {
   });
 
   describe("FIFO per seat per lane", () => {
-    const inLane = (id: string, lane: 0 | 1 | 2) => store.accept({ id: messageId(id), seat: SEAT, sender: "lead@r", body: id, lane });
+    const inLane = (id: string, lane: 0 | 1 | 2) => store.accept({ id: messageId(id), seat: SEAT, sender: "lead@r", body: id, lane }, targetNode.noLocalNode());
 
     it("the lowest open lane goes first, whatever was accepted first, and each lane is FIFO in itself", async () => {
       inLane("c1", MESSAGE_LANES.content);
@@ -247,7 +248,7 @@ describe("the message pump", () => {
 
   describe("a wake group (S4 design, N2): N rows, one text, one marker each", () => {
     let handOff: PumpHandOff;
-    const wake = (id: string, seat = SEAT) => new OutboxHandler(db).record({ outboxId: id, senderSession: "lead@r", destinationSession: seat, body: `wake ${id}`, auditPointer: `q-${id}` });
+    const wake = (id: string, seat = SEAT) => new OutboxHandler(db).record({ outboxId: id, senderSession: "lead@r", destinationSession: seat, body: `wake ${id}`, auditPointer: `q-${id}` }, targetNode.noLocalNode());
     const pair = async () => { wake("w1"); wake("w2"); handOff.adoptClaimed(["w1", "w2"]); await settle(); };
     const settle = () => new Promise((r) => setImmediate(r));
     beforeEach(() => { handOff = new PumpHandOff(store, pump, w.deps(store).ports); });
@@ -378,7 +379,7 @@ describe("the message pump", () => {
   });
 
   describe("the content lane's hold (N4: lane 2 waits while a seat's startup is open)", () => {
-    const inLane = (id: string, lane: 0 | 1 | 2, seat = SEAT) => store.accept({ id: messageId(id), seat, sender: "lead@r", body: id, lane });
+    const inLane = (id: string, lane: 0 | 1 | 2, seat = SEAT) => store.accept({ id: messageId(id), seat, sender: "lead@r", body: id, lane }, targetNode.noLocalNode());
 
     it("startup, then startup, then the queued message, though the lane is empty between the two", async () => {
       const release = pump.holdContentLane(SEAT);
@@ -438,7 +439,7 @@ describe("the message pump", () => {
   describe("a message's obligation (S4 design: a closed item ends its wake, at every attempt)", () => {
     let obligations: MessageObligations;
     let reason: string | null;
-    const wake = (id: string) => store.accept({ id: messageId(id), seat: SEAT, sender: "lead@r", body: id, messageClass: "nudge", auditPointer: "q-1" });
+    const wake = (id: string) => store.accept({ id: messageId(id), seat: SEAT, sender: "lead@r", body: id, messageClass: "nudge", auditPointer: "q-1" }, targetNode.noLocalNode());
     beforeEach(() => {
       obligations = new MessageObligations();
       reason = null;
@@ -479,7 +480,7 @@ describe("the message pump", () => {
     it("the check sees the row: attempts, occupant and audit pointer", async () => {
       const seen: unknown[] = [];
       obligations.register("job-", (m) => { seen.push([m.id, m.messageClass, m.attempts, m.occupantGeneration, m.auditPointer]); return null; });
-      store.accept({ id: messageId("job-1"), seat: SEAT, sender: "lead@r", body: "x", occupantGeneration: "g1", auditPointer: "j1" });
+      store.accept({ id: messageId("job-1"), seat: SEAT, sender: "lead@r", body: "x", occupantGeneration: "g1", auditPointer: "j1" }, targetNode.noLocalNode());
       w.fates.set(SEAT, { kind: "live", occupantGeneration: "g1" });
       await pump.tick();
       expect(seen).toEqual([["job-1", "content", 0, "g1", "j1"]]);
@@ -487,7 +488,7 @@ describe("the message pump", () => {
 
     it("a member nobody wants leaves the group's text", async () => {
       obligations.register("job-", (m) => (m.id === "job-2" ? "stale" : null));
-      for (const id of ["job-1", "job-2"]) new OutboxHandler(db).record({ outboxId: id, senderSession: "lead@r", destinationSession: SEAT, body: id });
+      for (const id of ["job-1", "job-2"]) new OutboxHandler(db).record({ outboxId: id, senderSession: "lead@r", destinationSession: SEAT, body: id }, targetNode.noLocalNode());
       new PumpHandOff(store, pump, w.deps(store).ports).adoptClaimed(["job-1", "job-2"]);
       await new Promise((r) => setImmediate(r));
       expect(w.hop.calls.map((c) => c.ids)).toEqual([["job-1"]]);
@@ -499,7 +500,7 @@ describe("the message pump", () => {
       await pump.tick();
       expect(w.hop.calls).toHaveLength(1);
       obligations.register("boom-", () => { throw new Error("read failed"); });
-      store.accept({ id: messageId("boom-1"), seat: "b@r", sender: "lead@r", body: "x" });
+      store.accept({ id: messageId("boom-1"), seat: "b@r", sender: "lead@r", body: "x" }, targetNode.noLocalNode());
       await pump.tick();
       expect(w.hop.calls.map((c) => c.ids[0])).toContain("boom-1");
     });
@@ -511,14 +512,14 @@ describe("the message pump", () => {
 
   describe("class and lane", () => {
     it("lifecycle text with no lane named goes in the startup lane, in the store as in the ledger", () => {
-      store.accept({ id: messageId("l1"), seat: SEAT, sender: "lead@r", body: "x", messageClass: "lifecycle" });
-      new MessageLedger(db, new OutboxHandler(db)).accept({ id: "l2", seat: SEAT, sender: "lead@r", body: "x", identityProvenance: "t", messageClass: "lifecycle" });
+      store.accept({ id: messageId("l1"), seat: SEAT, sender: "lead@r", body: "x", messageClass: "lifecycle" }, targetNode.noLocalNode());
+      new MessageLedger(db, new OutboxHandler(db)).accept({ id: "l2", seat: SEAT, sender: "lead@r", body: "x", identityProvenance: "t", messageClass: "lifecycle" }, targetNode.noLocalNode());
       expect([row(db, "l1").lane, row(db, "l2").lane]).toEqual([MESSAGE_LANES.startup, MESSAGE_LANES.startup]);
     });
 
     it("a lane named wins, and a nudge stays with content", () => {
-      store.accept({ id: messageId("l1"), seat: SEAT, sender: "lead@r", body: "x", messageClass: "lifecycle", lane: MESSAGE_LANES.compaction });
-      store.accept({ id: messageId("n1"), seat: SEAT, sender: "lead@r", body: "x", messageClass: "nudge" });
+      store.accept({ id: messageId("l1"), seat: SEAT, sender: "lead@r", body: "x", messageClass: "lifecycle", lane: MESSAGE_LANES.compaction }, targetNode.noLocalNode());
+      store.accept({ id: messageId("n1"), seat: SEAT, sender: "lead@r", body: "x", messageClass: "nudge" }, targetNode.noLocalNode());
       expect([row(db, "l1").lane, row(db, "n1").lane]).toEqual([MESSAGE_LANES.compaction, MESSAGE_LANES.content]);
     });
   });
@@ -598,7 +599,7 @@ describe("the message pump", () => {
       expect(() => accept2({ messageClass: "command" })).toThrow(/stays with its owner/);
       expect(store.seatsWithOpenMessages()).toEqual([]);
     });
-    const accept2 = (extra: { messageClass: "command" }) => store.accept({ id: messageId("cmd"), seat: SEAT, sender: "lead@r", body: "/compact", ...extra });
+    const accept2 = (extra: { messageClass: "command" }) => store.accept({ id: messageId("cmd"), seat: SEAT, sender: "lead@r", body: "/compact", ...extra }, targetNode.noLocalNode());
 
     it("a lifecycle message waits when the seat's occupant cannot be read: it never guesses it is the same one", async () => {
       accept("m1", SEAT, { occupantGeneration: "g1" });
@@ -612,7 +613,7 @@ describe("the message pump", () => {
   describe("one driver per row", () => {
     it("a wake row the pump owns is not in the boot drain's list; a legacy one still is", () => {
       const outbox = new OutboxHandler(db);
-      outbox.record({ outboxId: "wake-intent-legacy", senderSession: "a@r", destinationSession: SEAT, body: "x" });
+      outbox.record({ outboxId: "wake-intent-legacy", senderSession: "a@r", destinationSession: SEAT, body: "x" }, targetNode.noLocalNode());
       accept("wake-intent-pumped");
       expect(outbox.listPending("wake-intent-").map((e) => e.outboxId)).toEqual(["wake-intent-legacy"]);
     });
@@ -642,7 +643,7 @@ describe("the message pump", () => {
 
     it("the same goes for a row the old ack path delivered", () => {
       const outbox = new OutboxHandler(db);
-      outbox.record({ outboxId: "n1", senderSession: "a@r", destinationSession: SEAT, body: "x" });
+      outbox.record({ outboxId: "n1", senderSession: "a@r", destinationSession: SEAT, body: "x" }, targetNode.noLocalNode());
       outbox.claimNative("n1", "a".repeat(32), "1970-01-01T00:00:00.000Z");
       outbox.ackNative("n1", "a".repeat(32), SEAT);
       expect(store.reopenCleared(messageId("n1"), "a".repeat(32))).toBe(true);
@@ -772,7 +773,7 @@ describe("the message pump", () => {
         const a = createDb(path);
         migrate(a, ALL_MIGRATIONS);
         const first = new MessageStore(a);
-        first.accept({ id: messageId("m1"), seat: SEAT, sender: "lead@r", body: "x" });
+        first.accept({ id: messageId("m1"), seat: SEAT, sender: "lead@r", body: "x" }, targetNode.noLocalNode());
         const hung = new StubHop();
         hung.result = new Promise<LastHopResult>(() => undefined);  // the crash: this attempt never reports back
         void new MessagePump({ ...w.deps(first), ports: { gateFor: () => w.gate, hopFor: () => hung } }).tick();
@@ -1033,7 +1034,7 @@ describe("the message pump", () => {
     });
 
     it("a row the pump never took is not its to end on a gateless seat, in any fate: nothing here can know what reached it", async () => {
-      new OutboxHandler(db).record({ outboxId: "m1", senderSession: "lead@r", destinationSession: SEAT, body: "x", messageState: "attempting" });
+      new OutboxHandler(db).record({ outboxId: "m1", senderSession: "lead@r", destinationSession: SEAT, body: "x", messageState: "attempting" }, targetNode.noLocalNode());
       w.ungated.add(SEAT);
       w.fates.set(SEAT, { kind: "gone", reason: "archived" });
       await pump.tick();
@@ -1060,7 +1061,7 @@ describe("the message pump", () => {
     });
 
     it("a lifecycle message never reaches a successor or a new occupant", async () => {
-      const lifecycle = (id: string, seat: string) => store.accept({ id: messageId(id), seat, sender: "lead@r", body: id, occupantGeneration: "g1", messageClass: "lifecycle" });
+      const lifecycle = (id: string, seat: string) => store.accept({ id: messageId(id), seat, sender: "lead@r", body: id, occupantGeneration: "g1", messageClass: "lifecycle" }, targetNode.noLocalNode());
       lifecycle("m1", SEAT);
       w.fates.set(SEAT, { kind: "successor", seat: "dev2@r" });
       await pump.tick();
@@ -1106,42 +1107,42 @@ describe("the message store", () => {
   const input = { id: messageId("m1"), seat: "dev@r", sender: "lead@r", body: "x" };
 
   it("commits the row on accept, and accepting the id again is the same row", () => {
-    expect(store.accept(input)).toMatchObject({ state: "accepted", attempts: 0, nextAttemptAtMs: null });
+    expect(store.accept(input, targetNode.noLocalNode())).toMatchObject({ state: "accepted", attempts: 0, nextAttemptAtMs: null });
     db.prepare("UPDATE outbox_entries SET attempts = 4, message_state = 'attempting' WHERE outbox_id = 'm1'").run();
-    expect(store.accept(input)).toMatchObject({ state: "attempting", attempts: 4 });
+    expect(store.accept(input, targetNode.noLocalNode())).toMatchObject({ state: "attempting", attempts: 4 });
   });
 
   it("refuses an id that names other content or another seat, and an id already settled", () => {
-    store.accept(input);
-    expect(() => store.accept({ ...input, body: "y" })).toThrow(/different content/);
-    expect(() => store.accept({ ...input, seat: "qa@r" })).toThrow(/different content/);
-    new OutboxHandler(db).record({ outboxId: "old", senderSession: "lead@r", destinationSession: "dev@r", body: "x" });
+    store.accept(input, targetNode.noLocalNode());
+    expect(() => store.accept({ ...input, body: "y" }, targetNode.noLocalNode())).toThrow(/different content/);
+    expect(() => store.accept({ ...input, seat: "qa@r" }, targetNode.noLocalNode())).toThrow(/different content/);
+    new OutboxHandler(db).record({ outboxId: "old", senderSession: "lead@r", destinationSession: "dev@r", body: "x" }, targetNode.noLocalNode());
     new OutboxHandler(db).markDelivered("old");
-    expect(() => store.accept({ ...input, id: messageId("old") })).toThrow(/already delivered/);
+    expect(() => store.accept({ ...input, id: messageId("old") }, targetNode.noLocalNode())).toThrow(/already delivered/);
   });
 
   it("adopts a row the send path wrote and has not settled", () => {
-    new OutboxHandler(db).record({ outboxId: "m1", senderSession: "lead@r", destinationSession: "dev@r", body: "x" });
-    expect(store.accept(input).state).toBe("accepted");
+    new OutboxHandler(db).record({ outboxId: "m1", senderSession: "lead@r", destinationSession: "dev@r", body: "x" }, targetNode.noLocalNode());
+    expect(store.accept(input, targetNode.noLocalNode()).state).toBe("accepted");
   });
 
   it("a stale claim loses: one claim per attempt, even across two pumps on one database", () => {
-    store.accept(input);
+    store.accept(input, targetNode.noLocalNode());
     const seenByBoth = store.headOf("dev@r")!;
     expect(store.claimAttempt(seenByBoth, 1)).toBe(true);
     expect(store.claimAttempt(seenByBoth, 1)).toBe(false);
   });
 
   it("a settled message does not reopen on a late accept", () => {
-    store.accept(input);
+    store.accept(input, targetNode.noLocalNode());
     expect(store.recordReceived(gateRecordAt(input.id, "1970-01-01T00:00:00.000Z"), 1)).toBe(true);
-    expect(() => store.accept(input)).toThrow(/already delivered/);
+    expect(() => store.accept(input, targetNode.noLocalNode())).toThrow(/already delivered/);
     expect(store.headOf("dev@r")).toBeNull();
     expect(store.recordReceived(gateRecordAt(input.id, "1970-01-01T00:00:01.000Z"), 1)).toBe(false);
   });
 
   it("a gate that stays unreadable never brings the backoff forward", () => {
-    store.accept(input);
+    store.accept(input, targetNode.noLocalNode());
     const claimed = store.headOf("dev@r")!;
     store.claimAttempt(claimed, 900_000);
     store.recordGateUnavailable(input.id, 100);
@@ -1149,12 +1150,12 @@ describe("the message store", () => {
   });
 
   it("the old reader still reads every state's row", () => {
-    store.accept(input);
+    store.accept(input, targetNode.noLocalNode());
     const handler = new OutboxHandler(db);
     expect(handler.getById("m1")?.deliveryState).toBe("pending");
     store.recordReceived(gateRecordAt(input.id, "1970-01-01T00:00:00.000Z"), 1);
     expect(handler.getById("m1")).toMatchObject({ deliveryState: "delivered", ackEvidence: "gate_seen" });
-    store.accept({ ...input, id: messageId("m2") });
+    store.accept({ ...input, id: messageId("m2") }, targetNode.noLocalNode());
     store.recordUndeliverable(messageId("m2"), "gone", null, "1970-01-01T00:00:00.000Z");
     expect(handler.getById("m2")).toMatchObject({ deliveryState: "failed", ackEvidence: "seat_gone" });
   });
@@ -1171,7 +1172,7 @@ describe("the S4 review's pump rows", () => {
   it("QA F4 (probe P1): rows of a long group the hop did not carry owe no backoff: the next goes at once", async () => {
     const { db, store, w, pump } = world();
     const handOff = new PumpHandOff(store, pump, w.deps(store).ports);
-    for (const id of ["w1", "w2", "w3"]) new OutboxHandler(db).record({ outboxId: id, senderSession: "lead@r", destinationSession: SEAT, body: `wake ${id}`, auditPointer: `q-${id}` });
+    for (const id of ["w1", "w2", "w3"]) new OutboxHandler(db).record({ outboxId: id, senderSession: "lead@r", destinationSession: SEAT, body: `wake ${id}`, auditPointer: `q-${id}` }, targetNode.noLocalNode());
     w.hop.result = { kind: "sent", carried: [messageId("w1")] };
     handOff.adoptClaimed(["w1", "w2", "w3"]);
     await new Promise((r) => setImmediate(r));
@@ -1186,7 +1187,7 @@ describe("the S4 review's pump rows", () => {
   it("a group carried whole charges every row", async () => {
     const { db, store, w, pump } = world();
     const handOff = new PumpHandOff(store, pump, w.deps(store).ports);
-    for (const id of ["w1", "w2"]) new OutboxHandler(db).record({ outboxId: id, senderSession: "lead@r", destinationSession: SEAT, body: `wake ${id}`, auditPointer: `q-${id}` });
+    for (const id of ["w1", "w2"]) new OutboxHandler(db).record({ outboxId: id, senderSession: "lead@r", destinationSession: SEAT, body: `wake ${id}`, auditPointer: `q-${id}` }, targetNode.noLocalNode());
     handOff.adoptClaimed(["w1", "w2"]);
     await new Promise((r) => setImmediate(r));
     expect(row(db, "w2").attempts).toBe(1);
@@ -1196,7 +1197,7 @@ describe("the S4 review's pump rows", () => {
     const { store, w, pump } = world();
     const tidied: Array<number | undefined> = [];
     w.hop.afterReceived = async (m) => { tidied.push(m.part); };
-    store.accept({ id: messageId("L1"), seat: SEAT, sender: "lead@r", body: "x" });
+    store.accept({ id: messageId("L1"), seat: SEAT, sender: "lead@r", body: "x" }, targetNode.noLocalNode());
     store.markParts(messageId("L1"), 3);
     await pump.tick();
     w.now += 2 * MIN; await pump.tick();
@@ -1210,7 +1211,7 @@ describe("the S4 review's pump rows", () => {
     const { store, w, pump } = world();
     const tidied: unknown[] = [];
     w.hop.afterReceived = async (m) => { tidied.push(m); };
-    store.accept({ id: messageId("L1"), seat: SEAT, sender: "lead@r", body: "x" });
+    store.accept({ id: messageId("L1"), seat: SEAT, sender: "lead@r", body: "x" }, targetNode.noLocalNode());
     store.markParts(messageId("L1"), 2);
     await pump.tick();
     w.gate.record(partId(messageId("L1"), 1, 2), store.nonceOf(messageId("L1")));
@@ -1224,7 +1225,7 @@ describe("the S4 review's pump rows", () => {
   // requirement is that the count agrees at `received`, and stays honestly short before it.
   const partsHeld = (n: number) => {
     const c = world();
-    c.store.accept({ id: messageId("L1"), seat: SEAT, sender: "lead@r", body: "x" });
+    c.store.accept({ id: messageId("L1"), seat: SEAT, sender: "lead@r", body: "x" }, targetNode.noLocalNode());
     c.store.markParts(messageId("L1"), n);
     return c;
   };
@@ -1262,7 +1263,7 @@ describe("the S4 review's pump rows", () => {
 
   it("OF-203: a message that was never split keeps no count when it is received", async () => {
     const { db, store, w, pump } = world();
-    store.accept({ id: messageId("S1"), seat: SEAT, sender: "lead@r", body: "x" });
+    store.accept({ id: messageId("S1"), seat: SEAT, sender: "lead@r", body: "x" }, targetNode.noLocalNode());
     await pump.tick();
     w.gate.record(messageId("S1"), store.nonceOf(messageId("S1")));
     w.now += 1000; await pump.tick();
@@ -1281,11 +1282,11 @@ describe("the S4 review's pump rows", () => {
 
   it("QA F7: a pass asked for one seat leaves every other seat to its recheck", async () => {
     const { store, w, pump } = world();
-    store.accept({ id: messageId("a"), seat: "other@r", sender: "lead@r", body: "x" });
+    store.accept({ id: messageId("a"), seat: "other@r", sender: "lead@r", body: "x" }, targetNode.noLocalNode());
     w.hop.result = { kind: "paused", reason: "busy" };
     await pump.tick();
     const before = w.hop.calls.length;
-    store.accept({ id: messageId("b"), seat: SEAT, sender: "lead@r", body: "y" });
+    store.accept({ id: messageId("b"), seat: SEAT, sender: "lead@r", body: "y" }, targetNode.noLocalNode());
     await pump.ask(SEAT);
     await pump.ask(SEAT);
     expect(w.hop.calls.filter((c) => c.seat === "other@r")).toHaveLength(before);
@@ -1296,8 +1297,8 @@ describe("the S4 review's pump rows", () => {
     const { store, w, pump } = world();
     const forgot: string[] = [];
     w.hop.forget = (seat) => { forgot.push(seat); };
-    store.accept({ id: messageId("h"), seat: SEAT, sender: "lead@r", body: "x" });
-    store.accept({ id: messageId("t"), seat: SEAT, sender: "lead@r", body: "y" });
+    store.accept({ id: messageId("h"), seat: SEAT, sender: "lead@r", body: "x" }, targetNode.noLocalNode());
+    store.accept({ id: messageId("t"), seat: SEAT, sender: "lead@r", body: "y" }, targetNode.noLocalNode());
     expect(pump.cancel(messageId("t"), "later")).toBe(true);
     expect(forgot).toEqual([]);
     expect(pump.cancel(messageId("h"), "now")).toBe(true);
@@ -1308,7 +1309,7 @@ describe("the S4 review's pump rows", () => {
 
   it("a hop that says the seat is gone ends the row and tells the sender", async () => {
     const { store, w, pump } = world();
-    store.accept({ id: messageId("g"), seat: SEAT, sender: "lead@r", body: "x" });
+    store.accept({ id: messageId("g"), seat: SEAT, sender: "lead@r", body: "x" }, targetNode.noLocalNode());
     w.hop.result = { kind: "gone", reason: "no such seat" };
     await pump.tick();
     expect(store.outcomeOf(messageId("g"))).toBe("undeliverable");
@@ -1317,7 +1318,7 @@ describe("the S4 review's pump rows", () => {
 
   it("far_not_gated is asked again at the cap, not every recheck", async () => {
     const { store, w, pump } = world();
-    store.accept({ id: messageId("n"), seat: SEAT, sender: "lead@r", body: "x" });
+    store.accept({ id: messageId("n"), seat: SEAT, sender: "lead@r", body: "x" }, targetNode.noLocalNode());
     w.hop.result = { kind: "paused", reason: "far_not_gated" };
     await pump.tick();
     w.now += PUMP_PAUSE_RECHECK_MS + 1; await pump.tick();

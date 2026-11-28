@@ -1,3 +1,5 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // Seat Messaging S4h on two real daemons: createDaemon with its real routes and pump on each side, a private core, the real relay, and a stub
 // agent. "Old" is a real older build, exported from git at OLD_BUILD (the S4a tip: the pump, no accept route and no capability), run from its own
 // source on the same database, so a mixed pair is two builds, not a flag.
@@ -398,9 +400,9 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     await start(near);
     const id = nearId(near);
     const farId = crossHostMessageId(id, "m7");
-    near.withDb((c) => { new MessageStore(c).accept({ id: messageId("m7"), seat: farSeatName("sparky", s.name), sender: lead, body: "never arrives", messageClass: "content", firstAttemptAtMs: Date.now() + 60_000 }); });
+    near.withDb((c) => { new MessageStore(c).accept({ id: messageId("m7"), seat: farSeatName("sparky", s.name), sender: lead, body: "never arrives", messageClass: "content", firstAttemptAtMs: Date.now() + 60_000 }, targetNodeAtAdmission(testOutboxPorts(c).seatDirectory, farSeatName("sparky", s.name))); });
     far.withDb((c) => {
-      new MessageStore(c).accept({ id: messageId(farId), seat: s.name, sender: `${lead}@laptop`, body: "never arrives", messageClass: "content" });
+      new MessageStore(c).accept({ id: messageId(farId), seat: s.name, sender: `${lead}@laptop`, body: "never arrives", messageClass: "content" }, targetNodeAtAdmission(testOutboxPorts(c).seatDirectory, s.name));
       c.prepare("UPDATE rigs SET archived_at = datetime('now')").run();
     });
     await start(far);
