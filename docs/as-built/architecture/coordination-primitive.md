@@ -108,10 +108,11 @@ Routes import these; services are Hono-free:
   `:155`), deny (records reason, `:215`). The handler has no auth hook
   (`inbox-handler.ts:71`); identity comes from the route. `POST /inbox/drop`
   takes the sender only from the `X-OpenRig-Session` header through
-  `requireSenderIdentity` (`routes/queue.ts:1094`) and answers 400
-  `actor_required` without it. Absorb and deny (`:1121`, `:1135`) use the
-  header when present; otherwise they accept the body's `receiverSession` and
-  record it as `claimed:v1` (`routes/require-sender-identity.ts:83`–`92`).
+  `requireSenderIdentity` and answers 400 `actor_required` without it. Absorb
+  and deny are acting routes (below): they use the header when present, and
+  otherwise accept the body's `receiverSession` only when the request presents
+  a bearer this daemon holds, recorded as `claimed:v1`.
+
 - **`outbox-handler.ts`** — sender-side outbox: idempotent record (`:130`),
   delivery-state marks (`markDelivered` `:239`, `markFailed` `:256`,
   `markIndeterminate` `:280`), list (`listForSender` `:339`). It also holds the
@@ -142,6 +143,48 @@ a successor qitem or a seat (`closure_reason = handed_off_to`) in the last 24
 hours; a seat target is satisfied by a local successor carrying this row's
 lineage, and any target by a `custody-verified: <target> …` note on the closed
 row (`:168`–`244`, `:519`–`554`).
+
+### Seat identity and its trust boundary (workspaces-kzjz)
+
+The acting seat is the `X-OpenRig-Session` header, which the CLI copies from
+`OPENRIG_SESSION_NAME`. Nothing ties it to the seat, so it is cooperative
+attribution, not authentication. The threat line Jim accepted (2026-11-28):
+**a request that omits or misstates its identity gets no privilege**. Hostile
+code running as the daemon's own OS user is out of scope until there is an OS
+boundary per seat. That code can read the token files (`<OPENRIG_HOME>/terminal-token`
+and the others, mode 0600), read other processes' environments, write
+`openrig.sqlite` directly, and type into any seat through the hc sockets.
+
+- **Acting routes** decide by the actor: queue claim, unclaim, update, handoff,
+  handoff-and-complete; inbox absorb and deny; scope approval; proof judgment;
+  the classifier lease, attempt and projection routes. They resolve the actor
+  through `requireActingIdentity` (`routes/require-sender-identity.ts`): the
+  header, or else an actor named in the body only when the request also
+  presents a bearer this daemon holds: the terminal token from any peer, the
+  operator token only from a loopback or in-process peer (an approved pairing
+  hands the operator token to the paired host, so beyond loopback it names a
+  paired host, not this user here). Otherwise the answer is 400 `actor_required`.
+- **Attribution routes** only record who acted: queue create, inbox drop,
+  outbox record, stream emit, chat, the Slack gateway, health diagnosis, files
+  write, mission-control action, review freeze, the classifier shadow drain and
+  stop. They keep `requireSenderIdentity` / `resolveActorWithDeferral`, so a
+  body actor without a header is still recorded as `claimed:v1`.
+- **The person at the shell.** `cancel-message`, `cancel-redeliveries` and the
+  queued-body read (`GET /api/seat/queued/:seat?id=`) treat a request with no
+  seat identity as the person at the shell only when it presents a held bearer.
+  With no token held (an explicit loopback bind), such a request is refused
+  before anything is read.
+- **Residual, out of scope by the threat line:** any process that reads the
+  terminal token (every process of the daemon's user can) passes as the person
+  at the shell, and may name any actor on an acting route. The bearer proves
+  "a process of this user", never which seat.
+- **Not yet covered:** a paired host holds the operator token; it can no longer
+  name a local seat in the body, but it can still send any header over the tailnet. The per-seat launch credential that would
+  close that and the stale-identity case is `workspaces-8en0`. Another OS user
+  on the same host reaching the loopback listener is `workspaces-lxf5`.
+- **Web UI:** its scope approval posts a body `actorSession` without a bearer
+  (`packages/ui/src/components/review/review-actions.ts`), so under this rule it
+  returns `actor_required`. That is left as is (CoS, 2026-11-28: Jim uses the TUI).
 
 ## 3. The hot-potato closure contract (where queue closure is enforced)
 

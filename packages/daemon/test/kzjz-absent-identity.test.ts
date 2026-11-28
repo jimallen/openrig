@@ -34,11 +34,12 @@ function app(opts: { token?: string | null; operatorToken?: string | null } = {}
   const setup = createTestApp(db, { tmux });
   const server = createApp({ ...setup, outboxHandler: new OutboxHandler(db), seatMessages: store, queuedMessages: new SqliteQueuedMessages(db),
     terminalBearerToken: opts.token ?? null, missionControlBearerToken: opts.operatorToken ?? null });
-  const send = (method: string, path: string, h: { session?: string; bearer?: string }, body?: unknown) => server.request(path, {
+  // `peer` sets the connection's remote address the way @hono/node-server hands it to the routes (env.incoming); omitted = an in-process call.
+  const send = (method: string, path: string, h: { session?: string; bearer?: string }, body?: unknown, peer?: string) => server.request(path, {
     method, headers: { "content-type": "application/json", ...(h.session ? { "x-openrig-session": h.session } : {}),
       ...(h.bearer ? { authorization: `Bearer ${h.bearer}` } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
+  }, peer ? { incoming: { socket: { remoteAddress: peer } } } : undefined);
   return { db, store, send };
 }
 const errorOf = async (res: Response) => ((await res.json().catch(() => ({}))) as { error?: string }).error;
@@ -79,6 +80,26 @@ describe("workspaces-kzjz D1: an actor named in the body does not act without th
   it("a bearer this daemon does not hold does not admit a body actor", async () => {
     const f = app({ token: TOKEN });
     expect(await errorOf(await f.send("POST", "/api/queue/qitem-kzjz/claim", { bearer: "not-the-token" }, { destinationSession: "worker@test" }))).toBe("actor_required");
+    f.db.close();
+  });
+  // CoS 17:17Z (found by build-impl9): an approved pairing hands this daemon's OPERATOR token to the paired host (routes/hosts.ts), so from a
+  // remote peer the operator token proves a paired host, not this user at this machine: it must not let a body-named actor act as a local seat.
+  // The terminal token, which pairing never hands out, still counts from any peer (a remote CLI of this user).
+  const OPERATOR = "kzjz-operator-token-0123456789";
+  const fromPeer = (f: ReturnType<typeof app>, address: string, bearer: string) => f.send("POST", "/api/queue/qitem-kzjz/claim", { bearer }, { destinationSession: "worker@test" }, address);
+  it("a paired host (a remote peer with the operator token) cannot act as a local seat by naming it in the body", async () => {
+    const f = app({ operatorToken: OPERATOR });
+    expect(await errorOf(await fromPeer(f, "100.64.0.5", OPERATOR))).toBe("actor_required");
+    f.db.close();
+  });
+  it("control: the operator token from a loopback peer is still a held bearer", async () => {
+    const f = app({ operatorToken: OPERATOR });
+    expect(await errorOf(await fromPeer(f, "127.0.0.1", OPERATOR))).not.toBe("actor_required");
+    f.db.close();
+  });
+  it("control: the terminal token from a remote peer is still a held bearer", async () => {
+    const f = app({ token: TOKEN });
+    expect(await errorOf(await fromPeer(f, "100.64.0.5", TOKEN))).not.toBe("actor_required");
     f.db.close();
   });
   it("the operator token is a held bearer too", async () => {

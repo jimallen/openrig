@@ -784,9 +784,13 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("operatingPosture" as never, deps.operatingPosture);
     c.set("db" as never, deps.rigRepo.db);
     c.set("terminalBearerToken" as never, deps.terminalBearerToken ?? null);
-    // workspaces-kzjz: the tokens this daemon holds (terminal, operator), for the routes that admit a body-named actor or a missing identity
-    // only from a caller that presents one (require-sender-identity.ts presentsHeldBearer).
-    c.set("heldBearerTokens" as never, [deps.terminalBearerToken, deps.missionControlBearerToken].map((t) => t?.trim() ?? "").filter((t) => t.length > 0));
+    // workspaces-kzjz: the tokens this daemon holds, for the routes that admit a body-named actor or a missing identity only from a caller that
+    // presents one (require-sender-identity.ts presentsHeldBearer). The terminal token counts from any peer. The operator token counts only from a
+    // loopback or in-process peer: an approved pairing hands it to the paired host (routes/hosts.ts), so from a remote peer it proves a paired
+    // host, not this user here (CoS 2026-11-28 17:17Z).
+    const tokensOf = (...tokens: Array<string | null | undefined>) => tokens.map((t) => t?.trim() ?? "").filter((t) => t.length > 0);
+    c.set("heldBearerTokens" as never, tokensOf(deps.terminalBearerToken));
+    c.set("localBearerTokens" as never, tokensOf(deps.missionControlBearerToken));
     await next();
   });
 

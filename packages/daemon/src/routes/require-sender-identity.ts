@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import { getSelfHostId } from "../domain/hosts/fanout-contract.js";
 import type { IdentityProvenance } from "../domain/identity-provenance.js";
-import { presentedBearer } from "../middleware/auth-bearer-token.js";
+import { presentedBearer, requestPeer } from "../middleware/auth-bearer-token.js";
 
 /**
  * P21 sender-provenance chokepoint — the ONE shared route helper that generalizes P18's inline
@@ -125,7 +125,11 @@ export function requireSenderIdentity(
  * it is what a missing identity or a body-named actor must show before it may act. With no token held it is false.
  */
 export function presentsHeldBearer(c: Context): boolean {
-  const held = (c.get("heldBearerTokens" as never) as readonly string[] | undefined) ?? [];
+  // heldBearerTokens count from any peer (the terminal token); localBearerTokens only from a loopback or in-process peer (the operator token,
+  // which an approved pairing hands to the paired host, so from beyond loopback it names a paired host, not this user here).
+  const anyPeer = (c.get("heldBearerTokens" as never) as readonly string[] | undefined) ?? [];
+  const localOnly = requestPeer(c) === "remote" ? [] : ((c.get("localBearerTokens" as never) as readonly string[] | undefined) ?? []);
+  const held = [...anyPeer, ...localOnly];
   if (held.length === 0) return false;
   return presentedBearer(c.req.header("Authorization") ?? c.req.header("authorization"), held) === "matches";
 }
