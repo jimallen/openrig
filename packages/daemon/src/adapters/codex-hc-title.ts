@@ -9,8 +9,9 @@ export function codexHcTitleCommand(sessionName: string, command: string): strin
   let title: string;
   try {
     title = hcTitleRecord(sessionName);
-  } catch {
-    console.warn("[openrig] Codex HC title was refused; launching without setting the title.");
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    console.warn(`[openrig] Codex HC title for ${JSON.stringify(sessionName)} was refused: ${reason}; launching without setting the title.`);
     return command;
   }
   const script = `printf '%s' ${shellQuote(title)}; exec "$@"`;

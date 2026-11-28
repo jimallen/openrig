@@ -13,7 +13,8 @@
 //
 // Only node builtins, so a compiled runner entry stays runnable with no daemon dependencies.
 
-/** Longest title written. A session name is far shorter; the bound keeps a malformed one from filling the record. */
+/** Longest title written. Valid session names can exceed this; callers skip the title when it is refused.
+ *  The bound keeps a malformed name from filling the record and applies to both Pi and Codex titles. */
 export const MAX_RUNNER_TITLE_CHARS = 128;
 
 /** The OSC 2 record that sets the terminal's title: ESC ] 2 ; <title> ESC \. A title with a control byte, a C1 byte, DEL, or

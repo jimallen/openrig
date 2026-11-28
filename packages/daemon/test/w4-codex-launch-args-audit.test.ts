@@ -37,6 +37,20 @@ describe("Codex HC title launch", () => {
     const output = execFileSync("/bin/sh", ["-c", codexHcTitleCommand(title, "true")], { encoding: "utf8" });
     expect(output).toBe(`\u001b]2;${title}\u001b\\`);
   });
+  it("logs the seat and encoder reason when a 129-character title is refused", () => {
+    const name = `p-${"a".repeat(125)}@r`;
+    expect(name).toHaveLength(129);
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const command = codexHcTitleCommand(name, `printf launched${CODEX_HC_TITLE_ARG}`);
+      expect(warning).toHaveBeenCalledWith(expect.stringContaining(name));
+      expect(warning).toHaveBeenCalledWith(expect.stringContaining("1-128 printable characters"));
+      expect(shellWords(command)).toEqual(["printf", "launched", "-c", "tui.terminal_title=[]"]);
+      expect(execFileSync("/bin/sh", ["-c", command], { encoding: "utf8" })).toBe("launched");
+    } finally {
+      warning.mockRestore();
+    }
+  });
   it.each(["seat\u001b]2;other", `p-${"a".repeat(125)}@r`])("refuses an unsafe title while retaining the launch", (title) => {
     const output = execFileSync("/bin/sh", ["-c", codexHcTitleCommand(title, "printf launched")], { encoding: "utf8" });
     expect(output).toBe("launched");
