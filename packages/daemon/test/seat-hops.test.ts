@@ -172,6 +172,14 @@ describe("the hops", () => {
   });
 
   describe("Claude", () => {
+    it("waits when socket eligibility is stale but the recorded node still answers", async () => {
+      const current: HopGuard = { ...guard, target: () => ({ nodeId: mintNodeId("n"), session: SEAT, occupant: null, pane: null }) };
+      const hop = new ClaudeSeatHop({ rows: store, guard: current, client, input, now: () => now,
+        eligibility: (): Promise<NativeEligibility> => Promise.resolve({ ok: true, nodeId: mintNodeId("other"), endpoint }),
+        writeToSeat: (_e, sender, body) => { writes.push({ sender, text: body }); return Promise.resolve("all" as const); } });
+      await expect(hop.attempt({ ...message, expectedNodeId: mintNodeId("n") })).resolves.toEqual({ kind: "paused", reason: "busy" });
+      expect(writes).toEqual([]);
+    });
     it("holds a socket send when its recorded target name is ambiguous", async () => {
       const ambiguous: HopGuard = { ...guard, target: () => { throw new DeliveryGuardError("guard_target_unknown", "ambiguous"); } };
       const hop = new ClaudeSeatHop({ rows: store, guard: ambiguous, client, input, now: () => now,
