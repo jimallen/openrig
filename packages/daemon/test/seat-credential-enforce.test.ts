@@ -51,7 +51,7 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
   };
   const mine = launch(me, "me@rig", "g-me");
   const theirs = launch(other, "other@rig", "g-other");
-  const { app } = createTestApp(db, { seatCredentials: creds, seatCredentialEnforce: enforce });
+  const { app } = createTestApp(db, { seatCredentials: creds, seatCredentialEnforce: enforce, missionControlBearerToken: "operator-test-token" });
   const call = async (route: SeatActingRoute, headers: Record<string, string>) => {
     const r = REQUESTS[route];
     const res = await app.request(r.path, { method: r.method, headers: { "Content-Type": "application/json", ...headers }, ...(r.body ? { body: JSON.stringify(r.body) } : {}) });
@@ -60,10 +60,24 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
     try { error = (JSON.parse(text) as { error?: unknown }).error ?? null; } catch { /* not JSON */ }
     return { status: res.status, error, text };
   };
-  return { call, mine, theirs };
+  return { call, mine, theirs, app };
 }
 
 const REFUSED = { status: 403, error: "seat_credential_required" };
+
+it("a paired remote cannot claim a local seat's work by naming that seat", async () => {
+  const w = world(new Set());
+  const created = await w.app.request("/api/queue/create", { method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": "other@rig" }, body: JSON.stringify({ destinationSession: "me@rig", body: "work", nudge: false }) });
+  expect(created.status).toBe(201);
+  const item = await created.json() as { qitemId: string };
+  const headers = { "Content-Type": "application/json", Authorization: "Bearer operator-test-token", "X-OpenRig-Session": "me@rig" };
+  const remote = { incoming: { socket: { remoteAddress: "100.64.0.9" } }, outgoing: {} };
+  const denied = await w.app.request(`/api/queue/${item.qitemId}/claim`, { method: "POST", headers, body: "{}" }, remote);
+  expect(denied.status).toBe(403);
+  expect(await denied.json()).toMatchObject({ error: "seat_credential_required" });
+  const proven = await w.app.request(`/api/queue/${item.qitemId}/claim`, { method: "POST", headers: { ...headers, "X-OpenRig-Seat-Credential": w.mine }, body: "{}" }, remote);
+  expect(proven.status).toBe(200);
+});
 
 describe.each([...SEAT_ACTING_ROUTES])("workspaces-8en0 enforcement on %s", (route) => {
   it("refuses a local seat name with no credential, or with another seat's credential, and names the seat and the route", async () => {
