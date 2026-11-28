@@ -205,6 +205,7 @@ Examples:
             configSource: hostResolution.source,
             configHost: resolvedConfig.daemon.host,
           }).host;
+          const job = deps.lifecycleDeps.readLoadedSupervisorJob?.();
           const preflight = new SystemPreflight({
             exec: depsOverride?.preflightExec ?? (async (cmd: string) =>
               execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] })),
@@ -213,7 +214,7 @@ Examples:
             getDaemonStatus: () => getDaemonStatus(deps.lifecycleDeps),
             openrigHome: OPENRIG_DIR,
           });
-          const preflightResult = await preflight.run();
+          const preflightResult = await preflight.run(job ? { port: job.options.port, host: job.options.host ?? "127.0.0.1", portExplicit: true } : undefined);
           if (!preflightResult.ready) {
             for (const check of preflightResult.checks.filter((c) => !c.ok)) {
               console.error(`  ${check.name}: ${check.error}`);
@@ -223,6 +224,8 @@ Examples:
             return;
           }
           await startDaemon({
+            requireSupervisor: Boolean(job),
+            portExplicit: Boolean(job),
             port: resolvedConfig.daemon.port,
             host: hostForDaemon,
             db: resolvedConfig.db.path,

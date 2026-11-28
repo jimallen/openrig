@@ -48,12 +48,17 @@ describe("launchd daemon start routing", () => {
   });
   it.each([['port', 8001], ['host', '127.0.0.2'], ['db', '/elsewhere'], ['skipKernelBoot', false]] as const)("refuses incompatible %s before kickstart", async (field, value) => {
     const f = fixture();
-    await expect(createLaunchdStartRoute(f)({ ...options, [field]: value })).rejects.toThrow(new RegExp(field === "skipKernelBoot" ? "--no-kernel" : `--${field}`));
+    await expect(createLaunchdStartRoute(f)({ ...options, supervisorOverrides: { [field]: value } })).rejects.toThrow(new RegExp(field === "skipKernelBoot" ? "--no-kernel" : `--${field}`));
     expect(f.kickstart).not.toHaveBeenCalled();
   });
   it("does not treat command defaults as one-shot overrides", async () => {
     const f = fixture();
     await expect(createLaunchdStartRoute(f)({ port: 9999, db: "/default", skipKernelBoot: false, supervisorOverrides: {} })).resolves.toEqual(state);
+    expect(f.kickstart).toHaveBeenCalledOnce();
+  });
+  it("starts the job for flagless auto-start even when resolved defaults differ", async () => {
+    const f = fixture();
+    await expect(createLaunchdStartRoute(f)({ port: 9999, host: "192.0.2.1", db: "/different-default" })).resolves.toEqual(state);
     expect(f.kickstart).toHaveBeenCalledOnce();
   });
   it("releases the startup reservation after failure", async () => {

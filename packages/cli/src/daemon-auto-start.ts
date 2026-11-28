@@ -22,6 +22,7 @@ export async function prepareDaemonAutoStart(
     configSource: hostResolution.source,
     configHost: config.daemon.host,
   }).host;
+  const job = deps.readLoadedSupervisorJob?.();
   const preflight = await new SystemPreflight({
     exec: preflightExec ?? (async (cmd: string) =>
       execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] })),
@@ -29,10 +30,12 @@ export async function prepareDaemonAutoStart(
     configStore,
     getDaemonStatus: () => getDaemonStatus(deps),
     openrigHome: OPENRIG_DIR,
-  }).run();
+  }).run(job ? { port: job.options.port, host: job.options.host ?? "127.0.0.1", portExplicit: true } : undefined);
   return {
     preflight,
     options: {
+      requireSupervisor: Boolean(job),
+      portExplicit: Boolean(job),
       port: config.daemon.port,
       host,
       db: config.db.path,

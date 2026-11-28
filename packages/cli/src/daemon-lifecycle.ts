@@ -209,6 +209,8 @@ export interface StartOptions {
 }
 
 export interface LifecycleDeps {
+  /** Read the loaded job for preflight; absent when no platform supervisor is installed. */
+  readLoadedSupervisorJob?: () => { options: { port: number; host?: string } } | undefined;
   /** Start via an installed platform supervisor, or return null when none is installed. */
   startViaSupervisor?: (options: StartOptions) => Promise<DaemonState | null>;
   /** Required by startDaemon; read-only lifecycle consumers need no launch capability. */
@@ -665,7 +667,17 @@ export async function startDaemon(opts: StartOptions, deps: LifecycleDeps): Prom
     throw new Error(`OpenRig instance initialization blocked: ${formatInstanceInitializationConflicts({ conflicts: [homeConflict] })}`);
   }
   if (opts.superviseChild === undefined && deps.startViaSupervisor) {
-    const supervised = await deps.startViaSupervisor(opts);
+    const bindEnv = process.env["OPENRIG_BIND_HOST"]?.trim();
+    const envPort = readOpenRigEnv("OPENRIG_PORT", "RIGGED_PORT");
+    const envDb = readOpenRigEnv("OPENRIG_DB", "RIGGED_DB");
+    const overrides = {
+      ...(envPort && /^\d+$/.test(envPort.trim()) && opts.port !== undefined && parseInt(envPort, 10) === opts.port ? { port: opts.port } : {}),
+      ...(envDb && opts.db !== undefined && path.resolve(envDb) === path.resolve(opts.db) ? { db: opts.db } : {}),
+      ...(bindEnv ? { host: bindEnv } : {}),
+      ...(process.env["OPENRIG_NO_KERNEL"] === "1" ? { skipKernelBoot: true } : {}),
+      ...opts.supervisorOverrides,
+    };
+    const supervised = await deps.startViaSupervisor({ ...opts, supervisorOverrides: overrides });
     if (supervised !== null) return supervised;
   }
   if (opts.requireSupervisor) throw new Error("The launchd supervisor is no longer loaded; retry startup after checking the job.");

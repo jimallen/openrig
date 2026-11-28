@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Command } from "commander";
 import { contextCommand } from "../src/commands/context.js";
+import { prepareDaemonAutoStart } from "../src/daemon-auto-start.js";
 import type { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { HC_TESTED_VERSION } from "../src/tmux-health.js";
@@ -81,6 +82,42 @@ describe("context add local auto-start", () => {
     const add = () => command().parseAsync(["node", "rig", "context", "add", source, "--json"]);
     return { lifecycleDeps, clientFactory, preflightExec, checkPort, post, command, add };
   }
+
+  it("uses the loaded supervisor address for auto-start preflight", async () => {
+    const f = fixture();
+    f.lifecycleDeps.readLoadedSupervisorJob = () => ({ options: { port: 42762, host: "127.0.0.2" } });
+    const prepared = await prepareDaemonAutoStart(f.lifecycleDeps, f.preflightExec, f.checkPort);
+    expect(prepared.preflight.ready).toBe(true);
+    expect(f.checkPort).toHaveBeenCalledWith("127.0.0.2", 42762);
+    expect(prepared.options.requireSupervisor).toBe(true);
+    expect(prepared.options.portExplicit).toBe(true);
+  });
+
+  it("auto-starts the loaded job when its address differs from config defaults", async () => {
+    vi.stubEnv("OPENRIG_PORT", "");
+    vi.stubEnv("OPENRIG_DB", "");
+    const f = fixture();
+    let started = false;
+    const jobState = { pid: 4321, port: 42762, host: "127.0.0.2", db: join(root, "job.sqlite"), startedAt: "2026-11-28T00:00:00.000Z" };
+    f.lifecycleDeps.readLoadedSupervisorJob = () => ({ options: { port: jobState.port, host: jobState.host } });
+    f.lifecycleDeps.readFile = () => started ? JSON.stringify(jobState) : null;
+    f.lifecycleDeps.exists = (file) => started && file.endsWith("daemon.json");
+    f.lifecycleDeps.isProcessAlive = () => started;
+    f.lifecycleDeps.fetch = () => started
+      ? Promise.resolve({ ok: true, json: () => Promise.resolve({ pid: jobState.pid }) })
+      : Promise.reject(Object.assign(new Error("refused"), { code: "ECONNREFUSED" }));
+    f.lifecycleDeps.startViaSupervisor = (options) => {
+      expect(options.supervisorOverrides?.port).toBeUndefined();
+      expect(options.supervisorOverrides?.db).toBeUndefined();
+      started = true;
+      return Promise.resolve(jobState);
+    };
+    await f.add();
+    expect(process.exitCode).toBeUndefined();
+    expect(f.checkPort).toHaveBeenCalledWith(jobState.host, jobState.port);
+    expect(f.lifecycleDeps.startViaSupervisor).toBeDefined();
+    expect(f.clientFactory).toHaveBeenCalledWith("http://127.0.0.2:42762");
+  });
 
   it("starts a stopped local daemon with configured paths then syncs the installed pack", async () => {
     const f = fixture();

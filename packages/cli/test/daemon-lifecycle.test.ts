@@ -5,6 +5,7 @@ import os from "node:os";
 import { createServer } from "node:net";
 import { realDeps } from "../src/commands/daemon.js";
 import { acquireDaemonStartLock } from "../src/daemon-start-lock.js";
+import { createLaunchdStartRoute } from "../src/launchd-daemon-route.js";
 import { EventEmitter } from "node:events";
 import type { ChildProcess } from "node:child_process";
 import {
@@ -23,6 +24,7 @@ import {
   LOG_FILE,
   OPENRIG_DIR,
   type LifecycleDeps,
+  type StartOptions,
   type DaemonState,
 } from "../src/daemon-lifecycle.js";
 import { claimTestPort } from "../../daemon/test/helpers/test-ports.js";
@@ -146,6 +148,60 @@ describe("Daemon Lifecycle", () => {
     await expect(startDaemon({ port: 7433, db: "openrig.sqlite" }, deps)).resolves.toEqual(state);
     expect(route).toHaveBeenCalledOnce();
     expect(deps.spawn).not.toHaveBeenCalled();
+  });
+
+  it("start: forwards dedicated environment bind intent to the supervisor", async () => {
+    vi.stubEnv("OPENRIG_BIND_HOST", "0.0.0.0");
+    const state: DaemonState = { pid: 23456, port: 7433, db: "openrig.sqlite", startedAt: "2026-11-28T00:00:00.000Z" };
+    const route = vi.fn<(options: StartOptions) => Promise<DaemonState>>(() => Promise.resolve(state));
+    const deps = startableDeps({ startViaSupervisor: route });
+    await startDaemon({ port: 7433, db: "openrig.sqlite", host: "0.0.0.0", supervisorOverrides: {} }, deps);
+    expect(route.mock.calls[0]?.[0].supervisorOverrides?.host).toBe("0.0.0.0");
+  });
+
+  it("start: refuses a loaded job when OPENRIG_BIND_HOST differs", async () => {
+    vi.stubEnv("OPENRIG_BIND_HOST", "0.0.0.0");
+    const kickstart = vi.fn(() => Promise.resolve(123));
+    const db = path.resolve("openrig.sqlite");
+    const route = createLaunchdStartRoute({
+      platform: "darwin", home: OPENRIG_DIR,
+      isLoaded: () => Promise.resolve(true),
+      readJob: () => Promise.resolve({ schema: "openrig.launchd-supervisor/v1", home: OPENRIG_DIR, options: { port: 7433, host: "127.0.0.1", db, skipKernelBoot: false } }),
+      reserve: () => ({ release: vi.fn() }), ensureNotRunning: () => Promise.resolve(), kickstart,
+      waitForDaemon: () => Promise.reject(new Error("unexpected wait")), announce: vi.fn(),
+    });
+    const deps = startableDeps({ startViaSupervisor: route });
+    await expect(startDaemon({ port: 7433, host: "0.0.0.0", db, supervisorOverrides: {} }, deps)).rejects.toThrow(/OPENRIG_BIND_HOST/);
+    expect(kickstart).not.toHaveBeenCalled();
+  });
+
+  it("start: explicit host flag takes precedence over the bind environment", async () => {
+    vi.stubEnv("OPENRIG_BIND_HOST", "0.0.0.0");
+    const state: DaemonState = { pid: 23456, port: 7433, db: "openrig.sqlite", startedAt: "2026-11-28T00:00:00.000Z" };
+    const route = vi.fn<(options: StartOptions) => Promise<DaemonState>>(() => Promise.resolve(state));
+    await startDaemon({ port: 7433, db: "openrig.sqlite", supervisorOverrides: { host: "127.0.0.1" } }, startableDeps({ startViaSupervisor: route }));
+    expect(route.mock.calls[0]?.[0].supervisorOverrides?.host).toBe("127.0.0.1");
+  });
+
+  it("start: forwards valid port, database and kernel environment overrides", async () => {
+    vi.stubEnv("OPENRIG_PORT", "8123");
+    vi.stubEnv("OPENRIG_DB", "/private/overridden.sqlite");
+    vi.stubEnv("OPENRIG_NO_KERNEL", "1");
+    const state: DaemonState = { pid: 23456, port: 8123, db: "/private/overridden.sqlite", startedAt: "2026-11-28T00:00:00.000Z" };
+    const route = vi.fn<(options: StartOptions) => Promise<DaemonState>>(() => Promise.resolve(state));
+    await startDaemon({ port: 8123, db: "/private/overridden.sqlite" }, startableDeps({ startViaSupervisor: route }));
+    expect(route.mock.calls[0]?.[0].supervisorOverrides).toMatchObject({ port: 8123, db: "/private/overridden.sqlite", skipKernelBoot: true });
+  });
+
+  it("start: does not turn a routing host or invalid port environment into overrides", async () => {
+    vi.stubEnv("OPENRIG_HOST", "192.0.2.1");
+    vi.stubEnv("OPENRIG_BIND_HOST", "");
+    vi.stubEnv("OPENRIG_PORT", "7433invalid");
+    const state: DaemonState = { pid: 23456, port: 7433, db: "openrig.sqlite", startedAt: "2026-11-28T00:00:00.000Z" };
+    const route = vi.fn<(options: StartOptions) => Promise<DaemonState>>(() => Promise.resolve(state));
+    await startDaemon({ port: 7433, db: "openrig.sqlite" }, startableDeps({ startViaSupervisor: route }));
+    expect(route.mock.calls[0]?.[0].supervisorOverrides?.host).toBeUndefined();
+    expect(route.mock.calls[0]?.[0].supervisorOverrides?.port).toBeUndefined();
   });
 
   it("start: an absent platform supervisor preserves the detached path", async () => {

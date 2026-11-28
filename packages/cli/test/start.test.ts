@@ -157,6 +157,27 @@ describe("rig start (OPR.0.3.4.1)", () => {
     return prog;
   }
 
+  it("preflights the loaded supervisor address for flagless rig start", async () => {
+    vi.stubEnv("OPENRIG_PORT", "");
+    vi.stubEnv("OPENRIG_DB", "");
+    const route = vi.fn(() => Promise.reject(new Error("SUPERVISOR-REACHED")));
+    const lifecycleDeps: LifecycleDeps = {
+      ...mockLifecycleDeps(),
+      readLoadedSupervisorJob: () => ({ options: { port: 42762, host: "127.0.0.2" } }),
+      startViaSupervisor: route,
+      fetch: () => Promise.reject(Object.assign(new Error("refused"), { code: "ECONNREFUSED" })),
+    };
+    const checkPort = vi.fn<(host: string, port: number) => Promise<boolean>>(() => Promise.resolve(true));
+    const prog = new Command().exitOverride().addCommand(startCommand({
+      lifecycleDeps, clientFactory: (url) => new DaemonClient(url), checkPort,
+      preflightExec: (cmd) => Promise.resolve(cmd === "hc --version" ? `hc ${HC_TESTED_VERSION}` : ""),
+    }));
+    const output = await captureLogs(() => prog.parseAsync(["node", "rig", "start", "--last"]).then(() => {}));
+    expect(checkPort).toHaveBeenCalledWith("127.0.0.2", 42762);
+    expect(route).toHaveBeenCalledOnce();
+    expect(output.logs.join("\n")).toContain("SUPERVISOR-REACHED");
+  });
+
   function setupCandidateRig(name: string, opts?: { lifecycleState?: string; hasToken?: boolean }) {
     const lifecycleState = opts?.lifecycleState ?? "recoverable";
     const hasToken = opts?.hasToken ?? true;

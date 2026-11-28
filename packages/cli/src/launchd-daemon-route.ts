@@ -59,12 +59,14 @@ export function createLaunchdStartRoute(ports: LaunchdStartPorts): (options: Sta
       throw new Error("The loaded launchd job configuration does not match this OpenRig home; repair the job before starting.");
     }
     for (const key of ["port", "host", "db", "skipKernelBoot"] as const) {
-      const value = (requested.supervisorOverrides ?? requested)[key];
+      const value = requested.supervisorOverrides?.[key];
       const expected = job.options[key];
       const same = key === "db" && typeof value === "string" && typeof expected === "string"
         ? path.resolve(value) === path.resolve(expected) : value === expected;
       if (value !== undefined && !same) {
-        const flag = key === "skipKernelBoot" ? "--no-kernel" : `--${key}`;
+        const flag = key === "skipKernelBoot" ? "--no-kernel / OPENRIG_NO_KERNEL"
+          : key === "host" ? "--host / OPENRIG_BIND_HOST"
+          : key === "port" ? "--port / OPENRIG_PORT / RIGGED_PORT" : "--db / OPENRIG_DB / RIGGED_DB";
         throw new Error(`Cannot start through launchd: ${flag} differs from the installed job. Update the job configuration or remove the override.`);
       }
     }

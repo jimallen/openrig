@@ -103,6 +103,7 @@ export function realDeps(): LifecycleDeps {
   return {
     processLiveness,
     startViaSupervisor: createNodeLaunchdStartRoute(OPENRIG_DIR),
+    readLoadedSupervisorJob: () => readLoadedLaunchdDaemonJob(OPENRIG_DIR),
     acquireStartLock: () => acquireDaemonStartLock(OPENRIG_DIR),
     spawn: (cmd, args, opts) => spawn(cmd, args, opts as Parameters<typeof spawn>[2]),
     fetch: async (url) => {
@@ -225,7 +226,7 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
         const configStore = new ConfigStore();
         const config = configStore.resolve();
         const job = opts.supervised ? readLaunchdDaemonJob(OPENRIG_DIR) : undefined;
-        const loadedJob = !opts.supervised && !depsOverride ? readLoadedLaunchdDaemonJob(OPENRIG_DIR) : undefined;
+        const loadedJob = opts.supervised ? undefined : getDeps().readLoadedSupervisorJob?.();
         if (job && ((opts.port !== undefined && parseInt(opts.port, 10) !== job.options.port)
           || (opts.host !== undefined && opts.host !== job.options.host)
           || (opts.db !== undefined && path.resolve(opts.db) !== job.options.db)
