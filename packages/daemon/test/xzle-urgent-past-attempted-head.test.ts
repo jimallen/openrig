@@ -147,6 +147,31 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     expect(typed).toEqual([]);
   });
 
+  it("P10: urgent rows keep their order: an urgent head typed earlier and not recorded holds the urgent row behind it", async () => {
+    expect(store.claimAttempts([accept("u0", "urgent")], now + 60_000)).toBe(true);
+    accept("u1", "urgent");
+    await pump().ask(SEAT);
+    expect(typed).toEqual([]);
+  });
+
+  it("P11: an urgent row already typed past the head is never typed again while the head still waits", async () => {
+    typedEarlier("r1", now + 60_000);
+    accept("u1", "urgent");
+    const p = pump();
+    await p.ask(SEAT);
+    expect(typedIds()).toEqual(["u1"]);
+    now += 10_000;
+    await p.ask(SEAT);
+    expect(typedIds()).toEqual(["u1"]);
+  });
+
+  it("P12: no pass crosses lanes: a startup head typed earlier and not recorded holds an urgent content row", async () => {
+    expect(store.claimAttempts([store.accept({ id: messageId("s1"), seat: SEAT, sender: "exec-cos@ez", body: "s1 body", lane: 0 })], now + 60_000)).toBe(true);
+    accept("u1", "urgent");
+    await pump().ask(SEAT);
+    expect(typed).toEqual([]);
+  });
+
   describe("P9: the production Codex hop answers for a row not yet attempted (no nonce)", () => {
     const guard: HopGuard = { operation: (_n, fn) => fn() };
     const hop = (declared: number | null) => new CodexSeatHop({ rows: store, guard, client: { call: <T,>(): Promise<T> => Promise.reject(new Error("unused")) },
