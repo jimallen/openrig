@@ -80,7 +80,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
           return (method === "terminal.get" ? { state: "live", status: { state: hcStatus }, foreground } : { text: "❯ \n──────────────\n" }) as T;
         },
       },
-      guard: { operation: (_n, fn) => fn() }, input: { submitText: async () => ({ ok: true }), sendKeys: async () => ({ ok: true }) },
+      guard: { target: () => ({ nodeId, session: SEAT, occupant: null, pane: null }), operation: (_n, fn) => fn() }, input: { submitText: async () => ({ ok: true }), sendKeys: async () => ({ ok: true }) },
       inbox: () => ({
         eligibility: async () => ({ ok: true as const, nodeId, endpoint: { socket_path: "/s" } as NativeEndpointRow }),
         writeToSeat: async (_e, _sender, text) => { writes.push(text); return "all" as const; },
