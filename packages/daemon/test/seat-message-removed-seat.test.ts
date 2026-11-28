@@ -169,6 +169,19 @@ describe("a seat removed from a live rig (OF-209)", () => {
   afterEach(() => db.close());
 
   describe("its fate", () => {
+    it.each([
+      ["earlier", "2026-01-01T11:59:59.999Z", true],
+      ["same second", "2026-01-01T12:00:00.900Z", true],
+      ["later", "2026-01-01T12:00:01.000Z", false],
+    ])("legacy row with a resolvable generation: %s dispatch is judged against node creation", async (_label, acceptedAt, shouldReturn) => {
+      send("legacy-time");
+      db.prepare("UPDATE nodes SET created_at = '2026-01-01 12:00:00' WHERE id = ?").run(nodeId);
+      db.prepare("UPDATE outbox_entries SET target_node_id = NULL, target_node_recorded = 0, occupant_generation = ?, ts_dispatched = ? WHERE outbox_id = 'legacy-time'").run(first, acceptedAt);
+      await pumpWith(true).tick();
+      expect(hop.calls.flatMap((call) => call.ids).includes("legacy-time")).toBe(!shouldReturn);
+      expect(returned.some((item) => item.id === "legacy-time")).toBe(shouldReturn);
+      if (shouldReturn) expect(row(db, "legacy-time")).toMatchObject({ message_state: "undeliverable", ack_evidence: "target_replaced" });
+    });
     it("records the node at admission and delivers after a same-node occupant change", async () => {
       send("same-node");
       expect(row(db, "same-node")).toMatchObject({ target_node_id: nodeId, target_node_recorded: 1 });
