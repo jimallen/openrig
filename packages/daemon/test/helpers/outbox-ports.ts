@@ -11,6 +11,8 @@ import type { SeatDirectory } from "../../src/domain/seat-messaging/pump-ports.j
 
 /** For curated schemas that have no seat bindings or occupant-tenure tables. */
 export const noSeatBindingsDirectory: SeatDirectory = { fate: () => ({ kind: "gone", reason: "fixture has no seat bindings" }) };
+/** For curated schemas without the occupant-tenure records the directory requires. */
+export const noSeatRecordsDirectory: SeatDirectory = { fate: () => ({ kind: "gone", reason: "fixture has no seat-directory records" }) };
 
 export function testOutboxPorts(db: Database.Database): OutboxPorts {
   return { outbox: new OutboxHandler(db), seatMessages: new MessageStore(db), seatDirectory: new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))) };

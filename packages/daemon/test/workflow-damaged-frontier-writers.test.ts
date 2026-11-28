@@ -1,4 +1,4 @@
-import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { noSeatRecordsDirectory } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -103,7 +103,7 @@ function makeHarness(): Harness {
   // The intent store is ATTACHED on purpose: this suite asks whether the wiring
   // stages an intent, not whether the store exists. A harness without an outbox
   // could not tell "not staged" from "nowhere to stage it".
-  repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
+  repo.attachOutbox(outbox, noSeatRecordsDirectory);
   const runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
     db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: repo,
     exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" },
