@@ -47,4 +47,11 @@ describe("compaction refusals: every command is set off and names its seat as on
     expect(setOffCommands(from).map(rigWords)).toEqual([["reconcile-session", seat, "--no-launch"], ["compact", seat]]);
     for (const c of setOffCommands(from)) expect(closesCleanly(from, c)).toBe(true);
   });
+  it.each(seats)("target_unverified for %j: the same recovery, reconcile-session and compact paste as their own words", (seat) => {
+    const text = manualReasonMessage(seat, "target_unverified");
+    const from = text.slice(text.indexOf("For the confirmed"));
+    expect(text).toContain("no preparation or compact was sent");
+    expect(setOffCommands(from).map(rigWords)).toEqual([["reconcile-session", seat, "--no-launch"], ["compact", seat]]);
+    for (const c of setOffCommands(from)) expect(closesCleanly(from, c)).toBe(true);
+  });
 });

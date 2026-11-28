@@ -179,8 +179,13 @@ it("missing generation disarms automatic preparation; public reconcile requires 
 
 it("explicit skip-map refuses a missing generation before preparation", async () => {
   const f = fixture(), requestAt = f.clock();
-  expect(await f.req(trigger, { session: seat, skipMap: true })).toMatchObject({ status: 409, body: { ok: false, reason: "target_unverified" } });
+  const result = await f.req(trigger, { session: seat, skipMap: true });
+  expect(result).toMatchObject({ status: 409, body: { ok: false, reason: "target_unverified" } });
+  // qat8 ruling 2 (exec-cos, 2026-11-28): the refusal names the same recovery as occupant_generation_unavailable, both commands set off (OF-288).
+  expect(setOffCommands(result.body.error).map(rigWords)).toEqual([["reconcile-session", seat, "--no-launch"], ["compact", seat]]);
+  for (const command of setOffCommands(result.body.error)) expect(closesCleanly(result.body.error, command)).toBe(true);
   expect(f.enforcer.getPreparationState(seat)).toMatchObject({ occupantGeneration: null, status: "stopped", reason: "target_unverified" });
+  expect((await f.req(state)).body.guidance).toBe(result.body.error);
   expect(f.clock()).toBe(requestAt);
   expect(f.writes).toEqual([]);
   expect(f.keys).toEqual([]);
