@@ -40,7 +40,7 @@ describe("workspaces-8j53 recovery order", () => {
     } finally { db.close(); }
   });
 
-  it("records the current ID tie-break for ISO-Z seconds the stored-time mint cannot read", () => {
+  it("chooses the newer ISO-Z second, even when the older row has a higher ID", () => {
     const db = new Database(":memory:");
     try {
       migrate(db, ALL_MIGRATIONS);
@@ -49,8 +49,7 @@ describe("workspaces-8j53 recovery order", () => {
         VALUES (?, '2026-11-27 09:00:00', ?, 'sender@r', 'worker@r', 'pending', ?, 'work')`);
       add.run("z-old", "2026-11-27T10:00:00Z", tags);
       add.run("a-new", "2026-11-27T11:00:00Z", tags);
-      // Known residual: neither spelling is readable by the shared mint, so ID wins, not the newer instant.
-      expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, qitemId("source"))).toEqual({ qitemId: "z-old", state: "pending" });
+      expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, qitemId("source"))).toEqual({ qitemId: "a-new", state: "pending" });
     } finally { db.close(); }
   });
 
