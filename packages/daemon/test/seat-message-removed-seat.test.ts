@@ -190,7 +190,8 @@ describe("a seat removed from a live rig (OF-209)", () => {
       addSuccessor();
       await pumpWith(true).tick();
       expect(hop.calls).toEqual([]);
-      expect(returned).toEqual([expect.objectContaining({ id: "no-node-then-added", reason: expect.stringContaining("not present at admission") })]);
+      expect(returned.map((item) => item.id)).toEqual(["no-node-then-added"]);
+      expect(returned[0]?.reason).toContain("not present at admission");
     });
     it.each([true, false])("returns a no-local-node message when its name gains multiple nodes (gate: %s)", async (hasGate) => {
       removeSeat();
@@ -202,7 +203,8 @@ describe("a seat removed from a live rig (OF-209)", () => {
       registry.updateBinding(other.id, { attachmentType: "hc", tmuxSession: SEAT });
       await pumpWith(hasGate).tick();
       expect(hop.calls).toEqual([]);
-      expect(returned).toEqual([expect.objectContaining({ id: "no-node-then-ambiguous", reason: expect.stringContaining("not present at admission") })]);
+      expect(returned.map((item) => item.id)).toEqual(["no-node-then-ambiguous"]);
+      expect(returned[0]?.reason).toContain("not present at admission");
     });
     it("moves the admitted node with a message redirected to a successor", async () => {
       const successorSeat = "dev-successor@eztrack";
@@ -283,7 +285,8 @@ describe("a seat removed from a live rig (OF-209)", () => {
       now += 2 * MIN;
       await pump.tick();
       expect(hop.calls).toEqual([]);
-      expect(returned).toEqual([{ id: "waiting-bound", sender: "exec-cos@eztrack", reason: expect.stringContaining("replaced") }]);
+      expect(returned).toEqual([{ id: "waiting-bound", sender: "exec-cos@eztrack", reason: returned[0]?.reason }]);
+      expect(returned[0]?.reason).toContain("replaced");
       // With or without a gate, the return is recorded as a replaced target (OF-209 successor case), never as a gone seat.
       expect(row(db, "waiting-bound")).toMatchObject({ message_state: "undeliverable", ack_evidence: "target_replaced" });
     });
@@ -329,7 +332,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
 
   describe("rig send refuses a seat the live rig never had, and queues nothing", () => {
     const route = (messageHandOff?: MessageHandOff) => {
-      const tmuxAdapter = new TmuxAdapter(async () => { throw new Error("no server running on /x"); });
+      const tmuxAdapter = new TmuxAdapter(() => Promise.reject(new Error("no server running on /x")));
       tmuxAdapter.messageHandOff = messageHandOff;
       const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: rigs, sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter });
       const app = new Hono();
@@ -661,7 +664,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const sessionRecords = new SqliteSessionRecords(db);
       const snapshotCapture = new SnapshotCapture({ db, rigRepo: rigs, sessionRegistry: registry, sessionRecords, eventBus,
         snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db) });
-      const tmuxAdapter = new TmuxAdapter(async () => { throw new Error("fixture must not access tmux"); });
+      const tmuxAdapter = new TmuxAdapter(() => Promise.reject(new Error("fixture must not access tmux")));
       const down = new RigTeardownOrchestrator({ db, rigRepo: rigs, rigRecords: new SqliteRigRecords(db, rigs), sessionRecords, eventBus, snapshotCapture, tmuxAdapter });
       expect(await down.teardown(mintRigId(liveRigId), { delete: true })).toMatchObject({ deleted: true });
       const replacementRig = rigs.createRig("eztrack");

@@ -606,10 +606,10 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     h.outbox.record({ ...common, outboxId: "wake-intent-current", body: "current wake" }, targetNode.node(mintNodeId("current")));
     h.outbox.record({ ...common, outboxId: "wake-intent-old", body: "old wake" }, targetNode.node(mintNodeId("removed-node")));
     let peerStateAtSend: string | undefined;
-    h.repo.attachTransport({ send: async (session, text) => {
+    h.repo.attachTransport({ send: (session, text) => {
       peerStateAtSend = h.outbox.getById("wake-intent-old")?.deliveryState;
       h.calls.push({ session, text });
-      return { ok: true, verified: true };
+      return Promise.resolve({ ok: true, verified: true });
     } });
     const tally = await h.repo.drainPendingWakeIntents();
     expect(h.outbox.getById("wake-intent-current"), JSON.stringify({ tally, row: h.outbox.getById("wake-intent-current") })).toMatchObject({ deliveryState: "delivered" });
@@ -742,7 +742,7 @@ describe("ordinary create wake durability", () => {
   it("does not retain a wake for a different node resolved after admission", async () => {
     const h = makeHarness();
     h.db.exec("INSERT INTO rigs(id, name) VALUES ('r', 'rig'); INSERT INTO nodes(id, rig_id, logical_id) VALUES ('a', 'r', 'reviewer'), ('b', 'r', 'other')");
-    h.repo.attachTransport({ retentionTarget: () => ({ nodeId: mintNodeId("b"), session: "reviewer@rig", occupant: null, pane: null }), send: h.transport.send });
+    h.repo.attachTransport({ retentionTarget: () => ({ nodeId: mintNodeId("b"), session: "reviewer@rig", occupant: null, pane: null }), send: (...args) => h.transport.send(...args) });
     const item = await h.repo.create({ sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
     expect(item.lastNudgeResult).toContain("destination node changed");
     expect(h.db.prepare("SELECT count(*) AS n FROM outbox_entries").get()).toEqual({ n: 0 });
@@ -753,9 +753,11 @@ describe("ordinary create wake durability", () => {
     const h = makeHarness();
     h.db.exec("INSERT INTO rigs(id, name) VALUES ('r', 'rig'); INSERT INTO nodes(id, rig_id, logical_id) VALUES ('a', 'r', 'a'), ('b', 'r', 'b'); INSERT INTO bindings(id, node_id, tmux_session) VALUES ('ba', 'a', 'reviewer@rig'), ('bb', 'b', 'reviewer@rig')");
     const item = await h.repo.create({ sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
-    expect(item).toMatchObject({ state: "pending", lastNudgeResult: expect.stringContaining("does not resolve to one seat node") });
+    expect(item.state).toBe("pending");
+    expect(item.lastNudgeResult).toContain("does not resolve to one seat node");
     expect(h.db.prepare("SELECT 1 FROM outbox_entries WHERE audit_pointer = ?").get(item.qitemId)).toBeUndefined();
-    expect(h.db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC LIMIT 1").get(item.qitemId)).toMatchObject({ transition_note: expect.stringContaining("seat_identity_ambiguous") });
+    const lastNote = h.db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC LIMIT 1").get(item.qitemId) as { transition_note: string } | undefined;
+    expect(lastNote?.transition_note).toContain("seat_identity_ambiguous");
     expect(h.calls).toEqual([]);
     h.db.close();
   });

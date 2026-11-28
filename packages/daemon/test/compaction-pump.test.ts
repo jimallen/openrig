@@ -414,7 +414,7 @@ describe("compaction through the pump", () => {
     expect(writes).toEqual([]);
   });
 
-  it("manual skipMap never treats two unknown generations as a match, even with a verified node", async () => {
+  it("manual skipMap never treats two unknown generations as a match, even with a verified node", () => {
     build(true);
     generation = null;
     const target = targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT);

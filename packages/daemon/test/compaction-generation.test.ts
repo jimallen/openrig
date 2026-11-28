@@ -182,10 +182,11 @@ it("explicit skip-map refuses a missing generation before preparation", async ()
   const result = await f.req(trigger, { session: seat, skipMap: true });
   expect(result).toMatchObject({ status: 409, body: { ok: false, reason: "target_unverified" } });
   // qat8 ruling 2 (exec-cos, 2026-11-28): the refusal names the same recovery as occupant_generation_unavailable, both commands set off (OF-288).
-  expect(setOffCommands(result.body.error).map(rigWords)).toEqual([["reconcile-session", seat, "--no-launch"], ["compact", seat]]);
-  for (const command of setOffCommands(result.body.error)) expect(closesCleanly(result.body.error, command)).toBe(true);
+  const refusal = (result.body as { error: string }).error;
+  expect(setOffCommands(refusal).map(rigWords)).toEqual([["reconcile-session", seat, "--no-launch"], ["compact", seat]]);
+  for (const command of setOffCommands(refusal)) expect(closesCleanly(refusal, command)).toBe(true);
   expect(f.enforcer.getPreparationState(seat)).toMatchObject({ occupantGeneration: null, status: "stopped", reason: "target_unverified" });
-  expect((await f.req(state)).body.guidance).toBe(result.body.error);
+  expect(((await f.req(state)).body as { guidance?: string }).guidance).toBe(refusal);
   expect(f.clock()).toBe(requestAt);
   expect(f.writes).toEqual([]);
   expect(f.keys).toEqual([]);

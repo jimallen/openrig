@@ -7317,9 +7317,6 @@
     }
   },
   "packages/daemon/test/claude-native-wiring.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
     },
@@ -7876,7 +7873,7 @@
       "count": 3
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 17
+      "count": 16
     },
     "@typescript-eslint/require-await": {
       "count": 14
@@ -13438,7 +13435,7 @@
   },
   "packages/daemon/test/seat-message-removed-seat.test.ts": {
     "@typescript-eslint/require-await": {
-      "count": 7
+      "count": 6
     }
   },
   "packages/daemon/test/seat-message-row-first.test.ts": {
