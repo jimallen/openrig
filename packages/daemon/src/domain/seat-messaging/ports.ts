@@ -112,6 +112,7 @@ export type LastHopResult =
       readonly socketRefusal?: string }
   /** The seat is gone for good, by the word of whoever owns it. */
   | { readonly kind: "gone"; readonly reason: string }
+  | { readonly kind: "target_replaced"; readonly reason: string }
   | { readonly kind: "refused"; readonly reason: string };
 
 /** How bytes reach a seat: the socket, a paste, a runner. Safe to repeat, because the gate drops a repeat. */

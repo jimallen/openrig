@@ -263,7 +263,7 @@ export class MessagePump {
       if (message.attempts > 1) await this.tidyAfterReceived([message], lookup.nextPart - 1);
       return this.deps.store.recordPartsDone(message, lookup.nextPart - 1) ? "next" : "stop";
     }
-    return this.attempt(gate, message, lookup.nextPart, asked, fate.kind === "live" ? fate.nodeId : undefined);
+    return this.attempt(gate, message, lookup.nextPart, asked, message.targetNode.kind === "node" ? message.targetNode.nodeId : fate.kind === "live" ? fate.nodeId : undefined);
   }
 
   /** The message's own id, then, for a long message, each of its numbered parts. All of them seen is the message seen. */
@@ -347,6 +347,7 @@ export class MessagePump {
       result = { kind: "refused", reason: `the hop threw: ${(error as Error).message}` };
     }
     if (result.kind === "gone") return this.end(message, result.reason);
+    if (result.kind === "target_replaced") return this.end(message, result.reason, true, "target_replaced");
     for (const { id } of rows) {
       if (result.kind === "sent") {
         if (result.carried && !result.carried.includes(id)) this.deps.store.releaseClaim(id);
@@ -388,7 +389,7 @@ export class MessagePump {
     }
   }
 
-  private async end(message: StoredMessage, reason: string, clearSpool = true): Promise<Visit> {
+  private async end(message: StoredMessage, reason: string, clearSpool = true, evidence: "seat_gone" | "target_replaced" = "seat_gone"): Promise<Visit> {
     let returned;
     try {
       returned = await this.deps.senders.returnToSender(message, reason);
@@ -398,8 +399,8 @@ export class MessagePump {
     }
     const at = new Date(this.clock()).toISOString();
     const closed = returned.kind === "returned"
-      ? this.deps.store.recordUndeliverable(message.id, reason, returned.qitemId, at)
-      : this.deps.store.recordUndeliverable(message.id, `${reason}; not returned: ${returned.reason}`, null, at);
+      ? this.deps.store.recordUndeliverable(message.id, reason, returned.qitemId, at, evidence)
+      : this.deps.store.recordUndeliverable(message.id, `${reason}; not returned: ${returned.reason}`, null, at, evidence);
     if (closed && clearSpool) this.forgetText(message.seat);
     return closed ? "next" : "stop";
   }

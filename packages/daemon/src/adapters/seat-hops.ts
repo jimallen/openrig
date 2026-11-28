@@ -179,7 +179,7 @@ const unmarked: LastHopResult = { kind: "refused", reason: "no_nonce" };
 export function guarded(guard: HopGuard, seat: string, fn: () => Promise<LastHopResult>, expectedNodeId?: NodeId): Promise<LastHopResult> {
   if (guard.heldByAnotherLifecycle?.(seat)) return Promise.resolve({ kind: "paused", reason: "busy" });
   return guard.operation<LastHopResult>(seat, async () => {
-    if (expectedNodeId !== undefined && guard.target?.(seat).nodeId !== expectedNodeId) return { kind: "paused", reason: "busy" };
+    if (expectedNodeId !== undefined && guard.target?.(seat).nodeId !== expectedNodeId) return { kind: "target_replaced", reason: "the recorded target node was replaced" };
     return fn();
   }, async () => ({ kind: "paused", reason: "guard_held" }))
     .catch((error: unknown) => {
@@ -398,7 +398,10 @@ export class ClaudeSeatHop implements LastHop {
     // has passed one since this message's last write, that write is most likely still queued, and a repeat would queue a copy for the gate to
     // block. The first write always goes. The wait spends no attempt and no write.
     if (lastSocketWriteMs !== null && (await this.writeStillQueued(message.seat, eligible.nodeId, lastSocketWriteMs))) return { kind: "paused", reason: "busy" };
-    if (!clear() || (message.expectedNodeId !== undefined && this.deps.guard.target?.(message.seat).nodeId !== message.expectedNodeId)) return { kind: "paused", reason: "busy" };
+    if (!clear()) return { kind: "paused", reason: "busy" };
+    if (message.expectedNodeId !== undefined && (eligible.nodeId !== message.expectedNodeId || this.deps.guard.target?.(message.seat).nodeId !== message.expectedNodeId)) {
+      return { kind: "target_replaced", reason: "the recorded target node was replaced" };
+    }
     this.deps.rows.recordSocketWrite(id, this.now());
     const written = await this.deps.writeToSeat(eligible.endpoint, this.deps.rows.senderOf(id) ?? "unknown", text);
     return written !== "none" ? { kind: "sent" } : "socket_wrote_nothing";

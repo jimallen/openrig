@@ -389,6 +389,21 @@ describe("a seat removed from a live rig (OF-209)", () => {
       await pumpWith(true, guardedHop).tick();
       expect(reachedNodes, "the delivery guard must not accept the replacement resolved after the check").toEqual([]);
     });
+    it.each([false, true])("checks the recorded node when the directory is unknown (replaced: %s)", async (replaced) => {
+      send("unknown-node");
+      if (replaced) { removeSeat(); addSuccessor(); }
+      const guard = new SeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target));
+      const reachedNodes: string[] = [];
+      const guardedHop: LastHop = { attempt: (message) => guarded(guard, message.seat, () => {
+        reachedNodes.push(guard.target(message.seat).nodeId);
+        return Promise.resolve({ kind: "sent" as const });
+      }, message.expectedNodeId) };
+      const pump = new MessagePump({ store, directory: { fate: () => ({ kind: "unknown" }) }, held, senders, clock: () => now, log: () => undefined,
+        ports: { gateFor: () => gate, hopFor: () => guardedHop } });
+      await pump.tick();
+      expect(reachedNodes).toEqual(replaced ? [] : [nodeId]);
+      if (replaced) expect(row(db, "unknown-node")).toMatchObject({ message_state: "undeliverable", ack_evidence: "target_replaced" });
+    });
     it.each([
       ["one second before", "2026-01-01T11:59:59.999Z", true, false],
       ["the same second at its start", "2026-01-01T12:00:00.000Z", true, false],

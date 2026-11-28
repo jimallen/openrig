@@ -1068,10 +1068,10 @@ export class MessageStore implements SeatMessages {
   }
 
   /** Terminal. `returnQitem` is the sender's queue item, when one could be made. */
-  recordUndeliverable(id: MessageId, reason: string, returnQitem: string | null, atIso: string): boolean {
+  recordUndeliverable(id: MessageId, reason: string, returnQitem: string | null, atIso: string, evidence: "seat_gone" | "target_replaced" = "seat_gone"): boolean {
     return this.db.prepare(`UPDATE outbox_entries SET message_state = 'undeliverable', message_closed_reason = ?, message_closed_at = ?, next_attempt_at = NULL,
-        message_pause_reason = NULL, delivery_state = 'failed', delivery_path = NULL, ack_evidence = 'seat_gone', ack_detail = ?
-      WHERE outbox_id = ? AND ${OPEN}`).run(reason, atIso, returnQitem, id).changes === 1;
+        message_pause_reason = NULL, delivery_state = 'failed', delivery_path = NULL, ack_evidence = ?, ack_detail = ?
+      WHERE outbox_id = ? AND ${OPEN}`).run(reason, atIso, evidence, returnQitem, id).changes === 1;
   }
 
   /** S4: ends a row nobody should still deliver (an unwound handover, a superseded reminder, an operator's cancel), with no notice to the
