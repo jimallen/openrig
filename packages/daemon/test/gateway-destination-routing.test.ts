@@ -29,6 +29,9 @@ import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js"
 import { queueTransitionsArchiveSchema } from "../src/db/migrations/054_queue_transitions_archive.js";
 import { ownerNotificationLevelsSchema } from "../src/db/migrations/076_owner_notification_levels.js";
 import { externalCliAttachmentSchema } from "../src/db/migrations/019_external_cli_attachment.js";
+import { rigArchiveSchema } from "../src/db/migrations/042_rig_archive.js";
+import { occupantTenuresSchema } from "../src/db/migrations/060_occupant_tenures.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
@@ -62,7 +65,7 @@ function makeHarness(opts?: { registryReadable?: () => boolean; entities?: () =>
   migrate(db, [
     coreSchema, bindingsSessionsSchema, externalCliAttachmentSchema, eventsSchema, queueItemsSchema,
     queueTransitionsSchema, outboxEntriesSchema, queueTransitionsArchiveSchema,
-    ownerNotificationLevelsSchema,
+    ownerNotificationLevelsSchema, rigArchiveSchema, occupantTenuresSchema, outboxTargetNodeSchema,
   ]);
   const bus = new EventBus(db, new SqliteRigEventLog(db));
   const sends: Array<{ session: string; text: string }> = [];
