@@ -326,15 +326,20 @@ describe("a seat removed from a live rig (OF-209)", () => {
       expect(reachedNodes, "the delivery guard must not accept the replacement resolved after the check").toEqual([]);
     });
     it.each([
-      ["one second before", "2026-01-01T11:59:59.999Z", true],
-      ["the same second at its start", "2026-01-01T12:00:00.000Z", true],
+      ["one second before", "2026-01-01T11:59:59.999Z", true, false],
+      ["the same second at its start", "2026-01-01T12:00:00.000Z", true, false],
       // Even if creation was at .200 and admission at .700, storage retains only the second; return conservatively.
-      ["later in the same second", "2026-01-01T12:00:00.700Z", true],
-      ["one second after", "2026-01-01T12:00:01.000Z", false],
-    ])("uses whole seconds for an unbound row sent %s node creation", async (_label, at, stale) => {
-      const id = `boundary-${at}`;
+      ["later in the same second", "2026-01-01T12:00:00.700Z", true, false],
+      ["one second after", "2026-01-01T12:00:01.000Z", false, false],
+      ["one second before (rebound)", "2026-01-01T11:59:59.999Z", true, true],
+      ["the same second at its start (rebound)", "2026-01-01T12:00:00.000Z", true, true],
+      ["later in the same second (rebound)", "2026-01-01T12:00:00.700Z", true, true],
+      ["one second after (rebound)", "2026-01-01T12:00:01.000Z", false, true],
+    ])("uses whole seconds for an unbound row sent %s node creation", async (_label, at, stale, rebound) => {
+      const id = `boundary-${at}-${rebound}`;
       send(id);
-      db.prepare("UPDATE outbox_entries SET occupant_generation = NULL, ts_dispatched = ? WHERE outbox_id = ?").run(at, id);
+      db.prepare("UPDATE outbox_entries SET occupant_generation = NULL, message_previous_occupant = ?, ts_dispatched = ? WHERE outbox_id = ?")
+        .run(rebound ? first : null, at, id);
       db.prepare("UPDATE nodes SET created_at = '2026-01-01 12:00:00' WHERE id = ?").run(nodeId);
       await pumpWith(true).tick();
       expect(hop.calls.length).toBe(stale ? 0 : 1);
