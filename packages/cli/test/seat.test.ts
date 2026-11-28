@@ -209,6 +209,15 @@ const FRESH_LAUNCH_RESULT = {
 };
 
 describe("rig seat status", () => {
+  it("sends credential revocation to the seat route", async () => {
+    const paths: string[] = [];
+    const bodies: unknown[] = [];
+    const command = makeCommand(makeDeps({ status: 200, data: { ok: true, revoked: 1 } }, paths, bodies));
+    const output = await captureLogs(() => command.parseAsync(["node", "rig", "seat", "revoke-credential", "dev-impl@seat-rig", "--json"]).then(() => {}));
+    expect(paths).toEqual(["/api/seat/dev-impl%40seat-rig/credential/revoke"]);
+    expect(bodies).toEqual([{}]);
+    expect(JSON.parse(output.logs[0]!)).toMatchObject({ ok: true, revoked: 1 });
+  });
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();

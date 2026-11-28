@@ -210,6 +210,7 @@ const ALLOWED_RIG_FIELDS = new Set([
 ]);
 const ALLOWED_NODE_FIELDS = new Set([
   "nodeId",
+  "seatCredentialReady",
   "rigId",
   "rigName",
   "logicalId",
@@ -1288,7 +1289,7 @@ async function handleNodes(
   const humanTruncated = !opts.full && limit === null && filtered.length > HUMAN_NODE_BUDGET;
 
   if (useCompact) {
-    console.log(padCompactNodeRow("RIG", "SESSION", "LIFECYCLE", "ACTIVITY", "WORK", "REASON") + "  CREDENTIAL");
+    console.log(padCompactNodeRow("RIG", "SESSION", "LIFECYCLE", "ACTIVITY", "WORK", "CREDENTIAL  REASON"));
     for (const n of humanList as NodeEntry[]) {
       // OF-278: a seat that needs input is the seat messages wait behind, so its held count joins the reason instead of being hidden by it.
       const other = missingSessionGuidance(n, adviceRigs) ?? (needsOtherAttention(n) || hasCurrentUsageLimit(n)
@@ -1302,12 +1303,12 @@ async function handleNodes(
         abbrevNodeLifecycle(n.lifecycleState),
         formatActivity(n),
         formatHasWork(n.hasAssignedWork, n.assignedWorkCount ?? n.pendingWorkCount),
-        reason,
-      ) + `  ${n.seatCredentialReady === true ? "yes" : n.seatCredentialReady === false ? "no" : "unknown"}`);
+        `${(n.seatCredentialReady === true ? "yes" : n.seatCredentialReady === false ? "no" : "unknown").padEnd(12)}${reason}`,
+      ));
     }
   } else {
-    const header = padNodeRow("RIG", "POD", "MEMBER", "SESSION", "RUNTIME", "MODEL(DECLARED)", "STATUS", "STARTUP", "ORIENTED", "LIFECYCLE", "TERMINAL", "WORK", "ACTIVITY", "CTX", "RESTORE", "ERROR");
-    console.log(header + "  CREDENTIAL");
+    const header = padNodeRow("RIG", "POD", "MEMBER", "SESSION", "RUNTIME", "MODEL(DECLARED)", "STATUS", "STARTUP", "ORIENTED", "LIFECYCLE", "TERMINAL", "WORK", "ACTIVITY", "CTX", "RESTORE", "CREDENTIAL  ERROR");
+    console.log(header);
     for (const n of humanList as NodeEntry[]) {
       const parts = n.logicalId.split(".");
       const pod = n.podNamespace ?? (parts.length > 1 ? parts[0]! : "—");
@@ -1329,8 +1330,8 @@ async function handleNodes(
         formatActivity(n),
         formatContextUsage(n.contextUsage),
         n.restoreOutcome,
-        missingSessionGuidance(n, adviceRigs) ?? (n.latestError ? truncate(n.latestError, 30) : n.heldReason ? `held: ${truncate(n.heldReason, 25)}` : n.modelErrorLoop ? `model errors x${n.modelErrorLoop.total}` : quietNote(n) ?? "—"),
-      ) + `  ${n.seatCredentialReady === true ? "yes" : n.seatCredentialReady === false ? "no" : "unknown"}`);
+        `${(n.seatCredentialReady === true ? "yes" : n.seatCredentialReady === false ? "no" : "unknown").padEnd(12)}${missingSessionGuidance(n, adviceRigs) ?? (n.latestError ? truncate(n.latestError, 30) : n.heldReason ? `held: ${truncate(n.heldReason, 25)}` : n.modelErrorLoop ? `model errors x${n.modelErrorLoop.total}` : quietNote(n) ?? "—")}`,
+      ));
     }
   }
   // Keep an actionable startup continuation outside the table's clipped cells: continue, or (workspaces-dln) the fresh relaunch the

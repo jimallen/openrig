@@ -75,6 +75,8 @@ it("a paired remote cannot claim a local seat's work by naming that seat", async
   const denied = await w.app.request(`/api/queue/${item.qitemId}/claim`, { method: "POST", headers, body: "{}" }, remote);
   expect(denied.status).toBe(403);
   expect(await denied.json()).toMatchObject({ error: "seat_credential_required" });
+  const wrong = await w.app.request(`/api/queue/${item.qitemId}/claim`, { method: "POST", headers: { ...headers, "X-OpenRig-Seat-Credential": w.theirs }, body: "{}" }, remote);
+  expect(wrong.status).toBe(403);
   const proven = await w.app.request(`/api/queue/${item.qitemId}/claim`, { method: "POST", headers: { ...headers, "X-OpenRig-Seat-Credential": w.mine }, body: "{}" }, remote);
   expect(proven.status).toBe(200);
 });
