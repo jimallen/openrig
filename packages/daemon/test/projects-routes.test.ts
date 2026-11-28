@@ -29,11 +29,16 @@ function buildApp(opts: {
     c.set("eventBus" as never, opts.eventBus);
     c.set("projectClassifier" as never, opts.classifier);
     c.set("classifierLeaseManager" as never, opts.leaseMgr);
+    // workspaces-kzjz D1: these calls name the classifier in the body with no seat identity, so they act only with a bearer this daemon
+    // holds; the app holds one and every call presents it (the plain-shell path). The no-bearer refusal is pinned in kzjz-absent-identity.test.ts.
+    c.set("heldBearerTokens" as never, [SHELL_TOKEN]);
     await next();
   });
   app.route("/api/projects", projectsRoutes());
   return app;
 }
+
+const SHELL_TOKEN = "kzjz-shell-token-0123456789";
 
 describe("projects routes (PL-004 Phase B)", () => {
   let db: Database.Database;
@@ -69,7 +74,7 @@ describe("projects routes (PL-004 Phase B)", () => {
   it("POST /api/projects/lease/acquire returns 201 + active lease", async () => {
     const res = await app.request("/api/projects/lease/acquire", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` },
       body: JSON.stringify({ classifierSession: "alice@rig" }),
     });
     expect(res.status).toBe(201);
@@ -82,12 +87,12 @@ describe("projects routes (PL-004 Phase B)", () => {
     seedStreamItem("stream-x");
     await app.request("/api/projects/lease/acquire", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` },
       body: JSON.stringify({ classifierSession: "alice@rig" }),
     });
     const first = await app.request("/api/projects/project", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` },
       body: JSON.stringify({
         streamItemId: "stream-x",
         classifierSession: "alice@rig",
@@ -101,7 +106,7 @@ describe("projects routes (PL-004 Phase B)", () => {
 
     const second = await app.request("/api/projects/project", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` },
       body: JSON.stringify({
         streamItemId: "stream-x",
         classifierSession: "alice@rig",
@@ -118,7 +123,7 @@ describe("projects routes (PL-004 Phase B)", () => {
     seedStreamItem("stream-x");
     const res = await app.request("/api/projects/project", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` },
       body: JSON.stringify({
         streamItemId: "stream-x",
         classifierSession: "alice@rig",
@@ -133,13 +138,13 @@ describe("projects routes (PL-004 Phase B)", () => {
   it("R1 BLOCKER 1: POST /api/projects/project with nonexistent stream_item_id returns 400 unknown_stream_item", async () => {
     await app.request("/api/projects/lease/acquire", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` },
       body: JSON.stringify({ classifierSession: "alice@rig" }),
     });
     // Note: NO seedStreamItem call — stream-nonexistent has no row in stream_items.
     const res = await app.request("/api/projects/project", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` },
       body: JSON.stringify({
         streamItemId: "stream-nonexistent",
         classifierSession: "alice@rig",
@@ -157,12 +162,12 @@ describe("projects routes (PL-004 Phase B)", () => {
   it("POST /api/projects/reclaim-classifier with --if-dead refuses on alive holder", async () => {
     await app.request("/api/projects/lease/acquire", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` },
       body: JSON.stringify({ classifierSession: "alice@rig" }),
     });
     const res = await app.request("/api/projects/reclaim-classifier", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` },
       body: JSON.stringify({ byClassifierSession: "operator@rig", ifDead: true }),
     });
     expect(res.status).toBe(409);
@@ -173,12 +178,12 @@ describe("projects routes (PL-004 Phase B)", () => {
   it("POST /api/projects/reclaim-classifier without --if-dead succeeds", async () => {
     await app.request("/api/projects/lease/acquire", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` },
       body: JSON.stringify({ classifierSession: "alice@rig" }),
     });
     const res = await app.request("/api/projects/reclaim-classifier", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` },
       body: JSON.stringify({ byClassifierSession: "operator@rig" }),
     });
     expect(res.status).toBe(200);
@@ -197,7 +202,7 @@ describe("projects routes (PL-004 Phase B)", () => {
 
     await app.request("/api/projects/lease/acquire", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` },
       body: JSON.stringify({ classifierSession: "alice@rig" }),
     });
 
@@ -210,14 +215,14 @@ describe("projects routes (PL-004 Phase B)", () => {
   it("GET /api/projects/list filters by classifierSession + classificationDestination", async () => {
     await app.request("/api/projects/lease/acquire", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` },
       body: JSON.stringify({ classifierSession: "alice@rig" }),
     });
     for (const [id, dest] of [["s1", "planning@rig"], ["s2", "delivery@rig"], ["s3", "planning@rig"]] as Array<[string, string]>) {
       seedStreamItem(id);
       await app.request("/api/projects/project", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` },
         body: JSON.stringify({
           streamItemId: id,
           classifierSession: "alice@rig",

@@ -7,7 +7,7 @@ import { Hono } from "hono";
 import type { SliceIndexer } from "../domain/slices/slice-indexer.js";
 import type { MissionControlActionLog } from "../domain/mission-control/mission-control-action-log.js";
 import { ScopeApproveError, ScopeApproveService, type ApprovalScope, type ScopeTier } from "../domain/scope/scope-approve.js";
-import { requireSenderIdentity, resolveRecordedProvenance } from "./require-sender-identity.js";
+import { resolveRecordedProvenance, requireActingIdentity } from "./require-sender-identity.js";
 import { fileIoOf } from "./file-io-of.js";
 
 export function scopeApproveRoutes(): Hono {
@@ -36,7 +36,7 @@ export function scopeApproveRoutes(): Hono {
     // header (transport:v1), not refused; absent header + no body actor → 400 actor_required (parameter
     // completeness). onBehalfOf stays a body field recorded BESIDE the transport-derived actor
     // (delegation stays data — the reference pair the sweep generalizes).
-    const identity = requireSenderIdentity(c, { verb: "scope approval", bodyClaim: body.actorSession });
+    const identity = requireActingIdentity(c, { verb: "scope approval", bodyClaim: body.actorSession });
     if (!identity.ok) return identity.response;
     // Omitting approvalScope means delivery (back-compatible default).
     const approvalScope: ApprovalScope = body.approvalScope === undefined ? "delivery" : (body.approvalScope as ApprovalScope);

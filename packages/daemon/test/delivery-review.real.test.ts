@@ -769,7 +769,8 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       s.accept("long", "x".repeat(1500), { sender: "lead@r" }); daemon(s);
       await until(() => spoolFiles(s), (f) => f.length === 1, "the spool");
       await hopSaw(s, "booted");
-      expect(http(s, `/api/transport/cancel-message/${encodeURIComponent(s.name)}/long`, { reason: "no longer wanted" }, null).status).toBe(200);
+      // workspaces-kzjz D2: this private daemon holds no token, so a call with no seat identity is refused; the message's own sender cancels it.
+      expect(http(s, `/api/transport/cancel-message/${encodeURIComponent(s.name)}/long`, { reason: "no longer wanted" }, "lead@r").status).toBe(200);
       expect(spoolFiles(s)).toEqual([]);
     }, 60_000 * MAX_LOAD_SCALE);
 

@@ -19,6 +19,7 @@ import { createTestApp } from "./helpers/test-app.js";
 const ACTOR = "actor@r";
 const WORKER = "worker@r";
 const MESSAGE_ID = "u11a1-seat-auth-message";
+const SHELL_TOKEN = "kzjz-shell-token-0123456789";
 
 type Route = "cancel-message" | "cancel-redeliveries";
 type Composition = "same-connection" | "outbox-same-rig/app-split" | "outbox-split/app-same-rig";
@@ -50,11 +51,13 @@ async function cell(route: Route, composition: Composition, actor: "anonymous" |
   const outbox = new OutboxHandler(outboxDb);
   outbox.record({ outboxId: MESSAGE_ID, senderSession: "sender@other", destinationSession: WORKER, body: "awaiting a gate", identityProvenance: "transport:v1", messageState: "accepted" });
   outboxDb.prepare("UPDATE outbox_entries SET message_redelivery_of = ? WHERE outbox_id = ?").run("original-message", MESSAGE_ID);
-  const app = createApp({ ...appDeps, outboxHandler: outbox });
+  // workspaces-kzjz D2: a request with no seat identity is the person at the shell only with a bearer this daemon holds, so the daemon holds
+  // one and every cell presents it, as the CLI does; the anonymous column stays the person at the shell, and the matrix still compares compositions.
+  const app = createApp({ ...appDeps, outboxHandler: outbox, terminalBearerToken: SHELL_TOKEN });
   const path = route === "cancel-message" ? `/api/transport/cancel-message/${WORKER}/${MESSAGE_ID}` : `/api/transport/cancel-redeliveries/${WORKER}`;
   const response = await app.request(path, {
     method: "POST",
-    headers: { "content-type": "application/json", ...(actor === "named" ? { "X-OpenRig-Session": ACTOR } : {}) },
+    headers: { "content-type": "application/json", authorization: `Bearer ${SHELL_TOKEN}`, ...(actor === "named" ? { "X-OpenRig-Session": ACTOR } : {}) },
     body: JSON.stringify({ reason: "seat-authorization matrix" }),
   });
   await response.text();

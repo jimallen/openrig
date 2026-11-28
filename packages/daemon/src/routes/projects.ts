@@ -13,7 +13,7 @@ import { ClassifierLeaseError } from "../domain/classifier-lease-manager.js";
 import type { ClassificationAttemptLedger } from "../domain/classification-attempts.js";
 import { ClassificationAttemptError } from "../domain/classification-attempts.js";
 
-import { requireSenderIdentity, resolveRecordedProvenance } from "./require-sender-identity.js";
+import { resolveRecordedProvenance, requireActingIdentity, requireSenderIdentity } from "./require-sender-identity.js";
 import { queryLimit } from "./query-limit.js";
 import { fileIoOf } from "./file-io-of.js";
 
@@ -44,11 +44,14 @@ export function projectsRoutes(): Hono {
 
   // JSON is untrusted in shape, even where the session may use the claimed fallback.
   // Never pass an object to the shared helper's string trim. Wire identity still wins.
-  function sender(c: Context, claim: unknown, field = "classifierSession") {
+  // workspaces-kzjz D1: a lease, an attempt or a projection is acted on as the classifier, so a body-named classifier acts only with a
+  // held bearer (requireActingIdentity). The shadow drain and stop only record who asked (acting = false keeps requireSenderIdentity).
+  function sender(c: Context, claim: unknown, field = "classifierSession", acting = true) {
     if (!c.req.header("x-openrig-session")?.trim() && claim !== undefined && typeof claim !== "string") {
       return { ok: false as const, response: c.json({ error: "invalid_field", field, message: `${field} must be a string` }, 400) };
     }
-    const actor = requireSenderIdentity(c, { verb: "classification", bodyClaim: typeof claim === "string" ? claim : undefined });
+    const resolve = acting ? requireActingIdentity : requireSenderIdentity;
+    const actor = resolve(c, { verb: "classification", bodyClaim: typeof claim === "string" ? claim : undefined });
     if (!actor.ok) return actor;
     const expected = c.req.query("expectedOccupant");
     if (expected !== undefined && classifierOccupant(c.get("classifierOccupants" as never) as ClassifierOccupants, actor.session)?.generation !== expected) {
@@ -116,14 +119,14 @@ export function projectsRoutes(): Hono {
   });
   app.post("/shadow/drain", async c => {
     const body = await c.req.json<{ actor?: unknown }>().catch(() => ({} as never));
-    const actor = sender(c, body.actor, "actor"); if (!actor.ok) return actor.response;
+    const actor = sender(c, body.actor, "actor", false); if (!actor.ok) return actor.response;
     const capture = c.get("shadowCapture" as never) as ShadowCapture | undefined;
     if (!capture) return c.json({enabled: false, error: c.get("shadowCaptureError" as never) ?? null}, 409);
     return c.json(await capture.drain());
   });
   app.post("/shadow/stop", async c => {
     const body = await c.req.json<{ actor?: unknown }>().catch(() => ({} as never));
-    const actor = sender(c, body.actor, "actor"); if (!actor.ok) return actor.response;
+    const actor = sender(c, body.actor, "actor", false); if (!actor.ok) return actor.response;
     const capture = c.get("shadowCapture" as never) as ShadowCapture | undefined;
     return c.json(capture ? await capture.stop() : {enabled: false, error: c.get("shadowCaptureError" as never) ?? null});
   });

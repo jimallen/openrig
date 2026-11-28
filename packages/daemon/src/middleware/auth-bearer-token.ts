@@ -187,8 +187,9 @@ export function requestAction(method: string, path: string): RequestAction {
   return read === "open-read" ? "read" : read === "credential-read" ? "credential-read" : "write";
 }
 
-/** The bearer a request presented, against every token held: each is compared (no early return), so timing says nothing of which. */
-function presentedBearer(header: string | undefined, held: readonly string[]): PresentedBearer {
+/** The bearer a request presented, against every token held: each is compared (no early return), so timing says nothing of which.
+ *  Exported for the routes' same-user check (workspaces-kzjz: a body-named actor or a missing identity acts only with a held bearer). */
+export function presentedBearer(header: string | undefined, held: readonly string[]): PresentedBearer {
   if (!header) return "absent";
   const match = /^Bearer\s+(.+)$/i.exec(header);
   if (!match) return "mismatch";

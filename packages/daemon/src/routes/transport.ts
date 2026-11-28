@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import type { SessionTransport, TargetSpec } from "../domain/session-transport.js";
 import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
-import { requireSenderIdentity, transportSenderSession } from "./require-sender-identity.js";
+import { presentsHeldBearer, requireSenderIdentity, transportSenderSession } from "./require-sender-identity.js";
 import { DAEMON_OUTBOX_ID_PREFIXES, OutboxHandlerError, type OutboxCustody } from "../domain/outbox-handler.js";
 import { mintMessageId } from "../domain/seat-messaging/message-ledger.js";
 import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
@@ -50,6 +50,8 @@ export function refusedMessageId(id: unknown): string | null {
 
 /** Recorded as `retired_by` when the close came from a shell with no seat identity (no X-OpenRig-Session header). */
 export const UNATTRIBUTED_OPERATOR = "operator (no seat identity)";
+/** workspaces-kzjz D2: a request with no seat identity is the person at the shell only when it presents a bearer this daemon holds. */
+const NO_IDENTITY_REFUSAL = "This request carries no seat identity and no bearer this daemon holds, so it is not the person at the shell. Run it from the seat, or from a shell with this daemon's terminal token. Nothing was changed.";
 
 /** `hosts` names other hosts for a cross-host send that states its origin (workspaces-o9o.16); without it, text rides as the sender wrote it. */
 export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: HostDirectory }): Hono {
@@ -220,6 +222,7 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
     if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
     const body = await c.req.json<{ reason?: unknown }>().catch(() => ({} as { reason?: unknown }));
     if (typeof body.reason !== "string" || !body.reason.trim()) return c.json({ error: "A reason is required" }, 400);
+    if (!transportSenderSession(c) && !presentsHeldBearer(c)) return c.json({ error: NO_IDENTITY_REFUSAL }, 403);
     const id = messageId(c.req.param("id"));
     if (outbox.getById(id)?.destinationSession !== c.req.param("seat")) return c.json({ error: `No message ${id} for ${c.req.param("seat")}` }, 404);
     // Whose close this is. A plain shell has no seat identity: that is the person at the keyboard, the one this verb exists for, and it is
@@ -250,6 +253,7 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
     if (!store) return c.json({ error: "Outbox unavailable" }, 503);
     const body: { reason?: unknown } = await c.req.json<{ reason?: unknown }>().catch(() => ({}));
     if (typeof body.reason !== "string" || !body.reason.trim()) return c.json({ error: "A reason is required" }, 400);
+    if (!transportSenderSession(c) && !presentsHeldBearer(c)) return c.json({ error: NO_IDENTITY_REFUSAL }, 403);
     const seat = c.req.param("seat");
     const actor = transportSenderSession(c) ?? UNATTRIBUTED_OPERATOR;
     if (!mayAccessSeatMessages(actor === UNATTRIBUTED_OPERATOR ? undefined : actor, seat, operatorSeatName(c), () => store.actorSharesRigWith(actor, seat), false)) {

@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { getSelfHostId } from "../domain/hosts/fanout-contract.js";
 import type { IdentityProvenance } from "../domain/identity-provenance.js";
+import { presentedBearer } from "../middleware/auth-bearer-token.js";
 
 /**
  * P21 sender-provenance chokepoint — the ONE shared route helper that generalizes P18's inline
@@ -118,6 +119,41 @@ export function requireSenderIdentity(
  * legacy row stays distinguishable from a `claimed:v1` tap today (the era boundary). A forward must
  * PRESERVE `claimed:v1` (never upgrade it to transport:v1/relay:v1 — that would launder unverified→verified).
  */
+/**
+ * workspaces-kzjz (CoS rulings 2026-11-28 15:13Z): true when the request presents a bearer this daemon holds (the terminal or the
+ * operator token). Every process of the daemon's user can read those tokens, so this proves "a process of this user", never which seat:
+ * it is what a missing identity or a body-named actor must show before it may act. With no token held it is false.
+ */
+export function presentsHeldBearer(c: Context): boolean {
+  const held = (c.get("heldBearerTokens" as never) as readonly string[] | undefined) ?? [];
+  if (held.length === 0) return false;
+  return presentedBearer(c.req.header("Authorization") ?? c.req.header("authorization"), held) === "matches";
+}
+
+/**
+ * workspaces-kzjz D1: the actor of a route that decides by the actor (it claims, updates or hands on another seat's work, absorbs or
+ * denies an inbox entry, approves a scope, records a judgment, holds a classifier lease). The transport header decides, as in
+ * requireSenderIdentity. Without it, an actor named in the body acts only when the request also presents a held bearer (the plain
+ * shell, the web UI: provenance claimed:v1); otherwise the caller is asked to run from a seat (400 actor_required). Routes that only
+ * record who did something keep requireSenderIdentity.
+ */
+export function requireActingIdentity(c: Context, opts: { verb: string; bodyClaim?: string | null }): SenderIdentity {
+  const session = transportSenderSession(c);
+  if (session) return { ok: true, session, provenance: transportProvenance(c) };
+  const claim = opts.bodyClaim?.trim();
+  if (claim && presentsHeldBearer(c)) return { ok: true, session: claim, provenance: "claimed:v1" };
+  return {
+    ok: false,
+    response: c.json({
+      error: "actor_required",
+      message:
+        `Cannot ${opts.verb}: it acts as a seat, and this request carries no seat identity (X-OpenRig-Session absent)` +
+        (claim ? ` and no bearer this daemon holds, so the actor named in the body (${claim}) cannot act.` : " and names no actor.") +
+        " Run it from the seat, where its identity is set for you, or set OPENRIG_SESSION_NAME to the seat that acts.",
+    }, 400),
+  };
+}
+
 export type { IdentityProvenance };   // declared in the domain (workspaces-pocg.16); re-exported for the routes and tests that name it here
 
 export type ActorWithDeferral =

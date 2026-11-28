@@ -10,7 +10,7 @@ import { QueueRepositoryError, newQitemId, deriveCrossHostSuccessorId, stampSelf
 import type { QueueItem, QueueCreateInput } from "../domain/queue-repository.js";
 import { isHumanSeatSessionRef } from "../domain/session-name.js";
 import { decideTargetRepo, type SourceWorkspaces } from "../domain/queue-target-repo.js";
-import { requireSenderIdentity, resolveRecordedProvenance, ORIGIN_UNKNOWN_HEADER, transportSenderSession } from "./require-sender-identity.js";
+import { requireSenderIdentity, resolveRecordedProvenance, ORIGIN_UNKNOWN_HEADER, transportSenderSession, requireActingIdentity } from "./require-sender-identity.js";
 import { hostname as osHostname } from "node:os";
 import type { InboxHandler } from "../domain/inbox-handler.js";
 import { InboxHandlerError } from "../domain/inbox-handler.js";
@@ -564,7 +564,7 @@ export function queueRoutes(): Hono {
     const qitemId = mintQitemId(c.req.param("qitemId"));
     const body = await c.req.json<{ destinationSession?: string }>().catch(() => ({} as never));
     // P21 I3: the claimant is the transport-derived sender, never body.destinationSession.
-    const identity = requireSenderIdentity(c, { verb: "queue claim", bodyClaim: body.destinationSession });
+    const identity = requireActingIdentity(c, { verb: "queue claim", bodyClaim: body.destinationSession });
     if (!identity.ok) return identity.response;
     const destinationSession = identity.session;
     try {
@@ -580,7 +580,7 @@ export function queueRoutes(): Hono {
     const qitemId = mintQitemId(c.req.param("qitemId"));
     const body = await c.req.json<{ destinationSession?: string; reason?: string }>().catch(() => ({} as never));
     // P21 I3: the claimant is the transport-derived sender, never body.destinationSession.
-    const identity = requireSenderIdentity(c, { verb: "queue unclaim", bodyClaim: body.destinationSession });
+    const identity = requireActingIdentity(c, { verb: "queue unclaim", bodyClaim: body.destinationSession });
     if (!identity.ok) return identity.response;
     const destinationSession = identity.session;
     try {
@@ -634,7 +634,7 @@ export function queueRoutes(): Hono {
     // P18 deliver-and-label: absent header + a body actor → claimed:v1; absent + no body → 400
     // actor_required; a differing body actorSession → the wire SUPERSEDES it (transport:v1), not a 409;
     // an equal body claim is a no-op.
-    const identity = requireSenderIdentity(c, { verb: "queue update", bodyClaim: body.actorSession });
+    const identity = requireActingIdentity(c, { verb: "queue update", bodyClaim: body.actorSession });
     if (!identity.ok) return identity.response;
     const actorSession = identity.session;
 
@@ -686,7 +686,7 @@ export function queueRoutes(): Hono {
       hostId?: string;
     }>().catch(() => ({} as never));
     // P21 I3: the handoff actor is the transport header, never body.fromSession.
-    const identity = requireSenderIdentity(c, { verb: "queue handoff", bodyClaim: body.fromSession });
+    const identity = requireActingIdentity(c, { verb: "queue handoff", bodyClaim: body.fromSession });
     if (!identity.ok) return identity.response;
     const fromSession = identity.session;
     if (!body.toSession) return c.json({ error: "toSession is required" }, 400);
@@ -768,7 +768,7 @@ export function queueRoutes(): Hono {
       hostId?: string;
     }>().catch(() => ({} as never));
     // P21 I3: the handoff-and-complete actor is the transport header, never body.fromSession.
-    const identity = requireSenderIdentity(c, { verb: "queue handoff-and-complete", bodyClaim: body.fromSession });
+    const identity = requireActingIdentity(c, { verb: "queue handoff-and-complete", bodyClaim: body.fromSession });
     if (!identity.ok) return identity.response;
     const fromSession = identity.session;
     if (!body.toSession) return c.json({ error: "toSession is required" }, 400);
@@ -1175,7 +1175,7 @@ export function queueRoutes(): Hono {
     const inboxId = c.req.param("inboxId");
     const body = await c.req.json<{ receiverSession?: string }>().catch(() => ({} as never));
     // P21 I3: the receiver is the transport-derived sender, never body.receiverSession.
-    const identity = requireSenderIdentity(c, { verb: "inbox absorb", bodyClaim: body.receiverSession });
+    const identity = requireActingIdentity(c, { verb: "inbox absorb", bodyClaim: body.receiverSession });
     if (!identity.ok) return identity.response;
     try {
       const result = await getInbox(c).absorb(inboxId, identity.session, resolveRecordedProvenance(c, identity));
@@ -1189,7 +1189,7 @@ export function queueRoutes(): Hono {
     const inboxId = c.req.param("inboxId");
     const body = await c.req.json<{ receiverSession?: string; reason?: string }>().catch(() => ({} as never));
     // P21 I3: the receiver is the transport-derived sender, never body.receiverSession.
-    const identity = requireSenderIdentity(c, { verb: "inbox deny", bodyClaim: body.receiverSession });
+    const identity = requireActingIdentity(c, { verb: "inbox deny", bodyClaim: body.receiverSession });
     if (!identity.ok) return identity.response;
     if (!body.reason) return c.json({ error: "reason is required" }, 400);
     try {

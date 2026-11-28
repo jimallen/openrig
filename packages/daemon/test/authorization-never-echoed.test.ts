@@ -110,6 +110,7 @@ const READERS: Record<string, { lines: number; does: string }> = {
   "packages/daemon/src/middleware/auth-bearer-token.ts": { lines: 2, does: "compares the bearer with the held tokens; the refusal body names only what failed" },
   "packages/daemon/src/middleware/browser-boundary.ts": { lines: 1, does: "compares the bearer with the held tokens (bearerFrom), for the browser boundary's verdict" },
   "packages/daemon/src/routes/activity.ts": { lines: 5, does: "compares the bearer with the activity hook token" },
+  "packages/daemon/src/routes/require-sender-identity.ts": { lines: 1, does: "compares the bearer with the held tokens (presentedBearer) so a missing identity or a body-named actor acts only with one (workspaces-kzjz); answers true or false, never the value" },
   "packages/daemon/src/routes/terminal-ws.ts": { lines: 1, does: "compares the bearer with the terminal token before the upgrade" },
 };
 

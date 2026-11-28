@@ -784,6 +784,9 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("operatingPosture" as never, deps.operatingPosture);
     c.set("db" as never, deps.rigRepo.db);
     c.set("terminalBearerToken" as never, deps.terminalBearerToken ?? null);
+    // workspaces-kzjz: the tokens this daemon holds (terminal, operator), for the routes that admit a body-named actor or a missing identity
+    // only from a caller that presents one (require-sender-identity.ts presentsHeldBearer).
+    c.set("heldBearerTokens" as never, [deps.terminalBearerToken, deps.missionControlBearerToken].map((t) => t?.trim() ?? "").filter((t) => t.length > 0));
     await next();
   });
 

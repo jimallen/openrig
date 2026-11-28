@@ -19,7 +19,7 @@ import { createTestApp } from "./helpers/test-app.js";
  */
 const SENTINEL = "5ec2e7a1d94b0c3f8a6e1d7b92c4f05a";
 
-function fixture(operatorSeat = "") {
+function fixture(operatorSeat = "", terminalToken: string | null = null) {
   const db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS);
   db.exec(`INSERT INTO rigs(id,name) VALUES ('rig','test');
     INSERT INTO nodes(id,rig_id,logical_id) VALUES ('a','rig','worker'),('b','rig','sibling');
@@ -33,10 +33,10 @@ function fixture(operatorSeat = "") {
   const setup = createTestApp(db, { tmux });
   // workspace.operator_seat_name is the one setting the route reads; a stub answers it so no config file is touched.
   const settingsStore = { resolveOne: () => ({ value: operatorSeat }) };
-  const app = createApp({ ...setup, outboxHandler: outbox, seatMessages: new MessageStore(db), queuedMessages: new SqliteQueuedMessages(db), settingsStore } as never);
+  const app = createApp({ ...setup, outboxHandler: outbox, seatMessages: new MessageStore(db), queuedMessages: new SqliteQueuedMessages(db), settingsStore, terminalBearerToken: terminalToken } as never);
   const send = (method: "GET" | "POST", path: string, session: string | null, body?: unknown) => app.request(path, {
     method,
-    headers: { "content-type": "application/json", ...(session ? { "x-openrig-session": session } : {}) },
+    headers: { "content-type": "application/json", ...(session ? { "x-openrig-session": session } : {}), ...(terminalToken ? { authorization: `Bearer ${terminalToken}` } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   return { db, guard, outbox, app, send };
@@ -155,8 +155,9 @@ describe("cancel-message records who closed the message, and refuses a seat that
     f.db.close();
   });
 
-  it("a plain shell (no seat identity) is the person at the keyboard: allowed, and recorded as such", async () => {
-    const f = fixture(); pumpRow(f, "m1", "lead@test");
+  // workspaces-kzjz D2: the person at the keyboard presents this daemon's bearer (the CLI sends the terminal token).
+  it("a plain shell (no seat identity, this daemon's bearer) is the person at the keyboard: allowed, and recorded as such", async () => {
+    const f = fixture("", "kzjz-shell-token-0123456789"); pumpRow(f, "m1", "lead@test");
     const res = await cancel(f, "m1", null);
     expect(res.status).toBe(200);
     expect(row(f, "m1")).toMatchObject({ state: "undeliverable", by: "operator (no seat identity)" });

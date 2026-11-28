@@ -395,13 +395,15 @@ describe("S02 P1 classification persistence and lease correctness", () => {
         c.set("projectClassifier" as never, classifier);
         c.set("classifierLeaseManager" as never, leases);
         c.set("classificationAttemptLedger" as never, ledger);
+        // workspaces-kzjz D1: the classifier is named in the body with no seat identity, so it acts only with a bearer this daemon holds.
+        c.set("heldBearerTokens" as never, ["kzjz-shell-token-0123456789"]);
         await next();
       });
       a.route("/api/projects", projectsRoutes());
       return a;
     }
     const post = (path: string, body: unknown) =>
-      app().request(`/api/projects${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      app().request(`/api/projects${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer kzjz-shell-token-0123456789" }, body: JSON.stringify(body) });
 
     it("rejects number, object and null for string fields with a field-specific 400 and no write", async () => {
       seed(1);

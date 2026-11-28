@@ -24,6 +24,8 @@ import { setSelfHostId, getSelfHostId } from "../src/domain/hosts/fanout-contrac
 import { expectLimitParsing } from "./helpers/limit-query-cases.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
+const SHELL_TOKEN = "kzjz-shell-token-0123456789";
+
 function buildApp(opts: {
   eventBus: EventBus;
   queueRepo: QueueRepository;
@@ -36,6 +38,8 @@ function buildApp(opts: {
     c.set("queueRepo" as never, opts.queueRepo);
     c.set("inboxHandler" as never, opts.inboxHandler);
     c.set("outboxHandler" as never, opts.outboxHandler);
+    // workspaces-kzjz: the tokens a daemon holds, as createApp sets them; a body-named actor on an acting route needs one presented.
+    c.set("heldBearerTokens" as never, [SHELL_TOKEN]);
     await next();
   });
   app.route("/api/queue", queueRoutes());
@@ -447,11 +451,11 @@ describe("queue routes", () => {
     expect(res.status).toBe(201);
   });
 
-  it("inbox absorb — header absent + body receiverSession → delivers under the claimed actor, transition claimed:v1 (deliver-and-label)", async () => {
+  it("inbox absorb — header absent + held bearer + body receiverSession → delivers under the claimed actor, transition claimed:v1 (deliver-and-label)", async () => {
     const inboxId = await dropEntry("dest@rig", "sender@rig");
     const res = await app.request(`/api/queue/inbox/${inboxId}/absorb`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` },
       body: JSON.stringify({ receiverSession: "dest@rig" }),
     });
     expect(res.status).toBe(200);
@@ -493,11 +497,11 @@ describe("queue routes", () => {
     expect(row?.identity_provenance).toBe("transport:v1");
   });
 
-  it("inbox deny — header absent + body receiverSession → delivers under the claimed actor (200); 401 retired", async () => {
+  it("inbox deny — header absent + held bearer + body receiverSession → delivers under the claimed actor (200); 401 retired", async () => {
     const inboxId = await dropEntry("dest@rig", "sender@rig");
     const res = await app.request(`/api/queue/inbox/${inboxId}/deny`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` },
       body: JSON.stringify({ receiverSession: "dest@rig", reason: "nope" }),
     });
     expect(res.status).toBe(200);
@@ -699,11 +703,11 @@ describe("queue routes", () => {
     return ((await create.json()) as { qitemId: string }).qitemId;
   }
 
-  it("update — header absent + body actorSession → delivers under the claimed actor, transition claimed:v1", async () => {
+  it("update — header absent + held bearer + body actorSession → delivers under the claimed actor, transition claimed:v1", async () => {
     const qitemId = await createForUpdate("a@r");
     const res = await app.request(`/api/queue/${qitemId}/update`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` },
       body: JSON.stringify({ actorSession: "worker@r", state: "in-progress" }),
     });
     expect(res.status).toBe(200);
@@ -756,11 +760,11 @@ describe("queue routes", () => {
   }
 
   for (const verb of ["handoff", "handoff-and-complete"] as const) {
-    it(`${verb} — header absent + body fromSession → delivers under the claimed actor, close transition claimed:v1`, async () => {
+    it(`${verb} — header absent + held bearer + body fromSession → delivers under the claimed actor, close transition claimed:v1`, async () => {
       const qitemId = await createForHandoff("b@r");
       const res = await app.request(`/api/queue/${qitemId}/${verb}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` },
         body: JSON.stringify({ fromSession: "b@r", toSession: "c@r" }),
       });
       expect(res.status).toBe(201);
@@ -866,11 +870,11 @@ describe("queue routes", () => {
     return qitemId;
   }
 
-  it("claim — header absent + body destinationSession → delivers under the claimed actor, transition claimed:v1", async () => {
+  it("claim — header absent + held bearer + body destinationSession → delivers under the claimed actor, transition claimed:v1", async () => {
     const qitemId = await createForHandoff("b@r");
     const res = await app.request(`/api/queue/${qitemId}/claim`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` },
       body: JSON.stringify({ destinationSession: "b@r" }),
     });
     expect(res.status).toBe(200);
@@ -911,11 +915,11 @@ describe("queue routes", () => {
     expect(row?.identity_provenance).toBe("transport:v1");
   });
 
-  it("unclaim — header absent + body destinationSession → delivers under the claimed actor, transition claimed:v1", async () => {
+  it("unclaim — header absent + held bearer + body destinationSession → delivers under the claimed actor, transition claimed:v1", async () => {
     const qitemId = await createAndClaim("b@r");
     const res = await app.request(`/api/queue/${qitemId}/unclaim`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` },
       body: JSON.stringify({ destinationSession: "b@r" }),
     });
     expect(res.status).toBe(200);

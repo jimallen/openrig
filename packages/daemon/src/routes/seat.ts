@@ -27,7 +27,7 @@ import { resolveAuthoredRecapPointer } from "../domain/context-packs/seat-recap-
 import { buildRebuildPrimingChain } from "../domain/rebuild-priming-chain.js";
 import { OPENRIG_HOME } from "../openrig-compat.js";
 import { openSettingsStore } from "../adapters/node-settings-file.js";
-import { transportSenderSession } from "./require-sender-identity.js";
+import { presentsHeldBearer, transportSenderSession } from "./require-sender-identity.js";
 import { operatorSeatName } from "./operator-seat-name.js";
 import { terminalAuthGuard } from "../middleware/terminal-auth-guard.js";
 import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
@@ -100,6 +100,8 @@ seatRoutes.get("/queued/:seat", async (c, next) => {
   if (id !== undefined) {
     if (!id) return c.json({ error: "Message id is required" }, 400);
     const actor = transportSenderSession(c);
+    // workspaces-kzjz D2: no seat identity reads as the person at the shell only with a bearer this daemon holds; refused before any read.
+    if (!actor && !presentsHeldBearer(c)) return c.json({ error: "Only the destination, its rig, the operator, or a plain shell may read this message" }, 403);
     const messages = c.get("seatMessages" as never) as SeatMessages | undefined;
     const result = readQueuedBody(queued, { actor, seat, id, operator: operatorSeatName(c), sharesRig: () => !!actor && !!messages && messages.actorSharesRigWith(actor, seat) });
     if (result.kind === "forbidden") return c.json({ error: "Only the destination, its rig, the operator, or a plain shell may read this message" }, 403);
