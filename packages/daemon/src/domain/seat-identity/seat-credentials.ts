@@ -74,6 +74,7 @@ export interface MintedSeatCredential {
 
 export class SeatCredentials {
   private static recordWarned = false;
+  private readonly revocationFailures = new Set<NodeId>();
   constructor(private readonly deps: { store: SeatCredentialStore; source: SeatCredentialSource; records: Pick<SessionRecords, "currentTenureOf" | "latestSessionOf"> }) {}
 
   /** Mint and record a credential for the process about to start for `seat` under `generation`. Null when there is no generation (invariant 5). */
@@ -108,8 +109,10 @@ export class SeatCredentials {
           previous = this.deps.store.liveIds(seat);
           this.deps.store.revokeSeat(seat, "respawn");
         } catch {
+          this.revocationFailures.add(seat);
           return { ok: false, code: "seat_credential_revoke_failed", message: "The predecessor's seat credential could not be revoked; the respawn was refused." };
         }
+        this.revocationFailures.delete(seat);
         let minted: MintedSeatCredential | null;
         try { minted = this.mintForCurrent(seat); } catch {
           this.deps.store.restoreRespawnRevocations(previous);
@@ -122,6 +125,9 @@ export class SeatCredentials {
       },
     };
   }
+
+  /** Seats whose most recent respawn attempt could not record revocation. */
+  failedRespawnRevocations(): readonly NodeId[] { return [...this.revocationFailures]; }
 
   /** Give back a credential whose launch did not happen (invariant 4). A null is nothing to give back. */
   abandon(minted: MintedSeatCredential | null): void {

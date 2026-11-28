@@ -69,6 +69,7 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
     vi.spyOn(w.store, "revokeSeat").mockImplementation(() => { throw new Error("store unwritable"); });
     expect(w.creds.respawnIssuer().issue(w.a)).toMatchObject({ ok: false, code: "seat_credential_revoke_failed" });
     expect(w.creds.resolve(old.credential.reveal())).toMatchObject({ kind: "seat", seat: w.a });
+    expect(w.creds.failedRespawnRevocations()).toEqual([w.a]);
   });
 
   it("restores the predecessor if a prepared respawn does not happen", () => {

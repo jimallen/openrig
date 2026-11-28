@@ -9,4 +9,8 @@ describe("seat credential readiness health", () => {
   it("shows no notice when all running seats have credentials or enforcement is off", () => {
     expect(new SeatCredentialHealthSource(() => []).coverage()).toEqual([]);
   });
+  it("reports a refused respawn even while the predecessor remains credentialed", () => {
+    const source = new SeatCredentialHealthSource(() => [], () => new Date("2020-01-01T00:00:00Z"), () => ["dev-impl@rig"]);
+    expect(source.coverage()).toEqual([expect.objectContaining({ source: "seat-credential-revocation", reason: expect.stringContaining("respawns were refused") })]);
+  });
 });

@@ -1593,6 +1593,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       if (entry.storedSessionStatus !== "running") return false;
       try { return !seatCredentials.ready(entry.nodeId); } catch { return true; }
     }).map((entry) => entry.canonicalSessionName ?? entry.logicalId);
+  }, undefined, () => {
+    const failures = new Set(seatCredentials.failedRespawnRevocations());
+    return inventoryOfLiveRigs(db, seatInventory).filter((entry) => failures.has(entry.nodeId)).map((entry) => entry.canonicalSessionName ?? entry.logicalId);
   });
   // OF-286: a Pi or OMP seat looping on model errors (3 failed requests in 15 min), read from the runner's sidecar; read-only.
   const { SeatModelErrorLoopHealthSource } = await import("./domain/seat-model-error-loop-health.js");
