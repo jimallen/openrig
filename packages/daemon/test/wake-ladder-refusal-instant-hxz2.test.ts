@@ -56,7 +56,7 @@ describe("hxz2 S24: the wake ladder reads a refusal's stored time as its Instant
     let observed: Parameters<typeof classifyPromptAfterRefusal>[0] = {
       activity: "idle-at-prompt", needsInput: { count: 1, reason: "fixture prompt" },
       needsInputEvidence: { rung: "needs-input-chrome", observedAt: at(1).toISOString() },
-    } as Parameters<typeof classifyPromptAfterRefusal>[0];
+    };
     const seen: string[] = [];
     const tick = async (second: number) => {
       vi.setSystemTime(at(second));
@@ -72,7 +72,7 @@ describe("hxz2 S24: the wake ladder reads a refusal's stored time as its Instant
     expect(alert).toBeDefined();
     const clearAt = (second: number) => {
       observed = { activity: "idle-at-prompt", needsInput: { count: 0, reason: null },
-        needsInputEvidence: { rung: "needs-input-chrome", observedAt: at(second).toISOString() } } as Parameters<typeof classifyPromptAfterRefusal>[0];
+        needsInputEvidence: { rung: "needs-input-chrome", observedAt: at(second).toISOString() } };
     };
     return { id, alertId: alert!.qitemId, tick, clearAt, seen };
   }
@@ -114,19 +114,19 @@ describe("hxz2 S24: the wake ladder reads a refusal's stored time as its Instant
     expect(repo.getById(w.alertId)?.state).toBe("done");
   });
 
-  it("S24 control: canonical ISO refusals decide the same in both zones", async () => {
+  it("S24 control: canonical ISO refusals decide the same in both zones", () => {
     for (const tz of ["America/New_York", "Asia/Tokyo"]) {
       process.env["TZ"] = tz;
       expect(classifyPromptAfterRefusal({ activity: "idle-at-prompt", needsInput: { count: 0, reason: null },
-        needsInputEvidence: { rung: "needs-input-chrome", observedAt: at(60).toISOString() } } as Parameters<typeof classifyPromptAfterRefusal>[0], at(30).toISOString())).toBe("clear");
+        needsInputEvidence: { rung: "needs-input-chrome", observedAt: at(60).toISOString() } }, at(30).toISOString())).toBe("clear");
       expect(classifyPromptAfterRefusal({ activity: "idle-at-prompt", needsInput: { count: 0, reason: null },
-        needsInputEvidence: { rung: "needs-input-chrome", observedAt: at(20).toISOString() } } as Parameters<typeof classifyPromptAfterRefusal>[0], at(30).toISOString())).toBe("unknown");
+        needsInputEvidence: { rung: "needs-input-chrome", observedAt: at(20).toISOString() } }, at(30).toISOString())).toBe("unknown");
     }
   });
 
   it("S24 unreadable: a refusal time no reading parses is never a clear", () => {
     expect(classifyPromptAfterRefusal({ activity: "idle-at-prompt", needsInput: { count: 0, reason: null },
-      needsInputEvidence: { rung: "needs-input-chrome", observedAt: at(60).toISOString() } } as Parameters<typeof classifyPromptAfterRefusal>[0], "not a time")).toBe("unknown");
+      needsInputEvidence: { rung: "needs-input-chrome", observedAt: at(60).toISOString() } }, "not a time")).toBe("unknown");
   });
 
   describe("S24d the hook fallback (latestHookMovedOn) reads `since` as its Instant", () => {
