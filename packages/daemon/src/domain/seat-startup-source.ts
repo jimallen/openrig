@@ -293,11 +293,7 @@ export async function resolveFreshSeatStartup(
     if (read.kind === "refused") {
       // N-C2 re-check N6: the caller's guidance offers the stored files as the way out; when they cannot be used either,
       // that escape is refused too (it would print the spec-route advice back), so it is not offered.
-      const stored = readStoredStartupContext(deps.db, input.nodeId, input.cwd);
-      // verify-qa F001: the stored route is offered only when it would launch: a saved context exists, parses, and is for
-      // the seat's runtime (the stored path refuses startup_context_runtime_mismatch otherwise, below).
-      const storedRefusal = !stored.ok ? stored.refusal.message
-        : stored.context.runtime !== input.runtime ? `its runtime '${stored.context.runtime}' is not the seat's '${input.runtime ?? "missing"}'` : null;
+      const storedRefusal = storedReplayRefusal(deps.db, input.nodeId, input.cwd, input.runtime);
       // OF-107: an untrusted source is not repaired by restoring or fixing the file at its path, so the usual advice would
       // send the operator in a circle; it is told to record a trusted copy, with the stored files as the other way out.
       const untrustedGuidance = read.code === "startup_source_untrusted"
@@ -458,6 +454,18 @@ interface PersistedStartupContextRow {
 }
 
 /** The context saved by the seat's last successful launch (node_startup_context), validated and re-anchored. */
+/**
+ * workspaces-th5v (verify-qa F001): why `--startup-from stored` would refuse this seat now, or null when it would launch: the
+ * saved context must exist, parse and be for the seat's runtime. The runtime rule is the stored path's own
+ * (startup_context_runtime_mismatch in resolveFreshSeatStartup); every place that offers the stored route asks this first.
+ */
+export function storedReplayRefusal(db: Database.Database, nodeId: NodeId, cwd: string, runtime: string | null): string | null {
+  const stored = readStoredStartupContext(db, nodeId, cwd);
+  if (!stored.ok) return stored.refusal.message;
+  return !runtime || stored.context.runtime !== runtime
+    ? `its runtime '${stored.context.runtime}' is not the seat's '${runtime ?? "missing"}'` : null;
+}
+
 export function readStoredStartupContext(
   db: Database.Database,
   nodeId: NodeId,

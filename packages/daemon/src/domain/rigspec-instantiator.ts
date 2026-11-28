@@ -332,7 +332,7 @@ import { PodRepository } from "./pod-repository.js";
 import type { AttentionNode, Node, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember } from "./types.js";
 import type { StartupAction, StartupFile } from "./startup-block.js";
 import type { RuntimeAdapter, NodeBinding, ResolvedStartupFile } from "./runtime-adapter.js";
-import { cutoverSpecRecipe, type CutoverRecipeInput, type SeatSkillProjection, type SeatSkillProjectionResult, type SeatStartupRead } from "./seat-startup-source.js";
+import { cutoverSpecRecipe, storedReplayRefusal, type CutoverRecipeInput, type SeatSkillProjection, type SeatSkillProjectionResult, type SeatStartupRead } from "./seat-startup-source.js";
 import { resolveAgentRefDir } from "./agent-ref-guard.js";
 import { rigAdviceHandle } from "./rig-ref.js";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
@@ -3092,9 +3092,10 @@ export class PodRigInstantiator {
     const identity = this.seatIdentityDrift(recorded.member, recorded.node, recorded.rigRoot);
     if (identity.drift.length === 0) return null;
     const head = `startup_source_changed: this rig's recorded spec source ${specSource} declares ${recorded.node.logicalId} with ${identity.drift.join(", ")}, so a fresh launch of this seat will refuse until they match.`;
-    // rig add has just launched this seat, and a launch saves the seat's startup context (startup-orchestrator), so the stored
-    // route is offered here; a fresh launch checks the saved context itself before it offers that route (resolveFreshSeatStartup).
-    const recipe = cutoverSpecRecipe({ ...this.cutoverRecipeFor(recorded.rig, recorded.node), storedRefusal: null });
+    // The stored route is offered only when it would launch: a failed rig add launch saved no context (DDD review Q002).
+    const node = recorded.node;
+    const storedRefusal = storedReplayRefusal(this.deps.db, nodeId, node.cwd ?? "", node.runtime ?? null);
+    const recipe = cutoverSpecRecipe({ ...this.cutoverRecipeFor(recorded.rig, node), storedRefusal });
     return identity.runtime
       ? `${head} rig seat apply-spec cannot change a runtime. ${recipe}`
       : `${head} To adopt the spec's agent_ref and profile instead, run rig seat apply-spec on this seat (dry run first, then --yes). ${recipe}`;
