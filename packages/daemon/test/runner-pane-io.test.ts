@@ -2,7 +2,7 @@
 // default must stay what it was (Ctrl-C submits "/abort", and an ETX inside a paste still interrupts); a pda
 // runner passes `onInterrupt` (Ctrl-C never stops its agent) and `interruptInsidePaste: "content"` (a paste
 // is content, ETX included). The pi-runner suite exercises the rest of the editor through the re-export.
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { PassThrough } from "node:stream";
 import { createRunnerInput, resolveActivityEndpoint, type RunnerInputOptions } from "../src/adapters/runner-pane-io.js";
 import * as piRunner from "../src/adapters/pi-runner.js";
@@ -26,6 +26,8 @@ function terminal(options?: RunnerInputOptions) {
 const PDA: RunnerInputOptions = { label: "pda-runner", interruptInsidePaste: "content" };
 
 describe("runner-pane-io: createRunnerInput options (pda L0)", () => {
+  beforeEach(() => { vi.stubEnv("TERM", "xterm"); });
+  afterEach(() => { vi.unstubAllEnvs(); });
   it("pi-runner re-exports the shared editor and endpoint lookup, not a copy", () => {
     expect(piRunner.createRunnerInput).toBe(createRunnerInput);
     expect(piRunner.MAX_PI_INPUT_BYTES).toBe(1024 * 1024);

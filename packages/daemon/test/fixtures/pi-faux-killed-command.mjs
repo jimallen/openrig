@@ -4,12 +4,17 @@
 // blocks; the second reply ends the turn. Prints one JSON line: the tool results the model received, and the files.
 // argv: <Pi's node_modules root> <workspace dir> <agent dir> [extension file ...]
 import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const [root, work, agentDir, ...extensions] = process.argv.slice(2);
-const ai = await import(pathToFileURL(join(root, "@earendil-works/pi-ai/dist/index.js")).href);
-const pi = await import(pathToFileURL(join(root, "@earendil-works/pi-coding-agent/dist/index.js")).href);
+const agentEntry = join(root, "@earendil-works/pi-coding-agent/dist/index.js");
+const searchPaths = createRequire(agentEntry).resolve.paths("@earendil-works/pi-ai") ?? [];
+const aiEntry = searchPaths.map((dir) => join(dir, "@earendil-works/pi-ai/dist/index.js")).find(existsSync);
+if (!aiEntry) throw new Error("Pi's pi-ai dependency was not found from the coding agent");
+const ai = await import(pathToFileURL(aiEntry).href);
+const pi = await import(pathToFileURL(agentEntry).href);
 
 const command = [
   "echo did-step1 > step1; echo did-step1",

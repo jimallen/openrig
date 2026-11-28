@@ -43,9 +43,10 @@ describe("the node ProcessTable", () => {
   });
 
   it("homeOf reads HOME out of `ps eww`, keeping a HOME that holds spaces, and answers undefined when ps says nothing", async () => {
+    vi.stubEnv("LC_ALL", "C.UTF-8");
     stubPs("echo 'node app.js FOO=1 HOME=/Users/a b/c PATH=/bin'");
     expect(await createNodeProcessTable().homeOf(4242)).toBe("/Users/a b/c");
-    expect(fs.readFileSync(log, "utf8").trim()).toBe("|eww -p 4242 -o command=");
+    expect(fs.readFileSync(log, "utf8").trim()).toBe("C.UTF-8|eww -p 4242 -o command=");
     stubPs("true");
     expect(await createNodeProcessTable().homeOf(4242)).toBeUndefined();
   });

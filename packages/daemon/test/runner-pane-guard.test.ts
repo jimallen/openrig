@@ -1,7 +1,7 @@
 // hc cutover W41 (security F4): text can not forge a runner's hc status. Without a core: the filter, the stream guard, and the
 // census of who writes to a runner's pane. The private-core proof is runner-pane-guard.real.test.ts.
 import { PassThrough } from "node:stream";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPaneFilter, filterPaneText, guardPaneStream, installPaneGuard, paneGuard, rawWriterOf } from "../src/adapters/runner-pane-guard.js";
 import { createRunnerInput } from "../src/adapters/runner-pane-io.js";
 import { PdaPane } from "../src/adapters/pda-render.js";
@@ -244,6 +244,8 @@ describe("guardPaneStream", () => {
 });
 
 describe("the runner's own mode writes (security F7)", () => {
+  beforeEach(() => { vi.stubEnv("TERM", "xterm"); });
+  afterEach(() => { vi.unstubAllEnvs(); });
   function ttyPair() {
     const input = Object.assign(new PassThrough(), { isTTY: true, isRaw: false, setRawMode() { return this; } });
     const output = Object.assign(new PassThrough(), { isTTY: true, columns: 80, rows: 24 });
