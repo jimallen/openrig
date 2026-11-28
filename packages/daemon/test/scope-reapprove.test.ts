@@ -7,6 +7,7 @@
 // New-file suite (the existing scope-approve.test.ts floor is added-never-edited).
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { holdBearerTokens } from "../src/routes/require-sender-identity.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -268,7 +269,7 @@ describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
     const app = new Hono();
     app.use("*", async (c, next) => {
       for (const [key, value] of Object.entries({ sliceIndexer: indexerStub, missionControlActionLog: actionLog, fileIo: createNodeFileIo() })) c.set(key as never, value as never);
-      c.set("heldBearerTokens" as never, ["kzjz-shell-token-0123456789"]);
+      holdBearerTokens(c, { anyPeer: ["kzjz-shell-token-0123456789"] });
       await next();
     });
     app.route("/api/scope/approve", scopeApproveRoutes());

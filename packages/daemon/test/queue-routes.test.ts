@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { holdBearerTokens } from "../src/routes/require-sender-identity.js";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -39,7 +40,7 @@ function buildApp(opts: {
     c.set("inboxHandler" as never, opts.inboxHandler);
     c.set("outboxHandler" as never, opts.outboxHandler);
     // workspaces-kzjz: the tokens a daemon holds, as createApp sets them; a body-named actor on an acting route needs one presented.
-    c.set("heldBearerTokens" as never, [SHELL_TOKEN]);
+    holdBearerTokens(c, { anyPeer: [SHELL_TOKEN] });
     await next();
   });
   app.route("/api/queue", queueRoutes());

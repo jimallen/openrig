@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { holdBearerTokens } from "../src/routes/require-sender-identity.js";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -31,7 +32,7 @@ function buildApp(opts: {
     c.set("classifierLeaseManager" as never, opts.leaseMgr);
     // workspaces-kzjz D1: these calls name the classifier in the body with no seat identity, so they act only with a bearer this daemon
     // holds; the app holds one and every call presents it (the plain-shell path). The no-bearer refusal is pinned in kzjz-absent-identity.test.ts.
-    c.set("heldBearerTokens" as never, [SHELL_TOKEN]);
+    holdBearerTokens(c, { anyPeer: [SHELL_TOKEN] });
     await next();
   });
   app.route("/api/projects", projectsRoutes());

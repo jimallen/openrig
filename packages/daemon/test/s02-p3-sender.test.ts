@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { holdBearerTokens } from "../src/routes/require-sender-identity.js";
 import { Hono } from "hono";
 import { world, V } from "./helpers/s02-worker-world.js";
 import { projectsRoutes } from "../src/routes/projects.js";
@@ -15,7 +16,7 @@ describe("S02 P3 project sender identity",()=>{
     w=world();app=new Hono();app.use("*",async(c,next)=>{
       c.set("projectClassifier" as never,w.classifier);c.set("classifierLeaseManager" as never,w.leases);
       c.set("classificationAttemptLedger" as never,w.attempts);c.set("eventBus" as never,w.bus);
-      c.set("heldBearerTokens" as never,[SHELL_TOKEN]);await next();
+      holdBearerTokens(c, { anyPeer: [SHELL_TOKEN] });await next();
     });app.route("/api/projects",projectsRoutes());w.seed("a");w.seed("b");
   });
   afterEach(()=>w.db.close());

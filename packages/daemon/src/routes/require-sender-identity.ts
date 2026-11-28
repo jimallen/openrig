@@ -120,6 +120,17 @@ export function requireSenderIdentity(
  * PRESERVE `claimed:v1` (never upgrade it to transport:v1/relay:v1 — that would launder unverified→verified).
  */
 /**
+ * workspaces-kzjz: the one writer of the tokens presentsHeldBearer reads, on a request's context (server.ts composition; a test that builds its
+ * own app). `anyPeer` counts from any peer (the terminal token); `localOnly` only from a loopback or in-process peer (the operator token, which an
+ * approved pairing hands to the paired host). Blank and absent tokens are dropped.
+ */
+export function holdBearerTokens(c: Context, tokens: { anyPeer: ReadonlyArray<string | null | undefined>; localOnly?: ReadonlyArray<string | null | undefined> }): void {
+  const present = (list: ReadonlyArray<string | null | undefined>) => list.map((t) => t?.trim() ?? "").filter((t) => t.length > 0);
+  c.set("heldBearerTokens" as never, present(tokens.anyPeer) as never);
+  c.set("localBearerTokens" as never, present(tokens.localOnly ?? []) as never);
+}
+
+/**
  * workspaces-kzjz (CoS rulings 2026-11-28 15:13Z): true when the request presents a bearer this daemon holds (the terminal or the
  * operator token). Every process of the daemon's user can read those tokens, so this proves "a process of this user", never which seat:
  * it is what a missing identity or a body-named actor must show before it may act. With no token held it is false.

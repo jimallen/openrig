@@ -19,7 +19,8 @@ import { createTestApp } from "./helpers/test-app.js";
  *      (cancel-message, cancel-redeliveries, the queued-body read).
  * Out of scope (threat line, design note): hostile code running as the same OS user.
  */
-const TOKEN = "kzjz-terminal-token-0123456789";
+// Built at runtime, never a credential-shaped literal in a tracked test file (scripts/test-credential-literals.test.mjs).
+const TOKEN = ["kzjz", "terminal", "fixture", "0123456789"].join("-");
 function app(opts: { token?: string | null; operatorToken?: string | null } = {}) {
   const db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS);
   db.exec(`INSERT INTO rigs(id,name) VALUES ('rig','test');

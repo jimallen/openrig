@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { holdBearerTokens } from "../src/routes/require-sender-identity.js";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -396,7 +397,7 @@ describe("S02 P1 classification persistence and lease correctness", () => {
         c.set("classifierLeaseManager" as never, leases);
         c.set("classificationAttemptLedger" as never, ledger);
         // workspaces-kzjz D1: the classifier is named in the body with no seat identity, so it acts only with a bearer this daemon holds.
-        c.set("heldBearerTokens" as never, ["kzjz-shell-token-0123456789"]);
+        holdBearerTokens(c, { anyPeer: ["kzjz-shell-token-0123456789"] });
         await next();
       });
       a.route("/api/projects", projectsRoutes());

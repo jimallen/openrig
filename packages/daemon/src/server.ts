@@ -1,4 +1,5 @@
 import type { FileIo } from "./domain/files/files-ports.js";
+import { holdBearerTokens } from "./routes/require-sender-identity.js";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { isLoopbackAddress } from "./domain/terminal-token-policy.js";
 import { remoteWriteGateMiddleware } from "./middleware/auth-bearer-token.js";
@@ -788,9 +789,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     // presents one (require-sender-identity.ts presentsHeldBearer). The terminal token counts from any peer. The operator token counts only from a
     // loopback or in-process peer: an approved pairing hands it to the paired host (routes/hosts.ts), so from a remote peer it proves a paired
     // host, not this user here (CoS 2026-11-28 17:17Z).
-    const tokensOf = (...tokens: Array<string | null | undefined>) => tokens.map((t) => t?.trim() ?? "").filter((t) => t.length > 0);
-    c.set("heldBearerTokens" as never, tokensOf(deps.terminalBearerToken));
-    c.set("localBearerTokens" as never, tokensOf(deps.missionControlBearerToken));
+    holdBearerTokens(c, { anyPeer: [deps.terminalBearerToken], localOnly: [deps.missionControlBearerToken] });
     await next();
   });
 
