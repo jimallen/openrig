@@ -8,6 +8,7 @@ import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
 import { messageId } from "../domain/seat-messaging/ports.js";
 import { arrivalBody, originOf, type HostDirectory } from "../domain/seat-messaging/reply-path.js";
 import { operatorSeatName } from "./operator-seat-name.js";
+import { mayAccessSeatMessages } from "../domain/seat-messaging/redelivery-cancel.js";
 import { wrapPaneEnvelope } from "../lib/pane-envelope.js";
 
 // S2 (OPR.0.5.4.3) — the sender-side half of two-ended honesty: appended to any
@@ -246,7 +247,7 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
     if (typeof body.reason !== "string" || !body.reason.trim()) return c.json({ error: "A reason is required" }, 400);
     const seat = c.req.param("seat");
     const actor = transportSenderSession(c) ?? UNATTRIBUTED_OPERATOR;
-    if (actor !== UNATTRIBUTED_OPERATOR && actor !== operatorSeatName(c) && !store.actorSharesRigWith(actor, seat)) {
+    if (!mayAccessSeatMessages(actor === UNATTRIBUTED_OPERATOR ? undefined : actor, seat, operatorSeatName(c), () => store.actorSharesRigWith(actor, seat), false)) {
       return c.json({ error: `${actor} is not a seat of ${seat}'s rig and is not the operator seat; only they, or a person at a plain shell, may cancel its re-deliveries. Nothing was changed.` }, 403);
     }
     const handOff = (c.get("sessionTransport" as never) as SessionTransport | undefined)?.messageHandOff;

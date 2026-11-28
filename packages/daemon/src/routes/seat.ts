@@ -29,9 +29,8 @@ import { openSettingsStore } from "../adapters/node-settings-file.js";
 import { transportSenderSession } from "./require-sender-identity.js";
 import { operatorSeatName } from "./operator-seat-name.js";
 import { terminalAuthGuard } from "../middleware/terminal-auth-guard.js";
-import { redactTranscriptContent } from "../domain/transcript-redaction.js";
 import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
-import { listQueued, type QueuedMessageReader } from "../domain/seat-messaging/queued-messages.js";
+import { listQueued, readQueuedBody, type QueuedMessageReader } from "../domain/seat-messaging/queued-messages.js";
 import { nodeRelaunchChecks, type SeatLeaseStore } from "../adapters/seat-lease-store.js";
 import type { NativeProcessLister } from "../domain/native-process-lineage.js";
 import type { ResolveHomeDirByPid } from "../domain/codex-thread-id.js";
@@ -98,12 +97,10 @@ seatRoutes.get("/queued/:seat", async (c, next) => {
     if (!id) return c.json({ error: "Message id is required" }, 400);
     const actor = transportSenderSession(c);
     const messages = c.get("seatMessages" as never) as SeatMessages | undefined;
-    if (actor && actor !== seat && actor !== operatorSeatName(c) && (!messages || !messages.actorSharesRigWith(actor, seat))) {
-      return c.json({ error: "Only the destination, its rig, the operator, or a plain shell may read this message" }, 403);
-    }
-    const body = queued.openBodyFor(seat, id);
-    if (body === null) return c.json({ error: "No open message for this seat and ID" }, 404);
-    return c.json({ seat, id, body: redactTranscriptContent(body), redaction: "transcript" });
+    const result = readQueuedBody(queued, { actor, seat, id, operator: operatorSeatName(c), sharesRig: () => !!actor && !!messages && messages.actorSharesRigWith(actor, seat) });
+    if (result.kind === "forbidden") return c.json({ error: "Only the destination, its rig, the operator, or a plain shell may read this message" }, 403);
+    if (result.kind === "none") return c.json({ error: "No open message for this seat and ID" }, 404);
+    return c.json({ seat, id, body: result.body, redaction: "transcript" });
   }
   return c.json(listQueued(queued, seat, limit));
 });

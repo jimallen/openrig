@@ -128,6 +128,17 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     f.db.close();
   });
 
+  it("returns identical 404 bodies for another seat's id and a missing id", async () => {
+    const f = fixture(); seed(f);
+    const headers = { Authorization: "Bearer fixture-terminal-token", "X-OpenRig-Session": "worker@test" };
+    const other = await f.get("/api/seat/queued/worker%40test?id=o1", headers);
+    const missing = await f.get("/api/seat/queued/worker%40test?id=missing", headers);
+    expect(other.status).toBe(404);
+    expect(missing.status).toBe(404);
+    expect(other.body).toEqual(missing.body);
+    f.db.close();
+  });
+
   it.each(["o1", "r1", "h1", "missing"])("refuses a non-open or other-seat message %s", async (id) => {
     const f = fixture(); seed(f);
     const headers = { Authorization: "Bearer fixture-terminal-token", "X-OpenRig-Session": "worker@test" };

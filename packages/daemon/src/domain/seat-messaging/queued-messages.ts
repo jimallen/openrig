@@ -1,5 +1,6 @@
 import { redactTranscriptContent } from "../transcript-redaction.js";
 import { endpointLost } from "./endpoint-lost.js";
+import { mayAccessSeatMessages } from "./redelivery-cancel.js";
 
 // workspaces-o9o.9 — what waits for a seat, row by row. Since d0303ca8 `rig send` tells a sender "N queued (seat busy)", and nothing
 // listed those rows: `rig seat held-messages` lists only what the typing guard retains. An operator deciding whether to relaunch a seat
@@ -76,6 +77,14 @@ export function listQueued(reader: QueuedMessageReader, seat: string, limit: num
       return { ...row, preview: previewOf(shown), bodyBytes: Buffer.byteLength(body, "utf8"), endpointLost: endpointLost(row.lastRefusal) };
     }),
   };
+}
+
+/** Read one open message after the cooperative reader policy; no lookup occurs for a forbidden reader. */
+export function readQueuedBody(reader: QueuedMessageReader, input: { actor: string | undefined; seat: string; id: string; operator: string | null | undefined; sharesRig: () => boolean }):
+  { kind: "body"; body: string } | { kind: "forbidden" } | { kind: "none" } {
+  if (!mayAccessSeatMessages(input.actor, input.seat, input.operator, input.sharesRig, true)) return { kind: "forbidden" };
+  const body = reader.openBodyFor(input.seat, input.id);
+  return body === null ? { kind: "none" } : { kind: "body", body: redactTranscriptContent(body) };
 }
 
 /** The command a sender is pointed at to see the rows behind a "queued" count. `word` quotes the seat name for a shell. */
