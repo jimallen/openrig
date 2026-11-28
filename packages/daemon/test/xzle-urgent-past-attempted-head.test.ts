@@ -1,3 +1,4 @@
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // workspaces-xzle (from m5ju S3): the pump drains a seat head first, and a routine row already attempted is the head (its text may be on
 // the screen), so an urgent row behind it never reached the hop while that head waited for its gate record or its backoff. These rows drive the real pump through the
@@ -219,7 +220,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
   });
 
   describe("P9: the production Codex hop answers for a row not yet attempted (no nonce)", () => {
-    const guard: HopGuard = { operation: (_n, fn) => fn() };
+    const guard: HopGuard = { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_n, fn) => fn() };
     const hop = (declared: number | null) => new CodexSeatHop({ rows: store, guard, client: { call: <T,>(): Promise<T> => Promise.reject(new Error("unused")) },
       input: { submitText: () => Promise.reject(new Error("unused")), sendKeys: () => Promise.reject(new Error("unused")) },
       spool: { declaredVersion: () => declared, spool: () => { throw new Error("unused"); }, discardSpool: () => {} } });

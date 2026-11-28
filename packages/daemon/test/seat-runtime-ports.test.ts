@@ -1,3 +1,4 @@
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 // Which seats the pump serves: those that declared a gate at launch. pda, terminal and stub seats have none, and a seat of a gated runtime
 // on an older relay or runner stays as it was.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -52,7 +53,7 @@ describe("the seats the pump serves", () => {
     home = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "ports-"));
     portsDeps = { eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
       db, rows: new MessageStore(db), hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: roots(), client: { call: async () => { throw new Error("no core here"); } },
-      guard: { operation: (_n, fn) => fn() }, input: { submitText: async () => ({ ok: true }), sendKeys: async () => ({ ok: true }) },
+      guard: { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_n, fn) => fn() }, input: { submitText: async () => ({ ok: true }), sendKeys: async () => ({ ok: true }) },
       inbox: () => ({ eligibility: async () => ({ ok: false, reason: "x" }), writeToSeat: async () => "none", transcriptOf: () => null }), fileIncludes: () => false, rolloutOf: () => null,
     };
     ports = new RuntimeSeatPorts(portsDeps);

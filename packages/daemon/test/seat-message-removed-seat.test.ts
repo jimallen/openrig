@@ -599,7 +599,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       }
       return pod;
     };
-    it("returns a bound message when shrink removes its node, before a replacement can receive it", async () => {
+    it("returns a bound message once a replacement appears after shrink removes its node, without typing it into the replacement", async () => {
       const pod = shrinkFixture();
       const member = db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.a'").get() as { id: string };
       registry.registerSession(mintNodeId(member.id), mintSessionName(POD_SEATS[0]!));

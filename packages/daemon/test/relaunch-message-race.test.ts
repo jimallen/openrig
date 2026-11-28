@@ -328,7 +328,7 @@ describe("o9o.7: nothing goes to the dying session while a lifecycle lease holds
     store.accept({ id, seat: SEAT, sender: "exec-cos@race-rig", body: "sent while launch --stop runs" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
     store.claimAttempt(store.headOf(SEAT)!, 0);
     const writes: string[] = [];
-    const guard: HopGuard = { operation: (_name, fn) => fn(), heldByAnotherLifecycle: () => true };
+    const guard: HopGuard = { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_name, fn) => fn(), heldByAnotherLifecycle: () => true };
     const hop = new ClaudeSeatHop({
       rows: store, guard, input: { submitText: async () => ({ ok: true as const }), sendKeys: async () => ({ ok: true as const }) },
       client: { call: async <T,>(): Promise<T> => ({ state: "live", status: { state: "idle" } } as T) },

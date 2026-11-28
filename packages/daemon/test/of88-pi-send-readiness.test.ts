@@ -270,7 +270,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     const hopInput = vi.fn(async () => ({ ok: true as const }));
     const ports = new RuntimeSeatPorts({ eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
       db, rows: store, hookStore: new HookSeenStore(path.join(dir, "gates")), stateRoots: { pi: stateRoot, omp: path.join(dir, "state", "omp") },
-      client: { call: async () => { throw new Error("no core here"); } }, guard: { operation: (_n, fn) => fn() }, input: { submitText: hopInput, sendKeys: hopInput },
+      client: { call: async () => { throw new Error("no core here"); } }, guard: { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_n, fn) => fn() }, input: { submitText: hopInput, sendKeys: hopInput },
       inbox: () => ({ eligibility: async () => ({ ok: false, reason: "x" }), writeToSeat: async () => "none", transcriptOf: () => null }), fileIncludes: () => false, rolloutOf: () => null,
     });
     const pump = new MessagePump({

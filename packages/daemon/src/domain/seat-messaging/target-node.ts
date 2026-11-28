@@ -44,7 +44,9 @@ export function legacyOriginalNode(generationNode: NodeId | null, previousNode: 
   return generationNode ?? previousNode ?? guardNode;
 }
 
-/** Legacy rows with no usable identity require admission strictly after node creation. */
+/** Legacy rows with no usable identity require admission strictly after node creation. A legacy row whose seat name has no single current
+ *  node (none, or several live rows: `currentNode` null) is `possibly_removed`, so it goes back to its sender rather than waiting: the safe
+ *  direction, since it is never typed into a node it may not have been written for (workspaces-qat8 review N4). */
 export function legacyTargetFate(input: {
   readonly generation: string | null;
   readonly generationNode: NodeId | null;

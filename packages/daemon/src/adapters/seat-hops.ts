@@ -134,7 +134,9 @@ function shortPaste(message: SeatMessage, marker: SeatMarker, index: number, tot
 }
 
 export interface HopGuard {
-  target?(name: string): GuardTarget;
+  /** Required (workspaces-qat8 N2): the replacement check compares this node with the one the pump checked, and a guard without it would
+   *  read every guarded attempt as replaced. */
+  target(name: string): GuardTarget;
   operation<T>(name: string, fn: () => Promise<T>, held?: (target: GuardTarget) => Promise<T>): Promise<T>;
   heldByAnotherLifecycle?(name: string): boolean;
   /** A socket write made atomically with respect to lifecycle leases: see SeatDeliveryGuard.outsideLifecycle. */
@@ -179,7 +181,7 @@ const unmarked: LastHopResult = { kind: "refused", reason: "no_nonce" };
 export function guarded(guard: HopGuard, seat: string, fn: () => Promise<LastHopResult>, expectedNodeId?: NodeId): Promise<LastHopResult> {
   if (guard.heldByAnotherLifecycle?.(seat)) return Promise.resolve({ kind: "paused", reason: "busy" });
   return guard.operation<LastHopResult>(seat, async () => {
-    if (expectedNodeId !== undefined && guard.target?.(seat).nodeId !== expectedNodeId) return { kind: "target_replaced", reason: "the recorded target node was replaced" };
+    if (expectedNodeId !== undefined && guard.target(seat).nodeId !== expectedNodeId) return { kind: "target_replaced", reason: "the recorded target node was replaced" };
     return fn();
   }, async () => ({ kind: "paused", reason: "guard_held" }))
     .catch((error: unknown) => {
@@ -405,7 +407,7 @@ export class ClaudeSeatHop implements LastHop {
     if (lastSocketWriteMs !== null && (await this.writeStillQueued(message.seat, eligible.nodeId, lastSocketWriteMs))) return { kind: "paused", reason: "busy" };
     if (!clear()) return { kind: "paused", reason: "busy" };
     if (message.expectedNodeId !== undefined) {
-      if (this.deps.guard.target?.(message.seat).nodeId !== message.expectedNodeId) return { kind: "target_replaced", reason: "the recorded target node was replaced" };
+      if (this.deps.guard.target(message.seat).nodeId !== message.expectedNodeId) return { kind: "target_replaced", reason: "the recorded target node was replaced" };
       if (eligible.nodeId !== message.expectedNodeId) return { kind: "paused", reason: "busy" };
     }
     this.deps.rows.recordSocketWrite(id, this.now());
