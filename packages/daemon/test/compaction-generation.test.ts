@@ -217,6 +217,7 @@ it("skip-map with a generation still refuses a positive input prompt", async () 
   const f = fixture("fresh");
   (f.transport as any).classifySendReadiness = async () => ({ state: "needs_input", reason: "permission prompt", evidenceSource: "fixture" });
   expect((await f.req(trigger, { session: seat, skipMap: true })).body).toMatchObject({ ok: false, reason: "target_needs_input" });
+  expect(f.writes).toEqual([]);
   expect(compacts(f)).toHaveLength(0);
 });
 
