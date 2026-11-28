@@ -726,6 +726,8 @@ export class SeatHandoverService {
       // checks' (workspaces-o9o.93: a check that could not be read warns and never refuses).
       // workspaces-dnec: kept with the commit's own warning (a successor token not recorded), never in place of it.
       const warnings = [...replacementWarnings, ...(launch.warnings ?? [])];
+      const credentialWarning = !seatCredential ? this.seatCredentials?.missingWarning() : null;
+      if (credentialWarning) warnings.push(credentialWarning);
       return warnings.length && finalized.ok && "result" in finalized
         ? { ...finalized, result: { ...finalized.result, warnings: [...warnings, ...(finalized.result.warnings ?? [])] } }
         : finalized;

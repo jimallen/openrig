@@ -311,6 +311,8 @@ export class NodeLauncher {
 
       // The session's own non-fatal warnings (#771: the parent-session identity cleanup).
       const launchWarnings: string[] = [...codexSeatWarnings, ...(tmuxResult.warnings ?? []), ...(claudeModelWarning ? [`${logicalId}: ${claudeModelWarning}`] : [])];
+      const credentialWarning = !seatCredential ? this.seatCredentials?.missingWarning() : null;
+      if (credentialWarning) launchWarnings.push(`${logicalId}: ${credentialWarning}`);
 
       // Observe the pane before the DB transaction. A concrete pane is committed
       // with session+binding; an unresolved pane gets a durable named verdict in

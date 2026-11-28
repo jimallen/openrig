@@ -857,11 +857,11 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const launchGenerations = new LaunchGenerations({ records: sessionRecords, ledger: new InMemoryLaunchLedger(), ids: { next: () => randomUUID() } });
   // workspaces-8en0: the per-seat launch credentials, one instance: NodeLauncher and the handover mint at launch, both terminal adapters mint
   // at a respawn, and the request middleware resolves (server.ts).
-  const seatCredentials = new SeatCredentials({ store: new SqliteSeatCredentialStore(db), source: cryptoSeatCredentialSource, records: sessionRecords });
-  tmuxAdapter.issueSeatCredentialsWith(seatCredentials.respawnIssuer());
   // workspaces-8en0 §8.3: the acting routes that enforce the credential. Read once at start (a change needs a daemon restart, as any setting);
   // an id that names no acting route enforces nothing and is said loudly, never guessed into a route.
   const seatCredentialEnforce = parseSeatCredentialEnforce(String(daemonSettings.resolveOne("identity.seat_credential.enforce").value ?? ""));
+  const seatCredentials = new SeatCredentials({ store: new SqliteSeatCredentialStore(db), source: cryptoSeatCredentialSource, records: sessionRecords, enforcementEnabled: seatCredentialEnforce.routes.size > 0 });
+  tmuxAdapter.issueSeatCredentialsWith(seatCredentials.respawnIssuer());
   if (seatCredentialEnforce.unknown.length > 0) {
     console.error(`[openrig] identity.seat_credential.enforce names no acting route: ${seatCredentialEnforce.unknown.join(", ")} (ignored). Acting routes: ${SEAT_ACTING_ROUTES.join(", ")}`);
   }

@@ -75,7 +75,11 @@ export interface MintedSeatCredential {
 export class SeatCredentials {
   private static recordWarned = false;
   private readonly revocationFailures = new Set<NodeId>();
-  constructor(private readonly deps: { store: SeatCredentialStore; source: SeatCredentialSource; records: Pick<SessionRecords, "currentTenureOf" | "latestSessionOf"> }) {}
+  constructor(private readonly deps: { store: SeatCredentialStore; source: SeatCredentialSource; records: Pick<SessionRecords, "currentTenureOf" | "latestSessionOf">; enforcementEnabled?: boolean }) {}
+
+  missingWarning(): string | null {
+    return this.deps.enforcementEnabled ? "The seat launched without a credential; enforced acting requests will be refused. Inspect the credential store and relaunch the seat." : null;
+  }
 
   /** Mint and record a credential for the process about to start for `seat` under `generation`. Null when there is no generation (invariant 5). */
   mint(seat: NodeId, generation: string | null | undefined, kind: SeatLaunchKind): MintedSeatCredential | null {
