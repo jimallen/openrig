@@ -23,6 +23,7 @@ import { SqliteWorkflowSpecs } from "../../daemon/src/adapters/sqlite-workflow-s
 import { testHostRegistryPath } from "../../daemon/test/helpers/host-environment.js";
 import { workflowStores } from "../../daemon/test/helpers/workflow-stores.js";
 import { inventoryOver } from "../../daemon/test/helpers/seat-inventory.js";
+import { testOutboxPorts } from "../../daemon/test/helpers/outbox-ports.js";
 
 const ACCEPTANCE_SPEC = `workflow:
   id: cli-acceptance
@@ -60,7 +61,7 @@ describe("workflow project typed acceptance — real CLI to HTTP boundary", () =
       validateRig: () => true,
       transport: { send: async () => ({ ok: true, verified: true }) },
     });
-    queueRepo.attachOutbox(new OutboxHandler(db));
+    queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
 
     const app = new Hono();
