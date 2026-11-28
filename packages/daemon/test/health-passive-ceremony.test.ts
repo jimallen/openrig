@@ -620,3 +620,15 @@ it("receipt bounds retain an endpoint on the last four-digit UTC year", async ()
   t.db.prepare("INSERT INTO workflow_step_trails(trail_id,instance_id,step_id,step_role,prior_qitem_id,closure_reason,actor_session,closed_at) VALUES('last','run','accept','evaluator','root','done','owner@rig','9999-12-31T23:59:30Z')").run();
   expect(t.source.read()[0]!.ceremony!.workflowReceipts.map((r) => r.trailId)).toEqual(["last"]);
 });
+
+it("a SQLite-form receipt inside the window is retained, and SQLite-form receipts outside it are not (workspaces-epyn)", async () => {
+  // SQLite's CURRENT_TIMESTAMP spelling ('YYYY-MM-DD HH:MM:SS') sorts ' ' before 'T', so the SQL floor must be the window's
+  // day, not its exact ISO start text: an exact-text floor drops the same-day receipt at 12:00:15.
+  const t = await setup();
+  t.db.prepare("INSERT INTO workflow_instances(instance_id,workflow_name,workflow_version,created_by_session,created_at) VALUES('run','journey','1','owner@rig','2026-09-05T12:00:00.000Z')").run();
+  const add = t.db.prepare("INSERT INTO workflow_step_trails(trail_id,instance_id,step_id,step_role,prior_qitem_id,closure_reason,actor_session,closed_at) VALUES(?,'run','accept','evaluator','root','done','owner@rig',?)");
+  add.run("sqlite-inside", "2026-09-05 12:00:15");
+  add.run("sqlite-before", "2026-09-05 11:59:59");
+  add.run("sqlite-after", "2026-09-05 12:00:31");
+  expect(t.source.read()[0]!.ceremony!.workflowReceipts.map((r) => r.trailId)).toEqual(["sqlite-inside"]);
+});
