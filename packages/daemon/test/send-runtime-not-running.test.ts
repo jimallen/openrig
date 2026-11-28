@@ -11,6 +11,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { migrate } from "../src/db/migrate.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import {
   makeParkedOwnerConsumerPolicy,
   makeRigAnchor,
@@ -310,7 +311,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
   });
 
   it.each(["matching", "historical-token", "different-runtime"])("queue handoff records actual wrapper delivery (%s)", async identity => {
-    migrate(db, [outboxEntriesSchema]);
+    migrate(db, [outboxEntriesSchema, outboxTargetNodeSchema]);
     const { transport, sendText, sendKeys } = wrappedClaude(vi.fn(async () =>
       claudeProcesses(`--resume ${identity === "matching" ? nativeToken : "other"}`).map(row =>
         identity === "different-runtime" && row.pid === 1205

@@ -7,6 +7,10 @@ import type { OutboxQuestionsOf } from "../../src/domain/rsi/outbox-source.js";
 import { DbSeatDirectory } from "../../src/adapters/sqlite-seat-directory-repository.js";
 import { SqliteSessionRecords } from "../../src/adapters/sqlite-session-records.js";
 import { FarSeatDirectory } from "../../src/domain/seat-messaging/far-daemon.js";
+import type { SeatDirectory } from "../../src/domain/seat-messaging/pump-ports.js";
+
+/** For curated schemas that have no seat bindings or occupant-tenure tables. */
+export const noSeatBindingsDirectory: SeatDirectory = { fate: () => ({ kind: "gone", reason: "fixture has no seat bindings" }) };
 
 export function testOutboxPorts(db: Database.Database): OutboxPorts {
   return { outbox: new OutboxHandler(db), seatMessages: new MessageStore(db), seatDirectory: new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))) };

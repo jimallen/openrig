@@ -1,4 +1,4 @@
-import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { noSeatBindingsDirectory } from "./helpers/outbox-ports.js";
 // PL-007 Workspace Primitive v0 — queue_items.target_repo round-trip
 // tests.
 //
@@ -34,7 +34,7 @@ beforeEach(() => {
   migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema, outboxEntriesSchema]);
   repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   // W1 MF2: a nudge-intended terminal handoff requires an attached wake-intent store.
-  repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
+  repo.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);
 });
 
 describe("queue target_repo (PL-007)", () => {

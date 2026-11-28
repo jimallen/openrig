@@ -1,4 +1,4 @@
-import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { noSeatBindingsDirectory } from "./helpers/outbox-ports.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -68,7 +68,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     createWakeContractTable(db);
     bus = new EventBus(db, new SqliteRigEventLog(db));
     repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
-    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
+    repo.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);
     sent = [];
     transportResult = { ok: true, verified: true };
     repo.attachTransport({
@@ -1250,7 +1250,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     });
 
     const recovering = new QueueRepository(db, bus, sqliteQueuePorts(db));
-    recovering.attachOutbox(new OutboxHandler(db), testOutboxPorts(recovering.db).seatDirectory);
+    recovering.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);
     recovering.update({
       qitemId: blocker.qitemId,
       actorSession: "gate@rig",
