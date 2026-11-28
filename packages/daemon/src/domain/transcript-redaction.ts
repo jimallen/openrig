@@ -30,6 +30,7 @@ function assignmentRules(name: string, minLength: number): RegExp[] {
 
 /** The transcript secret-pattern list. Identical to packages/cli/src/restore-packet/redaction.ts SECRET_PATTERNS. */
 export const TRANSCRIPT_SECRET_PATTERNS: readonly RegExp[] = [
+  /orseat1_[A-Za-z0-9_-]{43}/g,
   // v0 (Velocity prior art).
   /\bsk-[A-Za-z0-9_-]{16,}\b/g,
   /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g,

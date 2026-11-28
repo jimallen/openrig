@@ -52,6 +52,7 @@ function assignmentRules(name: string, minLength: number): RegExp[] {
  * and nothing else, because hasSecretPattern rebuilds each from `source`.
  */
 export const SECRET_PATTERNS: readonly RegExp[] = [
+  /orseat1_[A-Za-z0-9_-]{43}/g,
   // v0 (Velocity prior art).
   /\bsk-[A-Za-z0-9_-]{16,}\b/g,
   /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g,

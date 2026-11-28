@@ -362,7 +362,7 @@ describe("M2b redaction (openrig-v0 / velocity-v1 patterns)", () => {
   it("exposes the pattern list (5 Velocity patterns, hex 40/64 exempt, + 9 credential shapes, assignment rules for two name casings, workspaces-o9o.28/.48)", () => {
     // Per-shape rows, over-redaction negatives and the daemon-twin parity check live in
     // packages/daemon/test/transcript-redaction.test.ts, which runs every row on this module too.
-    expect(SECRET_PATTERNS.length).toBe(19);
+    expect(SECRET_PATTERNS.length).toBe(20);
   });
 });
 
