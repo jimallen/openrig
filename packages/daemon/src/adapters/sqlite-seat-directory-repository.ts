@@ -7,7 +7,7 @@
 // seat-messaging tests.
 import type Database from "better-sqlite3";
 import { storedInstantOf } from "../domain/time-values.js";
-import { legacyOriginalNode, legacyTargetFate, recordedTargetWasRemoved } from "../domain/seat-messaging/target-node.js";
+import { absentTargetWasReplaced, legacyOriginalNode, legacyTargetFate, recordedTargetWasRemoved } from "../domain/seat-messaging/target-node.js";
 import { seatRows } from "../domain/seat-messaging/seat-occupant.js";
 import { liveRigsNamedBy, rigHadSeat } from "../domain/seat-messaging/seat-history.js";
 import type { GenerationNodeLookup, SeatDirectory, SeatFate } from "../domain/seat-messaging/pump-ports.js";
@@ -29,7 +29,7 @@ export class DbSeatDirectory implements SeatDirectory {
     if (target) {
       const currentNode = live.length === 1 ? live[0]!.nodeId : null;
       if (target.admitted && target.admitted.kind !== "unrecorded") {
-        if (target.admitted.kind === "noLocalNode" && currentNode !== null) return { kind: "removed", reason: `the node for ${seat} was not present at admission` };
+        if (absentTargetWasReplaced(target.admitted, currentNode)) return { kind: "removed", reason: `the node for ${seat} was not present at admission` };
         const originalExists = target.admitted.kind !== "node" || this.db.prepare("SELECT 1 FROM nodes WHERE id = ?").get(target.admitted.nodeId) !== undefined;
         if (recordedTargetWasRemoved(target.admitted, currentNode, originalExists)) return { kind: "removed", reason: `the node for ${seat} was removed` };
       } else {
