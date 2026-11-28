@@ -54,7 +54,9 @@ export type SeatStartupRead =
   /** A source is recorded but cannot give this seat a startup policy; nothing was launched or written. */
   | { kind: "refused"; code: "startup_source_unavailable" | "startup_source_changed" | "startup_source_untrusted"; message: string; specSource: string;
       /** What to do about this refusal, when the usual "restore the spec, or use the stored files" advice would be wrong for it. */
-      guidance?: string }
+      guidance?: string;
+      /** workspaces-th5v: a runtime drift's routes; the guidance is built where the seat's saved context is read (verify-qa F001). */
+      cutover?: CutoverRecipeInput }
   | {
       kind: "spec";
       /** The recorded spelling, for example a spec library link. */
@@ -127,16 +129,24 @@ export function untrustedSpecSourceRemedy(rigId: RigId): string {
  * never adopts one, so the two routes that work are named: the saved startup files, or a spec that declares the seat as it runs now,
  * recorded as the rig's source (the copy goes under the shared-docs rigs folder, which `rig spec-source set` trusts).
  */
-export function cutoverSpecRecipe(input: {
+export interface CutoverRecipeInput {
   /** The trusted exact-depth spec folder (the shared-docs rigs folder); null names it as a placeholder. */
   rigHandle: string; rigName: string; logicalId: LogicalId; sharedDocsRigsRoot: string | null;
   seat: { runtime: string | null; agentRef: string | null; profile: string | null };
-}): string {
+}
+
+/**
+ * workspaces-th5v: the routes that let a cut-over seat launch fresh again. `storedRefusal` is null when the seat's saved startup
+ * context can be replayed, else why it cannot: the stored route is then said to be refused too, not offered (verify-qa F001).
+ */
+export function cutoverSpecRecipe(input: CutoverRecipeInput & { storedRefusal: string | null }): string {
   const copy = `${input.sharedDocsRigsRoot === null ? "<shared-docs-rigs-folder>" : input.sharedDocsRigsRoot.replace(/\/+$/, "")}/${input.rigName}/rig.yaml`;
   const declares = `runtime: ${input.seat.runtime ?? "none"}, agent_ref: ${input.seat.agentRef ?? "none"}, profile: ${input.seat.profile ?? "none"}`;
-  return `To keep this seat as it runs now and replay the startup files saved at its last launch (later spec changes then do not reach it): `
-    + `${setOff(freshSeatLaunchCommand(input.logicalId, input.rigHandle, "stored", { stop: true }))}. `
-    + `To have fresh launches re-read the spec again: copy the rig's spec to ${shellPath(copy)}, declare this seat there as it runs now `
+  const stored = input.storedRefusal === null
+    ? `To keep this seat as it runs now and replay the startup files saved at its last launch (later spec changes then do not reach it): `
+      + `${setOff(freshSeatLaunchCommand(input.logicalId, input.rigHandle, "stored", { stop: true }))}. `
+    : `The seat's saved startup context cannot be replayed (${input.storedRefusal}), so --startup-from stored is refused too. `;
+  return `${stored}To have fresh launches re-read the spec again: copy the rig's spec to ${shellPath(copy)}, declare this seat there as it runs now `
     + `(${declares}), record it with ${setOff(`rig spec-source set ${shellWord(input.rigHandle)} ${shellPath(copy)} --operator <address>`)}, `
     + `then run ${setOff(freshSeatLaunchCommand(input.logicalId, input.rigHandle, undefined, { stop: true }))}.`;
 }
@@ -284,13 +294,18 @@ export async function resolveFreshSeatStartup(
       // N-C2 re-check N6: the caller's guidance offers the stored files as the way out; when they cannot be used either,
       // that escape is refused too (it would print the spec-route advice back), so it is not offered.
       const stored = readStoredStartupContext(deps.db, input.nodeId, input.cwd);
+      // verify-qa F001: the stored route is offered only when it would launch: a saved context exists, parses, and is for
+      // the seat's runtime (the stored path refuses startup_context_runtime_mismatch otherwise, below).
+      const storedRefusal = !stored.ok ? stored.refusal.message
+        : stored.context.runtime !== input.runtime ? `its runtime '${stored.context.runtime}' is not the seat's '${input.runtime ?? "missing"}'` : null;
       // OF-107: an untrusted source is not repaired by restoring or fixing the file at its path, so the usual advice would
       // send the operator in a circle; it is told to record a trusted copy, with the stored files as the other way out.
       const untrustedGuidance = read.code === "startup_source_untrusted"
-        ? `${untrustedSpecSourceRemedy(input.rigId)}${stored.ok && input.storedEscapeGuidance ? ` Or ${input.storedEscapeGuidance}` : ""}`
+        ? `${untrustedSpecSourceRemedy(input.rigId)}${storedRefusal === null && input.storedEscapeGuidance ? ` Or ${input.storedEscapeGuidance}` : ""}`
         : undefined;
-      const guidance = read.guidance ? read.guidance : untrustedGuidance ? untrustedGuidance : stored.ok ? input.refusalGuidance
-        : `Restore or fix the spec at that path. The seat's saved startup context cannot be used either (${stored.refusal.message}), so rig seat launch --fresh --startup-from stored is refused too.`;
+      const guidance = read.cutover ? cutoverSpecRecipe({ ...read.cutover, storedRefusal })
+        : read.guidance ? read.guidance : untrustedGuidance ? untrustedGuidance : storedRefusal === null ? input.refusalGuidance
+        : `Restore or fix the spec at that path. The seat's saved startup context cannot be used either (${storedRefusal}), so rig seat launch --fresh --startup-from stored is refused too.`;
       return { ok: false, code: read.code, message: read.message, guidance };
     }
     if (read.kind === "spec") {

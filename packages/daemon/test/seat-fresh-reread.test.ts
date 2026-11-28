@@ -101,6 +101,8 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
   let delivered: ResolvedStartupFile[][];
   let projected: ProjectionPlan[];
   let inst: PodRigInstantiator;
+  // The instantiator's agent-ref file system, kept so a row can wrap one of its reads (verify-qa F002).
+  let agentFs: { realpath(p: string): string };
   let service: SeatLifecycleService;
   let reconciler: ReturnType<typeof vi.fn<typeof reconcileSkillLoadout>>;
   // OF-103: the roots a recorded spec source must lie under; the fixture folder by default, narrowed by the rows that pin the re-judge.
@@ -175,7 +177,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       specSourceTrust: { ...FIXTURE_SPEC_SOURCE_TRUST, roots: () => trustedRoots, exactDepthRoot: () => path.join(root, "shared-docs", "rigs"), get io() { return judgeIo; } },
       db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator,
       // The production agent-ref guard (OF-16): realpath confinement and the guarded agent.yaml read.
-      fsOps: { ...guardedAgentRefFsOps, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
+      fsOps: agentFs = { ...guardedAgentRefFsOps, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
       adapters: { "claude-code": adapter },
       tmuxAdapter: tmux,
       onboardingEnabledResolver: () => false,
@@ -910,6 +912,89 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
         expect(text).toContain("runtime: claude-code, agent_ref: local:agents/impl, profile: default");
         expect(text).toContain("rig seat launch 'dev.impl@team' --fresh --stop");
       }
+    });
+
+    // verify-qa F002: the two refs are compared by the folder they reach, then the spec's ref is resolved again to read the
+    // persona. A link retargeted in between must not let another persona through.
+    it("a persona link retargeted after the refs were compared is refused, not read", async () => {
+      const seat = await launchRig();
+      retarget("bbbbbbb");
+      const original = realPersonaB();
+      const other = path.join(root, "other-persona");
+      fs.cpSync(original, other, { recursive: true });
+      fs.writeFileSync(path.join(other, "agent.yaml"), AGENT("3.0.0"));
+      const link = path.join(root, "dynamic-persona");
+      fs.symlinkSync(original, link);
+      fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG("team", `path:${link}`));
+      const realpath = agentFs.realpath;
+      let swapped = false;
+      // The spec's side of the comparison is the first read of the link, and the seat's side never reads it, so the first
+      // other read after the link was read is the seat's side: the spec's folder is already taken, and the link moves then.
+      let linkRead = false;
+      agentFs.realpath = (p: string) => {
+        const result = realpath(p);
+        if (p === link) linkRead = true;
+        else if (!swapped && linkRead) {
+          swapped = true;
+          fs.unlinkSync(link);
+          fs.symlinkSync(other, link);
+        }
+        return result;
+      };
+      try {
+        const result = await inst.readSeatStartupFromSpec({ rigId: seat.rigId, nodeId: seat.node.id, adapter, sessionName: seat.sessionName });
+        expect(swapped).toBe(true);
+        expect(result).toMatchObject({ kind: "refused", code: "startup_source_changed" });
+        expect(result.kind === "refused" && result.message).toContain(`the persona read for this launch is at ${fs.realpathSync(other)}`);
+      } finally {
+        agentFs.realpath = realpath;
+      }
+    });
+
+    // verify-qa F001: the stored route is offered only when the seat's saved context would launch.
+    it.each([
+      ["missing", (nodeId: string) => db.prepare("DELETE FROM node_startup_context WHERE node_id = ?").run(nodeId),
+        "startup_context_missing", "Persisted startup context is missing"],
+      ["saved for another runtime", (nodeId: string) => db.prepare("UPDATE node_startup_context SET runtime = 'pi' WHERE node_id = ?").run(nodeId),
+        "startup_context_runtime_mismatch", "its runtime 'pi' is not the seat's 'claude-code'"],
+    ] as const)("a runtime drift whose saved context is %s says the stored route is refused too, and keeps the spec route", async (_label, spoil, storedCode, reason) => {
+      const seat = await launchRig();
+      retarget("bbbbbbb");
+      fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG().replace("runtime: claude-code", "runtime: codex"));
+      spoil(seat.node.id);
+      const stored = await service.planFresh({ seatRef: seat.sessionName, fresh: true, stop: true, startupFrom: "stored" });
+      expect(stored).toMatchObject({ ok: false, code: storedCode });
+      const spec = await service.planFresh({ seatRef: seat.sessionName, fresh: true, stop: true });
+      expect(spec).toMatchObject({ ok: false, code: "startup_source_changed" });
+      const guidance = spec.ok ? "" : spec.guidance ?? "";
+      expect(guidance).toContain(`The seat's saved startup context cannot be replayed (${reason}`);
+      expect(guidance).toContain("so --startup-from stored is refused too.");
+      expect(guidance).not.toContain("--startup-from stored --stop");
+      expect(guidance).not.toContain("To keep this seat as it runs now");
+      expect(guidance).toContain("rig spec-source set");
+    });
+
+    // verify-qa F001, the same rule at the refusal's other two sites: a saved context for another runtime is not offered.
+    it("an untrusted source whose saved context is for another runtime does not offer the stored command", async () => {
+      const seat = await launchRig();
+      trustedRoots = [];
+      db.prepare("UPDATE node_startup_context SET runtime = 'pi' WHERE node_id = ?").run(seat.node.id);
+
+      const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "untrusted", storedEscape: "command" });
+
+      expect(result).toMatchObject({ ok: false, code: "startup_source_untrusted" });
+      expect(!result.ok && result.guidance).not.toContain("--startup-from stored");
+    });
+
+    it("an unavailable source whose saved context is for another runtime says the stored route is refused too", async () => {
+      const seat = await launchRig();
+      fs.unlinkSync(current);
+      db.prepare("UPDATE node_startup_context SET runtime = 'pi' WHERE node_id = ?").run(seat.node.id);
+
+      const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "gone" });
+
+      expect(result).toMatchObject({ ok: false, code: "startup_source_unavailable" });
+      expect(!result.ok && result.guidance).toBe("Restore or fix the spec at that path. The seat's saved startup context cannot be used either (its runtime 'pi' is not the seat's 'claude-code'), so rig seat launch --fresh --startup-from stored is refused too.");
     });
 
     it("rig add of a seat its rig's recorded spec declares on another runtime prints the cutover recipe", async () => {

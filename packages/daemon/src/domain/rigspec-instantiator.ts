@@ -332,7 +332,7 @@ import { PodRepository } from "./pod-repository.js";
 import type { AttentionNode, Node, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember } from "./types.js";
 import type { StartupAction, StartupFile } from "./startup-block.js";
 import type { RuntimeAdapter, NodeBinding, ResolvedStartupFile } from "./runtime-adapter.js";
-import { cutoverSpecRecipe, type SeatSkillProjection, type SeatSkillProjectionResult, type SeatStartupRead } from "./seat-startup-source.js";
+import { cutoverSpecRecipe, type CutoverRecipeInput, type SeatSkillProjection, type SeatSkillProjectionResult, type SeatStartupRead } from "./seat-startup-source.js";
 import { resolveAgentRefDir } from "./agent-ref-guard.js";
 import { rigAdviceHandle } from "./rig-ref.js";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
@@ -3037,39 +3037,46 @@ export class PodRigInstantiator {
    * (links followed): the spec's ref against the spec's real folder, as the launch resolves it, and the seat's recorded ref against
    * that same folder (a `local:` ref on a seat was resolved against its rig's spec folder; `path:`, `shipped:` and
    * `agents-release:` refs need no base). A ref that does not resolve, or reaches another folder, is a changed agent.
+   * `personaFolder` is the real folder both refs reached when they are written differently: the persona a launch then reads
+   * must be loaded from that same folder (verify-qa F002: a link can be retargeted between the comparison and the read).
    */
-  private seatIdentityDrift(member: RigSpecPodMember, node: { runtime?: string | null; agentRef?: string | null; profile?: string | null }, rigRoot: string): { runtime: boolean; drift: string[] } {
+  private seatIdentityDrift(member: RigSpecPodMember, node: { runtime?: string | null; agentRef?: string | null; profile?: string | null }, rigRoot: string): { runtime: boolean; drift: string[]; personaFolder: string | null } {
     const same = (a: unknown, b: unknown) => (a ?? null) === (b ?? null);
     const runtime = !same(member.runtime, node.runtime);
+    const personaFolder = same(member.agentRef, node.agentRef) ? null : this.sharedPersonaFolder(member.agentRef, node.agentRef, rigRoot);
     const drift = [
       runtime ? `runtime ${member.runtime} (seat: ${node.runtime ?? "none"})` : null,
-      !same(member.agentRef, node.agentRef) && !this.samePersonaFolder(member.agentRef, node.agentRef, rigRoot)
+      !same(member.agentRef, node.agentRef) && personaFolder === null
         ? `agent_ref ${member.agentRef} (seat: ${node.agentRef ?? "none"})` : null,
       !same(member.profile, node.profile) ? `profile ${member.profile} (seat: ${node.profile ?? "none"})` : null,
     ].filter((d): d is string => d !== null);
-    return { runtime, drift };
+    return { runtime, drift, personaFolder };
   }
 
-  /** Whether two agent refs reach one real persona folder, links followed. False when either does not resolve or the resolver cannot follow links. */
-  private samePersonaFolder(specRef: string | null | undefined, seatRef: string | null | undefined, rigRoot: string): boolean {
+  /** The real folder a path reaches, links followed; null when it does not resolve or the resolver cannot follow links. */
+  private realFolder(dir: string): string | null {
+    try { return this.deps.fsOps.realpath?.(dir) ?? null; } catch { return null; }
+  }
+
+  /** The one real persona folder two agent refs both reach, links followed; null when either does not resolve, they reach different folders, or the resolver cannot follow links. */
+  private sharedPersonaFolder(specRef: string | null | undefined, seatRef: string | null | undefined, rigRoot: string): string | null {
     const fsOps = this.deps.fsOps;
-    if (!specRef || !seatRef || !fsOps.realpath) return false;
+    if (!specRef || !seatRef || !fsOps.realpath) return null;
     const real = (ref: string): string | null => {
       const dir = resolveAgentRefDir(ref, rigRoot, fsOps);
-      if (!dir.ok) return null;
-      try { return fsOps.realpath?.(dir.dir) ?? null; } catch { return null; }
+      return dir.ok ? this.realFolder(dir.dir) : null;
     };
     const spec = real(specRef);
-    return spec !== null && spec === real(seatRef);
+    return spec !== null && spec === real(seatRef) ? spec : null;
   }
 
-  /** workspaces-th5v: the cutover recipe for one seat, with this rig's handle and the trusted shared-docs rigs folder. */
-  private cutoverRecipeFor(rig: { rig: { id: RigId; name: string } }, node: { logicalId: LogicalId; runtime?: string | null; agentRef?: string | null; profile?: string | null }): string {
-    return cutoverSpecRecipe({
+  /** workspaces-th5v: what the cutover recipe for one seat names: this rig's handle, the trusted shared-docs rigs folder and the seat as it runs. */
+  private cutoverRecipeFor(rig: { rig: { id: RigId; name: string } }, node: { logicalId: LogicalId; runtime?: string | null; agentRef?: string | null; profile?: string | null }): CutoverRecipeInput {
+    return {
       rigHandle: rigAdviceHandle(this.deps.rigRepo, rig.rig.id, rig.rig.name), rigName: rig.rig.name, logicalId: node.logicalId,
       sharedDocsRigsRoot: this.deps.specSourceTrust.exactDepthRoot?.() ?? null,
       seat: { runtime: node.runtime ?? null, agentRef: node.agentRef ?? null, profile: node.profile ?? null },
-    });
+    };
   }
 
   /**
@@ -3085,7 +3092,9 @@ export class PodRigInstantiator {
     const identity = this.seatIdentityDrift(recorded.member, recorded.node, recorded.rigRoot);
     if (identity.drift.length === 0) return null;
     const head = `startup_source_changed: this rig's recorded spec source ${specSource} declares ${recorded.node.logicalId} with ${identity.drift.join(", ")}, so a fresh launch of this seat will refuse until they match.`;
-    const recipe = this.cutoverRecipeFor(recorded.rig, recorded.node);
+    // rig add has just launched this seat, and a launch saves the seat's startup context (startup-orchestrator), so the stored
+    // route is offered here; a fresh launch checks the saved context itself before it offers that route (resolveFreshSeatStartup).
+    const recipe = cutoverSpecRecipe({ ...this.cutoverRecipeFor(recorded.rig, recorded.node), storedRefusal: null });
     return identity.runtime
       ? `${head} rig seat apply-spec cannot change a runtime. ${recipe}`
       : `${head} To adopt the spec's agent_ref and profile instead, run rig seat apply-spec on this seat (dry run first, then --yes). ${recipe}`;
@@ -3095,10 +3104,10 @@ export class PodRigInstantiator {
     const specSource = this.deps.rigRepo.getRigSpecSource(input.rigId);
     if (!specSource) return { kind: "unrecorded" };
     const unavailable = (detail: string): SeatStartupRead => startupSourceUnavailable(specSource, detail);
-    const changed = (detail: string, guidance?: string): SeatStartupRead => ({
+    const changed = (detail: string, cutover?: CutoverRecipeInput): SeatStartupRead => ({
       kind: "refused", code: "startup_source_changed", specSource,
       message: `This rig's spec source ${specSource} no longer matches this seat: ${detail}`,
-      ...(guidance ? { guidance } : {}),
+      ...(cutover ? { cutover } : {}),
     });
     const recorded = this.readRecordedSeatMember(input.rigId, input.nodeId, specSource);
     if (recorded.kind !== "member") return recorded;
@@ -3142,6 +3151,13 @@ export class PodRigInstantiator {
         adapter: input.adapter, tmuxSession: input.sessionName, sessionName: input.sessionName,
       });
       if (!built.ok) return unavailable(`its projection plan does not resolve (${built.errors.join("; ")}).`);
+      // verify-qa F002: the refs were judged the same agent by the folder they reached; the persona just read must come from it.
+      if (identity.personaFolder !== null) {
+        const read = this.realFolder(resolveResult.resolved.sourcePath);
+        if (read !== identity.personaFolder) {
+          return changed(`its agent ${member.agentRef} reached ${identity.personaFolder}, the seat's ${node.agentRef ?? "none"}, when compared, but the persona read for this launch is at ${read ?? "a folder that does not resolve"}; the folder changed in between, so nothing is launched.`);
+        }
+      }
       agentConfig = config.config;
       startup = built;
     }
