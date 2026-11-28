@@ -163,19 +163,27 @@ describe("real adapter/transport guard boundaries with no external effects", () 
   });
   it("workspaces-qat8 N1: the native fail-over sends with the node it checked, so a node replaced after that check is never typed into", async () => {
     // The fail-over's fate check sees node b behind seat "a"; by the send, the seat's guard target is node a (a replacement). The send
-    // is wired exactly as startup.ts wires it, so the transport refuses at the guard (Q13: never passing expectedNodeId types into a).
+    // is wired exactly as startup.ts wires it, so the transport refuses at the guard for that reason. Q13 (never passing expectedNodeId)
+    // gets past that check. This fixture's database has no sessions table, so no send here can type (a matching node fails there instead):
+    // the refusal reason is the observable, and the existing "refuses a replay if the node behind the name changed" row pins the refusal.
     const f = transportFixture();
     const row: OutboxEntry = { outboxId: "wake-intent-n1", senderSession: "queue@system", destinationSession: "a", body: "wake", tags: null, urgency: "routine",
       tsDispatched: "2026-11-28T12:00:00.000Z", deliveryState: "failed", deliveredAt: null, deliveredAtText: null, auditPointer: "qitem-n1",
       targetNode: targetNode.noLocalNode(), previousOccupant: null };
     const settled: Array<[string, string]> = [];
+    const results: Array<{ ok: boolean; reason?: string }> = [];
     await failOverToTmux({ recordNudgeAttempt: () => {}, sendNotice: async () => undefined, isAgentSeat: () => false }, {
       seatDirectory: { fate: () => ({ kind: "live" as const, nodeId: mintNodeId("b"), occupantGeneration: null }) },
-      send: (fb) => f.transport.send(fb.sessionName, fb.body, { forceTmux: true, ownsOutboxRow: true, verify: true, actorSession: fb.senderSession, auditPointer: fb.auditPointer ?? undefined, expectedNodeId: fb.expectedNodeId }),
+      send: async (fb) => {
+        const res = await f.transport.send(fb.sessionName, fb.body, { forceTmux: true, ownsOutboxRow: true, verify: true, actorSession: fb.senderSession, auditPointer: fb.auditPointer ?? undefined, expectedNodeId: fb.expectedNodeId });
+        results.push(res);
+        return res;
+      },
       labelFor: labelForTmuxSend,
       settleFallback: (id, state) => { settled.push([id, state]); },
       getById: (id) => (id === row.outboxId ? row : null),
     }, [{ outboxId: row.outboxId, outboxIds: [row.outboxId], sessionName: "a", senderSession: "queue@system", body: "wake", auditPointer: "qitem-n1", wake: true }]);
+    expect(results).toEqual([expect.objectContaining({ ok: false, reason: "guard_target_changed" })]);
     expect(f.commands).toEqual([]);
     expect(f.files).toEqual([]);
     expect(settled.map(([id, state]) => [id, state === "delivered"])).toEqual([["wake-intent-n1", false]]);
