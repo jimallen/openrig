@@ -8,7 +8,7 @@
 // Every fresh launch decides its source through `resolveFreshSeatStartup`: `rig seat launch --fresh` and (stage 3)
 // every restore launch that is not an exact resume (`rig up --existing`, with or without `--fresh <seat>`). Neither
 // verb has its own copy of this decision.
-import { setOff, shellWord } from "./active-occupant.js";
+import { freshSeatLaunchCommand, setOff, shellPath, shellWord } from "./active-occupant.js";
 import { createHash } from "node:crypto";
 import type Database from "better-sqlite3";
 import type { ProjectionEntry, ProjectionPlan } from "./projection-planner.js";
@@ -119,6 +119,26 @@ export function specSourceUntrusted(reader: SeatStartupSpecReader | null | undef
 /** OF-107: how to get past a refused (untrusted) recorded spec source: record a reviewed copy from a trusted spec root. */
 export function untrustedSpecSourceRemedy(rigId: RigId): string {
   return `Fixing or restoring the file at the recorded path does not help; record a reviewed copy from a trusted spec root instead: ${setOff(`rig spec-source set ${shellWord(rigId)} <path-to-rig.yaml> --operator <address>`)} (${setOff(`rig spec-source show ${shellWord(rigId)}`)} says whether a launch would refuse the recorded one).`;
+}
+
+/**
+ * workspaces-th5v: what to do when a seat runs on another runtime than its rig's recorded spec declares (a cutover is `rig remove`
+ * then `rig add`, which records the new identity on the seat only). `rig seat apply-spec` cannot change a runtime, and a fresh launch
+ * never adopts one, so the two routes that work are named: the saved startup files, or a spec that declares the seat as it runs now,
+ * recorded as the rig's source (the copy goes under the shared-docs rigs folder, which `rig spec-source set` trusts).
+ */
+export function cutoverSpecRecipe(input: {
+  /** The trusted exact-depth spec folder (the shared-docs rigs folder); null names it as a placeholder. */
+  rigHandle: string; rigName: string; logicalId: LogicalId; sharedDocsRigsRoot: string | null;
+  seat: { runtime: string | null; agentRef: string | null; profile: string | null };
+}): string {
+  const copy = `${input.sharedDocsRigsRoot === null ? "<shared-docs-rigs-folder>" : input.sharedDocsRigsRoot.replace(/\/+$/, "")}/${input.rigName}/rig.yaml`;
+  const declares = `runtime: ${input.seat.runtime ?? "none"}, agent_ref: ${input.seat.agentRef ?? "none"}, profile: ${input.seat.profile ?? "none"}`;
+  return `To keep this seat as it runs now and replay the startup files saved at its last launch (later spec changes then do not reach it): `
+    + `${setOff(freshSeatLaunchCommand(input.logicalId, input.rigHandle, "stored", { stop: true }))}. `
+    + `To have fresh launches re-read the spec again: copy the rig's spec to ${shellPath(copy)}, declare this seat there as it runs now `
+    + `(${declares}), record it with ${setOff(`rig spec-source set ${shellWord(input.rigHandle)} ${shellPath(copy)} --operator <address>`)}, `
+    + `then run ${setOff(freshSeatLaunchCommand(input.logicalId, input.rigHandle, undefined, { stop: true }))}.`;
 }
 
 /** OF-32: where a fresh launch took its startup policy from, as reported to the operator and the audit event. */

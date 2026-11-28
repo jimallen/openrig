@@ -172,7 +172,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
     const startupOrchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
     inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),
-      specSourceTrust: { ...FIXTURE_SPEC_SOURCE_TRUST, roots: () => trustedRoots, get io() { return judgeIo; } },
+      specSourceTrust: { ...FIXTURE_SPEC_SOURCE_TRUST, roots: () => trustedRoots, exactDepthRoot: () => path.join(root, "shared-docs", "rigs"), get io() { return judgeIo; } },
       db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator,
       // The production agent-ref guard (OF-16): realpath confinement and the guarded agent.yaml read.
       fsOps: { ...guardedAgentRefFsOps, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
@@ -801,6 +801,150 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       expect(result.ok, JSON.stringify(result)).toBe(true);
       expect(releaseOf(delivered.flat())).toEqual(["CULTURE.md:A", "guidance/role.md:A"]);
       expect(result).toMatchObject({ startupSource: { kind: "stored", reason: "requested" } });
+    });
+  });
+
+  // workspaces-th5v: a runtime cutover (rig remove, then rig add) leaves the seat's identity on its node while the recorded
+  // spec still declares the old one, so every later fresh launch refused with startup_source_changed. An agent_ref that names
+  // the same real persona folder under another spelling is the same agent; anything else is still refused, and a runtime
+  // drift names the routes that work (apply-spec cannot change a runtime).
+  describe("workspaces-th5v: a seat's identity against a spec that spells or declares it differently", () => {
+    const realPersonaB = (): string => fs.realpathSync(path.join(releaseB, "agents", "impl"));
+
+    it.each([
+      ["an absolute path: to the same folder", (): string => `path:${realPersonaB()}`],
+      ["a path: through a symlink to the same folder", (): string => {
+        const link = path.join(root, "persona-link");
+        fs.symlinkSync(realPersonaB(), link);
+        return `path:${link}`;
+      }],
+    ] as const)("the spec spelling its local: agent as %s is the same agent, so the fresh launch goes ahead", async (_label, ref) => {
+      const seat = await launchRig();
+      retarget("bbbbbbb");
+      fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG("team", ref()));
+
+      const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "spelling" });
+
+      expect(result.ok, JSON.stringify(result)).toBe(true);
+      // The role comes from release B's persona folder (recorded as typed, through a link where the spec has one: OF-99).
+      const role = delivered.flat().filter((f) => f.path === "guidance/role.md").map((f) => fs.realpathSync(f.absolutePath));
+      expect(role).toEqual([path.join(realPersonaB(), "guidance", "role.md")]);
+      // The seat's own record is not rewritten: the launch adopts nothing.
+      expect(rigRepo.getRig(seat.rigId)!.nodes[0]!.agentRef).toBe("local:agents/impl");
+    });
+
+    it("a seat recorded with a path: through a link is the same agent as the spec's local: ref that reaches that folder", async () => {
+      // First launch from a spec that names the persona by an absolute path through the `current` link.
+      for (const release of [releaseA, releaseB]) {
+        fs.writeFileSync(path.join(release, "rig.yaml"), RIG("team", `path:${path.join(current, "rigs", "team", "agents", "impl")}`));
+      }
+      const seat = await launchRig();
+      expect(seat.node.agentRef).toBe(`path:${path.join(current, "rigs", "team", "agents", "impl")}`);
+      retarget("bbbbbbb");
+      fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG("team", "local:agents/impl"));
+
+      const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "spelling" });
+
+      expect(result.ok, JSON.stringify(result)).toBe(true);
+      expect(releaseOf(delivered.flat())).toEqual(["CULTURE.md:B", "guidance/role.md:B"]);
+    });
+
+    it.each([
+      ["a copy of the persona in another folder", (): string => {
+        const copy = path.join(root, "copy", "impl");
+        fs.cpSync(realPersonaB(), copy, { recursive: true });
+        return `path:${copy}`;
+      }],
+      ["a path: that does not exist", (): string => `path:${path.join(root, "no-such-persona")}`],
+      ["a local: ref to another persona folder", (): string => {
+        fs.cpSync(realPersonaB(), path.join(releaseB, "agents", "other"), { recursive: true });
+        return "local:agents/other";
+      }],
+    ] as const)("the spec naming %s is still a changed agent, refused before anything stops", async (_label, ref) => {
+      const seat = await launchRig();
+      retarget("bbbbbbb");
+      const spelled = ref();
+      fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG("team", spelled));
+      // The fake killSession takes a session out of `alive`, so an unchanged set means nothing was stopped.
+      const live = [...alive].sort();
+
+      const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "spelling" });
+
+      expect(result).toMatchObject({ ok: false, code: "startup_source_changed" });
+      expect(!result.ok && result.message).toContain(`agent_ref ${spelled}`);
+      expect([...alive].sort()).toEqual(live);
+      expect(live).toContain(seat.sessionName);
+      expect(delivered).toEqual([]);
+    });
+
+    it("the same folder spelled differently does not hide a changed profile", async () => {
+      const seat = await launchRig();
+      retarget("bbbbbbb");
+      fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG("team", `path:${realPersonaB()}`).replace("profile: default", "profile: other"));
+
+      const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "spelling" });
+
+      expect(result).toMatchObject({ ok: false, code: "startup_source_changed" });
+      expect(!result.ok && result.message).toContain("profile other");
+      expect(!result.ok && result.message).not.toContain("agent_ref path:");
+    });
+
+    it("a runtime drift names the routes that work, not apply-spec, which cannot change a runtime", async () => {
+      const seat = await launchRig();
+      retarget("bbbbbbb");
+      fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG().replace("runtime: claude-code", "runtime: codex"));
+
+      const plan = await service.planFresh({ seatRef: seat.sessionName, fresh: true, stop: true });
+      const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "cutover" });
+
+      // The preview keeps only the code and the guidance (its message may not carry startup text); the launch says what drifted.
+      expect(!result.ok && result.message).toContain("runtime codex (seat: claude-code)");
+      expect(!result.ok && result.message).toContain("rig seat apply-spec cannot change a runtime");
+      for (const refused of [plan, result]) {
+        expect(refused).toMatchObject({ ok: false, code: "startup_source_changed" });
+        const text = !refused.ok ? `${refused.message} ${"guidance" in refused ? refused.guidance : ""}` : "";
+        expect(text).not.toContain("run rig seat apply-spec");
+        expect(text).toContain("--startup-from stored");
+        // The recipe: a spec that declares the seat as it runs now, recorded as the rig's source, then a fresh launch.
+        expect(text).toContain(`rig spec-source set team ${path.join(root, "shared-docs", "rigs", "team", "rig.yaml")}`);
+        expect(text).toContain("runtime: claude-code, agent_ref: local:agents/impl, profile: default");
+        expect(text).toContain("rig seat launch 'dev.impl@team' --fresh --stop");
+      }
+    });
+
+    it("rig add of a seat its rig's recorded spec declares on another runtime prints the cutover recipe", async () => {
+      const seat = await launchRig();
+      retarget("bbbbbbb");
+      // The cutover: the published spec still says codex while the seat is re-added on claude-code.
+      fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG().replace("runtime: claude-code", "runtime: codex"));
+      rigRepo.deleteNode(seat.node.id);
+      alive.clear();
+
+      const added = await inst.addMemberToPod(seat.rigId, "dev",
+        { id: "impl", agent_ref: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: "." }, releaseB, { cwdOverride: workdir });
+
+      expect(added.ok, JSON.stringify(added)).toBe(true);
+      const warnings = added.ok ? added.result.warnings ?? [] : [];
+      const note = warnings.filter((w) => w.includes("startup_source_changed"));
+      expect(note).toHaveLength(1);
+      expect(note[0]).toContain("runtime codex (seat: claude-code)");
+      expect(note[0]).toContain(`rig spec-source set team ${path.join(root, "shared-docs", "rigs", "team", "rig.yaml")}`);
+      expect(note[0]).toContain("--startup-from stored");
+      expect(note[0]).toContain("rig seat apply-spec cannot change a runtime");
+      expect(note[0]).not.toContain("run rig seat apply-spec");
+    });
+
+    it("rig add of a seat that matches its rig's recorded spec prints no cutover note", async () => {
+      const seat = await launchRig();
+      retarget("bbbbbbb");
+      rigRepo.deleteNode(seat.node.id);
+      alive.clear();
+
+      const added = await inst.addMemberToPod(seat.rigId, "dev",
+        { id: "impl", agent_ref: `path:${realPersonaB()}`, profile: "default", runtime: "claude-code", cwd: "." }, releaseB, { cwdOverride: workdir });
+
+      expect(added.ok, JSON.stringify(added)).toBe(true);
+      expect((added.ok ? added.result.warnings ?? [] : []).filter((w) => w.includes("startup_source_changed"))).toEqual([]);
     });
   });
 });

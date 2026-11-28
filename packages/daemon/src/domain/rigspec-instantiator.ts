@@ -332,7 +332,9 @@ import { PodRepository } from "./pod-repository.js";
 import type { AttentionNode, Node, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember } from "./types.js";
 import type { StartupAction, StartupFile } from "./startup-block.js";
 import type { RuntimeAdapter, NodeBinding, ResolvedStartupFile } from "./runtime-adapter.js";
-import type { SeatSkillProjection, SeatSkillProjectionResult, SeatStartupRead } from "./seat-startup-source.js";
+import { cutoverSpecRecipe, type SeatSkillProjection, type SeatSkillProjectionResult, type SeatStartupRead } from "./seat-startup-source.js";
+import { resolveAgentRefDir } from "./agent-ref-guard.js";
+import { rigAdviceHandle } from "./rig-ref.js";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
 import { judgeSpecSource, type SpecSourceTrust, SPEC_SOURCE_REFUSED } from "./recorded-spec-source-judge.js";
 import fs from "node:fs";
@@ -350,7 +352,7 @@ import { daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./claude
 import { logicalId as mintLogicalId, type LogicalId, qualifyLogicalId } from "./logical-id.js";
 import { RigId } from "./rig-id.js";
 import type { SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
-import type { NodeId } from "./node-id.js";
+import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 
 /** What this file needs of a seat's terminal: SeatDelivery, SessionLifecycle (domain/seat-terminal.ts). */
 type SeatTerminal = SeatDelivery & SessionLifecycle;
@@ -541,6 +543,30 @@ function agentRefFailureMessage(result: Extract<ReturnType<typeof resolveAgentRe
   return result.code === "validation_failed"
     ? (result as { errors: string[] }).errors.join("; ")
     : (result as { error: string }).error;
+}
+
+/** workspaces-th5v: a seat and the member its rig's recorded spec declares for it, read as a fresh launch reads them. */
+interface RecordedSeatMember {
+  kind: "member";
+  rig: { rig: { id: RigId; name: string } };
+  node: Node;
+  /** The file actually read, after re-anchoring and following links. */
+  specPath: string;
+  rigSpec: PodRigSpec;
+  /** The real folder of that file: what the spec's own local: refs resolve against. */
+  rigRoot: string;
+  pod: RigSpecPod;
+  member: RigSpecPodMember;
+}
+
+/** A cutover note as a warnings list: none, or the one note. */
+function cutoverNotes(note: string | null): string[] {
+  return note === null ? [] : [note];
+}
+
+/** The refusal a fresh launch gives when the recorded spec source cannot give a seat a startup policy. */
+function startupSourceUnavailable(specSource: string, detail: string): SeatStartupRead {
+  return { kind: "refused", code: "startup_source_unavailable", specSource, message: `This rig's spec source ${specSource} cannot be used for a fresh launch: ${detail}` };
 }
 
 export class PodRigInstantiator {
@@ -1273,7 +1299,9 @@ export class PodRigInstantiator {
           sessionName: launched.sessionName,
         },
         edges: resolvedEdges,
-        warnings: [...(materialized.result.warnings ?? []), ...(launchOutcome.result.warnings ?? [])],
+        // workspaces-th5v: a cutover (rig remove, then rig add with another runtime or agent) is told at once that its rig's
+        // recorded spec still declares the old identity, and the routes that let the seat launch fresh again.
+        warnings: [...(materialized.result.warnings ?? []), ...(launchOutcome.result.warnings ?? []), ...cutoverNotes(this.cutoverNote(rigId, mintNodeId(launched.nodeId)))],
       },
     };
   }
@@ -2931,21 +2959,17 @@ export class PodRigInstantiator {
    * must still match the spec (a mismatch is refused, never adopted), and its recorded cwd and rig name are used.
    * Reads only; writes nothing and launches nothing.
    */
-  async readSeatStartupFromSpec(input: { rigId: RigId; nodeId: NodeId; adapter: RuntimeAdapter; sessionName: string }): Promise<SeatStartupRead> {
-    const specSource = this.deps.rigRepo.getRigSpecSource(input.rigId);
-    if (!specSource) return { kind: "unrecorded" };
-    const unavailable = (detail: string): SeatStartupRead => ({
-      kind: "refused", code: "startup_source_unavailable", specSource,
-      message: `This rig's spec source ${specSource} cannot be used for a fresh launch: ${detail}`,
-    });
-    const changed = (detail: string): SeatStartupRead => ({
-      kind: "refused", code: "startup_source_changed", specSource,
-      message: `This rig's spec source ${specSource} no longer matches this seat: ${detail}`,
-    });
+  /**
+   * The member a seat's rig's recorded spec declares for it, read as a fresh launch reads it: the source judged again
+   * (OF-103), read through the guarded reader (workspaces-ah4), parsed and validated, and the seat found by its logical id
+   * (a surge seat by its base member). A refusal or an undeclared seat is returned as the fresh launch reports it. Reads only.
+   */
+  private readRecordedSeatMember(rigId: RigId, nodeId: NodeId, specSource: string): RecordedSeatMember | SeatStartupRead {
+    const unavailable = (detail: string): SeatStartupRead => startupSourceUnavailable(specSource, detail);
     // A recorded source is always absolute (bootstrap resolves it); a relative one would depend on the daemon's cwd.
     if (!nodePath.isAbsolute(specSource)) return unavailable("it is not an absolute path, so it cannot be located.");
-    const rig = this.deps.rigRepo.getRig(input.rigId);
-    const node = rig?.nodes.find((n) => n.id === input.nodeId);
+    const rig = this.deps.rigRepo.getRig(rigId);
+    const node = rig?.nodes.find((n) => n.id === nodeId);
     if (!rig || !node) return unavailable("the seat no longer exists.");
 
     // OF-103: the recorded source is judged again here, by the rules `rig spec-source set` applies, because what it names
@@ -3004,13 +3028,88 @@ export class PodRigInstantiator {
     const member: RigSpecPodMember = declared.surge
       ? { ...declared.member, id: node.logicalId.slice(pod.id.length + 1), label: node.label ?? declared.member.label }
       : declared.member;
+    return { kind: "member", rig, node, specPath, rigSpec, rigRoot, pod, member };
+  }
+
+  /**
+   * workspaces-th5v: how a seat's identity differs from the member its recorded spec declares. Runtime and profile compare as
+   * written. An agent_ref is the same agent when it is written the same, or when both refs resolve to one real persona folder
+   * (links followed): the spec's ref against the spec's real folder, as the launch resolves it, and the seat's recorded ref against
+   * that same folder (a `local:` ref on a seat was resolved against its rig's spec folder; `path:`, `shipped:` and
+   * `agents-release:` refs need no base). A ref that does not resolve, or reaches another folder, is a changed agent.
+   */
+  private seatIdentityDrift(member: RigSpecPodMember, node: { runtime?: string | null; agentRef?: string | null; profile?: string | null }, rigRoot: string): { runtime: boolean; drift: string[] } {
     const same = (a: unknown, b: unknown) => (a ?? null) === (b ?? null);
+    const runtime = !same(member.runtime, node.runtime);
     const drift = [
-      !same(member.runtime, node.runtime) ? `runtime ${member.runtime} (seat: ${node.runtime ?? "none"})` : null,
-      !same(member.agentRef, node.agentRef) ? `agent_ref ${member.agentRef} (seat: ${node.agentRef ?? "none"})` : null,
+      runtime ? `runtime ${member.runtime} (seat: ${node.runtime ?? "none"})` : null,
+      !same(member.agentRef, node.agentRef) && !this.samePersonaFolder(member.agentRef, node.agentRef, rigRoot)
+        ? `agent_ref ${member.agentRef} (seat: ${node.agentRef ?? "none"})` : null,
       !same(member.profile, node.profile) ? `profile ${member.profile} (seat: ${node.profile ?? "none"})` : null,
     ].filter((d): d is string => d !== null);
-    if (drift.length > 0) return changed(`it now declares ${drift.join(", ")}; a fresh launch never changes a seat's identity. To adopt the spec's agent_ref and profile, run rig seat apply-spec on this seat (dry run first, then --yes); to keep the seat as it is, launch with --startup-from stored.`);
+    return { runtime, drift };
+  }
+
+  /** Whether two agent refs reach one real persona folder, links followed. False when either does not resolve or the resolver cannot follow links. */
+  private samePersonaFolder(specRef: string | null | undefined, seatRef: string | null | undefined, rigRoot: string): boolean {
+    const fsOps = this.deps.fsOps;
+    if (!specRef || !seatRef || !fsOps.realpath) return false;
+    const real = (ref: string): string | null => {
+      const dir = resolveAgentRefDir(ref, rigRoot, fsOps);
+      if (!dir.ok) return null;
+      try { return fsOps.realpath?.(dir.dir) ?? null; } catch { return null; }
+    };
+    const spec = real(specRef);
+    return spec !== null && spec === real(seatRef);
+  }
+
+  /** workspaces-th5v: the cutover recipe for one seat, with this rig's handle and the trusted shared-docs rigs folder. */
+  private cutoverRecipeFor(rig: { rig: { id: RigId; name: string } }, node: { logicalId: LogicalId; runtime?: string | null; agentRef?: string | null; profile?: string | null }): string {
+    return cutoverSpecRecipe({
+      rigHandle: rigAdviceHandle(this.deps.rigRepo, rig.rig.id, rig.rig.name), rigName: rig.rig.name, logicalId: node.logicalId,
+      sharedDocsRigsRoot: this.deps.specSourceTrust.exactDepthRoot?.() ?? null,
+      seat: { runtime: node.runtime ?? null, agentRef: node.agentRef ?? null, profile: node.profile ?? null },
+    });
+  }
+
+  /**
+   * workspaces-th5v: after `rig add`, the note that a fresh launch of the added seat will refuse, because its rig's recorded spec
+   * declares it with another runtime, agent or profile, and what to do about it. Null when the spec declares it as it is, does
+   * not declare it, or cannot be read (a fresh launch reports those itself). Reads only.
+   */
+  cutoverNote(rigId: RigId, nodeId: NodeId): string | null {
+    const specSource = this.deps.rigRepo.getRigSpecSource(rigId);
+    if (!specSource) return null;
+    const recorded = this.readRecordedSeatMember(rigId, nodeId, specSource);
+    if (recorded.kind !== "member") return null;
+    const identity = this.seatIdentityDrift(recorded.member, recorded.node, recorded.rigRoot);
+    if (identity.drift.length === 0) return null;
+    const head = `startup_source_changed: this rig's recorded spec source ${specSource} declares ${recorded.node.logicalId} with ${identity.drift.join(", ")}, so a fresh launch of this seat will refuse until they match.`;
+    const recipe = this.cutoverRecipeFor(recorded.rig, recorded.node);
+    return identity.runtime
+      ? `${head} rig seat apply-spec cannot change a runtime. ${recipe}`
+      : `${head} To adopt the spec's agent_ref and profile instead, run rig seat apply-spec on this seat (dry run first, then --yes). ${recipe}`;
+  }
+
+  async readSeatStartupFromSpec(input: { rigId: RigId; nodeId: NodeId; adapter: RuntimeAdapter; sessionName: string }): Promise<SeatStartupRead> {
+    const specSource = this.deps.rigRepo.getRigSpecSource(input.rigId);
+    if (!specSource) return { kind: "unrecorded" };
+    const unavailable = (detail: string): SeatStartupRead => startupSourceUnavailable(specSource, detail);
+    const changed = (detail: string, guidance?: string): SeatStartupRead => ({
+      kind: "refused", code: "startup_source_changed", specSource,
+      message: `This rig's spec source ${specSource} no longer matches this seat: ${detail}`,
+      ...(guidance ? { guidance } : {}),
+    });
+    const recorded = this.readRecordedSeatMember(input.rigId, input.nodeId, specSource);
+    if (recorded.kind !== "member") return recorded;
+    const { rig, node, specPath, rigSpec, rigRoot, pod, member } = recorded;
+    const identity = this.seatIdentityDrift(member, node, rigRoot);
+    if (identity.drift.length > 0) {
+      // workspaces-th5v: apply-spec rewrites only agent_ref and profile, so a runtime drift is told the routes that work.
+      return identity.runtime
+        ? changed(`it now declares ${identity.drift.join(", ")}; a fresh launch never changes a seat's identity, and rig seat apply-spec cannot change a runtime.`, this.cutoverRecipeFor(rig, node))
+        : changed(`it now declares ${identity.drift.join(", ")}; a fresh launch never changes a seat's identity. To adopt the spec's agent_ref and profile, run rig seat apply-spec on this seat (dry run first, then --yes); to keep the seat as it is, launch with --startup-from stored.`);
+    }
 
     // OF-71: a builtin:terminal seat has no agent to resolve ("Cannot resolve agent_ref" for any non local:/path: ref).
     // Like first launch (processTerminalMember), it takes the terminal path: no agent, profile, starter or skills.

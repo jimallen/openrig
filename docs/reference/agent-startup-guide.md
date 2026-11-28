@@ -298,7 +298,12 @@ are. The launch is refused with `startup_source_unavailable`, and nothing is sto
 path no longer exists, no longer parses, the seat's agent no longer resolves, a required startup file is missing, or
 the seat fails the same preflight a first launch runs (for example a culture file that is not a single-link regular
 file within the size limit). It is refused with `startup_source_changed` when the spec now gives the seat a different
-runtime, agent ref or profile. A fresh launch never changes a seat's identity; create the rig again for that. It is refused with `startup_source_untrusted` when the recorded source no longer lies in a trusted spec folder (a rig recorded by `rig up` from some other folder, or a link retargeted since): the rules `rig spec-source set` applies are checked again at every read.
+runtime, agent ref or profile (an agent ref spelled differently that reaches the same real persona folder, links followed,
+is the same agent). A fresh launch never changes a seat's identity. For an agent ref or profile, `rig seat apply-spec`
+adopts the spec's. A runtime it cannot change: the refusal prints the two routes that work, launching with
+`--startup-from stored`, or copying the spec into the shared-docs rigs folder, declaring the seat there as it runs, and
+recording that copy with `rig spec-source set`. `rig add` prints the same note when the rig's recorded spec declares the
+added seat differently, so a cutover (`rig remove`, then `rig add` on another runtime) learns it at once. It is refused with `startup_source_untrusted` when the recorded source no longer lies in a trusted spec folder (a rig recorded by `rig up` from some other folder, or a link retargeted since): the rules `rig spec-source set` applies are checked again at every read.
 
 The **saved startup files** are the ones the seat's last successful launch wrote: its first launch, or the last fresh
 launch that started an occupant (they then hold that release's files). A launch that fails leaves them unchanged.
