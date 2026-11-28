@@ -57,10 +57,10 @@ describe("recovery lookup work and fresh disposition", () => {
   it("prefers any active recovery, then updated time, then ID; shared membership stays exact", () => {
     row("source"); row("other");
     const tags = JSON.stringify([recoveryTag(mintQitemId("source")), recoveryTag(mintQitemId("other"))]);
-    row("z-terminal", "done", tags, "2026-09-11T12:00:00Z");
+    row("z-terminal", "done", tags, "2026-09-11T12:00:00.000Z");
     row("a", "pending", tags); row("b", "blocked", tags);
     expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toEqual({ qitemId: "b", state: "blocked" });
-    db.prepare("UPDATE queue_items SET ts_updated='2026-09-11T11:00:00Z',state='in-progress' WHERE qitem_id='a'").run();
+    db.prepare("UPDATE queue_items SET ts_updated='2026-09-11T11:00:00.000Z',state='in-progress' WHERE qitem_id='a'").run();
     expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId("other"))).toEqual({ qitemId: "a", state: "in-progress" });
   });
 
