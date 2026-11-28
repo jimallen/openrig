@@ -12,6 +12,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { eventsSchema } from "../src/db/migrations/003_events.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { appendEventInTransaction, SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { EventBus, NotifyEnvelopeError } from "../src/domain/event-bus.js";
 import type { RigEventLog, StoredEvent } from "../src/domain/rig-event-log.js";
@@ -278,6 +279,44 @@ describe("the question methods answer what the SQL they replaced answered (one t
       expect(log.latestDamagedNodeReconciliationSeqAfter(R2, N1, 0), "another rig's damage is not this rig's").toBe(9);
     });
   }
+});
+
+// ---- workspaces-4h0f E1: reads by type keep the 084 partial indexes (a bound parameter never matches a partial index's condition) ----------------
+describe("the by-type reads name their types as SQL literals, so the partial event indexes still serve them", () => {
+  /** The plan's steps as SQLite names them (the opcode ids move with the selected columns, so they are left out). */
+  const details = (db: Database.Database, sql: string, args: unknown[]): string =>
+    (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args) as Array<{ detail: string }>).map((step) => step.detail).join(" | ");
+  const plansOf = (db: Database.Database, read: () => unknown): string[] => {
+    const original = db.prepare;
+    const seen: Array<{ sql: string; args: unknown[] }> = [];
+    db.prepare = function (this: Database.Database, sql: string) {
+      const statement = Reflect.apply(original, this, [sql]) as Database.Statement;
+      const all = statement.all.bind(statement);
+      statement.all = ((...args: unknown[]) => { seen.push({ sql, args }); return all(...args); }) as typeof statement.all;
+      return statement;
+    } as typeof db.prepare;
+    try { read(); } finally { db.prepare = original; }
+    return seen.map(({ sql, args }) => details(db, sql, args));
+  };
+  it("the fleet proof read and the rig's restore-outcome read plan exactly as the literal SQL they replaced (084 partial indexes stay eligible)", () => {
+    const db = createDb(); migrate(db, ALL_MIGRATIONS);
+    const log = new SqliteRigEventLog(db);
+    const plan = (sql: string, ...args: unknown[]) => details(db, sql, args);
+    // The statements of buildOrientedMap and seat-attention-reconciler at release-7 9c932559c, verbatim.
+    const [proof] = plansOf(db, () => log.eventsOfTypesByNode(["node.startup_challenged", "node.startup_proof_skipped", "node.startup_proof_verified", "node.startup_proof_rejected"]));
+    expect(proof).toBe(plan("SELECT node_id, type, payload, seq FROM events WHERE type IN ('node.startup_challenged','node.startup_proof_skipped','node.startup_proof_verified','node.startup_proof_rejected') ORDER BY node_id, seq DESC"));
+    const [restore] = plansOf(db, () => log.rigEventsNewestFirst(RIG, ["restore.completed", "restore.subset_completed", "restore.outcome_reconciled"]));
+    expect(restore).toBe(plan("SELECT type, payload FROM events WHERE rig_id = ? AND type IN ('restore.completed', 'restore.subset_completed', 'restore.outcome_reconciled') ORDER BY seq DESC", RIG));
+    db.close();
+  });
+  it("only event type names reach the SQL: anything else, and an empty list, is refused before a statement is prepared", () => {
+    const log = new SqliteRigEventLog(sqliteDb());
+    for (const bad of ["node.startup_ready') OR ('1'='1", "x", "Node.Ready", ""]) {
+      expect(() => log.eventsNewestFirst([bad]), bad).toThrow(/not an event type name/);
+    }
+    expect(() => log.nodeEventsNewestFirst(mintNodeId("n1"), [])).toThrow(/at least one type/);
+    expect(log.eventsNewestFirst(["node.startup_ready", "seat.restart_in_place_started"])).toEqual([]);
+  });
 });
 
 describe("appendEventInTransaction rides the caller's transaction (adapter to adapter)", () => {

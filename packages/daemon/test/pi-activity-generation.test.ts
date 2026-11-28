@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { RunnerCore, type RunnerIo } from "../src/adapters/pi-runner.js";
 import { buildPiChildEnv } from "../src/adapters/pi-runner-protocol.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import type { EventBus } from "../src/domain/event-bus.js";
 import { activityRoutes } from "../src/routes/activity.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -32,7 +33,7 @@ function fixture(generation: string | null = GENERATION) {
     db.prepare("INSERT INTO events (node_id, type, payload) VALUES (?, ?, ?)")
       .run(event.nodeId, event.type, JSON.stringify(event));
     return event;
-  } } as unknown as EventBus;
+  }, eventLog: new SqliteRigEventLog(db) } as unknown as EventBus;
   const store = new AgentActivityStore({ db, eventBus, now: () => NOW,
     resolveOccupantGeneration: node => node === NODE ? liveGeneration : "other-current",
     isRegisteredOccupantGeneration: (node, gen) => node === NODE

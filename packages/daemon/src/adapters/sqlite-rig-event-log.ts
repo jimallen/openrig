@@ -24,10 +24,17 @@ const toStored = (row: EventRow): StoredEvent => ({
   createdAt: row.created_at,
 });
 
-/** One bound parameter per type, for `type IN (…)`. An empty list would be an SQL error, so callers always name at least one type. */
-const placeholders = (types: readonly string[]): string => {
+/**
+ * The `type IN (…)` list, written into the SQL as literals in the caller's order: the 084 partial indexes (idx_events_startup_node_seq,
+ * idx_events_restore_rig_seq, idx_events_restore_seq) are chosen only when the query's own WHERE names their type list, and SQLite never
+ * matches a bound parameter to a partial index's condition. Only event type names can be written this way (dot-separated lower-case
+ * words), so no caller text reaches the SQL; an empty list would be an SQL error, so a read by type names at least one.
+ */
+const EVENT_TYPE_NAME = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/;
+const typeList = (types: readonly string[]): string => {
   if (types.length === 0) throw new Error("SqliteRigEventLog: a read by type names at least one type");
-  return types.map(() => "?").join(", ");
+  for (const type of types) if (!EVENT_TYPE_NAME.test(type)) throw new Error(`SqliteRigEventLog: not an event type name: ${JSON.stringify(type)}`);
+  return types.map((type) => `'${type}'`).join(",");
 };
 
 /**
@@ -136,29 +143,29 @@ export class SqliteRigEventLog implements RigEventLog {
 
   nodeEventsNewestFirst(nodeId: NodeId, types: readonly string[], limit?: number): StoredEvent[] {
     const rows = this.db.prepare(
-      `SELECT seq, rig_id, node_id, type, payload, created_at FROM events WHERE node_id = ? AND type IN (${placeholders(types)}) ORDER BY seq DESC${limit !== undefined ? " LIMIT ?" : ""}`,
-    ).all(nodeId, ...types, ...(limit !== undefined ? [limit] : [])) as EventRow[];
+      `SELECT seq, rig_id, node_id, type, payload, created_at FROM events WHERE node_id = ? AND type IN (${typeList(types)}) ORDER BY seq DESC${limit !== undefined ? " LIMIT ?" : ""}`,
+    ).all(nodeId, ...(limit !== undefined ? [limit] : [])) as EventRow[];
     return rows.map(toStored);
   }
 
   rigEventsNewestFirst(rigId: RigId, types: readonly string[], limit?: number): StoredEvent[] {
     const rows = this.db.prepare(
-      `SELECT seq, rig_id, node_id, type, payload, created_at FROM events WHERE rig_id = ? AND type IN (${placeholders(types)}) ORDER BY seq DESC${limit !== undefined ? " LIMIT ?" : ""}`,
-    ).all(rigId, ...types, ...(limit !== undefined ? [limit] : [])) as EventRow[];
+      `SELECT seq, rig_id, node_id, type, payload, created_at FROM events WHERE rig_id = ? AND type IN (${typeList(types)}) ORDER BY seq DESC${limit !== undefined ? " LIMIT ?" : ""}`,
+    ).all(rigId, ...(limit !== undefined ? [limit] : [])) as EventRow[];
     return rows.map(toStored);
   }
 
   eventsNewestFirst(types: readonly string[], limit?: number): StoredEvent[] {
     const rows = this.db.prepare(
-      `SELECT seq, rig_id, node_id, type, payload, created_at FROM events WHERE type IN (${placeholders(types)}) ORDER BY seq DESC${limit !== undefined ? " LIMIT ?" : ""}`,
-    ).all(...types, ...(limit !== undefined ? [limit] : [])) as EventRow[];
+      `SELECT seq, rig_id, node_id, type, payload, created_at FROM events WHERE type IN (${typeList(types)}) ORDER BY seq DESC${limit !== undefined ? " LIMIT ?" : ""}`,
+    ).all(...(limit !== undefined ? [limit] : [])) as EventRow[];
     return rows.map(toStored);
   }
 
   eventsOfTypesByNode(types: readonly string[]): StoredEvent[] {
     const rows = this.db.prepare(
-      `SELECT seq, rig_id, node_id, type, payload, created_at FROM events WHERE type IN (${placeholders(types)}) ORDER BY node_id, seq DESC`,
-    ).all(...types) as EventRow[];
+      `SELECT seq, rig_id, node_id, type, payload, created_at FROM events WHERE type IN (${typeList(types)}) ORDER BY node_id, seq DESC`,
+    ).all() as EventRow[];
     return rows.map(toStored);
   }
 
