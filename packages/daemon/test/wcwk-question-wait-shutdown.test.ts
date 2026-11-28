@@ -56,7 +56,7 @@ describe("wcwk: question waits end when the daemon stops", () => {
     store = new SeatQuestionStore(db);
     activity = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(clock), onActivityRecorded: (a, s) => { store.settleFromActivity(s.nodeId, a.rawEvent ?? null, a.rawSubtype ?? null, a.eventAt ?? new Date(clock).toISOString()); } });
   });
-  afterEach(() => { db.close(); for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true }); });
+  afterEach(() => { db.close(); for (const d of dirs.splice(0)) { const receipt = path.join(d, "result.json"); if (fs.existsSync(receipt)) fs.unlinkSync(receipt); fs.rmdirSync(d); } });
 
   it("a held wait replies `wait` within a second of stop, long before its chunk ends, and answers nothing", async () => {
     dialogOpens();
