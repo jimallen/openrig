@@ -168,6 +168,10 @@ describe("09uy F1: draft text below a blank line after the placeholder", () => {
     ["a bare blank line, then indented text", `${PLACEHOLDER}\n\n  the rest of my draft\n\n${FOOTER}\n`],
     ["a blank line, then unindented text", `${PLACEHOLDER}\n\nthe rest of my draft\n`],
     ["a blank line, then text, at the screen's end", `${PLACEHOLDER}\n\n  more\n`],
+    // F1b (verify-qa4 re-review, ecd69d9ad): a draft line holding " · " read as the footer. The empty layout is ONE block under the
+    // placeholder, starting with the footer's " · " line; a second block below a blank line means the first one is draft text.
+    ["a draft line holding \" · \", a blank line, then the footer", `${PLACEHOLDER}\n\n  my draft · a note\n\n${FOOTER}\n`],
+    ["two draft lines, the first holding \" · \", then the footer", `${PLACEHOLDER}\n\n  draft · x\n  more of my draft\n\n${FOOTER}\n`],
   ])("%s is not empty", (_label, text) => {
     expect(readCodexComposer(text)).toEqual({ kind: "unreadable" });
   });
@@ -176,8 +180,14 @@ describe("09uy F1: draft text below a blank line after the placeholder", () => {
     ["two blank lines before the footer", `${PLACEHOLDER}\n\n\n${FOOTER}\n`],
     ["the placeholder alone", `${PLACEHOLDER}\n`],
     ["the placeholder and blank lines only", `${PLACEHOLDER}\n\n  \n`],
+    ["a footer of two lines (one block)", `${PLACEHOLDER}\n\n  GPT-6-Luna low · /work\n  ? for shortcuts\n`],
   ])("control: %s is still empty", (_label, text) => {
     expect(readCodexComposer(text)).toEqual({ kind: "empty" });
+  });
+  it("the hop types nothing into a draft whose line holds \" · \" above the footer", async () => {
+    const h = hop({ composer: `${PLACEHOLDER}\n\n  my draft · a note` });
+    await expect(h.hop.attempt(message(SHORT))).resolves.toEqual({ kind: "paused", reason: "screen_unreadable" });
+    expect(h.calls).toEqual([]);
   });
   it("the hop types nothing into that draft", async () => {
     const h = hop({ composer: `${PLACEHOLDER}\n  \n  the rest of my draft` });
