@@ -3138,8 +3138,8 @@ export class QueueRepository {
         `UPDATE queue_items
            SET state = ?,
                ts_updated = ?,
-               closure_reason = COALESCE(?, closure_reason),
-               closure_target = COALESCE(?, closure_target),
+               closure_reason = CASE WHEN ? THEN ? ELSE COALESCE(?, closure_reason) END,
+               closure_target = CASE WHEN ? THEN ? ELSE COALESCE(?, closure_target) END,
                handed_off_to = COALESCE(?, handed_off_to),
                blocked_on = ?
          WHERE qitem_id = ?`
@@ -3147,7 +3147,11 @@ export class QueueRepository {
       .run(
         input.state,
         ts,
+        isReopen ? 1 : 0,
         validation.closureReason,
+        validation.closureReason,
+        isReopen ? 1 : 0,
+        validation.closureTarget,
         validation.closureTarget,
         input.handedOffTo ?? null,
         nextBlockedOn,
