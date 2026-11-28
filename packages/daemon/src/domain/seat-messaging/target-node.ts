@@ -44,7 +44,7 @@ export function legacyOriginalNode(generationNode: NodeId | null, previousNode: 
   return generationNode ?? previousNode ?? guardNode;
 }
 
-/** Legacy rows with no usable identity require admission strictly after node creation. A legacy row whose seat name has no single current
+/** Every legacy row requires admission strictly after node creation, even when another field resolves its original node. A legacy row whose seat name has no single current
  *  node (none, or several live rows: `currentNode` null) is `possibly_removed`, so it goes back to its sender rather than waiting: the safe
  *  direction, since it is never typed into a node it may not have been written for (workspaces-qat8 review N4). */
 export function legacyTargetFate(input: {
@@ -57,8 +57,9 @@ export function legacyTargetFate(input: {
   readonly currentNodeCreatedAt: Instant | null;
 }): "removed" | "possibly_removed" | "current" {
   if (input.generation !== null && input.generationNode === null) return "removed";
-  if (input.originalNode !== null) return !input.originalExists || (input.currentNode !== null && input.originalNode !== input.currentNode) ? "removed" : "current";
-  return input.currentNode === null || input.acceptedAt === null || input.currentNodeCreatedAt === null || targetNodeWasRemoved(input) ? "possibly_removed" : "current";
+  if (input.originalNode !== null && (!input.originalExists || (input.currentNode !== null && input.originalNode !== input.currentNode))) return "removed";
+  return input.currentNode === null || input.acceptedAt === null || input.currentNodeCreatedAt === null
+    || input.acceptedAt.slice(0, 19) <= input.currentNodeCreatedAt.slice(0, 19) ? "possibly_removed" : "current";
 }
 
 /** A message's node remains its target across occupant changes. The comparison uses whole-second precision. */

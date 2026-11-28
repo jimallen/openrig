@@ -233,6 +233,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     });
     it("uses a legacy guard node after an unknown previous occupant", async () => {
       send("legacy-unknown");
+      db.prepare("UPDATE nodes SET created_at = '1999-01-01 00:00:00' WHERE id = ?").run(nodeId);
       const binding = JSON.stringify({ nodeId, session: SEAT, occupant: null, pane: null });
       db.prepare("UPDATE outbox_entries SET target_node_id = NULL, target_node_recorded = 0, occupant_generation = NULL, message_previous_occupant = 'unknown', guard_binding = ?, ts_dispatched = '2000-01-01T00:00:00.000Z' WHERE outbox_id = 'legacy-unknown'").run(binding);
       await pumpWith(true).tick();
@@ -241,6 +242,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     });
     it("resolves a legacy conversation UUID to its node", async () => {
       send("legacy-conversation");
+      db.prepare("UPDATE nodes SET created_at = '1999-01-01 00:00:00' WHERE id = ?").run(nodeId);
       db.prepare("UPDATE occupant_tenures SET conversation_uuid = 'conversation-only' WHERE generation_uuid = ?").run(first);
       db.prepare("UPDATE outbox_entries SET target_node_id = NULL, target_node_recorded = 0, occupant_generation = 'conversation-only', ts_dispatched = '2000-01-01T00:00:00.000Z' WHERE outbox_id = 'legacy-conversation'").run();
       await pumpWith(true).tick();
