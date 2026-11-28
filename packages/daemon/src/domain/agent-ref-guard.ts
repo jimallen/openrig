@@ -64,7 +64,8 @@ import { untrustedPathProblem, type PathJudgeIo } from "./codex-mcp-servers.js";
  * is re-resolved afterwards (a swap is refused as `changed`), but the confinement test and the persona read are
  * two steps, so a link retargeted between them is judged on the old target and read from the new one. The files
  * a replay then reads (guidance, skills, startup files) go through the adapters' own reads, not this guard.
- * (3) check-to-delivery on a fresh launch (workspaces-0i8n, accepted by Jim 2026-11-28): readSeatStartupFromSpec
+ * (3) check-to-delivery on a fresh launch (workspaces-0i8n; accepted 2026-11-28 as option A of the CoS's question to Jim,
+ * recorded on that bead): readSeatStartupFromSpec
  * (rigspec-instantiator.ts) compares the spec's and the seat's agent_ref by the real folder they reach
  * (seatIdentityDrift, sharedPersonaFolder) and checks the persona it read came from that folder, but the plan records
  * the folder as typed, and the adapters read its files by path only after the launch's awaited collision check, stop
