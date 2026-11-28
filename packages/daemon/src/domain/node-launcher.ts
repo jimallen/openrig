@@ -31,6 +31,8 @@ import type { Session, Binding } from "./types.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
+import type { SeatCredentials } from "./seat-identity/seat-credentials.js";
+import { SEAT_CREDENTIAL_ENV } from "./seat-identity/seat-credential.js";
 
 export type LaunchResult =
   | { ok: true; sessionName: SessionName; session: Session; binding: Binding; warnings?: string[] }
@@ -68,6 +70,9 @@ interface NodeLauncherDeps {
   sessionRecords: SessionRecords;
   /** U12c-4c: the in-flight launch ledger's service, shared with SeatHandoverService and the hook route (one instance, built in the composition root). */
   launchGenerations: LaunchGenerations;
+  /** workspaces-8en0: mints each launch's seat credential (OPENRIG_SEAT_CREDENTIAL), bound to the launch's reserved generation. Absent: the
+   *  launch carries none, as before this unit. */
+  seatCredentials?: SeatCredentials;
   eventBus: EventBus;
   tmuxAdapter: SeatTerminalSurface;
   transcriptStore?: TranscriptStore;
@@ -106,6 +111,7 @@ export class NodeLauncher {
   private sessionRegistry: SessionRegistry;
   private sessionRecords: SessionRecords;
   private readonly launchGenerations: LaunchGenerations;
+  private readonly seatCredentials: SeatCredentials | null;
   private eventBus: EventBus;
   private tmuxAdapter: SeatTerminalSurface;
   private transcriptStore: TranscriptStore | null;
@@ -147,6 +153,7 @@ export class NodeLauncher {
     this.sessionRegistry = deps.sessionRegistry;
     this.sessionRecords = deps.sessionRecords;
     this.launchGenerations = deps.launchGenerations;
+    this.seatCredentials = deps.seatCredentials ?? null;
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
     this.transcriptStore = deps.transcriptStore ?? null;
@@ -228,6 +235,10 @@ export class NodeLauncher {
     // side-effect-free and fail-open: an unavailable ledger yields null and the launch remains valid.
     // workspaces-sl1: also the node's in-flight launch: a hook naming it before the registration below is held for that registration.
     const occupantGeneration = this.launchGenerations.reserve(node.id);
+    // workspaces-8en0: the launch's seat credential, bound to that generation. It acts for the seat once the registration below makes the
+    // generation current; a launch that ends before that gives it back (finally). No generation, no credential.
+    const seatCredential = this.seatCredentials?.mint(node.id, occupantGeneration, "launch") ?? null;
+    let launched = false;
     try {
 
       // Create tmux session with OpenRig identity env vars. A duplicate is a
@@ -239,6 +250,8 @@ export class NodeLauncher {
         ...this.sessionEnv,
         ...(node.runtime ? this.runtimeSessionEnv[node.runtime] : undefined),
         OPENRIG_OCCUPANT_GENERATION: occupantGeneration ?? undefined,
+        // Never typed or labelled: the launch channels carry it as a secret (hc terminal.run.env; tmux's 0600 env file).
+        [SEAT_CREDENTIAL_ENV]: seatCredential?.credential.reveal(),
         // The seat's own Claude config home (nodes.claude_config_dir). Absent: nothing is exported and the seat keeps the
         // daemon's own selection, byte-for-byte as before (an explicit default home is not the default: #154).
         ...seatClaudeConfigDirEnv(node),
@@ -392,6 +405,7 @@ export class NodeLauncher {
       const session = sessions.find((s) => s.id === createdSessionId);
       const binding = this.sessionRecords.bindingOf(node.id);
 
+      launched = true;
       return {
         ok: true,
         sessionName,
@@ -400,6 +414,7 @@ export class NodeLauncher {
         warnings: launchWarnings.length > 0 ? launchWarnings : undefined,
       };
     } finally {
+      if (!launched) this.seatCredentials?.abandon(seatCredential);
       // workspaces-sl1 (verify-qa2, second review, F2): every exit drops the launch, a throw included. After the registration
       // consumed it (applyHeldLaunchIdentity) this is a no-op: abandonLaunch drops only this exact generation while still in flight.
       this.launchGenerations.abandon(node.id, occupantGeneration);

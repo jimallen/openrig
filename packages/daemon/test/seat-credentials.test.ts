@@ -77,7 +77,7 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
     const w = world();
     const launched = w.creds.mint(w.a, "gen-1", "launch")!;
     w.register(w.a, "a@rig-c", "gen-1");
-    const respawned = w.creds.mintForCurrent(w.a, "respawn")!;
+    const respawned = w.creds.mintForCurrent(w.a)!;
     expect(w.creds.resolve(launched.credential.reveal())).toEqual({ kind: "stale" });
     expect(w.creds.resolve(respawned.credential.reveal())).toMatchObject({ kind: "seat", seat: w.a, generation: "gen-1" });
   });
@@ -99,7 +99,7 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
     const w = world();
     const launched = w.creds.mint(w.a, "gen-1", "launch")!;
     w.register(w.a, "a@rig-c", "gen-1");
-    const failed = w.creds.mintForCurrent(w.a, "restart_in_place");
+    const failed = w.creds.mintForCurrent(w.a);
     w.creds.abandon(failed);
     expect(w.creds.resolve(launched.credential.reveal())).toMatchObject({ kind: "seat", seat: w.a });
     expect(w.creds.resolve(failed!.credential.reveal())).toEqual({ kind: "unknown" });
@@ -108,7 +108,7 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
   it("invariant 5: no generation, no credential", () => {
     const w = world();
     expect(w.creds.mint(w.a, null, "launch")).toBeNull();
-    expect(w.creds.mintForCurrent(w.a, "respawn")).toBeNull(); // no tenure yet
+    expect(w.creds.mintForCurrent(w.a)).toBeNull(); // no tenure yet
     expect((w.db.prepare("SELECT COUNT(*) AS n FROM seat_credentials").get() as { n: number }).n).toBe(0);
   });
 

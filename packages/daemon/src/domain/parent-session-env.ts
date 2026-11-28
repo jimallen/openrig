@@ -22,6 +22,9 @@ export const PARENT_SESSION_ENV_KEYS = [
   "HERDR_TAB_ID",
   "HERDR_WORKSPACE_ID",
   "HERDR_STARTUP_CWD",
+  // workspaces-8en0: a seat's launch credential is its own. A process started from a seat's shell (an inner instance, a child seat) never
+  // inherits it; a launch that mints its own states it and keeps it (the keep lists in tmux.ts and hc-seat.ts).
+  "OPENRIG_SEAT_CREDENTIAL",
   ...HERDR_CORE_TERMINAL_ENV_KEYS,
 ] as const;
 

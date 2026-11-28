@@ -9,14 +9,15 @@
 //     process it replaced acts as nobody from then on.
 //  3. A revoked credential acts for nobody.
 //  4. A launch that fails gives its credential back (abandon), so the process still running keeps acting; nothing else is touched.
-//  5. No generation, no credential: a launch whose tenure ledger is unreadable mints nothing, and the launch goes on as before.
-//  6. A presented value that is not a seat credential's shape is unknown without a lookup.
+//  5. No generation, no credential: a launch whose tenure ledger is unreadable mints nothing, and the launch goes on as before. A store that
+//     cannot be written mints nothing either (warned once per process): a launch never fails for want of a credential.
+//  6. A presented value that is not a seat credential's shape is unknown without a lookup; a store that cannot be read answers unknown, never a seat.
 import type { NodeId } from "../node-id.js";
 import type { SessionRecords } from "../session-records.js";
 import { SeatCredential } from "./seat-credential.js";
 
 /** Which kind of process start minted a credential, kept for the audit row. */
-export type SeatLaunchKind = "launch" | "handover" | "respawn" | "restart_in_place";
+export type SeatLaunchKind = "launch" | "handover" | "respawn";
 export type SeatCredentialRevokeReason = "archived" | "operator";
 
 /** A recorded credential, as the store reads it back: never its value. */
@@ -56,6 +57,13 @@ export type SeatCredentialAnswer =
   | { kind: "unknown" }
   | { kind: "absent" };
 
+/** What a terminal adapter asks when it respawns a seat's program without being handed a credential (an in-place restart, OF-200's respawn, a
+ *  respawn after a daemon restart): a fresh credential for the seat's current generation, and how to give it back when the respawn does not
+ *  happen. Null when the seat has no current generation. The adapters hold this, not SeatCredentials, so they import only this shape. */
+export interface RespawnCredentialIssuer {
+  issue(seat: NodeId): { value: string; giveBack(): void } | null;
+}
+
 /** A credential minted for one launch, and how to give it back if the launch does not happen. */
 export interface MintedSeatCredential {
   credential: SeatCredential;
@@ -63,19 +71,40 @@ export interface MintedSeatCredential {
 }
 
 export class SeatCredentials {
+  private static recordWarned = false;
   constructor(private readonly deps: { store: SeatCredentialStore; source: SeatCredentialSource; records: Pick<SessionRecords, "currentTenureOf" | "latestSessionOf"> }) {}
 
   /** Mint and record a credential for the process about to start for `seat` under `generation`. Null when there is no generation (invariant 5). */
   mint(seat: NodeId, generation: string | null | undefined, kind: SeatLaunchKind): MintedSeatCredential | null {
     if (!generation) return null;
     const credential = SeatCredential.fromRandom(this.deps.source.next());
-    const id = this.deps.store.record({ seat, generation, kind, credential });
+    let id: number;
+    try {
+      id = this.deps.store.record({ seat, generation, kind, credential });
+    } catch (err) {
+      if (!SeatCredentials.recordWarned) {
+        SeatCredentials.recordWarned = true;
+        console.warn(`[seat-credentials] a seat credential could not be recorded (${err instanceof Error ? err.message : String(err)}); the launch goes on without one. ` +
+          "Ensure migration 136_seat_credentials ran. (Further failures suppressed this process.)");
+      }
+      return null;
+    }
     return { credential, id };
   }
 
-  /** Mint for a respawn or restart in place: the seat's current generation, whatever it is now; null when it has none. */
-  mintForCurrent(seat: NodeId, kind: Extract<SeatLaunchKind, "respawn" | "restart_in_place">): MintedSeatCredential | null {
-    return this.mint(seat, this.deps.records.currentTenureOf(seat)?.generationUuid ?? null, kind);
+  /** Mint for a respawn: the seat's current generation, whatever it is now; null when it has none. */
+  mintForCurrent(seat: NodeId): MintedSeatCredential | null {
+    return this.mint(seat, this.deps.records.currentTenureOf(seat)?.generationUuid ?? null, "respawn");
+  }
+
+  /** The issuer the terminal adapters are given (startup.ts): a respawn's fresh credential, and its give-back. */
+  respawnIssuer(): RespawnCredentialIssuer {
+    return {
+      issue: (seat) => {
+        const minted = this.mintForCurrent(seat);
+        return minted ? { value: minted.credential.reveal(), giveBack: () => this.abandon(minted) } : null;
+      },
+    };
   }
 
   /** Give back a credential whose launch did not happen (invariant 4). A null is nothing to give back. */
@@ -88,7 +117,12 @@ export class SeatCredentials {
     if (presented === null || presented === undefined || presented.trim() === "") return { kind: "absent" };
     const credential = SeatCredential.parse(presented);
     if (!credential) return { kind: "unknown" };
-    const stored = this.deps.store.lookup(credential);
+    let stored: StoredSeatCredential | null;
+    try {
+      stored = this.deps.store.lookup(credential);
+    } catch {
+      return { kind: "unknown" };
+    }
     if (!stored) return { kind: "unknown" };
     if (stored.revoked) return { kind: "revoked" };
     if (this.deps.records.currentTenureOf(stored.seat)?.generationUuid !== stored.generation) return { kind: "stale" };

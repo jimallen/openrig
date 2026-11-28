@@ -94,6 +94,8 @@ export const SESSION_ENV_VALUE_KEYS = ["OPENRIG_NODE_ID", "OPENRIG_SESSION_NAME"
 /** The names whose presence the activity-hook check asks about (session-transport.ts), value never read. */
 export const SESSION_ENV_PRESENCE_KEYS = [
   "OPENRIG_URL", "RIGGED_URL", "OPENRIG_PORT", "RIGGED_PORT", "OPENRIG_ACTIVITY_HOOK_TOKEN", "RIGGED_ACTIVITY_HOOK_TOKEN", "RIGGED_RUNTIME",
+  // workspaces-8en0: presence only, never a value label: a label rides every terminal.list reply and `hc ls`.
+  "OPENRIG_SEAT_CREDENTIAL",
 ] as const;
 
 /** The values a launch wrote as labels, as an env: the identity names and CODEX_HOME (SESSION_ENV_VALUE_KEYS), nothing else. What a respawn

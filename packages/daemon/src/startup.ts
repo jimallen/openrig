@@ -4,6 +4,8 @@ import { SqliteRsiA2aFacts } from "./adapters/sqlite-rsi-a2a-facts.js";
 import { SqliteSeatStartupFacts } from "./adapters/sqlite-seat-startup-facts.js";
 // workspaces-o9o.151: the one production CredentialFileReader, handed to every domain service that reads hosts.yaml or a bearer file.
 import { getDaemonVersion as readDaemonVersion } from "./domain/daemon-version.js";
+import { SeatCredentials } from "./domain/seat-identity/seat-credentials.js";
+import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "./adapters/sqlite-seat-credentials.js";
 import { restoreHeldSeatNotifier } from "./domain/restore-held-seat-notice.js";
 import { SqliteSeatReader } from "./adapters/sqlite-seat-reader.js";
 import { SqliteSeatWriter } from "./adapters/sqlite-seat-writer.js";
@@ -852,7 +854,11 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const codexConfigWritePolicy = startupCodexConfigWritePolicy(import.meta.dirname, OPENRIG_HOME, hostEnvironment);
   // U12c-4c: the in-flight launch ledger, built ONCE here and shared by NodeLauncher, SeatHandoverService (through the seat route) and the hook route (workspaces-pocg.9.7).
   const launchGenerations = new LaunchGenerations({ records: sessionRecords, ledger: new InMemoryLaunchLedger(), ids: { next: () => randomUUID() } });
-  const nodeLauncher = new NodeLauncher({ seatWriter, workspaceRepository, launchGenerations,
+  // workspaces-8en0: the per-seat launch credentials, one instance: NodeLauncher and the handover mint at launch, both terminal adapters mint
+  // at a respawn, and the request middleware resolves (server.ts).
+  const seatCredentials = new SeatCredentials({ store: new SqliteSeatCredentialStore(db), source: cryptoSeatCredentialSource, records: sessionRecords });
+  tmuxAdapter.issueSeatCredentialsWith(seatCredentials.respawnIssuer());
+  const nodeLauncher = new NodeLauncher({ seatWriter, workspaceRepository, launchGenerations, seatCredentials,
     host: hostEnvironment,
     credentialFiles: nodeCredentialFileReader, // workspaces-o9o.151: judges a codex seat's auth.json link
     db,
@@ -1862,6 +1868,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     authStatusCommand,
     sessionRecords,
     launchGenerations,
+    seatCredentials,
     rigRepo,
     telemetryHistory: () => new SqliteTelemetryHistoryFacts(db),
     telemetryUsage: { usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), pdaUsage: () => new SqlitePdaUsage(db) },

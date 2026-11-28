@@ -67,6 +67,8 @@ export interface CodexSeatHome {
  *  would give the seat another seat's identity (or the activity-hook token) the moment its posture loads it. */
 export const CODEX_PROFILE_FOREIGN_IDENTITY_VARS: readonly string[] = [
   "OPENRIG_NODE_ID", "OPENRIG_SESSION_NAME", "OPENRIG_RUNTIME", "OPENRIG_OCCUPANT_GENERATION", "OPENRIG_ACTIVITY_HOOK_TOKEN",
+  // workspaces-8en0: a profile that sets it would give the seat another seat's launch credential.
+  "OPENRIG_SEAT_CREDENTIAL",
   // The legacy aliases the cli, hooks and daemon read when the OPENRIG_ name is empty (a profile can drop the
   // OPENRIG_ names with shell_environment_policy and set only these). Census: a search for RIGGED_<name> over
   // packages (non-test) finds a read for each of these five and for no other identity variable.

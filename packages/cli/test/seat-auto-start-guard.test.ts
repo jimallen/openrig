@@ -80,7 +80,7 @@ const SITES: Array<[string, (d: ReturnType<typeof stoppedDeps>) => Promise<unkno
 ];
 
 describe.each(SITES)("%s with the daemon stopped", (_name, run) => {
-  it.each(["OPENRIG_SESSION_NAME", "OPENRIG_NODE_ID", "RIGGED_SESSION_NAME", "RIGGED_NODE_ID"])(
+  it.each(["OPENRIG_SESSION_NAME", "OPENRIG_NODE_ID", "RIGGED_SESSION_NAME", "RIGGED_NODE_ID", "OPENRIG_SEAT_CREDENTIAL"])(
     "starts no daemon in a seat (%s set): nothing is spawned, the cause and the operator are named, no value is printed", async (name) => {
       vi.stubEnv(name, SEAT_VALUE);
       const d = stoppedDeps();

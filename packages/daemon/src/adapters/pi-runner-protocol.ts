@@ -265,7 +265,8 @@ export const PI_ENV_BASELINE_VARS = ["PATH", "HOME", "USER", "LOGNAME", "TERM", 
 // Preserve supplied runtime/generation and legacy context-root provenance too;
 // never synthesize identity or forward arbitrary OPENRIG_* settings/tokens.
 const PI_ENV_OPENRIG_VARS = [
-  "OPENRIG_NODE_ID", "OPENRIG_SESSION_NAME", "OPENRIG_RUNTIME", "OPENRIG_OCCUPANT_GENERATION",
+  // workspaces-8en0: the seat's own launch credential, so Pi's shell tools act as this seat on the routes that ask for it.
+  "OPENRIG_NODE_ID", "OPENRIG_SESSION_NAME", "OPENRIG_RUNTIME", "OPENRIG_OCCUPANT_GENERATION", "OPENRIG_SEAT_CREDENTIAL",
   "OPENRIG_HOME", "OPENRIG_URL", "OPENRIG_HOST", "OPENRIG_PORT", "OPENRIG_SHARED_DOCS_ROOT",
 ] as const;
 

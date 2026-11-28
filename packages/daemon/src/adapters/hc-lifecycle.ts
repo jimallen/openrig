@@ -1,5 +1,6 @@
 import { HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcTerminal } from "./hc-client.js";
 import { hcExactTerminalRef, sessionEnvFromLabels, sessionEnvLabels, SESSION_ENV_LABEL_PREFIX, SESSION_ENV_PRESENT_PREFIX } from "./hc-identity.js";
+import { SEAT_CREDENTIAL_ENV } from "../domain/seat-identity/seat-credential.js";
 import { refusedLaunch } from "./hc-launch-refusal.js";
 import { SPACE_LABEL, TAB_LABEL } from "./hc-placement.js";
 import { placementNamesOf, withoutAppOwnedLabels } from "./hc-placement-carry.js";
@@ -187,19 +188,25 @@ export class HcLifecycle {
     // that made it), else the identity names its launch wrote as labels. hc starts the new program from the env it is given alone, so
     // a respawn that named none would lose the seat's own names that the first launch carried.
     const recalled = this.options.launches?.recall(seat);
-    const seatEnv = opts?.env ?? recalled?.env ?? (this.options.launches?.restartEnv(sessionEnvFromLabels(before.labels)) ?? sessionEnvFromLabels(before.labels));
+    const namedEnv = opts?.env ?? recalled?.env ?? (this.options.launches?.restartEnv(sessionEnvFromLabels(before.labels)) ?? sessionEnvFromLabels(before.labels));
+    // workspaces-8en0: a respawn the caller did not hand a seat credential (an in-place restart, a respawn after a daemon restart) starts its new
+    // program with a fresh one; a caller's own (the handover successor's) is kept. Given back below when nothing is started.
+    const fresh = opts?.env?.[SEAT_CREDENTIAL_ENV] !== undefined || !this.options.launches ? { env: namedEnv, giveBack: () => {} } : this.options.launches.withFreshCredential(namedEnv);
+    const seatEnv = fresh.env;
     const hints: SeatLaunchHints = { ...(recalled?.hints ?? {}), ...(opts?.remoteControl !== undefined ? { remoteControl: opts.remoteControl } : {}) };
     let launch: ReturnType<typeof seatEnvironment>;
     try {
       launch = seatEnvironment(seatEnv, daemon, hints);
     } catch (err) {
+      fresh.giveBack();
       return { ok: false, code: "invalid_env", message: (err as Error).message };
     }
     if (before.state === "live") {
       try {
         const killed = await this.kill(seat, before, check);
-        if (!killed.ok) return killed;
+        if (!killed.ok) { fresh.giveBack(); return killed; }
       } catch (err) {
+        fresh.giveBack();
         return failure(err, seat);
       }
     }
@@ -220,6 +227,7 @@ export class HcLifecycle {
         no_parent: true, no_notify: true, outlive_parent: true,
       });
     } catch (err) {
+      fresh.giveBack();
       // A finished record named by its old address while a newer terminal already holds the seat's name: nothing is started.
       if (err instanceof HcError && err.kind === "name_taken") return { ok: false, code: "pane_superseded", message: `${seat}: ${target} is no longer the seat's terminal (the name is held by a live one)` };
       const result = (await refusedLaunch(this.client, err, seat)) ?? failure(err, seat);

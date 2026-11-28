@@ -193,6 +193,9 @@ export interface AppDeps {
   sessionRecords: import("./domain/session-records.js").SessionRecords;
   /** U12c-4c: the in-flight launch ledger's service; the launch paths and the hook route share this one instance. */
   launchGenerations: import("./domain/launch-ledger.js").LaunchGenerations;
+  /** workspaces-8en0: the per-seat launch credentials (mint at launch and handover, resolve on every request). Absent: no credential is minted
+   *  or read, as before this unit. */
+  seatCredentials?: import("./domain/seat-identity/seat-credentials.js").SeatCredentials;
   /** P7 — daemon lifecycle record store + this boot's epoch (heartbeat + clean-shutdown). */
   daemonLifecycleStore: DaemonLifecycle;
   daemonBootEpoch: BootEpoch;
@@ -669,6 +672,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("sessionRegistry" as never, deps.sessionRegistry);
     c.set("sessionRecords" as never, deps.sessionRecords);
     c.set("launchGenerations" as never, deps.launchGenerations);
+    c.set("seatCredentials" as never, deps.seatCredentials ?? null);
     c.set("eventBus" as never, deps.eventBus);
     c.set("rigRecords" as never, deps.rigRecords);
     c.set("nodeLauncher" as never, deps.nodeLauncher);

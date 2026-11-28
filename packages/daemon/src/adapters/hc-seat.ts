@@ -1,5 +1,8 @@
 import { PARENT_SESSION_ENV_KEYS, removeParentSessionEnv } from "../domain/parent-session-env.js";
 import { REMOTE_CONTROL_ENV_NAMES, remoteControlClearedWarnings, remoteControlEnvWarnings, type SeatLaunchHints } from "./hc-remote-control-env.js";
+import type { RespawnCredentialIssuer } from "../domain/seat-identity/seat-credentials.js";
+import { SEAT_CREDENTIAL_ENV } from "../domain/seat-identity/seat-credential.js";
+import { nodeId } from "../domain/node-id.js";
 
 /** Label holding a seat's canonical name; hc's own name cannot hold it (`verify-qa@eztrack` is refused). */
 export const SEAT_LABEL = "openrig.seat";
@@ -74,11 +77,23 @@ export interface SeatLaunchRecord { cwd?: string; env?: Readonly<Record<string, 
 export class SeatLaunchRecords {
   private readonly records = new Map<string, SeatLaunchRecord>();
   private rebuild: ((identity: Readonly<Record<string, string>>) => Record<string, string>) | undefined;
+  private credentials: RespawnCredentialIssuer | undefined;
 
   /** What the daemon can say of a seat's launch env when it kept no record (it restarted since): given the identity names the launch wrote as labels, the
    *  env to respawn with (OF-200 review F3: the activity-hook token and the shim PATH are the daemon's, not a label's). Set once by the daemon at startup. */
   rebuildFrom(rebuild: (identity: Readonly<Record<string, string>>) => Record<string, string>): void { this.rebuild = rebuild; }
   restartEnv(identity: Record<string, string>): Record<string, string> { return this.rebuild ? this.rebuild(identity) : identity; }
+  /** workspaces-8en0: the daemon's seat-credential issuer for respawns, set once at startup. */
+  issueCredentialsWith(issuer: RespawnCredentialIssuer): void { this.credentials = issuer; }
+  /** A respawn's env with a fresh seat credential for the seat it names (OPENRIG_NODE_ID), in place of whatever credential it carried: every new
+   *  program gets its own (handoffs/workspaces-8en0.md §5). With no issuer, no seat named, or no current generation, the env carries none. The
+   *  give-back returns the credential when the respawn does not happen. */
+  withFreshCredential(env: Readonly<Record<string, string>>): { env: Record<string, string>; giveBack: () => void } {
+    const { [SEAT_CREDENTIAL_ENV]: _previous, ...rest } = env;
+    const seat = rest["OPENRIG_NODE_ID"];
+    const issued = this.credentials && seat ? this.credentials.issue(nodeId(seat)) : null;
+    return issued ? { env: { ...rest, [SEAT_CREDENTIAL_ENV]: issued.value }, giveBack: issued.giveBack } : { env: rest, giveBack: () => {} };
+  }
   remember(seat: string, record: SeatLaunchRecord): void { this.records.set(seat, record); }
   recall(seat: string): SeatLaunchRecord | undefined { return this.records.get(seat); }
 }

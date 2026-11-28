@@ -173,5 +173,7 @@ describe.skipIf(process.platform === "win32")("seat launch environment after she
   it("explicit allowlist never types unknown secrets or runtime/user variables", () => {
     expect(publicSeatEnvironment({ OPENRIG_HOME: "/instance", OPENRIG_URL: "http://127.0.0.1:1234", OPENRIG_NEW_SECRET: "secret", OPENRIG_ACTIVITY_HOOK_TOKEN: "token", ANTHROPIC_API_KEY: "key", HOME: "/home", CLAUDE_CONFIG_DIR: "/claude", CODEX_HOME: "/codex" })).toEqual({ OPENRIG_HOME: "/instance", OPENRIG_URL: "http://127.0.0.1:1234" });
     expect(publicSeatEnvironment({ OPENRIG_URL: "http://user:secret@127.0.0.1" })).toEqual({});
+    // workspaces-8en0: the seat's launch credential is never typed onto the pane's command line.
+    expect(publicSeatEnvironment({ OPENRIG_NODE_ID: "n", OPENRIG_SEAT_CREDENTIAL: `orseat1_${"p".repeat(43)}` })).toEqual({ OPENRIG_NODE_ID: "n" });
   });
 });

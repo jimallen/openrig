@@ -127,6 +127,25 @@ describe.skipIf(!findHc())("OF-46 hc: the credential reaches the seat and never 
     } finally { await adapter.killSession("of46-resp"); }
   }, 20_000 * MAX_LOAD_SCALE);
 
+  it("workspaces-8en0: a respawn that names no credential starts its program with a fresh one; no argv, label or process carries it", async () => {
+    const CRED = `orseat1_${"h".repeat(43)}`;
+    const issued: string[] = [];
+    adapter.issueSeatCredentialsWith({ issue: (seat) => { issued.push(seat); return { value: CRED, giveBack: () => {} }; } });
+    expect((await adapter.createSession("of8en0-resp", home, { OPENRIG_NODE_ID: "n8" })).ok).toBe(true);
+    const out = path.join(home, "8en0.out");
+    try {
+      // No env named: the recorded launch env is reused, and the seat it names gets a fresh credential.
+      expect((await adapter.respawnPane("of8en0-resp", `printenv OPENRIG_SEAT_CREDENTIAL > '${out}'; sleep 5`)).ok).toBe(true);
+      expect((await until(() => (fs.existsSync(out) ? fs.readFileSync(out, "utf8") : undefined))).trim()).toBe(CRED);
+      expect(issued).toEqual(["n8"]);
+      const after = await scratch.client().call<{ argv: string[]; labels: Record<string, string> }>("terminal.get", { terminal: hcTerminalName("of8en0-resp") });
+      expect(JSON.stringify(after.argv)).not.toContain(CRED);
+      expect(JSON.stringify(after.labels)).not.toContain(CRED);
+      expect(after.labels["openrig.envset.OPENRIG_SEAT_CREDENTIAL"]).toBe("1");
+      expect(processTable()).not.toContain(CRED);
+    } finally { await adapter.killSession("of8en0-resp"); }
+  }, 20_000 * MAX_LOAD_SCALE);
+
   it("an undeliverable credential fails the launch and leaves no half-credentialed seat, naming no value", async () => {
     const result = await adapter.createSession("of46-bad", home, { OPENRIG_NODE_ID: "n", OPENRIG_ACTIVITY_HOOK_TOKEN: `${HOOK}\0kill` });
     expect(result).toMatchObject({ ok: false, code: "invalid_env" });

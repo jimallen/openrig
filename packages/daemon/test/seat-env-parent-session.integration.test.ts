@@ -25,8 +25,10 @@ const rigBin = resolve(HERE, "../../cli/dist/bin-wrapper.js");
 // workspaces-cn79: not the hc terminal names. The scaffold refuses them in childEnv (they pick a server), and inside a seat's terminal
 // they are that terminal's own, set by hc. What happens to an inherited one is pinned where it applies: buildDaemonEnv
 // (cli daemon-lifecycle.test.ts), the core's env (hc-core-systemd-scope.test.ts) and the seat wrapper (hc-host.test.ts).
+// workspaces-8en0: nor OPENRIG_SEAT_CREDENTIAL. The scaffold refuses an OPENRIG_ name in childEnv (it routes state); that the daemon drops an inherited
+// one is pinned by parent-session-env.test.ts (every name of the list) and by index.ts's start, which removes the list from its own env.
 const PARENT_SESSION = Object.fromEntries([...PARENT_SESSION_ENV_KEYS, "CLAUDE_EFFORT"]
-  .filter((k) => !(HERDR_CORE_TERMINAL_ENV_KEYS as readonly string[]).includes(k)).map((k) => [k, `parent-${k}`]));
+  .filter((k) => !(HERDR_CORE_TERMINAL_ENV_KEYS as readonly string[]).includes(k) && !k.startsWith("OPENRIG_")).map((k) => [k, `parent-${k}`]));
 const CONFIGURATION = {
   CLAUDE_CONFIG_DIR: "/configured/claude",
   CODEX_HOME: "/configured/codex",

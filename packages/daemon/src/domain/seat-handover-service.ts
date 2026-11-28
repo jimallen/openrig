@@ -41,6 +41,7 @@ import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
+import type { SeatCredentials } from "./seat-identity/seat-credentials.js";
 
 /**
  * How long a handover waits for the gate to record its packet. Under the pump's pause recheck on purpose: a typed attempt from the pump's
@@ -184,6 +185,8 @@ interface SeatHandoverServiceDeps {
   sessionRegistry: SessionRegistry;
   /** U12c-4c: the in-flight launch ledger's service, shared with NodeLauncher and the hook route (one instance, built in the composition root). */
   launchGenerations: LaunchGenerations;
+  /** workspaces-8en0: mints the successor's seat credential, bound to the successor's reserved generation. Absent: the successor carries none. */
+  seatCredentials?: SeatCredentials;
   /** The Session aggregate's port (U12c): who else owns a tmux session name, the fork-mode read and the successor record. Required (pocg.9.7.4): a service cannot be built without it. */
   sessionRecords: SessionRecords;
   discoveryRepo: DiscoveryRepository;
@@ -290,6 +293,7 @@ export class SeatHandoverService {
   private sessionRegistry: SessionRegistry;
   private readonly sessionRecords: SessionRecords;
   private readonly launchGenerations: LaunchGenerations;
+  private readonly seatCredentials: SeatCredentials | null;
   private discoveryRepo: DiscoveryRepository;
   private eventBus: EventBus;
   private tmuxAdapter: SeatHandoverTerminal;
@@ -320,6 +324,7 @@ export class SeatHandoverService {
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
     this.launchGenerations = deps.launchGenerations;
+    this.seatCredentials = deps.seatCredentials ?? null;
     this.sessionRecords = deps.sessionRecords;
     this.discoveryRepo = deps.discoveryRepo;
     this.eventBus = deps.eventBus;
@@ -541,7 +546,13 @@ export class SeatHandoverService {
     // workspaces-sl1: the reservation is also the node's in-flight launch: a hook naming it is held for the commit, never written to
     // the retiree's row. Every exit below that does not commit drops it.
     const occupantGeneration = this.launchGenerations.reserve(node.id);
-    const abandonLaunch = () => this.launchGenerations.abandon(node.id, occupantGeneration);
+    // workspaces-8en0: the successor's seat credential. The predecessor's goes stale at the commit that registers this generation, the same
+    // write (domain/seat-identity/seat-credentials.ts invariant 1). Given back on every exit that did not commit.
+    const seatCredential = this.seatCredentials?.mint(node.id, occupantGeneration, "handover") ?? null;
+    const abandonLaunch = () => {
+      this.launchGenerations.abandon(node.id, occupantGeneration);
+      if (seatCredential && this.sessionRecords.currentTenureOf(node.id)?.generationUuid !== occupantGeneration) this.seatCredentials?.abandon(seatCredential);
+    };
     try {
       // workspaces-o9o.123, finding 4: a fork continues the forked conversation, so the successor runs in the mode that conversation was
       // launched in (its session row); a fresh or rebuilt successor is a new conversation and takes the seat's declaration.
@@ -555,6 +566,7 @@ export class SeatHandoverService {
         node: { id: node.id, runtime: node.runtime, cwd: node.cwd, kernelAuthority: permissionOverride.kernelAuthority, teamPermissionDefault: permissionOverride.teamPermissionDefault, nonInterruptive: this.rigRepo.getRigNonInterruptive(statusResult.status.rig_id), launchPosture: effectivePosture, ...(effectivePermissionMode ? { permissionMode: effectivePermissionMode } : {}), model: node.model, effort: readSeatEffort(this.db, node.id)?.effective ?? undefined, ...(node.remote_control === 1 ? { remoteControl: true } : {}), ...(node.ask_in_modal === 1 ? { askInModal: true } : {}), ...(successorCodeMode ? { codeMode: true } : {}), ...(node.claude_config_dir ? { claudeConfigDir: node.claude_config_dir } : {}), codexConfigProfile: node.codex_config_profile ?? undefined },
         departingSessionName: latestSession.session_name,
         occupantGeneration,
+        ...(seatCredential ? { seatCredential: seatCredential.credential.reveal() } : {}),
         // OPR.0.5.5.5: a fork-sourced successor launches as a NATIVE FORK of the
         // resolved id — it carries the incumbent context from its first byte.
         ...(forkSource ? { forkSource } : {}),

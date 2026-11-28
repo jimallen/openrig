@@ -1258,6 +1258,66 @@ describe("TmuxAdapter", () => {
       expect(exec).toHaveBeenCalledTimes(2);
     });
 
+    describe("workspaces-8en0: a respawn's fresh seat credential", () => {
+      const CRED = `orseat1_${"r".repeat(43)}`;
+      const issuer = () => {
+        const giveBack = vi.fn();
+        const issue = vi.fn((_seat: string) => ({ value: CRED, giveBack }));
+        return { issue, giveBack };
+      };
+      const fileOps = () => {
+        const written: string[] = [];
+        return { written, ops: { writeFile: vi.fn(async (_f: string, text: string) => { written.push(text); }), unlink: vi.fn(async () => {}), tmpName: () => "/tmp/seat-env", bufferName: () => "b" } };
+      };
+
+      it("a respawn naming a seat and no credential gets a fresh one, through the secret file, never the argv", async () => {
+        const exec = execWithGlobal("PATH=/usr/bin\n");
+        const files = fileOps();
+        const adapter = new TmuxAdapter(exec, files.ops);
+        const { issue, giveBack } = issuer();
+        adapter.issueSeatCredentialsWith({ issue });
+        expect((await adapter.respawnPane("%3", "codex", { env: { OPENRIG_NODE_ID: "n" } })).ok).toBe(true);
+        expect(issue).toHaveBeenCalledWith("n");
+        expect(giveBack).not.toHaveBeenCalled();
+        expect(files.written.join("")).toContain(CRED);
+        expect(exec.mock.calls.map((c) => c[0]).join("\n")).not.toContain(CRED);
+        expect(exec.mock.calls.map((c) => c[0])).toContain("tmux source-file /tmp/seat-env");
+      });
+
+      it("a respawn that fails gives the fresh credential back, so the running program keeps acting", async () => {
+        const exec = vi.fn<ExecFn>(async (cmd: string) => {
+          if (cmd.startsWith("tmux respawn-pane")) throw new Error("pane %3 still active");
+          return cmd === "tmux show-environment -g" ? "PATH=/usr/bin\n" : "";
+        });
+        const adapter = new TmuxAdapter(exec, fileOps().ops);
+        const { issue, giveBack } = issuer();
+        adapter.issueSeatCredentialsWith({ issue });
+        expect((await adapter.respawnPane("%3", "codex", { env: { OPENRIG_NODE_ID: "n" } })).ok).toBe(false);
+        expect(giveBack).toHaveBeenCalledTimes(1);
+      });
+
+      it("a respawn handed its own credential (the handover successor) keeps it and mints none", async () => {
+        const exec = execWithGlobal("PATH=/usr/bin\n");
+        const files = fileOps();
+        const adapter = new TmuxAdapter(exec, files.ops);
+        const { issue } = issuer();
+        adapter.issueSeatCredentialsWith({ issue });
+        const own = `orseat1_${"o".repeat(43)}`;
+        expect((await adapter.respawnPane("%3", "codex", { env: { OPENRIG_NODE_ID: "n", OPENRIG_SEAT_CREDENTIAL: own } })).ok).toBe(true);
+        expect(issue).not.toHaveBeenCalled();
+        expect(files.written.join("")).toContain(own);
+      });
+
+      it("a respawn with no env names its seat from the session environment", async () => {
+        const exec = vi.fn<ExecFn>(async (cmd: string) => (cmd === "tmux show-environment -t '%3'" || cmd === "tmux show-environment -t %3" ? "OPENRIG_NODE_ID=from-session\n" : cmd === "tmux show-environment -g" ? "PATH=/usr/bin\n" : ""));
+        const adapter = new TmuxAdapter(exec, fileOps().ops);
+        const { issue } = issuer();
+        adapter.issueSeatCredentialsWith({ issue });
+        await adapter.respawnPane("%3", "codex");
+        expect(issue).toHaveBeenCalledWith("from-session");
+      });
+    });
+
     it("respawnPane removes each unsetEnv name from the session before the respawn, unless the respawn sets it", async () => {
       const exec = execWithGlobal("PATH=/usr/bin\n");
       await new TmuxAdapter(exec).respawnPane("%3", "sh", { env: { OPENRIG_NODE_ID: "n" }, unsetEnv: ["CLAUDE_CONFIG_DIR"] });

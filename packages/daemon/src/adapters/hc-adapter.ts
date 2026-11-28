@@ -41,6 +41,8 @@ export class HcAdapter extends TmuxAdapter {
 
   /** The daemon tells the host how to rebuild a seat's launch env after its own restart (see SeatLaunchRecords.rebuildFrom). */
   rebuildSeatEnvFrom(rebuild: Parameters<SeatLaunchRecords["rebuildFrom"]>[0]): void { this.launches.rebuildFrom(rebuild); }
+  /** workspaces-8en0: on hc a respawn's fresh seat credential is added by the launch records (HcLifecycle), not the tmux path this class extends. */
+  override issueSeatCredentialsWith(issuer: Parameters<SeatLaunchRecords["issueCredentialsWith"]>[0]): void { this.launches.issueCredentialsWith(issuer); }
   /** The env a respawn of a seat gets when this daemon kept no record of its launch and only `identity` (the labels' names) survives. */
   restartEnvOf(identity: Record<string, string>): Record<string, string> { return this.launches.restartEnv(identity); }
 

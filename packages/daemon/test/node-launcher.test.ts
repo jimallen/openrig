@@ -37,6 +37,9 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { seatId, type SeatId, type SeatIdentity } from "../src/domain/seat/seat.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SeatCredentials } from "../src/domain/seat-identity/seat-credentials.js";
+import { SEAT_CREDENTIAL_ENV } from "../src/domain/seat-identity/seat-credential.js";
+import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "../src/adapters/sqlite-seat-credentials.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -103,6 +106,7 @@ describe("NodeLauncher", () => {
     shimFiles?: ShimFiles,
     launchGenerations = testLaunchGenerations(db, sessionRegistry),
     host: HostEnvironment = { ...hostOfAdapter(tmux ?? {}), openrigHome: () => path.join(fakeHomes, "openrig") },   // the home the suite's beforeEach also names in OPENRIG_HOME
+    seatCredentials?: SeatCredentials,
   ) {
     return new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations, credentialFiles: TMP_CREDENTIAL_FILES,
       db,
@@ -114,6 +118,7 @@ describe("NodeLauncher", () => {
       sessionEnv,
       tmuxOptionDefaults,
       shimFiles,
+      ...(seatCredentials ? { seatCredentials } : {}),
     });
   }
 
@@ -428,6 +433,60 @@ describe("NodeLauncher", () => {
     expect(launchEnv?.OPENRIG_OCCUPANT_GENERATION).not.toBe("stale-ambient-generation");
     expect(sessionRegistry.currentOccupantTenure(node.id)?.generationUuid)
       .toBe(launchEnv?.OPENRIG_OCCUPANT_GENERATION);
+  });
+
+  describe("workspaces-8en0: the launch's seat credential", () => {
+    const credentialsOn = () => new SeatCredentials({ store: new SqliteSeatCredentialStore(db), source: cryptoSeatCredentialSource, records: new SqliteSessionRecords(db) });
+    const launcherCapturing = (seatCredentials: SeatCredentials, result: TmuxResult = { ok: true }) => {
+      const seen: { env?: Record<string, string> } = {};
+      const launcher = createLauncher(mockTmuxAdapter({ createSession: async (_name, _cwd, env) => { seen.env = env; return result; } }),
+        undefined, undefined, undefined, testLaunchGenerations(db, sessionRegistry), undefined, seatCredentials);
+      return { launcher, seen };
+    };
+
+    it("carries a credential minted for the launch's own generation, which acts for the seat once the launch is registered", async () => {
+      const { rig, node } = seedRigWithNode();
+      const creds = credentialsOn();
+      const { launcher, seen } = launcherCapturing(creds);
+      expect((await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"))).ok).toBe(true);
+      const value = seen.env?.[SEAT_CREDENTIAL_ENV];
+      expect(value).toMatch(/^orseat1_[A-Za-z0-9_-]{43}$/);
+      expect(creds.resolve(value)).toEqual({ kind: "seat", seat: node.id, generation: seen.env?.OPENRIG_OCCUPANT_GENERATION, sessionName: "r01-dev1-impl" });
+    });
+
+    it("a second launch's credential supersedes the first", async () => {
+      const { rig, node } = seedRigWithNode();
+      const creds = credentialsOn();
+      const first = launcherCapturing(creds);
+      await first.launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
+      // The seat stopped: its session ended and its binding was cleared, as a stop does before a relaunch.
+      db.prepare("UPDATE sessions SET status = 'exited'").run();
+      new SqliteSessionRecords(db).clearBinding(node.id);
+      const second = launcherCapturing(creds);
+      const relaunch = await second.launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
+      expect(relaunch, JSON.stringify(relaunch)).toMatchObject({ ok: true });
+      expect(second.seen.env?.[SEAT_CREDENTIAL_ENV]).not.toBe(first.seen.env?.[SEAT_CREDENTIAL_ENV]);
+      expect(creds.resolve(first.seen.env?.[SEAT_CREDENTIAL_ENV])).toEqual({ kind: "stale" });
+      expect(creds.resolve(second.seen.env?.[SEAT_CREDENTIAL_ENV])).toMatchObject({ kind: "seat" });
+    });
+
+    it("a launch that fails gives its credential back: no row is left", async () => {
+      const { rig } = seedRigWithNode();
+      const creds = credentialsOn();
+      const { launcher, seen } = launcherCapturing(creds, { ok: false, code: "session_exists", message: "x" });
+      expect((await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"))).ok).toBe(false);
+      expect(seen.env?.[SEAT_CREDENTIAL_ENV]).toBeDefined();
+      expect((db.prepare("SELECT COUNT(*) AS n FROM seat_credentials").get() as { n: number }).n).toBe(0);
+      expect(creds.resolve(seen.env?.[SEAT_CREDENTIAL_ENV])).toEqual({ kind: "unknown" });
+    });
+
+    it("with the tenure ledger unavailable, the launch goes on and carries no credential (fail-open)", async () => {
+      const { rig } = seedRigWithNode();
+      db.exec("DROP TABLE occupant_tenures");
+      const { launcher, seen } = launcherCapturing(credentialsOn());
+      expect((await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"))).ok).toBe(true);
+      expect(seen.env).not.toHaveProperty(SEAT_CREDENTIAL_ENV);
+    });
   });
 
   it("keeps launch fail-open and omits generation when the tenure ledger is unavailable", async () => {

@@ -118,6 +118,20 @@ describe("SuccessorSessionLauncher", () => {
     expect(binding.model).toBe("gpt-5.4-cheap");
   });
 
+  it("workspaces-8en0: a successor's seat credential rides its respawn env and is not unset; without one, the retiree's is unset", async () => {
+    listPanes.mockResolvedValue([{ id: "%42", index: 0, cwd: "/w", width: 80, height: 24, active: true }]);
+    const claude = { "claude-code": fakeAdapter("claude-code") };
+    const credential = `orseat1_${"s".repeat(43)}`;
+    expect((await launcher(undefined, "/daemon-codex", { runtimeAdapters: claude }).createSuccessor({
+      node: { id: mintNodeId("node-1"), runtime: "claude-code", cwd: "/w", claudeConfigDir: seatHomes },
+      departingSessionName: mintSessionName("dev-impl@rig"), occupantGeneration: "gen-2", seatCredential: credential,
+    })).ok).toBe(true);
+    const opts = respawnPane.mock.calls[0]![2] as { env: Record<string, string>; unsetEnv?: string[] };
+    expect(opts.env.OPENRIG_SEAT_CREDENTIAL).toBe(credential);
+    expect(opts.env.OPENRIG_OCCUPANT_GENERATION).toBe("gen-2");
+    expect(opts).not.toHaveProperty("unsetEnv");
+  });
+
   it("the successor runs on the seat's own Claude home; a seat without one exports none; a gone home refuses before the retiree is touched", async () => {
     listPanes.mockResolvedValue([{ id: "%42", index: 0, cwd: "/w", width: 80, height: 24, active: true }]);
     const claude = { "claude-code": fakeAdapter("claude-code") };
@@ -127,7 +141,8 @@ describe("SuccessorSessionLauncher", () => {
     });
     expect(ok.ok).toBe(true);
     expect((respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env.CLAUDE_CONFIG_DIR).toBe(seatHomes);
-    expect(respawnPane.mock.calls[0]![2]).not.toHaveProperty("unsetEnv");
+    // workspaces-8en0: this successor carries no seat credential, so the retiree's is unset (the only name unset here).
+    expect((respawnPane.mock.calls[0]![2] as { unsetEnv?: string[] }).unsetEnv).toEqual(["OPENRIG_SEAT_CREDENTIAL"]);
 
     respawnPane.mockClear();
     await launcher(undefined, "/daemon-codex", { runtimeAdapters: claude }).createSuccessor({
@@ -136,7 +151,7 @@ describe("SuccessorSessionLauncher", () => {
     });
     expect((respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env).not.toHaveProperty("CLAUDE_CONFIG_DIR");
     // A seat with no home of its own (e.g. after set-claude-home --clear) removes the session's earlier value (tmux keeps it).
-    expect((respawnPane.mock.calls[0]![2] as { unsetEnv?: string[] }).unsetEnv).toEqual(["CLAUDE_CONFIG_DIR"]);
+    expect((respawnPane.mock.calls[0]![2] as { unsetEnv?: string[] }).unsetEnv).toEqual(["CLAUDE_CONFIG_DIR", "OPENRIG_SEAT_CREDENTIAL"]);
 
     respawnPane.mockClear(); signalPaneProcess.mockClear();
     const refused = await launcher(undefined, "/daemon-codex", { runtimeAdapters: claude }).createSuccessor({

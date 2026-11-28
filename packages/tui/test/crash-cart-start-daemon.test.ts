@@ -26,11 +26,12 @@ describe("local startup target", () => {
 
 describe("the person's `s` key starts the daemon without the seat identity of the pane the TUI runs in", () => {
   // The kernel's TUI is a terminal node, so its shell carries a seat's identity; `rig daemon start` refuses a seat (packages/cli
-  // seat-daemon-guard.ts), and this key is a person's keypress. The four names are restated here, as in that guard's test.
-  const IDENTITY = ["OPENRIG_SESSION_NAME", "OPENRIG_NODE_ID", "RIGGED_SESSION_NAME", "RIGGED_NODE_ID"];
+  // seat-daemon-guard.ts), and this key is a person's keypress. The five names (the seat's launch credential among them) are restated here, as in that guard's test.
+  const IDENTITY = ["OPENRIG_SESSION_NAME", "OPENRIG_NODE_ID", "RIGGED_SESSION_NAME", "RIGGED_NODE_ID", "OPENRIG_SEAT_CREDENTIAL"];
   const pane = { PATH: "/bin", HOME: "/h", XDG_RUNTIME_DIR: "/run/x", OPENRIG_HOME: "/oh", OPENRIG_RUNTIME: "terminal",
-    OPENRIG_SESSION_NAME: "human@kernel", OPENRIG_NODE_ID: "n1", RIGGED_SESSION_NAME: "human@kernel", RIGGED_NODE_ID: "n1" };
-  it("drops exactly the four identity names, and keeps the rest (the runtime dir, the home, the instance)", () => {
+    OPENRIG_SESSION_NAME: "human@kernel", OPENRIG_NODE_ID: "n1", RIGGED_SESSION_NAME: "human@kernel", RIGGED_NODE_ID: "n1",
+    OPENRIG_SEAT_CREDENTIAL: "orseat1_fixture" };
+  it("drops exactly the five identity names, and keeps the rest (the runtime dir, the home, the instance)", () => {
     const { env } = daemonStartExecOptions(pane);
     for (const name of IDENTITY) expect(env, name).not.toHaveProperty(name);
     expect(env).toEqual({ PATH: "/bin", HOME: "/h", XDG_RUNTIME_DIR: "/run/x", OPENRIG_HOME: "/oh", OPENRIG_RUNTIME: "terminal" });

@@ -11,7 +11,7 @@ export function daemonStartArgs(target: string): string[] {
 }
 
 /** The names that make a shell a seat's (packages/cli/src/seat-daemon-guard.ts, which refuses `rig daemon start|stop` where one is set). */
-const SEAT_IDENTITY_ENV_NAMES = ["OPENRIG_SESSION_NAME", "OPENRIG_NODE_ID", "RIGGED_SESSION_NAME", "RIGGED_NODE_ID"];
+const SEAT_IDENTITY_ENV_NAMES = ["OPENRIG_SESSION_NAME", "OPENRIG_NODE_ID", "RIGGED_SESSION_NAME", "RIGGED_NODE_ID", "OPENRIG_SEAT_CREDENTIAL"];
 
 /** How the crash cart's `s` key (and the startup controller) runs `rig daemon start`. The kernel's TUI is a terminal node, so the
  *  pane it runs in carries a seat's identity, and the CLI refuses a seat. This is a person's keypress, so the child gets the pane's

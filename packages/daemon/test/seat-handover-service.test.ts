@@ -1,5 +1,8 @@
 import { hostOfAdapter, fixedHostEnvironment } from "./helpers/host-environment.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
+import { SeatCredentials } from "../src/domain/seat-identity/seat-credentials.js";
+import { SEAT_CREDENTIAL_ENV } from "../src/domain/seat-identity/seat-credential.js";
+import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "../src/adapters/sqlite-seat-credentials.js";
 import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from "vitest";
 import type Database from "better-sqlite3";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
@@ -805,6 +808,36 @@ describe("SeatHandoverService", () => {
     const row = db.prepare("SELECT continuity_outcome, handover_result FROM nodes WHERE id = ?").get(node.id) as Record<string, string | null>;
     expect(row.handover_result).toBe("complete");
     expect(row.continuity_outcome).toBe("fresh");
+  });
+
+  describe("workspaces-8en0: the successor's seat credential", () => {
+    const credentials = () => new SeatCredentials({ store: new SqliteSeatCredentialStore(db), source: cryptoSeatCredentialSource, records: new SqliteSessionRecords(db) });
+
+    it("rides the successor's respawn env, acts for the seat after the commit, and the predecessor's goes stale at that commit", async () => {
+      const { node } = seedSeat({ runtime: "codex" });
+      const creds = credentials();
+      const predecessor = creds.mintForCurrent(node.id);
+      expect(predecessor, "the seeded seat has a current tenure").not.toBeNull();
+      const svc = newService(undefined, undefined, undefined, { seatCredentials: creds });
+      const result = await svc.handover({ seatRef: "dev-impl@seat-rig", reason: "8en0", source: "fresh", operator: "orch-lead@seat-rig" });
+      expect(result.ok).toBe(true);
+      const env = respawnPane.mock.calls[0]![2]!.env as Record<string, string>;
+      expect(env[SEAT_CREDENTIAL_ENV]).toMatch(/^orseat1_/);
+      expect(creds.resolve(env[SEAT_CREDENTIAL_ENV])).toMatchObject({ kind: "seat", seat: node.id, generation: env.OPENRIG_OCCUPANT_GENERATION });
+      expect(creds.resolve(predecessor!.credential.reveal())).toEqual({ kind: "stale" });
+    });
+
+    it("a failed commit gives the successor's credential back and leaves the predecessor's acting", async () => {
+      const { node } = seedSeat({ runtime: "codex" });
+      const creds = credentials();
+      const predecessor = creds.mintForCurrent(node.id)!;
+      vi.spyOn(eventBus, "persistWithinTransaction").mockImplementationOnce(() => { throw new Error("injected commit failure"); });
+      const svc = newService(undefined, undefined, undefined, { seatCredentials: creds });
+      expect(await svc.handover({ seatRef: "dev-impl@seat-rig", reason: "8en0-fail", source: "fresh" })).toMatchObject({ ok: false, code: "handover_commit_failed" });
+      const env = respawnPane.mock.calls[0]![2]!.env as Record<string, string>;
+      expect(creds.resolve(env[SEAT_CREDENTIAL_ENV])).toEqual({ kind: "unknown" });
+      expect(creds.resolve(predecessor.credential.reveal())).toMatchObject({ kind: "seat", seat: node.id });
+    });
   });
 
   it("a failed handover commit leaves its carried reservation unregistered and non-mismatch", async () => {

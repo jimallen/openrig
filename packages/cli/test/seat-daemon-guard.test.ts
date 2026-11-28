@@ -21,7 +21,7 @@ vi.mock("../src/daemon-lifecycle.js", async (original) => {
 });
 vi.mock("../src/system-preflight.js", () => ({ SystemPreflight: class { run = preflightRun; }, quietPreflightExec: async () => "" }));
 
-const IDENTITY_NAMES = ["OPENRIG_SESSION_NAME", "OPENRIG_NODE_ID", "RIGGED_SESSION_NAME", "RIGGED_NODE_ID"];
+const IDENTITY_NAMES = ["OPENRIG_SESSION_NAME", "OPENRIG_NODE_ID", "RIGGED_SESSION_NAME", "RIGGED_NODE_ID", "OPENRIG_SEAT_CREDENTIAL"];
 const SEAT_VALUE = "seat-value-that-must-not-be-printed@somerig";
 
 let home: string;

@@ -1,5 +1,6 @@
 import { CredentialFileRefusedError, type CredentialFileReader } from "./credential-file.js";
 import { ulid } from "ulid";
+import { SEAT_CREDENTIAL_ENV } from "./seat-identity/seat-credential.js";
 import { claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, seatClaudeConfigDirEnv, type ClaudeHomeReader } from "./claude-config-dir.js";
 import type { PaneObservation, SessionControl, SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
@@ -207,6 +208,8 @@ export class SuccessorSessionLauncher {
     node: SuccessorNode;
     departingSessionName: SessionName;
     occupantGeneration?: string | null;
+    /** workspaces-8en0: the successor's seat credential (OPENRIG_SEAT_CREDENTIAL), carried as a secret through the respawn's 0600 env file. */
+    seatCredential?: string;
     /** Synchronous physical-cutover observer; runs after the retiree is proven gone and before respawn. */
     onReplacementStarted?: () => void;
     /** OPR.0.5.5.5 fork source: the successor launches as a NATIVE FORK of this
@@ -231,6 +234,7 @@ export class SuccessorSessionLauncher {
       ...this.sessionEnv,
       ...(input.node.runtime ? this.runtimeSessionEnv[input.node.runtime] : undefined),
       OPENRIG_OCCUPANT_GENERATION: input.occupantGeneration ?? undefined,
+      [SEAT_CREDENTIAL_ENV]: input.seatCredential,
       ...seatClaudeConfigDirEnv(input.node),
     });
     // Same per-seat codex home as fresh launches (see codex-seat-home.ts):
@@ -343,8 +347,11 @@ export class SuccessorSessionLauncher {
     const blankShell = (await this.tmuxAdapter.getDefaultShell()) ?? "/bin/sh";
     // A seat with no home of its own must not inherit one from the session environment an earlier occupant was made with
     // (tmux keeps it across a respawn): after `rig seat set-claude-home --clear` the successor is on the daemon's own home.
+    // The session environment outlives the respawn: a name the successor does not set itself is unset, so it never inherits the retiree's value
+    // (its Claude home since cleared; workspaces-8en0: the retiree's seat credential, when this successor carries none).
+    const unsetEnv = [...(input.node.claudeConfigDir ? [] : ["CLAUDE_CONFIG_DIR"]), ...(input.seatCredential ? [] : [SEAT_CREDENTIAL_ENV])];
     const respawned = await this.tmuxAdapter.respawnPane(pane.id, blankShell, { cwd, env, ...(input.node.remoteControl ? { remoteControl: true } : {}),
-      ...(input.node.claudeConfigDir ? {} : { unsetEnv: ["CLAUDE_CONFIG_DIR"] }) });
+      ...(unsetEnv.length ? { unsetEnv } : {}) });
     if (!respawned.ok) {
       return {
         ok: false,

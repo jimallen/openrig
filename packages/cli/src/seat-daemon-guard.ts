@@ -10,9 +10,10 @@ import { coreRuntimeLocationRefusal } from "@openrig/daemon/hc";
  * message that says who to ask.
  */
 
-/** The variables that make a shell a seat's, with the legacy `RIGGED_` aliases the CLI also reads (readOpenRigEnv). Restated in
+/** The variables that make a shell a seat's, with the legacy `RIGGED_` aliases the CLI also reads (readOpenRigEnv), and the seat's launch
+ *  credential (workspaces-8en0), which only a seat's process holds. Restated in
  *  packages/tui/src/crash-cart/start-daemon.ts, which strips them for the person's own `s` key; both lists are pinned by name. */
-export const SEAT_IDENTITY_ENV_NAMES = ["OPENRIG_SESSION_NAME", "OPENRIG_NODE_ID", "RIGGED_SESSION_NAME", "RIGGED_NODE_ID"] as const;
+export const SEAT_IDENTITY_ENV_NAMES = ["OPENRIG_SESSION_NAME", "OPENRIG_NODE_ID", "RIGGED_SESSION_NAME", "RIGGED_NODE_ID", "OPENRIG_SEAT_CREDENTIAL"] as const;
 
 /** The `rig daemon` verbs a seat may not run. `status` and `logs` read; every other verb of the command is one of these. */
 export const SEAT_REFUSED_DAEMON_VERBS: readonly string[] = ["start", "stop", "restart", "launchd-template"];

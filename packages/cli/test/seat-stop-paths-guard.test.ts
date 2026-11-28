@@ -19,7 +19,7 @@ afterEach(() => { vi.unstubAllEnvs(); });
 // A seat stops the daemon by no path (review of 6f813a07, F1): `rig destroy` stops it, kills the listener and ends the seats, and
 // every caller of stopDaemon shares one refusal. HC_* names are an operator's hc terminal, not a seat's identity. Names restated, not imported.
 const SEAT_VALUE = "seat-value-that-must-not-be-printed@somerig";
-const IDENTITY_NAMES = ["OPENRIG_SESSION_NAME", "OPENRIG_NODE_ID", "RIGGED_SESSION_NAME", "RIGGED_NODE_ID"];
+const IDENTITY_NAMES = ["OPENRIG_SESSION_NAME", "OPENRIG_NODE_ID", "RIGGED_SESSION_NAME", "RIGGED_NODE_ID", "OPENRIG_SEAT_CREDENTIAL"];
 let output: string[];
 let home: string;
 

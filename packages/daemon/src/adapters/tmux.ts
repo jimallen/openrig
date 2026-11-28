@@ -1,5 +1,7 @@
 import { DeliveryGuardError, type SeatDeliveryGuard } from "../domain/seat-delivery-guard.js";
 import { access as fsAccess, writeFile as fsWriteFile, unlink as fsUnlink } from "node:fs/promises";
+import type { RespawnCredentialIssuer } from "../domain/seat-identity/seat-credentials.js";
+import { SEAT_CREDENTIAL_ENV } from "../domain/seat-identity/seat-credential.js";
 import { tmpdir } from "node:os";
 import { join as pathJoin } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -365,6 +367,7 @@ function parseLines<T>(output: string, parser: (line: string) => T | null): T[] 
 }
 
 export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObservation, SessionLifecycle, SessionControl {
+  private respawnCredentials: RespawnCredentialIssuer | undefined;
   readonly hostKind: "tmux" | "hc" = "tmux";
   deliveryGuard?: SeatDeliveryGuard;
   /** Seat Messaging S3: set by startup, as `deliveryGuard` is, so every SessionTransport sees it. Absent: the pump is off. */
@@ -1014,7 +1017,24 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     command?: string,
     opts?: { cwd?: string; env?: Record<string, string>; unsetEnv?: readonly string[] } & SeatLaunchHints,
   ): Promise<TmuxResult> {
-    return this.guardedInput(paneTarget, pane => this.respawnPaneUnchecked(pane, command, opts));
+    return this.guardedInput(paneTarget, async (pane) => {
+      // workspaces-8en0: a respawn the caller did not hand a seat credential starts its new program with a fresh one for the seat the session
+      // names (OPENRIG_NODE_ID), through the same secret channel; it is given back when the respawn does not happen, so a live program tmux
+      // refused to respawn over keeps acting.
+      const fresh = await this.freshRespawnCredential(pane, opts?.env);
+      const result = await this.respawnPaneUnchecked(pane, command, fresh ? { ...opts, env: { ...(opts?.env ?? {}), [SEAT_CREDENTIAL_ENV]: fresh.value } } : opts);
+      if (!result.ok) fresh?.giveBack();
+      return result;
+    });
+  }
+
+  /** workspaces-8en0: the daemon's seat-credential issuer for respawns, set once at startup. */
+  issueSeatCredentialsWith(issuer: RespawnCredentialIssuer): void { this.respawnCredentials = issuer; }
+
+  private async freshRespawnCredential(pane: string, env: Record<string, string> | undefined): Promise<{ value: string; giveBack(): void } | null> {
+    if (!this.respawnCredentials || env?.[SEAT_CREDENTIAL_ENV] !== undefined) return null;
+    const seat = env?.["OPENRIG_NODE_ID"] ?? (await this.readSessionEnvValues(exactTarget(pane, "pane"), ["OPENRIG_NODE_ID"]))?.get("OPENRIG_NODE_ID");
+    return seat ? this.respawnCredentials.issue(mintNodeId(seat)) : null;
   }
 
   private async respawnPaneUnchecked(paneTarget: string, command?: string, opts?: { cwd?: string; env?: Record<string, string>; unsetEnv?: readonly string[] }): Promise<TmuxResult> {

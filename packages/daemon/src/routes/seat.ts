@@ -1,5 +1,6 @@
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import type { LaunchGenerations } from "../domain/launch-ledger.js";
+import type { SeatCredentials } from "../domain/seat-identity/seat-credentials.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
 import { seatWriterOf } from "./seat-writer-of.js";
 import { STARTUP_FROM_FORMS, parseStartupFrom, type SeatStartupSpecReader, type StartupFrom } from "../domain/seat-startup-source.js";
@@ -167,6 +168,7 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
     sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry,
     sessionRecords: c.get("sessionRecords" as never) as SessionRecords,
     launchGenerations: c.get("launchGenerations" as never) as LaunchGenerations,
+    ...((c.get("seatCredentials" as never) as SeatCredentials | null) ? { seatCredentials: c.get("seatCredentials" as never) as SeatCredentials } : {}),
     discoveryRepo: c.get("discoveryRepo" as never) as DiscoveryRepository,
     eventBus: c.get("eventBus" as never) as EventBus,
     tmuxAdapter: handoverTmux,

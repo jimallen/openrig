@@ -1,5 +1,6 @@
 import type { CliProbe } from "./cli-probe.js";
 import { accessSync, constants, realpathSync, statSync } from "node:fs";
+import { SEAT_CREDENTIAL_ENV } from "./seat-identity/seat-credential.js";
 import path from "node:path";
 import type Database from "better-sqlite3";
 import { publicSeatEnvironment } from "./seat-launch-environment.js";
@@ -169,7 +170,9 @@ export class ClaudeManagedLaunch {
       ...(generation ? { OPENRIG_OCCUPANT_GENERATION: generation } : {}) };
     const publicEnv = publicSeatEnvironment(this.sessionEnv);
     const assignments = Object.entries({ ...context.env, ...publicEnv, ...identity }).map(([key, value]) => shellQuote(`${key}=${value}`));
-    const forwarded = inherited.filter(key => !(key in identity) && !(key in publicEnv)).map(key => `"${key}=\${${key}-}"`);
+    // workspaces-8en0: the seat's own credential is not the daemon's session env, so it is named here. Like the rest it is forwarded as
+    // "${NAME-}", expanded by the pane shell from the env the launch channel set, so its value never appears on the typed line.
+    const forwarded = [...new Set([...inherited.filter(key => !(key in identity) && !(key in publicEnv)), SEAT_CREDENTIAL_ENV])].map(key => `"${key}=\${${key}-}"`);
     // Expand in the target pane shell, whose terminal can differ from the daemon.
     // Empty and absent values remain absent after env -i.
     const terminal = ["TERM", "COLORTERM", "LANG", "LC_ALL", "LC_CTYPE", "LC_MESSAGES",
