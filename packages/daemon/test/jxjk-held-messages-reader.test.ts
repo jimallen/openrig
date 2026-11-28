@@ -27,12 +27,11 @@ function fixture() {
     INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES ('ga','a',1,'g1','fresh'),('gb','b',1,'g2','fresh');
     INSERT INTO sessions(id,node_id,session_name,status) VALUES ('sa','a','worker@test','running'),('sb','b','sibling@test','running');`);
   const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
-  const tmux = new TmuxAdapter(async () => "");
+  const tmux = new TmuxAdapter(() => Promise.resolve(""));
   tmux.deliveryGuard = guard;
   const outbox = new OutboxHandler(db);
   const setup = createTestApp(db, { tmux });
-  const settingsStore = { resolveOne: () => ({ value: "" }) };
-  const app = createApp({ ...setup, outboxHandler: outbox, seatMessages: new MessageStore(db), queuedMessages: new SqliteQueuedMessages(db), settingsStore } as never);
+  const app = createApp({ ...setup, outboxHandler: outbox, seatMessages: new MessageStore(db), queuedMessages: new SqliteQueuedMessages(db) });
   outbox.retain({ outboxId: "held-1", senderSession: "lead@test", destinationSession: OWNER, body: `${SECRET}-1` }, guard.target("a"));
   outbox.retain({ outboxId: "held-2", senderSession: "lead@test", destinationSession: OWNER, body: `${SECRET}-2` }, guard.target("a"));
   const send = (method: "GET" | "POST", path: string, session: string | null, body?: unknown) => app.request(path, {
